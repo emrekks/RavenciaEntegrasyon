@@ -80,6 +80,8 @@ changes: commit first (English message, no attribution lines).
      (`bash .claude/scripts/link-web-deps.sh`); Validate still runs every check.
    - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again. A Ship run
      does not wait for a green branch Validate before it queues; it stops with `validate=1` as soon as it turns red.
+   - `validate: the rest of run <id> is not waited for` (Ship run): the first job that makes the run red failed; the ship (or its train)
+     stopped there and the rest of that run is cancelled. Only the jobs that had failed by then are named: another one may be red too.
    - `waiting for ship lock: <branch> <time>` (local lock) or `waiting for ship lock: Ship <topic> <time>` / `local ship
      <time>` (GitHub queue): another ship is ahead; nothing to do. `not pushed: waited N min for the ship lock; ship
      again`: the queue's time limit passed.

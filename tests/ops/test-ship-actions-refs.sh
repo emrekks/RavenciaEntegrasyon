@@ -316,6 +316,154 @@ echo success > "$FAKE_GH_STATE/runs/891.conclusion"
 out="$(GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature")"
 assert_contains "$out" "validate=0 (success)" "a green one passes"
 
+# --- a release that is red early ---------------------------------------------------------------------------------------------
+# The ship's own Validate run is not waited for to its end once a job failed that makes it red. A commit that holds the real ci.yml:
+(cd "$work/dev" && git checkout --quiet -b codex/early main && mkdir -p .github/workflows \
+  && cp "$repository_root/.github/workflows/ci.yml" .github/workflows/ci.yml && git add .github && git commit --quiet -m "real ci.yml" \
+  && git push --quiet origin codex/early)
+early="$(git -C "$work/dev" rev-parse codex/early)"
+git -C "$work/runner" fetch --quiet origin
+# shellcheck disable=SC2016 # expanded by the inner shell
+fn() { (cd "$work/runner" && bash -c 'source "$1"; shift; "$@"' _ "$steps" "$@"); }
+
+counting="$(fn counting_jobs "$early")"
+assert_eq "$(sed -n '/^  gate:/,$ s/^    needs: \[\(.*\)\]$/\1/p' "$repository_root/.github/workflows/ci.yml" | sed 's/, /\n/g')" "$counting" \
+  "the jobs that make a run red are the ones the gate of the commit's own ci.yml needs"
+may_fail="$(awk '/^  [a-z0-9-]+:$/ { job = $1; sub(":", "", job) } /^    continue-on-error:/ { print job }' "$repository_root/.github/workflows/ci.yml")"
+assert_eq "image-mirror nuget-cache" "$(tr '\n' ' ' <<<"$may_fail" | sed 's/ $//')" "two jobs of ci.yml may fail without turning the run red"
+assert_eq "" "$(grep -xF "$may_fail" <<<"$counting" || true)" "neither of them counts"
+# GitHub names a job by its name: line; one that did not begin with the job's key would never stop a ship.
+while read -r job; do
+  name="$(awk -v job="  $job:" '$0 == job { on = 1; next } on && /^  [a-z]/ { exit } on && /^    name: / { sub(/^    name: /, ""); print; exit }' "$repository_root/.github/workflows/ci.yml")"
+  if [[ -z "$name" || "$name" == "$job (\${{ matrix."* ]]; then pass "$job is found by its name"; else fail "$job is found by its name (got: $name)"; fi
+done <<<"$counting"
+assert_eq "" "$(fn counting_jobs "$feature")" "a commit without a readable ci.yml names no job"
+# A job the commit itself makes optional does not count, whatever main's ci.yml says.
+(cd "$work/dev" && sed -i 's/^  frontend:$/  frontend:\n    continue-on-error: ${{ github.ref != '"'refs\/heads\/main'"' }}/' .github/workflows/ci.yml \
+  && git commit --quiet -am "frontend may fail" && git push --quiet origin codex/early)
+git -C "$work/runner" fetch --quiet origin
+assert_eq "frontend" "$(diff <(printf '%s\n' "$counting") <(fn counting_jobs "$(git -C "$work/dev" rev-parse codex/early)") | sed -n 's/^< //p')" \
+  "a job that a ship's own ci.yml lets fail does not count for that ship"
+
+# job <id> <name> <status> <conclusion or null> [<attempt> [<run>]]: one job as GitHub lists it; jobs_of joins them to its answer.
+job() { jq -n -c --argjson id "$1" --arg n "$2" --arg s "$3" --arg c "$4" --argjson a "${5:-1}" --argjson r "${6:-891}" \
+  '{id: $id, run_id: $r, name: $n, status: $s, conclusion: (if $c == "null" then null else $c end), run_attempt: $a, completed_at: (if $s == "completed" then "2026-12-26T10:00:\($id % 60)Z" else null end)}'; }
+jobs_of() { jq -s -c '{total_count: length, jobs: .}'; }
+read_jobs_of() { fn read_jobs 891 "$early" | tr '\n' '|'; }
+running="$(job 11 "backend (unit-1)" in_progress null)"
+says() { local want="$1" what="$2"; shift 2; assert_eq "$want" "$(printf '%s\n' "$@" | jobs_of | read_jobs_of)" "$what"; }
+says "running|" "a run without a failed job goes on" "$running" "$(job 12 plan completed success)"
+says "running|13 ops|" "a failed job the gate needs makes the run red" "$running" "$(job 13 ops completed failure)"
+says "running|14 backend-postgres (load + main-1)|15 ui-design (3)|" "so does a part of a matrix job; the first to fail comes first" \
+  "$(job 15 "ui-design (3)" completed failure)" "$running" "$(job 14 "backend-postgres (load + main-1)" completed failure)"
+says "running|" "a job that may fail does not" "$running" "$(job 16 image-mirror completed failure)" "$(job 17 nuget-cache completed failure)"
+says "running|" "nor a job the gate does not know" "$running" "$(job 18 "brand-new (1)" completed failure)" "$(job 19 "ops2" completed failure)"
+says "running|" "nor cancelled, skipped, timed out or neutral ones" "$running" "$(job 20 ops completed cancelled)" "$(job 21 plan completed skipped)" \
+  "$(job 22 frontend completed timed_out)" "$(job 23 image-app completed neutral)"
+says "running|" "nor a job that still goes on after a failed try inside it" "$running" "$(job 24 ops in_progress failure)"
+says "running|" "nor a failure in a run somebody started again" "$(job 25 "backend (unit-1)" in_progress null 2)" "$(job 26 ops completed failure 1)"
+says "ask|" "every job ended: the run itself is asked" "$(job 27 plan completed success)" "$(job 28 ops completed failure)"
+says "ask|" "so it is when the gate has ended" "$running" "$(job 29 ops completed failure)" "$(job 30 gate completed failure)"
+says "ask|" "the jobs of another run say nothing" "$(job 31 "backend (unit-1)" in_progress null 1 892)" "$(job 32 ops completed failure)"
+for body in '{"jobs":[]}' '{}' '{"message":"Server Error"}' '{"jobs":null}'; do
+  assert_eq "ask|" "$(read_jobs_of <<<"$body")" "nor does the answer $body"
+done
+for body in '' '<html>502</html>' '[]' '{"jobs":[{"id":1'; do
+  assert_not_contains "$(read_jobs_of <<<"$body")" "running" "nor the broken answer '$body'"
+done
+assert_eq "running|" "$(printf '%s\n' "$running" "$(job 33 ops completed failure)" | jobs_of | fn read_jobs 891 "$feature" | tr '\n' '|')" "without a readable ci.yml no failure counts"
+
+red_jobs="$(printf '%s\n' "$running" "$(job 40 plan completed success)" "$(job 41 image-mirror completed failure)" "$(job 42 "backend (unit-2)" completed failure)" | jobs_of)"
+going_jobs="$(printf '%s\n' "$running" "$(job 40 plan completed success)" "$(job 41 image-mirror completed failure)" | jobs_of)"
+# early_ship <name> <first jobs answer>: a ship alone whose run 891 goes on; early_step runs its step "Validate the release".
+early_ship() {
+  fresh_gh "$1"
+  echo 891 > "$FAKE_GH_STATE/train-validate"
+  echo "in_progress 1 Validate" > "$FAKE_GH_STATE/runs/891"
+  answer GET "actions/runs/891/jobs?per_page=100" 1 "$2"
+  early_ticket="$work/ticket-$1"
+}
+early_env() { env GITHUB_RUN_ID="78$1" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$early_ticket" "${@:2}"; }
+early_step() { (cd "$work/runner" && early_env "$1" SHIP_VALIDATE_WAIT_TRIES="${tries:-20}" bash "$steps" validate-release "$early" 2>&1); }
+calls() { grep -cE "$1" "$FAKE_GH_STATE/calls.log" || true; }
+cancels() { sed -n 's#^POST .*actions/runs/\([0-9]*\)/cancel.*#\1#p' "$FAKE_GH_STATE/calls.log" | tr '\n' ' '; }
+
+early_ship early-red "$red_jobs"
+answer GET "actions/jobs/42/logs" 1 "!HTTP 404"
+answer GET "actions/jobs/42/logs" 2 "!HTTP 404"
+answer GET "actions/jobs/42/logs" 3 "[FAIL] Orders.Totals"
+(cd "$work/runner" && early_env 1 bash "$repository_root/.github/ship/queue.sh" enter >/dev/null)
+status=0
+out="$(early_step 1)" || status=$?
+assert_eq 1 "$status" "a ship alone stops while its run still goes on"
+assert_eq "validate: every check on codex/train-alone-781-1
+validate run: 891
+validate=1 (failure)
+failed job: backend (unit-2)
+validate: the rest of run 891 is not waited for" "$out" "with the result lines of a red Validate; the job that may fail is not named"
+assert_eq 3 "$(calls '^GET .*actions/jobs/42/logs')" "not before the failed job's log can be read"
+assert_eq "" "$(cancels)" "the step itself cancels nothing"
+assert_eq 1 "$(find "$FAKE_GH_STATE/refs/heads/ship-queue" -type f | wc -l | tr -d ' ')" "(the ship still has its place)"
+# The step "Leave the queue", as the workflow runs it.
+# shellcheck disable=SC2016 # expanded by the inner shell
+leave_queue() { (cd "$work/runner" && early_env "$1" SHIP_CANCEL_TOKEN=owner bash -e -c 'bash "$1/queue.sh" leave; bash "$1/train.sh" drop' _ "$repository_root/.github/ship" 2>&1); }
+out="$(leave_queue 1)"
+assert_eq "891 " "$(cancels)" "leaving the queue cancels that run, once, and no other"
+assert_contains "$out" "train: validate run 891 cancelled" "and says so"
+order="$(grep -nE '^(DELETE .*ship-(lock|queue)/|POST .*/cancel)' "$FAKE_GH_STATE/calls.log" | tail -n 1)"
+assert_contains "$order" "/cancel" "after the place in the queue was given back"
+assert_eq "" "$(find "$FAKE_GH_STATE/refs" -type f)" "no ref of the queue is left"
+assert_eq "" "$(git --git-dir="$work/origin.git" for-each-ref 'refs/heads/codex/train-*' --format='%(refname)' | grep 781 || true)" "nor the release branch"
+
+early_ship early-cancel-refused "$red_jobs"
+answer GET "actions/jobs/42/logs" 1 "a log"
+answer POST "actions/runs/891/cancel" 1 "!HTTP 500"
+(cd "$work/runner" && early_env 2 bash "$repository_root/.github/ship/queue.sh" enter >/dev/null)
+status=0
+early_step 2 >/dev/null || status=$?
+assert_eq 1 "$status" "(a second red ship)"
+status=0
+leave_queue 2 >/dev/null || status=$?
+assert_eq "0 " "$status $(find "$FAKE_GH_STATE/refs" -type f)" "a cancel GitHub refuses keeps no place in the queue and fails no step"
+
+early_ship early-no-log "$red_jobs"
+answer GET "actions/jobs/42/logs" 1 "!HTTP 404"
+status=0
+out="$(tries=6 early_step 3)" || status=$?
+assert_contains "$out" "validate result unknown" "a failed job whose log cannot be read stops nobody early"
+
+# Green is the run's own word: whatever its jobs said before.
+early_ship early-green "$going_jobs"
+( sleep 1; echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/891" ) &
+status=0
+out="$(tries=2000 early_step 4)" || status=$?
+wait
+assert_eq "0 validate=0 (success)" "$status $(tail -n 1 <<<"$out")" "a run whose optional job failed is waited for and green"
+early_ship early-api-down "!HTTP 502"
+answer GET "actions/runs/891/jobs?per_page=100" 2 '{}'
+( sleep 1; echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/891" ) &
+status=0
+out="$(tries=2000 early_step 5)" || status=$?
+wait
+assert_eq "0 validate=0 (success)" "$status $(tail -n 1 <<<"$out")" "a failed or empty answer about the jobs is no failure"
+# A failed job of a run that ended green all the same (it cannot happen, the run decides): the run is asked, not the list.
+early_ship early-ended "$(printf '%s\n' "$(job 43 ops completed failure)" "$(job 44 gate completed success)" | jobs_of)"
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/891"
+status=0
+early_step 6 >/dev/null || status=$?
+assert_eq 0 "$status" "the conclusion of an ended run decides"
+
+# The branch's own Validate (a dry run waits for it) was not started by the ship: it is waited for to its end.
+fresh_gh early-branch
+answer GET "actions/runs?branch=codex/early&head_sha=$early&per_page=10" 1 '{"workflow_runs":[{"id":891,"name":"Validate"}]}'
+echo "in_progress 1 Validate" > "$FAKE_GH_STATE/runs/891"
+answer GET "actions/runs/891/jobs?per_page=100" 1 "$red_jobs"
+answer GET "actions/jobs/42/logs" 1 "a log"
+status=0
+out="$(SHIP_VALIDATE_WAIT_TRIES=6 step validate "$early" codex/early)" || status=$?
+assert_contains "$out" "validate result unknown" "a run the ship did not start is waited for as before"
+assert_eq 0 "$(calls '/jobs')" "and its jobs are not read"
+
 # --- validate --------------------------------------------------------------------------------------------------------------
 sha="0123456789abcdef0123456789abcdef01234567"
 filtered="actions/runs?branch=codex/topic&head_sha=$sha&per_page=10"
@@ -513,6 +661,9 @@ assert_contains "$(step_block "Validate the release")" "if: steps.queue.outputs.
 # shellcheck disable=SC2016 # the literal script text of the step
 assert_contains "$(step_block "Validate the release")" 'validate-release "$SHA"' "on a release branch"
 assert_contains "$(step_block "Validate the release")" "SHA: \${{ steps.merge.outputs.sha }}" "the very commit that Push main pushes"
+assert_contains "$(step_block "Leave the queue")" "if: always()" "a red ship gives its place back"
+assert_contains "$(step_block "Leave the queue")" "SHIP_CANCEL_TOKEN: \${{ secrets.SHIP_TOKEN }}" "with the token that may cancel its run"
+assert_contains "$(tr '\n' ' ' <<<"$(step_block "Leave the queue")")" "queue.sh leave           bash .github/ship/train.sh drop" "the lock first, then the run"
 assert_contains "$(step_block "Push main")" "SHA: \${{ steps.merge.outputs.sha }}" "(this one)"
 assert_contains "$(step_block "Validate")" "if: steps.request.outputs.dry_run == 'true'" "the branch's own Validate, without the heavy checks, is enough only for a dry run"
 assert_contains "$(step_block "Wait for Deploy")" "SHA: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "Deploy is awaited for the train commit or the branch's"

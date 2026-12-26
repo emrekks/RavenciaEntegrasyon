@@ -325,6 +325,9 @@ done
 tickets=("$FAKE_GH_STATE"/refs/heads/ship-queue/*)
 tickets=("${tickets[@]##*/}")
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-lock/${tickets[0]}"
+# Every second look at the train's Validate reads its jobs instead of the run: no more calls than before.
+echo '{"jobs":[{"id":1,"run_id":1891,"name":"plan","status":"in_progress","conclusion":null,"run_attempt":1}]}' \
+  > "$FAKE_GH_STATE/answers/GET_actions_runs_1891_jobs_per_page_100.1"
 train="$repository_root/.github/ship/train.sh"
 waiter() {
   hour_calls "wait-$1" env GITHUB_RUN_ID="180$1" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-180$1" \

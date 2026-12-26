@@ -6,7 +6,8 @@
 #                                   train, queue_deadline and train_deadline to $GITHUB_OUTPUT
 #   validate <sha> <branch>         waits for the Validate run of that commit on that branch: green or the ship stops
 #   validate-release <sha>          a ship alone: pushes the commit to a codex/train-alone-* branch, where Validate runs every check
-#                                   (a push of codex/<topic> leaves the heavy ones out), and waits for that run
+#                                   (a push of codex/<topic> leaves the heavy ones out), and waits for that run, at most until its
+#                                   first job that failed for good (validate_look)
 #   merge <sha> <branch>            main moved: merges origin/main into the branch (pushed unless a dry run); output sha
 #   push-main <sha>                 pushes the commit to main only when main is its ancestor (not in a dry run)
 #   deploy-wait <sha>               waits for the Deploy run that carries the commit; reruns it once when its SSH never
@@ -103,8 +104,10 @@ validate_pause() {
   sleep "$pause"
 }
 
+# validate <sha> <branch> [early]: with "early" (a run this ship started itself) a red run is not waited for to its end: validate_look.
 validate() {
-  local sha="$1" ref="$2" id="" out conclusion="" began
+  local sha="$1" ref="$2" early="${3:-}" id="" conclusion="" began
+  look_failed=""
   began="$(date +%s)"
   if ! valid_sha "$sha" || ! valid_topic "${ref#codex/}"; then say "validate result unknown: bad sha or branch"; return 1; fi
   for _ in $(seq 1 "${SHIP_VALIDATE_FIND_TRIES:-20}"); do
@@ -116,19 +119,20 @@ validate() {
   echo "validate run: $id"
   # Up to 90 minutes.
   for _ in $(seq 1 "${SHIP_VALIDATE_WAIT_TRIES:-194}"); do
-    conclusion="$(run_conclusion "$id")" && [[ -n "$conclusion" ]] && break
-    conclusion=""
+    if [[ "$early" == early ]]; then validate_look "$id" "$sha"; conclusion="$look_conclusion"
+    else conclusion="$(run_conclusion "$id")" || conclusion=""; fi
+    [[ -n "$conclusion" ]] && break
     validate_pause "$began" "$validate_poll"
   done
   [[ -n "$conclusion" ]] || { say "validate=1"; say "validate result unknown: no answer from GitHub"; return 1; }
   if [[ "$conclusion" == success ]]; then say "validate=0 ($conclusion)"; return 0; fi
-  say "validate=1 ($conclusion)"
-  failed_jobs "$id"
+  validate_red "$id" "$conclusion"
   return 1
 }
 
 # validate_release <sha>: the full Validate of a ship that goes alone. The branch is recorded as a train's is (train.sh, train_file), so
-# `train.sh drop` in the step "Leave the queue" removes it and cancels a run that still goes on.
+# `train.sh drop` in the step "Leave the queue" removes it and cancels a run that still goes on (after the lock was given back), also
+# what is left of a run that was red early.
 validate_release() {
   local sha="$1" ref="codex/train-alone-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-1}"
   valid_sha "$sha" || { say "validate result unknown: bad sha"; return 1; }
@@ -138,7 +142,7 @@ validate_release() {
     return 1
   fi
   say "validate: every check on $ref"
-  validate "$sha" "$ref"
+  validate "$sha" "$ref" early
 }
 
 # run_conclusion <run id>: prints the run's conclusion once it completed, nothing while it runs; status 1 without an answer.
@@ -151,6 +155,83 @@ run_conclusion() {
   conclusion="$(jq -r '.conclusion // ""' <<<"$out")"
   [[ "$conclusion" =~ ^[a-z_]+$ ]] || return 1
   echo "$conclusion"
+}
+
+# counting_jobs <sha>: the jobs whose failure makes the Validate run of that commit red, one per line: what the job "gate" of its own
+# ci.yml needs, without a job that may fail (a job-level continue-on-error, whatever its value). Read from the commit, because a ship
+# can change ci.yml. A file it cannot read this way names no job, and then nothing stops a ship early.
+counting_jobs() {
+  git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk '
+    /^[^ #]/ { on = /^jobs:/; next }
+    on && /^  [A-Za-z0-9_-]+:/ { job = $1; sub(/:.*/, "", job) }
+    on && /^    continue-on-error:/ { may_fail[job] = 1 }
+    on && job == "gate" && /^    needs: \[.*\]/ { needs = $0; sub(/^[^[]*\[/, "", needs); sub(/\].*/, "", needs) }
+    END { count = split(needs, names, /[ ,]+/); for (n = 1; n <= count; n++) if (names[n] != "" && !(names[n] in may_fail)) print names[n] }'
+}
+
+# read_jobs <run id> <sha>: reads the run's jobs (GitHub's JSON on stdin). First line: "running", or "ask" when the run itself has to be
+# asked: every job ended, the gate did, or the answer is not this run's list of jobs. While it runs, a line "<job id> <name>" follows for
+# every job that failed for good, first one first: it completed with "failure" (a failed try inside a job that goes on is none, nor is a
+# cancelled or skipped job), it counts (counting_jobs; a matrix job is called "<job> (<part>)"), and the run is on its first attempt (a
+# rerun by hand can still turn it green).
+read_jobs() {
+  jq -r --argjson run "$1" --arg counting "$(counting_jobs "$2")" '
+    ($counting | split("\n") | map(select(. != ""))) as $counting
+    | (.jobs | if type == "array" then . else [] end) as $jobs
+    | if ($jobs | length) == 0 or any($jobs[]; .run_id != $run) or all($jobs[]; .status == "completed")
+        or any($jobs[]; .name == "gate" and .status == "completed") then "ask"
+      else "running",
+        (if all($jobs[]; .run_attempt == 1) then $jobs else [] end
+          | map(select(.status == "completed" and .conclusion == "failure"
+              and (.name as $name | any($counting[]; . as $job | $name == $job or ($name | startswith($job + " ("))))))
+          | sort_by(.completed_at)[] | "\(.id) \(.name)")
+      end' 2>/dev/null
+}
+
+# log_readable <job id>: GitHub hands out the job's log (it can come a little after the job's end). Newer gh versions refuse a log with
+# colour codes unless told otherwise; older ones do not know the option.
+log_readable() {
+  local file status=1
+  file="$(mktemp)" || return 1
+  if timeout 60 gh api --allow-escape-sequences "repos/$(ship_repo)/actions/jobs/$1/logs" >"$file" 2>/dev/null </dev/null \
+    || timeout 60 gh api "repos/$(ship_repo)/actions/jobs/$1/logs" >"$file" 2>/dev/null </dev/null; then
+    [[ -s "$file" ]] && status=0
+  fi
+  rm -f "$file"
+  return "$status"
+}
+
+# validate_look <run id> <sha>: one look at a Validate run this ship started. Sets look_conclusion: nothing while it runs, the run's own
+# conclusion once it ended, "failure" (and look_failed, the names) as soon as a job failed for good (read_jobs) and its log can be read, so
+# that the caller may stop waiting and cancel the rest. Green comes from the run's own conclusion alone. Every second look reads the jobs
+# instead of the run (the ships share one hourly limit of requests), and asks the run too when the jobs do not say that it goes on: a
+# green run is noticed as soon as before, one whose list of jobs lags behind one look later. Called directly, never in $(...): it counts.
+look_conclusion="" look_failed="" look_count=0
+validate_look() {
+  local jobs lines id _
+  look_conclusion="" look_failed=""
+  look_count=$((look_count + 1))
+  if ((look_count % 2 == 0)) && jobs="$(ship_api "repos/$(ship_repo)/actions/runs/$1/jobs?per_page=100")" \
+    && lines="$(read_jobs "$1" "$2" <<<"$jobs")" && [[ "${lines%%$'\n'*}" == running ]]; then
+    lines="$(sed 1d <<<"$lines")"
+    while read -r id _; do
+      if [[ ! "$id" =~ ^[0-9]+$ ]] || ! log_readable "$id"; then continue; fi
+      look_failed="$(cut -d' ' -f2- <<<"$lines")"
+      look_conclusion=failure
+      return 0
+    done <<<"$lines"
+    return 0
+  fi
+  look_conclusion="$(run_conclusion "$1")" || look_conclusion=""
+}
+
+# validate_red <run id> <conclusion>: the result lines of a red Validate.
+validate_red() {
+  local name
+  say "validate=1 ($2)"
+  if [[ -z "$look_failed" ]]; then failed_jobs "$1"; return; fi
+  while IFS= read -r name; do echo "failed job: $name"; done <<<"$look_failed"
+  say "validate: the rest of run $1 is not waited for"
 }
 
 # failed_jobs <run id>: the failed jobs of a Validate run by name (Validate's own logs are on its run page).

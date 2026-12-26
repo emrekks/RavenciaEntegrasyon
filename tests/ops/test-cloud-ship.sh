@@ -278,6 +278,16 @@ run topic
 assert_eq 2 "$(dispatches)" "a commit whose run has ended can be shipped again"
 setup
 echo "9001 completed failure" >"$FAKE/polls/600"
+log_of "sha=$sha branch=codex/topic" "validate run: 77" "validate=1 (failure)" "failed job: backend (unit-2)" "validate: the rest of run 77 is not waited for" \
+  "not pushed: the release failed Validate" "ship lock: released" "train: validate run 77 cancelled" >"$FAKE/logs/9001"
+echo '9101 backend (unit-2)' >"$FAKE/failed/77"
+log_of "  Failed Tests.Orders.Totals [3 s]" "##[error]Process completed with exit code 1." >"$FAKE/logs/9101"
+run topic
+assert_contains "$out" "failed: backend (unit-2) (https://github.com/owner/repo/actions/runs/77/job/9101)" "a ship that stopped at the first failed job names it"
+assert_contains "$out" "      Failed Tests.Orders.Totals [3 s]" "with the failing part of its log"
+assert_eq "not pushed: ship run 600 ended failure" "$(tail -n 1 <<<"$out")" "and ends as every red ship"
+setup
+echo "9001 completed failure" >"$FAKE/polls/600"
 log_of "sha=$sha branch=codex/topic" "validate run: 77" "validate=0 (success)" "pushed" "deploy failed: run 88 is not an SSH connection failure; not rerun" "not live yet: deploy run 88 failed" >"$FAKE/logs/9001"
 echo "9103 deploy" >"$FAKE/failed/88"
 log_of "one" "two" "##[error]Process completed with exit code 1." >"$FAKE/logs/9103"

@@ -14,6 +14,7 @@
 #   ship-run/no-url           present: `gh workflow run` names no run, so ship.sh looks for it in the list
 #   ship-run/listed           that list: "<id> <created_at>" lines of the runs titled "Ship <topic>"
 #   validate-failed-log       what `gh run view <id> --log-failed` prints
+#   validate-failed-jobs      the ids of the failed jobs of any Validate run; validate-job-log/<id>: such a job's log
 #   active-ship-runs          what `gh run list --workflow ship.yml` with ship.sh's filter prints: "<id> <createdAt>" of the
 #                             Ship runs that are queued or running
 #   drop-lock-on-validate     present: asking for the Validate run of a branch removes every ship-lock ref (another ship took
@@ -76,7 +77,7 @@ case "$method $path" in
   "GET actions/runs?"*) ;;
   "GET actions/runs/"*/jobs*)
     id="${path#actions/runs/}" id="${id%%/*}"
-    [[ "$id" == 777 && -d "$state/ship-run" ]] || exit 0
+    [[ "$id" == 777 && -d "$state/ship-run" ]] || { cat "$state/validate-failed-jobs" 2>/dev/null; exit 0; }
     if [[ "$filter" == *steps* ]]; then echo "9001 $(next "$state/ship-run/steps" 2>/dev/null)"; else echo 9001; fi ;;
   "GET actions/runs/"*)
     id="${path#actions/runs/}"
@@ -96,6 +97,9 @@ case "$method $path" in
       fail_with 404 "Not Found"
     fi ;;
   "GET actions/jobs/9001/logs") cat "$state/ship-run/log" 2>/dev/null ;;
+  "GET actions/jobs/"*/logs)
+    id="${path#actions/jobs/}"
+    cat "$state/validate-job-log/${id%%/*}" 2>/dev/null || fail_with 404 "Not Found" ;;
   "GET actions/workflows/ship.yml/runs"*) cat "$state/ship-run/listed" 2>/dev/null ;;
   "GET actions/workflows/"*) ;;
   "GET git/matching-refs/"*)

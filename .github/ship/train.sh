@@ -17,8 +17,9 @@
 # nothing is checked out) goes to codex/train-<time>-<run>-<round> and is validated once. While that runs a ship whose own Validate turns
 # red, or that stopped (its offer is gone), is dropped and the train is built again without it. A ship whose commit conflicts
 # is dropped and ships alone; so is one whose merge gives a workflow file a content of its own (new_workflow: GitHub would refuse the
-# whole train branch for it). A red train drops the ships whose own Validate is red and goes again; when none is red, the
-# train disbands. Green: main is pushed once (only when main is its ancestor, never forced) and every ship taken along gets
+# whole train branch for it). A train is red as soon as one job of its Validate failed for good (ship-actions.sh, validate_look); the
+# rest of that run is cancelled. A red train drops the ships whose own Validate is red and goes again; when none is red, the train
+# disbands. Green: main is pushed once (only when main is its ancestor, never forced) and every ship taken along gets
 # pushed/<train sha>; each then prints "pushed (train: ...)" and waits for the Deploy and the live images of that commit
 # itself, without another Validate. A branch Validate of these ships that still waits or runs is cancelled (cancel_shipped). Main moved outside ship, a lost lock or a failed push disbands the train and stops this
 # ship, as without a train; no time for another round (SHIP_TRAIN_DEADLINE) disbands it too. This ship's own conflict with
@@ -301,9 +302,10 @@ watch_members() {
   return 0
 }
 
-# watch_train <sha> <branch>: the train's Validate. 0 green, 4 red, 3 this ship's own Validate red, 2 a ship dropped, 1 unknown.
+# watch_train <sha> <branch>: the train's Validate. 0 green, 4 red (as soon as one job failed for good: validate_look), 3 this ship's
+# own Validate red, 2 a ship dropped, 1 unknown.
 watch_train() {
-  local n conclusion last=0 now status every find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-194}" found=0 began
+  local n last=0 now status every find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-194}" found=0 began
   began="$(date +%s)"
   # Each check reads every ship on board, so a long train is checked less often (queue.sh, spread); the train's own Validate is not.
   every=$((check_every * $(spread "${#included[@]}")))
@@ -312,11 +314,10 @@ watch_train() {
       if train_vid="$(validate_run_id "$1" "$2")"; then echo "validate run: $train_vid"; found="$n"
       else train_vid=""; ((n >= find)) && { say "validate run not found"; return 1; }; fi
     fi
-    if [[ -n "$train_vid" ]] && conclusion="$(run_conclusion "$train_vid")" && [[ -n "$conclusion" ]]; then
-      if [[ "$conclusion" == success ]]; then say "validate=0 ($conclusion)"; return 0; fi
-      say "validate=1 ($conclusion)"
-      failed_jobs "$train_vid"
-      return 4
+    if [[ -n "$train_vid" ]]; then
+      validate_look "$train_vid" "$1"
+      if [[ "$look_conclusion" == success ]]; then say "validate=0 ($look_conclusion)"; return 0; fi
+      if [[ -n "$look_conclusion" ]]; then validate_red "$train_vid" "$look_conclusion"; return 4; fi
     fi
     ((n - found < wait)) || break
     now="$(date +%s)"
@@ -332,11 +333,13 @@ watch_train() {
   return 1
 }
 
-# bisect: after a red train, waits for the branch Validates of its ships. 0 when ships whose own Validate is red were dropped,
-# 3 when this ship's own is red, 1 when none is.
+# bisect: after a red train, waits for the branch Validates of its ships; only they name the guilty one, never the train's own jobs, so a
+# train that was red early finds the same one. They can still run then: a long train is asked about less often, as in watch_train.
+# 0 when ships whose own Validate is red were dropped, 3 when this ship's own is red, 1 when none is.
 bisect() {
-  local i n pending dropped=""
-  for ((n = 0; n < ${SHIP_VALIDATE_WAIT_TRIES:-180}; n++)); do
+  local i n pending dropped="" every
+  every="$(spread "${#included[@]}")"
+  for ((n = 0; n < ${SHIP_VALIDATE_WAIT_TRIES:-180}; n += every)); do
     pending=""
     validate_state "$ship_sha" "$ship_branch" || vstate=running
     [[ "$vstate" == red ]] && return 3
@@ -350,7 +353,7 @@ bisect() {
       esac
     done
     [[ -n "$dropped" || -z "$pending" ]] && break
-    sleep "$train_poll"
+    for ((i = 0; i < every; i++)); do sleep "$train_poll"; done
   done
   [[ -n "$dropped" ]]
 }

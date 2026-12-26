@@ -146,6 +146,23 @@ assert_not_contains "$out" "ship run 777 ended" "no extra line: the validate lin
 assert_not_contains "$out" "Process completed" "GitHub's error marker does not pass"
 assert_eq "$base" "$(remote_main)" "main is untouched"
 
+echo "dispatch: a Validate that was red early"
+# The Ship run stopped at the first failed job; that Validate is still ending, and gh refuses --log-failed for it.
+setup
+printf 'in_progress -\ncompleted failure\n' > "$SHIP_TEST_STATE/ship-run/states"
+printf 'Validate\n' > "$SHIP_TEST_STATE/ship-run/steps"
+log_of "sha=$sha branch=codex/topic" "validate run: 4242" "validate=1 (failure)" "failed job: backend (unit-2)" \
+  "validate: the rest of run 4242 is not waited for" "not pushed: the release failed Validate" > "$SHIP_TEST_STATE/ship-run/log"
+mkdir -p "$SHIP_TEST_STATE/validate-job-log"
+printf '51\n52\n' > "$SHIP_TEST_STATE/validate-failed-jobs"
+printf '2026-12-26T10:00:00Z   Failed MarketplaceHub.Tests.OrderTests.Totals [FAIL]\n2026-12-26T10:00:01Z some other output\n' > "$SHIP_TEST_STATE/validate-job-log/52"
+run_ship
+assert_eq 1 "$code" "a Validate that was red early fails the ship"
+has_line "$out" "validate: the rest of run 4242 is not waited for" "the run says that it did not wait"
+assert_contains "$out" "Failed MarketplaceHub.Tests.OrderTests.Totals [FAIL]" "and the failing tests come from the failed jobs' own logs"
+assert_not_contains "$out" "some other output" "only the failing test lines"
+assert_not_contains "$out" "Not Found" "a job without a log is passed over"
+
 echo "dispatch: gh names no run"
 setup
 touch "$SHIP_TEST_STATE/ship-run/no-url"

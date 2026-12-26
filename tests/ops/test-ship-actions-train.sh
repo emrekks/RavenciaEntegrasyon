@@ -186,7 +186,7 @@ EOF
   chmod +x "$s/origin.git/hooks/update"
 }
 # main_moves <file> <content>: another ship's commit on main.
-main_moves() { (cd "$s/dev" && git checkout --quiet main && printf '%s\n' "$2" > "$1" && git add "$1" && git commit --quiet -m "main moves" && git push --quiet origin main); }
+main_moves() { (cd "$s/dev" && git checkout --quiet main && mkdir -p "$(dirname -- "$1")" && printf '%s\n' "$2" > "$1" && git add "$1" && git commit --quiet -m "main moves" && git push --quiet origin main); }
 
 # A ship and main both changed ci.yml: that ship leaves the train, the others go on.
 wf_origin wf-member
@@ -434,6 +434,94 @@ fi
 assert_eq "1" "$(rc 502)" "the red ship stops"
 assert_contains "$(out 502)" "validate=1 (failure)" "with its Validate's result line"
 assert_eq "train carried $train_sha" "$(kv 501 mode) $(kv 503 mode) $(kv 503 sha)" "the others reach main in the second train"
+
+# --- a train that is red early ----------------------------------------------------------------------------------------------
+# The first job of the train's Validate that failed for good ends the wait: its run is cancelled, and the branch Validates of its ships
+# name the guilty one, as after a run that ended red.
+# red_early <job>: the train's run 900 goes on with that job failed; its log can be read.
+red_early() {
+  main_moves "$ci" "$(cat "$repository_root/$ci")"
+  printf '900\n901\n' > "$FAKE_GH_STATE/train-validate"
+  set_run 900 in_progress
+  set_run 901 success
+  answer GET "actions/runs/900/jobs?per_page=100" 1 "{\"jobs\":[{\"id\":1,\"run_id\":900,\"name\":\"frontend\",\"status\":\"in_progress\",\"conclusion\":null,\"run_attempt\":1},{\"id\":2,\"run_id\":900,\"name\":\"$1\",\"status\":\"completed\",\"conclusion\":\"failure\",\"run_attempt\":1}]}"
+  answer GET "actions/jobs/2/logs" 1 "a log"
+}
+cancelled_runs() { sed -n 's#^POST .*actions/runs/\([0-9]*\)/cancel.*#\1#p' "$FAKE_GH_STATE/calls.log" | sort -n | tr '\n' ' ' | sed 's/ $//'; }
+
+# The guilty branch turns red only after the train was stopped: it is waited for, dropped, and the innocent ones reach main.
+setup early-guilty
+red_early "backend (unit-1)"
+branch a a.txt a success
+branch b b.txt b in_progress
+branch c c.txt c success
+before="$(remote main)"
+( for _ in $(seq 1 1200); do grep -q '/runs/900/cancel' "$FAKE_GH_STATE/calls.log" 2>/dev/null && break; sleep 0.05; done; sleep 0.5; set_run "${vid_of[b]}" failure ) &
+blocker
+ship_run 511 a SHIP_CANCEL_TOKEN=owner
+ship_run 512 b SHIP_CANCEL_TOKEN=owner
+ship_run 513 c SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+train_sha="$(remote main)"
+assert_contains "$(out 511)" "validate=1 (failure)
+failed job: backend (unit-1)
+validate: the rest of run 900 is not waited for" "a train is red with its first failed job"
+assert_eq "900" "$(cancelled_runs)" "only that train's run is cancelled"
+assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the innocent ships reach main without the guilty one"
+assert_eq "train carried" "$(kv 511 mode) $(kv 513 mode)" "(both of them, in the second train)"
+assert_eq "1" "$(rc 512)" "the guilty one stops"
+assert_not_contains "$(out 512)" "backend (unit-1)" "with its own Validate's lines, not the train's"
+assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone"
+
+# The ship that drives the train is the guilty one: its own run's lines, not the train's failed job once more.
+setup early-holder
+red_early ops
+branch a a.txt a in_progress
+branch b b.txt b success
+answer GET "actions/runs/${vid_of[a]}/jobs?per_page=100" 1 '{"jobs":[{"name":"frontend","conclusion":"failure"}]}'
+( for _ in $(seq 1 1200); do grep -q '/runs/900/cancel' "$FAKE_GH_STATE/calls.log" 2>/dev/null && break; sleep 0.05; done; set_run "${vid_of[a]}" failure ) &
+blocker
+ship_run 521 a SHIP_CANCEL_TOKEN=owner
+ship_run 522 b SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+assert_eq "1 alone" "$(rc 521) $(kv 522 mode)" "a red ship that drives the train stops; the other goes on"
+assert_contains "$(out 521)" "validate run: ${vid_of[a]}
+validate=1 (failure)
+failed job: frontend" "and names what failed in its own run"
+assert_eq 1 "$(grep -c '^failed job: ops$' "$s/out-521")" "(the train's failed job is named once)"
+
+# Nobody's own Validate is red: the train waits for the one that still runs, then disbands. GitHub refuses the cancel: nothing hangs on it.
+setup early-disband
+red_early "backend-postgres (rest)"
+answer POST "actions/runs/900/cancel" 1 "!HTTP 500"
+branch a a.txt a success
+branch b b.txt b in_progress
+before="$(remote main)"
+( for _ in $(seq 1 1200); do grep -q '/runs/900/cancel' "$FAKE_GH_STATE/calls.log" 2>/dev/null && break; sleep 0.05; done; sleep 1; set_run "${vid_of[b]}" success ) &
+blocker
+ship_run 531 a SHIP_CANCEL_TOKEN=owner
+ship_run 532 b SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+assert_contains "$(out 531)" "train disbanded (the train failed Validate): every ship goes on alone" "a train red early with no red branch disbands"
+assert_eq "alone alone $before" "$(kv 531 mode) $(kv 532 mode) $(remote main)" "every ship goes on alone and nothing reached main"
+assert_eq "" "$(left_refs)" "with no ref left, though GitHub refused the cancel"
+
+# A job that may fail does not stop a train: its run is waited for and decides.
+setup early-optional
+red_early image-mirror
+branch a a.txt a success
+branch b b.txt b success
+( for _ in $(seq 1 1200); do (($(grep -c '/runs/900/jobs' "$FAKE_GH_STATE/calls.log" 2>/dev/null) >= 2)) && break; sleep 0.05; done; set_run 900 success ) &
+blocker
+ship_run 541 a SHIP_CANCEL_TOKEN=owner
+ship_run 542 b SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+assert_eq "train carried 1" "$(kv 541 mode) $(kv 542 mode) $(train_rounds)" "a train whose optional job failed goes to main when its run is green"
+assert_eq "" "$(cancelled_runs)" "and nothing is cancelled"
 
 # --- whether the ships still wait cannot be read right before the push -------------------------------------------------------
 # One failed read (three tries) is asked again; without any answer nothing is pushed on a doubt. Both trains are green.

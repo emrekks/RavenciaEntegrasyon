@@ -432,6 +432,25 @@ run_lines() {
   sed -e 's/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z \{0,1\}//' "$1" | grep -E "$result_pattern" || true
 }
 
+# failing_lines <validate run id>: the failing tests in the logs of its failed jobs. A Ship run stops at the first job that failed, so its
+# Validate can still be ending when it is read; `--log-failed` refuses such a run, the log of a job that ended is there.
+failing_lines() {
+  local found jobs job log words="FAIL |AssertionError|\[FAIL\]| error |Error Message"
+  found="$(gh run view "$1" --log-failed 2>/dev/null | grep -E "$words" | head -20)"
+  if [[ -z "$found" ]]; then
+    jobs="$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" \
+      --jq '[.jobs[] | select(.conclusion == "failure" and .name != "gate") | .id][:4][]' 2>/dev/null)" || jobs=""
+    for job in $jobs; do
+      [[ "$job" =~ ^[0-9]+$ ]] || continue
+      # Newer gh versions refuse a log with colour codes unless told otherwise; older ones do not know the option.
+      log="$(gh api --allow-escape-sequences "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null)" \
+        || log="$(gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null)" || continue
+      found+="$(grep -E "$words" <<<"$log" | head -20)"$'\n'
+    done
+  fi
+  sed '/^$/d' <<<"$found" | head -20
+}
+
 # report_run <run id> <conclusion> <log file, may be empty>: prints the run's result lines and, when the run ended without
 # one that explains it, a last line of the same kind. Returns 0 only when the commit is live.
 report_run() {
@@ -447,7 +466,7 @@ report_run() {
   if grep -q '^validate=1' <<<"$lines"; then
     # The failing tests, as the local path prints them: from the Validate run the Ship run named.
     vid="$(sed -n 's/^validate run: \([0-9][0-9]*\)$/\1/p' <<<"$lines" | tail -1)"
-    [[ -n "$vid" ]] && gh run view "$vid" --log-failed 2>/dev/null | grep -E "FAIL |AssertionError|\[FAIL\]| error |Error Message" | head -20
+    [[ -n "$vid" ]] && failing_lines "$vid"
     return 1
   fi
   grep -qE '^(not pushed|not shipped|not live yet|validate result unknown|validate run not found)' <<<"$lines" && return 1
