@@ -321,7 +321,7 @@ _Son doğrulama: 9 Aralık 2026._
    reddedilen varyantı kalmayan mağaza. Bütünüyle reddedilen sipariş okumasının uyarısını kapatmaz: kayıt hangi paketin reddedildiğini tutmaz,
    siparişin sonraki okuması da onu kanıtlamaz. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
    teklif uyarısını 15 dakikalık stok taraması kapatır, gönderilecek değişiklik bulmasa da; stok kaydı uyarısı için okuduğu tekliflerin hepsinin
-   stok kaydı olmalıdır (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
+   stok kaydı olmalıdır; eksik varken tarama uyarıyı her turda yeniler, yaşından kapanmaz (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
    `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
    kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda

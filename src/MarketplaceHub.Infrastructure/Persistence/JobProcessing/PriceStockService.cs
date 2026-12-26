@@ -602,6 +602,9 @@ internal sealed partial class PriceStockService(
             var code = build.Error!.Code;
             if (code == "INVENTORY_REQUIRED")
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", code, build.Error.Message, cancellationToken);
+            // Nothing to send, but an offer still has no panel stock: the note is seen again, so it does not close by age and come back.
+            else if (code == "NO_EXTERNAL_CHANGES" && composer.MissingInventorySkus is { Count: > 0 } missing)
+                await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(missing), cancellationToken);
             // Every offer the pass could send is one the user has to fix: each is reported by itself.
             foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
