@@ -288,7 +288,7 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   da vardır, orada taslak hücreler yeni liste fiyatını gösterir; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
   kalan varyant nedeniyle atlanır; onay "Filtredeki 223 modelin 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
   büyük değişim ayrıca söylenir; yazılamayan varyantlar bildirimde nedenleriyle), Değer Ata (Uygula bir kez daha sorar:
-  "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
+  "Filtredeki 223 renk kartının KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
   Satışa Aç ve Satışa Kapat ("Filtredeki N model satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.

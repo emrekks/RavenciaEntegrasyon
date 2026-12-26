@@ -157,7 +157,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       settledJobIds: followed.map(item => item.jobId) })
   }, [followed, settled, onDone, mode])
 
-  // The plain line before Gönder: what goes where ("12 ürün, 96 varyant, Stok ve Fiyat, 6 pazaryeri").
+  // The plain line before Gönder: what goes where ("12 renk kartı, 96 varyant, Stok ve Fiyat, 6 pazaryeri").
   const footNote = data && !chosen.length && eligible.length ? 'En az bir pazaryeri seçin.' : data ? sendSummary(data, mode, chosen.length) : ''
   const marketText = (connection: StockResendPreview['connections'][number]) => {
     const parts = [`${connection.sendCount.toLocaleString('tr-TR')} satır`]
