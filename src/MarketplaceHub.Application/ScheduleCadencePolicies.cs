@@ -289,6 +289,8 @@ public static class PazaramaOpenOrderPolicy
 public static class HepsiburadaPackagePolicy
 {
     public const string OrderToReadCode = "HEPSIBURADA_PACKAGE_ORDER_TO_READ";
+    // A package row without its order, id or event time; the order read that brings the package closes its record.
+    public const string OrderLinkMissingCode = "HEPSIBURADA_PACKAGE_ORDER_LINK_MISSING";
     public const int MaxOrderReadsPerRun = 10;
     // New orders and open packages are read every run; the shipped, delivered and undelivered lists (three
     // more requests a run) change rarely and are read every five minutes at most, or on a full read.

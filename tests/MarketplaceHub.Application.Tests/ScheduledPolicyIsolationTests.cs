@@ -16,7 +16,7 @@ public sealed class ScheduledPolicyIsolationTests
     public async Task APolicyThatThrowsIsSkippedWithWhatItAddedAndTheOthersGoOn()
     {
         // The change tracker works without a database: nothing here is saved.
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var failures = new List<Exception>();
         var first = NewTenant("first");
         var broken = NewTenant("broken");
@@ -44,7 +44,7 @@ public sealed class ScheduledPolicyIsolationTests
     [Fact]
     public async Task ACancellationOrALostDatabaseConnectionStillEndsThePass()
     {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var failures = new List<Exception>();
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => ScheduledPolicyIsolation.RunAsync(db, () => throw new OperationCanceledException(), failures.Add));
@@ -83,7 +83,7 @@ public sealed class ScheduledPolicyIsolationPostgreSqlTests(PostgreSqlTenantIsol
         var broken = NewConnection(tenant.Id, "policy-broken");
         var healthy = NewConnection(tenant.Id, "policy-healthy");
         var failing = new FailingReferenceRead(broken.Id);
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(failing)
             .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).Options);
         await using var transaction = await db.Database.BeginTransactionAsync();

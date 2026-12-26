@@ -537,6 +537,7 @@ internal sealed partial class PriceStockService
         var refusedPrices = isTrendyol ? await TrendyolPriceRefusal.OpenIssuesAsync(db, tenantId, connectionId, cancellationToken) : [];
         // Counted before the loop below records the sent values as the confirmed ones.
         sync.NoChange = isPttAvm ? PttAvmNoChangeMeasure.TryOf(payload.Lines, offers, lineByBarcode, logger) : null;
+        var unproven = isPttAvm ? await PttAvmUnprovenAnswers.NotesAsync(db, tenantId, connectionId, sync.Job.Id, payload.Lines, offers, lineByBarcode, cancellationToken) : null;
         foreach (var line in payload.Lines)
         {
             var found = isHepsiburada
@@ -658,8 +659,10 @@ internal sealed partial class PriceStockService
                 if (!stockCurrent || !priceCurrent)
                 {
                     superseded++;
-                    sendLog.Settle(line, PriceStockSendResults.Superseded, null, "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.");
+                    sendLog.Settle(line, PriceStockSendResults.Superseded, unproven is null ? null : PttAvmUnprovenAnswers.SupersededCode(found.Remote),
+                        "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.");
                 }
+                else if (unproven?.GetValueOrDefault(line.OfferId) is { } note) sendLog.Settle(line, PriceStockSendResults.Applied, PriceStockSendResults.UnprovenNoChange, Short(note, 500));
                 else sendLog.Settle(line, repeatOfConfirmed ? PriceStockSendResults.Unchanged : PriceStockSendResults.Applied, repeatOfConfirmed ? SafeCode(found.Remote!.ErrorCode) : null);
             }
             else if (isTrendyol && !line.PriceOmitted && TrendyolPriceRefusal.IsPriceRefusal(found.Remote!.Reasons ?? (found.Remote.ErrorCode is { } onlyReason ? [onlyReason] : null)))

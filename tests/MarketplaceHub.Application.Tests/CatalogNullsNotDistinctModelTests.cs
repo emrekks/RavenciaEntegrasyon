@@ -14,7 +14,7 @@ public sealed class CatalogNullsNotDistinctModelTests
     [Fact]
     public void CatalogUniquesTreatNullsAsEqual()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=schema-model-only;Username=none;Password=none").Options);
         var assignments = Assert.Single(db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ProductAttributeAssignment))!.GetIndexes(), index => index.IsUnique
             && index.Properties.Select(property => property.Name).SequenceEqual(new[]

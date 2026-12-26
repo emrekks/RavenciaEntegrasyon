@@ -53,7 +53,9 @@ case "$1 ${2:-}" in
       *Config.Image*) awk -v s="$4" '$1 == s { print $2 }' "$WORK/running" ;;
       *.Image*) awk -v s="$4" '$1 == s { print $3 }' "$WORK/running" ;;
     esac ;;
-  "compose "*) [[ "$*" != *" up "* ]] || echo "up app=$MARKETPLACEHUB_APP_IMAGE edge=$MARKETPLACEHUB_EDGE_IMAGE$([[ "$*" != *--force-recreate* ]] || echo " recreate") ${*: -3}" >> "$WORK/calls" ;;
+  "compose "*)
+    [[ "$*" != *" up "* || -z "${LOCK_PROBE:-}" ]] || { if flock --nonblock "$LOCK_PROBE" true 9>&-; then echo free; else echo held; fi > "$WORK/lock-during-up"; }
+    [[ "$*" != *" up "* ]] || echo "up app=$MARKETPLACEHUB_APP_IMAGE edge=$MARKETPLACEHUB_EDGE_IMAGE$([[ "$*" != *--force-recreate* ]] || echo " recreate") ${*: -3}" >> "$WORK/calls" ;;
   "build "*)
     while [[ "$1" != -t ]]; do shift; done
     echo "build $2" >> "$WORK/calls"; echo "$2 sha256:built" >> "$WORK/images" ;;
@@ -141,6 +143,12 @@ assert_eq "" "$(cat "$work/calls")" "a rollback started during a deploy waits"
 exec 7>&-
 status=0; wait "$waiting" || status=$?
 assert_eq "0:2" "$status:$(wc -l < "$work/calls" | tr -d ' ')" "and runs once the deploy has ended ($(cat "$work/waiting"))"
+
+# And a deploy that arrives during the rollback finds the lock taken (ci-entrypoint.sh waits for the same file).
+serving "$rev_a" sha256:1 "$rev_c"
+status=0; output="$(LOCK_PROBE="$state/.lock" rollback "$rev_b" --skip-backup)" || status=$?
+assert_eq "0:held" "$status:$(cat "$work/lock-during-up")" "the rollback holds the deploy lock while it replaces the containers ($output)"
+assert_eq free "$(if flock --nonblock "$state/.lock" true; then echo free; else echo held; fi)" "and lets it go at its end"
 
 # With sudo (HOME is root's, so another lock file and another .hold): refused. Only root can show it.
 if (( EUID == 0 )); then

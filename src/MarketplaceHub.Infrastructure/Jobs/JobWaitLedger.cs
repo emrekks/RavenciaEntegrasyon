@@ -229,6 +229,20 @@ public sealed class JobWaitLedger(TimeProvider clock)
         return new JobWaitBreakdown(notDue, Milliseconds(lockWait), Milliseconds(backoff), quotaHold, slot);
     }
 
+    // The runs of the connection's group this process saw during the wait: what OtherCopyLockWaits need not look for.
+    public IReadOnlyList<Span> KnownHolds(LeasedJob job)
+    {
+        if (job.ConnectionId is not { } connection || job.LockGroup is not { Length: > 0 } group || job.EligibleAt is not { } from || job.QueueWait is not { } wait) return [];
+        var to = from + wait;
+        lock (gate)
+        {
+            var spans = busy.TryGetValue((connection, group), out var done) ? done.Where(span => span.To >= from && span.From < to).ToList() : [];
+            foreach (var (jobId, run) in running)
+                if (jobId != job.Id && run.ConnectionId == connection && run.LockGroup == group) spans.Add(new Span(run.From, to));
+            return spans;
+        }
+    }
+
     // How long the job was not due before EligibleAt: since its previous run ended (seen by this process), or since it was
     // queued when it never ran, failed or was retried. Otherwise not known.
     private int? NotDue(JobWaitQuery query)

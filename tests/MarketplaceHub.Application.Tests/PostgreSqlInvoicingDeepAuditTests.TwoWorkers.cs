@@ -274,7 +274,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
 
     // One worker process: its own pool (Npgsql pools by connection string) and context.
     private static AppDbContext TwoWorkerContext(string process, TimeProvider clock) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"))
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"))
         { ApplicationName = $"mw-invoice-worker-{process}" }.ConnectionString).Options, clock);
 
     // Signals when the request reaches it and answers only when released.

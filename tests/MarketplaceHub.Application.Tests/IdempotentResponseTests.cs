@@ -90,7 +90,7 @@ public sealed class IdempotentResponseTests
     public void SessionLookup_TranslatesToOneStatementOverSessionUserMembershipAndSecurity()
     {
         // Translation needs no database; a query EF could not translate would throw here instead of at sign-in.
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 
         var sql = SessionAuthMiddleware.Lookup(db, "hash").ToQueryString();
 

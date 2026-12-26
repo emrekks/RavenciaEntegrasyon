@@ -450,7 +450,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
     [Fact]
     public async Task ARefusalSurvivesAFailedGapRead()
     {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=x;Username=x;Timeout=1").Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=x;Username=x;Timeout=1").Options);
         var service = new PublicationReadinessService(db, new CatalogPublicationService(db, Configuration(), new FrozenClock(Start)));
         Assert.Null(await service.GapOfAsync(Guid.NewGuid(), Guid.NewGuid(), new("DESI_REQUIRED", "Desi girilmemiş.", 422), CancellationToken.None));
     }

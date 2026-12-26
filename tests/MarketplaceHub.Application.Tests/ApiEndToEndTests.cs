@@ -264,7 +264,7 @@ public sealed class ApiEndToEndFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         if (string.IsNullOrWhiteSpace(connectionString)) return;
-        await using (var migrate = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options))
+        await using (var migrate = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options))
             await migrate.Database.MigrateAsync();
 
         Host = new ApiTestHost(connectionString);

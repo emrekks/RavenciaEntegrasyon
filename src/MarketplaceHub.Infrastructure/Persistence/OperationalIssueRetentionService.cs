@@ -28,12 +28,13 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // The same goes for a marketplace listing without its panel product, a variant whose Web Color stayed empty and an order the panel
     // could not take from the stock (owner, 25 Dec 2026: "open until it is put right"): they close when the match, the colour or the
     // count is made or the listing is gone (OrphanedOperationalIssues, UnmatchedListingIssues, WebColorIssues, StockShortfallNotices).
+    // The nightly check's open differences close with a read that finds them gone (FullStockReconcileIssues), however long none is made.
     // A line Hepsiburada listed and the panel's order lacks stays open until the panel has it (HepsiburadaStatuslessOrders.CloseArrivedAsync).
     private static readonly string[] OwnerWorkCodes =
     [
         InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode,
         OrphanedOperationalIssues.MappingUnmatchedCode, WebColorIssues.MappingRequiredCode, WebColorIssues.ValueUnmappedCode, StockShortfallNotices.IssueCode,
-        HepsiburadaStatuslessOrders.MissingLineCode
+        HepsiburadaStatuslessOrders.MissingLineCode, FullStockReconcileIssues.Code
     ];
 
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
@@ -59,6 +60,15 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
                 .SetProperty(issue => issue.Status, IssueStatus.Resolved)
                 .SetProperty(issue => issue.ResolutionKind, OperationalIssueKinds.ResolvedStale)
                 .SetProperty(issue => issue.ResolvedAt, now), cancellationToken);
+    }
+
+    // The open "Gece Kontrolünde Kapanmayan Fark" records of every tenant say whether a control still reads them (FullStockReconcileIssues).
+    public async Task RefreshOpenDifferencesAsync(bool globalWrites, CancellationToken cancellationToken)
+    {
+        var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.RefreshOpenDifferencesAsync").AsNoTracking()
+            .Where(issue => issue.Status != IssueStatus.Resolved && issue.Code == FullStockReconcileIssues.Code && issue.TenantId != null && issue.ConnectionId != null)
+            .Select(issue => new { TenantId = issue.TenantId!.Value, ConnectionId = issue.ConnectionId!.Value }).ToListAsync(cancellationToken);
+        foreach (var issue in open) await FullStockReconcileIssues.RefreshScheduleAsync(db, issue.TenantId, issue.ConnectionId, globalWrites, cancellationToken);
     }
 
     public const string PackageQuantityRejectedCode = "PACKAGE_QUANTITY_INVARIANT_REJECTED";

@@ -19,15 +19,20 @@ public sealed class TenantQueryFilterTests
     {
         var scope = new TenantQueryScope(enforced);
         if (tenantId is { } tenant) scope.Use(tenant);
-        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Connection).Options, TimeProvider.System, scope);
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Connection).Options;
+        return enforced ? TestDb.New(options, TimeProvider.System, scope) : TestDb.WithoutTenantFilter(options, "The model with the switch off is what this class compares.", scope);
     }
+
+    // A context made the way the migrator and the lease writes make theirs: with `new` and no scope.
+    private static AppDbContext Unscoped() =>
+        TestDb.WithoutTenantFilter(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Connection).Options, "A context made without a scope is what the filtered one is compared with.");
 
     private static int FilterCount(AppDbContext db) => db.Model.GetEntityTypes().Sum(entity => entity.GetDeclaredQueryFilters().Count);
 
     [Fact]
     public void Off_the_model_carries_no_query_filter_like_a_context_made_without_a_scope()
     {
-        using var plain = DashboardOrderVisibilityTests.MetadataOnlyContext();
+        using var plain = Unscoped();
         using var off = Context(enforced: false);
         using var offWithScope = Context(enforced: false, Guid.NewGuid());
         Assert.Equal(0, FilterCount(plain));
@@ -68,7 +73,7 @@ public sealed class TenantQueryFilterTests
     public void Off_sends_the_SQL_of_before_and_on_without_a_scope_only_adds_a_true_switch()
     {
         var tenant = Guid.NewGuid();
-        using var before = DashboardOrderVisibilityTests.MetadataOnlyContext();
+        using var before = Unscoped();
         using var off = Context(enforced: false);
         using var offInAJob = Context(enforced: false, tenant);
         using var onNoScope = Context(enforced: true);

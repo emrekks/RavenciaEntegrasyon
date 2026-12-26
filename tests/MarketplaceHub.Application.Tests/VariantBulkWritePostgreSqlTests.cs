@@ -24,7 +24,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
     private const string StockReason = "Hızlı varyant stok düzenleme";
     private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
 
-    private static AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
 
     private async Task<Guid[]> SeedConnectionsAsync()
     {

@@ -117,7 +117,7 @@ public sealed class CatalogServiceStatusPostgreSqlTests(PostgreSqlTenantIsolatio
         async Task<(int Queries, ServiceResult<ProductView> Result)> CreateAsync(int rows, Guid valueId)
         {
             var counter = new AttributeValueQueries();
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(counter).Options);
+            await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(counter).Options);
             var code = $"KV{Guid.NewGuid():N}"[..12];
             var result = await Service(db).CreateProductAsync(seed.Tenant.Id, new CreateProductCommand("Kadın Siyah Bluz", "Açıklama", seed.BrandId, seed.CategoryId,
                 [.. Enumerable.Range(0, rows).Select(index => new CreateVariantCommand($"{code}-{index}", null, code, Attributes: [new ProductAttributeCommand(fabric.Id, valueId, null, null, null, 0)]))], Status: "DRAFT"), CancellationToken.None);

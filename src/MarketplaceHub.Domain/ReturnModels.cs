@@ -428,7 +428,8 @@ public sealed class ReturnClaim : IConcurrencyVersioned
     public string? RejectedPackageState { get; set; }
     // When the marketplace approved or rejected the claim (its current outcome), as the marketplace itself dates it:
     // Trendyol claim item audits, Hepsiburada acceptedDate/rejectedDate, n11 approvedDate/deniedDate. Null when the
-    // marketplace gave no date; never derived from a change time.
+    // marketplace gave no date; never derived from a change time. A paid Hepsiburada claim has none: it is dated by the
+    // read that found it paid only when the approval's Istanbul day is proven (ReturnIngestionService.ApprovedOnReadDay).
     public DateTimeOffset? DecidedAt { get; set; }
     // What the customer asked for (ReturnCustomerRequestPolicy: REFUND or CHANGE), read from the claim; only
     // Hepsiburada reports it. Null when the claim does not say (unknown, never guessed).

@@ -24,7 +24,7 @@
     "check:fast": "node scripts/check-fast.mjs",
     "check:visual-fixtures": "node scripts/check-visual-fixtures.mjs",
     "test:security": "vitest run src/shared/security/sanitizeHtml.test.ts",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint . --max-warnings=0 --concurrency=3",
     "test:smoke": "vite build --logLevel warn && node tests/visual/smoke.mjs",
     "test:layout": "node tests/visual/layout.mjs",
     "test:contracts": "node tests/visual/css-contracts.mjs",

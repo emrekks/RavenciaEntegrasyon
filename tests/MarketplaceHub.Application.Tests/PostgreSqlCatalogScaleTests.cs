@@ -35,7 +35,7 @@ public sealed class PostgreSqlCatalogScaleTests(PostgreSqlTenantIsolationFixture
         try
         {
             var counter = new CommandCounter();
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options);
+            await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options);
             var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
             CatalogProductQueryService Catalog() => new(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
             output.WriteLine(await CountsAsync(db, tenantId));

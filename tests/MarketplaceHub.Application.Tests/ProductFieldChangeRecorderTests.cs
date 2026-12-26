@@ -11,7 +11,7 @@ public sealed class ProductFieldChangeRecorderTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
 
-    private static AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+    private static AppDbContext Context() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 
     [Fact]
     public async Task Only_real_changes_of_the_kept_fields_become_rows_with_old_and_new_text()

@@ -14,7 +14,7 @@ public sealed class TenantBoundaryModelTests
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
 
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var entity = db.Model.FindEntityType(typeof(OperationalIssue));
         Assert.NotNull(entity);
 

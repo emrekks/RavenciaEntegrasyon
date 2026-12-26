@@ -194,7 +194,7 @@ public sealed class JobStateMachineTests
     }
 
     private static AppDbContext Context() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 
     private static IntegrationJob Job(JobStatus status) => new()
     {

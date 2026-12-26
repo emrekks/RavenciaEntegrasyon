@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { compare, isGenerated, isTestFile, limits, measureAll, measureFile } from '../../scripts/size-lib.mjs'
 
@@ -7,7 +9,7 @@ const body = count => Array.from({ length: count }, (_, index) => `  const v${in
 describe('size measures', () => {
   it('counts lines over the length limit, with LF and CRLF alike', () => {
     const text = `${'x'.repeat(limits.lineLength)}\n${'x'.repeat(limits.lineLength + 1)}\r\nshort\r\n`
-    expect(measureFile('src/a.ts', text)).toMatchObject({ fileLines: 3, longLines: 1 })
+    expect(measureFile('src/a.ts', text)).toMatchObject({ fileLines: 3, longLines: 1, longLineChars: 1 })
     expect(measureFile('src/a.ts', text.replace(/\r\n/g, '\n'))).toMatchObject({ fileLines: 3, longLines: 1 })
   })
   it('measures a function over the limit by name, a component and an arrow assigned to a const alike', () => {
@@ -35,7 +37,7 @@ describe('size measures', () => {
     const comments = `// ${'c'.repeat(300)}\n/**\n * ${'d'.repeat(300)}\n */\n\n`
     // 300 code lines (the limit) plus a long comment and a blank line inside: counted with them the function would be over it.
     const text = `${comments}export function Big() {\n${body(limits.functionLines - 2)}\n  // ${'e'.repeat(300)}\n\n}\n`
-    expect(measureFile('src/a.ts', text)).toEqual({ fileLines: limits.functionLines, longLines: 0, functions: {} })
+    expect(measureFile('src/a.ts', text)).toEqual({ fileLines: limits.functionLines, longLines: 0, longLineChars: 0, functions: {} })
     expect(measureFile('src/a.ts', text.replace('  // e', '  const late = 1 // e')).functions).toEqual({ Big: limits.functionLines + 1 })
     const jsx = "export const A = () => (\n  <p>\n    {/* a comment */}\n    // shown as text\n  </p>\n)\nconst url = 'https://x' // c\nconst t = `a\n// b\n`\n"
     // Ten lines, the JSX comment line alone is free.
@@ -57,9 +59,32 @@ describe('size measures', () => {
     for (const path of ['src/a.test.tsx', 'src/a.spec.ts', 'src/test/render.tsx', 'src/a/__tests__/b.ts']) expect(isTestFile(path), path).toBe(true)
     for (const path of ['src/a.tsx', 'src/testing-ground/a.ts', 'src/latest.ts']) expect(isTestFile(path), path).toBe(false)
   })
+  it('sees a long line that makes way for a longer one, or grows, while the number of long lines stays', () => {
+    const line = extra => `const a = '${'x'.repeat(limits.lineLength + extra)}'\n`
+    const of = (...extras) => measureAll({ 'src/a.ts': extras.map(line).join('') })
+    const recorded = of(10, 50)
+    expect(recorded).toMatchObject({ longLines: { 'src/a.ts': 2 }, longLineChars: { 'src/a.ts': 60 + 2 * "const a = ''".length } })
+    for (const grown of [of(10, 51), of(200, 50)]) {
+      expect(grown.longLines).toEqual(recorded.longLines)
+      expect(compare(grown, recorded).failures).toEqual([expect.stringMatching(/^src\/a\.ts: grew from \d+ to \d+ characters beyond 250 in its long lines\.$/)])
+    }
+    expect(compare(of(50, 10), recorded)).toEqual({ failures: [], lowered: [] })
+    expect(compare(of(50), recorded).failures).toEqual([])
+    // One more long line is one failure, not two.
+    expect(compare(of(10, 50, 1), recorded).failures).toEqual(['src/a.ts: grew from 2 to 3 lines longer than 250 characters.'])
+  })
+  it('holds the visual check scripts to every limit, and their fixture data to the function and file limits only', () => {
+    const long = `export const rows = [${'1, '.repeat(limits.lineLength)}]\n`
+    expect(measureFile('tests/visual/layout.mjs', long).longLines).toBe(1)
+    expect(measureFile('tests/visual/fixtures/sales.mjs', long)).toEqual({ fileLines: 1, longLines: 0, longLineChars: 0, functions: {} })
+    expect(measureFile('tests/visual/fixtures/sales.mjs', `export function rows() {\n${body(limits.functionLines)}\n}\n`).functions).toEqual({ rows: limits.functionLines + 2 })
+    // check:size reads the folder: the baseline holds its recorded debt.
+    const recorded = JSON.parse(readFileSync(join(process.cwd(), 'scripts', 'size-baseline.json'), 'utf8'))
+    expect(Object.keys(recorded.functions).some(key => key.startsWith('tests/visual/'))).toBe(true)
+  })
   it('skips the generated api-types file', () => {
     expect(isGenerated('src/shared/api-types.ts')).toBe(true)
-    expect(measureAll({ 'src/shared/api-types.ts': `${'x\n'.repeat(limits.fileLines + 1)}` })).toEqual({ files: {}, longLines: {}, functions: {} })
+    expect(measureAll({ 'src/shared/api-types.ts': `${'x\n'.repeat(limits.fileLines + 1)}` })).toEqual({ files: {}, longLines: {}, longLineChars: {}, functions: {} })
   })
 })
 

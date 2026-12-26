@@ -10,8 +10,15 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // only, after the run's end. Its count (OccurrenceCount) is those lines.
 // - It opens only when two judged nights in a row leave such lines (a difference of one night is no problem yet).
 // - A judged night that leaves none closes it (AUTO). A difference that night could not read (NightlyReconcileOutcomes.SaysNothing)
-//   is not closed: it stays in the count until a night reads it (UnansweredAsync, B13-1). A night that did not judge (its read fell back, its proof failed, it was
-//   ended in its proof), a manual run and a FULL run leave it as it is; switching the connection to FULL closes it.
+//   is not closed: it stays in the count until a night reads it (UnansweredAsync, B13-1). A run that did not judge (its read fell back, its proof failed, it was
+//   ended in its proof) and a FULL run leave it as it is, and so do switching the connection to FULL (which sends and reads
+//   nothing back) and the record's age (OperationalIssueRetentionService): only a read that finds the differences gone closes it (C-01).
+// - A SHADOW or DIFF run started by hand reads the connection's whole list as a night does: judged, with nothing open and nothing unread
+//   that a night left open, it closes the record (CloseByManualAsync). It never opens one or changes its count.
+// - While no control that reads is scheduled (off, or Tam Gönderim without hourly cycles) the summary says that the differences are not
+//   checked any more, when they last were and what the owner can do (WithSchedule); while none can start at all (the start's own condition,
+//   FullStockReconcileRuns.SkipReason: a SHADOW run needs the writes too) it says why instead. Written when the schedule is saved, after each
+//   judged run and by the daily upkeep, and taken out again once a reading control is scheduled and can start.
 // - A scheduled hourly cycle that found nothing open, and could read every variant the nights left open, closes it too (CloseByHourlyAsync, 20 Dec 2026), with
 //   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
 // - The bell (OperationalIssueAlerts) rings when it opens and when its count grows clearly past the count it last rang for or
@@ -29,7 +36,7 @@ internal static class FullStockReconcileIssues
 
     internal static async Task RecordAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (run.Mode == FullStockReconcileModes.Full || run.Trigger != FullStockReconcilePolicy.ScheduledTrigger || run.FallbackReason is not null) return;
+        if (run.Mode == FullStockReconcileModes.Full || run.FallbackReason is not null) return;
         var tally = FullStockReconcileNightly.Tally(run.OutcomeJson);
         if (!FullStockReconcileNightly.Proven(tally)) return;
         var count = tally.GetValueOrDefault(NightlyReconcileOutcomes.ProblemCountKey);
@@ -37,7 +44,8 @@ internal static class FullStockReconcileIssues
         {
             try
             {
-                await ApplyAsync(db, run, count, now, cancellationToken);
+                if (run.Trigger == FullStockReconcilePolicy.ScheduledTrigger) await ApplyAsync(db, run, count, now, cancellationToken);
+                else await CloseByManualAsync(db, run, count, now, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return;
             }
@@ -80,12 +88,68 @@ internal static class FullStockReconcileIssues
         }
     }
 
-    // Closes the connection's open record (the connection went back to FULL: no nightly proof any more).
-    internal static async Task CloseAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
+    // A run the owner started by hand, judged by its proof: only a read of the connection's whole list that left nothing open closes.
+    private static async Task CloseByManualAsync(AppDbContext db, FullStockReconcileRun run, int count, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var key = Key(run.ConnectionId);
+        var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.DedupeKey == key, cancellationToken);
+        if (issue is not { Status: not IssueStatus.Resolved }) return;
+        var whole = await db.MarketplaceComparisonRuns.AsNoTracking().AnyAsync(x => x.TenantId == run.TenantId && x.Id == run.ReadComparisonRunId
+            && x.Status == MarketplaceComparisonStatuses.Completed && x.Scope == MarketplaceComparisonPolicy.ScopeAll, cancellationToken);
+        if (count > 0 || !whole || await UnansweredAsync(db, run, issue, now, cancellationToken) > 0)
+        {
+            issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, issue.Summary, now, globalWrites: true, cancellationToken);
+            return;
+        }
+        IssueRecorder.Close(issue, now);
+        issue.Summary = NightlySummaryText.ClosedByManual(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul));
+    }
+
+    // The open record's summary as the connection's schedule is now: saved schedules (SetScheduleAsync) and the daily upkeep. Its own save; a
+    // record another writer changed at the same moment is read again, and one that still cannot be saved waits for the next upkeep.
+    internal static async Task RefreshScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, bool globalWrites, CancellationToken cancellationToken)
     {
         var key = Key(connectionId);
-        if (await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken) is { Status: not IssueStatus.Resolved } issue)
-            IssueRecorder.Close(issue, now);
+        for (var attempt = 1; attempt <= Attempts; attempt++)
+        {
+            var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+            if (issue is not { Status: not IssueStatus.Resolved }) return;
+            var summary = await WithScheduleAsync(db, tenantId, connectionId, issue.Summary, null, globalWrites, cancellationToken);
+            if (summary == issue.Summary) return;
+            issue.Summary = summary;
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.Entry(issue).State = EntityState.Detached;
+            }
+        }
+    }
+
+    // checkedAt: the end of the judged run in hand; null: the connection's last run that read and judged its list. globalWrites: the host's
+    // write switch (a run that has just been judged ran with it on).
+    private static async Task<string> WithScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, string summary, DateTimeOffset? checkedAt, bool globalWrites,
+        CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+        var blocked = connection is null ? null
+            : FullStockReconcileRuns.SkipReason(connection, await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken), globalWrites);
+        var schedule = await db.FullStockReconcileSchedules.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
+        if (blocked is null && FullStockReconcilePolicy.ReadsBack(schedule?.Frequency, schedule?.Mode)) return NightlySummaryText.Checked(summary);
+        if (checkedAt is null)
+        {
+            var runs = await db.FullStockReconcileRuns.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done
+                    && x.CompletedAt != null && x.FallbackReason == null && x.Breaker == null)
+                .OrderByDescending(x => x.CompletedAt).Take(NightsBack).Select(x => new { x.CompletedAt, x.Cycle, x.OutcomeJson }).ToListAsync(cancellationToken);
+            checkedAt = runs.FirstOrDefault(x => x.Cycle != null || FullStockReconcileNightly.Proven(FullStockReconcileNightly.Tally(x.OutcomeJson)))?.CompletedAt;
+        }
+        DateTimeOffset? local = checkedAt is { } at ? TimeZoneInfo.ConvertTime(at, Istanbul) : null;
+        return blocked is not null ? NightlySummaryText.CannotCheck(summary, local, blocked)
+            : NightlySummaryText.NotChecked(summary, local, FullStockReconcileModes.Allowed(connection?.PlatformCode ?? "", FullStockReconcileModes.Diff));
     }
 
     private static async Task ApplyAsync(AppDbContext db, FullStockReconcileRun run, int count, DateTimeOffset now, CancellationToken cancellationToken)
@@ -96,7 +160,9 @@ internal static class FullStockReconcileIssues
         if (issue is { Status: not IssueStatus.Resolved }) count += await UnansweredAsync(db, run, issue, now, cancellationToken);
         if (count == 0)
         {
-            if (issue is { Status: not IssueStatus.Resolved }) IssueRecorder.Close(issue, now);
+            if (issue is not { Status: not IssueStatus.Resolved }) return;
+            IssueRecorder.Close(issue, now);
+            issue.Summary = NightlySummaryText.Checked(issue.Summary);
             return;
         }
         if (issue is null || issue.Status == IssueStatus.Resolved)
@@ -122,7 +188,8 @@ internal static class FullStockReconcileIssues
             }
         }
         issue.Code = Code;
-        issue.Summary = NightlySummaryText.IssueSummary(read, count - read, read == 0 ? [] : await OpenModelsAsync(db, run, cancellationToken));
+        var summary = NightlySummaryText.IssueSummary(read, count - read, read == 0 ? [] : await OpenModelsAsync(db, run, cancellationToken));
+        issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, summary, now, globalWrites: true, cancellationToken);
         issue.LastSeenAt = now;
         issue.OccurrenceCount = count;
         issue.ConnectionId ??= run.ConnectionId;
@@ -170,14 +237,15 @@ internal static class FullStockReconcileIssues
     // could not read since. The lines go after 30 days: when those of a night since the opening may be gone, what the last night
     // carried unread and no line left explains is carried on (which variants it was is no longer known), as many as are still
     // unread, so the record never closes for lack of evidence. hourlyUnread: what an hourly cycle could not read, judged in
-    // place of a night's lines; without a judged night to compare with, all of it counts.
+    // place of a night's lines; without a judged night to compare with, all of it counts (and all a run started by hand could not read).
     private static async Task<int> UnansweredAsync(AppDbContext db, FullStockReconcileRun run, OperationalIssue issue, DateTimeOffset now, CancellationToken cancellationToken,
         IReadOnlyCollection<Guid>? hourlyUnread = null)
     {
         var opened = issue.ReopenedAt ?? issue.FirstSeenAt;
         var linesKeptFrom = now - TimeSpan.FromDays(MarketplaceComparisonRetention.ReconcileLinesKeptDays);
         var nights = await EarlierNightsAsync(db, run, opened, cancellationToken);
-        if (nights.Count == 0) return hourlyUnread?.Count ?? 0;
+        if (nights.Count == 0 && hourlyUnread is not null) return hourlyUnread.Count;
+        if (nights.Count == 0 && run.Trigger == FullStockReconcilePolicy.ScheduledTrigger) return 0;
         Guid[] read = [run.Id, .. nights.Select(x => x.Id)];
         string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes, .. NightlyReconcileOutcomes.NotProvenCodes, NightlyReconcileOutcomes.NotSentNotListed];
         var lines = (await db.FullStockReconcileLines.AsNoTracking()
@@ -200,6 +268,7 @@ internal static class FullStockReconcileIssues
             return (open, 0);
         }
 
+        if (nights.Count == 0) return Unread(run.Id).Count;
         var tonight = Walk(run.Id, nights);
         if (tonight.Unexplained == 0) return tonight.Open;
         var carried = issue.OccurrenceCount - nights[0].Tally.GetValueOrDefault(NightlyReconcileOutcomes.ProblemCountKey) - Walk(nights[0].Id, nights.Skip(1)).Open;

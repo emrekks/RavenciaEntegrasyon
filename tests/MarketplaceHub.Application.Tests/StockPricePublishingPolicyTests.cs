@@ -114,7 +114,7 @@ public sealed class StockPricePublishingPolicyTests
     [Fact]
     public void TheStockWriter_NamesTheAvailableStockOnEitherSideOfTheMovement()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         InventoryItem Item(decimal onHand, decimal reserved) => new() { Id = Guid.CreateVersion7(), TenantId = OrderConnection, VariantId = Variant, LocationCode = "MAIN", OnHand = onHand, Reserved = reserved, Available = InventoryProjection.Available(onHand, reserved), ProjectionVersion = 1 };
         StockLedgerSource Source() => new("TEST", "TEST", "test", "test", $"test:{Guid.NewGuid():N}", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "test");
 

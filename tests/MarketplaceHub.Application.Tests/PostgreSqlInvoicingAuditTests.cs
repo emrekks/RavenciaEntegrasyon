@@ -1447,7 +1447,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
             var failFirstInvoice = new FailFirstInvoiceSave();
             var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
-            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(failFirstInvoice).Options))
+            await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(failFirstInvoice).Options))
             {
                 var confirmed = await NewBillingService(db, null, configuration).ConfirmWorkspaceInvoicesAsync(seed.Tenant.Id,
                     new InvoiceWorkspacePreviewConfirmRequest(preview.Select(item => new InvoiceWorkspacePreviewConfirmation(item.OrderId, item.PackageId, item.ProviderConnectionId, item.PreviewDigest)).ToArray(), true),

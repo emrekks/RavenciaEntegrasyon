@@ -110,11 +110,12 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                 await using (var db = fixture.CreateContext())
                     await db.InvoiceLines.Where(line => line.TenantId == seed.Tenant.Id && line.LineSequence == 2).ExecuteUpdateAsync(set => set.SetProperty(line => line.OrderLineId, (Guid?)null));
             await ScanAsync(seed);
-            Assert.Equal(status == InvoiceStatus.ManualReview ? 1 : 0, await OpenIssuesAsync(seed));
+            // L06-1: the waiting invoice whose returns are all known gets the record it lacks; it stays open while the invoice waits.
+            Assert.Equal(status == InvoiceStatus.ManualReview || unmeasurable == "order" ? 1 : 0, await OpenIssuesAsync(seed));
 
             await TakeReturnBackAsync(seed, takenBack);
             await ScanAsync(seed);
-            Assert.Equal((0, before), (await OpenIssuesAsync(seed), await InvoiceStateAsync(seed)));
+            Assert.Equal((unmeasurable == "order" ? 1 : 0, before), (await OpenIssuesAsync(seed), await InvoiceStateAsync(seed)));
             Assert.Equal(0, await RunQueuedDeliveriesAsync(seed));
         }
         finally

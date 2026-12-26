@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests;
 internal static class ModelOnlyContext
 {
     // Port 1 is closed: a query fails at once instead of reaching any local server.
-    public static AppDbContext Create() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=model-only;Timeout=2").Options);
+    public static AppDbContext Create() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=model-only;Timeout=2").Options);
 
     public static (string Code, int Status) Error<T>(ServiceResult<T> result)
     {

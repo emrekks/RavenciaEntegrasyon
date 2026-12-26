@@ -520,7 +520,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     private async Task<(PlanFacts Plan, string Sql, IReadOnlyList<Npgsql.NpgsqlParameter> Parameters)> PlanAndSqlOfAsync(string marker, Func<AppDbContext, Task> run)
     {
         var capture = new CapturingInterceptor(marker);
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).AddInterceptors(capture).Options))
+        await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).AddInterceptors(capture).Options))
             await run(db);
         Assert.NotNull(capture.Text);
         return (await ExplainAsync(capture.Text, capture.Parameters, marker.StartsWith("FOR", StringComparison.Ordinal) ? "lease" : "census"), capture.Text, capture.Parameters);
@@ -656,11 +656,11 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options;
         try
         {
-            await using (var db = new AppDbContext(options)) await db.Database.MigrateAsync();
+            await using (var db = TestDb.New(options)) await db.Database.MigrateAsync();
             var tenant = ScheduledPolicyIsolationTests.NewTenant("dispatcher-e2e");
             var stores = Enumerable.Range(0, 4).Select(index => new Guid($"00000000-0000-0000-0000-00000000000{index + 1}")).ToArray();
             var plan = Stream(stores);
-            await using (var seed = new AppDbContext(options))
+            await using (var seed = TestDb.New(options))
             {
                 seed.Tenants.Add(tenant);
                 foreach (var job in plan)
@@ -670,7 +670,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
             var processor = new RecordingProcessor();
             var services = new ServiceCollection()
-                .AddScoped(_ => new AppDbContext(options))
+                .AddTestDb(options)
                 .AddSingleton(new TokenHasher(System.Text.Encoding.UTF8.GetBytes("dispatcher-e2e-test-key-32-bytes!!!")))
                 .AddSingleton(TimeProvider.System)
                 .AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
@@ -690,7 +690,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 var until = DateTime.UtcNow.AddSeconds(90);
                 while (DateTime.UtcNow < until)
                 {
-                    await using var db = new AppDbContext(options);
+                    await using var db = TestDb.New(options);
                     var open = await db.IntegrationJobs.CountAsync(job => job.Status != Domain.JobStatus.Succeeded && job.Status != Domain.JobStatus.Blocked);
                     if (open == 0) break;
                     await Task.Delay(200);
@@ -700,7 +700,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             {
                 await worker.StopAsync(CancellationToken.None);
             }
-            await using (var db = new AppDbContext(options))
+            await using (var db = TestDb.New(options))
             {
                 var statuses = await db.IntegrationJobs.AsNoTracking().Select(job => new { job.JobDedupKey, job.Status }).ToListAsync();
                 var lanes = await db.JobAttempts.AsNoTracking().Where(attempt => attempt.Lane != null).Select(attempt => attempt.Lane!).Distinct().ToListAsync();

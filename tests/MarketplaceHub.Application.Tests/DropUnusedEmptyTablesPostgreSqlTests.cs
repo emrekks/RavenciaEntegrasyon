@@ -88,7 +88,7 @@ public sealed class DropUnusedEmptyTablesPostgreSqlTests
 
     private static async Task MigrateAsync(string connection, string? target)
     {
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
         await db.GetService<IMigrator>().MigrateAsync(target);
     }
 

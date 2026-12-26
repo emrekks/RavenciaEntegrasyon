@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha B1F7A6F82F604712
+statements 90 sha 3D02B822363157B1
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -27,7 +27,7 @@ statements 90 sha B1F7A6F82F604712
 
 ## 02 the same listing again
 upsert 7000001 changed False
-statements 11 sha 74C74BE856544B9F
+statements 11 sha F8A449928510FA3F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -54,7 +54,7 @@ statements 11 sha 74C74BE856544B9F
 
 ## 03 the same listing over a local edit
 upsert 7000001 changed False
-statements 35 sha 61179941BEB93375
+statements 35 sha EA84E23C80F3CF78
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -81,7 +81,7 @@ statements 35 sha 61179941BEB93375
 
 ## 04 a listing whose size a panel card owns
 upsert 7000002 changed True
-statements 16 sha E3BC007C79DF9442
+statements 16 sha 0B90481FF47E1A9A
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -108,7 +108,7 @@ statements 16 sha E3BC007C79DF9442
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 79 sha 641B0447E84DA219
+statements 79 sha E9C8F4FCE8BDE29E
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -135,7 +135,7 @@ statements 79 sha 641B0447E84DA219
 
 ## 06 an observed listing whose every size is another card's
 upsert O-1 exception DbUpdateException An error occurred while saving the entity changes. See the inner exception for details. / PostgresException 23505: duplicate key value violates unique constraint "IX_product_variants_TenantId_SkuNormalized" DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
-statements 26 sha 1AEFC005014A1D79
+statements 26 sha C5351A58D1BF6ABA
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

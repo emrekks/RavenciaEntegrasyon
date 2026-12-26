@@ -137,9 +137,10 @@ internal sealed partial class ReturnIngestionService
     {
         var previousRawStatus = claim.RawStatus;
         var previousClaimStatus = claim.Status;
+        var approvedOnReadDay = target == ReturnClaimStatus.Completed ? await ApprovedOnReadDayAsync(tenantId, connectionId, claim, now, cancellationToken) : null;
         var claimChanged = await ApplyStatusReadAsync(tenantId, connectionId, claim, remote, target, lineStatusOverrides, allLinesKnown, remoteIsFresh, cancellationToken);
         if (remoteIsFresh) claimChanged |= ApplyFreshClaimFacts(claim, remote, previousRawStatus);
-        claimChanged |= ApplyMergedClaimFacts(claim, remote, remoteIsFresh, previousClaimStatus);
+        claimChanged |= ApplyMergedClaimFacts(claim, remote, remoteIsFresh, previousClaimStatus, approvedOnReadDay);
         // The owner's "Değişim Onaylandı" mark stands only on a rejected claim: one the marketplace reopened or accepted
         // loses it, and the owner is told (review, 18 Nov 2026).
         if (ReturnCustomerRequestPolicy.ManualMarkLapses(claim.ResolvedWithSource, claim.Status))
@@ -221,7 +222,7 @@ internal sealed partial class ReturnIngestionService
 
     // What any read merges, an older snapshot too, each by its own rule: cargo, outcome, request date, refunded amount,
     // the customer's request, the exchange package and how the claim was closed; true when one of them changed.
-    private static bool ApplyMergedClaimFacts(ReturnClaim claim, RemoteReturnClaim remote, bool remoteIsFresh, ReturnClaimStatus previousClaimStatus)
+    private static bool ApplyMergedClaimFacts(ReturnClaim claim, RemoteReturnClaim remote, bool remoteIsFresh, ReturnClaimStatus previousClaimStatus, DateTimeOffset? approvedOnReadDay)
     {
         var claimChanged = false;
         var remoteCargoProvider = string.IsNullOrWhiteSpace(remote.CargoProviderName) ? null : remote.CargoProviderName.Trim();
@@ -233,7 +234,7 @@ internal sealed partial class ReturnIngestionService
         if (remoteCargoTracking is not null && !string.Equals(claim.CargoTrackingNumber, remoteCargoTracking, StringComparison.Ordinal)) { claim.CargoTrackingNumber = remoteCargoTracking; claimChanged = true; }
         var remoteCargoTrackingLink = SafeReturnTrackingLink(remote.CargoTrackingLink);
         if (remoteCargoTrackingLink is not null && !string.Equals(claim.CargoTrackingLink, remoteCargoTrackingLink, StringComparison.Ordinal)) { claim.CargoTrackingLink = remoteCargoTrackingLink; claimChanged = true; }
-        var (packageState, decidedAt) = NextReturnOutcomeFacts(claim.RejectedPackageState, claim.DecidedAt, previousClaimStatus, claim.Status, remote.RejectedPackageState, remote.DecidedAt);
+        var (packageState, decidedAt) = NextReturnOutcomeFacts(claim.RejectedPackageState, claim.DecidedAt, previousClaimStatus, claim.Status, remote.RejectedPackageState, remote.DecidedAt, approvedOnReadDay);
         if (!string.Equals(claim.RejectedPackageState, packageState, StringComparison.Ordinal)) { claim.RejectedPackageState = packageState; claimChanged = true; }
         if (claim.DecidedAt != decidedAt) { claim.DecidedAt = decidedAt; claimChanged = true; }
         // The request date does not change with the claim's state, so any read that brings it fills or corrects it
@@ -519,19 +520,44 @@ internal sealed partial class ReturnIngestionService
     // The rejected package state and the decision date after a read. A new outcome drops the old outcome's date (a
     // Trendyol claim is dated again from its audits); a date the read brings is kept only for an approved or rejected
     // claim. A refund completes an approval and is no new decision: an approved claim that completes keeps its approval
-    // date, and one never read as approved has none (the refund's own date is not the approval's). A package that left (or is never sent back) does not go back to waiting on an older read.
+    // date, and one never read as approved has none (the refund's own date is not the approval's) unless the approval's day is
+    // proven (ApprovedOnReadDay). A package that left (or is never sent back) does not go back to waiting on an older read.
     internal static (string? RejectedPackageState, DateTimeOffset? DecidedAt) NextReturnOutcomeFacts(
-        string? currentPackageState, DateTimeOffset? currentDecidedAt, ReturnClaimStatus previousStatus, ReturnClaimStatus status, string? remotePackageState, DateTimeOffset? remoteDecidedAt)
+        string? currentPackageState, DateTimeOffset? currentDecidedAt, ReturnClaimStatus previousStatus, ReturnClaimStatus status, string? remotePackageState, DateTimeOffset? remoteDecidedAt,
+        DateTimeOffset? approvedOnReadDay = null)
     {
         var packageState = status != ReturnClaimStatus.Rejected ? null
             : remotePackageState is null || !ReturnRejectedPackageStates.IsOpen(currentPackageState) && ReturnRejectedPackageStates.IsOpen(remotePackageState) ? currentPackageState
             : remotePackageState;
-        var decidedAt = status == ReturnClaimStatus.Completed ? previousStatus is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed ? currentDecidedAt : null
+        var decidedAt = status == ReturnClaimStatus.Completed ? previousStatus is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed ? currentDecidedAt
+                : HepsiburadaFollowUpNote.IsUndecided(previousStatus) ? approvedOnReadDay : null
             : status is not (ReturnClaimStatus.Approved or ReturnClaimStatus.Rejected) ? null
             : remoteDecidedAt is { } remoteDate ? remoteDate.ToUniversalTime()
             : previousStatus == status ? currentDecidedAt
             : null;
         return (packageState, decidedAt);
+    }
+
+    // L92-2: Hepsiburada gives a paid (Refunded) claim no approval date. A claim still undecided at undecidedAt and found completed
+    // by the read at readAt was approved between the two; when both fall on one Istanbul day, so does the approval. The instant kept
+    // is the read's own (readAt), the first at which the panel knew: the hour is not the approval's, the day is. An earlier day, an
+    // unknown undecidedAt or one after the read proves nothing (null).
+    internal static DateTimeOffset? ApprovedOnReadDay(DateTimeOffset? undecidedAt, DateTimeOffset readAt) =>
+        undecidedAt is { } waiting && waiting <= readAt && waiting >= ReturnQueryService.IstanbulDayStart(readAt) ? readAt.ToUniversalTime() : null;
+
+    // The stored claim (before this read is applied) against the evidence that it was still undecided: Hepsiburada's own date of
+    // the undecided state the panel holds (markedAwaitingActionDate and the like, LastRemoteModifiedAt), or the last open-return
+    // follow-up that saw it waiting. The claim's UpdatedAt is no evidence: a read that changes nothing does not move it.
+    private async Task<DateTimeOffset?> ApprovedOnReadDayAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!HepsiburadaFollowUpNote.IsUndecided(claim.Status)
+            || PlatformProfile.TryOf(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken))?.PaidReturnApprovedOnUndecidedDay != true) return null;
+        if (ApprovedOnReadDay(claim.LastRemoteModifiedAt, now) is { } dated) return dated;
+        var note = await db.SyncCursors.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "RETURN_LIFECYCLE")
+            .Select(x => x.OpaqueCursor)
+            .FirstOrDefaultAsync(cancellationToken);
+        return ApprovedOnReadDay(HepsiburadaFollowUpNote.UndecidedAt(note, claim.ExternalClaimId), now);
     }
 
     // Writes the exchange package a read names; true when something changed. A carrier field the read leaves out keeps

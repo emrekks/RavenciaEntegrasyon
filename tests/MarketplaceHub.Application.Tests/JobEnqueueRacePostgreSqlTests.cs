@@ -288,7 +288,7 @@ public sealed class JobEnqueueRacePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             var mine = db.ChangeTracker.Entries<IntegrationJob>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity)
                 .FirstOrDefault(job => JobId is null && ConnectionId is not null && job.ConnectionId == ConnectionId);
             if (mine is null) return result;
-            await using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(db.Database.GetDbConnection()).Options);
+            await using var other = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(db.Database.GetDbConnection()).Options);
             await other.Database.UseTransactionAsync(db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken);
             JobId = JobEnqueuer.Add(other, new IntegrationJobRequest(mine.TenantId, mine.ConnectionId, mine.JobType, mine.PayloadJson, mine.JobDedupKey, "rival", mine.AvailableAt)).Id;
             await other.SaveChangesAsync(cancellationToken);

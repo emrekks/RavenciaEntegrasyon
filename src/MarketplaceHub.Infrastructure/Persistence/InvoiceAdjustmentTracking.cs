@@ -18,7 +18,8 @@ internal static class InvoiceAdjustmentTracking
     // marketplaces' links in their seller panels (MarketplaceInvoiceLinkRevocationPolicy).
     public const string RevocationRequiredStatus = MarketplaceInvoiceLinkRevocationPolicy.Required;
 
-    public static string AdjustmentIssueKey(Guid invoiceId) => $"invoice-adjustment:{invoiceId:N}";
+    private const string AdjustmentIssueKeyPrefix = "invoice-adjustment:";
+    public static string AdjustmentIssueKey(Guid invoiceId) => $"{AdjustmentIssueKeyPrefix}{invoiceId:N}";
     public static string LinkRevocationIssueKey(Guid invoiceId) => $"invoice-link-revocation:{invoiceId:N}";
     public static string ReturnDocumentIssueKey(Guid invoiceId) => $"invoice-return-document:{invoiceId:N}";
 
@@ -64,7 +65,6 @@ internal static class InvoiceAdjustmentTracking
         {
             var invoice = candidate.Invoice;
             var sale = await InvoiceSaleMeasure.ReadAsync(db, invoice, cancellationToken);
-            var (cancelled, cancelledUnits) = (sale.Cancelled, sale.CancelledUnits);
             if (sale.Ended)
             {
                 if (InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.AdjustmentRequired) && invoice.Status != InvoiceStatus.AdjustmentRequired)
@@ -72,9 +72,8 @@ internal static class InvoiceAdjustmentTracking
                     InvoiceStatusTransition.Move(invoice, InvoiceStatus.AdjustmentRequired, AdjustmentRequiredCode);
                     invoice.UpdatedAt = now;
                     invoice.BumpVersion();
-                    var reason = cancelled ? "iptal edildi" : cancelledUnits > 0 ? "tüm ürünleri iptal ya da iade edildi" : "tüm ürünlerinin iadesi kabul edildi";
                     await UpsertIssueAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), AdjustmentRequiredCode,
-                        $"{candidate.OrderNumber} siparişi fatura kesildikten sonra {reason}. {invoice.InvoiceNumber ?? "Kesilen"} faturası için e-Arşiv iptali veya iade faturası gerekli.", now, cancellationToken);
+                        AdjustmentSummary(candidate.OrderNumber, EndedWords(sale), invoice), now, cancellationToken);
                     await ResolveIssueAsync(db, tenantId, ReturnDocumentIssueKey(invoice.Id), now, cancellationToken);
                     flagged++;
                     continue;
@@ -83,18 +82,70 @@ internal static class InvoiceAdjustmentTracking
                 // status, and the issued invoice (it has its provider reference) gets the adjustment notice instead.
                 if (invoice.Status == InvoiceStatus.ManualReview)
                 {
-                    var reviewReason = cancelled ? "iptal edildi" : cancelledUnits > 0 ? "tüm ürünleri iptal ya da iade edildi" : "tüm ürünlerinin iadesi kabul edildi";
                     if (await UpsertIssueIfChangedAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), AdjustmentRequiredCode,
-                            $"{candidate.OrderNumber} siparişi fatura kesildikten sonra {reviewReason}. {invoice.InvoiceNumber ?? "Kesilen"} faturası incelemede; e-Arşiv iptali veya iade faturası gerekli.", now, cancellationToken))
+                            $"{candidate.OrderNumber} siparişi fatura kesildikten sonra {EndedWords(sale)}. {invoice.InvoiceNumber ?? "Kesilen"} faturası incelemede; e-Arşiv iptali veya iade faturası gerekli.", now, cancellationToken))
                         flagged++;
                     continue;
                 }
-                if (cancelled) continue;
+                if (sale.Cancelled) continue;
             }
             if (await NoteReturnedPartAsync(db, invoice, candidate.OrderNumber, sale, now, cancellationToken)) flagged++;
         }
         return flagged;
     }
+
+    /// <summary>
+    /// L06-1 (26 Dec 2026): an invoice that waits in AdjustmentRequired has its open "Fatura Düzeltme Gerekli" record. FlagAdjustmentsAsync
+    /// writes the record only as it moves the invoice, so one closed for its age by the rule before 24 Dec 2026 (or lost since) never came back.
+    /// It goes back to how it stood, not up as a new problem: the same record, with the owner's "Görüldü", its first sighting and its open
+    /// count kept (IssueRecorder.Reopen would clear the mark and count another open), and nothing is written to the bell or the phone. A record
+    /// the owner closed (ResolvedUser, or his mark on the invoice under İncelenecekler) stays closed. Run after LiftAdjustmentsAsync: an invoice that
+    /// is valid again needs none. Says how many records it put back.
+    /// </summary>
+    public static async Task<int> KeepAdjustmentNotesOpenAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // The unsaved moves of the same scan count: an invoice just lifted is still AdjustmentRequired in the database.
+        var waiting = (await db.Invoices
+                .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null && invoice.Status == InvoiceStatus.AdjustmentRequired)
+                .ToListAsync(cancellationToken))
+            .Where(invoice => invoice.Status == InvoiceStatus.AdjustmentRequired).ToList();
+        if (waiting.Count == 0) return 0;
+        var ids = waiting.Select(invoice => (Guid?)invoice.Id).ToArray();
+        var reason = InvoiceProblemNoticePolicy.StateCode(InvoiceProblemNoticePolicy.State.AdjustmentRequired);
+        var marked = (await db.InvoiceReviewMarks.AsNoTracking()
+                .Where(mark => mark.TenantId == tenantId && ids.Contains(mark.InvoiceId)).Select(mark => new { mark.InvoiceId, mark.ReasonKey }).ToListAsync(cancellationToken))
+            .Where(mark => InvoiceReviewPolicy.ReasonOf(mark.ReasonKey) == reason).Select(mark => mark.InvoiceId!.Value).ToHashSet();
+        var notes = await new IssueRecorder(db).ByPrefixAsync(tenantId, AdjustmentRequiredCode, AdjustmentIssueKeyPrefix, cancellationToken);
+        var restored = 0;
+        foreach (var invoice in waiting.Where(invoice => !marked.Contains(invoice.Id)))
+        {
+            if (notes.TryGetValue(AdjustmentIssueKey(invoice.Id), out var note))
+            {
+                if (note.Status != IssueStatus.Resolved || note.ResolutionKind == OperationalIssueKinds.ResolvedUser) continue;
+                note.Status = IssueStatus.Open;
+                note.ResolutionKind = null;
+                note.ResolvedAt = null;
+                note.LastSeenAt = now;
+            }
+            else
+            {
+                // Written anew only with a reason that can be read now: a sale that cannot be measured gets no invented one.
+                var sale = await InvoiceSaleMeasure.ReadAsync(db, invoice, cancellationToken);
+                if (!sale.Ended) continue;
+                var orderNumber = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == invoice.OrderId).Select(order => order.OrderNumber).SingleAsync(cancellationToken);
+                await UpsertIssueAsync(db, tenantId, AdjustmentIssueKey(invoice.Id), AdjustmentRequiredCode,
+                    AdjustmentSummary(orderNumber, EndedWords(sale), invoice), now, cancellationToken);
+            }
+            restored++;
+        }
+        return restored;
+    }
+
+    private static string EndedWords(InvoiceSaleMeasure sale) =>
+        sale.Cancelled ? "iptal edildi" : sale.CancelledUnits > 0 ? "tüm ürünleri iptal ya da iade edildi" : "tüm ürünlerinin iadesi kabul edildi";
+
+    private static string AdjustmentSummary(string orderNumber, string reason, Invoice invoice) =>
+        $"{orderNumber} siparişi fatura kesildikten sonra {reason}. {invoice.InvoiceNumber ?? "Kesilen"} faturası için e-Arşiv iptali veya iade faturası gerekli.";
 
     private const string DeliveryGoesOnWords = "pazaryerine iletilmeye devam ediyor";
     private const string DeliveredWords = "pazaryerine iletildi";

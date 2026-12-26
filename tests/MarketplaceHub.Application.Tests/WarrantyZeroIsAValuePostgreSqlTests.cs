@@ -219,9 +219,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         // The check counts every tenant's cards; here it runs on a context holding the tenant filter, so only this test's are seen.
         async Task<int> CountAsync()
         {
-            var scope = new TenantQueryScope(enforced: true);
-            scope.Use(seed.Tenant.Id);
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TimeProvider, scope);
+            await using var db = TestDb.NewFor(seed.Tenant.Id, new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TimeProvider);
             return await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         }
 

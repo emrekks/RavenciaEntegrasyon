@@ -1212,7 +1212,7 @@ veri yazılmaz. Kapalıyken modelde hiçbir sorgu filtresi yoktur: SQL ve sonuç
 2. Veri: canlıda tek kiracı (`iam.tenants` 1 satır); `TenantId` sütunlu 147 tablonun hiçbirinde boş, sıfır GUID'li ya da var
    olmayan kiracıya ait satır yok, her tabloda en çok bir kiracı. Kapsamlı bir sorgu bugün hiçbir satırı gizleyemez: filtre canlıda
    ikinci savunma hattıdır, görünür fark beklenmez.
-3. Testler: PostgreSQL test fikstürlerinin bağlamları canlıdaki gibi filtreli modelle kurulur (`PostgreSqlTenantIsolationFixture.TenantFilterOn`,
+3. Testler: bütün test bağlamları canlıdaki gibi filtreli modelle kurulur (`TestDb.cs` › `TenantFilterOn`,
    kod varsayılanı); API test sunucuları da öyle. Kapalı hâlini denemek için:
    `Database__TenantFilter__Enforce=false bash .claude/scripts/test-pg.sh <Sınıf>` (SQL metnini sabitleyen altınlar o koşuda farklı çıkar).
 

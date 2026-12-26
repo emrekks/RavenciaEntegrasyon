@@ -25,7 +25,7 @@ public sealed class AppendOnlyGuardTests
         (typeof(MarketplaceInvoiceReferenceHistory), "Marketplace invoice reference history is append-only."),
     ];
 
-    private static AppDbContext ModelOnlyContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+    private static AppDbContext ModelOnlyContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
 
     private static object NewKey(Type type) =>
         type == typeof(Guid) ? Guid.CreateVersion7()

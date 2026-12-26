@@ -331,7 +331,7 @@ public sealed class LaneRuntimeCharacterizationTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Unreachable).Options;
         var services = new ServiceCollection()
-            .AddScoped(_ => new AppDbContext(options))
+            .AddTestDb(options)
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton(processor)
             .BuildServiceProvider();

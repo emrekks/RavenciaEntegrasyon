@@ -46,6 +46,7 @@ silinmez. Sorun sayaçlarının hâlâ saydığı hatalı iş, yaşına bakılma
 (`OperationalIssueRetentionService.cs` › `OperationalIssueRetentionService`). E-Faturam'ın kendi kimliğini kullandığını söyleyen uyarı
 (`INVOICE_PROVIDER_UUID_MISMATCH`) bunun dışındadır: yaşlandığı için kapanmaz ve silinmez. Panel "E-Faturam'da bulunamadı" yanıtına o
 bağlantıda güvenmemesi gerektiğini bu kayıttan bilir; kayıt silinse aynı siparişe ikinci fatura kesilebilirdi.
+"Gece Kontrolünde Kapanmayan Fark" (`RECONCILE_OPEN_DIFF`) yaşlandığı için kapanmaz; bağlantının tamamını okuyup farkın kapandığını gören kontrol (zamanlanan ya da elle başlatılan) kapatır.
 "Fatura Düzeltme Gerekli" (`INVOICE_ADJUSTMENT_REQUIRED`) ve "İade Belgesi Gerekli" (`INVOICE_RETURN_DOCUMENT_REQUIRED`) yaşlandığı için
 kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir. Eşleşmeyen pazaryeri ürünü (`PRODUCT_MAPPING_UNMATCHED`), boş kalan Web Color
 (`PRODUCT_WEBCOLOR_MAPPING_REQUIRED`, `PRODUCT_WEBCOLOR_VALUE_UNMAPPED`) ve stoktan düşülemeyen sipariş (`STOCK_ORDER_CONSUMPTION_BLOCKED`)

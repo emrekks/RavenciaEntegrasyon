@@ -132,7 +132,7 @@ public sealed class SaveHookPoliciesArchitectureTests
         SaveHookBudget.Forget();
         const string step = "SaveHookPoliciesArchitectureTests-cold";
         var factory = new RecordingLoggerFactory();
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
         var counted = 0;
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, meterListener) =>
@@ -161,7 +161,7 @@ public sealed class SaveHookPoliciesArchitectureTests
     [Fact]
     public void Only_one_save_of_the_process_is_its_first()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
         using (SaveHooks.Time(SaveHooks.ChangeDetection, db)) { }
         using (SaveHooks.Time(SaveHooks.ChangeDetection, db)) { }
         Assert.False(db.ColdSave);
@@ -177,7 +177,7 @@ public sealed class SaveHookPoliciesArchitectureTests
     {
         // Armed once the context exists: EF itself asks the factory for a logger while it builds its services.
         var factory = new ThrowingLoggerFactory();
-        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
+        var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
         factory.Armed = true;
         return db;
     }

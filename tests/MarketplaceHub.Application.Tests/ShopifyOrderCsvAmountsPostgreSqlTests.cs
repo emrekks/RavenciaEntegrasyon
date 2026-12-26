@@ -364,7 +364,7 @@ public sealed class ShopifyOrderCsvImportEndpointPostgreSqlTests(ApiEndToEndFixt
         }
     }
 
-    private static AppDbContext Db() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options);
+    private static AppDbContext Db() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options);
 
     private static async Task<(HttpStatusCode Status, JsonElement Answer)> PostAsync(HttpClient client, string csrf, Guid connectionId, string csv)
     {

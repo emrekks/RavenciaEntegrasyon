@@ -712,7 +712,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         // and another per variant (live 16 Dec 2026: 1 015 + 3 268 sub-queries a summary). Four reads in all: the cards, the
         // stock, the variants of the stocked models and the platform names.
         var capture = new SummaryCommands();
-        await using var counted = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(capture).Options);
+        await using var counted = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(capture).Options);
         var countedSummary = await Service(counted, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System)).ProductSummaryAsync(tenantId, CancellationToken.None);
         Assert.Equal(JsonSerializer.Serialize(summary), JsonSerializer.Serialize(countedSummary));
         var stockRead = Assert.Single(capture.Commands, command => command.Contains("inventory_items", StringComparison.Ordinal));

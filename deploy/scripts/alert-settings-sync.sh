@@ -10,11 +10,13 @@ set -Eeuo pipefail
 #   - 204: the panel has none yet; an existing deploy/secrets/alert_smtp.txt (e.g. written with
 #     `sudo ravencia-alarm-eposta`) is imported into the panel once (POST /internal/alert-settings/import);
 #   - API down or unreachable: nothing changes; send-alert.sh uses the cache, then the secrets file.
-#   - no temporary file can be written (a full or read-only disk): the panel cannot be asked. --print uses the same copies.
+# The panel's answer, the token and the settings stay in memory and in pipes: with a full or read-only disk the panel is still
+# asked and --print still answers; only the host copies are then not refreshed.
 # The panel is the source of truth once it has settings: a later hand edit of the secrets file is overwritten.
 # --print: prints the settings send-alert.sh should use (panel, else cache, else secrets file); nothing else on stdout.
-#   Nothing printed and exit 0: no e-mail channel is configured. An exit other than 0: the settings could not be read
-#   (a file that is there but cannot be read, or no temporary file and no copy), so whether there is a channel is unknown.
+#   Nothing printed and exit 0: no e-mail channel is configured (the panel says so, or there is no token to ask it with, and no
+#   copy exists). An exit other than 0: the settings could not be read (a file that is there but cannot be read, or no usable
+#   answer from the panel and no copy), so whether there is a channel is unknown.
 # Never prints the token or the password except through --print's stdout (a pipe to send-alert.sh).
 # Test hooks: RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_CACHE_FILE, RAVENCIA_ALERT_TOKEN_FILE, RAVENCIA_ALERT_SYNC_URL,
 # RAVENCIA_ALERT_SYNC_RESOLVE (curl --resolve value; "none" to skip).
@@ -42,75 +44,82 @@ authority="${site_address#https://}"
 authority="${authority%%/*}"
 resolve="${RAVENCIA_ALERT_SYNC_RESOLVE:-${authority%%:*}:443:127.0.0.1}"
 
-work="$(umask 077 && mktemp -d 2>/dev/null)" || work=""
-trap '[[ -z "$work" ]] || rm -rf -- "$work"' EXIT
-
-# Three valid-looking lines (sender, recipients, password) or nothing.
+# Three valid-looking lines (sender, recipients, password) in $1.
 valid_settings() {
   local -a lines
-  mapfile -t lines < <(tr -d '\r' < "$1" | head -n 3)
-  [[ ${#lines[@]} -eq 3 && "${lines[0]}" == *@* && "${lines[1]}" == *@* && -n "${lines[2]// /}" ]]
+  mapfile -t lines < <(printf '%s\n' "${1//$'\r'/}")
+  [[ ${#lines[@]} -ge 3 && "${lines[0]}" == *@* && "${lines[1]}" == *@* && -n "${lines[2]// /}" ]]
 }
 
-# Writes $1 to $2 (0600 root) when the content differs; quiet when the target is read-only here.
+# Writes the settings $1 to $2 (0600 root) when the content differs. Status 1 when they could not be written; what was there stays.
 store() {
-  local source="$1" target="$2"
-  [[ -n "$target" ]] || return 0
-  if [[ -r "$target" ]] && cmp -s -- "$source" "$target"; then return 0; fi
-  mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || return 0
+  local content="$1" target="$2" temporary="$2.tmp.$$"
+  if [[ -r "$target" && "$(cat -- "$target" 2>/dev/null)" == "$content" ]]; then return 0; fi
+  mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || return 1
   chmod 0700 -- "$(dirname -- "$target")" 2>/dev/null || true
-  local temporary="$target.tmp.$$"
-  if (umask 077 && cp -- "$source" "$temporary") 2>/dev/null && mv -f -- "$temporary" "$target" 2>/dev/null; then
+  if (umask 077 && printf '%s\n' "$content" > "$temporary") 2>/dev/null && mv -f -- "$temporary" "$target" 2>/dev/null; then
     $print || echo "Alert e-mail settings refreshed in $target."
   else
     rm -f -- "$temporary" 2>/dev/null || true
+    return 1
   fi
 }
 
-# true: there is a token, but the panel could not be asked (or its answer kept) here.
-unasked=false
-token="$(read_secret "$token_file" | tr -d '[:space:]')" || { token=""; unasked=true; }
-status=""
-# The token reaches curl through a 0600 config file, not its command line.
-if [[ -n "$token" ]] && ! { [[ -n "$work" ]] && printf 'header = "X-Ravencia-Host-Token: %s"\n' "$token" > "$work/curl.conf"; } 2>/dev/null; then
-  unasked=true
-  $print || { echo "No temporary file could be written (disk full or read-only); the alert e-mail settings were not refreshed." >&2; exit 1; }
-elif [[ -n "$token" ]]; then
-  resolve_args=()
-  [[ "$resolve" == none ]] || resolve_args=(--resolve "$resolve")
-  status="$(curl --silent --max-time 8 --config "$work/curl.conf" "${resolve_args[@]}" \
-    --output "$work/panel.txt" --write-out '%{http_code}' "$sync_url" 2>/dev/null)" || {
-    # An answer that could not be stored whole is no answer.
-    [[ "$status" != 200 ]] || { status="200, not stored"; unasked=true; }
-  }
+resolve_args=()
+[[ "$resolve" == none ]] || resolve_args=(--resolve "$resolve")
+# panel_request <curl arguments>: the answer's body, then its HTTP status on a line of its own. The token reaches curl through a
+# pipe, neither on its command line nor in a file.
+panel_request() {
+  curl --silent --max-time 8 --config <(printf 'header = "X-Ravencia-Host-Token: %s"\n' "$token") "${resolve_args[@]}" \
+    --write-out '\n%{http_code}' "$@" 2>/dev/null
+}
+
+# true: there is a token, but the panel gave no usable answer, so whether it has settings is not known here.
+unknown=false
+token="$(read_secret "$token_file" | tr -d '[:space:]')" || { token=""; unknown=true; }
+if [[ -n "$token" ]]; then
+  # An answer that broke off is no answer.
+  answer="$(panel_request "$sync_url")" || answer=""
+  status="${answer##*$'\n'}"
+  [[ "$status" =~ ^[0-9]{3}$ ]] || status=000
+  panel_settings="${answer%$'\n'*}"
+  panel_settings="${panel_settings%$'\n'}"
   case "$status" in
     200)
-      if valid_settings "$work/panel.txt"; then
-        store "$work/panel.txt" "$cache_file"
-        store "$work/panel.txt" "$smtp_file"
-        if $print; then cat -- "$work/panel.txt"; exit 0; fi
+      if valid_settings "$panel_settings"; then
+        stored=true
+        for copy in "$cache_file" "$smtp_file"; do store "$panel_settings" "$copy" || stored=false; done
+        if $print; then printf '%s\n' "$panel_settings"; exit 0; fi
+        $stored || { echo "The alert e-mail settings could not be written to the host (disk full or read-only)." >&2; exit 1; }
+      else
+        unknown=true
       fi
       ;;
     204)
       # The panel has no settings yet: offer the host file once.
-      if read_secret "$smtp_file" > "$work/host.txt" 2>/dev/null && valid_settings "$work/host.txt"; then
-        import_status="$(curl --silent --max-time 8 --config "$work/curl.conf" "${resolve_args[@]}" -H 'Content-Type: text/plain; charset=utf-8' \
-          --data-binary "@$work/host.txt" --output /dev/null --write-out '%{http_code}' "$sync_url/import" 2>/dev/null || true)"
+      if host_settings="$(read_secret "$smtp_file" 2>/dev/null)" && valid_settings "$host_settings"; then
+        import_status="$(printf '%s\n' "$host_settings" | panel_request -H 'Content-Type: text/plain; charset=utf-8' \
+          --data-binary @- --output /dev/null "$sync_url/import")" || true
+        import_status="${import_status##*$'\n'}"
         $print || echo "Alert e-mail settings import into the panel: HTTP ${import_status:-000}."
       fi
       ;;
     *)
-      $print || echo "The panel did not answer the alert settings request (HTTP ${status:-000}); the host files are used." >&2
+      unknown=true
+      $print || echo "The panel did not answer the alert settings request (HTTP $status); the host files are used." >&2
       ;;
   esac
 fi
 
 if $print; then
-  if [[ -s "$cache_file" && -r "$cache_file" ]] && valid_settings "$cache_file"; then cat -- "$cache_file"
+  cached="$(cat -- "$cache_file" 2>/dev/null)" || cached=""
+  if valid_settings "$cached"; then printf '%s\n' "$cached"
   else
+    # A cache that is there but unusable tells that there were settings, unless the panel itself says it has none.
+    [[ ! -s "$cache_file" || "${status:-}" == 204 ]] || unknown=true
     host_settings="$(read_secret "$smtp_file")"
-    # No copy, and the panel could not be asked: unknown, not "not configured".
-    [[ -n "$host_settings" || "$unasked" == false ]] || exit 1
+    # No copy, and the panel gave no answer: unknown, not "not configured".
+    [[ -n "$host_settings" || "$unknown" == false ]] || exit 1
     [[ -z "$host_settings" ]] || printf '%s\n' "$host_settings"
   fi
 fi

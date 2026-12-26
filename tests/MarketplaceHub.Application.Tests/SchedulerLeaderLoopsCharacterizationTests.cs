@@ -144,7 +144,7 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql().Options;
         var services = new ServiceCollection()
-            .AddScoped(_ => new AppDbContext(options))
+            .AddTestDb(options)
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IScheduledJobProducer>(producer)
             .BuildServiceProvider();

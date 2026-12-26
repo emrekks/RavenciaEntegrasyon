@@ -102,7 +102,7 @@
 +          "AcknowledgedStateCode": null,
 +          "Code": "ORDER_CONTRACT_INVALID",
 +          "ConnectionId": null,
-+          "DedupeKey": "order-contract:connection:HB1:1893465000000",
++          "DedupeKey": "order-contract:connection:HB1:packages=HP1:1893465000000",
 +          "FirstSeenAt": "T+00:00:00",
 +          "Id": "id1",
 +          "Kind": null,
@@ -119,10 +119,11 @@
 +          "Summary": "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.",
 +          "TenantId": "tenant"
 +        },
-@ 196-220 "HB1:1893465000000"→"HB2:1893466800000"  Tables[OperationalIssue].Rows[1]
+@ 196-220 "HB1:packages=HP1:1893465000000"→"HB2:packages=HP2:1893466800000"  Tables[OperationalIssue].Rows[1]
 =10
 ~          "Id": "id2",
-=8
+=7
+~          "ResolutionKind": "AUTO",
 ~          "ResolvedAt": "T+00:00:00",
 ~          "Status": "Resolved",
 =4
@@ -131,7 +132,9 @@
 ~          "DedupeKey": "order-not-imported:connection:HB2",
 =1
 ~          "Id": "id3",
-=11
+=7
+~          "ResolutionKind": null,
+=3
 ~          "Summary": "NO-HB2 numaralı sipariş pazaryeri kaydı eksik veya tutarsız olduğu için içeri alınamadı; panel siparişi numarasıyla aralıklarla yeniden okuyor. Sipariş içeri alınınca bu uyarı kendiliğinden kapanır; kapanmazsa siparişi pazaryeri panelinden kontrol edin.",
 =2
 @ 196-220 "ORDER_CONTRACT_INVALID"→"PACKAGE_TRANSITION_REJECTED"  Tables[OperationalIssue].Rows[3]

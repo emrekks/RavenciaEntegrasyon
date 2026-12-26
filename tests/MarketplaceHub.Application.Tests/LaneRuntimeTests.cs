@@ -125,7 +125,7 @@ public sealed class LaneRuntimeTests
         var log = new WorkerLogLines();
         var lifetime = new CountingWorkerLifetime();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Unreachable).Options;
-        var services = new ServiceCollection().AddScoped(_ => new AppDbContext(options)).AddSingleton<IJobLeaseService>(leases).BuildServiceProvider();
+        var services = new ServiceCollection().AddTestDb(options).AddSingleton<IJobLeaseService>(leases).BuildServiceProvider();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-lane-runtime-{Guid.NewGuid():N}"),
@@ -151,7 +151,7 @@ public sealed class LaneRuntimeTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Unreachable).Options;
         var services = new ServiceCollection()
-            .AddScoped(_ => new AppDbContext(options))
+            .AddTestDb(options)
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(new ScriptedProcessor(_ => Task.FromResult(JobExecutionResult.Success())))
             .BuildServiceProvider();
