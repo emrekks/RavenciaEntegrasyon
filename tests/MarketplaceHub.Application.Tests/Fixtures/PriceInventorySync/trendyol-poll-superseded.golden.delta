@@ -36,7 +36,7 @@
 ~      "ClockReads": 7
 =17  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": null,
-=25  Tables[ChannelOffer].Rows[1].PriceVersion
+=29  Tables[ChannelOffer].Rows[1].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[1].SalePrice
 ~          "SalePrice": 115.0000,
@@ -86,7 +86,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 170-213  Tables[IntegrationJob].Rows[1]
+@ 174-217  Tables[IntegrationJob].Rows[1]
 =6
 ~          "CorrelationId": "stock:variant-PS-2",
 =1

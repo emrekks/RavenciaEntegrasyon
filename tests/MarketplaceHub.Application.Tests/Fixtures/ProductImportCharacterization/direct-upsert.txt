@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha 102900B72BBB3813
+statements 90 sha B1F7A6F82F604712
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -19,8 +19,8 @@ statements 90 sha 102900B72BBB3813
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
-"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
+"inventory"."channel_price_history" rows 2 sha B5CA29EBCE823CA0
 "inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
 "inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
@@ -46,8 +46,8 @@ statements 11 sha 74C74BE856544B9F
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
-"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
+"inventory"."channel_price_history" rows 2 sha B5CA29EBCE823CA0
 "inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
 "inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
@@ -73,15 +73,15 @@ statements 35 sha 61179941BEB93375
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
-"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
+"inventory"."channel_price_history" rows 2 sha B5CA29EBCE823CA0
 "inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
 "inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
 
 ## 04 a listing whose size a panel card owns
 upsert 7000002 changed True
-statements 16 sha F41F62E0388769D4
+statements 16 sha E3BC007C79DF9442
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -100,15 +100,15 @@ statements 16 sha F41F62E0388769D4
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 3 sha 0878EB64B0794128
-"inventory"."channel_price_history" rows 3 sha CCD78F6DA287B893
+"inventory"."channel_offers" rows 3 sha 5C6F92E1762C72C3
+"inventory"."channel_price_history" rows 3 sha 5EAF74CE4FB0AF0B
 "inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
 "inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 79 sha 150D19EA31B7682E
+statements 79 sha 641B0447E84DA219
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -127,15 +127,15 @@ statements 79 sha 150D19EA31B7682E
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 4 sha 8C581EE3C7FF312B
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 56E3FD6DC117BAD6
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 3 sha 1F614D3F1D14401B
 "inventory"."stock_ledger_entries" rows 3 sha E4CC2881344823F8
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
 
 ## 06 an observed listing whose every size is another card's
 upsert O-1 exception DbUpdateException An error occurred while saving the entity changes. See the inner exception for details. / PostgresException 23505: duplicate key value violates unique constraint "IX_product_variants_TenantId_SkuNormalized" DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
-statements 30 sha 5FE68B1A945B266D
+statements 30 sha E41B7CB24FC755F7
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -154,8 +154,8 @@ statements 30 sha 5FE68B1A945B266D
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"inventory"."channel_offers" rows 4 sha 8C581EE3C7FF312B
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 56E3FD6DC117BAD6
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 3 sha 1F614D3F1D14401B
 "inventory"."stock_ledger_entries" rows 3 sha E4CC2881344823F8
 "ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD

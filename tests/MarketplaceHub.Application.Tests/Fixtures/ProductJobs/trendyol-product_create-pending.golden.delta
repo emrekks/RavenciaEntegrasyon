@@ -220,7 +220,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=880  Tables[ExternalEffectRecord].Rows[0].EffectType
+=952  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>",

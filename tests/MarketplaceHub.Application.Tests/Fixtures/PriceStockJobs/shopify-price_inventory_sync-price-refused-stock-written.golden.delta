@@ -33,7 +33,7 @@
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 120.0000,
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 2
 =7  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T+00:01:00",
@@ -42,7 +42,7 @@
 ~          "LastSentQuantity": 5.0000,
 =1  Tables[ChannelOffer].Rows[1].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[1].Version
+=12  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 2
 =25  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
@@ -119,7 +119,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 369-393 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 373-397 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "SHOPIFY_STOCK_ONLY_APPLIED",
 ~          "ErrorMessage": "<message:SHOPIFY_STOCK_ONLY_APPLIED>",

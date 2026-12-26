@@ -111,15 +111,15 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=311  Tables[ChannelOffer].Rows[12].Status
+=337  Tables[ChannelOffer].Rows[12].Status
 ~          "Status": "INACTIVE",
 =4  Tables[ChannelOffer].Rows[12].Version
 ~          "Version": 2
-=18  Tables[ChannelOffer].Rows[13].Status
+=20  Tables[ChannelOffer].Rows[13].Status
 ~          "Status": "INACTIVE",
 =4  Tables[ChannelOffer].Rows[13].Version
 ~          "Version": 2
-=536  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=580  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:06",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:04",
@@ -283,7 +283,7 @@
 -    {
 =277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2489-2511 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2561-2583 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "869000000011",
 =6

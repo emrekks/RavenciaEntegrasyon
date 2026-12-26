@@ -63,6 +63,8 @@
 +          "LastSentSalePrice": 120.0000,
 +          "LastStockProjectionVersion": 1,
 +          "ListPrice": 150.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -177,7 +179,7 @@
 +        }
 +      ]
 +    },
-@ 220-248 "Product"→"ProductModel"  Tables[ProductModel]
+@ 222-250 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3

@@ -49,6 +49,7 @@ import { EditorOptionsSection } from './EditorOptionsSection'
 import { EditorStepTabs } from './EditorStepTabs'
 import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
+import { waitingOwnPriceTexts } from '../own-price-amount'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
 
@@ -196,6 +197,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
           list: priceFieldText(platform.listPrice),
           sale: priceFieldText(platform.salePrice),
           follows: platform.followsPanelPrice !== false,
+          own: waitingOwnPriceTexts({ platformStatuses: [platform] }, connectionId),
           values: { list: platform.listPrice ?? null, sale: platform.salePrice ?? null }
         } : null
       },

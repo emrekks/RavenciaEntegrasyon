@@ -122,6 +122,8 @@
 +          "LastSentSalePrice": 120.0000,
 +          "LastStockProjectionVersion": 1,
 +          "ListPrice": 150.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -133,14 +135,14 @@
 +          "VatRate": 20.0000,
 +          "Version": 7
 +        },
-@ 249-272  Tables[ChannelOffer].Rows[1]
+@ 249-274  Tables[ChannelOffer].Rows[1]
 =4
 ~          "Id": "offer-PS-2",
 =2
 ~          "LastSentCode": "869200000002",
 =1
 ~          "LastSentQuantity": 5.0000,
-=9
+=11
 ~          "VariantId": "variant-PS-2",
 =2
 ~          "Version": 6
@@ -166,7 +168,7 @@
 +          "UserDefined": true,
 +          "Version": 1
 +        },
-@ 302-317 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
+@ 306-321 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
 =15
 ~        }
 +      ]
@@ -191,21 +193,21 @@
 +          "UnclearChecks": 0,
 +          "VerificationSeconds": 0
 +        },
-@ 339-355 "00:04"→"01:20"  Tables[ExternalEffectRecord].Rows[1]
+@ 343-359 "00:04"→"01:20"  Tables[ExternalEffectRecord].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:18",
 =2
 ~          "Id": "id2",
 ~          "IdempotencyKey": "price-inventory:job-2",
 =8
-@ 356-372 "01:20"→"02:01"  Tables[ExternalEffectRecord].Rows[2]
+@ 360-376 "01:20"→"02:01"  Tables[ExternalEffectRecord].Rows[2]
 =4
 ~          "CreatedAt": "T+00:01:59",
 =2
 ~          "Id": "id3",
 ~          "IdempotencyKey": "price-inventory:job-3",
 =8
-@ 373-389 "01"→"44"  Tables[ExternalEffectRecord].Rows[3]
+@ 377-393 "01"→"44"  Tables[ExternalEffectRecord].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:42",
 =2
@@ -281,7 +283,7 @@
 +                "PriceHeld": false,
 +                "StockHeld": false
 +              },
-@ 455-474  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
+@ 459-478  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
 =1
 ~                "VariantId": "variant-PS-2",
 ~                "OfferId": "offer-PS-2",
@@ -323,7 +325,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 412-524  Tables[IntegrationJob].Rows[1]
+@ 416-528  Tables[IntegrationJob].Rows[1]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-2",
 =1
@@ -332,7 +334,7 @@
 =10
 ~            "JobId": "job-2",
 =90
-@ 525-637  Tables[IntegrationJob].Rows[2]
+@ 529-641  Tables[IntegrationJob].Rows[2]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-3",
 =1
@@ -341,7 +343,7 @@
 =10
 ~            "JobId": "job-3",
 =90
-@ 638-750  Tables[IntegrationJob].Rows[3]
+@ 642-754  Tables[IntegrationJob].Rows[3]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-4",
 =1
@@ -370,7 +372,7 @@
 +          "VariantId": "variant-PS-1",
 +          "Version": 1
 +        },
-@ 869-882 "1"→"2"  Tables[InventoryItem].Rows[1]
+@ 873-886 "1"→"2"  Tables[InventoryItem].Rows[1]
 =7
 ~          "ProjectionVersion": 1,
 =4
@@ -404,7 +406,7 @@
 +          "VariantId": "variant-PS-1",
 +          "Version": 1
 +        },
-@ 902-924 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 906-928 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
 =3
 ~          "ExternalId": "HBV00002GOLDEN",
 =1
@@ -446,7 +448,7 @@
 +          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Fiyat sınırı aşıldı.",
 +          "TenantId": "tenant"
 +        },
-@ 953-977 "HEPSIBURADA_LISTING_REFUSED"→"PRICE_INVENTORY_UPLOAD_FAILED"  Tables[OperationalIssue].Rows[1]
+@ 957-981 "HEPSIBURADA_LISTING_REFUSED"→"PRICE_INVENTORY_UPLOAD_FAILED"  Tables[OperationalIssue].Rows[1]
 =8
 ~          "DedupeKey": "price-inventory:connection:869200000001:PRICE_INVENTORY_UPLOAD_FAILED",
 ~          "FirstSeenAt": "T+00:02:38",
@@ -456,7 +458,7 @@
 =8
 ~          "Summary": "Pazar yeri fiyat-stok yüklemesi başarısız döndü ve 869200000001 için satır sonucu vermedi; gönderilmiş sayılmadı.",
 =2
-@ 978-1002 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[2]
+@ 982-1006 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[2]
 =9
 ~          "FirstSeenAt": "T+00:02:39",
 ~          "Id": "id7",
@@ -519,7 +521,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 1058-1082 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
+@ 1062-1086 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -531,7 +533,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1083-1107 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
+@ 1087-1111 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -543,14 +545,14 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1058-1082 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
+@ 1062-1086 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:45",
 =4
 ~          "Id": "id11",
 ~          "JobId": "job-4",
 =14
-@ 1058-1082 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
+@ 1062-1086 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
 =6
 ~          "ErrorCode": "HEPSIBURADA_LISTING_REFUSED",
 ~          "ErrorMessage": "Fiyat sınırı aşıldı",
@@ -566,7 +568,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1158-1182 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
+@ 1162-1186 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -578,7 +580,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1183-1207 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
+@ 1187-1211 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -590,7 +592,7 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1133-1157 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
+@ 1137-1161 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
 =9
 ~          "Id": "id15",
 =2
@@ -633,7 +635,7 @@
 +        }
 +      ]
 +    },
-@ 1260-1288 "Product"→"ProductModel"  Tables[ProductModel]
+@ 1264-1292 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -675,7 +677,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1318-1340 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
+@ 1322-1344 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PS-2",
 =2

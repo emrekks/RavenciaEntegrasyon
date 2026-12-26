@@ -17,11 +17,11 @@
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=21  Tables[ChannelOffer].Rows[1].LastSentListPrice
+=23  Tables[ChannelOffer].Rows[1].LastSentListPrice
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=102  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+=104  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "8438EB26AD2937FA4A2F9A1A3F45BEF503B1329341DEC75C692EB1951109CE3B",
 =4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variantId
 +                  "variantId": "gid://shopify/ProductVariant/70001",

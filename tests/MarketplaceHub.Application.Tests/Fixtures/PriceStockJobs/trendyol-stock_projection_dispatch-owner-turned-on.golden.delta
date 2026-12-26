@@ -17,7 +17,7 @@
 @ 6-16  Runs[automatic-again].Result
 =11
 +      "Calls": []
-=63  Tables[ConnectionSyncPolicy].Rows[0].Id
+=67  Tables[ConnectionSyncPolicy].Rows[0].Id
 ~          "Id": "policy-PRICE_WRITE",
 =6  Tables[ConnectionSyncPolicy].Rows[0].ResourceType
 ~          "ResourceType": "PRICE_WRITE",

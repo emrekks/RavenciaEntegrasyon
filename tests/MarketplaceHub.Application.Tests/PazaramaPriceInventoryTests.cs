@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -472,10 +473,13 @@ public sealed class PazaramaPriceInventoryTests
         Assert.Equal("PAZARAMA_REQUEST_REJECTED", outcome("B321", null).NotSentCode);
     }
 
-    // A gathered send whose split budget runs out: only the lines that stood alone are refused, a part it did not reach is not sent and carries no
-    // refusal, and every line is covered once.
-    [Fact]
-    public async Task When_a_gathered_sends_split_budget_is_spent_the_rest_is_not_sent_and_not_refused()
+    // A gathered send whose split budget runs out: a part it did not reach is not sent and carries no refusal, and every line is covered once.
+    // The lines that stood alone are refused when Pazarama took one beside them; when it took none the refusal is its own (a general one),
+    // so they are not sent either.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task When_a_gathered_sends_split_budget_is_spent_the_rest_is_not_sent_and_not_refused(bool general)
     {
         var lines = Enumerable.Range(0, 64).Select(i => (Line($"B{i:00}"), true, false)).ToList();
         var payload = PazaramaPriceInventoryRules.Payload(lines);
@@ -483,7 +487,9 @@ public sealed class PazaramaPriceInventoryTests
         Task<AdapterResult<JsonDocument>> Refuse(string path, string body, CancellationToken _)
         {
             requests++;
-            return Task.FromResult(AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null)));
+            return Task.FromResult(!general && Codes(body) is ["B00"]
+                ? AdapterResult<JsonDocument>.Success(JsonDocument.Parse("""{"data":"id-1","success":true}"""))
+                : AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null)));
         }
 
         var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Refuse, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolateRefusals: true);
@@ -492,9 +498,57 @@ public sealed class PazaramaPriceInventoryTests
         Assert.Equal(1 + PazaramaPriceStockPush.MaxSplitRequests, requests);
         var parts = PazaramaBatchMapper.ParseOperation(result.Value!.ExternalOperationId);
         Assert.Equal(64, parts.Sum(part => part.ExpectedCount));
-        Assert.All(parts, part => Assert.Equal(part.ExpectedCount == 1 ? "PAZARAMA_REQUEST_REJECTED" : PazaramaBatchMapper.NotSentCode, part.DataId));
+        Assert.Equal(general ? 0 : 1, parts.Count(part => part.Sent));
+        Assert.All(parts.Where(part => !part.Sent), part => Assert.Equal(part.ExpectedCount == 1 && !general ? "PAZARAMA_REQUEST_REJECTED" : PazaramaBatchMapper.NotSentCode, part.DataId));
         Assert.Contains(parts, part => part.ExpectedCount == 1);
         Assert.Contains(parts, part => part.ExpectedCount > 1);
+    }
+
+    // One list at a time: the stock went, every price was refused, so the prices are not sent and the stock stays taken. A list of one line has
+    // nothing to compare with: beside a stock list that went, its refusal is its own; when nothing at all went, it is not sent either.
+    [Theory]
+    [InlineData(3, true, PazaramaBatchMapper.NotSentCode)]
+    [InlineData(1, true, "PAZARAMA_REQUEST_REJECTED")]
+    [InlineData(1, false, PazaramaBatchMapper.NotSentCode)]
+    public async Task A_list_none_of_whose_lines_was_taken_is_not_sent_rather_than_refused(int prices, bool stockTaken, string code)
+    {
+        var payload = PazaramaPriceInventoryRules.Payload([.. Enumerable.Range(0, 3).Select(i => (Line($"B{i}"), i < prices, true))]);
+        Task<AdapterResult<JsonDocument>> Send(string path, string body, CancellationToken _) => Task.FromResult(stockTaken && path == PazaramaHttpClient.StockUpdate
+            ? AdapterResult<JsonDocument>.Success(JsonDocument.Parse("""{"data":"id-1","success":true}"""))
+            : AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null)));
+
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolateRefusals: true);
+
+        var outcome = Outcomes(result.Value!.ExternalOperationId, payload);
+        Assert.Equal((false, stockTaken, code), (outcome("B0", null).PriceOk, outcome("B0", null).StockOk, outcome("B0", null).NotSentCode));
+    }
+
+    // The measurement of a gathered send: one line of counts under a fixed name, with no barcode or id; any other send writes none.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_gathered_send_logs_its_counts_in_one_line(bool gathered)
+    {
+        var payload = PazaramaPriceInventoryRules.Payload([.. Enumerable.Range(0, 4).Select(i => (Line($"B{i}"), true, false))]);
+        var log = new ListLogger();
+        Task<AdapterResult<JsonDocument>> Send(string path, string body, CancellationToken _) => Task.FromResult(Codes(body).Contains("B2")
+            ? AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null))
+            : AdapterResult<JsonDocument>.Success(JsonDocument.Parse("""{"data":"id-1","success":true}""")));
+
+        await PazaramaPriceStockPush.PushLoggedAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, TimeProvider.System, log,
+            new(Guid.NewGuid(), Guid.NewGuid(), "c", "i", DateTimeOffset.MaxValue) { IsolatesRefusedLines = gathered }, CancellationToken.None);
+
+        // The list, its halves, then the refused half's two lines.
+        Assert.Equal(gathered ? ["PAZARAMA_GATHERED_SEND Satır: 4, İstek: 5, Bölme: 2, Kendi gönderimine kalan: 0, Reddedilen: 1, Süre: 0 sn, Sonuç: tamam"] : [],
+            log.Lines.Where(line => line.Contains(PazaramaPriceStockPush.GatheredSendLog, StringComparison.Ordinal)));
+    }
+
+    private sealed class ListLogger : ILogger
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Lines.Add(formatter(state, exception));
     }
 
     [Fact]
