@@ -322,6 +322,21 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             Assert.Equal(OperationalIssueAlerts.DailyCap, await db.PanelNotifications.CountAsync(x => x.TenantId == capTenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix)));
             var summary = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == capTenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.SummaryPrefix));
             Assert.Equal(5, summary.Count);
+            // F4-3: failing reads are errors, so their summary reaches the phone as their own entries do.
+            Assert.True(PushKinds.Qualifies(PushKinds.Of(summary.ClientKey)!, summary.Severity, summary.ClientKey));
+        }
+
+        // A warning past the cap is counted in a summary of its own, which stays in the bell.
+        await using (var db = fixture.CreateContext())
+        {
+            db.OperationalIssues.Add(Issue(capTenant, stores[0], OperationalIssueKinds.ListingMissing, Guid.NewGuid().ToString("D"), now, notified: 0));
+            await db.SaveChangesAsync();
+        }
+        await RaiseAsync(capTenant.Id, now.AddMinutes(5));
+        await using (var db = fixture.CreateContext())
+        {
+            var summaries = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == capTenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.SummaryPrefix)).OrderBy(x => x.Count).ToListAsync();
+            Assert.Equal([(1, PanelNotificationSeverities.Warning), (5, PanelNotificationSeverities.Error)], summaries.Select(x => (x.Count, x.Severity)));
         }
     }
 

@@ -40,7 +40,8 @@ public static class OperationalIssueAlerts
 
     public static string ClientKey(Guid issueId, int openCount) => $"{KeyPrefix}{Token(issueId, openCount)}";
 
-    public static string SummaryKey(string day) => $"{SummaryPrefix}{day}";
+    // Two summaries a day, as the job alerts have (JobFailureAlertPolicy.SummaryKey): the errors' one reaches the phone, the warnings' one does not.
+    public static string SummaryKey(string day, bool waiting) => $"{SummaryPrefix}{day}{(waiting ? ":waiting" : "")}";
 
     private sealed record Candidate(Guid Id, Guid TenantId, Guid? ConnectionId, string Kind, string Summary, int OpenCount, bool Reopened)
     {
@@ -169,8 +170,8 @@ public static class OperationalIssueAlerts
             var room = Math.Max(0, DailyCap - already);
             foreach (var entry in tenantEntries.Take(room))
                 written += await InsertAsync(db, entry, utcNow, cancellationToken);
-            var overflow = tenantEntries.Skip(room).ToList();
-            if (overflow.Count > 0) written += await SummariseAsync(db, tenantEntries.Key, day, overflow, utcNow, cancellationToken);
+            foreach (var overflow in tenantEntries.Skip(room).GroupBy(entry => entry.Severity != PanelNotificationSeverities.Error))
+                written += await SummariseAsync(db, tenantEntries.Key, day, overflow.Key, [.. overflow], utcNow, cancellationToken);
         }
         // Each announced read's or listing's open is recorded on the issue itself: no later pass (nor a retention of the bell's
         // rows) announces it again. Written in SQL without a concurrency check: an owner's "Görüldü" saved meanwhile retries on
@@ -200,7 +201,7 @@ public static class OperationalIssueAlerts
         var summaries = await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.UserId == null && x.ReadAt == null && x.ClientKey.StartsWith(SummaryPrefix)).ToListAsync(cancellationToken);
         foreach (var summary in summaries)
         {
-            var start = DayStart(summary.ClientKey[SummaryPrefix.Length..]);
+            var start = DayStart(summary.ClientKey[SummaryPrefix.Length..].Split(':')[0]);
             if (!unread.Any(row => row.ReadAt == null && row.CreatedAt >= start && row.CreatedAt < start.AddDays(1))) summary.ReadAt = utcNow;
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -242,12 +243,12 @@ public static class OperationalIssueAlerts
             ProblemsHref, "Sorunlara Git", entry.PlatformCode, entry.StoreName, entry.Issues.Count, payload, now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
-    // The day's one summary past the cap ("… ve N sorun daha"). It lists the problems it counts as tokens, so a pass that meets
+    // One of the day's two summaries past the cap ("… ve N sorun daha"). It lists the problems it counts as tokens, so a pass that meets
     // the same problems again counts none twice (an offer is never written, its token is its record). Returns 1 when the row
     // was first written.
-    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string day, IReadOnlyList<Entry> overflow, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string day, bool waiting, IReadOnlyList<Entry> overflow, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var key = SummaryKey(day);
+        var key = SummaryKey(day, waiting);
         var existing = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey == key).Select(x => new { x.Payload }).FirstOrDefaultAsync(cancellationToken);
         var tokens = (existing is null ? [] : TokensOf(key, existing.Payload)).ToHashSet(StringComparer.Ordinal);
         var before = tokens.Count;
@@ -255,9 +256,10 @@ public static class OperationalIssueAlerts
         if (existing is not null && tokens.Count == before) return 0;
         var count = tokens.Count;
         var payload = JsonSerializer.Serialize(new { operation = "Sorunlar", issues = tokens.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
-        var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} sorun daha açıldı; ayrıntılar İşlem Takibi › Sorunlar'da.";
+        var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} {(waiting ? "sorun daha açıldı" : "okuma ya da kontrol daha durdu")}; ayrıntılar İşlem Takibi › Sorunlar'da.";
         // The grown summary is unread again, for every person too (their own marks, B14B-I04 review).
-        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, "Başka Sorunlar da Açıldı", message,
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, waiting ? PanelNotificationSeverities.Warning : PanelNotificationSeverities.Error, JobFailureAlertPolicy.Category,
+            waiting ? "Başka Sorunlar da Açıldı" : "Başka Okuma ve Kontroller de Durdu", message,
             ProblemsHref, "Sorunlara Git", Count: count, Payload: payload, At: now), ServerNotices.Repeat.GrowUnread, cancellationToken);
         return existing is null ? 1 : 0;
     }

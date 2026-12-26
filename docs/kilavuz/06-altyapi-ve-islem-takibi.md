@@ -761,7 +761,10 @@ _Son doğrulama: 9 Aralık 2026._
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
   - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
     fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
-    Hataları" anahtarına bağlıdır); okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
+    Hataları" anahtarına bağlıdır). Bir günde 30 işlem bildiriminden (faturada 10) sonrası zilde iki özette sayılır: duran işler "Başka
+    İşler de Durdu", yalnız bekleyenler "Başka İşler de Bekliyor"; faturada ve Sorunlar'da da böyle. Duranların özeti telefona bir kez gider,
+    sonradan büyürse yeniden çaldırmaz; bekleyenlerin özeti yalnız zildedir (`JobFailureAlertContracts.cs` › `SummaryKey`,
+    `OperationalIssueAlerts.cs` › `SummaryKey`). Okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
   - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalı, telefonun
     oturumu kapatılmış olmamalıdır (süresi dolan oturum engel değildir; 7.1). Bu, gönderimden hemen önce yeniden okunur.
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
