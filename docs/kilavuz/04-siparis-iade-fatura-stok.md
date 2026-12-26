@@ -256,10 +256,11 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan). Hepsiburada'nın kendi panelinden onaylanıp parası, panel iadeyi onaylı görmeden ödenen iade
-  Bugün Onaylanan'da sayılmaz: Hepsiburada ödenmiş iadede onay tarihini vermez, ödeme tarihi de onay tarihi sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
+  Bugün Onaylanan'da yalnız onay günü kesinse sayılır: iade aynı İstanbul günü içinde hâlâ karar bekliyordu (Hepsiburada'nın kendi tarihi ya da son Açık İade Takibi okuması) ve aynı gün ödenmiş bulundu
+  (`ReturnIngestionService.ReturnIngestion.cs` › `ApprovedOnReadDay`). Gün kesin değilse sayılmaz: Hepsiburada ödenmiş iadede onay tarihini vermez, ödeme tarihi de onay tarihi sayılmaz.
   Sunucunun vermediği rakam "—" yazar, 0 yazmaz (`ReturnPages.tsx` › `metricValue`).
   Onayladıktan sonra parası iade edilen (Tamamlandı) talep onaylandığı gün sayılmaya devam eder; panelin hiç onaylı okumadığı,
-  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
+  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve (Hepsiburada'da günü kesin olan dışında) sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
 - **Sıralama** (varsayılan "En Yeni İade Talebi"): Onaylanan sekmesindeki "En Yeni Onay" ve "En Eski Onay" onay tarihine göre dizer. Tarih paneldeki son
   başarılı onaydır; yoksa talebin pazaryerindeki son değişikliği. Değişim Onaylandı talep de böyle tarihlenir; onaylanmamış
   talepler iki yönde de sona gelir (`ReturnCardColumns.cs` › `ApprovedAt`).
