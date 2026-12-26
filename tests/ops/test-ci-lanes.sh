@@ -39,6 +39,8 @@ lines.push(`load=${where(postgres, tests[6])}`)
 lines.push(`clean=${verify({ sets: { postgres } }, tests).length}`)
 const big = balance(postgres).find(lane => lane.units.includes('Big'))
 lines.push(`apart=${big.units.includes('Fragile') ? 'together' : 'apart'}`)
+const split = balance({ ...postgres, splitClasses: ['Big'], lanes: ['a', 'b', 'c', 'rest'], seconds: { 'Big.One': 60, 'Big.Two': 50, Medium: 40, Fragile: 30, Small: 20 } })
+lines.push(`splitapart=${split.filter(lane => lane.units.includes('Fragile')).map(lane => lane.name + (lane.units.some(unit => unit.startsWith('Big.')) ? '+Big' : '')).join(',')}`)
 const duplicate = { ...postgres, fixed: [...postgres.fixed, { name: 'extra', filter: 'Category=PostgreSql&FullyQualifiedName~.Small.' }] }
 lines.push(`duplicate=${verify({ sets: { postgres: duplicate } }, tests).filter(problem => problem.includes('Small.One runs in')).length}`)
 const gap = { ...postgres, fixed: [{ ...postgres.fixed[0], filter: 'Category=PostgreSql&FullyQualifiedName~.Nothing.' }, postgres.fixed[1]] }
@@ -65,6 +67,7 @@ assert_contains "$synthetic" "solo=solo" "a pinned class runs in its fixed lane 
 assert_contains "$synthetic" "load=load" "a Load test runs in the load lane only"
 assert_contains "$synthetic" "clean=0" "a generated table leaves no test out and runs none twice"
 assert_contains "$synthetic" "apart=apart" "classes named in apart never share a lane"
+assert_contains "$synthetic" "splitapart=c" "nor with a method of a split class, nor in the complement that runs its unlisted ones"
 assert_contains "$synthetic" "duplicate=1" "a test two lanes select is reported"
 assert_contains "$synthetic" "gap=1" "a test no lane selects is reported"
 assert_contains "$synthetic" "fill=Heavy,Replay.Long" "fill: the explicit part takes the heaviest units up to half the time"
@@ -96,7 +99,7 @@ assert_eq "2" "$(grep -cE '^ +- part: ' <<<"$backend")" "two backend parts"
 assert_contains "$postgres" "# BEGIN ci-lanes postgres:" "the PostgreSQL lanes are generated"
 assert_contains "$postgres" "name: pg-lane-trx-" "each lane keeps its TRX for the next rebalance"
 assert_eq "28" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "twenty-eight PostgreSQL lanes (main-1, load and twenty-six balanced)"
-assert_eq "14" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in fourteen jobs, two lanes to a job"
+assert_eq "15" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in fifteen jobs, two lanes to a job but for the two that are one long test each"
 # The PostgreSQL lanes run one class at a time, so their expected seconds are wall time (the backend parts sum test durations
 # that run four at a time, so their numbers are not).
 budget="$(node "$lanes" | awk '/^[a-z]+:$/ { set = $1 } set == "postgres:" && $2 ~ /^[0-9]+$/ && $3 == "s" && $2 > max { max = $2 } END { print max + 0 }')"
