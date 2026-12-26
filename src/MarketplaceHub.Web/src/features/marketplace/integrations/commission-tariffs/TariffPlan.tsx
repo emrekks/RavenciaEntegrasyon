@@ -701,6 +701,10 @@ function ModelOwnPrice({ rows, picks, onPick, disabled }: { rows: CommissionTari
   const readOnly = useIsReadOnlyRole()
   const price = text === start.text && start.price !== null ? start.price : parse(text)
   const choices = price === null ? [] : rows.map(row => ownChoice(row, price))
+  // Picks taken back elsewhere (Toplu Seçim, a band) empty the box; a text that is no price yet is left as typed.
+  const held = shared.some(value => value !== null)
+  const [seen, setSeen] = useState(held)
+  if (held !== seen) { setSeen(held); if (!held && price !== null) setText('') }
   const banded = choices.filter((choice): choice is CommissionChoice => choice !== null)
   const tiersHit = [...new Set(banded.map(choice => choice.tier))].sort()
   const lefts = banded.flatMap(choice => choice.remaining === null ? [] : [choice.remaining])
@@ -719,6 +723,10 @@ function OwnPrice({ row, pick, picked, onPick, disabled }: { row: CommissionTari
   const parse = ownPriceValue
   const price = text === start.text && start.price !== null ? start.price : parse(text)
   const choice = price === null ? null : ownChoice(row, price)
+  // A pick taken back elsewhere (Toplu Seçim, a band) empties the box; a text that is no price yet is left as typed.
+  const held = (pick?.price ?? null) !== null
+  const [seen, setSeen] = useState(held)
+  if (held !== seen) { setSeen(held); if (!held && price !== null) setText('') }
   return <div className={`commission-own${picked ? ' is-picked' : ''}`}>
     <input type="text" inputMode="decimal" placeholder="Fiyat girin" disabled={disabled} value={text} aria-label={`${row.productName ?? row.barcode} için kendi fiyatın`}
       onChange={event => { setText(event.target.value); onPick(parse(event.target.value)) }} />
