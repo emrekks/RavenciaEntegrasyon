@@ -239,7 +239,7 @@ bu kural ona engel olmaz).
 
 | Secret (`production` environment) | Değer |
 | --- | --- |
-| `DEPLOY_HOST` | Sunucu IP/DNS adresi (Hostinger KVM 4, `187.126.24.163`) |
+| `DEPLOY_HOST` | Sunucu IP/DNS adresi (Hostinger KVM 4) |
 | `DEPLOY_USER` | `deploy` (3 Kasım 2026'dan beri; ayrı, kısıtlı kullanıcı, bkz. Güvenlik modeli) |
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
@@ -372,7 +372,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   ```
   Son satır her kurulumda çalıştırılır: `ravencia_ro` rolünün izinlerini ve süre sınırlarını (`statement_timeout`,
   `transaction_timeout`) yazar, tekrar çalıştırmak bir şey bozmaz. `install-readonly-access.sh` betiği ve rolü birlikte kurar, yedek almaz.
-  Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@187.126.24.163 version` ile
+  Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@<sunucu> version` ile
   `git show origin/main:deploy/scripts/readonly-entrypoint.sh | sha256sum` aynı değeri vermeli; ardından `/prod-sql -c "SELECT 1"`,
   `/prod-sql -x -c "SELECT 1"` ve `/prod-logs top-queries 5` yanıt vermeli. Geri alma
   (yedekler: `sudo ls -1 /root | grep ravencia-ro`): `sudo install -o root -g root -m 0755 /root/ravencia-ro.<tarih> /usr/local/bin/ravencia-ro`.
@@ -1170,8 +1170,13 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
 
 ## Notlar
 
-- Sunucu Hostinger KVM 4, sabit IPv4 `187.126.24.163`; sunucu taşınırsa `DEPLOY_HOST` ve
-  `DEPLOY_KNOWN_HOSTS` (`production` environment secret'ları) güncellenmelidir.
+- Sunucu Hostinger KVM 4, sabit IPv4. Sunucu taşınırsa `DEPLOY_HOST` ve
+  `DEPLOY_KNOWN_HOSTS` (`production`), `RAVENCIA_RO_KNOWN_HOSTS` (`ship`) secret'ları ve özel depodaki `ssh-host` dosyası güncellenir.
+- **Sunucu adresi** herkese açık depoya yazılmaz; belgelerdeki `<sunucu>` onun yeridir. `/prod-logs`, `/prod-sql` ve `ship.sh` adresi
+  `.claude/scripts/live-host.sh` ile bulur: `RAVENCIA_SSH_HOST`, GitHub Actions'ta `RAVENCIA_RO_KNOWN_HOSTS` satırındaki adres, bilgisayarda
+  özel depo `emrekks/ravencia-ozel` içindeki `ssh-host` dosyasının ilk satırı. Dosya bilgisayardaki `gh` girişiyle okunur; bilgisayarda
+  ayar gerekmez, yeni geliştirici o depoya davet edilir. `tests/ops/test-public-details.sh` depoya giren açık
+  IP adresini ve kişisel klasör yolunu Validate'te durdurur.
 - Hostinger güvenlik duvarı ve `ufw` 22. portu GitHub runner'larına açık tutmalıdır (IP aralığı değişkendir).
 - `fast-deploy.sh` doğrulama veritabanının anonim volume'ünü `--volumes` ile siler.
 - `appsettings.Development.json` (API) yayın çıktısına ve imaja girmez (`CopyToPublishDirectory=Never`);
@@ -1329,7 +1334,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
    trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
    Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir (yarıda kesilen bir çalışmanınki de: "Leave the queue" adımı,
-   `train.sh drop`). Yeşil tren `main`'e itilince taşıdığı yayınların hâlâ bekleyen ya da süren dal Validate'leri de iptal edilir
+   `train.sh drop`). Treni itildikten hemen sonra düşen yayın, GitHub'ın birkaç saniye sonra açtığı Validate'i 5 sn arayla dört kez arar.
+   Silinemeyen son tren dalını aynı adım bir kez daha siler. Yeşil tren `main`'e itilince taşıdığı yayınların hâlâ bekleyen ya da süren dal Validate'leri de iptal edilir
    (`train: codex/x is on main; its own validate run … cancelled`): o commit'leri tren doğrulamıştır, koşu yalnız çalıştırıcı tutar; dala
    sonradan itilen commit'in koşusuna dokunulmaz. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
@@ -1379,7 +1385,7 @@ düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'
 | --- | --- |
 | `SHIP_TOKEN` | Sahibin fine-grained personal access token'ı: Repository access → Only select repositories → `emrekks/RavenciaEntegrasyon`; Repository permissions → **Contents: Read and write** (`codex/<konu>` ve `main`'e push), **Workflows: Read and write** (yayınlanan commit `.github/workflows/` dosyası değiştirdiğinde push'un kabulü), **Actions: Read and write** (Deploy çalışmalarını okumak, SSH'ı bağlanamayan çalışmayı yeniden koşturmak); Metadata: Read-only kendiliğinden eklenir, başka izin yok. İş akışının kendi anahtarıyla yapılan push Validate ve Deploy başlatmadığı için gerekir; push sahibin adıyla olur. Süresi dolunca yenilenir. |
 | `RAVENCIA_RO_SSH_KEY` | `ravencia-ro` girişinin özel anahtarı (tüm içerik). `deploy/scripts/install-readonly-access.sh` tek bir anahtar yazar; bu yüzden yerel `~/.ssh/ravencia_ro` ile aynı anahtardır. |
-| `RAVENCIA_RO_KNOWN_HOSTS` | Sunucunun host key satırı (`187.126.24.163 ssh-ed25519 AAAA...`, `DEPLOY_KNOWN_HOSTS` ile aynı biçim). |
+| `RAVENCIA_RO_KNOWN_HOSTS` | Sunucunun host key satırı (`<sunucu> ssh-ed25519 AAAA...`; adres düz yazılır, tek sunucu: canlı denetim adresi buradan okur, `DEPLOY_KNOWN_HOSTS` ile aynı biçim). |
 
 **Herkese açık log kuralı.** Repo herkese açık, Actions logları ve özet sayfaları da öyle. Ship ve Live check yalnız durum, sha, dal adı,
 imaj etiketi, sayı ve hata kategorisi yazar; bir log satırı, mesaj ya da satır değeri asla yazılmaz. `.github/ship/live-check.sh` sunucunun

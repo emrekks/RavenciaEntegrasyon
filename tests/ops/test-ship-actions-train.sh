@@ -23,7 +23,7 @@ if [[ "\$*" == "-u +%Y%m%d%H%M%S" ]]; then echo 20261221120000; else exec "$real
 EOF
 chmod +x "$work/bin/date"
 export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_API_RETRY_SECONDS=0 SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 \
-  SHIP_TRAIN_CHECK_SECONDS=0 SHIP_TRAIN_POLL_SECONDS=0.2 SHIP_VALIDATE_POLL_SECONDS=0.2 SHIP_VALIDATE_FIND_TRIES=100
+  SHIP_TRAIN_CHECK_SECONDS=0 SHIP_TRAIN_POLL_SECONDS=0.2 SHIP_TRAIN_FIND_AGAIN_SECONDS=0.1 SHIP_VALIDATE_POLL_SECONDS=0.2 SHIP_VALIDATE_FIND_TRIES=100
 export GIT_AUTHOR_NAME=ops-test GIT_AUTHOR_EMAIL=ops-test@example.invalid
 export GIT_COMMITTER_NAME=ops-test GIT_COMMITTER_EMAIL=ops-test@example.invalid
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
@@ -239,13 +239,14 @@ done
 # --- a Validate no train needs any more is cancelled ------------------------------------------------------------------------
 cancels() { grep -c '^POST .*actions/runs/900/cancel' "$FAKE_GH_STATE/calls.log" || true; }
 train_branches() { git --git-dir="$s/origin.git" for-each-ref --format='%(refname)' 'refs/heads/codex/train-*'; }
-# The ship that drives the train turns red before the train's Validate run was found.
+# The ship that drives the train turns red before the train's Validate run was found; GitHub lists the run only at the third look.
 setup cancel-unfound
 branch a a.txt a in_progress
 branch b b.txt b success
 echo 900 > "$FAKE_GH_STATE/train-validate"
 set_run 900 in_progress
 echo "${vid_of[a]}" > "$FAKE_GH_STATE/train-validate-after"
+echo 2 > "$FAKE_GH_STATE/train-validate-late"
 ( for _ in $(seq 1 600); do [[ -s "$FAKE_GH_STATE/train-branches" ]] && break; sleep 0.1; done; set_run "${vid_of[a]}" failure ) &
 blocker
 ship_run 711 a SHIP_CANCEL_TOKEN=owner
@@ -253,8 +254,31 @@ ship_run 712 b SHIP_CANCEL_TOKEN=owner
 unblock
 wait
 assert_eq "1 alone" "$(rc 711) $(kv 712 mode)" "the red ship stops, the other goes on"
-assert_eq 1 "$(cancels)" "a train Validate that was not found yet is looked for once more and cancelled"
+assert_eq 1 "$(cancels)" "a train Validate that was not found yet is looked for again until it is there, and cancelled"
 assert_eq "" "$(train_branches)" "and the train branch is removed"
+
+# The train branch cannot be deleted after the push to main (GitHub answers with an error): the always() step tries again.
+setup delete-refused
+branch a a.txt a success
+branch b b.txt b success
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 success
+cat > "$s/origin.git/hooks/update" <<EOF
+#!/usr/bin/env bash
+[[ "\$1" == refs/heads/codex/train-* && "\$3" =~ ^0+\$ && ! -f "$s/refused" ]] || exit 0
+touch "$s/refused"
+exit 1
+EOF
+chmod +x "$s/origin.git/hooks/update"
+blocker
+ship_run 715 a SHIP_CANCEL_TOKEN=owner
+ship_run 716 b SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+assert_eq "train carried" "$(kv 715 mode) $(kv 716 mode)" "a train branch that cannot be deleted stops no ship"
+assert_contains "$(train_branches)" "codex/train-" "(it is still there)"
+(cd "$s/runner-715" && GITHUB_RUN_ID=715 SHIP_TICKET_FILE="$s/ticket-715" SHIP_CANCEL_TOKEN=owner bash "$train" drop)
+assert_eq "0 " "$(cancels) $(train_branches)" "the drop step deletes it and cancels nothing: its Validate had ended"
 
 # The run that drives the train is killed while its Validate runs: the workflow's always() step cleans up.
 setup cancel-killed

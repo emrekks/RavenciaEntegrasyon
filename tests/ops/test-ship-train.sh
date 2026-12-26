@@ -42,6 +42,7 @@ short="${short:0:12}"
 printf 'marketplacehub-edge:manual-%s\nmarketplacehub-app:manual-%s\nmarketplacehub-app:manual-%s\n' "$short" "$short" "$short"
 STUB
 chmod +x "$work/bin/ssh"
+export RAVENCIA_SSH_HOST=ravencia-ro@203.0.113.9
 export PATH="$work/bin:$PATH"
 
 # A repository with two topic worktrees. <a file> <b file>: the file each topic changes (the same file conflicts).
