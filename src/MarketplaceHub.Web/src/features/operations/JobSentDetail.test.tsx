@@ -49,6 +49,20 @@ describe('JobSentDetail', () => {
     expect(text).toContain('2 kayıt, 1 sorunlu')
   })
 
+  it('counts a value the marketplace did not confirm apart from the problems', () => {
+    act(() => root.render(<JobSentDetail write={{
+      ...base,
+      parts: [{ key: 'PRICE_STOCK', itemCount: 2, fields: ['salePrice'], barcodes: ['B-1', 'B-2'], contentCount: 0, attributes: [] }],
+      items: [
+        { reference: 'B-1', detail: 'Satış 825,00 TRY', status: 'UNCONFIRMED', reason: 'Fiyat: gönderilen 825,00 TL' },
+        { reference: 'B-2', detail: 'Stok 0', status: 'APPLIED', reason: null }
+      ]
+    }} />))
+    expect(container.textContent).toContain('2 kayıt, 1 doğrulanmadı')
+    expect(container.textContent).not.toContain('sorunlu')
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true)
+  })
+
   it('says the request id and the answers were not recorded instead of guessing', () => {
     act(() => root.render(<JobSentDetail write={{ ...base, parts: [{ key: 'SHIPMENT_PICKING', itemCount: 2, fields: ['lines', 'status'], barcodes: [], contentCount: 0, attributes: [] }], items: [] }} />))
     const text = container.textContent ?? ''

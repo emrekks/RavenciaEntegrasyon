@@ -10,13 +10,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // night, read and shown at 799). Such a line is still taken as accepted, so nothing is sent again because of it (LastSent*, the marks and the
 // offer model move as before), but its send log row says what is known: APPLIED with PriceStockSendResults.UnprovenNoChange and a message that
 // names the value sent, the one it differs from and PTT AVM's own words. The value sent is compared with the newest thing known of the code:
-//   1. what PTT AVM was last read to hold (OfferWriteState.Observed*), or a send it took after that read without this answer;
+//   1. what PTT AVM was last read to hold (OfferWriteState.Observed*, as of when that read began: a send it took while the read was still
+//      running is the newer one, StockResendKnownValues), or a send it took after that read without this answer;
 //   2. with neither, the last confirmed value (LastSent*); an earlier answer of this kind to the same value has not proven it.
-// Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
+// A row a newer value replaced (SUPERSEDED) proves nothing: its answer was not looked at. Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
 // had counted it down (or up) itself.
 internal static class PttAvmUnprovenAnswers
 {
-    private static readonly string[] Taken = [PriceStockSendResults.Applied, PriceStockSendResults.Superseded];
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private sealed record Known(decimal Value, DateTimeOffset At, bool Read);
@@ -29,9 +29,19 @@ internal static class PttAvmUnprovenAnswers
         var unchanged = lines.Where(line => offers.ContainsKey(line.OfferId) && Answer(line) is { Succeeded: true } answer && PttAvmPriceInventoryRules.SaysNoChange(answer.Status)).ToList();
         if (unchanged.Count == 0) return notes;
         var ids = unchanged.Select(line => line.OfferId).Distinct().ToArray();
+        // The read's own start where its run is still kept, else when it was stored.
         var reads = await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.OfferId) && x.ObservedAt != null)
-            .Select(x => new { x.OfferId, At = x.ObservedAt!.Value, x.ObservedSale, x.ObservedStock }).ToDictionaryAsync(x => x.OfferId, cancellationToken);
-        var rows = db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && Taken.Contains(x.Result));
+            .Select(x => new
+            {
+                x.OfferId,
+                At = (from run in db.FullStockReconcileRuns
+                      join read in db.MarketplaceComparisonRuns on new { run.TenantId, Id = run.ReadComparisonRunId } equals new { read.TenantId, Id = (Guid?)read.Id }
+                      where run.TenantId == tenantId && run.Id == x.ObservedRunId
+                      select (DateTimeOffset?)(read.StartedAt ?? read.CreatedAt)).FirstOrDefault() ?? x.ObservedAt!.Value,
+                x.ObservedSale,
+                x.ObservedStock
+            }).ToDictionaryAsync(x => x.OfferId, cancellationToken);
+        var rows = db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && x.Result == PriceStockSendResults.Applied);
         var sends = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.Id)).Select(offer => new
         {
             offer.Id,

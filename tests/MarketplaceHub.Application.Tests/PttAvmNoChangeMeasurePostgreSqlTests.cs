@@ -28,8 +28,12 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         // What PTT AVM was last read to hold (a day ago), and the earlier rows of the send log: hours ago, price, stock, code.
         public (decimal? Price, decimal? Stock)? Read { get; init; }
         public IReadOnlyList<(int HoursAgo, decimal Price, decimal Stock, string? Code)> Earlier { get; init; } = [];
-        // PTT AVM's own order of the product an hour ago.
-        public bool Ordered { get; init; }
+        // The read's start, hours ago, on the run that stored it; none: the run is no longer kept.
+        public int? ReadBegan { get; init; }
+        // The earlier rows were replaced by a newer value before their answer.
+        public bool Superseded { get; init; }
+        // PTT AVM's own order of the product, hours ago.
+        public int? Ordered { get; init; }
     }
 
     private static readonly Item[] Mixed =
@@ -75,6 +79,7 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
                     new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 4m, Available = 4m, ProjectionVersion = 2, Version = 1 },
                     new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = $"id-{item.Code}", ExternalCode = item.Code },
                     new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = item.Code, Version = 1 });
+                Guid? observer = item.ReadBegan is { } began ? Observer(db, tenant.Id, connection.Id, now.AddHours(-began)) : null;
                 if (item.Read is { } read)
                     db.OfferWriteStates.Add(new OfferWriteState
                     {
@@ -89,6 +94,7 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
                         ObservedSale = read.Price,
                         ObservedStock = read.Stock,
                         ObservedAt = now.AddDays(-1),
+                        ObservedRunId = observer,
                         CreatedAt = now,
                         UpdatedAt = now
                     });
@@ -107,14 +113,14 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
                     NewQuantity = row.Stock,
                     Currency = "TRY",
                     Trigger = PriceStockSendTriggers.FullReconcile,
-                    Result = PriceStockSendResults.Applied,
+                    Result = item.Superseded ? PriceStockSendResults.Superseded : PriceStockSendResults.Applied,
                     ErrorCode = row.Code,
                     CreatedAt = now.AddHours(-row.HoursAgo),
                     CompletedAt = now.AddHours(-row.HoursAgo)
                 }));
-                if (item.Ordered)
+                if (item.Ordered is { } ordered)
                 {
-                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = item.Code, OrderNumber = item.Code, Currency = "TRY", DerivedStatus = "NEW", CustomerSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", OrderedAt = now.AddHours(-1), CreatedAt = now, UpdatedAt = now };
+                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = item.Code, OrderNumber = item.Code, Currency = "TRY", DerivedStatus = "NEW", CustomerSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", OrderedAt = now.AddHours(-ordered), CreatedAt = now, UpdatedAt = now };
                     OrderBuyerTypes.Apply(order);
                     OrderCustomerSearchNames.Apply(order);
                     db.AddRange(order, new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, VariantId = variant.Id, ExternalLineId = item.Code, Sku = item.Code, TitleSnapshot = item.Code, RawStatus = "NEW", OrderedQuantity = 1m });
@@ -143,6 +149,16 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
             result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, "ptt-no-change", CancellationToken.None, jobId);
         }
         return new(tenant.Id, connection.Id, jobId, result, logger.Lines);
+    }
+
+    // A finished nightly control whose read began then.
+    private static Guid Observer(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset began)
+    {
+        var (runId, readId) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        db.AddRange(
+            new MarketplaceComparisonRun { Id = readId, TenantId = tenantId, ConnectionId = connectionId, BatchId = readId, Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = MarketplaceComparisonFields.SalePrice, Status = MarketplaceComparisonStatuses.Completed, StartedAt = began, CreatedAt = began.AddMinutes(-1), CompletedAt = began.AddHours(5), Version = 1 },
+            new FullStockReconcileRun { Id = runId, TenantId = tenantId, ConnectionId = connectionId, Status = FullStockReconcilePolicy.Completed, Trigger = FullStockReconcilePolicy.ScheduledTrigger, Mode = FullStockReconcileModes.Shadow, Phase = FullStockReconcilePhases.Done, RequestKey = $"{runId:N}", PlannedJson = "[]", ReadComparisonRunId = readId, CreatedAt = began.AddMinutes(-1), UpdatedAt = began.AddHours(6), CompletedAt = began.AddHours(6), Version = 1 });
+        return runId;
     }
 
     private static RemoteOperationStatus Tracked(string operationId, IEnumerable<Item> items) =>
@@ -188,7 +204,13 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
             new("NC-FIRST", 100m, 4m),
             new("NC-STOCK", 120m, 5m),
             // PTT AVM sold one itself: its stock went down without the send.
-            new("NC-SOLD", 120m, 5m) { Read = (120m, 5m), Ordered = true },
+            new("NC-SOLD", 120m, 5m) { Read = (120m, 5m), Ordered = 1 },
+            // The read began 30 hours ago and was stored 24 hours ago: what was taken or sold in between is newer than what it saw.
+            new("NC-DURING", 120m, 4m) { Read = (100m, 4m), ReadBegan = 30, Earlier = [(26, 120m, 4m, null)] },
+            new("NC-SOLDDURING", 120m, 5m) { Read = (120m, 5m), ReadBegan = 30, Ordered = 26 },
+            new("NC-BEFORE", 120m, 4m) { Read = (100m, 4m), ReadBegan = 30, Earlier = [(32, 120m, 4m, null)] },
+            // A row a newer value replaced proves nothing.
+            new("NC-SUPERSEDED", 120m, 4m) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, null)], Superseded = true },
             new("NC-UNKNOWN", null, null),
             new("NC-DONE", 100m, 5m, Updated) { Read = (100m, 5m) }
         ];
@@ -199,10 +221,21 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         await using var db = fixture.CreateContext();
         var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId).ToDictionaryAsync(x => x.Barcode);
         Assert.All(rows.Values, row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
-        Assert.Equal(["NC-AGAIN", "NC-FIRST", "NC-READ", "NC-STOCK"], rows.Values.Where(row => row.ErrorCode == Code).Select(row => row.Barcode).Order(StringComparer.Ordinal));
+        Assert.Equal(["NC-AGAIN", "NC-BEFORE", "NC-FIRST", "NC-READ", "NC-STOCK", "NC-SUPERSEDED"], rows.Values.Where(row => row.ErrorCode == Code).Select(row => row.Barcode).Order(StringComparer.Ordinal));
         Assert.All(rows.Values.Where(row => row.ErrorCode != Code), row => Assert.Equal((null, null), (row.ErrorCode, row.ErrorMessage)));
         Assert.Equal($"PttAVM değişiklik bulmadığını bildirdi, gönderilen değer doğrulanmadı. Fiyat: gönderilen 120,00 TL, PttAVM'den son okunan 100,00 TL. PttAVM yanıtı: {NoChange}", rows["NC-READ"].ErrorMessage);
         Assert.Contains("Stok: gönderilen 4, bir önceki 5.", rows["NC-STOCK"].ErrorMessage, StringComparison.Ordinal);
+        // Counted and filtered as received, not confirmed: outside "Uygulandı" in the send log, inside "Kabul Edilen" in the job's own counts.
+        var log = new PriceStockSendLogService(db);
+        async Task<int> ListedAsync(params string[] results) => (await log.OffsetPageAsync(sent.TenantId, new(Results: results, JobIds: [sent.JobId]), 0, 50, CancellationToken.None)).Value!.TotalCount;
+        Assert.Equal([(PriceStockSendResults.Applied, items.Length - 6), (PriceStockSendResults.Unconfirmed, 6)],
+            (await log.CountsAsync(sent.TenantId, new(JobIds: [sent.JobId]), CancellationToken.None)).Value!.Select(x => (x.Result, x.Count)));
+        Assert.Equal((items.Length - 6, 6, items.Length, 0), (await ListedAsync(PriceStockSendResults.Applied), await ListedAsync(PriceStockSendResults.Unconfirmed),
+            await ListedAsync(PriceStockSendResults.Applied, PriceStockSendResults.Unconfirmed), await ListedAsync(PriceStockSendResults.Rejected)));
+        var changes = new JobChangesService(db, log, null!, TimeProvider.System);
+        var counts = (await changes.SummaryAsync(sent.TenantId, sent.JobId, CancellationToken.None)).Value!.Counts;
+        Assert.Equal((items.Length, items.Length, 0, 0), (counts.Sent, counts.Applied, counts.Rejected, counts.Uncertain));
+        Assert.Equal(items.Length, (await changes.PageAsync(sent.TenantId, sent.JobId, new(), CancellationToken.None)).Value!.TotalCount);
         // No resend and no failure of it: the marks and the confirmed values move, no record opens, and the next automatic build has nothing to send.
         Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == sent.TenantId));
         Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync(), offer => Assert.Equal((4m, 120m, 2L), (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastStockProjectionVersion)));

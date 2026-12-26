@@ -57,7 +57,7 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
     {
         var query = await FilteredAsync(tenantId, request, includeResults: false, cancellationToken);
         if (query is null) return ServiceResult<IReadOnlyList<PriceStockSendLogCount>>.Ok([]);
-        var counts = await query.GroupBy(x => x.Result)
+        var counts = await query.GroupBy(x => x.ErrorCode == PriceStockSendResults.UnprovenNoChange ? PriceStockSendResults.Unconfirmed : x.Result)
             .Select(group => new { Result = group.Key, Count = group.Count() })
             .ToListAsync(cancellationToken);
         return ServiceResult<IReadOnlyList<PriceStockSendLogCount>>.Ok(counts
@@ -83,9 +83,12 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
         if (platforms is not null) query = query.Where(x => platforms.Contains(x.PlatformCode));
         if (includeResults)
         {
-            var results = Codes(request.Results, PriceStockSendResults.All);
+            var results = Codes(request.Results, PriceStockSendResults.Shown);
             if (results is { Length: 0 }) return null;
-            if (results is not null) query = query.Where(x => results.Contains(x.Result));
+            if (results is not null)
+                query = results.Contains(PriceStockSendResults.Unconfirmed)
+                    ? query.Where(x => results.Contains(x.Result) || x.ErrorCode == PriceStockSendResults.UnprovenNoChange)
+                    : query.Where(x => results.Contains(x.Result) && x.ErrorCode != PriceStockSendResults.UnprovenNoChange);
         }
         var triggers = Codes(request.Triggers, PriceStockSendTriggers.All);
         if (triggers is { Length: 0 }) return null;

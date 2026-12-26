@@ -17,7 +17,7 @@ import { ChoiceField, FilterMenu, OpsFilterCard, SearchField, type FilterMenuGro
 import { PlatformFilter } from '../../shared/PlatformFilter'
 import {
   emptySendLogFilters, hasSendLogFilters, listPriceChanged, priceChange, quantityChange, sendLogCountsQueryString, sendLogFilterCount,
-  sendLogQueryString, sendLogResultGroups, sendLogResultLabel, sendLogResultTone, sendLogResultTooltip, sendLogSummary, sendLogSummaryCounts,
+  sendLogQueryString, sendLogResultGroups, sendLogResultLabel, sendLogResultTone, sendLogResultTooltip, sendLogSummaryCounts, shownSendLogSummary,
   sendLogSummaryOn, sendLogTriggerGroups, sendLogTriggerLabel, toggleSendLogSummary,
   type PriceStockSendLogEntry, type PriceStockSendLogPage, type SendLogFilters, type ValueChange
 } from './price-stock-send-log'
@@ -194,7 +194,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
     <SendLogFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} resultCounts={counts.data} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
     <div className="jobs-reference-toolbar psl-toolbar">
       <div className="jobs-reference-status-summary" aria-label="Gönderim sonuç özeti">
-        {sendLogSummary.map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(value => sendLogResultLabel(value)).join(', ')}>
+        {shownSendLogSummary(summary, filters.results).map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(value => sendLogResultLabel(value)).join(', ')}>
           <JobStateGlyph tone={group.glyph} />{group.label} <strong>{summary ? summary[group.key].toLocaleString('tr-TR') : '—'}</strong>
         </span>)}
       </div>

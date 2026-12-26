@@ -126,7 +126,7 @@ public static class JobChangeGroups
     // The send log results a send group counts (JobChangesService.SummaryAsync counts them the same way).
     public static IReadOnlyList<string> SendResults(string group) => group switch
     {
-        Applied => [PriceStockSendResults.Applied],
+        Applied => [PriceStockSendResults.Applied, PriceStockSendResults.Unconfirmed],
         Unchanged => [PriceStockSendResults.Unchanged],
         Pending => [PriceStockSendResults.Submitted],
         Rejected => [PriceStockSendResults.Rejected, PriceStockSendResults.Failed],
