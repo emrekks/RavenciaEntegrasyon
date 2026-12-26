@@ -158,11 +158,15 @@ function failedCheck(found: Found, store: Store, key: string, connectionId: stri
 }
 
 // `asked`: the store's own field asks for it; without it the panel's check does.
-function addProductField(found: Found, store: Store, entry: BulkProductReadiness, field: Pick<ProductFieldGap, 'field' | 'label' | 'problem'> & { opens?: string; sent?: string }, detail: string, asked?: string | null) {
+function addProductField(
+  found: Found, store: Store, entry: BulkProductReadiness, { sent, ...field }: Pick<ProductFieldGap, 'field' | 'label' | 'problem'> & { opens?: string; sent?: string }, detail: string, asked?: string | null
+) {
   const key = `product:${field.field}`
   const gap = found.products.get(key, () => ({ kind: 'product', key, ...field, attributeId: attributeIdOfField(field.field) ?? undefined, opens: field.opens ?? field.field, models: [], connectionIds: [], panel: false, asking: [] }))
   const here = isFilledHere(entry, field)
-  const model = addModel(found, gap, entry, own => ({ ...own, detail, problem: field.problem, here, categoryId: entry.categoryId ?? '' }))
+  const model = addModel(found, gap, entry, own => ({ ...own, detail, problem: field.problem, ...(sent ? { sent } : {}), here, categoryId: entry.categoryId ?? '' }))
+  // Of a model's two reasons "boş" is the one to say, whichever came first: filling it comes before anything the send says of it.
+  if (field.problem === 'empty' && model.problem !== 'empty') { model.problem = field.problem; model.detail = detail; delete model.sent }
   model.here &&= here
   if (!gap.connectionIds.includes(store.id)) gap.connectionIds.push(store.id)
   if (asked === undefined) gap.panel = true

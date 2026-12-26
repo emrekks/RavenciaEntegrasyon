@@ -28,7 +28,7 @@ export function BlockedBody({ connections, checks, busy, canSave, onMapBrand, on
 }) {
   return <div className="pg-ptable">
     {connections.map(gap => <div key={gap.key} className="pg-prow pg-blocked" role="group" aria-label={gap.title}>
-      <span className="pg-model-name"><span><b>{gap.title}</b><small>{gap.detail}{gap.models ? ` (${codesText(gap.models.map(model => model.code))})` : ''}</small></span></span>
+      <span className="pg-model-name"><span><b>{gap.models ? codesText(gap.models.map(model => model.code)) : gap.title}</b><small>{gap.models ? `${gap.title}: ${gap.detail}` : gap.detail}</small></span></span>
       <span className="pg-actions">
         {gap.brandId && canSave && <button type="button" className="pg-button" disabled={busy} onClick={() => onMapBrand(gap)}>Marka Eşle</button>}
         <button type="button" className="pg-button" disabled={busy} onClick={() => onRetryStore(gap.connectionId)}>Yeniden Dene</button>

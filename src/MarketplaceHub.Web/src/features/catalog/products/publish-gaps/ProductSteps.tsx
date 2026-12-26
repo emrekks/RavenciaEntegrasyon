@@ -9,19 +9,25 @@ import { fieldModelKey, type GapWork } from './use-gap-choices'
 
 const shownModels = 12
 
+// The send's own sentence, where it is the whole step: of several models each says its own beside it.
+const onlySentence = (gap: ProductFieldGap) => gap.models.length === 1 ? gap.models[0].sent ?? '' : ''
+
 // Who asks for a product field: the panel's own check, and the stores whose mapped field asks for it ("N11 istiyor; panelde zorunlu değil.").
 export function fieldNeed(gap: ProductFieldGap, stores: readonly GapStore[]) {
   const asking = gap.asking.flatMap(({ connectionId, fieldName }) => {
     const store = stores.find(item => item.id === connectionId)
     return store ? [{ name: store.name, fieldName: fieldName === gap.label ? undefined : fieldName }] : []
   })
-  return fieldNeedText(gap.panel, asking) || gap.sent || ''
+  return fieldNeedText(gap.panel, asking) || onlySentence(gap)
 }
 
 // "2 ürünün Materyal bilgisi boş", or the fields when a store's step holds several.
 export function productStepText(gaps: readonly ProductFieldGap[]) {
-  if (gaps.length === 1 && gaps[0].sent && !gaps[0].panel) return gaps[0].sent
-  if (gaps.length === 1) return `${count(gaps[0].models.length)} ürünün ${gaps[0].label} bilgisi ${gaps[0].models.every(model => model.problem === 'empty') ? 'boş' : 'eksik'}`
+  if (gaps.length === 1) {
+    const [{ models, label }] = gaps
+    if (onlySentence(gaps[0])) return onlySentence(gaps[0])
+    return `${count(models.length)} ürünün ${label} bilgisi ${models.every(model => model.problem === 'empty') ? 'boş' : models.some(model => model.sent) ? 'düzeltilmeli' : 'eksik'}`
+  }
   return `${gaps.map(gap => gap.label).join(', ')} eksik`
 }
 

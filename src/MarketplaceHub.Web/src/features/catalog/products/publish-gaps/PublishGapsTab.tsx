@@ -122,8 +122,11 @@ export default function PublishGapsTab({ active, readiness, connections, product
     : busy ? 'Yeniden kontrol ediliyor…' : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
   // Checks again what the view lists, and only that.
   const recheck = async () => {
-    if (leftOut && store) await readiness.recheckStore(store.id)
-    else await work.recheckListed(store ? { ...filterPublishGaps(gaps, store.id), ...productGapsHolding(gaps, store.id) } : filterPublishGaps(gaps, productsView))
+    if (!store) return work.recheckListed(filterPublishGaps(gaps, productsView))
+    if (leftOut) await readiness.recheckStore(store.id)
+    // A record of the store that could not be read is read again with it.
+    const own = filterPublishGaps(gaps, store.id)
+    return work.recheckListed({ ...own, ...productGapsHolding(gaps, store.id), checks: [...own.checks, ...gaps.checks.filter(check => check.connectionId === null && check.storeIds.includes(store.id))] })
   }
   return <>
     <div className="product-publish-popup-body pg-body" role="tabpanel" id="bulk-publish-panel" aria-labelledby="bulk-publish-tab-gaps"><div className={`publish-gaps${allReady ? ' is-ready' : ''}`}>
@@ -132,7 +135,7 @@ export default function PublishGapsTab({ active, readiness, connections, product
           <GapSide stores={sideStores} products={productItem} selected={selected} onSelect={onFilter} />
           <section className="pg-main" aria-label={name}>
             <MainHead name={name} platformCode={store?.platformCode} note={store ? steps.length ? undefined : held?.text ?? (leftOut ? 'Zorunlu eksik yok' : undefined) : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={() => void recheck()} />
-            {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />Bazı kayıtlar okunamadı. Soldan Ürün Bilgileri’ni açıp Yeniden Dene’ye basın.</p>}
+            {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />Bazı kayıtlar okunamadı; eksikleri olup olmadığı bilinmiyor ve okunana kadar gönderilmezler. Yeniden Kontrol Et ile tekrar okunur, nedeni Ürün Bilgileri’nde yazar.</p>}
             {!held && !steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
               <span><b>{allReady && !leftOutAnywhere ? 'Hepsi hazır' : leftOut ? `${name} seçilebilir` : `${name} hazır`}</b>
                 {leftOut ? 'Zorunlu eksik kalmadı; aşağıdaki varyantlar gönderilmeyecek.' : allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
@@ -165,10 +168,11 @@ function modelRecords(model: GapModel, byConnection: BulkReadiness['byConnection
   return [...new Set([...model.productIds, ...ids])]
 }
 
-// "2 ürün eksik": the models the products' own steps hold back; "1 kayıt okunamadı" when nothing else is left.
+// "2 ürün eksik": the models the products' own steps hold back; the records that could not be read apart ("2 eksik, 1 okunamadı").
 function productStatus(open: readonly ShownStep[], live: Parameters<typeof modelsHeld>[0]): SideItem['status'] {
   const { models, unread } = modelsHeld(live)
-  return open.length ? { tone: 'warning', text: models ? `${count(models)} ürün eksik` : `${count(unread)} kayıt okunamadı` } : { tone: 'ok', text: 'Hazır' }
+  if (!open.length) return { tone: 'ok', text: 'Hazır' }
+  return { tone: 'warning', text: !unread ? `${count(models)} ürün eksik` : models ? `${count(models)} eksik, ${count(unread)} okunamadı` : `${count(unread)} kayıt okunamadı` }
 }
 
 // A store goes by its platform's name, or by its own where two stores share a platform.

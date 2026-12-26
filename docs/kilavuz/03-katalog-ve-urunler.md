@@ -1011,7 +1011,7 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
   - Düzenleyicide kaydedilmemiş değişiklik ya da henüz kaydedilmemiş ürün varsa sunucuya yalnız mağaza ve marka sorulur; ötekini
     form kontrolleri söyler. Yayınla önce kaydeder, gönderim yeniden denetler.
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
-  - **Gönderilmeyecek varyant**: Trendyol'da zaten olan karta varyant eklenirken fiyatı, KDV'si, görseli, stoğu, barkodu ya da bir özelliği
+  - **Gönderilmeyecek varyant**: Trendyol'da zaten olan karta varyant eklenirken fiyatı, görseli, stoğu, barkodu ya da bir özelliği
     uygun olmayan varyant geride kalır, ötekiler gider (sahip, 11 Kas 2026). Kontrol geride kalacakları gönderimin kendi cümlesiyle ve stok
     koduyla söyler: kart seçilebilir, "Yayın için seçildi, 2 varyant gönderilmeyecek" yazar, sarı rozetinde her neden düzeltme yeriyle durur;
     Eksikleri Gider'de adımların altında ayrı bölümdedir ve adım sayılmaz. Hiçbir varyant gidemiyorsa aynı nedenler zorunlu eksiktir. Sonuç
@@ -1163,7 +1163,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   kategorisinde eksik olan değer (XL) **tek satırdır**, alt satırında kategorileri yazar ve bir kez sayılır. Yalnız ortak değerler
   listelenir. Bir kategori başka bir pazaryeri değeri istiyorsa ya da eşlemesi eskimişse kendi satırında kalır (`value-rows.ts` ›
   `mergeCategories`). Hiç eşlenmemiş alan **Alanı Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
-- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. **Doldur**,
+- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. Bir modelde boş,
+  ötekinde mağazanın reddettiği alanda her model kendi nedenini yazar. **Doldur**,
   yayın kartının çipindeki küçük pencereyi satırın bütün modelleriyle açar (`FieldFillWindow.tsx` › `FieldFillWindow`): **Hepsine Aynı
   Değer** ya da **Modele Göre**. Kaydedince yalnız yazılan modellerin seçili kayıtları yeniden kontrol edilir; yazılamayan model
   nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, bu pencerenin üstünde
@@ -1173,9 +1174,11 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Varyant Görselleri**: model başına bir satır, **Görsel Ata** burada atar; hiç görseli olmayan ürünü **Ürünü Aç** bu pencerenin üstünde, görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
-  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz, model koduyla yazılır.
+  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz: satır model koduyla başlar, altında nedeni
+  yazar, Entegrasyonlar'a göndermez. Yalnız böyle retler varsa adımın adı **Ürüne Özel Engeller**dir.
   Ürünü ya da panel kategorisi okunamayan mağaza "Hazır" değil "Okunamayan kayıt var" yazar; kayıt eksik sayılmaz, Ürün
-  Bilgileri'ndeki Okunamayan Kayıtlar adımında **Yeniden Dene** ile okunur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
+  Bilgileri'nde ayrı sayılır ("2 eksik, 1 okunamadı"). Okunamayan Kayıtlar adımında **Yeniden Dene**, mağazanın görünümünde
+  **Yeniden Kontrol Et** onu yeniden okur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
   adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,

@@ -37,7 +37,7 @@ describe('a gap only the send names', () => {
     const gaps = collectPublishGaps(readinessOf({ n11: [entry('a1', 'A', { serverGaps: [sent({ fix: 'PRODUCT_FIELD', localValueId: null, valueName: null }), sent({ fix: 'PRODUCT_FIELD', externalAttributeId: 'yaka', attributeName: 'Yaka', localValueId: null })] })] }), stores)
     expect(gaps.products.map(gap => [gap.label, gap.opens])).toEqual([['Kol Tipi', 'attributeValues'], ['Yaka', 'attributeValues']])
     // Refused by the send, so not said to be the panel's own required field.
-    expect(gaps.products.map(gap => [gap.panel, gap.asking, gap.sent])).toEqual(Array.from({ length: 2 }, () => [false, [], sent({}).message]))
+    expect(gaps.products.map(gap => [gap.panel, gap.asking, gap.models[0].sent])).toEqual(Array.from({ length: 2 }, () => [false, [], sent({}).message]))
   })
 })
 

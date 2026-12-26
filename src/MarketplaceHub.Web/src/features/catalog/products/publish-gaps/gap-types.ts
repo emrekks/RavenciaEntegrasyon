@@ -41,8 +41,6 @@ export type ProductFieldGap = {
   models: FieldGapModel[]
   // The stores it holds back (Shopify asks fewer fields than the others).
   connectionIds: string[]
-  // The send's own sentence, when only it refuses the field (a barcode another product holds): nobody asks for it, it is refused.
-  sent?: string
   // The field of the product's form that fills it (as the chip of a publish card opens it).
   opens: string
   // Who needs it: the panel's own check, and the stores whose mapped field asks for it (`fieldName`: what the store calls it).
@@ -53,8 +51,9 @@ export type ProductFieldGap = {
 // category its attribute is read from. An attribute's values and type are its own, the same in every category that has it
 // (CatalogTaxonomyService.GetRequirementsAsync), and one request writes models of several categories (ProductBulkAttributeService),
 // so the models of one row are filled together whatever their categories are.
-// `problem`: this model's own (one leaves the field empty, another holds a value the store refuses).
-export type FieldGapModel = GapModel & { detail: string; problem: ProductFieldGap['problem']; here: boolean; categoryId: string }
+// `problem`: this model's own (one leaves the field empty, another holds a value the store refuses); `sent`: the send's own sentence, when
+// it is the send that refuses this model's (a barcode another product holds).
+export type FieldGapModel = GapModel & { detail: string; problem: ProductFieldGap['problem']; sent?: string; here: boolean; categoryId: string }
 // A model with variants that have no picture of their own.
 export type VariantImageGap = {
   kind: 'images'; key: string; model: GapModel; variantCount: number; missingCount: number; connectionIds: string[]
