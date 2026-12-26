@@ -283,7 +283,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   "Gönderilen ret geri alınamaz".
 - **Ret formu**: ret nedeni pazaryerinin kendi listesinden; açıklama zorunlu, en çok 500 karakter.
 - **Kanıt** ("Kanıt (PDF/JPEG/PNG, En Fazla 10 MiB)"): Hepsiburada ve N11'de istenmez; diğerlerinde ret nedeni kanıt
-  istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer.
+  istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer. Dosya yüklenirken gönder düğmesi "Yükleniyor…" yazar ve kapalıdır.
   Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister. Yüklenen her dosya adıyla görünür ve adına basılarak kaldırılır; yalnız kalanlar gönderilir.
 - **Sonucu belli olmayan karar**: pazaryerinin yanıtı kesinleşmediyse bildirim "Doğrulanıyor" der, pencere kapanır ve panel sonucu kendisi okur; hiç cevap gelmediyse, sunucunun süresi yetmediyse ya da önceki karar daha sonuçlanmadıysa "Sonucu Bilinmiyor" der.
   "İletilemedi" yalnız kesin rette yazar (`return-decision-outcome.ts` › `openDecisionEnding`).
