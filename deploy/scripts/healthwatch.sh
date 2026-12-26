@@ -319,7 +319,10 @@ fi
 if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enabled"; then
   escrow_status=0
   escrow_output="$("${sudo_cmd[@]}" bash "$repository_root/deploy/backup/secrets-escrow.sh" --check 2>&1)" || escrow_status=$?
-  if (( escrow_status != 0 )); then problems+=("${escrow_output##*$'\n'} (secrets-escrow.sh)"); fi
+  escrow_hint="(secrets-escrow.sh)"
+  # 3 is stale or missing, most often after a hand edit of production.env: the operator's next step is the refresh.
+  (( escrow_status != 3 )) || escrow_hint="Refresh it: sudo systemctl start ravencia-secrets-escrow.service"
+  if (( escrow_status != 0 )); then problems+=("${escrow_output##*$'\n'} $escrow_hint"); fi
 fi
 
 # Newest backup set in the staging volume (11:59 and 23:30 Istanbul and before

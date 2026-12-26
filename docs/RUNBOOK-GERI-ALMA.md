@@ -274,6 +274,7 @@ aşağıdakiler olmadan pazaryeri kimlik bilgileri ve Data Protection ile koruna
 | `credential_key.txt` | Oturum, kurtarma kodu ve webhook rota belirteçlerinin HMAC anahtarı (kaybolursa herkes yeniden giriş yapar, kurtarma kodları ve webhook adresleri yenilenir) |
 | `dp_certificate.pfx`, `dp_certificate_password.txt`, `dp_certificate_metadata.txt` | Data Protection anahtar halkasının sertifikası; pazaryeri kimlik bilgileri ve TOTP sırları bu halkayla şifreli, sertifika olmadan **çözülemez** |
 | `postgres_password.txt`, `app_db_connection.txt`, `migrate_db_connection.txt` | Veritabanı erişimi; otomatik emanete girmez, yeni sunucuda yeniden üretilir (RUNBOOK-FELAKET adım 5 ve 8; döküm `--no-owner` ile geri yüklenir) |
+| `apns_key.txt` | iOS uygulamasının APNs anahtarı (kuruluysa). Apple `.p8` dosyasını yalnız bir kez indirtir; kaybolursa telefon bildirimleri yeni bir anahtar üretilene kadar gitmez |
 | `production.env`, `alert_smtp.txt`, `alert_webhook_url.txt` | Yapılandırma |
 
 Emanet kuralı (dosyaları **bu repoya, sohbete ya da şifresiz bir yere koymayın**):
@@ -295,14 +296,15 @@ Emanet kuralı (dosyaları **bu repoya, sohbete ya da şifresiz bir yere koymay�
 4. Her anahtar/sertifika değişiminde tekrarla; yılda bir kez açıp `restore-drill.sh` ile dene.
 
 **Otomatik emanet (VERITABANI-DAGITIM-9, sahibin tek adımı):** `deploy/backup/secrets-escrow.sh` dört dosyayı
-(`credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`) panelin Google Drive
+(`credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`) ve kuruluysa telefon bildirimlerinin
+APNs anahtarını (`apns_key.txt`; anahtarsız sunucudaki `not-configured` yer tutucusu girmez) panelin Google Drive
 yedeğindeki age **açık** anahtarına şifreler (sunucu açamaz; düz kopya hiçbir yere yazılmaz) ve yedek biriminde
 `offsite-extra/escrow/ravencia-secrets.tar.age` olarak bırakır. Worker'ın Drive kopyası bunu her sete
 `<set>/extra/escrow/` olarak ekler (yalnız age başlıklı `.age` dosyaları alınır). Emanet, dosyaların ya da age anahtarının
-parmak izini tutar; bir sertifika yenilenir, anahtar değişir ya da emanet yoksa "bayat" sayılır ve günlük zamanlayıcı
-yeniden üretir. `install-apns-key.sh` emaneti kendisi yeniler (`lib.sh` `refresh_secrets_escrow`); dört dosyadan birini elle
-(ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten sonra health watch alarmını beklemeden
-`sudo systemctl start ravencia-secrets-escrow.service` çalıştırın. Açmak, sunucuda repo kökünde:
+parmak izini tutar; dosyalardan biri değişir (`production.env`'deki tek satır da), APNs anahtarı kurulur, değişir ya da kaldırılır,
+age anahtarı değişir ya da emanet yoksa "bayat" sayılır ve günlük zamanlayıcı yeniden üretir. `install-apns-key.sh` emaneti kendisi
+yeniler (`lib.sh` `refresh_secrets_escrow`); bir dosyayı elle (ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten
+sonra health watch alarmını beklemeden `sudo systemctl start ravencia-secrets-escrow.service` çalıştırın. Açmak, sunucuda repo kökünde:
 ```bash
 sudo touch deploy/secrets/secrets_escrow.enabled && bash deploy/scripts/install-backup-timer.sh
 sudo systemctl start ravencia-secrets-escrow.service && journalctl -u ravencia-secrets-escrow -n 5   # "refreshed"
@@ -315,7 +317,8 @@ health watch `secrets-escrow.sh --check` ile emanet bayatsa uyarır. Doğrulama:
 (tercihen `/dev/shm`) durur:
 `sudo bash deploy/backup/restore-drill.sh --escrow <set>/extra/escrow/ravencia-secrets.tar.age /dev/shm/anahtar.txt <set> <app imajı>`
 (canlı `deploy/secrets` yerine emanetteki sertifika ve anahtarla, yeni bir veritabanı parolasıyla açar; bitince
-`shred -u /dev/shm/anahtar.txt`). Yılda bir kez yapın.
+`shred -u /dev/shm/anahtar.txt`). Emanette APNs anahtarı olup olmadığını yazar, yoksa da düşmez; anahtarı tatbikatta kullanmaz.
+Yılda bir kez yapın.
 
 Yedek setlerinin kendisi de sunucu dışına şifreli kopyalanır: worker en yeni doğrulanmış seti aynı açık anahtarla
 şifreleyip Google Drive'a yükler (`src/MarketplaceHub.Infrastructure/Backups/OffsiteBackupCopier.cs`; panel: Sistem Ayarları ›

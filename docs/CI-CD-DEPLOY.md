@@ -1214,10 +1214,12 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
   anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, `installed <Key ID>` yazar. Sır emaneti
-  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
+  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` ve anahtar değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
   kurulmuştur (`--remove` da böyledir). Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
+- **Yedeği:** anahtar kuruluyken `apns_key.txt` şifreli sır emanetine girer (RUNBOOK-GERI-ALMA.md bölüm 5); betik kurmanın ve
+  kaldırmanın sonunda emaneti yukarıdaki gibi yeniler.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
   kayıtlı parolasını önermez.
 - **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
@@ -1225,7 +1227,7 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
 - **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
   en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
-- Test: `tests/ops/test-install-apns-key.sh`.
+- Testler: `tests/ops/test-install-apns-key.sh`, emanet için `tests/ops/test-offsite-extras.sh`.
 
 ## Bulut oturumları
 
