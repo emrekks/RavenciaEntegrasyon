@@ -91,6 +91,9 @@ public sealed class SaleStatusRequestPostgreSqlTests(PostgreSqlTenantIsolationFi
             Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId || x.TenantId == other.TenantId));
         var mixed = await store.AskAsync([mine[0].Id, theirs[0].Id], close: false, "click-3");
         Assert.Equal(["77"], (await store.PayloadAsync(mixed.Value)).Units!.SelectMany(unit => unit.Codes));
+        // The press again answers with its job; another selection under its key is another request, refused (B23).
+        Assert.Equal(mixed.Value, (await store.AskAsync([theirs[0].Id, mine[0].Id], close: false, "click-3")).Value);
+        Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (await store.AskAsync([mine[0].Id], close: false, "click-3")).Error is { } reused ? (reused.Status, reused.Code) : default);
         Assert.Equal(1, (await store.PreviewAsync([mine[0].Id, theirs[0].Id])).Open.WaitingModels);
     }
 

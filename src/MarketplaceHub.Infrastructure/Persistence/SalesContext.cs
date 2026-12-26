@@ -103,6 +103,8 @@ internal static class SalesResults
 
     public static bool IsAmbiguous(AdapterError error) => WriteOutcomePolicy.IsUncertain(error);
     public static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
+    // The request key already answers for something else (usedFor): refused, never answered with that other result and never run.
+    public static ServiceResult<T> KeyConflict<T>(string usedFor) => ServiceResult<T>.Fail("IDEMPOTENCY_KEY_CONFLICT", $"Bu istek anahtarı başka bir {usedFor} için kullanılmış; sayfayı yenileyip yeniden deneyin.", 409);
     public static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     public static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     public static ShipmentView Map(ShipmentPackage x, string orderNumber) =>
