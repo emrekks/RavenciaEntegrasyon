@@ -99,7 +99,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
         <div className="ss-pair">
           <label className="ss-fld">
             <small>Gönderen Gmail Adresi</small>
-            <input className="ss-in" type="email" inputMode="email" autoComplete="off" spellCheck={false} value={sender} maxLength={254} placeholder="ravencia.alarm@gmail.com" onChange={event => setSender(event.target.value)} />
+            <input className="ss-in" type="email" inputMode="email" autoComplete="off" spellCheck={false} value={sender} maxLength={254} placeholder="ornek.alarm@gmail.com" onChange={event => setSender(event.target.value)} />
           </label>
           <div className="ss-fld">
             <small>Uygulama Şifresi<FieldHelp label="Uygulama Şifresi">

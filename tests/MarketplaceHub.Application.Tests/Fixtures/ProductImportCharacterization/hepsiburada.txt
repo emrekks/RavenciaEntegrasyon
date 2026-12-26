@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 242 sha 5028BAD9AA7EB749
+statements 242 sha 51C05692C9111EDA
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -24,7 +24,7 @@ statements 242 sha 5028BAD9AA7EB749
 payload {}
 result Succeeded - -
 reads 0
-statements 231 sha 31B81B61C5D4CE41
+statements 231 sha 8A601CB2EC7A7C53
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -46,7 +46,7 @@ statements 231 sha 31B81B61C5D4CE41
 payload {"full":true,"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0
-statements 243 sha FF59042E558D2806
+statements 243 sha 9A2C1C5E0AEE2F11
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -68,7 +68,7 @@ statements 243 sha FF59042E558D2806
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 132 sha 855E811D820B7A5D
+statements 132 sha 5C5528B52972ACF7
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -90,7 +90,7 @@ statements 132 sha 855E811D820B7A5D
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 109 sha 727A9428C816C022
+statements 109 sha 3BE214C2BDB88AD7
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -115,7 +115,7 @@ statements 109 sha 727A9428C816C022
 payload {"optionsOnly":true}
 result Succeeded - -
 reads 0~
-statements 81 sha DF8A109F25A77B0D
+statements 81 sha 3E8C9DFF6641EC00
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

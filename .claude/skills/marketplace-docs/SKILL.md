@@ -109,7 +109,7 @@ held stock on Hepsiburada (owner, 18 Dec 2026).
 ## Official docs, offline (search these first)
 
 Full copies of the official developer docs, downloaded 2026-11-01, are kept outside the repository (this repository
-is public; never commit them) in `C:/Users/emrek/OneDrive/Belgeler/Ravencia-API-Docs/`:
+is public; never commit them) in `OneDrive/Belgeler/Ravencia-API-Docs/` under the owner's user folder:
 
 | Marketplace | File |
 |---|---|

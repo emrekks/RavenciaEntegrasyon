@@ -285,7 +285,7 @@ Emanet kuralı (dosyaları **bu repoya, sohbete ya da şifresiz bir yere koymay�
    gelir, diske yalnız şifreli hali yazılır). `age1…` açık anahtarı panelde Sistem Ayarları › Google Drive Yedeği'nde
    kayıtlı olandır (özel anahtarı `ravencia-yedek-anahtari.txt`):
    ```bash
-   ssh ubuntu@187.126.24.163 'cd <deploy checkout> && sudo tar -C deploy -czf - secrets' \
+   ssh ubuntu@<sunucu> 'cd <deploy checkout> && sudo tar -C deploy -czf - secrets' \
      | age -r age1... > ravencia-secrets-$(date +%F).tar.gz.age
    age -d -i ravencia-yedek-anahtari.txt ravencia-secrets-*.tar.gz.age | tar -tzf - | head   # açılıyor mu
    ```
@@ -347,9 +347,9 @@ Drive and decryption ...` der: indirme ve çözme bu satırla kanıtlanmış **d
 
 **Drive kopyası tatbikatı (sahibin aylık elle adımı, özel anahtarla):** zamanlı tatbikatın ardından, ayda bir:
 1. Kendi bilgisayarınızda Google Drive'daki yedek klasöründen en yeni `<set>.tar.age` dosyasını indirin (adını
-   değiştirmeyin) ve sunucuya kopyalayın: `scp 20261125T213011Z.tar.age ubuntu@187.126.24.163:/dev/shm/`.
+   değiştirmeyin) ve sunucuya kopyalayın: `scp 20261125T213011Z.tar.age ubuntu@<sunucu>:/dev/shm/`.
 2. Özel anahtarı yalnız tatbikat süresince RAM'deki bir dosyaya koyun (diske yazılmaz, hiçbir yere kopyalanmaz):
-   `scp ravencia-yedek-anahtari.txt ubuntu@187.126.24.163:/dev/shm/anahtar.txt`.
+   `scp ravencia-yedek-anahtari.txt ubuntu@<sunucu>:/dev/shm/anahtar.txt`.
 3. Sunucuda repo kökünde:
    ```bash
    sudo bash deploy/backup/offsite-drill.sh restore /dev/shm/20261125T213011Z.tar.age /dev/shm/anahtar.txt

@@ -470,7 +470,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Otomatik Dış Yazmalar altındaki **Eksik Teklifleri Aç** yapar (yalnız sahip/yönetici; denetim kaydı
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
   KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Trendyol, Hepsiburada ve Shopify'da
-  Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Deploy, tarama ve
+  Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Bağını kopardığın bedene teklif açılmaz. Deploy, tarama ve
   migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
@@ -791,7 +791,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
   fatura varsa bağlantı silinmez (`IntegrationPages.tsx` › `ReferenceConnectionCard`).
 - Bağlantıyı Sil'de ayarların hemen silinmesi bir hata yüzünden yarım kalırsa saatlik temizlik tamamlar
   (`LeftoverSweep.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
-- Verileri Sıfırla penceresindeki kapsam satırları (Siparişler, Faturalar, Eşleştirmeler, İş Takibi Kayıtları …) yalnız
+- Verileri Sıfırla penceresindeki kapsam satırları (Siparişler, Faturalar, Eşleştirmeler, İşlem Takibi Kayıtları …) yalnız
   silinecek kayıt sayısını gösterir: hepsi seçili ve kilitlidir, alt küme seçilemez (`connection-data-reset.ts` › `connectionFullResetItems`;
   `ConnectionFullResetPanel.tsx` › `ConnectionFullResetPanel`).
 - Sistem Ayarları › Veri'de birden çok bağlantı birlikte Tam Sıfırlanabilir (7.2 b).

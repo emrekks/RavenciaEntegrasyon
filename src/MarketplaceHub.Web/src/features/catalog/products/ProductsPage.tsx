@@ -155,7 +155,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const navigate = useNavigate()
   const product = group.primary
   const platformStatuses = group.products.flatMap(item => item.platformStatuses ?? [])
-  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number; unlinked: number }>()
+  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number; unlinked: number; notHeld: number }>()
   for (const item of platformStatuses) {
     const platform = item.platform?.trim() || 'Platform'
     const upperName = platform.toUpperCase()
@@ -180,8 +180,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
       current.review += item.reviewVariantCount ?? 0
       current.listedActive += item.listedActiveVariantCount ?? 0
       current.unlinked += item.unlinkedVariantCount ?? 0
+      current.notHeld += item.unlinkedByLookupVariantCount ?? 0
     } else {
-      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0, unlinked: item.unlinkedVariantCount ?? 0 })
+      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0, unlinked: item.unlinkedVariantCount ?? 0, notHeld: item.unlinkedByLookupVariantCount ?? 0 })
     }
   }
   const platformCards = [...platformStatusAggregates.entries()].map(([, item]) => {
@@ -197,7 +198,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive, unlinked: item.unlinked }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
     return { platform: item.platform, platformCode: item.platformCode, label, breakdown, unmatched: unmatchedOnSale(group.products, item.platform) ?? unmatchedVariants(breakdown), reason: item.rejectionReason, tone,
-      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked } }
+      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked, notHeld: item.notHeld } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -218,7 +219,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, onSale) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked, unmatched: card ? card.unmatched : group.variants.length,
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked, notHeld: card?.counts.notHeld, unmatched: card ? card.unmatched : group.variants.length,
       // Only an open, verified connection has a card.
       matchBlocked: !card ? `${name} bağlantısı kapalı ya da doğrulanmamış.` : onSale ? undefined : 'Önce ürünü panelde satışa aç.' }
   })
@@ -241,7 +242,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark =>
-      <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)}
+      <PlatformSaleMark key={mark.code} mark={mark} productIds={group.products.map(product => product.id)} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)}
         retryWait={code => linkWaitMinutes(group.products.map(product => product.id), code)} />)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[5] ?? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.')) : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>

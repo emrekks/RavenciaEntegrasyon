@@ -12,7 +12,7 @@ public sealed class AlertEmailContentTests
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 21, 5, 0, TimeSpan.Zero);
 
     private static string Build(string message, byte[]? logo) =>
-        AlertEmailRules.BuildMessage("ravencia.alarm@gmail.com", ["owner@example.com"], message, Now, "panel", logo);
+        AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], message, Now, "panel", logo);
 
     // The decoded content of the first part of that type.
     private static byte[] Part(string message, string contentType)
@@ -31,7 +31,7 @@ public sealed class AlertEmailContentTests
         var logo = AlertEmailContent.Logo;
         Assert.NotNull(logo);
         Assert.InRange(logo.Length, 1, 10_000);
-        var message = AlertEmailRules.BuildMessage("ravencia.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, Now, "panel");
+        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, Now, "panel");
 
         Assert.Equal($"{AlertEmailRules.TestMessage}\r\n\r\n-- \r\npanel, 2026-12-24 21:05:00 UTC\r\n", Text(message, "text/plain; charset=UTF-8"));
         Assert.Equal(logo, Part(message, "image/png"));

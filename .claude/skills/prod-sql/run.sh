@@ -5,7 +5,8 @@
 # Usage: run.sh [-x] --columns schema.table | run.sh -c "SQL" | run.sh file.sql
 # -x prints expanded rows (one column per line). The text may hold no backslash (no psql command) and no backquote.
 set -u
-host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
+# The address is not in this public repository: .claude/scripts/live-host.sh says where it comes from.
+host="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../../scripts/live-host.sh")" || exit $?
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
 # RAVENCIA_SSH_KEY picks another key; another RAVENCIA_SSH_HOST without a key uses the Windows ssh-agent,
 # which only Windows OpenSSH can reach (the request then runs through the same ravencia-ro command).

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // form copy of the saved settings (when it counts as changed, what a refetch does to an untouched and to an edited form,
 // the save's version, messages and button states). Written before the sections moved onto useServerDraft.
 const server = vi.hoisted(() => ({
-  alert: { senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 },
+  alert: { senderAddress: 'ornek.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 },
   ai: { apiKeySaved: true, defaultModel: 'claude-sonnet-5-5', updatedAt: '2026-11-06T19:00:00Z', version: 5, skills: [] as unknown[] },
   offsite: {} as Record<string, unknown>,
   puts: [] as Array<{ path: string; ifMatch: string | null; body: Record<string, unknown> }>
@@ -81,7 +81,7 @@ async function click(element: HTMLElement | undefined) {
 }
 
 beforeEach(() => {
-  server.alert = { senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 }
+  server.alert = { senderAddress: 'ornek.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 }
   server.ai = { apiKeySaved: true, defaultModel: 'claude-sonnet-5-5', updatedAt: '2026-11-06T19:00:00Z', version: 5, skills: [] }
   server.offsite = { ...offsiteStart }
   server.puts = []
@@ -101,11 +101,11 @@ describe('Alarm Bildirimleri form copy', () => {
 
   it('starts from the saved settings, counts a change as unsaved and blocks the test mail until it is saved', async () => {
     await render(<AlertEmailSettingsSection mfa={false} />)
-    expect(sender().value).toBe('ravencia.alarm@gmail.com')
+    expect(sender().value).toBe('ornek.alarm@gmail.com')
     expect(button('Ayarları Kaydet')!.disabled).toBe(true)
     expect(barCopy()).toMatch(/^Son kayıt/)
     // Case and spaces alone are no change.
-    input(sender(), '  RAVENCIA.alarm@gmail.com ')
+    input(sender(), '  ORNEK.alarm@gmail.com ')
     expect(button('Ayarları Kaydet')!.disabled).toBe(true)
     expect(container.querySelector('#ss-alert-password')).toBeNull()
     input(sender(), 'yeni@gmail.com')
@@ -125,7 +125,7 @@ describe('Alarm Bildirimleri form copy', () => {
     expect(leave()).toBe(false)
     input(sender(), 'yeni@gmail.com')
     expect(leave()).toBe(true)
-    input(sender(), 'ravencia.alarm@gmail.com')
+    input(sender(), 'ornek.alarm@gmail.com')
     expect(leave()).toBe(false)
   })
 

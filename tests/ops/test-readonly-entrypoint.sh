@@ -425,7 +425,7 @@ cat > "$work/bin/ssh" <<EOF
 bash "$work/entrypoint.sh" "\${*: -1}"
 EOF
 chmod +x "$work/bin/ssh"
-prod_sql() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(RAVENCIA_SSH_HOST='' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-sql/run.sh" "$@" 2>&1)" || status=$?; }
+prod_sql() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(RAVENCIA_SSH_HOST='ravencia-ro@203.0.113.9' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-sql/run.sh" "$@" 2>&1)" || status=$?; }
 prod_sql --columns sales.orders
 assert_eq "0" "$status" "/prod-sql --columns passes ($out)"
 assert_contains "$(cat "$STUB_DIR/psql-in" 2>/dev/null)" "table_schema = 'sales' AND table_name = 'orders'" "and names the table"
@@ -463,7 +463,7 @@ assert_eq "2" "$status" "a pattern that runs out of time fails"
 assert_contains "$(cat "$work/err")" "pattern took longer than 60 seconds" "and says so"
 
 echo "-- /prod-logs: an option a request cannot apply is refused, never dropped"
-prod_logs() { reset; status=0; out="$(RAVENCIA_SSH_HOST='' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-logs/run.sh" "$@" 2>&1)" || status=$?; }
+prod_logs() { reset; status=0; out="$(RAVENCIA_SSH_HOST='ravencia-ro@203.0.113.9' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-logs/run.sh" "$@" 2>&1)" || status=$?; }
 echo "api running marketplacehub-api-1" > "$STUB_DIR/containers"
 for request in 'errors --grep boom' 'errors --since 1h --tail 5' 'errors --max 5' 'host --grep x' 'host --tail 5' 'host --max 5' 'journal api --tail 5'; do
   # shellcheck disable=SC2086 # the words are the arguments

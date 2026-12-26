@@ -85,8 +85,12 @@ internal sealed class ListingVerificationService(
         string? RunSummary = null,
         // Written for the owner's press only: the automatic lookups' stored payload has no such field.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null,
-        // Who pressed "Eşleştirmeyi Dene" for unmatched variants: the offers it opens are recorded in their name.
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId = null);
+        // Who pressed "Eşleştirmeyi Dene": the links it cuts and the offers it opens are recorded in their name.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId = null,
+        // What the press asked for: a link the marketplace says it does not hold is cut. A lookup without it cuts nothing.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CutNotFound = false,
+        // Links an earlier press had cut already and this one did not find either.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int StillCut = 0);
 
     // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
     // closed job still holds there was never asked (a press that failed at once holds nobody back).
@@ -301,7 +305,9 @@ internal sealed class ListingVerificationService(
         {
             var askedBefore = now - ListingVerificationPolicy.NotFoundRelookupSpacing;
             var broken = await JudgeableVariantLinks(tenantId, connectionId)
-                .Where(x => (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected)
+                .Where(x => (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected
+                        // Cut by a lookup, not by the owner: asked like the other lost ones.
+                        || x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && x.HealthReason!.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix))
                     && (x.LastLookupAt == null || x.LastLookupAt < askedBefore)
                     && (x.LastSeenAt == null || x.LastSeenAt < startedAt))
                 .OrderBy(x => x.LastLookupAt != null).ThenBy(x => x.LastLookupAt)
@@ -422,11 +428,18 @@ internal sealed class ListingVerificationService(
         var queuedAt = job.CreatedAt;
         var remaining = payload.VariantIds.ToList();
         var notFound = (payload.NotFoundVariantIds ?? []).ToList();
-        var (found, missing, unknown) = (payload.Found, payload.NotFound, payload.Unknown);
+        var (found, missing, unknown, stillCut) = (payload.Found, payload.NotFound, payload.Unknown, payload.StillCut);
+        var cuts = payload is { Source: ListingLookupPanelSource, CutNotFound: true, UserId: not null };
         var sliceCount = 0;
+        void Progress()
+        {
+            job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = remaining, NotFoundVariantIds = notFound, Found = found, NotFound = missing, Unknown = unknown, StillCut = stillCut });
+            job.PayloadHash = Hash(job.PayloadJson);
+        }
         while (remaining.Count > 0 && sliceCount < ListingLookupsPerSlice)
         {
             var variantId = remaining[0];
+            var cut = false;
             var now = timeProvider.GetUtcNow();
             var link = await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId, cancellationToken);
             // A code changed by hand after the lookup was queued, or one asked again meanwhile, is left alone; so is a
@@ -437,7 +450,7 @@ internal sealed class ListingVerificationService(
                 && await JudgeableVariantLinks(tenantId, connectionId).AnyAsync(x => x.Id == link.Id, cancellationToken);
             if (askable)
             {
-                var outcome = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, cancellationToken);
+                var (outcome, moved) = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, asksStockCode: cuts, cancellationToken);
                 var (previousOutcome, previousLookupAt) = (link!.LastLookupOutcome, link.LastLookupAt);
                 // The owner's own question leaves the automatic lookups' stamp alone (their six hours, PTT AVM's two nights, the nightly
                 // re-ask); only "found" is kept, the proof that the listing was there.
@@ -452,19 +465,23 @@ internal sealed class ListingVerificationService(
                 }
                 else if (outcome == MarketplaceListingLookupOutcome.NotFound)
                 {
-                    missing++;
+                    var cutBefore = link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked;
+                    if (cutBefore && payload.Source == ListingLookupPanelSource) stillCut++; else missing++;
+                    cut = cuts && !cutBefore;
                     // PTT AVM's "not held" must come on two separate nights: the first makes the code suspect only.
                     var secondNight = previousOutcome == MarketplaceListingLookupOutcome.NotFound && previousLookupAt is { } previous && now - previous >= ListingVerificationPolicy.NotFoundRelookupSpacing;
-                    // The re-ask of a REJECTED code, nightly or by the owner, only heals: a "not held" answer leaves it as it was (it is already
+                    // The nightly re-ask of a REJECTED code only heals: a "not held" answer leaves it as it was, and the owner's is cut below; a link already cut stays cut (it is already
                     // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
                     var askedAgain = payload.Source is ListingLookupScanSource or ListingLookupPanelSource;
-                    var nightlyRejected = askedAgain && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
+                    var nightlyRejected = cutBefore || askedAgain && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
                     if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && !nightlyRejected)
                         breakTo = platform != PlatformCodes.PttAvm || secondNight
                             ? MarketplaceVariantLinkHealth.NotFound
                             : link.HealthStatus is null or MarketplaceVariantLinkHealth.Unverified ? MarketplaceVariantLinkHealth.Suspect : null;
                 }
                 else unknown++;
+                // A new marketplace id is a new address: its offers are unsent right before the save (K-3, as in the re-keying of an import).
+                if (moved) await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 // Written only while nothing newer spoke for the code: a scan that saw it, or a change, after the lookup was
                 // queued wins over this answer.
@@ -484,17 +501,25 @@ internal sealed class ListingVerificationService(
             }
             remaining.RemoveAt(0);
             sliceCount++;
-            job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = remaining, NotFoundVariantIds = notFound, Found = found, NotFound = missing, Unknown = unknown });
-            job.PayloadHash = Hash(job.PayloadJson);
+            Progress();
+            // Owner, 25 Dec 2026: his own question answered "not held" cuts the link, by the same steps as "Bağlantıyı Kopar" (kept as UNLINKED, its
+            // issue closed, "Bağlantıyı Geri Al" brings it back), saved with the job's progress. No automatic lookup does, nor an unclear answer.
+            if (cut)
+            {
+                var removed = await LostLinkRemoval.ChangeAsync(db, tenantId, connectionId, [variantId], undo: false, payload.UserId!.Value, correlationId, now, cancellationToken, byLookup: true);
+                if (!removed.Succeeded) throw new DbUpdateConcurrencyException(removed.Error!.Message);
+                // Healed or changed by another path meanwhile: it is not told as missing.
+                if (removed.Value!.Removed == 0) { missing--; Progress(); }
+            }
             await db.SaveChangesAsync(cancellationToken);
         }
         if (remaining.Count > 0)
-            return JobExecutionResult.Continue($"Tekil ürün sorgusu sürüyor: {TurkishNumber.Count(found + missing + unknown)} kod soruldu, {TurkishNumber.Count(remaining.Count)} kod kaldı.");
+            return JobExecutionResult.Continue($"Tekil ürün sorgusu sürüyor: {TurkishNumber.Count(found + missing + unknown + stillCut)} kod soruldu, {TurkishNumber.Count(remaining.Count)} kod kaldı.");
 
         var lookupSummary = $"Tekil sorgu: {TurkishNumber.Count(found)} kod bulundu, {TurkishNumber.Count(missing)} kod bulunamadı, {TurkishNumber.Count(unknown)} kod belirsiz kaldı.";
         // The owner's own question is answered in the panel's words, without what he did not ask about.
         if (payload.Source == ListingLookupPanelSource)
-            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown));
+            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown, stillCut, cuts));
         if (payload.ObserveOnly)
         {
             await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE",
@@ -572,7 +597,21 @@ internal sealed class ListingVerificationService(
 
     // Asks the marketplace about one link by the code its lookup takes (ListingVerificationPolicy.LookupKey). A quota or
     // credential refusal stops the job (it is retried with the remaining codes); any other failure is an unknown answer.
-    private async Task<string> LookUpListing(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, CancellationToken cancellationToken)
+    // asksStockCode: before "not held" may cut the link, a marketplace that opens a listing again under a new id is asked by the seller's
+    // stock code too; found there, the link moves to that id (Moved: the caller settles its offers), and where no single id is named the
+    // answer is unknown.
+    private async Task<(string Outcome, bool Moved)> LookUpListing(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, bool asksStockCode, CancellationToken cancellationToken)
+    {
+        var outcome = await LookUpByOwnCodeAsync(tenantId, connectionId, platform, link, correlationId, cancellationToken);
+        if (!asksStockCode || outcome != MarketplaceListingLookupOutcome.NotFound || ListingVerificationPolicy.LookupKey(platform, link) is not { } asked
+            || ListingVerificationPolicy.StockCodeLookup(platform, link, asked.Code) is not { } sku) return (outcome, false);
+        var listed = new List<RemoteCatalogProduct>();
+        outcome = await AskListingAsync(Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}:sku"), new ProductReadFilter(null, ProductMainId: sku, IncludePendingApproval: true), [sku], cancellationToken, listed);
+        if (outcome != MarketplaceListingLookupOutcome.Found) return (outcome, false);
+        return await variantLinks.MoveToListedIdAsync(link, listed, cancellationToken) ? (outcome, true) : (MarketplaceListingLookupOutcome.Unknown, false);
+    }
+
+    private async Task<string> LookUpByOwnCodeAsync(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, CancellationToken cancellationToken)
     {
         var closesByArchive = SaleStatusPlatforms.Of(platform)?.ClosesByArchive == true;
         var asked = closesByArchive ? await WithListedBarcodeAsync(tenantId, connectionId, link, cancellationToken) : link;
@@ -611,9 +650,11 @@ internal sealed class ListingVerificationService(
         return string.IsNullOrWhiteSpace(barcode) ? null : new MarketplaceVariantLink { VariantId = link.VariantId, ExternalId = link.ExternalId, ExternalSku = link.ExternalSku, ExternalBarcode = barcode };
     }
 
-    // One question to the marketplace's product list, read to its end (at most MaxLookupPages pages).
-    private async Task<string> AskListingAsync(AdapterContext context, ProductReadFilter filter, IReadOnlyCollection<string?> codes, CancellationToken cancellationToken)
+    // One question to the marketplace's product list, read to its end (at most MaxLookupPages pages). A row the adapter could not read may
+    // be the one asked about: an answer with one says "not held" of nothing. listed: takes the products the answer named.
+    private async Task<string> AskListingAsync(AdapterContext context, ProductReadFilter filter, IReadOnlyCollection<string?> codes, CancellationToken cancellationToken, List<RemoteCatalogProduct>? listed = null)
     {
+        var unreadable = false;
         var variants = new List<(string? Id, string? Sku, string? Barcode)>();
         string? next = null;
         var answerComplete = false;
@@ -622,13 +663,15 @@ internal sealed class ListingVerificationService(
             TrackRequest();
             var result = await products.ListCatalogAsync(context, new(next, ListingVerifyPageSize), filter, cancellationToken);
             if (!result.IsSuccess) return LookupFailure(result.Error!);
-            variants.AddRange(result.Value!.Items.SelectMany(item => item.Variants).Select(variant => ((string?)variant.ExternalVariantId, (string?)variant.Sku, variant.Barcode)));
+            unreadable |= result.Value!.Issues is { Count: > 0 };
+            listed?.AddRange(result.Value.Items);
+            variants.AddRange(result.Value.Items.SelectMany(item => item.Variants).Select(variant => ((string?)variant.ExternalVariantId, (string?)variant.Sku, variant.Barcode)));
             if (ListingVerificationPolicy.Outcome(codes, variants, answerComplete: false) == MarketplaceListingLookupOutcome.Found) return MarketplaceListingLookupOutcome.Found;
             if (!result.Value.HasMore) { answerComplete = true; break; }
             next = result.Value.NextCursor;
             if (string.IsNullOrWhiteSpace(next)) break;
         }
-        return ListingVerificationPolicy.Outcome(codes, variants, answerComplete);
+        return ListingVerificationPolicy.Outcome(codes, variants, answerComplete && !unreadable);
     }
 
     // What the marketplace lists for one product now (Listed false: its list does not name it; State null: it names it without a

@@ -32,7 +32,7 @@ type FlowProps = { intent: SaleIntent; onDone: () => void; refresh: () => unknow
 
 export function ProductSaleFlow(props: FlowProps) {
   const { link, mark, productIds, variantIds } = props.intent
-  return link && mark ? <PlatformLinkFlow {...mark} productIds={productIds} variantIds={variantIds} action={link} onDone={props.onDone} refresh={props.refresh} /> : <SaleFlow {...props} />
+  return link && mark ? <PlatformLinkFlow model={mark.model} platformCode={mark.platformCode} productIds={productIds} variantIds={variantIds} action={link} onDone={props.onDone} refresh={props.refresh} /> : <SaleFlow {...props} />
 }
 
 function SaleFlow({ intent, onDone, refresh }: FlowProps) {

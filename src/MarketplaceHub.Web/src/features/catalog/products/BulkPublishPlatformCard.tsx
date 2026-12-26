@@ -58,7 +58,7 @@ function cardSubtitle({ settling, allLive, allBlocked, allCut, nothing, someBloc
   if (settling) return 'Yayın hazırlığı kontrol ediliyor'
   if (allLive) return 'Seçili kayıtların tümü zaten yayında'
   if (allBlocked) return 'Zorunlu eksikler giderilmeden seçilemez'
-  if (allCut) return 'Bağlantısını sen kopardın, gönderilmez'
+  if (allCut) return 'Bağlantısı koparıldı, gönderilmez'
   if (nothing) return 'Gönderilecek yeni varyant yok'
   if (someBlocked) return selected ? 'Yayın için seçildi, yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir'
   return selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'

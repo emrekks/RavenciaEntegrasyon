@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, click, key, render } from '../../../test/render'
+import { endLinkSearch, startLinkSearch } from './link-wait'
 import { PlatformSaleMark, type PlatformMark } from './PlatformSaleMark'
 
 afterEach(cleanup)
@@ -10,7 +11,7 @@ const mount = (mark: PlatformMark) => {
   const onSale = vi.fn()
   const onRow = vi.fn()
   const onLink = vi.fn()
-  const { host } = render(<PlatformSaleMark mark={mark} onSale={onSale} onLink={onLink} />)
+  const { host } = render(<PlatformSaleMark productIds={['p1']} mark={mark} onSale={onSale} onLink={onLink} />)
   host.parentElement!.addEventListener('click', onRow, { once: true })
   return { host, onSale, onLink, onRow, logo: host.querySelector<HTMLElement>('.rr-pm')!, menu: () => host.querySelector<HTMLElement>('[role="menu"]'), tip: () => document.body.querySelector<HTMLElement>(':scope > [role="tooltip"]')! }
 }
@@ -102,9 +103,27 @@ describe('a platform mark that takes a sale request', () => {
     expect(cut.onLink.mock.calls).toEqual([['PTTAVM', 'relink']])
   })
 
+  it('offers Eşleştirmeyi Dene again on links that search cut, never on ones the owner cut, and not while it runs', () => {
+    const labels = (at: { host: HTMLElement }) => [...at.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].map(item => [item.textContent, item.disabled])
+    const cut = { ...closedMark, state: 'none', lost: 0, unlinked: 24, sale: { open: false, close: false } }
+    const own = mount(cut)
+    click(own.logo)
+    expect(labels(own).map(([text]) => text)).toEqual(['Bağlantıyı Geri Al', 'Satış Durumunu Güncelle'])
+    const tried = mount({ ...cut, notHeld: 24 })
+    click(tried.logo)
+    expect(labels(tried)[0]).toEqual(['Eşleştirmeyi Dene', false])
+    const search = { productIds: ['p1'], platformCode: 'PTTAVM', model: 'M', jobs: [{ jobId: 'j1', platformName: 'PttAVM', what: 'x' }], lost: [], lostJobs: [] }
+    act(() => startLinkSearch(search))
+    expect(labels(tried)[0]).toEqual(['Eşleştirmeyi Dene', true])
+    act(() => endLinkSearch(search))
+    expect(labels(tried)[0]).toEqual(['Eşleştirmeyi Dene', false])
+    click(tried.host.querySelector<HTMLButtonElement>('[role="menuitem"]')!)
+    expect(tried.onLink.mock.calls).toEqual([['PTTAVM', 'retry']])
+  })
+
   it('holds Eşleştirmeyi Dene back while its wait runs and writes the minutes left, read each time the card opens', () => {
     let wait = 12
-    const { host } = render(<PlatformSaleMark mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
+    const { host } = render(<PlatformSaleMark productIds={['p1']} mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
     const logo = host.querySelector<HTMLElement>('.rr-pm')!
     const first = () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!
     click(logo)
