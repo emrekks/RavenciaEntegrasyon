@@ -103,6 +103,10 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
   // What is shown while another period, platform, search, order or page is read is the previous list's: dimmed, and none
   // of its orders opens.
   const stale = result.isPlaceholderData
+  // The open window keeps up with the list's figures of its order. They are kept as they arrive, so a list that no longer
+  // holds the order (or cannot be read) leaves the last figures shown, never the ones of the click.
+  const listedOpen = open ? data?.items.find(item => item.orderId === open.orderId) : undefined
+  if (listedOpen && listedOpen !== open) setOpen(listedOpen)
   // A header click orders by it, highest first; a second click turns the order round.
   const order = (key: Sort) => { if (sort === key) setDescending(value => !value); else { setSort(key); setDescending(true) } setPage(0) }
   const header = (key: Sort, label: string) => <th scope="col" aria-sort={sort === key ? descending ? 'descending' : 'ascending' : 'none'}>

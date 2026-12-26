@@ -162,4 +162,20 @@ describe('OrderProfitability while another list is read', () => {
     expect(host.querySelector('tbody')!.textContent).toContain('ARALIK-1')
     expect(modal()!.textContent).toContain('KASIM-1')
   })
+
+  it('shows in the open window the figures the list has now, after it is read again', async () => {
+    await draw()
+    await act(async () => { detail().click() })
+    const result = () => modal()!.querySelector('.reports-order-result strong')!.textContent
+    expect(result()).toContain('300')
+    api.profit = 175
+    await act(async () => { await client.invalidateQueries() })
+    await settle()
+    expect(host.querySelector('tbody')!.textContent).toContain('175')
+    expect(result()).toContain('175')
+    // The order then leaves the list: the window keeps the last figures, not the ones it was opened with.
+    await draw('2026-12-01')
+    expect(host.querySelector('tbody')!.textContent).not.toContain('KASIM-1')
+    expect(result()).toContain('175')
+  })
 })
