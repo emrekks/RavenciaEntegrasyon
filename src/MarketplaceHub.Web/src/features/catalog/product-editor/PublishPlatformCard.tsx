@@ -1,5 +1,5 @@
 // A marketplace card of the editor's publish step, with its status, gaps, refresh and job.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import { UiIcon } from '../../../shared/components'
@@ -100,6 +100,23 @@ function useShopifyWriteCapabilities({ mode, connection }: { mode: 'PUBLISH' | '
   return { capabilities, pending: enabled && capabilities.isPending }
 }
 
+// What the page learns of the card. A card with a required gap cannot be published: its toggle goes off as soon as the gap is known (a
+// card picked before its check finished included), and the page learns the gap so Yayınla names it instead of saying nothing.
+function useReportedState({ requiredGaps, checking, selected, onDeselect, onBlockedChange, onCheckingChange }: {
+  requiredGaps: number; checking: boolean; selected: boolean; onDeselect: () => void
+  onBlockedChange?: (requiredGaps: number) => void; onCheckingChange?: (checking: boolean) => void
+}) {
+  useEffect(() => {
+    if (requiredGaps > 0 && selected) onDeselect()
+  }, [requiredGaps, onDeselect, selected])
+  useEffect(() => {
+    onBlockedChange?.(requiredGaps)
+  }, [requiredGaps, onBlockedChange])
+  useLayoutEffect(() => {
+    onCheckingChange?.(checking)
+  }, [checking, onCheckingChange])
+}
+
 // The other colour cards' statuses are read only where the card's state rests on them: this card is live but no variant of the model
 // is linked (then their count says "3/8 renk yayında"), or it has no PttAVM record of its own (pttAvmFamilySent). Everywhere else the
 // variants' links, which the product carries, say it: a model of 17 colours on 6 stores was 96 reads as the window opened.
@@ -124,11 +141,13 @@ function useFamilyStatuses(ids: string[], connectionId: string, { decides, refre
   return { familyDecides: decides, familyStatuses: statuses }
 }
 
-export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, unsaved = false, brandId = '', familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onFeedback: emitFeedback, fixGap }: {
+export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, unsaved = false, brandId = '', familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onCheckingChange, onFeedback: emitFeedback, fixGap }: {
   /** Where a gap of the product's own data is fixed (usePublishGapFixes); without it the gap links to its field on the product's page. */
   fixGap?: (issue: PublishGapIssue, platformName: string) => PublishGapFix
   /** The card's required gaps once known (0 when none, or while it is still reading them), so Yayınla can say why it left the card out. */
   onBlockedChange?: (requiredGaps: number) => void
+  // Whether the card's readiness is being worked out: Yayınla waits for a chosen card's (the rule is stated in use-send-check.tsx).
+  onCheckingChange?: (checking: boolean) => void
   /** The form holds edits not saved yet: the send's own answer is about the saved product, so only its brand is asked. */
   unsaved?: boolean
   brandId?: string
@@ -338,7 +357,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const ownIssues = publicationBlockingIssues(missingChecks, shopifyCapabilityIssues(card.connection.platformCode, shopifyWriteCapabilities.data, shopifyWriteCapabilities.isError), requiredMappingIssues, mappingCheckFailed && !mappingFetching ? mappingReadiness.error : null, card.name)
     .map(issue => mappingWaitedOut && issue.attribute === `${card.name} özellik kontrolü` ? { ...issue, detail: `${issue.detail} ${attributeListWaitedOutNote}` } : issue)
   const blockedIssues = sendCheck.withSendGaps(ownIssues)
-  const selectionBlocked = blockedIssues.length > 0 || mappingCheckPending || shopifyCapabilityCheckPending || mappingFetching || sendCheck.pending
+  // What is shown stays on screen while it is worked out again after a save; it cannot be chosen, or sent by, until then.
+  const checking = card.mode === 'PUBLISH' && (settling || mappingFetching || readiness.checking || sendCheck.checking)
+  const selectionBlocked = blockedIssues.length > 0 || checking
   const issueListId = `publish-issues-${card.connection.id}`
   const issueDescriptionIds = [
     blockedIssues.length ? `${issueListId}-required` : '',
@@ -347,15 +368,8 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     optionalMappingWarnings.length ? `${issueListId}-optional` : ''
   ].filter(Boolean).join(' ') || undefined
   const hasRequiredPublicationBlock = blockedIssues.length > 0 && !alreadyPublished
-  // A card with a required gap cannot be published: its toggle goes off as soon as the gap is known (a card picked
-  // before its check finished included), and the page learns the gap so Yayınla names it instead of saying nothing.
   const requiredGaps = !settling && card.mode === 'PUBLISH' && hasRequiredPublicationBlock ? blockedIssues.length : 0
-  useEffect(() => {
-    if (requiredGaps > 0 && selected) onDeselect()
-  }, [requiredGaps, onDeselect, selected])
-  useEffect(() => {
-    onBlockedChange?.(requiredGaps)
-  }, [requiredGaps, onBlockedChange])
+  useReportedState({ requiredGaps, checking, selected, onDeselect, onBlockedChange, onCheckingChange })
   // Each gap chip of the badge's popover is one field and opens its own fix: the category, the category fields window on the
   // gap's marketplace field (where the store has one), the value mappings, a new check, or (a field of the product itself)
   // what `fixGap` says: a small window that asks for the value, or the field in the form. The optional warnings (attributes
@@ -469,7 +483,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     <div className="publish-platform-card-top">
     <button type="button" className={`publish-platform-card-head${refreshAction ? ' has-refresh' : ''}`} onClick={onSelect} aria-pressed={selected} aria-describedby={issueDescriptionIds} title={card.mode === 'READ_ONLY' ? readOnlyTitle(card.connection.platformCode) : alreadyPublished ? 'Ürün bu platformda zaten yayında.' : undefined} disabled={settling || card.mode === 'READ_ONLY' || isPublicationSelectionDisabled(selectionStatus, selected, publicationCheckPending, publicationCheckUnavailable, selectionBlocked)}>
       <span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span>
-      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı, yayın kuyruğu devre dışı' : alreadyPublished ? liveLine : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
+      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı, yayın kuyruğu devre dışı' : alreadyPublished ? liveLine : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : checking ? 'Zorunlu alanlar kontrol ediliyor…' : selected ? 'Yayın için seçildi' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
       {refreshAction && <span className="publish-platform-head-gap" aria-hidden="true" />}
       <i className={`publish-platform-toggle ${selected && !settling ? 'on' : ''}`} aria-hidden="true"><b /></i>
     </button>

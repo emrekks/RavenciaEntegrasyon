@@ -46,6 +46,8 @@ export function useMappingReadiness(
     data: enabled && !query.isError ? query.data : undefined,
     failed,
     pending: enabled && query.isPending,
+    // Being read again (a mapping was saved): what is shown is from before it.
+    checking: enabled && query.isFetching,
     fetching,
     waitedOut: listMissing && !fetching,
     fetchingLine: attributeListFetchingText(publishPlatformName(card.connection.platformCode)),
