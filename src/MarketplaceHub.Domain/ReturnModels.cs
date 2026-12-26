@@ -13,7 +13,10 @@ public enum ReturnClaimStatus
     Cancelled,
     // A status word the panel does not know (MarketplaceReturnStatus): no actions, an issue is recorded, and the next
     // read that brings a known word settles it.
-    Unknown
+    Unknown,
+    // The marketplace holds the return for its own check: listed under "Askıda İadeler", no actions; the marketplace's
+    // decision settles it. A stored one is read everywhere, but no read stores it: no status word means it (Words).
+    Suspended
 }
 
 public static class MarketplaceReturnStatus
@@ -183,13 +186,18 @@ public static class ReturnClaimStateMachine
             // An unknown status settles to whatever the next read knows.
             [ReturnClaimStatus.Unknown] = [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit,
                 ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed,
+                ReturnClaimStatus.Completed, ReturnClaimStatus.Cancelled],
+            // The marketplace's own check ends in whatever it decides, the seller's turn included.
+            [ReturnClaimStatus.Suspended] = [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit,
+                ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed,
                 ReturnClaimStatus.Completed, ReturnClaimStatus.Cancelled]
         };
 
     // An open claim the marketplace now reports with an unknown word becomes Unknown, so its buttons go away. A decided
     // claim (approved, rejected, completed, cancelled) keeps its known outcome; only the raw word is recorded.
     private static readonly ReturnClaimStatus[] OpenStatuses =
-        [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Disputed];
+        [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Disputed,
+            ReturnClaimStatus.Suspended];
 
     public static bool CanTransition(ReturnClaimStatus current, ReturnClaimStatus next) =>
         current == next

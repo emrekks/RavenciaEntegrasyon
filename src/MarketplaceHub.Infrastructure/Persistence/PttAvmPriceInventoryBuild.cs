@@ -167,7 +167,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
         if (rows.Count == 0)
             return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
+        var missingInventory = composer.WithoutStock(rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku));
         if (missingInventory.Count == rows.Count) return StageOutcome.Stop(MissingInventory(missingInventory));
         return StageOutcome.Continue(new PttAvmRows(rows, missingInventory));
     }

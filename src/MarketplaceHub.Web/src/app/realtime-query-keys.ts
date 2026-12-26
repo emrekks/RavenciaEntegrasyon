@@ -43,8 +43,8 @@ function isJobEvent(event: RealtimeEvent) {
 
 /**
  * The refreshes one batch of announcements asks for. Data resources refresh their screens (throttled); job events refresh
- * the job screens: at once when a job needs attention, when a person started or changed it (the API announces those
- * under the job's own domain, the worker under "jobs"), or for the job a screen has open (isWatchedJob); otherwise at
+ * the job screens: at once when a job needs attention, when a person retried it (JobStateMachine.RetriedOperation),
+ * or for the job a screen has open (isWatchedJob); otherwise at
  * most once per 15 s. A server without job statuses in its events (older build) still gets the throttled refresh.
  */
 export function realtimeInvalidationsFor(resources: readonly string[], events: readonly RealtimeEvent[], isWatchedJob: (jobId: string) => boolean = () => false): RealtimeInvalidation[] {
@@ -61,8 +61,7 @@ export function realtimeInvalidationsFor(resources: readonly string[], events: r
   if (!jobEvents.length && resources.some(resource => resource.toLowerCase() === 'jobs')) jobEvents.push({ resource: 'jobs' })
   for (const event of jobEvents) {
     const status = event.status?.toUpperCase() ?? ''
-    const startedByPerson = event.aggregateType === 'IntegrationJob' && Boolean(event.resource) && event.resource!.toLowerCase() !== 'jobs'
-    const urgent = attentionJobStatuses.has(status) || startedByPerson
+    const urgent = attentionJobStatuses.has(status) || event.operation === 'retried'
     add(queryKeys.jobs(), urgent ? 0 : realtimeJobThrottleMs)
     if (event.aggregateId && (urgent || isWatchedJob(event.aggregateId))) add(queryKeys.job(event.aggregateId), 0)
     else add(queryKeys.job(), realtimeJobThrottleMs)

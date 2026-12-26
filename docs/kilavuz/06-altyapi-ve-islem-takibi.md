@@ -222,7 +222,7 @@ bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.t
 | İnceleme Bekliyor | `MANUAL_REVIEW` | Sonuç belirsiz ya da beklenmeyen veri; insan kararı gerekir. |
 | Başarılı | `SUCCEEDED` | Bitti ("yapılacak bir şey yoktu" notuyla da olabilir). |
 | Deneme Limiti Doldu | `DEAD` | Deneme hakkı bitti ya da açıkça ölü işaretlendi (eskiden bazı yerlerde "Hata" ya da "Ölen İş" yazılırdı; çiplerde Hata sayılır). |
-| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). |
+| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). Hata olarak saklanmış eski işler de aynı nedenle İptal Edildi görünür ve sayılır, yeniden denenmez (`ReplacedJobs.cs` › `Shown`). |
 
 Durum çipleri: **Başarılı**, **Çalışıyor** (Çalışıyor + Devam Ediyor), **Bekliyor** (Bekliyor + Yeniden Denenecek), **Hata** (Engellendi +
 İnceleme Bekliyor + Deneme Limiti Doldu; "görüldü" işaretlenenler Hata sayısına girmez, yanında ayrı yazılır), **İptal** (`job-status-summary.ts` › `jobStatusChip`; çipler `operations/pages.tsx` › `statusChipProps`). Deneme satırında ayrıca "bekliyor" sonucu vardır:
@@ -613,7 +613,8 @@ _Son doğrulama: 9 Aralık 2026._
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
   Boş listenin **Temizle**'si durum çiplerini ve Görülenleri Gizle'yi de kaldırır. Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
-- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir. Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
+- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir (olağan ilerlemede en çok 15 sn'de bir; duran, iptal edilen ya da birinin
+  yeniden denediği iş öteki sekme ve cihazlarda da hemen görünür: `JobStateMachine.cs` › `RetriedOperation`). Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
   yeni gelen işlerin ilk sayfadan aşağı ittiği satırlar listede kalır, arada bir sayfadan çok iş geldiyse eski sayfalar baştan okunur
   (`job-list-query.ts` › `withFreshFirstPage`).
 - **Sorunlar satırının metni** (sahip kararı 22 Ara 2026): bir satır iki kısa cümledir: ne oldu (kaç varyant, ortak neden bir kez),
@@ -621,9 +622,10 @@ _Son doğrulama: 9 Aralık 2026._
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
-- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası (Bulunamayan İlan ya da Gönderilemeyen
-  Teklif) "…, Siyah, 3 beden" diye bir satırda toplanır; **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
-  Kayıtlar beden başına kalır: sekme ve menü sayıları bedenleri sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası
+  "…, Siyah, 3 beden" diye bir satırda toplanır; Diğer'deki fiyat-stok reddi, boş Web Color, panelde olmayan özellik değeri ve PttAVM varyant kayıtları da
+  (varyantı kaydın anahtarından bulunur, `OtherIssueVariants.cs` › `ReadAsync`); **Bedenleri Göster** her bedeni kendi düğmeleriyle açar; göz düğmesi satırdaki bütün bedenleri Görüldü yapar (Diğer'de göz düğmesi yoktur).
+  Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları bu satırları sayar: metni ya da durumu (Açık, Yeniden Açıldı) ayrı olan bedenler listede de sayıda da ayrıdır (`OperationalProblemService.cs` › `CountsAsync`), Geçmiş ve sayfa altındaki toplam kayıtları sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).

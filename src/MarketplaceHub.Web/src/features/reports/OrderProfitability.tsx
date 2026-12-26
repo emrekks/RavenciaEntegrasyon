@@ -13,6 +13,7 @@ import { KpiStrip, type Kpi } from './ReportsPage'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { cursorPageParams } from '../../shared/api/paging'
+import { staleArea, staleLock } from '../../shared/stale'
 
 // Sipariş Kârlılık Analizi (ReportsContracts.cs, ReportOrderProfitView): each order of the period with what it leaves
 // after product cost, commission, cargo, the platform's fees, withholding tax and net VAT, and its items one by one.
@@ -99,6 +100,13 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
   const pageCount = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1
   // A page past the end (the list shrank since it was opened) moves to the last page there is.
   if (data && !result.isPlaceholderData && page > pageCount - 1) setPage(pageCount - 1)
+  // What is shown while another period, platform, search, order or page is read is the previous list's: dimmed, and none
+  // of its orders opens.
+  const stale = result.isPlaceholderData
+  // The open window keeps up with the list's figures of its order. They are kept as they arrive, so a list that no longer
+  // holds the order (or cannot be read) leaves the last figures shown, never the ones of the click.
+  const listedOpen = open ? data?.items.find(item => item.orderId === open.orderId) : undefined
+  if (listedOpen && listedOpen !== open) setOpen(listedOpen)
   // A header click orders by it, highest first; a second click turns the order round.
   const order = (key: Sort) => { if (sort === key) setDescending(value => !value); else { setSort(key); setDescending(true) } setPage(0) }
   const header = (key: Sort, label: string) => <th scope="col" aria-sort={sort === key ? descending ? 'descending' : 'ascending' : 'none'}>
@@ -142,13 +150,13 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
         {descending ? '↓ Azalan' : '↑ Artan'}
       </button>
     </div>
-    {data && <div className="reports-order-summary"><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
+    {data && <div {...staleArea(stale, 'reports-order-summary')}><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
     {result.isLoading && <Busy />}
     {result.isError && <ErrorBox error={result.error} onRetry={() => void result.refetch()} />}
     {data && data.items.length === 0 && (applied.trim()
-      ? <EmptyState icon="search" title="Sonuç Yok">Bu dönemde aramanıza uyan sipariş yok.</EmptyState>
-      : <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>)}
-    {data && data.items.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-order-table">
+      ? <EmptyState {...staleArea(stale)} icon="search" title="Sonuç Yok">Bu dönemde aramanıza uyan sipariş yok.</EmptyState>
+      : <EmptyState {...staleArea(stale)} icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>)}
+    {data && data.items.length > 0 && <div {...staleArea(stale, 'reports-table-wrap')}><table className="reports-table reports-order-table">
       <thead>
         <tr>
           <th scope="col">Sipariş Numarası</th>
@@ -170,10 +178,10 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
         <td className={`is-num ${tone(item.profit)}`} data-l="Kâr Tutarı">{item.profit === null ? unknownProfit(item) : money(item.profit)}</td>
         <td className={`is-num ${tone(item.profitOnCost)}`} data-l="Kâr Oranı">{percent(item.profitOnCost)}</td>
         <td className={`is-num ${tone(item.margin)}`} data-l="Kâr Marjı">{percent(item.margin)}</td>
-        <td className="reports-od-act"><button type="button" className="secondary reports-order-detail" onClick={() => setOpen(item)}>Detaylar</button></td>
+        <td className="reports-od-act"><button type="button" className="secondary reports-order-detail" {...staleLock(stale)} onClick={() => setOpen(item)}>Detaylar</button></td>
       </tr>)}</tbody>
     </table></div>}
-    {pageCount > 1 && <div className="reports-order-pager"><Pager page={page + 1} totalPages={pageCount} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
+    {pageCount > 1 && <div {...staleArea(stale, 'reports-order-pager')}><Pager page={page + 1} totalPages={pageCount} held={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
     {open && <OrderProfitModal order={open} onClose={() => setOpen(null)} />}
   </section>
 }

@@ -171,6 +171,10 @@ public static class JobStateMachine
 
     public const string BulkOperation = "bulk";
 
+    // The operation of the event a person's "Yeniden Dene" publishes: every open panel shows it at once, not with the job screens'
+    // 15 s throttle (realtime-query-keys.ts). Its resource is "jobs" as every job event's, whatever the job type.
+    public const string RetriedOperation = "retried";
+
     // The bulk event added to the context, saved with the caller's own changes. Nothing when no job changed.
     public static void PublishBulk(AppDbContext db, Guid tenantId, DateTimeOffset now, JobStatus status, int count)
     {
