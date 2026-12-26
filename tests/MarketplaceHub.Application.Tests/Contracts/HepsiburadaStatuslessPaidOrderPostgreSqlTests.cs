@@ -85,6 +85,20 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
             Assert.Equal("NEW", (await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).DerivedStatus);
             Assert.False(await db.OrderQuarantine.AnyAsync(x => x.TenantId == run.Tenant.Id && x.Status != "RESOLVED"));
         }
+
+        // The list goes on naming the unknown status of the order the panel now has: no record opens and it is not read again.
+        if (status is null) return;
+        await using (var db = fixture.CreateContext())
+            await db.OperationalIssues.Where(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode).ExecuteDeleteAsync();
+        read.Clear();
+        for (var pass = 0; pass < 6; pass++)
+        {
+            await run.RunAsync($"stored-{pass}", MarketplaceJobTypes.HepsiburadaOrderSync, port, "{}", Guid.CreateVersion7());
+            run.Clock.Advance(TimeSpan.FromMinutes(30));
+        }
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode));
+        Assert.Empty(read);
     }
 
     private async Task<bool> StoredAsync(GoldenRun run)
