@@ -21,7 +21,7 @@ internal static class IdempotencyTargetKit
     private static readonly TokenHasher Hasher = new([.. Enumerable.Repeat((byte)5, 32)]);
 
     public static AppDbContext Db(params IInterceptor[] interceptors) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).AddInterceptors(interceptors).Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).AddInterceptors(interceptors).Options);
 
     public static Tenant Tenant(string code)
     {

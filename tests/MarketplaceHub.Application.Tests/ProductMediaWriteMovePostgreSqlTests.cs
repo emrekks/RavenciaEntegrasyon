@@ -237,7 +237,7 @@ public sealed class ProductMediaWriteMovePostgreSqlTests(ApiEndToEndFixture fixt
         var steps = new List<string>();
         var services = fixture.Host!.Services;
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(new SavedRows(steps)).Options;
-        await using var db = new AppDbContext(options);
+        await using var db = TestDb.New(options);
         var service = new ProductMediaWriteService(db, new NotedStorage(services.GetRequiredService<IPrivateFileStorage>(), steps), services.GetRequiredService<ProductMediaRenditions>(), TimeProvider.System);
 
         await service.AddUploadAsync(fixture.TenantId, card.Id, null, Png(), "image/png", "foto.png", 0, null, null, CancellationToken.None);

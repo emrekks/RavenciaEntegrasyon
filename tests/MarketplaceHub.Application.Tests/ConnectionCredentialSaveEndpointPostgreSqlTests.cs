@@ -80,7 +80,7 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         return request;
     }
 
-    private static AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
 
     private sealed record Seed(Guid ConnectionId, Guid CredentialId);
 

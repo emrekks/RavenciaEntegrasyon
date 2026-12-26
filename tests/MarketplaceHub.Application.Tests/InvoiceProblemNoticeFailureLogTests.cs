@@ -79,7 +79,7 @@ public sealed class InvoiceProblemNoticeFailureLogTests
     public void TheSynchronousSaveRunsTheAsynchronousSavePath()
     {
         var seen = new ConcurrentQueue<string>();
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
             .AddInterceptors(new StopAtSave(seen)).Options);
         var job = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), JobType = "PRODUCT_SYNC", PayloadJson = "{}", PayloadHash = "h", JobDedupKey = "d", EffectIdempotencyKey = "e", CorrelationId = "c" };
         db.IntegrationJobs.Add(job);
@@ -100,7 +100,7 @@ public sealed class InvoiceProblemNoticeFailureLogTests
         message.Split(' ')[message.Split(' ').ToList().IndexOf("step") + 1];
 
     private static AppDbContext RefusedContext(CapturedLogs logs) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
             .UseLoggerFactory(logs.Factory).AddInterceptors(new RefuseConnection()).Options);
 
     private sealed class RefuseConnection : DbConnectionInterceptor

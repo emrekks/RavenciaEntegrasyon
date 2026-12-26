@@ -70,5 +70,5 @@ public sealed class MissingPublicationResetJobEventTests
     };
 
     private static AppDbContext Context() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 }

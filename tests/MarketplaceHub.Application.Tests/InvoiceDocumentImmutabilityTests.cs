@@ -13,7 +13,7 @@ public sealed class InvoiceDocumentImmutabilityTests
 {
     private const string Link = "https://documents.example.test/fetched.pdf";
 
-    private static AppDbContext ModelOnlyContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+    private static AppDbContext ModelOnlyContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
 
     private static InvoiceDocument StoredDocument(string documentType = "PDF", string? permanentUrl = null) => new()
     {

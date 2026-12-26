@@ -60,7 +60,7 @@ public sealed partial class OrderFilterSqlGoldenTests
         var rows = new List<object>();
         foreach (var (name, filter) in Combinations())
         {
-            using var db = new AppDbContext(options);
+            using var db = TestDb.New(options);
             var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, new FixedClock(Now));
             IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == TenantId);
             service.ApplyOrderFilters(ref query, filter, TenantId);

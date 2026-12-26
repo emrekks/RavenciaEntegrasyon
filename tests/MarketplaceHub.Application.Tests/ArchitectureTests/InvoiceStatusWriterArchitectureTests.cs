@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Text.RegularExpressions;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -25,68 +24,11 @@ public sealed partial class InvoiceStatusWriterArchitectureTests
     // state a notice could compare. Each is `Type.Method` of the product; a new one is a review decision.
     private static readonly string[] BuildsANewInvoice = ["InvoiceDraftService.CreateDraftAsync"];
 
-    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
-        .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null)!).ToDictionary(opCode => opCode.Value);
-
-    private static IEnumerable<int> MethodTokens(byte[] il)
-    {
-        var i = 0;
-        while (i < il.Length)
-        {
-            OpCode op;
-            if (il[i] == 0xFE) { op = OpCodesByValue[(short)(0xFE00 | il[i + 1])]; i += 2; }
-            else { op = OpCodesByValue[il[i]]; i++; }
-            switch (op.OperandType)
-            {
-                case OperandType.InlineNone: break;
-                case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar: i += 1; break;
-                case OperandType.InlineVar: i += 2; break;
-                case OperandType.InlineI8 or OperandType.InlineR: i += 8; break;
-                case OperandType.InlineSwitch: i += 4 + 4 * BitConverter.ToInt32(il, i); break;
-                case OperandType.InlineMethod: yield return BitConverter.ToInt32(il, i); i += 4; break;
-                default: i += 4; break;
-            }
-        }
-    }
-
-    // `Type.Method` of the code a compiled method came from: the outer type, and the method a state machine or a lambda belongs to.
-    private static string Where(MethodBase method)
-    {
-        var type = method.DeclaringType!;
-        var inner = type;
-        while (type.DeclaringType is not null) type = type.DeclaringType;
-        var name = method.Name;
-        if (name.StartsWith('<')) name = name[1..name.IndexOf('>', StringComparison.Ordinal)];
-        else if (inner.Name.StartsWith('<')) name = inner.Name[1..inner.Name.IndexOf('>', StringComparison.Ordinal)];
-        return $"{type.Name}.{name}";
-    }
-
     internal static List<string> SetterCalls(Assembly assembly)
     {
         var setters = Fields.Select(field => $"set_{field}").ToHashSet(StringComparer.Ordinal);
-        var found = new HashSet<string>(StringComparer.Ordinal);
-        Type[] types;
-        try { types = assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException exception) { types = [.. exception.Types.OfType<Type>()]; }
-        foreach (var type in types)
-            foreach (var method in type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).OfType<MethodBase>())
-            {
-                byte[]? il;
-                try { il = method.GetMethodBody()?.GetILAsByteArray(); }
-                catch (Exception) { continue; }
-                if (il is null) continue;
-                foreach (var token in MethodTokens(il))
-                {
-                    MethodBase? called;
-                    try
-                    {
-                        called = method.Module.ResolveMethod(token, type.IsGenericType ? type.GetGenericArguments() : null, method.IsGenericMethod ? method.GetGenericArguments() : null);
-                    }
-                    catch (Exception) { continue; }
-                    if (called?.DeclaringType == typeof(Invoice) && setters.Contains(called.Name)) found.Add(Where(method));
-                }
-            }
-        return [.. found.Order(StringComparer.Ordinal)];
+        return [.. IlCalls.Of(assembly).Where(call => call.Called.DeclaringType == typeof(Invoice) && setters.Contains(call.Called.Name))
+            .Select(call => IlCalls.Where(call.Caller)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
     [Fact]

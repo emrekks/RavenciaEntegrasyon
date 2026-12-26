@@ -15,7 +15,7 @@ public sealed class OfferWriteModelContainerTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql("Host=localhost;Database=model-only"));
+        services.AddTestDbContext(options => options.UseNpgsql("Host=localhost;Database=model-only"));
         services.AddSingleton(_ => OfferWriteModel.ForConfiguration(configuration, null));
         return services.BuildServiceProvider();
     }
@@ -36,7 +36,7 @@ public sealed class OfferWriteModelContainerTests
         Assert.True(on.Background);
         Assert.False(off.MirrorEnabled);
 
-        using var plain = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+        using var plain = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
         var fixedModel = OfferWriteModel.Of(plain);
         Assert.True(fixedModel.Enabled);
         Assert.False(fixedModel.MirrorEnabled);

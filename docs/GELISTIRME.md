@@ -31,6 +31,10 @@ kurulu PostgreSQL ikilileriyle boş bir 127.0.0.1 portunda geçici bir küme aç
 Linux'ta root olarak koşunca küme `postgres` kullanıcısıyla çalışır; geçici klasörü (`TMPDIR`) o kullanıcı da görebilmelidir.
 Göçler PostgreSQL 18 ister (`uuidv7()`); ikilileri başka yerdeyse `PG_BIN` ile gösterilir.
 
+Bir test kendi `AppDbContext`'ini `TestDb.cs` › `TestDb` ile kurar: `TestDb.New(options)`, tek kiracı için `TestDb.NewFor(tenantId, options)`,
+kapsayıcıda `AddTestDb(options)`. Modelde kiracı filtresi canlıdaki gibi açıktır. Filtresiz modelin kendisini sınayan test
+`TestDb.WithoutTenantFilter(options, "neden")` yazar. Başka yoldan kurulan bir bağlamı `TestDbContextArchitectureTests` reddeder.
+
 ## Kontroller
 
 Arka uç (depo kökünde):

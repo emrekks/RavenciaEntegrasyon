@@ -12,13 +12,9 @@ public sealed partial class PostgreSqlTenantIsolationTests
 {
     // A context as a signed-in request or a leased job of the tenant has it: the global tenant filter in the model (as live) or, with the
     // filter off, only the query's own conditions.
-    private AppDbContext ContextOf(Guid tenantId, bool tenantFilter)
-    {
-        if (!tenantFilter) return fixture.CreateContext();
-        var scope = new TenantQueryScope(enforced: true);
-        scope.Use(tenantId);
-        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TimeProvider, scope);
-    }
+    private AppDbContext ContextOf(Guid tenantId, bool tenantFilter) => tenantFilter
+        ? TestDb.NewFor(tenantId, new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TimeProvider)
+        : fixture.CreateContext();
 
     // Three stores hold a question under the same marketplace id: two of one tenant, one of another. Reading it again for one store
     // changes that store's row only, and a tenant that names another tenant's store reads nothing.
@@ -40,7 +36,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         async Task<QuestionSyncView> SyncAsync(Guid tenantId, Guid connectionId, RemoteMarketplaceQuestion remote)
         {
             await using var db = ContextOf(tenantId, tenantFilter);
-            Assert.Equal(tenantFilter || PostgreSqlTenantIsolationFixture.TenantFilterOn, db.TenantFilterEnforced);
+            Assert.Equal(tenantFilter || TestDb.TenantFilterOn, db.TenantFilterEnforced);
             var service = new MarketplaceQuestionService(db, new WaitingQuestionListPort(remote), fixture.TimeProvider, NullLogger<MarketplaceQuestionService>.Instance);
             return await service.SyncConnectionAsync(tenantId, connectionId, "PRODUCT", CancellationToken.None);
         }

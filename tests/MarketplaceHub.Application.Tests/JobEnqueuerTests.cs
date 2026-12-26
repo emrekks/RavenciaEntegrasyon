@@ -84,7 +84,7 @@ public sealed class JobEnqueuerTests
     [Fact]
     public void ACallerCheckedJobIsAddedToTheUnitOfWorkUnsaved()
     {
-        using var db = new MarketplaceHub.Infrastructure.Persistence.AppDbContext(new DbContextOptionsBuilder<MarketplaceHub.Infrastructure.Persistence.AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<MarketplaceHub.Infrastructure.Persistence.AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var job = JobEnqueuer.Add(db, new IntegrationJobRequest(Guid.CreateVersion7(), null, "TEST", "{}", "key", "corr", Now));
         Assert.Equal(EntityState.Added, db.Entry(job).State);
     }

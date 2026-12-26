@@ -15,7 +15,7 @@ public sealed class PanelFactoryResetInventoryTests
 
     private static IModel Model()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         return db.Model;
     }
 
@@ -208,7 +208,7 @@ public sealed class PanelFactoryResetInventoryTests
     [Fact]
     public async Task EveryCategoryChosen_TakesTheFullResetWord()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var service = new PanelFactoryResetService(db, TimeProvider.System, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<PanelFactoryResetService>.Instance);
         var every = PanelFactoryResetInventory.Groups.Select(x => x.Key).ToList();
         var result = await service.RequestAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), null, new PanelFactoryResetCommand("Verileri sil", every), "corr", CancellationToken.None);

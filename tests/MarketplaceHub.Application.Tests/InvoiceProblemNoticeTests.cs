@@ -1431,7 +1431,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         try
         {
             InvoiceProblemNotices.ResetFailureLogs();
-            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString)
+            await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString)
                 .UseLoggerFactory(logs.Factory).AddInterceptors(new RefuseNoticeInsert()).Options))
             {
                 var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);

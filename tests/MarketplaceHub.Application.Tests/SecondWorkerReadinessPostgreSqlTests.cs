@@ -710,7 +710,7 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
     {
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString(process));
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return new AppDbContext(builder.Options, clock);
+        return TestDb.New(builder.Options, clock);
     }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, string JobType);

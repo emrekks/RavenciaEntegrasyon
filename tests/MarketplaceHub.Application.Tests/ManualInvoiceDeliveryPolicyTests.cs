@@ -37,7 +37,7 @@ public sealed class ManualInvoiceDeliveryPolicyTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=invoice-model-only;Username=none;Password=none")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var documents = db.Model.FindEntityType(typeof(ManualOrderInvoiceDocument))!;
         var activeOrderIndex = Assert.Single(documents.GetIndexes(), index => index.IsUnique
             && index.Properties.Select(property => property.Name).SequenceEqual(new[]

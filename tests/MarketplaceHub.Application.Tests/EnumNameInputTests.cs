@@ -15,7 +15,7 @@ public sealed class EnumNameInputTests
 {
     // A context that never connects: every case below is refused before the first query.
     private static AppDbContext UnreachableDb() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=unused;Timeout=1").Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=unused;Timeout=1").Options);
 
     private static CursorCodec Cursors() => new(new EphemeralDataProtectionProvider(), TimeProvider.System);
 

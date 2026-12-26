@@ -48,7 +48,7 @@ public sealed class ReadOnlyRoleSecretColumnsTests
 
     private static List<string> ModelColumns()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
         var columns = new List<string>();
         foreach (var entity in db.Model.GetEntityTypes())
         {

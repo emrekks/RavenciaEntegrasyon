@@ -7,7 +7,7 @@ namespace MarketplaceHub.Application.Tests;
 
 public sealed class DashboardOrderVisibilityTests
 {
-    internal static AppDbContext MetadataOnlyContext() => new(new DbContextOptionsBuilder<AppDbContext>()
+    internal static AppDbContext MetadataOnlyContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
         .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
         .Options);
 

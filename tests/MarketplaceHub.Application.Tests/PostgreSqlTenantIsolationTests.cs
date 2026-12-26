@@ -7914,7 +7914,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                     output.WriteLine($"Fatura tarama SQL'i {durationMs} ms: {command[..Math.Min(command.Length, 220)]}");
                 }, Microsoft.Extensions.Logging.LogLevel.Information)
                 .Options;
-            await using var db = new AppDbContext(options);
+            await using var db = TestDb.New(options);
             var dataProtection = new EphemeralDataProtectionProvider();
             var service = InvoicingBillingServiceGraph.Create(
                 db,
@@ -10828,18 +10828,9 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
     // ARC-011 F1: the plain fixture adds nothing to its contexts; the shadow fixture below adds the tenant filter shadow (counts only).
     protected virtual DbContextOptionsBuilder<AppDbContext> Observe(DbContextOptionsBuilder<AppDbContext> builder) => builder;
 
-    // ARC-011 F2: every context of these fixtures carries the global tenant filter in its model as live does (TenantQueryFilter, on by
-    // code default), without a tenant scope, as the worker's loops do: the suites then show that the filtered model translates every
-    // query they run and changes no result. Until 26 Dec 2026 they ran without it (86-3). The switch's own variable, which the API test
-    // hosts read too, turns it off for a run: Database__TenantFilter__Enforce=false (docs/RUNBOOK-GERI-ALMA.md, 16). A test that is about
-    // the unfiltered model makes its own context with TenantQueryScope(enforced: false).
-    internal static readonly bool TenantFilterOn = bool.TryParse(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), out var enforced) ? enforced : TenantQueryFilter.EnforcedByDefault;
-
-    private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null)
-    {
-        options = WithServices(options);
-        return TenantFilterOn ? new(options, clock ?? TimeProvider.System, new TenantQueryScope(enforced: true)) : clock is null ? new(options) : new(options, clock);
-    }
+    // ARC-011 F2: every context of these fixtures carries the global tenant filter in its model as live does (TestDb), without a tenant
+    // scope, as the worker's loops do: the suites then show that the filtered model translates every query they run and changes no result.
+    private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null) => TestDb.New(WithServices(options), clock);
 
     // A flow can give every context these fixtures make the application services a host's container would (UseServices): a path that
     // reads its settings through its context (WriteGateSwitches.Of) then reads the ones that flow put in its container, as a context the

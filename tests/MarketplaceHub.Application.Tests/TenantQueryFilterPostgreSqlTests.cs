@@ -27,7 +27,8 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
     {
         var scope = new TenantQueryScope(enforced);
         if (tenant is { } id) scope.Use(id);
-        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, TimeProvider.System, scope);
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options;
+        return enforced ? TestDb.New(options, TimeProvider.System, scope) : TestDb.WithoutTenantFilter(options, "The switch off is one side of the comparison this class makes.", scope);
     }
 
     private static Tenant NewTenant(string code) => new()
@@ -319,7 +320,7 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
         var calls = new List<(Guid Context, Guid? Scope)>();
         var services = new ServiceCollection();
         services.AddScoped(_ => new TenantQueryScope(enforced: true));
-        services.AddScoped(provider => new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
+        services.AddScoped(provider => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
             TimeProvider.System, provider.GetRequiredService<TenantQueryScope>()));
         services.AddScoped<IInvoiceProviderPort>(provider => new RecordingProvider(provider.GetRequiredService<TenantQueryScope>(), calls));
         await using var root = services.BuildServiceProvider();

@@ -215,7 +215,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         }
 
         private AppDbContext Context(params IInterceptor[] interceptors) =>
-            new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
+            TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
 
         // A fixed invoice id (the one-time delivery's policy names it) is still held by an earlier run on the same database.
         private Task DeleteInvoiceLeftoverAsync(Guid invoiceId) => EditAsync(async db =>

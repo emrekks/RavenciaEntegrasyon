@@ -33,7 +33,7 @@ public sealed class MembershipRoleStorageTests
 
     private static IProperty[] RoleProperties()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Database=never-opened").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Database=never-opened").Options);
         return [.. new[] { typeof(TenantMembership), typeof(TenantInvitation) }.Select(type => db.Model.FindEntityType(type)!.FindProperty(nameof(TenantMembership.Role))!)];
     }
 }
