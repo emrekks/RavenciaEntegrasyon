@@ -684,6 +684,8 @@ kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığ�
 ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
 (`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
 kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
+Marka Eşleme'nin yedeği de böyledir: kayıtlı marka eşleştirmeleri ve panel markaları okunurken ya da biri okunamadığında
+**Dışa Aktar** kapalıdır, nedeni düğmenin ipucunda yazar (`BrandMappingPage.tsx` › `backupBlocked`).
 Eşleşmeler yalnız alındıkları pazaryerinin sekmesine yüklenir; Marka Eşleme'nin yedeğinde de böyledir. Pazaryeri dosyada
 yazar; yazmayan eski dosyada eşleşmelerin bağlantısından bulunur. Başka pazaryerininse hiçbir şey yazılmadan reddedilir, hiçbiri
 söylemiyorsa pencere sorar (`mapping-bundle-import.ts` › `backupFitsPlatform`). Paneldeki farklı eşleme değiştirilmez, adıyla
@@ -993,6 +995,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
 "önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
 (`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
+İşi bitmiş ama sonucu öğrenilememiş gönderim (pazaryeri yanıtında her varyant yoktu ya da satış durumu geri okunamadı)
+açık ekranda da zildeki sözle yazılır: \"gönderildi ama sonucu bilinmiyor\", başarılı sayılmaz ve bildirim kutusunda kalır
+(`job-outcome.ts` › `endedUnknown`; sunucuda `RunningSendNoticeText.cs` › `EndedUnknown`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify

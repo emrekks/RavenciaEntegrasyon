@@ -20,7 +20,7 @@ vi.mock('../../shared/api', () => ({
     }
     throw new Error(`Test API fixture does not handle ${path}`)
   }),
-  loadAllPages: vi.fn(async () => ({ items: [{ id: 'shopify-connection', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE', environment: 'LIVE', hasCredential: false }], nextCursor: null, hasMore: false }))
+  loadAllPages: vi.fn(async () => ({ items: [{ id: 'shopify-connection', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE', environment: 'PRODUCTION', hasCredential: false }], nextCursor: null, hasMore: false }))
 }))
 vi.mock('../../shared/notifications', async importOriginal => ({ ...(await importOriginal<typeof import('../../shared/notifications')>()), appendNotification: vi.fn() }))
 

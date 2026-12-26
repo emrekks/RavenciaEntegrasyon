@@ -17,8 +17,9 @@ export function jobOutcomeToast(feedback: JobOutcomeFeedback, interim: boolean) 
 }
 
 /** A followed job's final result (not a "still running" note, not a plain info) is kept in the notification history. */
-export function recordsJobOutcome(kind: JobOutcomeFeedback['kind'], interim: boolean): true | undefined {
-  return !interim && kind !== 'info' ? true : undefined
+export function recordsJobOutcome(kind: JobOutcomeFeedback['kind'], interim: boolean, unconfirmed?: boolean): true | undefined {
+  // A result nobody learnt is final though it reads as information.
+  return !interim && (kind !== 'info' || unconfirmed) ? true : undefined
 }
 
 /**
@@ -32,7 +33,7 @@ export function followedOutcomeNotice(outcome: JobOutcomeFeedback, interim: bool
     lines: outcome.lines,
     kind: outcome.kind,
     persistent: outcome.kind === 'error',
-    record: interim ? false : recordsJobOutcome(outcome.kind, false),
+    record: interim ? false : recordsJobOutcome(outcome.kind, false, outcome.unconfirmed),
     // A settled result names the sends it tells, so the server does not tell them a second time (owner, 20 Dec 2026).
     settledJobIds: settledSendJobs(jobs, !interim && outcome.settled)
   }
@@ -51,7 +52,7 @@ export function jobOutcomeNotification(feedback: JobOutcomeFeedback, interim: bo
     kind: toast.kind,
     jobId: jobs.length === 1 ? jobs[0].jobId : context.jobId,
     settledJobIds: settledSendJobs(jobs, !interim && feedback.settled) ?? context.settledJobIds,
-    record: recordsJobOutcome(feedback.kind, interim)
+    record: recordsJobOutcome(feedback.kind, interim, feedback.unconfirmed)
   }
 }
 

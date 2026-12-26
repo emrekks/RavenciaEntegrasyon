@@ -30,7 +30,7 @@ export type FollowedJob = { jobId: string; platformName: string; what: string; /
   /** An update (not a first publish) of the card: the grouped lines then say güncellendi / güncellenemedi. */
   update?: boolean }
 
-export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'none' | 'unknown'
+export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'unconfirmed' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'none' | 'unknown'
 /** The refused variants of one job grouped by the marketplace's own reason (read from the job's per-variant answers, not from its sentence). */
 export type JobRefusal = { reason: string; codes: string[] }
 export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[]
@@ -59,6 +59,14 @@ export function reportedRefusal(summary: string | null | undefined): ReportedRef
 // it was stopped before any call to the marketplace and the newer job gives the result, so it is no failure (owner, 15 Nov 2026).
 const replacedErrorCodes = new Set(['PRODUCT_UPDATE_SUPERSEDED'])
 export const replacedUpdateLine = 'Daha yeni güncelleme bunun yerine gönderildi; sonuç onunla bildirilecek.'
+
+// A job that ended well without learning its result: the server's rule and words for the bell (RunningSendNoticeText.EndedUnknown),
+// so the open tab says the same. A create batch that did not list every variant, or a sale status request the marketplace
+// took and the panel could not read back.
+export const incompleteResultCode = 'PRODUCT_BATCH_RESULT_INCOMPLETE'
+export const saleStatusUnconfirmedSuffix = '_SALE_STATUS_UNCONFIRMED'
+export const unknownResultWords = 'gönderildi ama sonucu bilinmiyor'
+const endedUnknown = (code: string) => code === incompleteResultCode || code.endsWith(saleStatusUnconfirmedSuffix)
 
 const failedVariantStatuses = new Set(['REJECTED', 'NOT_SENT'])
 const sentVariantStatuses = new Set(['SENT', 'APPROVED', 'PENDING'])
@@ -126,6 +134,7 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
       return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     }
     if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
+    if (endedUnknown(job.lastErrorCode?.trim() ?? '')) return { state: 'unconfirmed', line: `${name}: ${followed.what} ${unknownResultWords}.` }
     // Every variant was left out: nothing went, so nothing is said to have been transferred.
     if (leftOut && !unanswered && items.every(isLeftOut)) return { state: 'none', line: `${name}: ${leftOut}; yeni gönderim yapılmadı.` }
     if (unanswered) return { state: 'review', line: `${name}: ${sent.length ? `${sent.length} varyant aktarıldı; ` : ''}${leftOut}.` }
@@ -151,13 +160,15 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   return { state: 'running', line: `${name}: ${followed.what} ${followed.update ? 'güncellemesi' : 'aktarımı'} sürüyor; sonuç gelince bildirilecek.` }
 }
 
-const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced', 'none'])
+const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'unconfirmed', 'partial', 'failed', 'review', 'cancelled', 'replaced', 'none'])
 export const isSettledOutcome = (outcome: JobOutcome) => settledStates.has(outcome.state)
 
 export type JobOutcomeFeedback = {
   title: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settled: boolean
   /** The same result as one block per marketplace (toast-report.ts); only when FollowOptions.report asks for it. */
   report?: ToastReport
+  /** A final result nobody learnt: said as information, and still kept in the history as the server's bell would keep it. */
+  unconfirmed?: true
 }
 
 const joinColours = (names: readonly string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`
@@ -199,6 +210,9 @@ export function outcomeLines(outcomes: readonly JobOutcome[], jobs?: readonly Fo
       const who = all ? reported ? job.platformName : `Ürün ${to}` : joinColours(bad.map(member => member.card || 'Renksiz kart'))
       lines.push(`${all ? '' : prefix}${who} ${reported ? 'ret bildirdi' : failedWord}: ${reasons}.${reported ? ` ${reported.note}.` : ''}`)
     }
+    // Next to a card whose result is not known, the ones that did go are still said.
+    const went = bad.length ? 0 : members.filter(member => member.outcome.state === 'succeeded').length
+    if (went && other.some(member => member.outcome.state === 'unconfirmed')) lines.push(`${prefix}${went} renk ${doneWord}.`)
     lines.push(...new Set(other.map(member => member.outcome.line)))
   })
   return lines
@@ -225,6 +239,11 @@ export function jobOutcomeFeedback(outcomes: readonly JobOutcome[], target: stri
   if (!settled) {
     const scheduled = has('scheduled') && !has('running') && !has('unknown')
     return { title: has('unknown') ? 'Sonuç Henüz Bilinmiyor' : scheduled ? 'Aktarım Sırada' : 'Aktarım Sürüyor', kind: 'info', lines, settled }
+  }
+  if (has('unconfirmed')) {
+    // As the bell (RunningSendNoticeText.For): part done is a warning, nothing but unknown is information.
+    if (has('succeeded')) return { title: updating ? `${where} Kısmen Güncellendi` : `${target} Kısmen Aktarıldı`, kind: 'warning', lines, settled, unconfirmed: true }
+    return { title: updating ? 'Güncelleme Sonucu Bilinmiyor' : 'Aktarım Sonucu Bilinmiyor', kind: 'info', lines, settled, unconfirmed: true }
   }
   // Every job was replaced by a newer update: a quiet note, never an error (the newer job's result follows).
   if (outcomes.every(outcome => outcome.state === 'replaced')) return { title: 'Güncelleme Yenisiyle Değişti', kind: 'info', lines, settled }
@@ -321,7 +340,7 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
     }
     // The list answer names no variants: once all have ended, a few jobs are each read for the ones left out (L37-01).
     if (readMany && !options.readJobs && jobs.length <= variantDetailJobs && summarize(outcomes).settled) {
-      outcomes = await Promise.all(outcomes.map((outcome, index) => outcome.state !== 'succeeded' ? outcome
+      outcomes = await Promise.all(outcomes.map((outcome, index) => outcome.state !== 'succeeded' && outcome.state !== 'unconfirmed' ? outcome
         : read(jobs[index].jobId).then(detail => jobOutcome(jobs[index], detail), () => outcome)))
     }
     const feedback = summarize(outcomes)
@@ -343,9 +362,9 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
 }
 
 const outcomeWords: Record<JobOutcomeState,
-string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti',
+string> = { succeeded: 'aktarıldı', unconfirmed: unknownResultWords, partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti',
   none: 'için yeni gönderim yapılmadı', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
-const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced', 'none']
+const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'unconfirmed', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced', 'none']
 
 /**
  * The toast for many jobs (Toplu Yayın, a store-wide push): one line per marketplace with how many ended which way,

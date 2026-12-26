@@ -99,6 +99,13 @@ describe('the result', () => {
   const detail = (status: string, lastErrorSummary: string | null = null) => new Map([['j1', { job: { id: 'j1', status, lastErrorSummary } } as unknown as FollowedJobDetail]])
   const feedback = (outcome: JobOutcome, details = detail('SUCCEEDED')) => saleOutcomeFeedback([outcome], [job], details, false)
 
+  it('says an unread result as the bell does, never as opened', () => {
+    const note = 'PttAVM isteği kabul etti ama ürünün yeni durumu okunamadı.'
+    expect(feedback({ state: 'unconfirmed', line: 'x' }, detail('SUCCEEDED', note))).toMatchObject({
+      kind: 'info', title: 'Satışa Açma Sonucu Bilinmiyor', unconfirmed: true, lines: [`PttAVM: MZ036YNC için istek gönderildi ama sonucu bilinmiyor. ${note}`]
+    })
+  })
+
   it('says opened only when the job ended without a note, that is when the list showed it', () => {
     expect(feedback({ state: 'succeeded', line: 'x' })).toMatchObject({ kind: 'success', title: 'PttAVM’de Satışa Açıldı', lines: ['PttAVM: MZ036YNC satışa açıldı.'], settled: true })
     const note = 'Pazarama isteği kabul etti; yeni satış durumunu bildirmiyor.'
