@@ -9,7 +9,7 @@ import { StickyActionBar, cargoFilterOptions, cargoLabel, SearchInput } from '..
 import { sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { NoticeToast } from '../../../shared/components/NoticeToast'
-import { saveText } from '../../../shared/save-file'
+import { saveCancelled, saveText } from '../../../shared/save-file'
 import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import { statusLabel } from '../../../shared/status-labels'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
@@ -286,7 +286,7 @@ export function OrdersPage() {
     const notice = orderExportNotice(rows.length - 1, { truncated: cut?.truncated ?? false, totalCount: cut?.serverTotal ?? rows.length - 1 })
     showBulkNotice(notice.message, notice.kind)
     } catch (reason) {
-      showBulkNotice(reason instanceof Error ? reason.message : 'Sipariş dışa aktarımı tamamlanamadı.', 'error')
+      if (!saveCancelled(reason)) showBulkNotice(reason instanceof Error ? reason.message : 'Sipariş dışa aktarımı tamamlanamadı.', 'error')
     } finally {
       setExporting(false)
     }

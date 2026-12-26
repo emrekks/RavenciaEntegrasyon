@@ -397,7 +397,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionStateView"
+                  "$ref": "#/components/schemas/SignInView"
                 }
               }
             }
@@ -37380,7 +37380,6 @@
           "description",
           "quantity",
           "unitPrice",
-          "vatRate",
           "returnedQuantity",
           "cancelledQuantity"
         ],
@@ -37407,7 +37406,10 @@
             "format": "double"
           },
           "vatRate": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "imageUrl": {
@@ -57288,6 +57290,28 @@
           },
           "current": {
             "type": "boolean"
+          }
+        }
+      },
+      "SignInView": {
+        "required": [
+          "state",
+          "mustChangePassword"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
+          },
+          "passwordChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

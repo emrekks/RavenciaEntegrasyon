@@ -39,6 +39,19 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
             await using var verify = fixture.CreateContext();
             var detail = await NewService(verify, port).OrderAsync(seed.TenantId, seed.OrderId, CancellationToken.None);
             Assert.Equal(1m, Assert.Single(detail.Value!.Lines).AllocatedQuantity);
+            // The same key again: the package it made answers. Other lines under it are another package: refused, nothing sent.
+            var again = await NewService(verify, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, Request(seed.LineId, 2), "oa-hb:create", "oa-hb", CancellationToken.None);
+            Assert.Equal("PKG-NEW", again.Value?.PackageNumber);
+            var other = await NewService(verify, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, Request(seed.LineId, 1), "oa-hb:create", "oa-hb", CancellationToken.None);
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
+            // So is another carrier, desi or parcel count for the same lines.
+            var asked = Request(seed.LineId, 2);
+            foreach (var changed in new[] { asked with { Carrier = "Aras" }, asked with { CargoCompany = "AR" }, asked with { Deci = 2 }, asked with { ParcelQuantity = 2 }, asked with { ShippingAddressLabel = "Mağaza" } })
+            {
+                var refused = await NewService(verify, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, changed, "oa-hb:create", "oa-hb", CancellationToken.None);
+                Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (refused.Error?.Status, refused.Error?.Code));
+            }
+            Assert.Single(port.CreatedPackages);
         }
         finally
         {
@@ -141,6 +154,12 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
 
             Assert.Null(replay.Error);
             Assert.Equal("PROCESSING", replay.Value!.Status);
+            // Another package under the key: refused, nothing sent for it.
+            var second = Package(seed, "oa-pick-2", ShipmentPackageStatus.New, "Created");
+            resend.ShipmentPackages.Add(second);
+            await resend.SaveChangesAsync();
+            var other = await NewService(resend, port).ProcessShipmentInstantAsync(seed.TenantId, second.Id, 1, "oa-pick:key", "oa-pick", CancellationToken.None);
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
             Assert.Single(port.Actions);
         }
         finally
@@ -203,8 +222,11 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
                 await db.SaveChangesAsync();
             }
             await using var resend = fixture.CreateContext();
-            // An old version and another carrier in the body: the recorded change answers.
-            var replay = await NewService(resend, port).ChangeCargoProviderInstantAsync(trendyol.TenantId, trendyol.PackageId, 0, new("CHANGE_CARGO_PROVIDER", """{"cargoProvider":"TEXMP"}"""), "oa-tyc:key", "oa-tyc", CancellationToken.None);
+            // Another carrier under the key is another request: refused, never answered with the recorded one.
+            var other = await NewService(resend, port).ChangeCargoProviderInstantAsync(trendyol.TenantId, trendyol.PackageId, 0, new("CHANGE_CARGO_PROVIDER", """{"cargoProvider":"TEXMP"}"""), "oa-tyc:key", "oa-tyc", CancellationToken.None);
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
+            // The same carrier on an old version: the recorded change answers.
+            var replay = await NewService(resend, port).ChangeCargoProviderInstantAsync(trendyol.TenantId, trendyol.PackageId, 0, new("CHANGE_CARGO_PROVIDER", """{"cargoProvider":"ARASMP"}"""), "oa-tyc:key", "oa-tyc", CancellationToken.None);
 
             Assert.Null(replay.Error);
             Assert.Equal("ARASMP", replay.Value!.CargoProviderName);
@@ -214,6 +236,76 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         {
             await CleanupAsync(hepsiburada.TenantId);
             await CleanupAsync(trendyol.TenantId);
+        }
+    }
+
+    // B23's class on the queued package actions: a key answers only for the package and action it queued.
+    [PostgreSqlFact]
+    public async Task QueuedPackageAction_OneKeyBelongsToOnePackageAndAction()
+    {
+        var seed = await SeedAsync("oa-key", "TRENDYOL", lineQuantity: 1);
+        try
+        {
+            var other = Package(seed, "oa-key-2", ShipmentPackageStatus.New, "Created");
+            await using (var db = fixture.CreateContext()) { db.ShipmentPackages.Add(other); await db.SaveChangesAsync(); }
+            async Task<ServiceResult<Guid>> QueueAsync(Guid packageId, string carrier)
+            {
+                await using var db = fixture.CreateContext();
+                return await NewService(db, new RecordingOrderPort()).EnqueueShipmentActionAsync(seed.TenantId, packageId, 1, new("CHANGE_CARGO_PROVIDER", $$"""{"cargoProvider":"{{carrier}}"}"""), "oa-key:key", "oa-key", CancellationToken.None);
+            }
+
+            var first = await QueueAsync(seed.PackageId, "ARASMP");
+            Assert.True(first.Succeeded, first.Error?.Message);
+            Assert.Equal(first.Value, (await QueueAsync(seed.PackageId, "ARASMP")).Value);
+            foreach (var refused in new[] { await QueueAsync(other.Id, "ARASMP"), await QueueAsync(seed.PackageId, "TEXMP") })
+                Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (refused.Error!.Status, refused.Error.Code));
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(1, await verify.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // The same class on the label and the label test: the key names its package and what was asked of it.
+    [PostgreSqlFact]
+    public async Task LabelAndProbeKeys_BelongToTheirPackageAndRequest()
+    {
+        var seed = await SeedAsync("oa-lab", "TRENDYOL", lineQuantity: 1);
+        try
+        {
+            var actor = Guid.CreateVersion7();
+            var other = Package(seed, "oa-lab-2", ShipmentPackageStatus.New, "Created");
+            await using (var db = fixture.CreateContext())
+            {
+                db.ShipmentPackages.Add(other);
+                await db.SaveChangesAsync();
+                await db.Orders.Where(x => x.Id == seed.OrderId).ExecuteUpdateAsync(set => set.SetProperty(x => x.CustomerSnapshotJson, "{\"micro\":false}"));
+                await db.ShipmentPackages.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.CargoTrackingNumber, "7260001").SetProperty(x => x.CargoProviderExternalId, "ARASMP"));
+            }
+            var port = new RecordingOrderPort();
+            async Task<ServiceResult<Guid>> Ask(Func<MarketplaceSalesService, Task<ServiceResult<Guid>>> ask) { await using var db = fixture.CreateContext(); return await ask(NewService(db, port)); }
+            Task<ServiceResult<Guid>> Label(Guid package, int boxes) => Ask(sales => sales.EnqueueCommonLabelAsync(seed.TenantId, package, 1, boxes, 2m, "oa-lab:label", "oa-lab", CancellationToken.None));
+            Task<ServiceResult<Guid>> Probe(Guid package, decimal volume) =>
+                Ask(sales => sales.EnqueueLabelCapabilityProbeAsync(seed.TenantId, actor, package, 1, MarketplaceCapabilities.LabelRead, 1, volume, "oa-lab:probe", "oa-lab", CancellationToken.None));
+            static void Holds(ServiceResult<Guid> first, ServiceResult<Guid> again, params ServiceResult<Guid>[] others)
+            {
+                Assert.True(first.Succeeded, first.Error?.Message);
+                Assert.Equal(first.Value, again.Value);
+                Assert.All(others, other => Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code)));
+            }
+
+            Holds(await Label(seed.PackageId, 1), await Label(seed.PackageId, 1), await Label(other.Id, 1), await Label(seed.PackageId, 2));
+            Holds(await Probe(seed.PackageId, 10m), await Probe(seed.PackageId, 10m), await Probe(other.Id, 10m), await Probe(seed.PackageId, 11m));
+            Assert.Empty(port.Actions);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(2, await verify.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId && (x.JobType == MarketplaceJobTypes.CommonLabel || x.JobType == MarketplaceJobTypes.CapabilityProbe)));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext()) await db.ShipmentDocumentAttempts.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await CleanupAsync(seed.TenantId);
         }
     }
 

@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (apiState.groupConflict) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.', 409, 'CONCURRENCY_CONFLICT')
       return []
     }
-    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: apiState.externalWritesEnabled, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: apiState.fullRun, lastCompletedAt: null }]
+    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: apiState.externalWritesEnabled, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null, closedFrequency: null, closedCycleMode: null }, run: apiState.fullRun, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
     if (apiState.refused.some(resourceType => path.endsWith(`/sync-policies/${resourceType}`))) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti.', 409, 'CONCURRENCY_CONFLICT')
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
@@ -167,7 +167,7 @@ describe('integration settings parity', () => {
   })
 
   it.each(['RUNNING', 'PAUSED', 'INCOMPLETE'])('keeps the full stock window closed for a %s run (the row shows the state) and opens it on a click', async status => {
-    apiState.fullRun = { id: 'r1', connectionId: 'c1', status, trigger: 'MANUAL', planned: 100, zero: 10, neverSent: 0, units: 100, processed: 40, sent: 40, applied: 40, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 5, missing: 7, recoveryRunId: null, pauseReason: null, priceMode: 'FULL', priceHeld: 0, createdAt: '2026-12-02T01:00:00Z' }
+    apiState.fullRun = { id: 'r1', connectionId: 'c1', status, trigger: 'MANUAL', planned: 100, zero: 10, neverSent: 0, units: 100, processed: 40, sent: 40, applied: 40, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 5, missing: 7, recoveryRunId: null, pauseReason: null, priceMode: 'STOCK_PRICE', priceHeld: 0, createdAt: '2026-12-02T01:00:00Z' }
     await renderFor('TRENDYOL')
     await openVeriEsitleme(true)
     expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()

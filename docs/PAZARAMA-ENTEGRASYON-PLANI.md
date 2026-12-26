@@ -191,10 +191,10 @@ Okuma işleri Pazarama'ya özel adlarla (`ForPlatform`), yazma işleri ortak tip
 |---|---|---|
 | `PAZARAMA_CONNECTION_TEST` | Özel | Elle / açılışta |
 | `PAZARAMA_REFERENCE_SYNC` | Özel | Günde 1 (`REFERENCE_DATA`) |
-| `PAZARAMA_ORDER_SYNC` | Özel | 60 sn (`ORDERS`): son 2 günün sipariş tarihi penceresi + 15 dk örtüşme |
-| `PAZARAMA_ORDER_RECOVERY_SYNC` | Özel | 15 dk; geriye 1 aylık pencereler, ilk kurulumda 3 ay |
-| `PAZARAMA_ORDER_STATUS_SYNC` | Özel | 3 dk (`ORDER_LIFECYCLE`): açık siparişler numarayla (sipariş tarihi filtresi durum değişikliğini yakalamaz) |
-| `RETURN_SYNC` | Ortak (adaptöre bağlantının port yönlendirmesiyle gider) | 3 dk (`RETURNS`) + iptal talepleri |
+| `PAZARAMA_ORDER_SYNC` | Özel | 2 dk (`ORDERS`): son 2 günün sipariş tarihi penceresi |
+| `PAZARAMA_ORDER_RECOVERY_SYNC` | Özel | 15 dk; son 7 gün, ilk kurulumda 3 ay (28 günlük pencerelerle) |
+| `PAZARAMA_ORDER_STATUS_SYNC` | Özel | 2 dk (`ORDER_LIFECYCLE`): açık siparişler yeniden okunur (sipariş tarihi filtresi durum değişikliğini yakalamaz) |
+| `RETURN_SYNC` | Ortak (adaptöre bağlantının port yönlendirmesiyle gider) | 10 dk (`RETURNS`), açık iade yokken seyrekleşir; iptal talepleriyle |
 | `MARKETPLACE_QUESTION_SYNC` | Ortak | 2 dk |
 | `PRICE_INVENTORY_SYNC`, `STOCK_PROJECTION_DISPATCH`, stok uzlaştırma | Ortak | Mevcut |
 | Ürün açma / onay takibi / arşiv (satışa kapat) | Ortak | Mevcut |
@@ -269,9 +269,9 @@ Paket: Pazarama'da durum kalem bazlı. Panelde **paket = Pazarama paketi**; pake
 
 Pazarama'da "değişen siparişler" filtresi yok; sorgu yalnız sipariş tarihine göre. Bu yüzden:
 
-1. **Yeni siparişler**: her 60 sn son 2 günün penceresi (`endDate` = yarın, çünkü bitiş günü hariç), sayfa sayfa.
-2. **Durum değişiklikleri**: açık siparişler (Yeni, Hazırlanıyor, Kargoda, İptal talebi) 3 dk'da bir numarayla yeniden okunur; kapanana veya 45 gün geçene kadar.
-3. **Geçmiş tarama**: 15 dk'da bir geriye doğru 1 aylık pencereler; ilk kurulumda 3 ay.
+1. **Yeni siparişler**: her 2 dk'da son 2 günün penceresi (`endDate` = yarın, çünkü bitiş günü hariç), sayfa sayfa.
+2. **Durum değişiklikleri**: açık siparişler (paketi teslim, iptal ya da iade olmamış olanlar) 2 dk'da bir yeniden okunur: bir turluk sayıdaysa numarayla, fazlaysa en eski açık siparişin gününden (en çok 3 ay geriye) sipariş tarihi penceresiyle.
+3. **Geçmiş tarama**: 15 dk'da bir son 7 gün; ilk kurulumda 3 ay.
 4. **Mutabakat**: mevcut kısa/orta/günlük sipariş mutabakatı Pazarama'ya açılır.
 
 ## 8. Güvenlik kapıları

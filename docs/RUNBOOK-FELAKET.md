@@ -143,7 +143,8 @@ age -d -i ravencia-yedek-anahtari.txt <set>.tar.age | tar -x              # <set
 Bu zincir (yedek → age ile şifreleme → Drive'a yükleme → indirme → çözme → `pg_restore` → doğrulama) CI'da `tests/MarketplaceHub.Application.Tests/BackupChainEndToEndTests.cs` › `BackupChainEndToEndTests` ile sınanır (Validate'in `backup-chain` işi).
 
 **Emanet varsa** (`<set>/extra/escrow/ravencia-secrets.tar.age`): açın; dört dosya çıkar (`deploy/backup/secrets-escrow.sh`
-`escrow_files`: `credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`):
+`escrow_files`: `credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`), telefon bildirimlerinin APNs
+anahtarı kuruluysa beşinci olarak `apns_key.txt`:
 
 ```bash
 mkdir secrets && age -d -i ravencia-yedek-anahtari.txt <set>/extra/escrow/ravencia-secrets.tar.age | tar -x -C secrets
@@ -153,13 +154,7 @@ scp -r secrets ubuntu@<yeni-ip>:~/escrow-secrets                           # sun
 Sunucuda, repo kökünde, **her iki durumda**: veritabanı parolası ve bağlantısı emanette yoktur, yeni sunucuda yeniden
 üretilir (`restore-drill.sh --escrow` aynısını yapar). Aşağıdaki bağlantı veritabanının süper kullanıcısıdır (`marketplacehub`);
 uygulama ondan adım 8'de, API ve Worker başlamadan, süper olmayan role geçer. Alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
-biçimindedir. Telefon bildirimlerinin APNs anahtarı da emanette yoktur: emanetteki `production.env`
-yalnız kimliklerini ve parmak izini getirir, anahtar geri yüklemeden sonra `.p8` dosyasıyla `deploy/scripts/install-apns-key.sh`
-ile yeniden kurulur (`docs/CI-CD-DEPLOY.md`) ve sonraki deploy'da geçerli olur; 5a'daki `--remove` eski parmak izini sildiği için Compose bu
-kurulumu değişiklik olarak görür. O zamana kadar panel normal çalışır, yalnız telefon bildirimi gitmez. Bunun için uyarı
-çıkmaz: `--remove` kimlikleri de sildiğinden uygulama "anahtar kurulu değil" sayar ve yalnız Worker, başladıktan sonra bir kez,
-bilgi satırı yazar (`no APNs key is installed on this server`). Anahtarı kurmayı bu yüzden kendiniz hatırlayın.
-(5a'daki `--remove` atlanırsa kimlikler kalır ve API ile Worker açılışta `Push notifications are off` uyarısı yazar.)
+biçimindedir.
 
 Parola, bağlantı ve alarm belirteci:
 
@@ -173,12 +168,20 @@ unset pw
 od -An -N32 -tx1 /dev/urandom | tr -d ' \n' | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/alert_sync_token.txt
 ```
 
-**5a. Emanet varsa** (kolay yol): dört dosyayı yerine koyun.
+**5a. Emanet varsa** (kolay yol): dosyaları yerine koyun. `apns_key.txt` çıkmadıysa blok "APNs anahtarı yok" yazar ve
+`production.env`'den anahtarı gelmeyen kimlikleri siler: panel normal çalışır, yalnız telefon bildirimi gitmez (`--remove` kimlikleri de sildiği için uygulama "anahtar kurulu
+değil" sayar, uyarı çıkmaz; anahtarı kurmayı kendiniz hatırlayın). Anahtar sonra `.p8` dosyasıyla `deploy/scripts/install-apns-key.sh` ile kurulur (`docs/CI-CD-DEPLOY.md`), sonraki deploy'da
+geçerli olur.
 
 ```bash
 sudo install -o root -g root -m 0600 ~/escrow-secrets/production.env deploy/secrets/production.env
 sudo install -o root -g 1654 -m 0640 ~/escrow-secrets/credential_key.txt ~/escrow-secrets/dp_certificate.pfx ~/escrow-secrets/dp_certificate_password.txt deploy/secrets/
-bash deploy/scripts/install-apns-key.sh --remove     # anahtarı gelmeyen APNs kimlikleri ve parmak izi
+if [ -s ~/escrow-secrets/apns_key.txt ]; then
+  sudo install -o root -g 1654 -m 0640 ~/escrow-secrets/apns_key.txt deploy/secrets/
+else
+  echo "Emanette APNs anahtarı yok: telefon bildirimleri kapalı kalır, .p8 ile yeniden kurun."
+  bash deploy/scripts/install-apns-key.sh --remove
+fi
 shred -u ~/escrow-secrets/* && rmdir ~/escrow-secrets
 ```
 
@@ -395,6 +398,7 @@ sonraki zaman için elle karşılaştırıldı (RUNBOOK-GERI-ALMA bölüm 3, ad�
 
 ```bash
 sudo sed -i -E 's/^(MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED|MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)=.*/\1=true/' deploy/secrets/production.env
+sudo systemctl start ravencia-secrets-escrow.service                       # emanet açıksa: değişen production.env emanete girer
 gh workflow run deploy.yml --ref main -f redeploy=true                      # kendi bilgisayarınızdan
 ```
 

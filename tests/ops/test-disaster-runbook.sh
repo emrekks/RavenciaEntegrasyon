@@ -60,6 +60,26 @@ for name in postgres_password.txt app_db_connection.txt alert_sync_token.txt; do
   assert_contains "$runbook" "$name" "the runbook creates $name"
 done
 
+# The optional APNs key: the runbook's own lines put it back when the escrow holds it, and otherwise say so and clear its ids.
+assert_contains "$(file_text deploy/backup/secrets-escrow.sh)" "escrow_files+=(apns_key.txt)" "secrets-escrow.sh escrows an installed APNs key"
+apns_step="$(sed -n '/^if \[ -s ~\/escrow-secrets\/apns_key.txt \]/,/^fi$/p' "$repository_root/docs/RUNBOOK-FELAKET.md")"
+assert_contains "$apns_step" "else" "the runbook has the APNs key step"
+restore_home="$(mktemp -d)"
+mkdir -p "$restore_home/escrow-secrets"
+run_apns_step() {
+  # The two commands are only named: test-install-apns-key.sh runs the script itself.
+  # shellcheck disable=SC2016
+  HOME="$restore_home" bash -c 'sudo() { echo "sudo $*"; }; bash() { echo "bash $*"; }; eval "$1"' _ "$apns_step"
+}
+output="$(run_apns_step)"
+assert_contains "$output" "Emanette APNs anahtarı yok" "an escrow without the key: the step says so"
+assert_contains "$output" "bash deploy/scripts/install-apns-key.sh --remove" "and clears the ids that came with production.env"
+echo key > "$restore_home/escrow-secrets/apns_key.txt"
+output="$(run_apns_step)"
+assert_contains "$output" "sudo install -o root -g 1654 -m 0640 $restore_home/escrow-secrets/apns_key.txt deploy/secrets/" "an escrow with the key: the step puts it back"
+assert_not_contains "$output" "--remove" "and keeps its ids"
+rm -rf -- "${restore_home:?}"
+
 # Volumes, project name and the private-volumes layout.
 compose="$(file_text deploy/compose/compose.yaml)"
 assert_contains "$compose" "name: marketplacehub" "the Compose project is marketplacehub (volume and network names)"

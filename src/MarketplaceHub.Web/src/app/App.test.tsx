@@ -88,6 +88,14 @@ describe('signing in', () => {
     await waitFor(() => host.querySelector('#login-email'))
   })
 
+  it.each([[false, 6], [true, 0]])('shows the travelling dots only without Hareketi Azalt (on: %s)', async (reduced, dots) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)', media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
+    server.me = [{ status: 401 }]
+    const { host } = mount()
+    await waitFor(() => host.querySelector('#login-email'))
+    expect(host.querySelectorAll('.auth-route-packet')).toHaveLength(dots)
+  })
+
   it('does not ask for the password while the server is unreachable or restarting', async () => {
     server.me = [{ status: 502 }]
     const { host } = mount()
@@ -119,6 +127,58 @@ describe('signing in', () => {
       const box = await waitFor(() => host.querySelector<HTMLInputElement>('.rv-auth-remember input'))
       expect(box.checked).toBe(ticked)
     } finally { localStorage.removeItem('ravencia.rememberMe') }
+  })
+
+  describe('in the iOS app, for its "save password?" question', () => {
+    const savePassword = vi.fn((_options?: unknown): Promise<unknown> => Promise.resolve())
+    beforeEach(() => { savePassword.mockClear(); vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { savePassword } }, isNativePlatform: () => true }) })
+    async function signIn(login: Reply, me: Reply) {
+      server.me = [{ status: 401 }, me]
+      const { host } = mount()
+      const password = await waitFor(() => host.querySelector<HTMLInputElement>('#login-password'))
+      const email = host.querySelector<HTMLInputElement>('#login-email')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email, 'ayse@ravencia.com')
+        email.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      password.value = 'gizli-parola'
+      const fetchMock = vi.mocked(fetch)
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (url, init) => url === '/api/v1/auth/login' ? reply(login) : original(url, init))
+      submit(host.querySelector<HTMLFormElement>('form.rv-auth-form')!)
+      return host
+    }
+
+    it.each(['ACTIVE', 'MFA_CHALLENGE'])('hands the accepted password over once (%s) and keeps it nowhere', async state => {
+      // A refusal of the shell stays unseen.
+      savePassword.mockRejectedValueOnce(new Error('no'))
+      const host = await signIn({ status: 200, body: { state, mustChangePassword: false, passwordChangedAt: '2026-12-22T10:00:00+00:00' } }, { status: 200, body: { ...active, state } })
+      await waitFor(() => state === 'ACTIVE' ? shell(host) : host.querySelector('#mfa-code'))
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'gizli-parola', changed: false, changedAt: Date.UTC(2026, 11, 22, 10) }]])
+      expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) + document.documentElement.outerHTML).not.toContain('gizli-parola')
+    })
+    it('hands nothing over when the password is refused', async () => {
+      const host = await signIn({ status: 401, body: {} }, { status: 401 })
+      await waitFor(() => host.querySelector('.rv-auth-error'))
+      expect(savePassword).not.toHaveBeenCalled()
+    })
+    it('leaves a one-time password out when the second factor comes first, and an answer that does not say', async () => {
+      for (const body of [{ state: 'MFA_CHALLENGE', mustChangePassword: true }, { state: 'MFA_CHALLENGE' }]) {
+        const host = await signIn({ status: 200, body }, { status: 200, body: { ...active, state: 'MFA_CHALLENGE' } })
+        await waitFor(() => host.querySelector('#mfa-code'))
+        expect(savePassword).not.toHaveBeenCalled()
+        cleanup()
+      }
+    })
+    it('leaves a one-time password out and hands over the one that replaces it', async () => {
+      const host = await signIn({ status: 200, body: { state: 'PASSWORD_CHANGE_REQUIRED', mustChangePassword: true } }, { status: 200, body: { ...active, state: 'PASSWORD_CHANGE_REQUIRED' } })
+      const field = await waitFor(() => host.querySelector<HTMLInputElement>('#new-password'))
+      expect(savePassword).not.toHaveBeenCalled()
+      for (const id of ['current-password', 'new-password', 'confirm-password']) host.querySelector<HTMLInputElement>('#' + id)!.value = 'Yeni-Parola-1234'
+      submit(field.form!)
+      await waitFor(() => savePassword.mock.calls.length === 1)
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'Yeni-Parola-1234', changed: true, changedAt: null }]])
+    })
   })
 
   it('asks for the second step and opens the workspace once the code is accepted', async () => {
@@ -423,6 +483,14 @@ describe('a session that ends while the panel is open', () => {
   // It now stays where it is (not mounted afresh) behind a window that signs in again and continues the work.
   it('keeps the workspace behind an Oturum Doldu window and continues it after signing in again', async () => {
     server.me = [{ status: 200, body: active }]
+    const savePassword = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { savePassword } }, isNativePlatform: () => true })
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => {
+      const answer = await original(url, init)
+      return url === '/api/v1/auth/login' ? reply({ status: 200, body: { state: 'ACTIVE', mustChangePassword: false, passwordChangedAt: null } }) : answer
+    })
     const { host } = mount()
     const workspace = await waitFor(() => shell(host))
     // Something typed into the open page, not saved: it is only in the page's memory.
@@ -443,6 +511,8 @@ describe('a session that ends while the panel is open', () => {
     await waitFor(() => document.querySelector('.rv-session-expired') === null)
     const login = server.calls.find(call => call.url === '/api/v1/auth/login' && call.method === 'POST')
     expect(JSON.parse(login!.body!)).toMatchObject({ email: active.email, tenantId: active.tenantId })
+    // In the iOS app the password goes to iOS's "save password?" question here too: a password changed elsewhere ended this session.
+    expect(savePassword.mock.calls).toEqual([[{ user: active.email, password: 'test-only-value', changed: false, changedAt: null }]])
     // the same workspace, with what was typed into it
     expect(shell(host)).toBe(workspace)
     expect(draft.value).toBe('kaydedilmemiş not')

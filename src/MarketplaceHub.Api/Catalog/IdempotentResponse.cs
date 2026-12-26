@@ -22,14 +22,22 @@ public static class IdempotentResponse
             || mediaType.StartsWith("application/", StringComparison.OrdinalIgnoreCase) && mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static void Capture(ApiIdempotencyRecord record, HttpResponse response, string? body)
+    public static void Capture(ApiIdempotencyRecord record, HttpResponse response, string? body, bool bodyLeftOut = false)
     {
         record.ResponseStatus = response.StatusCode;
         record.ResponseBody = body;
-        record.ResponseContentType = body is null ? null : Bounded(response.ContentType, MaximumContentTypeLength);
+        // Kept without a body it says that the answer had one that is not stored (BodyNotKept).
+        record.ResponseContentType = body is null && !bodyLeftOut ? null : Bounded(response.ContentType, MaximumContentTypeLength);
         record.ResponseETag = Bounded(response.Headers.ETag.ToString(), MaximumETagLength);
         record.ResponseLocation = Bounded(response.Headers.Location.ToString(), MaximumLocationLength);
     }
+
+    // The first answer carried a file or a body too large to store. Of a success the work is done, but there is nothing to replay;
+    // of a refusal (4xx) nothing was done, and only its reason is gone.
+    public static bool BodyNotKept(ApiIdempotencyRecord record) => LeftOut(record) && record.ResponseStatus is >= 200 and < 300;
+    public static bool RefusalNotKept(ApiIdempotencyRecord record) => LeftOut(record) && record.ResponseStatus is >= 400;
+
+    private static bool LeftOut(ApiIdempotencyRecord record) => record.ResponseBody is null && record.ResponseContentType is not null;
 
     public static async Task ReplayAsync(ApiIdempotencyRecord record, HttpResponse response, CancellationToken cancellationToken)
     {

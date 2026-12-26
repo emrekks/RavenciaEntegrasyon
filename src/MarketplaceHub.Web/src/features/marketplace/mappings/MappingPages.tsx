@@ -14,7 +14,7 @@ import './ValuePicker' // keeps its stylesheet's place in this page's CSS order
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { categoryDeactivationBody } from './category-deactivation'
 import { MessageToast } from '../../../shared/components/NoticeToast'
-import { saveText } from '../../../shared/save-file'
+import { saveCancelled, saveText } from '../../../shared/save-file'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { MappingPlatformTab } from './MappingPlatformTab'
 import { MobileActionMenu } from '../../../shared/MobileActionMenu'
@@ -253,7 +253,7 @@ function CategoryMappingWorkspace() {
       await saveText(JSON.stringify(bundle, null, 2), 'ravencia-eslestirme-yedegi.json', 'application/json;charset=utf-8')
       setExportOpen(false)
       setNotice(`${bundle.categories.length} kategori, ${bundle.attributes.length} özellik ve ${bundle.categoryMappings.length + bundle.attributeMappings.length + bundle.attributeValueMappings.length} eşleşme dışa aktarıldı.`, 'success')
-    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setTransferBusy(false) }
+    } catch (reason) { if (!saveCancelled(reason)) setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setTransferBusy(false) }
   }
   async function importMappings() {
     if (!transferBundle || !connectionId) return

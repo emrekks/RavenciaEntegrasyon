@@ -191,7 +191,6 @@ export function QuestionsPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const statusRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<QuestionStatus>('WAITING')
-  const [platform, setPlatform] = useState('ALL')
   const [connectionId, setConnectionId] = useState('ALL')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -205,7 +204,7 @@ export function QuestionsPage() {
   const [deletingTemplate, setDeletingTemplate] = useState<Template | null>(null)
   // The page belongs to the filters it was chosen under: other filters read page 1 in the same render, so no request
   // ever carries new filters with an old page.
-  const filterKey = JSON.stringify([tab, status, platform, connectionId, dateFrom, dateTo, search, sort])
+  const filterKey = JSON.stringify([tab, status, connectionId, dateFrom, dateTo, search, sort])
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 })
   const page = pageState.key === filterKey ? pageState.page : 1
   const setPage = (value: number | ((current: number) => number)) => setPageState({ key: filterKey, page: typeof value === 'function' ? value(page) : value })
@@ -227,7 +226,6 @@ export function QuestionsPage() {
   const requestedSync = useRef(false)
   const connections = useQuery({ ...connectionQueries.list<Connection>(), select: questionConnections, staleTime: 60_000 })
   const filters = new URLSearchParams({ kind: tab, status })
-  if (platform !== 'ALL') filters.set('platforms', platform)
   if (connectionId !== 'ALL') filters.set('connectionId', connectionId)
   if (dateFrom) filters.set('dateFrom', istanbulDayBoundary(dateFrom))
   if (dateTo) filters.set('dateTo', istanbulDayBoundary(dateTo, true))
@@ -238,13 +236,12 @@ export function QuestionsPage() {
   if (sort === 'UPDATED') { filters.set('page', String(page)); filters.set('pageSize', '50') } else cursorPageParams(filters, page - 1, 50)
   // Questions arrive from the marketplaces every few minutes, so the inbox and its counts read the local copy every two
   // minutes (sync states every minute) instead of keeping the server busy.
-  const questions = useQuery({ queryKey: queryKeys.questions(tab, status, platform, connectionId, dateFrom, dateTo, search, sort, page), queryFn: ({ signal }) => hubPoll<QuestionListPage>(`/questions?${filters.toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 120_000, staleTime: 10_000 })
+  const questions = useQuery({ queryKey: queryKeys.questions(tab, status, connectionId, dateFrom, dateTo, search, sort, page), queryFn: ({ signal }) => hubPoll<QuestionListPage>(`/questions?${filters.toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 120_000, staleTime: 10_000 })
   // A count is keyed by the exact request it makes, so the tab's waiting count and the unfiltered status count (the same
   // request when no filter is set) share one cache entry and one request instead of two.
   const countPath = (countKind: string, countStatus: QuestionStatus, scoped: boolean) => {
     const params = new URLSearchParams({ kind: countKind, status: countStatus, limit: '1', sort })
     if (scoped) {
-      if (platform !== 'ALL') params.set('platforms', platform)
       if (connectionId !== 'ALL') params.set('connectionId', connectionId)
       if (dateFrom) params.set('dateFrom', istanbulDayBoundary(dateFrom))
       if (dateTo) params.set('dateTo', istanbulDayBoundary(dateTo, true))
@@ -435,7 +432,7 @@ export function QuestionsPage() {
     </form>
     <div className={`qi-inbox${detailOpen ? ' is-detail' : ''}`}>
       <div className="qi-left">
-        <Tabs className="rv-questions-tabs qi-tabs rv-view-tabs" ariaLabel="Soru türü" value={tab} onChange={value => { setTab(value as WorkspaceTab); setConnectionId('ALL'); setDraft({}); setPlatform('ALL'); setStatus('WAITING'); setSelectedId(null); setDetailOpen(false) }} items={[{ value: 'PRODUCT', label: viewTabLabel('product', 'Ürün Soruları'), count: waitingCounts[0].isError ? unknownCount : formatCount(waitingCounts[0].data) }, { value: 'ORDER', label: viewTabLabel('order', 'Sipariş Soruları'), count: waitingCounts[1].isError ? unknownCount : formatCount(waitingCounts[1].data) }]} />
+        <Tabs className="rv-questions-tabs qi-tabs rv-view-tabs" ariaLabel="Soru türü" value={tab} onChange={value => { setTab(value as WorkspaceTab); setConnectionId('ALL'); setDraft({}); setStatus('WAITING'); setSelectedId(null); setDetailOpen(false) }} items={[{ value: 'PRODUCT', label: viewTabLabel('product', 'Ürün Soruları'), count: waitingCounts[0].isError ? unknownCount : formatCount(waitingCounts[0].data) }, { value: 'ORDER', label: viewTabLabel('order', 'Sipariş Soruları'), count: waitingCounts[1].isError ? unknownCount : formatCount(waitingCounts[1].data) }]} />
         <div className="qi-tools" aria-label="Soru filtreleri">
           <div className="qi-status" ref={statusRef}>
             <button type="button" className={`qi-status-btn${statusOpen ? ' is-on' : ''}`} aria-haspopup="listbox" aria-expanded={statusOpen} onClick={() => setStatusOpen(value => !value)}><StateGlyph state={currentStatus.glyph} /><b>{currentStatus.label}</b><span className={`qi-count${currentStatus.value === 'WAITING' && statusCounts[currentStatusIndex]?.data ? ' is-warn' : ''}`}>{statusCountItem.count ?? '…'}</span><UiIcon name="chevronDown" size={15} /></button>

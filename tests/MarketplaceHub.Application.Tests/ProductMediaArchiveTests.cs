@@ -212,8 +212,8 @@ public sealed class ProductMediaArchiveTests
             Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Path.Combine(root, path))!, "*.tmp"));
 
             // Another tenant's file or a path out of the archive folder is refused.
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.CheckAsync(Guid.NewGuid(), path, bytes.Length, sha, CancellationToken.None));
-            Assert.Throws<UnauthorizedAccessException>(() => store.Delete(tenant, $"{tenant:N}/media-archive/../../{Guid.NewGuid():N}/x.jpg"));
+            await Assert.ThrowsAsync<PrivateFileBoundaryException>(() => store.CheckAsync(Guid.NewGuid(), path, bytes.Length, sha, CancellationToken.None));
+            Assert.Throws<PrivateFileBoundaryException>(() => store.Delete(tenant, $"{tenant:N}/media-archive/../../{Guid.NewGuid():N}/x.jpg"));
             Assert.True(store.Delete(tenant, path));
             Assert.False(store.Delete(tenant, path));
         }

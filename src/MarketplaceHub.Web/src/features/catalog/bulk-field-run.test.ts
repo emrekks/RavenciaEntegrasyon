@@ -53,10 +53,10 @@ describe('Toplu Değer Ata', () => {
   })
 
   it('names what will be written in one line', () => {
-    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'))).toBe('3 ürün (12 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
-    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'), true)).toBe('3 ürün (12 varyant) için Desi = 0,5 atanacak; dolu olanların üzerine yazılacak')
+    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'))).toBe('3 renk kartı (12 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
+    expect(bulkFieldSummary(3, 12, 'desi', bulkFieldValueLabel('desi', '0.5'), true)).toBe('3 renk kartı (12 varyant) için Desi = 0,5 atanacak; dolu olanların üzerine yazılacak')
     // A state and a number that is 0 by default always hold a value: nothing to fill, every run sets them.
-    expect(bulkFieldSummary(3, 12, 'status', bulkFieldValueLabel('status', 'ACTIVE'), true)).toBe('3 ürün (12 varyant) için Satış Durumu = Satışa Açık atanacak')
+    expect(bulkFieldSummary(3, 12, 'status', bulkFieldValueLabel('status', 'ACTIVE'), true)).toBe('3 renk kartı (12 varyant) için Satış Durumu = Satışa Açık atanacak')
     expect(bulkFieldValueLabel('brandId', 'b1', { brands: [{ id: 'b1', name: 'Ravencia' }] })).toBe('Ravencia')
     expect(bulkFieldValueLabel('status', 'ARCHIVED')).toBe('Satışa Kapalı')
     expect(bulkFieldValueLabel('warrantyMonths', '0')).toBe('0 (garanti yok)')
@@ -103,13 +103,13 @@ describe('Toplu Değer Ata', () => {
 describe('Toplu Değer Ata over a whole filter', () => {
   it('asks once more with the number of products, the field and the value, and says nothing goes to a marketplace', () => {
     expect(bulkFieldFilterConfirmation(223, 'vatRate', '%20', true, 12)).toEqual({
-      title: 'Filtredeki Ürünlere Uygula', confirmLabel: '223 Ürüne Uygula',
-      lines: ['Filtredeki 223 ürünün KDV oranı %20 yapılacak.', '12 modelin dolu değeri değişecek.', 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.']
+      title: 'Filtredeki Ürünlere Uygula', confirmLabel: '223 Renk Kartına Uygula',
+      lines: ['Filtredeki 223 renk kartının KDV oranı %20 yapılacak.', '12 modelin dolu değeri değişecek.', 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.']
     })
     // Without the tick only the empty values are written, and the line says so.
-    expect(bulkFieldFilterConfirmation(1250, 'desi', '2', false).lines[0]).toBe('Filtredeki 1.250 üründen desisi boş olanlara 2 yazılacak; dolu olanlar değişmez.')
+    expect(bulkFieldFilterConfirmation(1250, 'desi', '2', false).lines[0]).toBe('Filtredeki 1.250 renk kartından desisi boş olanlara 2 yazılacak; dolu olanlar değişmez.')
     // Satış Durumu always holds a value: every product gets it, and the listings stay as they are.
-    expect(bulkFieldFilterConfirmation(5, 'status', 'Satışa Kapalı', false).lines).toEqual(['Filtredeki 5 ürünün satış durumu Satışa Kapalı yapılacak.', 'Pazaryerlerindeki ilanlar bu işlemle değişmez.'])
-    expect(bulkFieldFilterConfirmation(5, 'description', '120 karakterlik metin', true, 0).lines[0]).toBe('Filtredeki 5 ürünün açıklaması yazdığınız metinle değiştirilecek.')
+    expect(bulkFieldFilterConfirmation(5, 'status', 'Satışa Kapalı', false).lines).toEqual(['Filtredeki 5 renk kartının satış durumu Satışa Kapalı yapılacak.', 'Pazaryerlerindeki ilanlar bu işlemle değişmez.'])
+    expect(bulkFieldFilterConfirmation(5, 'description', '120 karakterlik metin', true, 0).lines[0]).toBe('Filtredeki 5 renk kartının açıklaması yazdığınız metinle değiştirilecek.')
   })
 })

@@ -125,7 +125,8 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
         const fresh = await info.refetch().then(read => read.data).catch(() => undefined)
         if (controller.signal.aborted) return
         const drawn = chartDrawnMeanwhile(lastGeneratedBefore, fresh?.lastGeneratedUrl)
-        if (drawn) { setResult({ url: drawn, fileAssetId: '', inputTokens: null, outputTokens: null, costUsd: null }); return }
+        // This try is over: "Yeniden Oluştur" is a new drawing, not a replay of this one.
+        if (drawn) { setDrawKey(newIdempotencyKey('draw')); setResult({ url: drawn, fileAssetId: '', inputTokens: null, outputTokens: null, costUsd: null }); return }
       }
       setError(sizeChartFailureMessage(reason))
     } finally {

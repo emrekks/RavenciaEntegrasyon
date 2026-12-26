@@ -146,6 +146,32 @@ public sealed class InlineRunSecretsPostgreSqlTests(PostgreSqlTenantIsolationFix
         finally { await CleanupAsync(tenant.Id); }
     }
 
+    private sealed class BusyMarketplace : IMarketplaceJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null) =>
+            Task.FromResult(JobExecutionResult.FromAdapterError(new(AdapterErrorClass.Remote5xx, "N11_REMOTE_ERROR", "N11 servisi geçici olarak hata veriyor; işlem yeniden denenecek.", 503, null, null)));
+    }
+
+    // Nothing runs the owner's test again, so neither the answer nor the closed job promises it.
+    [PostgreSqlFact]
+    public async Task A_test_that_fails_for_now_does_not_promise_another_try()
+    {
+        var (tenant, connection) = await SeedAsync(null);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var runner = new ConnectionTestInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), new BusyMarketplace(), null!, fixture.TimeProvider, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>());
+            var result = await runner.RunAsync(tenant.Id, connection.Id, MarketplaceJobTypes.N11ConnectionTest, true, "busy-marketplace", CancellationToken.None);
+
+            const string answer = "N11 servisi geçici olarak hata veriyor. Şimdi tamamlanamadı; birazdan yeniden deneyin.";
+            Assert.Equal(answer, result.ErrorSummary);
+            await using var verify = fixture.CreateContext();
+            var job = await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == connection.Id);
+            Assert.Equal((JobStatus.Dead, answer), (job.Status, job.LastErrorSummary));
+        }
+        finally { await CleanupAsync(tenant.Id); }
+    }
+
     // A connection with no saved credential has nothing to mask: that is not "unreadable", and the form's keys are still masked.
     [PostgreSqlFact]
     public async Task A_connection_without_a_saved_credential_is_not_unreadable()

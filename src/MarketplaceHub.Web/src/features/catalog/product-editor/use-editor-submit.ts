@@ -442,7 +442,7 @@ function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOpera
     }
     toasts.showDetached({
       title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
-      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false),
+      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false, outcome.unconfirmed),
       // The final result names the sends it tells, so the server does not tell them a second time.
       context: { ...context, settledJobIds: settledSendJobs(jobs, !interim && outcome.settled) }
     })

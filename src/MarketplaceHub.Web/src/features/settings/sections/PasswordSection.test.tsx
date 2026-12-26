@@ -162,6 +162,19 @@ describe('after the change', () => {
     expect(seen).toEqual([{ username: 'ayse@example.invalid', current, next, confirm: next }])
     expect(store).toHaveBeenCalledOnce()
   })
+  it('offers the new password to iOS in the app, once and only after the server has accepted it', async () => {
+    const savePassword = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { savePassword } }, isNativePlatform: () => true })
+    server.onChange = () => Promise.reject(new ApiRequestError('Mevcut parola doğrulanamadı.', 400, 'CURRENT_PASSWORD_INVALID'))
+    open()
+    submit()
+    await waitFor(alertText)
+    expect(savePassword).not.toHaveBeenCalled()
+    server.onChange = null
+    submit()
+    await waitFor(() => !dialog())
+    expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@example.invalid', password: next, changed: true, changedAt: null }]])
+  })
 })
 
 describe('this phone, which the server has just taken off its list', () => {

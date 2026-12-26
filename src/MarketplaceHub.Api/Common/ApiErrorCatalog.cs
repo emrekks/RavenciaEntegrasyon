@@ -59,11 +59,13 @@ public static class ApiErrorCatalog
         new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", 400, "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir."),
         new("EXPORT_BUSY", 429, "Dışa Aktarım Sürüyor: aynı anda en fazla … Excel dosyası hazırlanabilir; biri bitince tekrar deneyin."),
         new("IDEMPOTENCY_IN_PROGRESS", 409, "Aynı idempotent istek eşzamanlı olarak işleniyor."),
-        // 400 when the two key headers differ; 409 when a return or shipment service finds the key used for another record.
+        // 400 when the two key headers differ; 409 when a service finds the key used for another record or decision.
         new("IDEMPOTENCY_KEY_CONFLICT", 400, "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin.", [409]),
         new("IDEMPOTENCY_KEY_INVALID", 400, "İstekteki işlem anahtarı çok uzun (en fazla 256 karakter); sayfayı yenileyip yeniden deneyin."),
         new("IDEMPOTENCY_KEY_REQUIRED", 400, "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin."),
         new("IDEMPOTENCY_KEY_REUSED", 409, "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin."),
+        new("IDEMPOTENCY_REFUSAL_NOT_KEPT", 409, "Bu istek daha önce reddedildi ama nedeni saklanmadı. Sayfayı yenileyip yeniden deneyin."),
+        new("IDEMPOTENCY_RESPONSE_NOT_KEPT", 409, "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu görmek için sayfayı yenileyin."),
         new("IDEMPOTENCY_RESPONSE_WITHHELD", 409, "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez."),
         new("IDEMPOTENCY_RESULT_UNKNOWN", 409, "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz."),
         new("IF_MATCH_REQUIRED", 400, "Güncelleme için kaydın geçerli sürümü gerekir; sayfayı yenileyip yeniden deneyin."),
