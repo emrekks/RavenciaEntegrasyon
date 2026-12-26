@@ -298,7 +298,7 @@ describe('coming back from the background', () => {
     hub.connections[0].state = { onreconnecting: 'Reconnecting', onreconnected: 'Connected', onclose: 'Disconnected' }[event]
     ;((hub.connections[0] as unknown as Handlers)[event].mock.calls[0][0] as () => void)()
   }
-  const connect = async (client: QueryClient) => { render(view(true, client)); await flush(); hub.connections[0].state = 'Connected' }
+  const connect = async (client: QueryClient) => { const mounted = render(view(true, client)); await flush(); hub.connections[0].state = 'Connected'; return mounted }
   const focusRead = { staleTime: 30_000, refetchOnWindowFocus: true }
   // The overview as it stands: the queries of the live roots that read on focus, the counts, and one with no announcements.
   const overview = (client: QueryClient) => ({
@@ -501,8 +501,8 @@ describe('coming back from the background', () => {
       const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
       const lists = [['jobs', 'page'], ['jobs', 'running-sends'], ['orders', 'page'], queryKeys.newOrderNotices()].map(key => watch(client, key))
       const returns = watch(client, ['returns', 'list'])
-      await connect(client)
-      return { lists, returns }
+      const { unmount } = await connect(client)
+      return { lists, returns, unmount }
     }
 
     it('reads nothing for ten busy minutes, and each announced root once at the moment the tab is shown', async () => {
@@ -542,6 +542,33 @@ describe('coming back from the background', () => {
       announce('jobs')
       await vi.advanceTimersByTimeAsync(300)
       expect(lists[0].count).toBe(3)
+    })
+
+    it('reads every announced root once when the connection comes back while hidden, and not again when the tab is shown', async () => {
+      const { lists, returns } = await startWithLists()
+      show('hidden')
+      connection('onreconnecting')
+      await vi.advanceTimersByTimeAsync(60_000)
+      // The drop alone reads nothing in a hidden tab.
+      expect(counts([...lists, returns])).toEqual(each([...lists, returns], 1))
+      connection('onreconnected')
+      await flush()
+      expect(counts([...lists, returns])).toEqual(each([...lists, returns], 2))
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(counts([...lists, returns])).toEqual(each([...lists, returns], 2))
+      show('visible')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(counts([...lists, returns])).toEqual(each([...lists, returns], 2))
+    })
+
+    it('reads nothing when the tab is shown after the hook was unmounted', async () => {
+      const { lists, unmount } = await startWithLists()
+      show('hidden')
+      await busyMinutes(1)
+      unmount()
+      show('visible')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(counts(lists)).toEqual(each(lists, 1))
     })
   })
 })

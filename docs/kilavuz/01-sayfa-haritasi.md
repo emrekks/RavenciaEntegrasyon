@@ -40,10 +40,13 @@ _Son doğrulama: 9 Aralık 2026._
 - **Faturalar**: süresi yaklaşan fatura sayısı; 0'dan büyükse rozet uyarı rengine döner.
 - **Ürün Soruları**: cevap bekleyen soru sayısı.
 - **İşlem Takibi**: görülmemiş açık sorun sayısı (uyarı rengindedir).
-- 999'dan büyük sayı "999" görünür. Rozetler yalnız sekme ekrandayken yenilenir; bu yenilemeler kullanıcı hareketi
+- 999'dan büyük sayı "999" görünür. Rozetler sekme ekrandayken belirli aralıklarla yenilenir; bu yenilemeler kullanıcı hareketi
   sayılmaz, açık kalan sekme oturumun boşta kalma süresini uzatmaz (`App.tsx` › `hubPoll`, `menu-badge-refresh.ts` › `menuBadgeRefetchInterval`).
-- Panel sekmesi ekranda değilken (başka sekme, küçültülmüş pencere) değişiklik duyuruları da hiçbir listeyi ya da sayıyı okutmaz; değişen her şey
-  sekmeye dönüldüğü anda bir kez okunur (`useOperationsRealtime.ts` › `useOperationsRealtime`).
+- Panel sekmesi ekranda değilken (başka sekme, küçültülmüş pencere) liste ve sayıların aralıklı okumaları durur, değişiklik duyuruları da onları
+  okutmaz; duyurulan her şey sekmeye dönüldüğü anda okunur (`useOperationsRealtime.ts` › `useOperationsRealtime`). İki okuma gizli sekmede de sürer:
+  - Canlı bağlantı kopup geri gelirse duyuruyla yenilenen açık liste ve sayılar bir kez okunur (`realtime-catch-up.ts` › `installRealtimeCatchUp`).
+  - Süren bir işi izleyen açık ekran işi izlemeye devam eder: Ürünler'de içe aktarma (`ProductsPage.tsx` › `productSyncJobsQuery`), ürün düzenleyicide
+    yayın (`PublishPlatformCard.tsx` › `refetchIntervalInBackground`), eşlemede değer listesinin çekilmesi (`ValueMappingEditors.tsx` › `syncJob`).
 
 ## 1.3 Üst çubuk, arama, tema
 
