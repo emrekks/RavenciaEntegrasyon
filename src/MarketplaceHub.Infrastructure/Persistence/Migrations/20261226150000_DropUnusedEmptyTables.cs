@@ -11,6 +11,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
     // names them only in its model and its reset list: a reset reads which tables exist, and Ayarlar › Veri counts none of the nine.
     // The tables are locked, then checked: a row in any of them stops the migration before anything is dropped. Nothing cascades: an object
     // that depends on one of them stops it too. Down() recreates them empty.
+    // DROP TABLE also takes an ACCESS EXCLUSIVE lock on every table a foreign key of the dropped one points at (tenants, connections, variants,
+    // locations, listing profiles), and the panel's reads queue behind a lock that waits. So a lock is waited for 2 seconds here, not
+    // DatabaseMigrator's 15: the migration then fails whole (55P03) and DatabaseMigrator tries again, 20 seconds later and four times in all.
     /// <inheritdoc />
     public partial class DropUnusedEmptyTables : Migration
     {
@@ -19,6 +22,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         {
             // expand-contract: phase 2 of "Stop using five more empty tables: the next release drops them" (no migration; UnusedTablesTests held the tables)
             migrationBuilder.Sql("""
+                SET LOCAL lock_timeout = '2s';
                 LOCK TABLE catalog.channel_media_order, catalog.external_identifier_aliases, catalog.channel_listing_attributes, sales.cargo_provider_mappings,
                     inventory.connection_location_mappings, inventory.channel_inventory_observations, dashboard.revenue_daily, dashboard.low_stock, dashboard.sync_status
                     IN ACCESS EXCLUSIVE MODE;

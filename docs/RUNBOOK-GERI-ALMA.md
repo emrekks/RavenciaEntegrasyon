@@ -1070,7 +1070,9 @@ Yedi tablo açısından bu güvenlidir: bir önceki sürüm de bu tabloları oku
 **Dokuz boş tablo (migration `20261226150000_DropUnusedEmptyTables`).** Sahip onayıyla (25 Aralık 2026) düşürür: `catalog.channel_media_order`,
 `catalog.external_identifier_aliases`, `catalog.channel_listing_attributes`, `sales.cargo_provider_mappings`,
 `inventory.connection_location_mappings`, `inventory.channel_inventory_observations`, `dashboard.revenue_daily`, `dashboard.low_stock`,
-`dashboard.sync_status`. Birinde satır varsa hiçbir şey düşürmeden durur; `Down` dokuzunu boş ve aynı şemayla yeniden yaratır. Bir önceki
+`dashboard.sync_status`. Birinde satır varsa hiçbir şey düşürmeden durur. Bir kilidi en çok 2 saniye bekler; alamazsa hiçbir şey
+düşürmeden biter ve `DatabaseMigrator` 20 saniye arayla yeniden dener (en çok dört deneme). `Down` dokuzunu boş ve aynı şemayla yeniden
+yaratır. Bir önceki
 sürüme kod geri alma (§2; `rollback.sh` şema farkında durur, `--allow-schema-drift` ile sürer) güvenlidir: o sürüm tabloları okumaz ve
 yazmaz, Ayarlar › Veri onları saymaz, sıfırlamaları yalnız var olan tablolara bakar. Daha ESKİ bir sürüme dönülecekse önce tablolar geri
 kurulur: o kod ürün silmede, beden silmede, bağlantı sıfırlama ve silmede bu tablolardan siler, ürün çekiminde birini okur ve birine

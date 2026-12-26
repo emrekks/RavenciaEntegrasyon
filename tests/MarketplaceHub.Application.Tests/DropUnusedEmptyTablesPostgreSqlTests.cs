@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -8,7 +9,8 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // The migration that drops nine empty tables, through EF's own migrator on a database of its own: the empty tables go and Down() brings
-// them back as they were; a row in any one of them stops the migration with every table still there.
+// them back as they were; a row in any one of them stops the migration with every table still there, and so does a transaction that holds a
+// table their foreign keys point at, within seconds.
 [Collection("postgres-integration")]
 public sealed class DropUnusedEmptyTablesPostgreSqlTests
 {
@@ -27,6 +29,10 @@ public sealed class DropUnusedEmptyTablesPostgreSqlTests
         ("inventory.connection_location_mappings", """("Id", "TenantId", "ConnectionId", "LocationId", "ExternalLocationId", "Status", "Version") VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'l', 's', 1)"""),
         ("sales.cargo_provider_mappings", """("Id", "TenantId", "ConnectionId", "ExternalProviderId", "ExternalProviderName", "LocalProviderCode", "Status", "Version") VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'e', 'n', 'c', 's', 1)"""),
     ];
+
+    // The tables the nine point at: DROP TABLE locks them too.
+    private static readonly string[] Parents =
+        ["iam.tenants", "integration.platform_connections", "catalog.product_variants", "inventory.inventory_locations", "catalog.channel_listing_profiles"];
 
     [PostgreSqlFact]
     public async Task TheEmptyTablesGoAndComeBackAsTheyWere_AndARowInAnyStopsTheMigrationBeforeAnythingIsDropped()
@@ -50,6 +56,21 @@ public sealed class DropUnusedEmptyTablesPostgreSqlTests
                 Assert.Contains("nothing was dropped", refused.MessageText, StringComparison.Ordinal);
                 Assert.Equal(before, await SchemaAsync(own));
                 await ExecuteAsync(own, $"DELETE FROM {table}");
+            }
+
+            // A long transaction on a table they point at, a read is enough: with the deploy's own connection settings (15 seconds) the
+            // migration still gives up after 2, as the failure DatabaseMigrator retries, and nothing is dropped.
+            foreach (var parent in Parents)
+            {
+                await using var holder = new NpgsqlConnection(own);
+                await holder.OpenAsync();
+                await using var held = await holder.BeginTransactionAsync();
+                await using (var read = new NpgsqlCommand($"SELECT count(*) FROM {parent}", holder, held)) await read.ExecuteScalarAsync();
+                var clock = Stopwatch.StartNew();
+                var waited = await Record.ExceptionAsync(() => MigrateAsync(DatabaseMigrator.ForMigrations(own), Drop));
+                Assert.True(waited is not null && DatabaseMigrator.IsLockTimeout(waited), $"{parent}: {waited}");
+                Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(10));
+                Assert.Equal(before, await SchemaAsync(own));
             }
 
             await MigrateAsync(own, Drop);
