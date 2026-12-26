@@ -507,7 +507,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
 - **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Komisyon, kargo ve hizmet bedeli ipuçları kadın giyim için Ekim 2026'da
   yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`). Hizmet Bedeli ₺ ya da yüzde olarak yazılır
-  (N11 için `%2`). Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
+  (N11 için `%2`). "Fiyatı Uygula" düğmesinin yanında fiyatın kaç varyanta uygulanacağı yazar. Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
 - **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
   söyler; yazılanlar panelin kendi değişikliği sayılır (`use-channel-pricing.ts` › `useChannelPricing`).
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
