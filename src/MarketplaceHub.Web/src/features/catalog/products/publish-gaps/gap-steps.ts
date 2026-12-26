@@ -55,7 +55,9 @@ export function storeSteps(gaps: PublishGaps, connectionId: string): GapStep[] {
   const connections = gaps.connections.filter(gap => gap.connectionId === connectionId)
   const checks = gaps.checks.filter(check => check.connectionId === connectionId)
   const onlyBrands = connections.length > 0 && !checks.length && connections.every(gap => gap.brandId)
-  if (connections.length + checks.length) steps.push({ kind: 'blocked', key: `blocked:${connectionId}`, title: onlyBrands ? 'Marka Eşleme' : 'Bağlantı ve Kontrol', connections, checks })
+  // Refusals that hold back their own products only: nothing of the store's connection is in the way.
+  const ofProducts = connections.length > 0 && !checks.length && connections.every(gap => gap.models)
+  if (connections.length + checks.length) steps.push({ kind: 'blocked', key: `blocked:${connectionId}`, title: onlyBrands ? 'Marka Eşleme' : ofProducts ? 'Ürüne Özel Engeller' : 'Bağlantı ve Kontrol', connections, checks })
   return steps
 }
 

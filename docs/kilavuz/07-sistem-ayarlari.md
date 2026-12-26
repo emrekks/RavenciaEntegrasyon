@@ -35,7 +35,9 @@ _Son doğrulama: 9 Aralık 2026._
 
 QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır, o oturumlardan kayıtlı telefonlar silinir
 (`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
-bir kurtarma kodu istenir.
+bir kurtarma kodu istenir. Veritabanında tanınmayan bir doğrulama durumu da açık sayılır, ikinci adım atlanmaz (`IdentityModelConfiguration.cs` ›
+`TotpStateConverter`). Doğrulama açıkken kayıtlı anahtar yoksa hiçbir kod denetlenemez: giriş bunu yazar, yanlış kod saymaz (409
+`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
 
 Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
 **parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
@@ -64,7 +66,9 @@ Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiş
 
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka planda en az bir dakika kaldıktan sonra dönüldüğünde (`AppLock.swift` › `gracePeriod`) Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
-panel oturumunun kuralları değişmez.
+panel oturumunun kuralları değişmez. Kilit ekranında logo, "Uygulama Kilitli" yazısı, telefonun kullandığı yöntemi (Face ID, Touch ID ya da telefon parolası)
+adıyla söyleyen neden ve düğme durur; doğrulama tamamlanmazsa bunu yazar (`LockCover.swift` › `LockCoverViewController`). Uygulama değiştiricide kilitli değilken yalnız logo,
+kilitliyken kilit kartı da görünür (`AppLock.swift` › `showCover`).
 
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
 Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
@@ -226,7 +230,7 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Ayar | Tablo |
 |---|---|
 | Stok kuralları | `inventory.connection_inventory_policies` |
-| Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
+| Depo tanımları | `inventory.inventory_locations` |
 | Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
@@ -311,16 +315,24 @@ _Son doğrulama: 9 Aralık 2026._
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
    (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
    ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır; eşleşmeyen pazaryeri ürünü, boş kalan
-   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026);
+   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Hepsiburada siparişinin panelde olmayan satırı; Eşleşmeyen Satış, panele alınamayan ürün
+   ve kodu birden çok panel ürününde bulunan ilan da öyle: ilan yeniden okunup alınınca ya da kodları tek ürüne düşünce kapanır; ilanının kimliğini
+   söylemeyen kayıt yaşla kapanır);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
    pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
-   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Pazaryerinin bütün ürün listesini
+   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
+   artık bulunan ve varyanta (ya da ürün kartının ortak özelliklerine) atanmış değer, düzeltilen ya da değiştirilen kategori eşleştirmesi, kodu
+   reddedilen varyantı kalmayan mağaza. Bütünüyle reddedilen sipariş okumasının uyarısını kapatmaz: kayıt hangi paketin reddedildiğini tutmaz,
+   siparişin sonraki okuması da onu kanıtlamaz. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
+   teklif uyarısını 15 dakikalık stok taraması kapatır, gönderilecek değişiklik bulmasa da; stok kaydı uyarısı için okuduğu tekliflerin hepsinin
+   stok kaydı olmalıdır; eksik varken tarama uyarıyı her turda yeniler, yaşından kapanmaz (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
-   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
+   kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
@@ -380,7 +392,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
 | Telefon bildirimleri: kendi türlerini açıp kapatma, kendi telefonunu kaydetme ve kaldırma | Bütün roller, Salt Okunur dahil (yalnız kendi kayıtları). Okunamayan Siparişler türü yalnız Sahip ve Yönetici'ye sunulur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `PushEndpoints.cs` |
 | Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
-| Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
+| Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, rapor yanıtının maliyeti anlatan notları (kaç adedin maliyeti girili; ekranda gösterilmez) ona gönderilmez, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |
 | Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes) | Yalnız Sahip; okuma, Bağlantıyı Test Et ve Şimdi Gönder Sahip ve Yönetici. age anahtarı ya da Google hesabı değişince Sahip'e Alarm Bildirimleri e-postası ve paylaşılan bildirim gider (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `OffsiteBackupChangeAlert.cs` |
 | **Sahip ve Yöneticiler İçin Zorunlu** iki adımlı doğrulama ayarını değiştirme | Yalnız Sahip (7.1) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

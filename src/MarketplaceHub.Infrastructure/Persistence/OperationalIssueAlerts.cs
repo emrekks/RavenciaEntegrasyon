@@ -32,7 +32,7 @@ public static class OperationalIssueAlerts
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
     public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ReconcileStalled, OperationalIssueKinds.ReconcileCapped,
         OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing,
-        OperationalIssueKinds.ReconcileOpenDiff, OperationalIssueKinds.StockShortfall];
+        OperationalIssueKinds.ReconcileOpenDiff, OperationalIssueKinds.StockShortfall, OperationalIssueKinds.OrderLineUnmatched];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -144,6 +144,14 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title("Stoktan Düşülemedi", [issue]), issue.Summary, PanelNotificationSeverities.Warning, platformCode, store));
+                continue;
+            }
+            // Sales whose code no panel variant answers: one entry per connection and pass (a first import may bring many codes at once).
+            if (group.Key.Kind == OperationalIssueKinds.OrderLineUnmatched)
+            {
+                var text = issues.Count == 1 ? NoticeTurkish.Capitalize(issues[0].Summary)
+                    : $"{platformName} siparişlerindeki {issues.Count} ürün kodu paneldeki tek bir varyanta eşlenemedi; bu satışlar stoktan düşülmedi. Ayrıntı Sorunlar'da.";
+                entries.Add(new Entry(group.Key.TenantId, issues, Title("Satış Stoktan Düşülmedi", issues), text, PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;

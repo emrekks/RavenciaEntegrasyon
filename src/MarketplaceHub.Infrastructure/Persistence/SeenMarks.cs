@@ -24,6 +24,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // | LISTING_MISSING           | the link stays in the health state it was marked in                                      |
 // | SYNC_FAILING              | the same error class keeps failing, for a day from the mark                              |
 // | RECONCILE_OPEN_DIFF       | the open line count does not grow clearly past the count it was marked at               |
+// | ORDER_LINE_UNMATCHED      | the panel gets no newer order with that code (UnmatchedOrderLineNotices)                 |
 // | a webhook note            | the note says the same reason (NoteMarkOutlived)                                         |
 // | any other kind            | the record stays open                                                                    |
 // A record that closes keeps its mark as history; one that opens again loses it (IssueRecorder.Reopen); a mark a new failure

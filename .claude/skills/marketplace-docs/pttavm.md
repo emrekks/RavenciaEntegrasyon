@@ -179,7 +179,11 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   settled by reading IsInvoice back), never a definite refusal (scan B-3, 25 Nov 2026; source PttAvmSoap.FaultError).
 - `IsInvoice=true` only for invoices sent through the API; panel uploads leave it false, so false = unverified.
 - `SaveInvoince` answers Success=false with "işlem gerçekleştirilmiştir" on success — the result is read back.
-- An upsert without the variant list deletes all variants.
+- An upsert without the variant list deletes all variants. Known limit (26 Dec 2026): a product sent without variants is stopped only when
+  GetProductsWithVariants names its variants (`RemoteVariantRisk`); a listed model that answer leaves out, although the list was read
+  whole, reads as one without variants. The product answer documents no field that says it: `VariantListesi` is nil for products with
+  variants too (live 3 Dec 2026, above). Their `KDVli` 0 is an observation, not documented and not checked on products without
+  variants, so the panel does not judge by it.
 - Manual external writes are gated by `PttAvmManualWritePolicy`.
 - `PTTAVM-ENTEGRASYON-PLANI.md` gives PTTAVM_ORDER_SYNC as 60 s in §4 and 2 min in §6.1; check the code.
 - Order lines (SiparisKontrolListesiV2): `UrunKodu` is the stock code ("Ürün stok kod bilgisi"), `UrunId` the product

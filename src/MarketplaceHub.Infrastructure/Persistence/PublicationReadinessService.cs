@@ -33,8 +33,12 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         }
 
         var scope = await LoadScopeAsync(tenantId, productIds, connections.Any(connection => CatalogPublicationService.SendsModelFamily(connection.PlatformCode)), cancellationToken);
+        // What the cards share is asked once (PublicationSharedReads), and where they stand is read for all of them together.
+        var shared = new PublicationSharedReads();
+        var running = await publication.RunningPublicationWorkAsync(tenantId, connectionIds, cancellationToken);
         foreach (var connection in connections)
         {
+            var states = await PublicationCardStates.LoadAsync(db, connection, running, productIds, scope.Variants, request.Bulk, cancellationToken);
             var plans = scope.Members.ToDictionary(member => member.Id, member => scope.Plan(connection, member, request.PricesFromCard));
             // PTT AVM and Shopify send a model family as one product: its cards share that one build, and nothing else.
             var sendsFamily = CatalogPublicationService.SendsModelFamily(connection.PlatformCode);
@@ -51,14 +55,14 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
                     var inputs = scope.InputsOf(card, listedCategories.GetValueOrDefault(card.Id));
                     if (!families.TryGetValue(inputs, out family)) families[inputs] = family = new(NewRun());
                 }
-                var (state, leftOut) = await publication.CheckAsync(tenantId, card.Id, connection, run, cancellationToken, family);
+                var (state, leftOut) = await publication.CheckAsync(card, connection, states, run, cancellationToken, family);
                 var gaps = state == PublicationReadinessStates.Blocked ? GapsOf(run, card.BrandId, card.CategoryId) : [];
-                items.Add(new(card.Id, connection.Id, state, [.. gaps, .. Warnings(connection, card, leftOut)]));
+                items.Add(new(card.Id, connection.Id, state, [.. gaps, .. LeftOutVariants(run, card), .. Warnings(connection, card, leftOut)]));
 
                 // A run knows the price rows the send would find, and why one of them cannot be made.
                 PublicationDryRun NewRun()
                 {
-                    var planned = new PublicationDryRun(sent.SelectMany(member => plans[member.Id].Offers).ToDictionary(offer => offer.VariantId));
+                    var planned = new PublicationDryRun(sent.SelectMany(member => plans[member.Id].Offers).ToDictionary(offer => offer.VariantId), shared);
                     foreach (var refusal in sent.Select(member => plans[member.Id].Refusal).OfType<ServiceError>()) planned.Note(refusal);
                     return planned;
                 }
@@ -89,12 +93,20 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
 
     private static string StateOf(PublicationDryRun run) => run.Refusals.Count > 0 ? PublicationReadinessStates.Blocked : PublicationReadinessStates.Ready;
 
-    private static List<PublicationGap> GapsOf(PublicationDryRun run, Guid? brandId, Guid? categoryId) => [.. run.Refusals.Select(refusal => PublicationGapCatalog.Of(refusal, brandId, categoryId))];
+    private static List<PublicationGap> GapsOf(PublicationDryRun run, Guid? brandId, Guid? categoryId) => [.. run.Refusals.SelectMany(refusal => PublicationGapCatalog.AllOf(refusal, brandId, categoryId))];
+
+    // The variants a send goes without, each reason with the variant and its stock code: the send's own sentence and the blocking gap's own fix.
+    private static IEnumerable<PublicationGap> LeftOutVariants(PublicationDryRun run, CatalogCard card) =>
+        from variant in run.LeftOut
+        from reason in variant.Reasons
+        from gap in PublicationGapCatalog.AllOf(reason, card.BrandId, card.CategoryId)
+        select gap with { Severity = PublicationGapSeverities.Warn, VariantSku = variant.Sku, VariantId = variant.VariantId };
 
     // The optional values a send goes without (owner, 19 Dec 2026): a warning, never a stop.
     private static IEnumerable<PublicationGap> Warnings(PlatformConnection connection, CatalogCard card, IReadOnlyList<PublicationLeftOutValue> leftOut) =>
-        leftOut.Count == 0 ? [] : [new PublicationGap(PublicationValueRefusal.LeftOutCode, PublicationGapSeverities.Warn, PublicationGapScopes.Mapping, "attributeValues", "Değer Eşlemesi",
-            PublicationValueRefusal.LeftOutNotice(ListingVerificationPolicy.PlatformName(connection.PlatformCode), leftOut), PublicationGapFixes.ValueMapping, card.BrandId, card.CategoryId)];
+        leftOut.Select(value => new PublicationGap(PublicationValueRefusal.LeftOutCode, PublicationGapSeverities.Warn, PublicationGapScopes.Mapping, "attributeValues", "Değer Eşlemesi",
+            PublicationValueRefusal.LeftOutNotice(ListingVerificationPolicy.PlatformName(connection.PlatformCode), [value]), PublicationGapFixes.ValueMapping, card.BrandId, card.CategoryId,
+            value.FieldId, value.Attribute, value.LocalValueId, value.Value));
 
     // What a family composer reads of the card it is asked for; everything else it reads is the family's. Cards with the same inputs
     // get the same build, so one is run for them; a card that differs (another category, say) gets its own.

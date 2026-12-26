@@ -25,7 +25,7 @@ public static class AuthEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/auth").WithGates(ApiGate.Open, ApiGate.Open);
         group.MapGet("/csrf", (HttpResponse response) => Results.Ok(new { token = RequestSecurityMiddleware.IssueCsrf(response) })).Produces<CsrfTokenView>();
-        group.MapPost("/login", LoginAsync).RequireRateLimiting(SignInRateLimit).NotIdempotent("each sign-in opens a new session and is audited as its own attempt").Produces<SessionStateView>();
+        group.MapPost("/login", LoginAsync).RequireRateLimiting(SignInRateLimit).NotIdempotent("each sign-in opens a new session and is audited as its own attempt").Produces<SignInView>();
         group.MapPost("/logout", LogoutAsync).Idempotent("ends the current session; a repeat finds none").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("checks the current password, which the first call changed").Produces<SessionStateView>();
         group.MapGet("/me", MeAsync).Produces<CurrentUserView>();
@@ -113,7 +113,7 @@ public static class AuthEndpoints
         user.LastLoginAt = now; await db.SaveChangesAsync(context.RequestAborted);
         SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(newSession));
         if (state != SessionState.MfaChallenge && membership is not null) await notice.AfterSignInAsync(history, user.Id, membership.TenantId, sessionId, DisplayName(user), device, now);
-        return Results.Ok(new { state = SessionStateWire(state) });
+        return Results.Ok(new { state = SessionStateWire(state), mustChangePassword = user.ForcePasswordChange, passwordChangedAt = user.PasswordChangedAt });
     }
 
     // The app names its phone, whose push registration goes in one transaction with the session: the session first, so a registration
@@ -175,7 +175,7 @@ public static class AuthEndpoints
         // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The new password is accepted, so
         // from here on nothing stops when the client disconnects. This session's row is locked before the phones, as a registration does.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        user.ForcePasswordChange = false; user.BumpSessionVersion();
+        user.ForcePasswordChange = false; user.PasswordChangedAt = time.GetUtcNow(); user.BumpSessionVersion();
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session.Id} FOR UPDATE""", CancellationToken.None);
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
@@ -328,6 +328,9 @@ public static class AuthEndpoints
         {
             accepted = await ConsumeRecoveryCodeAsync(request.RecoveryCode, session.UserId, security, db, hasher, time, context.RequestAborted);
         }
+        // On without a stored secret: no code can be right, so that is said and no wrong code is counted.
+        else if (security is { TotpState: TotpState.Enabled, ProtectedTotpSecret: null })
+            return Problem("MFA_SECRET_MISSING", "Doğrulama uygulamanızın kaydı eksik olduğu için kod denetlenemiyor. Kurtarma kodunuzla girin; kurtarma kodunuz yoksa hesabınızın iki adımlı doğrulaması sıfırlanmalı.", 409);
         else if (security.TotpState == TotpState.Enabled && security.ProtectedTotpSecret is not null)
         {
             var secret = UnprotectTotp(protection, session.UserId, security.ProtectedTotpSecret);
@@ -583,8 +586,9 @@ public static class AuthEndpoints
 
     // Spends the step of a code, once, and only while the authenticator the code was checked against is still the account's: one replaced or
     // turned off since the row was read makes the code a wrong one. Not by the row's version: another sign-in meanwhile moves that too.
+    // Neither off nor pending instead of "is Enabled": a stored state this version does not know (TotpStateConverter) is no "ENABLED" in SQL.
     private static async Task<bool> SpendStepAsync(IQueryable<UserSecurity> rows, UserSecurity read, long step, CancellationToken cancellationToken) =>
-        await rows.Where(x => x.UserId == read.UserId && x.TotpState == TotpState.Enabled && x.ProtectedTotpSecret == read.ProtectedTotpSecret
+        await rows.Where(x => x.UserId == read.UserId && x.TotpState != TotpState.Disabled && x.TotpState != TotpState.Pending && x.ProtectedTotpSecret == read.ProtectedTotpSecret
                 && (x.LastAcceptedTimeStep == null || x.LastAcceptedTimeStep < step))
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.LastAcceptedTimeStep, step).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken) == 1;
 

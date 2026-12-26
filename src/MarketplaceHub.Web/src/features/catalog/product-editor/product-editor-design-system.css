@@ -1009,6 +1009,29 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   .app-shell.stitch-shell main .product-publish-popup .product-publish-step .publish-selection-footer > button { width: auto; height: 36px; min-height: 0; }
 }
 
+/* The bulk window's card with unread records: "Yeniden Dene" is a text button on the line of the counts. */
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry { display: inline; height: auto; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-primary); background: none; border: 0; border-radius: 4px; box-shadow: none; font-size: 12px; font-weight: 600; line-height: 1.45; cursor: pointer; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:hover:not(:disabled) { text-decoration: underline; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:disabled { cursor: not-allowed; opacity: .5; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.app-shell.stitch-shell main .publish-platform-fact-publication > .publish-unread-line.is-only { color: var(--rv-color-muted); }
+
+/* The product's form over a publish window (ProductEditorWindow): the page's width, its step tabs at the window's top and its save bar
+   as the window's bottom edge, like the publish popup's. */
+.product-editor-window { width: min(1320px, 100%); }
+.product-editor-window > header > div { min-width: 0; }
+.product-editor-window > header h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-editor-window > header small { color: var(--rv-color-muted); }
+.app-shell.stitch-shell main .product-editor-window .product-add-wizardbar { top: calc(-1 * var(--popup-gap)); margin-top: calc(-1 * var(--popup-gap)); background: var(--rv-color-surface-raised, var(--rv-color-surface)); }
+.app-shell.stitch-shell main .product-editor-window .product-add-page .product-submit-sticky { position: sticky; bottom: 0; z-index: var(--rv-z-sticky, 30); margin: 16px calc(-1 * var(--popup-pad-x)) 0; padding-inline: var(--popup-pad-x);
+  background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 0; border-top: 1px solid var(--rv-color-border-strong, var(--rv-color-border)); border-radius: 0; box-shadow: var(--rv-action-bar-shadow); }
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .product-editor-window .product-add-page .product-submit-sticky { padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .app-shell.stitch-shell main .product-editor-window .product-add-page .product-submit-actions { display: flex; flex-wrap: nowrap; }
+  .app-shell.stitch-shell main .product-editor-window .product-add-page .product-submit-actions > button { flex: 1 1 0; }
+  .app-shell.stitch-shell main .product-editor-window .product-add-page .product-submit-actions > .product-submit-publish { flex: 0 0 44px; }
+}
+
 /* Editing a product: the heading names it (one line, the full name on hover) with its model code under it. */
 .app-shell.stitch-shell main .product-edit-page .product-page-heading-title h1 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .product-edit-page .product-page-heading-meta { margin: 2px 0 0; color: var(--rv-color-muted); font-size: 13px; }

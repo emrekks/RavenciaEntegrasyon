@@ -2,10 +2,6 @@
 
 # 2. Pazaryeri Bağlantıları ve Veri Eşitleme
 
-> (canlı, 12 Kas 2026 akşamı) Yedi bağlantının hepsi **Pasif** (`DISABLED`, 16:52Z'de elle); 6 pazaryeri bağlantısında
-> **Tam Sıfırlama** başarıyla bitti. Panelde 0 sipariş, 0 iade, 0 finans kaydı, 0 ürün bağı, 0 kategori/marka listesi
-> var; 3 webhook aboneliği `ACTIVE` duruyor. Bağlantılar yeniden aktifleşene kadar hiçbir akış çalışmaz.
-
 ## 2.1 Bağlantı kurma
 _Son doğrulama: 10 Aralık 2026._
 
@@ -507,11 +503,13 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   çekilir, eski fiyatları bilinen değer olarak kalır, fark her bedenin bir sonraki stok hareketinde gider; çekim fiyat işi
   açmaz. Özel Fiyat açık teklifte yalnız o teklif güncellenir, panel fiyatı değişmez. Onay penceresi bunu söyler. PttAVM yayını ve fiyat-stok gönderimi taban/farkı aynı geçerli fiyat fonksiyonundan hesaplar.
   Shopify fiyatı reddederse stok yine yazılır (`SHOPIFY_STOCK_ONLY_APPLIED`), fiyat sonraki gönderimde
-  yeniden denenir. Shopify gönderimi yarıda kesilirse (iş yine de Başarılı biter) kesilen her kod için bir **gönderilmedi** sorun kaydı
+  yeniden denenir. Fiyatı yazıp stoğu reddederse satır reddedilmiş sayılır ve kendiliğinden yeniden gönderilmez, ama yazılan fiyat gönderilmiş
+  olarak kaydedilir; Gönderim Günlüğü ve Sorunlar "Fiyat yazıldı, stok reddedildi" yazar (`SHOPIFY_STOCK_REJECTED_PRICE_WRITTEN`). Shopify gönderimi yarıda kesilirse (iş yine de Başarılı biter) kesilen her kod için bir **gönderilmedi** sorun kaydı
   (`PRICE_INVENTORY_NOT_SENT`) açılır ve kesilen kısım otomatik gönderimde bir saat sonra yeniden gider (sahibin kendi gönderimi hemen);
   kayıt, sonraki bir yanıt o kodun stoğunu geçirince kapanır: fiyat reddedilip yalnız stok yazıldığında (`SHOPIFY_STOCK_ONLY_APPLIED`)
-  ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır
+  ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır;
   panel o kod için pazaryerinin en son onayladığı stoğa ve fiyata döndüyse gönderilecek bir şey kalmaz, kaydı 15 dakikalık tarama kapatır
+  (onaylanan değer gönderim kararının baktığı yerden, teklifin yazma kaydından okunur; son gönderimin sonucu bilinmiyorsa, iki gönderim çakıştıysa ya da kayıt okunamadıysa uyarı açık kalır; "fiyat yazıldı, stok gönderilmedi" kaydı yalnız stoğa bakar; teklifi silinmiş kayıt da kapanır)
   (`PriceStockLineIssues.cs` › `CloseNotSentAsync`, `CloseEqualNotSentAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
   Bütün pazaryerlerinde bir kodun fiyat-stok ret kaydı, sonraki bir gönderimi pazaryeri kabul edince kapanır; bekletilen bir kısmı olan
   gönderim (fiyatsız giden stok gibi) ret kaydını kapatmaz (`PriceStockLineIssues.cs` › `CloseRefusalsAsync`).
@@ -762,8 +760,8 @@ _Son doğrulama: 9 Aralık 2026._
 ## 2.7 Verileri Sıfırla, Tam Sıfırlama ve Bağlantıyı Sil
 _Son doğrulama: 9 Aralık 2026._
 
-Entegrasyonlar'da kart menüsünde iki silme yolu vardır. Bağlantının **ayarları** (stok kuralları, kargo eşleşmeleri,
-eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (10).
+Entegrasyonlar'da kart menüsünde iki silme yolu vardır. Bağlantının **ayarları** (stok kuralları,
+eşitleme kuralları, fatura kuralları) bir sıfırlamada asla silinmez (10).
 
 | | **Verileri Sıfırla › Tam Sıfırla** (`CONNECTION_FULL_RESET`) | **Bağlantıyı Sil** |
 |---|---|---|
@@ -776,7 +774,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
 | Komisyon tarifeleri, promosyon ve reklam dosyaları | Silinir (`OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | Silinir (`ConnectionLeftovers.cs` › `PurgeAsync`) |
 | Finans hareketleri, kargo faturası kalemleri, hakediş/ödeme kayıtları | Silinir (`OperationalDataMaintenanceService.FullReset.cs` › `RunFullResetAsync`) | **Kalır**; bu kayıtlar bağlantıyı andığı sürece bağlantı satırı ayarsız ve anahtarsız bir "mezar taşı" olarak durur (`ConnectionLeftovers.cs` › `ConnectionLeftovers`, `PurgeAsync`) |
 | Ürünler | Yalnız bu bağlantıdan içe aktarılıp başka bağlantıda kullanılmayanlar; ortak ya da panelde oluşturulan ürün kalır, yalnız bağı gider | Bağlantının ürünleri; başka bağlantıda da bağı olan ürün kalır (`OperationalDataMaintenanceService.cs` › `DeleteProductsAsync`) |
-| Kimlik bilgileri, akış ayarları, fatura/konum/stok ayarları, kargo eşleşmeleri, webhook aboneliği | **Korunur** | Silinir; bağlantı listeden kalkar |
+| Kimlik bilgileri, akış ayarları, fatura ve stok ayarları, webhook aboneliği | **Korunur** | Silinir; bağlantı listeden kalkar |
 | Stok | Siparişlerin düşürdüğü stok geri eklenmez; yeniden çekilen sipariş ikinci kez düşürmez | Silinen siparişlerin stoğu geri eklenmez |
 | Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa ya da yarım kalmış bir webhook açma isteği varsa not gösterilir (2.6); başka yazma yok |
 | Açık sorunlar | Bağlantıya/siparişe/faturaya ait açık sorunlar "Çözüldü" yapılır; bekleyen webhook kapatma/açma kayıtları (saatlik bakımın iş listesi) kalır (`OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | — |

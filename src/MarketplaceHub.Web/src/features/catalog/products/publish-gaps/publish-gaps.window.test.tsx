@@ -266,7 +266,7 @@ describe('Eksikleri Gider, step by step', () => {
     expect(sideLabels()).toEqual(['Trendyol: Okunamayan kayıt var', 'Hepsiburada: Okunamayan kayıt var', 'Ürün Bilgileri: 1 kayıt okunamadı'])
     selectSide('Trendyol')
     expect(panel().querySelector('.pg-ready-line')).toBeNull()
-    expect(panel().querySelector('.pg-waiting')!.textContent).toContain('Yeniden Dene')
+    expect(panel().querySelector('.pg-waiting')!.textContent).toContain('Yeniden Kontrol Et')
   })
 })
 

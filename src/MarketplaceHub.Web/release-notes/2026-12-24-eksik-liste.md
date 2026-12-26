@@ -9,4 +9,4 @@ Marka listesindeki koruma artık kategori, özellik ve değer listelerinde de va
 
 - Panel listeyi aynı gün yeniden okur; yine kısa gelirse Sorunlar’da ve Eşleştirmeler › Kategori Eşleme’de uyarı görürsün.
 - Küçülme pazaryerinde gerçekse Küçülmeyi Onayla dersin, sonraki okuma bir kez uygular. Onay 48 saat geçerlidir ve geri alınabilir.
-- En çok 50 kaydın eksik gelmesini bu koruma yakalamaz; 50 kayıttan kısa listede yalnız boş yanıt yakalanır.
+- Küçük eksik yine geçer: listenin beşte birine kadar (en çok 2.000; 100.000 kaydı aşan listede yüzde 2). Alt sınır marka listesinde 50, kategori, özellik ve değer listelerinde 5 kayıttır; o kadar kısa bir listede yalnız boş yanıt yakalanır.

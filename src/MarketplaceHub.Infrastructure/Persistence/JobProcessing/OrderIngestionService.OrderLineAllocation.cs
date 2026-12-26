@@ -87,7 +87,7 @@ internal sealed partial class OrderIngestionService
         }
     }
 
-    internal const string UnmatchedOrderLineIssueCode = "ORDER_LINE_VARIANT_UNMATCHED";
+    internal const string UnmatchedOrderLineIssueCode = UnmatchedOrderLineNotices.IssueCode;
     internal const int OrderLineRematchBatchSize = 2000;
 
     internal sealed record OrderLineRematchOutcome(int Examined, int Matched, int Unmatched);
@@ -116,7 +116,7 @@ internal sealed partial class OrderIngestionService
                              join order in db.Orders on new { line.TenantId, line.OrderId } equals new { order.TenantId, OrderId = order.Id }
                              where line.TenantId == tenantId && order.ConnectionId == connectionId && line.VariantId == null
                                  && (line.OrderedQuantity <= 0 || line.CancelledQuantity < line.OrderedQuantity)
-                             select new { Line = line, order.OrderNumber, order.LastRemoteModifiedAt };
+                             select new { Line = line, order.OrderNumber, order.LastRemoteModifiedAt, order.CreatedAt };
         if (afterId != Guid.Empty) unmatchedLines = unmatchedLines.Where(x => x.Line.Id.CompareTo(afterId) > 0);
         var rows = await unmatchedLines.OrderBy(x => x.Line.Id).Take(batchSize).ToListAsync(cancellationToken);
         var passEnded = rows.Count < batchSize;
@@ -125,11 +125,11 @@ internal sealed partial class OrderIngestionService
         SyncCursorWrites.SetCursor(cursor, passEnded ? null : rows[^1].Line.Id.ToString("D"));
         SyncCursorWrites.SetWatermark(cursor, passEnded ? null : passStartedAt);
         cursor.LastAttemptAt = timeProvider.GetUtcNow();
-        var issuePrefix = $"order-line-variant-unmatched:{connectionId:N}:";
+        var issuePrefix = UnmatchedOrderLineNotices.ConnectionPrefix(connectionId);
         var codes = rows.ToDictionary(row => row.Line.Id, row => OrderLineVariantMatcher.Codes(platformCode, row.Line.Sku, row.Line.Barcode, row.Line.SourceSnapshotJson));
         var candidates = rows.Count == 0 ? OrderLineVariantCandidates.Empty : await LoadOrderLineVariantCandidates(tenantId, connectionId, codes.Values, cancellationToken);
         var matched = new List<(OrderLine Line, DateTimeOffset ModifiedAt)>();
-        var unmatched = new List<(OrderLine Line, string OrderNumber, OrderLineMatchKind Kind)>();
+        var unmatched = new List<(OrderLine Line, string OrderNumber, DateTimeOffset OrderCreatedAt, OrderLineMatchKind Kind)>();
         foreach (var row in rows)
         {
             var match = candidates.Match(codes[row.Line.Id]);
@@ -139,7 +139,7 @@ internal sealed partial class OrderIngestionService
                 row.Line.BumpVersion();
                 matched.Add((row.Line, row.LastRemoteModifiedAt));
             }
-            else unmatched.Add((row.Line, row.OrderNumber, match.Kind));
+            else unmatched.Add((row.Line, row.OrderNumber, row.CreatedAt, match.Kind));
         }
         if (matched.Count > 0)
         {
@@ -156,10 +156,11 @@ internal sealed partial class OrderIngestionService
         {
             var key = issuePrefix + group.Key;
             openKeys.Add(key);
-            await RecordUnmatchedOrderLineIssue(tenantId, key,
-                UnmatchedOrderLineSummary(platformCode, codes[group.First().Line.Id], group.First().Line.TitleSnapshot,
-                    group.Select(x => x.OrderNumber).ToList(), group.Any(x => x.Kind == OrderLineMatchKind.Ambiguous)),
-                cancellationToken, multiBatchPass ? passStartedAt : null);
+            var lineCodes = codes[group.First().Line.Id];
+            var summary = UnmatchedOrderLineSummary(platformCode, lineCodes, group.First().Line.TitleSnapshot,
+                group.Select(x => x.OrderNumber).ToList(), group.Any(x => x.Kind == OrderLineMatchKind.Ambiguous));
+            await UnmatchedOrderLineNotices.RecordAsync(db, tenantId, connectionId,
+                new(key, lineCodes.DisplayCode, summary, group.Max(x => x.OrderCreatedAt)), timeProvider.GetUtcNow(), multiBatchPass ? passStartedAt : null, cancellationToken);
         }
         // Issues of codes that now match (or whose lines are gone) are resolved once a whole pass was read: a pass of one
         // batch resolves every issue it did not see; the last batch of a longer pass those no batch of it saw
@@ -172,11 +173,7 @@ internal sealed partial class OrderIngestionService
                     .ToListAsync(cancellationToken)
                 : await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == UnmatchedOrderLineIssueCode && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(issuePrefix)).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
-        foreach (var issue in resolvable.Where(issue => !openKeys.Contains(issue.DedupeKey)))
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
+        foreach (var issue in resolvable.Where(issue => !openKeys.Contains(issue.DedupeKey))) IssueRecorder.Close(issue, now);
         await db.SaveChangesAsync(cancellationToken);
         return new(rows.Count, matched.Count, unmatched.Count);
 
@@ -229,44 +226,6 @@ internal sealed partial class OrderIngestionService
     private async Task<string?> OrderNumberOf(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
         db.Orders.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == orderId)?.OrderNumber
         ?? await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == orderId).Select(x => x.OrderNumber).SingleOrDefaultAsync(cancellationToken);
-
-    // One issue per unmatched code of a connection. A pass that finds the same lines again only keeps it alive (the
-    // retention resolves issues not seen for days) at most hourly; a new order with the code, or an issue resolved
-    // meanwhile, reopens it.
-    // passStartedAt: the start of a rematch pass read in several batches; an issue this pass sees is marked seen in it,
-    // so the pass's last batch does not resolve it.
-    private async Task RecordUnmatchedOrderLineIssue(Guid tenantId, string key, string summary, CancellationToken cancellationToken, DateTimeOffset? passStartedAt = null)
-    {
-        var now = timeProvider.GetUtcNow();
-        var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key)
-            ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
-        if (issue is null)
-        {
-            db.OperationalIssues.Add(new OperationalIssue
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                DedupeKey = key,
-                Code = UnmatchedOrderLineIssueCode,
-                Summary = summary,
-                Status = IssueStatus.Open,
-                FirstSeenAt = now,
-                LastSeenAt = now,
-                OccurrenceCount = 1
-            });
-            return;
-        }
-        if (issue.Status == IssueStatus.Resolved || !string.Equals(issue.Summary, summary, StringComparison.Ordinal))
-        {
-            issue.Status = IssueStatus.Open;
-            issue.ResolvedAt = null;
-            issue.Code = UnmatchedOrderLineIssueCode;
-            issue.Summary = summary;
-            issue.LastSeenAt = now;
-            issue.OccurrenceCount++;
-        }
-        else if (now - issue.LastSeenAt >= TimeSpan.FromHours(1) || passStartedAt is { } started && issue.LastSeenAt < started) issue.LastSeenAt = now;
-    }
 
     // A package line has one allocation (T2-DO1): every later event of the package updates it in place. Before, each event
     // added a row of its own (live 5 Nov 2026: 874 extra rows on 371 package lines, up to 7 for a one-unit line), so a sum

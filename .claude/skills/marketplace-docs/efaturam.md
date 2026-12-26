@@ -88,6 +88,11 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
   required within it (`:656-660`). The panel sends the package's first SHIPPED time, else the package's latest status
   time; invoicing before shipment stays allowed and the preview says which time is used (B14A-09, `FiscalSentAtNote`).
 
+## Redirects
+- The `TrendyolEFaturam` client follows none by itself (`MarketplaceRedirectHandler`): a read goes on without the token when the
+  address changes; a POST is not followed. A 3xx to an invoice creation is an unknown outcome (`EFATURAM_REDIRECTED`, read back by
+  the UUID), to a sign-in a plain retry. The docs name no redirect; the production paths answered 401/405 without one (26 Dec 2026).
+
 ## Permanent document URL and the marketplace invoice link (investigated 17 Nov 2026)
 - `POST api/invoice/documents/download/permanent-url` ("getPermanentDocumentDownloadUrl", `efaturam-api-son.md:3280-3351`)
   takes `{companyId, documentUuid, documentType: EARCHIVE | EINVOICE, fileExtension: pdf}` and answers `text/plain`, a

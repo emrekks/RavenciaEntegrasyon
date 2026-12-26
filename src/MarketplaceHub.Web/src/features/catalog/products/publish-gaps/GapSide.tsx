@@ -2,6 +2,7 @@ import { UiIcon } from '../../../../shared/components'
 import { PlatformSquareMark } from '../../../../shared/platform-square-mark'
 import { count, theirOwn } from './gap-texts'
 import type { ShownStep } from './gap-steps'
+import { leftOutCountText } from '../../publication-left-out-variants'
 
 export type SideStatus = { tone: 'ok' | 'warning' | 'busy'; text: string }
 export type SideItem = { id: string; name: string; platformCode?: string; status: SideStatus }
@@ -35,12 +36,13 @@ export function Status({ status }: { status: SideStatus }) {
 
 // What a store's left item says: "Kontrol ediliyor" while it is checked, "Hazır", "Kategori seçilmeli" when only a category it lacks is
 // left, else the steps left. With no step left a store is not ready while the fields of a category mapped just now are on their way
-// (`waiting`: their gaps may follow), nor when a record of it could not be read (`unread`: nothing is known about it).
-export function storeStatus(steps: readonly ShownStep[], checking: boolean, waiting = false, unread = false): SideStatus {
+// (`waiting`: their gaps may follow), nor when a record of it could not be read (`unread`: nothing is known about it); a ready one says
+// how many variants its send goes without (`leftOut`).
+export function storeStatus(steps: readonly ShownStep[], checking: boolean, { waiting = false, unread = false, leftOut = 0 } = {}): SideStatus {
   const open = steps.filter(step => step.state !== 'done')
   if (checking || waiting && !open.length) return { tone: 'busy', text: 'Kontrol ediliyor' }
   if (unread && !open.length) return { tone: 'warning', text: 'Okunamayan kayıt var' }
-  if (!open.length) return { tone: 'ok', text: 'Hazır' }
+  if (!open.length) return leftOut ? { tone: 'warning', text: leftOutCountText(leftOut) } : { tone: 'ok', text: 'Hazır' }
   const only = open.length === 1 && open[0].live?.kind === 'category' ? open[0].live : null
   if (only?.kind === 'category' && only.cells.some(cell => cell.lacking)) return { tone: 'warning', text: 'Kategori seçilmeli' }
   return { tone: 'warning', text: `${count(open.length)} adım kaldı` }

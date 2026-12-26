@@ -52,9 +52,9 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   lost, released), `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü) ve
   `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
   60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
-  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
-  dakikada en çok bir kez yazılır: iki kopyalı canlıda takipçi kopyada sürekli görünmesi normaldir; tek worker'da kilidi tutan
-  hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir. Canlıda doğrulama:
+  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa worker dakikada bir kilidi tutana bakar: çalışan bir
+  liderse (oturumu son 2 dakikada kilidini denetlemiş) bir kez `Another worker leads the scheduler` bilgisini yazar ve susar; değilse
+  (kaybolmuş lider, unutulmuş psql) `Scheduler lock held elsewhere for N min` uyarısını dakikada en çok bir kez yazar. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
@@ -156,7 +156,8 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   değişmedi, eski aramalar (ör. `"Unknown":[1-9]`) aynı çalışır; `prod-logs logs worker` iki kopyanın satırlarını zamana göre birleştirir.
 - **İzleme** (A7): healthwatch her worker kopyasının sağlığına, çalışan kopya sayısına (`worker copies running N of M`) ve tek
   zamanlayıcı liderine (`scheduler leaders N (expected 1)`, lider kilidini tutan oturum sayısı) bakar; dağıtım (`lib.sh` ›
-  `wait_for_worker_health`) her kopyanın sağlıklı olmasını bekler. Betikler kopyaları adla değil compose etiketiyle bulur.
+  `wait_for_worker_health`) her kopyanın sağlıklı olmasını ve istenen sayıda kopyanın çalışmasını bekler; `production.env`'deki sayı
+  okunamazsa sayıya bakmaz. Betikler kopyaları adla değil compose etiketiyle bulur.
 
 ## 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._
@@ -222,7 +223,7 @@ bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.t
 | İnceleme Bekliyor | `MANUAL_REVIEW` | Sonuç belirsiz ya da beklenmeyen veri; insan kararı gerekir. |
 | Başarılı | `SUCCEEDED` | Bitti ("yapılacak bir şey yoktu" notuyla da olabilir). |
 | Deneme Limiti Doldu | `DEAD` | Deneme hakkı bitti ya da açıkça ölü işaretlendi (eskiden bazı yerlerde "Hata" ya da "Ölen İş" yazılırdı; çiplerde Hata sayılır). |
-| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). |
+| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). Hata olarak saklanmış eski işler de aynı nedenle İptal Edildi görünür ve sayılır, yeniden denenmez (`ReplacedJobs.cs` › `Shown`). |
 
 Durum çipleri: **Başarılı**, **Çalışıyor** (Çalışıyor + Devam Ediyor), **Bekliyor** (Bekliyor + Yeniden Denenecek), **Hata** (Engellendi +
 İnceleme Bekliyor + Deneme Limiti Doldu; "görüldü" işaretlenenler Hata sayısına girmez, yanında ayrı yazılır), **İptal** (`job-status-summary.ts` › `jobStatusChip`; çipler `operations/pages.tsx` › `statusChipProps`). Deneme satırında ayrıca "bekliyor" sonucu vardır:
@@ -463,6 +464,10 @@ _Son doğrulama: 9 Aralık 2026._
 
 - **Paylaşılan kova**: API ve Worker aynı jeton kovasını kullanır; kota satıcı başına bir kez sayılır (`SharedRateLimiter.cs` › `ISharedRateLimiter`).
 - Dakika başına istek sayıları tutulur, 30 günden eskisi silinir (`JobRetentionService.cs` › `RateLimitUsageRetention`).
+- Pazaryeri hatasının metni nerede okunduğuna göre biter: kuyruktaki iş kendisi yeniden çalıştığı için "yeniden denenecek" der;
+  panelde beklenen anlık işlemi (Bağlantıyı Test Et, İşleme Al, soru cevabı, anlık sipariş yenileme) kimse yinelemediği için "Şimdi
+  tamamlanamadı; birazdan yeniden deneyin." yazar, sonucu belirsiz kalan gönderimde önce güncel durumun kontrol edilmesini ister
+  (`InlineAdapterMessages.cs` › `InlineMessage`).
 - 429 ya da kimlik reddi gelince bağlantı + grup süre dolana kadar kiralanmaz (**bağlantı geri çekilmesi**).
 - **Kota farkındalıklı çalışma** (Kuyruk Faz 3, `Worker:QuotaAwareWork:Enabled`, worker'da açık): kotası onu slotta 10 sn
   ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene
@@ -482,8 +487,35 @@ _Son doğrulama: 9 Aralık 2026._
 | **Outbox** (değişiklik olayı) | Veri değişince aynı işlemde bir "değişti" olayı yazılır; API saniyede bir okuyup açık panelleri yeniler. Yayınlanan olay 3 gün tutulur. Pazaryerine mesaj göndermez. |
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
-| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`); işini istek içinde yapan, uzun sürebilen istekler de (Fatura Kes onayı, Bağlantıyı Test Et, API bilgisi kaydı) buna dahildir (`ApiIdempotencyRecordSave.cs` › `SaveAsync`). Anahtarını saklayan ekranlarda yanıtı kaybolan isteğin tekrarı hız sınırına ya da oturum denetimine takılırsa veya sunucu hatası (5xx) alırsa anahtar değişmez, sonraki basış ilk sonucu alır (`idempotency.ts` › `answeredUnderKey`). |
+| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`); işini istek içinde yapan, uzun sürebilen istekler de (Fatura Kes onayı, Bağlantıyı Test Et, API bilgisi kaydı) buna dahildir (`ApiIdempotencyRecordSave.cs` › `SaveAsync`). Anahtarını saklayan ekranlarda yanıtı kaybolan isteğin tekrarı hız sınırına ya da oturum denetimine takılırsa veya sunucu hatası (5xx) alırsa anahtar değişmez, sonraki basış ilk sonucu alır (`idempotency.ts` › `answeredUnderKey`). Ayrıntı: aşağıdaki "Anahtarın kuralları". |
 | **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). "Uygulanmamış" yalnız okuma değişmesi gereken durumu gösterirse denir: paketi, durumu ya da kargo firmasını getirmeyen okuma, satırı ya da miktarı bozuk olduğu için panelin uygulamadığı sipariş okuması (`ExternalEffectReconcileService.cs` › `RefreshOrderAsync`), siparişi uygulanıp işlemin kendi paketi miktarı tutmadığı için reddedilen okuma (paket oluşturmada siparişin herhangi bir paketi) ve Trendyol'un kendi incelemesindeki iade (`InAnalysis`, `WaitingFraudCheck`) "bilinmiyor" sayılır (`ExternalEffectJudgement.cs` › `ExternalEffectJudgement`). İade listesinin onayladığı karar doğrulama işiyle başarısıza dönmez. İşlem uygulanmamış çıkarsa doğrulama işi bunu notuyla yazar ve zil bir kez **İşlem Uygulanmamış Görünüyor** der; toplu iade kararını toplu işlemin bitiş bildirimi anlatır (`ExternalEffectNotAppliedNotice.cs` › `ExternalEffectNotAppliedNotice`). Sonuç hiç kesinleşmezse doğrulama işi Başarılı değil **İnceleme Bekliyor** olur ve zil bir kez **İşlem Sonucu Doğrulanamadı** der; hiçbir şey yeniden gönderilmez, bildirim telefona gitmez, toplu iade kararında zil çalmaz. Doğrulama işleri bitip kaydı süpürme kapatırsa zil yine bir kez çalar; sonucu okumayla anlaşılamayan kuyruk gönderimlerinde (ürün, etiket, fiyat, paket bölme gibi) çalmaz, çünkü onu kendi işinin uyarısı anlatmıştır. İşte **Manuel Yeniden Dene** pazaryerini okumaz: Sorunlar kaydı açıksa iş yine İnceleme Bekliyor, kapandıysa Başarılı olur (`ExternalEffectUnresolvedNotice.cs` › `ExternalEffectUnresolvedNotice`). Bu işlemlerin ve kabul edilip geri okunamayan paket ya da iade işlemlerinin Sorunlar kaydı, nedeni kalkınca aynı süpürmede kendiliğinden kapanır: paket işleme alınmış ya da kargo firması değişmiş görünür, iade sonuçlanır, sipariş yeniden okunur (`ExternalEffectIssues.cs` › `CloseSettledAsync`). O kayıtla birlikte işlemin İnceleme Bekliyor durumundaki doğrulama işi de İptal Edildi olur (`EXTERNAL_EFFECT_SETTLED_LATER`), böylece Hata sayısından ve Sorunlar'daki inceleme kaydından düşer; yalnız eskidiği için kapanan kayıt işi kapatmaz (`ExternalEffectReviewClosure.cs` › `CloseAsync`). |
+
+**Anahtarın kuralları:**
+
+- **Anahtar verildiği isteğe aittir**: yol, yöntem, sorgu, `If-Match` ve gövdenin özeti kayıtta durur. Aynı anahtar başka bir yolda ya da
+  başka bir gövdeyle gelirse istek hiç çalışmaz, 409 `IDEMPOTENCY_KEY_REUSED` döner (`IdempotencyMiddleware.cs` › `AnswerKeyOfAnotherPathAsync`).
+- **Kendi satırında anahtar saklayan servisler hedefi de karşılaştırır**, çünkü o satırlar 24 saatten uzun yaşar: elle stok yazma ürünü, farkı,
+  nedeni ve kişiyi (`ManualStockSets.cs` › `SameRequest`); iade kararı ve iade stok kabulü talebi, satırı, adedi ve kararı; fatura taslağı
+  yalnız siparişi (`InvoiceDraftService.cs` › `ReplayAsync`); paket, etiket, satış durumu, stok yeniden gönderim, uzlaştırma ve
+  karşılaştırma işleri istenenleri (`RequestKeyMatches.cs`). Karşılaştırılan, sunucunun sonradan hesapladığı küme değil kişinin istediğidir:
+  uzlaştırma istenen mağaza listesini (atlanan mağaza dahil) ve yöntemi, stok yeniden gönderim seçilen ürün kartlarını, satış durumu
+  seçilen kartları ya da yazılan barkodları saklar. Uyuşmazsa 409 (`IDEMPOTENCY_KEY_REUSED` ya da `IDEMPOTENCY_KEY_CONFLICT`); aynı anda gelen
+  iki istekten biri yazar, öteki bu cevabı ya da yazılanın sonucunu alır.
+- **Başlayan iş tarayıcı ayrılsa da sürer** ve cevabı saklanır (`IdempotencyMiddleware.cs` › `RunAndCaptureAsync`); kimse beklemiyorsa en çok
+  anahtarın 10 dakikasından kalan süre kadar. Tek istisna beden tablosu çizimidir: Vazgeç çizimi keser (`IdempotencyMiddleware.cs` › `ClientAborted`).
+- **Saklanmayan cevap**: dosya ya da 1 MB'ı aşan cevap saklanmaz. Başarının tekrarı 409 `IDEMPOTENCY_RESPONSE_NOT_KEPT` ile "tamamlandı, yanıtı
+  saklanmadı", retinki 409 `IDEMPOTENCY_REFUSAL_NOT_KEPT` ile "reddedildi, nedeni saklanmadı" der. Panel ilkini bilgi olarak gösterir ve
+  anahtarı yenilemez (`idempotency.ts` › `isFinishedEarlier`).
+- **API kapanırken** (yayın, yeniden başlatma) süren anahtarlı istek 35 sn daha çalışır (`IdempotencyMiddleware.cs` › `ShutdownGrace`), sonra
+  kesilir: kaydı belirsiz olur, bekleyen ekran 503 `INLINE_BUDGET_EXHAUSTED` alır. O ana kadar yazdıkları kalmış olabilir. Kapanış 40 sn'yi
+  aşmaz (`Program.cs` › `ShutdownTimeout`); iptale uymayan istek süreçle birlikte biter ve kaydı 10 dakika dolunca belirsiz olur.
+  **Bu 35 sn'yi almayanlar**, kapanış başlar başlamaz iptal edilir: pazaryerine istek içinde yazan uçlar (anlık işleme alma ve kargo firması
+  değişikliği, Hepsiburada paketi, iade kararı ve teslim alma, bağlantı testi gibi; `InlineExecutionBudget.cs` › `WithServerBudget`) ve
+  Fatura Kes (`InvoicingEndpoints.cs` › `ConfirmWorkspaceAsync`). Fatura Kes sıraya alırken kesilirse ekran 503 alır; sıraya alınmış
+  faturanın işi kuyrukta kalır ve Worker'da sürer.
+- **Hata ile (5xx) biten ya da yarıda kesilen iş belirsiz kalır**: 409 `IDEMPOTENCY_RESULT_UNKNOWN`.
+- **Panel** bağlantı koparsa aynı anahtarla 2, 4 ve 6 sn arayla yeniden sorar; ilk istek hâlâ çalışıyorsa da bu süre içinde bekler ve biten işin
+  sonucunu gösterir (`client.ts` › `fetchThroughRestart`).
 
 ## 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -515,7 +547,7 @@ healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür 
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | İkincil rclone yolu (asıl kopya yukarıdaki panel Google Drive yedeğidir): `deploy/backup/offsite-copy.sh` en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
-| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Gece setinin WAL ek paketi 21 Aralık 2026'dan beri yalnız en yeni tabanı ve tabanın kendi WAL'ını taşır (tabandan sonrası 15 dakikalık artıklarda; PITR için set + `wal-delta` klasörü birlikte gerekir) ve Drive saklaması 7 gündür. Setin her parçasının boyu kopya satırında ve durumda tutulur; son setlerin büyümesiyle Drive 2 geceden kısa sürede dolacaksa aynı bildirim çıkar (RUNBOOK-GERI-ALMA bölüm 9a). Healthwatch ikisini de izler |
+| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın ve kuruluysa telefon bildirimlerinin APNs anahtarının age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Gece setinin WAL ek paketi 21 Aralık 2026'dan beri yalnız en yeni tabanı ve tabanın kendi WAL'ını taşır (tabandan sonrası 15 dakikalık artıklarda; PITR için set + `wal-delta` klasörü birlikte gerekir) ve Drive saklaması 7 gündür. Setin her parçasının boyu kopya satırında ve durumda tutulur; son setlerin büyümesiyle Drive 2 geceden kısa sürede dolacaksa aynı bildirim çıkar (RUNBOOK-GERI-ALMA bölüm 9a). Healthwatch ikisini de izler |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
 (canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas
@@ -555,17 +587,23 @@ _Son doğrulama: 9 Aralık 2026._
   ayrı çalışır, biri düşerse diğerleri sürer:
   1. **Sahipsiz dosyalar**: bilinen türden, 24 saatten eski ve hiçbir kaydın göstermediği dosya silinmek üzere işaretlenir
      (`FileAssetReferences.cs` › `OrphanAge`, `MarkOrphansAsync`).
-  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, turda 200 dosya silinene kadar; silmeden
+  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, turda en çok 200 dosya silinir ve en çok 4 sayfa (800 dosya) okunur; silmeden
      önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`). Satır ancak dosyanın diskte
      kalmadığı kesinleşince kapanır (`PrivateFileStorage.cs` › `DeleteAsync`): silinemeyen dosyanın (izin ya da disk hatası, okunamayan ya da
      yerinde olmayan hesap klasörü: dosyaları geri yüklenmemiş boş bir birim dosyanın silindiğini göstermez) satırı işaretlendiği tarihle kalır ve
-     her turda bir kez yeniden denenir; tur onu atlayıp ötekileri silmeye devam eder. Günlüğe dosyanın yolu (turda en çok 20 dosya) ve toplam satırı
-     yazılır; en eskisi 3 günü geçtiyse toplam satırı hata düzeyindedir (`LeftoverSweep.cs` › `StuckFileAge`). Panelde bir uyarı çıkmaz.
+     yeniden denenir (aynı turda ikinci kez sorulmaz); tur onu atlayıp ötekileri silmeye devam eder. Önce en uzun bekleyenler okunur, turun
+     son sayfası kalanlardan rastgele seçilir: silinemeyen dosya ne kadar çok olursa olsun arkadaki dosyalara da sıra gelir (`PagesPerPass`). Günlüğe dosyanın yolu (turda en çok 20 dosya) ve toplam satırı
+     yazılır; en eskisi 3 günü geçtiyse toplam satırı hata düzeyindedir ve İşlem Takibi › Sorunlar'da hesap başına tek bir `STORED_FILE_DELETE_STUCK` kaydı
+     açılır; 3 günden uzun süredir silinemeyen dosya kalmayınca kayıt kendiliğinden kapanır (`StuckFileIssue.cs` › `Age`, `ReviewAsync`).
      Hesap klasörünün dışını gösteren yol hiç silinmez, satırı, yolu günlüğe yazılarak kapanır.
   3. **Değiştirilmiş eski anahtarlar** silinir.
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
-  6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
+  6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt). Kayıt ancak dosyası silinince
+     kalkar: diskin silmediği dosyanın kaydı kalır (`DELETE_REFUSED`), günlüğe yazılır, her turda bir kez, hiç reddedilmemişlerden sonra denenir
+     ve 3 günü geçince 2. maddedeki sorun kaydını açar (`ProductMediaArchiveService.cs` › `RemoveOrphansAsync`).
+  - Tur bir anda yalnız bir API kopyasında koşar: yayında eski ve yeni kopya bir süre yan yana çalışır, kilidi (`RVLEFTOV`) dolu bulan kopya o
+    turu atlar (`SingleCopyWork.cs` › `LeftoverSweep`).
 - Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10). Bildirimin telefona gönderim kayıtları (`ops.push_claims`, `ops.push_deliveries`) da onunla birlikte gider.
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
@@ -576,6 +614,8 @@ _Son doğrulama: 9 Aralık 2026._
   **Bildirimler** (`operations/pages.tsx` › `mainTab`).
 - **Zamanlanmış Stok ve Fiyat Kontrolü'nün işleri** (turlar ve partiler) çalışmanın kendi kimliğini taşır: iş ayrıntısı yalnız o çalışmanın
   işlerini sayar, öteki kontrollerin işlerini okumaz (`FullStockReconcileContracts.cs` › `RunCorrelation`; `JobDetailReader.cs` › `DetailAsync`).
+- İş ayrıntısındaki **Tarama Türü**, iki stok ve fiyat işini ayırır: Stok ve Fiyat Kontrolü'nün işinde "Stok ve fiyat kontrolü turu", 15 dakikada
+  bir gitmemiş değerleri gönderen işte "Bekleyen stok ve fiyat gönderimi" yazar (`JobDetailReader.cs` › `ScanAsync`).
 - **Pazaryeri Karşılaştırması** her pazaryeri için bir kart gösterir: en yeni sonuç kartta, öncekiler Geçmiş'te, sayfa başına 25 sonuç. Geçmiş'te sizin
   başlattığınız sonuçların saklananları (son 5, en çok 30 günlük; `MarketplaceComparisonRetention.cs` › `Settings`) ve Stok ve Fiyat
   Kontrolü'nün son 7 gündeki okumaları vardır: gece okuması, kanıt okuması ve saatlik okumalar (`MarketplaceComparisonService.cs` › `HistoryAsync`).
@@ -586,7 +626,8 @@ _Son doğrulama: 9 Aralık 2026._
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
   Boş listenin **Temizle**'si durum çiplerini ve Görülenleri Gizle'yi de kaldırır. Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
-- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir. Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
+- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir (olağan ilerlemede en çok 15 sn'de bir; duran, iptal edilen ya da birinin
+  yeniden denediği iş öteki sekme ve cihazlarda da hemen görünür: `JobStateMachine.cs` › `RetriedOperation`). Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
   yeni gelen işlerin ilk sayfadan aşağı ittiği satırlar listede kalır, arada bir sayfadan çok iş geldiyse eski sayfalar baştan okunur
   (`job-list-query.ts` › `withFreshFirstPage`).
 - **Sorunlar satırının metni** (sahip kararı 22 Ara 2026): bir satır iki kısa cümledir: ne oldu (kaç varyant, ortak neden bir kez),
@@ -594,9 +635,10 @@ _Son doğrulama: 9 Aralık 2026._
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
-- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası (Bulunamayan İlan ya da Gönderilemeyen
-  Teklif) "…, Siyah, 3 beden" diye bir satırda toplanır; **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
-  Kayıtlar beden başına kalır: sekme ve menü sayıları bedenleri sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası
+  "…, Siyah, 3 beden" diye bir satırda toplanır; Diğer'deki fiyat-stok reddi, boş Web Color, panelde olmayan özellik değeri ve PttAVM varyant kayıtları da
+  (varyantı kaydın anahtarından bulunur, `OtherIssueVariants.cs` › `ReadAsync`); **Bedenleri Göster** her bedeni kendi düğmeleriyle açar; göz düğmesi satırdaki bütün bedenleri Görüldü yapar (Diğer'de göz düğmesi yoktur).
+  Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları bu satırları sayar: metni ya da durumu (Açık, Yeniden Açıldı) ayrı olan bedenler listede de sayıda da ayrıdır (`OperationalProblemService.cs` › `CountsAsync`), Geçmiş ve sayfa altındaki toplam kayıtları sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
@@ -609,6 +651,8 @@ _Son doğrulama: 9 Aralık 2026._
   (`ExchangeInvoiceResendNoticeTexts.cs` › `ExchangeInvoiceResendNoticeTexts`; `JobFailureAlerts.cs` › `RaiseAsync`).
 - **Stok** (Sorunlar türü): stok yetmediği için siparişi stoktan düşülemeyen model; model başına bir kayıt, sayılır, zilde bir kez çalar (4.5).
   Satırda model kodu ve ne yapılacağı yazar, düğmesi yalnız Görüldü'dür (`StockShortfallNotices.cs` › `OpenByModelAsync`).
+- **Eşleşmeyen Satış** (Sorunlar türü): kodu panelde bulunmadığı için stoktan düşülmeyen satış; mağazanın her kodu için bir kayıt, sayılır (4.5).
+  Düğmesi yalnız Görüldü'dür (`UnmatchedOrderLineNotices.cs` › `RecordAsync`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:

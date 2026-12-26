@@ -43,7 +43,7 @@ provası ve migrate atlanır. Çalışan app imajı ek olarak `manual-<yeni sha>
 `marketplacehub-app:manual-<caddy rev>`) bulunur. Şüphede tam deploy: çalışan sürüm bilinmiyorsa, elle çalıştırmada,
 yazma ayarı geçersiz kılındığında, aynı sürümün `redeploy`'unda, `RAVENCIA_DEPLOY_MODE=full` ile ya da api/worker'ın
 Compose yapılandırma özeti (`docker compose config --hash`, ör. `production.env` değişikliği) çalışan konteynerin
-`com.docker.compose.config-hash` etiketinden farklıysa. Gizli dosya (`deploy/secrets/*.txt`) içeriği özete girmez:
+`com.docker.compose.config-hash` etiketinden farklıysa ya da istenenden az worker kopyası çalışıyorsa. Gizli dosya (`deploy/secrets/*.txt`) içeriği özete girmez:
 onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`. Log satırı: `Release scope: web-only.`
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; yayın (Ship iş akışı ya da `ship.sh`'ın yerel yolu) caddy yeni sha'dayken ve aradaki fark yalnız-web
@@ -69,7 +69,8 @@ olmadığı için canlılığını kalp atışı dallarıyla gösterir: `ship-be
 yenisi açılıp öncekisi silinir (`queue.sh beat`, betik yaşadıkça). Son atışı 10 dakikadan eski ya da hiç atışı olmayan yerel bilet ve
 kilit dalı bayattır ve sonraki yayın tarafından silinir; atışları okunamayan bilet canlı sayılır. Böylece yerel yol da bir Ship
 çalışmasıyla aynı anda `main`'e çıkmaz; GitHub bileti reddederse `not pushed: the ship ticket could not be taken (GitHub API)` ile durur,
-kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir, birleşmeyi yeniden doğrular ve iter.
+kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir; tek başına giden
+commit `codex/train-alone-<konu>-<zaman>` dalında bütün denetimlerle doğrulanır ve itilir.
 Sınır: kalp atışı makinenin saatini kullanır; saati 10 dakikadan fazla geri olan bir bilgisayarın bileti canlıyken bayat görünebilir
 (o durumda da `main`'e yalnız ata kontrolüyle itilir, force-push yoktur). Saati X dakika ileri olan bir bilgisayarın ölmüş bileti ise
 kuyruğu 10 + X dakika bekletir. Yerel yol GitHub kuyruğuna girmeden önce kuyrukta ya da koşmakta olan Ship çalışması kalmayana kadar
@@ -87,8 +88,8 @@ ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** do
 hepsini canlıya çıkarır; her yayın kendi `pushed (train: …)` ve `live:` satırını yazar. Kurallar aynıdır: `main`'e force-push yok;
 itme yalnız `git merge-base --is-ancestor origin/main <sha>` iken; birleşik sha Validate'ten geçmeden `main`'e gitmez. Birleştirmede
 çakışma, kırmızı tren Validate'i, itmeden önce durdurulmuş bir yayın (canlılık işareti iki dakikadır yenilenmemiş), ship dışından ilerlemiş
-`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, kendi Validate'ini
-koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
+`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, bütün denetimleri kendi
+`codex/train-alone-*` dalında koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
 olur. Trenden düşen yayın bir daha trene alınmaz; `SHIP_TRAIN=0` ile başlayan yayın tek başına gider ve trene alınmaz. Deploy'un SSH
 yeniden denemesini yalnız treni süren yayın ister. Bugünkü "main ilerledi → birleştir → yeniden doğrula" yolu tek başına giden her yayında
 aynen durur. Satırların anlamı `.claude/skills/ship/SKILL.md`'de; davranışı sahte bir uzak depo, sahte `gh` ve sahte `ssh` ile
@@ -106,6 +107,10 @@ Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) ü
    başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
    hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
    DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
+   API kapanırken süren istekleri en çok 40 sn bekler (`ShutdownTimeout`). Anahtarlı bir yazma isteği 35 sn'de bitmezse yarıda kesilir: tekrar kaydı
+   `UNKNOWN` olur ve aynı anahtarla ikinci kez çalışmaz (`IdempotencyMiddleware.cs` › `ShutdownGrace`). Pazaryerine istek içinde yazan uçlar
+   (`WithServerBudget`) ile Fatura Kes bu 35 sn'yi almaz: kapanış başlar başlamaz iptal edilir (`InlineExecutionBudget.cs`,
+   `InvoicingEndpoints.cs` › `ConfirmWorkspaceAsync`; ayrıntı `docs/kilavuz/06-altyapi-ve-islem-takibi.md` 6.7).
    Açılan kopya en çok kullanılan okumaları (sipariş, fatura, ürün ve Hakediş özetleri, Genel Bakış panelleri, bağlantılar, zil,
    Siparişler ile Ürünler'in ilk sayfası) arka planda bir kez çalıştırır; ilk kullanıcı derleme süresini beklemez. Yalnız okur,
    sağlık kontrolünü bekletmez; logda `Read warm-up` satırı, kapatmak için `ReadWarmup:Enabled=false` (`ReadPathWarmup.cs`).
@@ -248,8 +253,9 @@ bu kural ona engel olmaz).
 Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
 environment'ında durur: "Buluttan yayın ve canlı denetim".
 
-Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) bir turda en çok 3 kez
-dener; denemeler arasında 20 ve 40 sn beklenir. Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) yeniden
+dener: ilk tur bir kez (10 sn) dener ve hemen yeni bir çalıştırıcıya devreder, sonraki iki tur en çok 3 kez dener (20 ve 40 sn
+aralarla). Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
 sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz.
 
 ### SSH bağlantısı kurulamazsa: yeni çalıştırıcıda yeniden deneme (11 Aralık 2026)
@@ -1214,10 +1220,12 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
   anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, `installed <Key ID>` yazar. Sır emaneti
-  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
+  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` ve anahtar değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
   kurulmuştur (`--remove` da böyledir). Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
+- **Yedeği:** anahtar kuruluyken `apns_key.txt` şifreli sır emanetine girer (RUNBOOK-GERI-ALMA.md bölüm 5); betik kurmanın ve
+  kaldırmanın sonunda emaneti yukarıdaki gibi yeniler.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
   kayıtlı parolasını önermez.
 - **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
@@ -1225,7 +1233,7 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
 - **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
   en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
-- Test: `tests/ops/test-install-apns-key.sh`.
+- Testler: `tests/ops/test-install-apns-key.sh`, emanet için `tests/ops/test-offsite-extras.sh`.
 
 ## Bulut oturumları
 
@@ -1320,9 +1328,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar: önce tren işaretine, işaret
    yoksa `main`'in kendisine (`pushed (main already carries <sha>)`). Kilidi tutan yayın trenindeki
    yayınları, sayılarına göre, aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
-   bilet olan yayın 130, en arkadaki 60, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 455, on
-   yayın birlikte 980. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
+   bilet olan yayın 130, en arkadaki 60, kilidi tutan 257 (iki yayınlı tren) ile 309 (dokuz yayınlı) arası; üç yayın birlikte 468, on
+   yayın birlikte 993. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
    sayısını `tests/ops/test-ship-actions-queue.sh` sabitler.
+   Beklenen Validate'e 30 sn arayla, genellikle bittiği dakikalarda (3,5–7. dakika) 10 sn arayla bakılır; Deploy'a sahibin anahtarıyla 10 sn arayla.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
@@ -1335,7 +1344,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    Kilidi tutan yayının kendisi böyleyse ötekileri sıraya bırakır ve kilidi bırakmadan tek başına devam eder (`train: this ship's merge with
    main changes <dosya>; it goes on alone`): birleşmesini GitHub kabul ederse yayınlanır, reddederse adım 5'teki iletiyle durur.
    Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
-   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren, yanına alınan yayınların hâlâ
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yalnız ağır denetimlerin yakaladığı hata dalda görünmez, bu
+   yüzden onu taşıyan tren dağılır ve hatalı yayın tek başına giderken durur. Yeşil tren, yanına alınan yayınların hâlâ
    beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki
    kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
    `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
@@ -1350,9 +1360,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    (`train: codex/x is on main; its own validate run … cancelled`): o commit'leri tren doğrulamıştır, koşu yalnız çalıştırıcı tutar; dala
    sonradan itilen commit'in koşusuna dokunulmaz. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
-5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
-   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
-   Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir ve
+   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz). `main`'e gidecek commit (dalın ucu ya da birleşme)
+   `codex/train-alone-<çalışma>-<deneme>` dalına itilir, orada bütün denetimlerle doğrulanır (adım "Validate the release",
+   `validate: every check on …`); dal adım "Leave the queue"da silinir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
    `SHIP_TOKEN`'ın Workflows izni yoksa GitHub iş akışı dosyası değiştiren birleşmeyi reddeder: `.github/workflows/` dosyasına dokunan dal,
    `main` o dosyayı değiştirdiyse yayından önce elle `main` ile birleştirilir (`not pushed: the merge with main changes <dosya>, which the
    ship token may not push; merge main into codex/<konu> by hand and ship again`). GitHub'ın itmeyi gerçekten reddetmesi (korumalı
@@ -1438,10 +1449,23 @@ tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.
 
 Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
-`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır;
+kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewController.swift` › `matchScrollView`).
+Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışında boş bir yere dokununca ya da sayfa
+(açık pencerede pencerenin içi) klavyenin üstüne doğru aşağı çekilince kapanır; çekmek yalnız içeriği kayacak kadar uzun yerde işler. Fiyat,
+stok ve desi gibi rakam alanlarının klavyesinde onay tuşu yoktur, orada bu iki yol geçerlidir. Alanın etiketine dokunmak klavyeyi kapatmaz. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
 
-**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
-da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
+**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulama parola alanını ne okur ne doldurur.
+Giriş kabul edilince panel e-postayı ve parolayı bir kez uygulamaya verir (`save-password.ts` › `offerPasswordToPhone`), uygulama da
+saklamadan ve günlüğe yazmadan iOS'a iletir (`RavenciaShellPlugin.swift` › `savePassword`, `ASCredentialDataManager`, iOS 26.2 ve sonrası);
+kaydedilsin mi diye iOS kendi penceresinde sorar. Uygulama bunu yalnız `https://panel.ravencia.com` sayfası isterse yapar. iOS verilen yanıtı
+söylemediği için girişte aynı hesap için en çok 30 günde bir sorulur; parola
+son sorudan sonra değiştiyse (başka cihazda da olsa) beklenmez, değişiklik zamanını girişin yanıtı söyler (`users.PasswordChangedAt`). "Oturum
+Doldu" penceresindeki giriş de böyledir. Telefonda bunun için yalnız e-postanın tuzlanmış özeti ve tarih durur.
+Değiştirilen parola her seferinde sorulur. Aynı anda tek soru
+açılır ve bir soru kapandıktan sonra 30 saniye yenisi açılmaz; sayfadaki bir betik pencereyi üst üste açtıramaz. Tek kullanımlık parola sorulmaz, yerine konan sorulur. iOS 26.2'den eski telefonda sorulmaz:
+Apple'ın belgesine göre oradaki eski çağrı (`SecAddSharedWebCredential`), kayıtlı hesap yoksa kullanıcıya sormadan tamamlanır. Hata ayıklama derlemesinde yöntem yoktur, çünkü Capacitor
+orada çağrıların içeriğini günlüğe yazar. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
 `/.well-known/apple-app-site-association` (yukarıda "Kenar"). Telefon dosyayı Apple'ın sunucusundan, uygulama kurulurken ve sonra haftada
 yaklaşık bir okur; Apple değişikliği 24 saat içinde alır. Bu yüzden önce panel yayınlanır,
 `https://app-site-association.cdn-apple.com/a/v1/panel.ravencia.com` dosyayı gösterince yeni derleme yüklenir. Apple Developer'da
@@ -1453,15 +1477,17 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 `.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
-  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
-  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, iki temada kaydırılmış sayfa, yazdırma, kilit, uygulama değiştiricideki örtü) `ios-screenshots` artefaktı
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz. Sayfa simülatörde kımıldamaz (`simulator-still.js`): ekran kartı olmayan
+  çalıştırıcı, hareketli giriş sayfasının üstünde açık klavyeyi çizmeye yetişemez. Ekran görüntüsü bir dakikada gelmezse bir kez daha denenir.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
-  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını, commit'teki paket listelerinin güncel olduğunu ve logo görsellerinin web'in
+  bugünkü dosyalarından üretildiğini (`mobile/scripts/sync-brand.mjs`) gösterir.
   Dependabot yalnız `package.json` ile `package-lock.json`'u değiştirir; Capacitor sürümü değişince yalnız son adım
   (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
   Aynı anda en çok 3 güncelleme PR'ı açık durur (`open-pull-requests-limit`); Dependabot'un her yeni push'u ve rebase'i iki mac işini
   yeniden başlatır, dalın süren çalışması iptal edilir.
-- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Önce logo görsellerini `archive` gibi denetler (eskiyse durur). Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
 
@@ -1521,7 +1547,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-analyze`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
-  (26 şerit, 13 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (28 şerit, 14 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
   `--no-build` ile test eder. Bu derleme ve sunucudaki imaj derlemesi çözümleyicileri (analyzer) çalıştırmaz (`-p:RunAnalyzers=false`);
   aynı kaynağı çözümleyicilerle `backend-analyze` derler, bir uyarı onu kırmızı yapar ve `gate` onu da ister. Backend testleri
@@ -1545,6 +1571,14 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
   PostgreSQL için yansımayla yöntem yöntem yineler.
+- **Ağır denetimler yayında koşar** (`plan` › `postgres_needed`, `design_needed`): `backend-postgres` ve `ui-design` bir koşunun makine süresinin
+  yaklaşık dörtte üçüdür ve GitHub hesapta aynı anda en çok 40 iş çalıştırır. `codex/<konu>` push'u ikisini atlar; `main`'e gidecek her commit
+  onları `codex/train-*` dalında koşar (tren ya da tek başına giden yayının `codex/train-alone-*` dalı). `main` push'u, pull request ve elle
+  başlatılan koşu da her şeyi koşar: dalda yayından önce tam sonuç isteyen
+  `gh workflow run ci.yml --ref codex/<konu>` der. Atlayan bir koşunun yeşili commit'i doğrulanmış saydırmaz: `prior-validate.sh`
+  ve taban seçimi yalnız `main` ve `codex/train-*` koşularını sayar, işaret de yazılmaz; böyle bir commit `main`'e başka yoldan gelirse
+  `main`'in kendi Validate'i her şeyi koşar ve Deploy onu bekler. `tests/ops/test-ci-prior-validate.sh`, `test-ci-gate.sh` ve
+  `test-ship-actions-refs.sh` sınar.
 - Ön yüz denetimleri (typecheck, lint, test, build, paket bütçesi) yalnız `frontend` işinde koşar; kenar imajı
   (`Dockerfile.production`, CI `image-edge` ve sunucu) yalnızca `npm run build:assets` ile paketi üretir
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
@@ -1575,13 +1609,14 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - **Aynı commit iki kez doğrulanmaz** (`plan` › "Look up an earlier green run of this commit", `.github/scripts/prior-validate.sh`): kuyruk
-  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da dalın commit'inin kendisidir. `main`
+  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da tek başına giden yayının commit'inin kendisidir. `main`
   push'undaki koşu bu commit için yeşil bir koşu bulursa yalnız `plan`, `ops`'un anlık adımları (önceki `main`'le karşılaştıran kapılar dahil),
   `image-mirror`, `nuget-cache` ve `gate` koşar; `backup-chain`, `postgres-boot` ve `ops`'un uzun adımları (kabuk testleri, shellcheck,
   systemd, Compose) da atlanır. Koşu yine `main`'in kendi yeşil Validate'idir: Deploy aynı sinyali bekler, işaretler ve NuGet önbelleği yine
   `main`'in önbelleğine yazılır. Önceki koşu ancak şunların hepsi doğruysa sayılır: aynı `head_sha` (dolayısıyla aynı ağaç ve aynı `ci.yml`),
-  bu deponun kendi `push` koşusu (`main` ya da `codex/**`; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
+  bu deponun kendi `push` koşusu (`main` ya da `codex/train-*`; öteki `codex/**` dalları ağır denetimleri atlar; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
   Başka sha (birleştirme commit'i, değişen `ci.yml`), kırmızı ya da iptal edilmiş koşu ve üç denemede cevap vermeyen GitHub: her şey koşar.
+  `ops` aynı soruyu kendisi sorar ve `plan`'ı beklemeden onunla birlikte başlar.
   `tests/ops/test-ci-prior-validate.sh` ve `test-ci-gate.sh` sınar.
 - `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
@@ -1697,7 +1732,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
-  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 8 paralel dilime dağıtılır
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 10 paralel dilime dağıtılır
   (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
   her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
   pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Rota süreleri

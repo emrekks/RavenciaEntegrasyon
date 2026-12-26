@@ -150,7 +150,8 @@ public sealed partial class ShopifyHttpClient
                         priced ? new RemoteOperationLine(barcode, false, variantId, PriceOnlyAppliedCode, true, PriceOnlyAppliedStatus) : null);
                 if (HasUserErrors(stockMutation.Value.GetProperty("inventorySetQuantities"), out var stockError))
                 {
-                    results.Add(new(barcode, false, null, "SHOPIFY_INVENTORY_REJECTED", false, stockError));
+                    // The price written just before stays written: the line says so, and is refused for good like any refused stock.
+                    results.Add(new(barcode, false, null, priced && priceRefusal is null ? StockRefusedPriceWrittenCode : "SHOPIFY_INVENTORY_REJECTED", false, stockError));
                     continue;
                 }
                 results.Add(priceRefusal is null
@@ -169,6 +170,8 @@ public sealed partial class ShopifyHttpClient
     internal const string PriceOnlyAppliedStatus = "PRICE_ONLY_APPLIED";
     // A line whose stock was written while Shopify refused its price: the stock is Shopify's, the price goes again.
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
+    // A line whose price was written while Shopify refused its stock: the price is Shopify's, the refused stock is not sent again by itself.
+    internal const string StockRefusedPriceWrittenCode = "SHOPIFY_STOCK_REJECTED_PRICE_WRITTEN";
 
     // The answer of a price-stock send cut off by an error after `results` (ADAPTOR-DIGER-1, see PushPriceAndInventoryAsync).
     // Whatever the error's class: a line Shopify applied stays applied, so a lasting error (Authentication, Validation)

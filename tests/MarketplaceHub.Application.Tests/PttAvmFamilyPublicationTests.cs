@@ -85,6 +85,22 @@ public sealed class PttAvmFamilyPublicationTests
         Assert.Equal("PTTAVM_VARIANT_OPTIONS_REQUIRED", PttAvmProductPublicationComposer.PlanFamily(rows, []).Error!.Code);
     }
 
+    // The publish window's check lists what every variant lacks at once; the send still stops on the first of them.
+    [Fact]
+    public void ACheckListsEveryVariantsReasons()
+    {
+        var rows = TwoColoursThreeSizes();
+        rows[1] = Variant(" ", "Lacivert", "");
+        rows[5] = Variant("mzdb003yesll", "Yeşil", "L", price: null, quantity: null);
+        List<PttAvmProductPublicationComposer.FamilyError> found = [];
+        var (plan, error) = PttAvmProductPublicationComposer.PlanFamily(rows, [], found);
+        Assert.Null(plan);
+        // A variant without a price row has no KDV rate or quantity to judge: its price is the one thing missing.
+        Assert.Equal(["BARCODE_REQUIRED", "PTTAVM_VARIANT_OPTIONS_REQUIRED", "CHANNEL_OFFER_REQUIRED"], found.Select(x => x.Code));
+        Assert.Equal(found[0], error);
+        Assert.Equal(found[0], PttAvmProductPublicationComposer.PlanFamily(rows, []).Error);
+    }
+
     [Fact]
     public void VariantsMustDifferInBarcodeAndOptions()
     {

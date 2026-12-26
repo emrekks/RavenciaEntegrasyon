@@ -6,6 +6,12 @@ import { testConnection } from '../../../../test/connection'
 
 vi.mock('../../../../shared/api', async original => (await import('../../../../test/publish-gaps-world')).worldApi(await original<typeof import('../../../../shared/api')>()))
 
+// The product's own form has its tests (ProductEditorWindow.test.tsx); here only which product and field it opens on, and its closing after a save.
+vi.mock('../../product-editor/ProductEditorWindow', () => ({
+  default: ({ productId, field, onClose }: { productId: string; field: string; onClose: (saved: boolean) => void }) =>
+    <div role="dialog" aria-modal="true" className="editor-window" data-place={`${productId}:${field}`}><button type="button" onClick={() => onClose(true)}>Kaydedip Kapat</button></div>
+}))
+
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { resetWorld, world } from '../../../../test/publish-gaps-world'
 import { WithToasts, footLine, panel, selectSide, sideLabels, stepHead, stepNote, stepState, stepTitles, toasts } from '../../../../test/publish-gaps-ui'
@@ -174,16 +180,26 @@ describe('Eksikleri Gider › Ürün Bilgileri', () => {
     expect(world.calls.some(call => call.startsWith('PUT'))).toBe(false)
   })
 
-  it('sends a field only the product’s form holds there, on that field', async () => {
+  it('opens the product’s form over the window for a field only it holds, and checks the product again after a save there', async () => {
     world.products.c1 = { ...world.products.c1, description: '' }
     await open()
     selectSide('Ürün Bilgileri')
     expect(stepTitles()).toEqual(['Materyal', 'Açıklama'])
     act(() => stepHead('Açıklama').click())
     expect(fill('Açıklama', 'MZ03')).toBeUndefined()
-    expect(hint('Açıklama')).toBe('Ürün yeni sekmede açılır, bu pencere açık kalır.')
-    const link = row('Açıklama', 'MZ03')!.querySelector<HTMLAnchorElement>('a.pg-button')!
-    expect([link.textContent, link.getAttribute('href'), link.target]).toEqual(['Ürünü Aç', '/products/c1?alan=description', '_blank'])
+    expect(hint('Açıklama')).toBe('Ürünün formu bu pencerenin üstünde açılır; kaydedip kapatınca yeniden kontrol edilir.')
+    expect(panel().querySelector('a.pg-button')).toBeNull()
+    await press(row('Açıklama', 'MZ03')!.querySelector<HTMLButtonElement>('button.pg-button')!)
+    const editor = () => document.querySelector<HTMLElement>('.editor-window')
+    expect(editor()!.dataset.place).toBe('c1:description')
+    // Saved there: only that model's records are read again, the gap is gone and the window is where it was.
+    world.products.c1 = { ...world.products.c1, description: 'Pamuklu gömlek' }
+    world.calls.length = 0
+    await press(editor()!.querySelector('button')!)
+    expect(editor()).toBeNull()
+    expect(readProducts()).toEqual(['GET /products/c1'])
+    expect(row('Açıklama', 'MZ03')).toBeNull()
+    expect(document.querySelector('[role="tab"][data-tab="gaps"]')!.getAttribute('aria-selected')).toBe('true')
   })
 
   it('gives a role that may not write a whole model the product’s form instead', async () => {
@@ -191,10 +207,11 @@ describe('Eksikleri Gider › Ürün Bilgileri', () => {
     selectSide('Ürün Bilgileri')
     expect(fill('Materyal', 'MZ01')).toBeUndefined()
     expect(fillAll('Materyal')).toBeNull()
-    expect(hint('Materyal')).toBe('Ürün yeni sekmede açılır, bu pencere açık kalır.')
-    expect([...table('Materyal')!.querySelectorAll('a.pg-button')].map(link => [link.getAttribute('aria-label'), link.getAttribute('href')])).toEqual([
-      ['MZ01: ürünü yeni sekmede aç', '/products/a1?alan=attribute%3Amateryal'], ['MZ03: ürünü yeni sekmede aç', '/products/c1?alan=attribute%3Amateryal']
-    ])
+    expect(hint('Materyal')).toBe('Ürünün formu bu pencerenin üstünde açılır; kaydedip kapatınca yeniden kontrol edilir.')
+    expect([...table('Materyal')!.querySelectorAll('button.pg-button')].map(button => button.getAttribute('aria-label'))).toEqual(['MZ01: ürünü aç', 'MZ03: ürünü aç'])
+    await press(table('Materyal')!.querySelector<HTMLButtonElement>('button.pg-button')!)
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('a1:attribute:materyal')
+    await press(document.querySelector<HTMLButtonElement>('.editor-window button')!)
     // The mappings stay this role's to save.
     selectSide('Trendyol')
     expect(document.querySelector('.vp-trigger')).not.toBeNull()

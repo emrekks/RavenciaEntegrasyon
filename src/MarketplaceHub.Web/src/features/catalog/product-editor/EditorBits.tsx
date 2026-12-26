@@ -41,6 +41,8 @@ export function RequiredLabel({ children }: { children: ReactNode }) {
 }
 // The product list's "Platformlarda Yayınla" opens the editor's publish step in a popup: the same cards, checks and
 // Yayınla, without the page heading, the step bar or the leave-page guard (the popup closes instead of navigating).
-export function EditorShell({ publishOnly, className, title, eyebrow = 'Katalog', meta, children }: { publishOnly: boolean; className: string; title: string; eyebrow?: string; meta?: ReactNode; children: ReactNode }) {
+// `bare`: inside a window, which has its own head.
+export function EditorShell({ publishOnly, bare = false, className, title, eyebrow = 'Katalog', meta, children }: { publishOnly: boolean; bare?: boolean; className: string; title: string; eyebrow?: string; meta?: ReactNode; children: ReactNode }) {
+  if (bare) return <div className={className}>{children}</div>
   return publishOnly ? <div className={`${className} product-publish-popup`}>{children}</div> : <Page className={className} title={title} eyebrow={eyebrow} meta={meta}>{children}</Page>
 }

@@ -45,8 +45,13 @@ düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
 
-**Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan sipariş sessizce atlanmaz; Sorunlar'a yazılır ve
-numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
+**Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan ya da panelin tanımadığı bir durumla
+gelen sipariş sessizce atlanmaz; Sorunlar'a yazılır ve numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
+Listelenen satır panelde zaten varsa, liste onu yinelese de yeniden yazılmaz ve bu yüzden yeniden okunmaz. Sipariş panelde olup o satırı
+eksikse her eksik satır stok koduyla ayrı yazılır ve sipariş numarasıyla yeniden okunur. Kayıt, hangi okuma getirirse getirsin satır panele
+gelene kadar açık kalır, yaşından kapanmaz; satır gelince (ya da sipariş ya da bağlantı panelden silinince) kendiliğinden kapanır
+(`HepsiburadaStatuslessOrders.cs` › `CloseArrivedAsync`). Numarayla okuma satırı getirmezse sipariş bu yüzden en erken bir hafta sonra yeniden
+okunur (`RejectedOrderRereadPolicy.cs` › `AfterReadWithoutLine`).
 
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
@@ -216,10 +221,11 @@ _Son doğrulama: 9 Aralık 2026._
 |---|---|---|
 | Requested | NEWREQUEST, takip linki olmayan CREATED | Talep Oluşturuldu |
 | InTransit | takip linki olan CREATED | Taşımada |
-| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, INANALYSIS, WAITINGFRAUDCHECK, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
+| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
 | Approved | ACCEPTED/APPROVED, Shopify OPEN | Onaylandı |
 | Rejected | REJECTED, Shopify DECLINED | Reddedildi |
 | Disputed | UNRESOLVED, INDISPUTE | İhtilaflı |
+| Suspended | INANALYSIS, WAITINGFRAUDCHECK (Trendyol iadeyi kendisi inceliyor); Onayla/Reddet çıkmaz | Askıya Alındı |
 | Completed | COMPLETED/REFUNDED, Shopify CLOSED | Tamamlandı |
 | AwaitingShipment | müşteri iadeyi henüz göndermemiş | Kargo Bekliyor (`status-labels.ts` › `AWAITING_SHIPMENT`) |
 | Unknown | tanınmayan her ham durum; Onayla/Reddet çıkmaz, sorun kaydı açılır | Bilinmiyor |
@@ -229,6 +235,12 @@ _Son doğrulama: 9 Aralık 2026._
 Trendyol durumu talebe değil her ürüne verir: talebin durumu, **iptal edilmemiş ilk ürününkidir**. Talepte bir ürün iptal edilip
 diğerleri sürerse iade listede kalır ve kalan ürünler onaylanır ya da reddedilir; talep ancak bütün ürünleri iptalse iptal
 sayılır (`ReturnModels.cs` › `ReturnLineStatusPolicy.ClaimWord`).
+
+**Trendyol'un incelediği iade**: Trendyol bir iadeyi (onaylanmış ya da reddedilmiş olsa da) kendi kontrolüne alınca iade **Askıda
+İadeler**'de düğmesiz durur, "Aksiyon Bekleyen" ve "Bekleyen İadeler" sayılarına girmez. Açık İade Takibi onu okumayı sürdürür;
+Trendyol karar verince kendiliğinden Onaylanan'a ya da Reddedilen'e geçer, kararı sana bırakırsa Aksiyon Bekleyen'e döner. Talebin
+başka bir ürünü senin kararını bekliyorsa talep Aksiyon Bekleyen'de kalır ve düğmeler yalnız o ürün içindir (`ReturnModels.cs` ›
+`ReturnLineStatusPolicy.Resolve`).
 
 **n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
 Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Talep **Aksiyon Bekleyen**'dedir
@@ -283,7 +295,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   "Gönderilen ret geri alınamaz".
 - **Ret formu**: ret nedeni pazaryerinin kendi listesinden; açıklama zorunlu, en çok 500 karakter.
 - **Kanıt** ("Kanıt (PDF/JPEG/PNG, En Fazla 10 MiB)"): Hepsiburada ve N11'de istenmez; diğerlerinde ret nedeni kanıt
-  istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer.
+  istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer. Dosya yüklenirken gönder düğmesi "Yükleniyor…" yazar ve kapalıdır.
   Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister. Yüklenen her dosya adıyla görünür ve adına basılarak kaldırılır; yalnız kalanlar gönderilir.
 - **Sonucu belli olmayan karar**: pazaryerinin yanıtı kesinleşmediyse bildirim "Doğrulanıyor" der, pencere kapanır ve panel sonucu kendisi okur; hiç cevap gelmediyse, sunucunun süresi yetmediyse ya da önceki karar daha sonuçlanmadıysa "Sonucu Bilinmiyor" der.
   "İletilemedi" yalnız kesin rette yazar (`return-decision-outcome.ts` › `openDecisionEnding`).
@@ -341,6 +353,7 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
     İade detayında stok kabulü açılır, sipariş **Yeniden Gönderimler**'e **Değişim** etiketiyle girer (4.2).
   - **İşareti Kaldır** talebi Trendyol'un bildirdiği hâle döndürür. Trendyol talebi sonradan reddedilmiş göstermezse okuma işareti kendisi
     kaldırır ve `RETURN_EXCHANGE_MARK_LAPSED` sorununu açar (`ReturnIngestionService.ReturnIngestion.cs` › `ApplyReadToStoredClaimAsync`).
+    Trendyol iadeyi kendi kontrolüne aldıysa (Askıda İadeler) işaretler durur; ne olacağına Trendyol'un sonucu gelince bakılır.
     Trendyol değişim paketini bildirmemişse iki yolda da elle konmuş **Kargoya Verildi** işareti birlikte kalkar.
   - Denetim kaydı: `RETURN_EXCHANGE_MARKED_APPROVED` / `RETURN_EXCHANGE_MARK_REMOVED`
     (`ReturnDecisionService.ExchangeMark.cs` › `MarkExchangeApprovedAsync`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog`).
@@ -359,6 +372,9 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
   bildirim de kapanır. İş yeniden denendiğinde talep değişimle kapanmış görünmüyorsa, fatura iptal sürecindeyse ya da sipariş tümden iptalse
   link gönderilmez, kayıt ve bildirim "Artık Gerekmiyor" diye kapanır (`MarketplaceInvoiceDelivery.cs` › `NoLongerDueAsync`;
   `ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
+- **İade Senkronizasyonu** (sayfanın sağ üstü): her etkin mağaza için iadelerin tam okumasını sıraya alır. Mağazanın zamanlanmış iade okuması
+  sürüyorsa bu tam okuma onun ardına ayrı iş olarak girer; aynı düğmeye yeniden basılırsa sıradaki iş geçerlidir, ikincisi açılmaz
+  (`SalesJobService.Jobs.cs` › `EnqueueReturnSyncAsync`).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
@@ -372,6 +388,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
+- Faturalar sayfasının sipariş ayrıntısında pazaryerinin KDV oranını bildirmediği satır "KDV %0" değil **KDV bilinmiyor** yazar (`InvoiceWorkspacePageRows.cs` › `InvoiceWorkspaceLineView`).
 - Önizlemenin **Sayın** kutusu kişi alıcıda **Ad** ve **Soyad**'ı faturaya gittiği gibi ayrı iki satırda, şirkette unvanı tek satırda gösterir
   (`InvoiceDraftDocument.tsx` › `DraftParties`).
 - Önizleme açıkken sipariş ya da fatura verisi değişirse onay reddedilir ve önizleme yenilenir; pazaryerinin yalnız yeniden okunup aynı bulunması
@@ -449,6 +466,9 @@ _Son doğrulama: 9 Aralık 2026._
   (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`). Toplu kesimde her sipariş kendi sonucunu alır: biri o sırada başka bir işlemle
   çakışırsa yalnız o sipariş "bu onayla fatura kesilmedi" diye adıyla yazılır, ötekiler kesilir ve özet "Toplu Fatura Kısmen Kesildi" der
   (`InvoiceWorkspaceWorkflow.cs` › `ConfirmOneAsync`).
+- **Onay yalnız kendi siparişinin faturasını sıraya alır**: siparişin taslak anahtarı altında başka bir siparişin taslağı bulunursa tutar
+  aynı olsa da hiçbir şey gönderilmez, satır "bu istek anahtarı başka bir siparişin faturası için kullanılmış" der
+  (`InvoiceDraftService.cs` › `ReplayAsync`).
 
 **e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
 
@@ -702,7 +722,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Model** (`InventoryModels.cs`): her varyantın **eldeki stoğu** (`OnHand`), ayrılmış (`Reserved`), kullanılabilir
   (`Available`) ve pazaryerinde son görülen miktarı; her hareket **stok defterine** bir satır yazar.
 - **Depo**: depo modeli var ama okuma ve yazmanın hepsi tek **ana depo** (`MAIN`) konumunda yapılır; ekranda "Depo" etiketi
-  yok. Depo tanımları ve eşleşmeleri işleyiş ayarıdır, sıfırlamada silinmez.
+  yok. Depo tanımları işleyiş ayarıdır, sıfırlamada silinmez. Ürün çekimi pazaryerinin depo depo stoğunu saklamaz, yalnız varyantın
+  toplamını yazar.
 - **Rezervasyon yok** (sahip kararı, 30 Eki 2026).
 
 **Sipariş düşümü** (`InventoryImportPolicies.cs` › `OrderInventoryStockPolicy`):
@@ -715,10 +736,16 @@ _Son doğrulama: 9 Aralık 2026._
   amaçlı)." Sorunlar'da ve zilde bu kayıtların yerine **model başına bir kayıt** görünür (sahip kararı, 25 Ara 2026; tür **Stok**, `STOCK_SHORTFALL`):
   "MODEL KODU: stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et." Sayaca girer, zil model başına bir kez çalar;
   Görüldü dedikten sonra aynı modelin yeni bir siparişi düşülemezse yeniden sayılır ve çalar (`OperationalIssueSync.cs` › `SyncStockShortfallsAsync`).
-  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz; model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
+  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz, kendi **Eşleşmeyen Satış** kaydını açar (aşağıda); model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
   Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da modelin herhangi bir rengi ya da bedeninin stoğunun
   **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, modelin bütün uyarılarını kapatır, yaşlandığı için kapanmaz
   (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
+
+- **Eşleşmeyen Satış** (`ORDER_LINE_UNMATCHED`): kodu paneldeki tek bir varyanta uymayan sipariş satırı stoktan düşülmez. Mağazanın her kodu için
+  Sorunlar'da bir kayıt durur; siparişleri, kodu ve ne yapılacağını yazar (bu kodla varyant oluştur ya da ürünü bir varyanta eşle). Sayılır, Görüldü
+  yapılabilir; işaretten sonra aynı kodla yeni bir sipariş gelirse yeniden sayılır. Zil yalnız kayıt açılınca ya da kapandıktan sonra yeniden açılınca
+  çalar. Kod eşleşince, satır iptal edilince ya da mağaza silinince kapanır, yaşlandığı için kapanmaz (`UnmatchedOrderLineNotices.cs` › `RecordAsync`;
+  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
 stoğa ekleme; yalnız iz bırakanlar — eksik adet, sipariş baz çizgisi, kargo ilerlemesi, rezervasyon bırakma, iade
@@ -780,6 +807,10 @@ _Son doğrulama: 9 Aralık 2026._
   Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; mağaza ve sıralama seçimi.
 - Pazaryeri sayfa sayısını bildirmezse dolu sayfadan sonra sıradaki okunur; 100 dolu sayfadan sonra o liste durur, iş nedenini
   yazarak incelemeye düşer ve sonraki çalışma öteki listeyle sürer (`MarketplaceQuestionLiveCursorPolicy.cs` › `Capped`).
+- Trendyol süresi dolan soruyu panelin okuduğu listelerde göstermez. Cevap bekleyen (ya da cevabı reddedilmiş) bir Trendyol sorusu 6 saattir
+  hiçbir listede gelmediyse panel onu kendi numarasıyla yeniden okur (10 dakikada en çok 5 soru, yalnız okuma) ve Trendyol'un verdiği durumu
+  yazar. Trendyol cevap vermezse ya da durum göndermezse soru olduğu gibi kalır; Trendyol'un bulamadığı soru günde bir kez
+  yeniden denenir (`QuestionWaitingRecheck.cs` › `RunAsync`).
 - Durum etiketleri: Cevap Bekliyor · Cevap Gönderildi · Doğrulanıyor · Cevap Onay Bekliyor · Cevaplandı · Süresi Doldu ·
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama

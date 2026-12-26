@@ -201,6 +201,12 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   question read whose last success is older than its 14-day live window (passive connection, outage) reads from a day
   before that success in 14-day windows, never past PlatformHistoryLimits (3 months, the panel's own cap)
   (`MarketplaceQuestionService.CatchUpStart`, cursor `QUESTIONS_CATCH_UP`).
+- Expired questions: the docs contradict each other on `status=UNANSWERED`: the guide's parameter table names it as a filter
+  value (offline `trendyol-api-son.md`, line 7379: "cevaplama süresi dolmuş"), the API schema
+  does not list it. Not tried on live (**unverified**), so the panel does not ask for it. A waiting or
+  rejected question no list brought for 6 hours is read by id (`GET qna/sellers/{id}/questions/{questionId}`, at most 5 every
+  10 minutes, `QuestionWaitingRecheck`) and takes the status in the answer; a 404 is asked again a day later; what that read answers for an expired one is
+  **unverified** on live.
 - Catalog comparison reads (11 pages, total 1,014 contents, 3,930 variants): every read of 1-8 Dec 2026 named the same
   198 variant codes twice (each an "İkinci İlan" naming its own code), a steady count, so a code is not taken for one
   listing here and nothing is dropped. Why Trendyol answers them twice is **unknown**. A total that changes between
@@ -349,7 +355,8 @@ purpose (`TurkeyTime.cs`).
 ## Statuses
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.
 - Claims read: Created, WaitingInAction, WaitingFraudCheck (accepted as a request parameter: **unverified**),
-  Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
+  Accepted, Cancelled, Rejected, Unresolved, InAnalysis. WaitingFraudCheck and InAnalysis are Trendyol's own check: the
+  panel lists them under Askıda İadeler (`ReturnClaimStatus.Suspended`) and offers no decision. A claim with no deadline is auto-accepted 48 h after it
   starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
   (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
   (no live claim did, Dec 2026).
@@ -521,7 +528,8 @@ purpose (`TurkeyTime.cs`).
   Since 18 Dec 2026: brands are read until an EMPTY page (one request more per read); the first page's count is the
   page size, a later bigger page or a non-empty page after a short one fails the read as
   TRENDYOL_REFERENCE_PAGES_INCONSISTENT (retried in 15 min, list kept). A brand body without the `brands` list is a
-  contract error (it read as 0 brands). Values follow `page + 1 < totalPages` (cap-proof, one request for a one-page
+  contract error (it read as 0 brands), and since 26 Dec 2026 so is a 200 answer without `categories`, `categoryAttributes` or the
+  values' `content` (a stated `totalElements: 0` is empty): without the list `?required=true` read as "nothing is required". Values follow `page + 1 < totalPages` (cap-proof, one request for a one-page
   list) or a full page at the answer's `size` (the old rule); an empty page inside totalPages is a gap. A short page is
   logged with page, size asked and count. Live 18 Dec 2026: 779 current value lists, longest 2,235/1,723/1,210 (read
   whole at size 1000 on 17 Nov), none a multiple of 200; no value list read since 30 Nov, so the cap is unseen there.
@@ -657,9 +665,9 @@ purpose (`TurkeyTime.cs`).
   snapshot is decoded once (`json` + `json_to_record`, one `regexp_count`), ~1.6x the old regex on 50k orders.
 
 ## Job types
-TRENDYOL_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (60 s), _ORDER_RECOVERY_SYNC (15 min),
+TRENDYOL_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (120 s; 8 min while notifications are healthy), _ORDER_RECOVERY_SYNC (15 min),
 _ORDER_CARGO_INFO_RECONCILIATION, _FINANCE_SYNC (every 6 h since 4 Nov 2026, `MarketplaceSync:TrendyolFinance:IntervalSeconds` 21600 in `ScheduledJobProducer`; 90-day first read, 3-day overlap, 15-day windows),
-_WEBHOOK_INGEST, _COMMON_LABEL, _CAPABILITY_PROBE, _STAGE_TEST_ORDER; plus shared ORDER_STATUS_SYNC (3 min),
+_WEBHOOK_INGEST, _COMMON_LABEL, _CAPABILITY_PROBE, _STAGE_TEST_ORDER; plus shared ORDER_STATUS_SYNC (1800 s; hourly while notifications are healthy),
 ORDER_INVOICE_RECONCILIATION (15 min), RETURN_SYNC (10 min, 20–30 min while no claim is open; ReturnCadencePolicy;
 15-min overlap), RETURN_STATUS_SYNC (open claims only, claimIds batched), PRODUCT_SYNC. The webhook carries order
 packages only, no claim events.

@@ -9,7 +9,9 @@ Code: `Adapters/Shopify/` — `ShopifyHttpClient.cs` (+ the `ShopifyHttpClient.*
 ## Connection
 - `https://{shop}.myshopify.com/admin/api/{ApiVersion}/graphql.json`, ApiVersion `2026-10`.
 - `X-Shopify-Access-Token`. New connections store an app token; legacy rows use client credentials
-  (POST `https://{shop}.myshopify.com/admin/oauth/access_token`, `grant_type=client_credentials`, cached).
+  (POST `https://{shop}.myshopify.com/admin/oauth/access_token`, `grant_type=client_credentials`, cached). A 429 there is
+  `SHOPIFY_TOKEN_RATE_LIMITED` (no request of the action left the panel), a 5xx `SHOPIFY_TOKEN_SERVICE_UNAVAILABLE`
+  (`ShopifyAuthenticationHandler.TokenServiceFailure`).
 
 ## Limits
 - GraphQL cost: on `THROTTLED` wait (requested − currentlyAvailable) / restoreRate, ≥ 1 s, default 5 s.

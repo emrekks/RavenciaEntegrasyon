@@ -7,7 +7,7 @@ import type {
   CategoryCell, CategoryGap, CategoryRow, ConnectionGap, FailedCheck, FieldMappingGap, GapModel, ProductFieldGap, PublishGaps, ValueGap, VariantImageGap, WaitingCategory
 } from './gap-types'
 import { mergeCategories } from './value-rows'
-import type { PublicationGap } from '../../publication-server-readiness'
+import { serverGapTitle, type PublicationGap } from '../../publication-server-readiness'
 
 type Store = { id: string; platformCode: string; displayName: string }
 type Readiness = ReadonlyMap<string, BulkConnectionReadiness>
@@ -129,11 +129,18 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
 // product, whose form fixes it.
 function collectServerGap(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, gap: PublicationGap) {
   if (gap.fix === 'PRODUCT_FIELD' || gap.fix === 'VARIANT_IMAGE') {
-    addProductField(found, store, entry, { field: gap.field, label: gap.title, problem: 'variants' }, gap.message)
+    // A field of the store's category is a row of its own, under its name; the form opens where such fields are.
+    addProductField(found, store, entry, { field: gap.externalAttributeId ? `${gap.field}:${gap.externalAttributeId}` : gap.field, label: serverGapTitle(gap), problem: 'variants', opens: gap.field, sent: gap.message }, gap.message, null)
+    return
+  }
+  if (gap.fix === 'VALUE_MAPPING' && gap.externalAttributeId && gap.localValueId && entry.categoryScope && !entry.categoryMapping) {
+    addValue(found, store, entry, category, { attribute: serverGapTitle(gap), fieldName: serverGapTitle(gap), externalAttributeId: gap.externalAttributeId, localValueId: gap.localValueId, valueLabel: gap.valueName ?? '', stale: false })
     return
   }
   if ((gap.fix === 'ATTRIBUTE_MAPPING' || gap.fix === 'VALUE_MAPPING') && !entry.categoryMapping) {
-    addFieldMapping(found, store, entry, category, { fieldName: gap.title, detail: gap.message, stale: false, ...(gap.externalAttributeId ? { externalAttributeId: gap.externalAttributeId } : {}) })
+    addFieldMapping(found, store, entry, category, {
+      fieldName: serverGapTitle(gap), detail: gap.message, stale: false, ...(gap.externalAttributeId ? { externalAttributeId: gap.externalAttributeId } : { unnamed: true }), ...(gap.valueName ? { value: gap.valueName } : {})
+    })
     return
   }
   const ofStore = gap.scope === 'CONNECTION'
@@ -151,15 +158,19 @@ function failedCheck(found: Found, store: Store, key: string, connectionId: stri
 }
 
 // `asked`: the store's own field asks for it; without it the panel's check does.
-function addProductField(found: Found, store: Store, entry: BulkProductReadiness, field: Pick<ProductFieldGap, 'field' | 'label' | 'problem'> & { opens?: string }, detail: string, asked?: string) {
+function addProductField(
+  found: Found, store: Store, entry: BulkProductReadiness, { sent, ...field }: Pick<ProductFieldGap, 'field' | 'label' | 'problem'> & { opens?: string; sent?: string }, detail: string, asked?: string | null
+) {
   const key = `product:${field.field}`
   const gap = found.products.get(key, () => ({ kind: 'product', key, ...field, attributeId: attributeIdOfField(field.field) ?? undefined, opens: field.opens ?? field.field, models: [], connectionIds: [], panel: false, asking: [] }))
   const here = isFilledHere(entry, field)
-  const model = addModel(found, gap, entry, own => ({ ...own, detail, problem: field.problem, here, categoryId: entry.categoryId ?? '' }))
+  const model = addModel(found, gap, entry, own => ({ ...own, detail, problem: field.problem, ...(sent ? { sent } : {}), here, categoryId: entry.categoryId ?? '' }))
+  // Of a model's two reasons "boş" is the one to say, whichever came first: filling it comes before anything the send says of it.
+  if (field.problem === 'empty' && model.problem !== 'empty') { model.problem = field.problem; model.detail = detail; delete model.sent }
   model.here &&= here
   if (!gap.connectionIds.includes(store.id)) gap.connectionIds.push(store.id)
   if (asked === undefined) gap.panel = true
-  else if (!gap.asking.some(item => item.connectionId === store.id)) gap.asking.push({ connectionId: store.id, fieldName: asked })
+  else if (asked !== null && !gap.asking.some(item => item.connectionId === store.id)) gap.asking.push({ connectionId: store.id, fieldName: asked })
 }
 
 // As a publish card's chip (usePublishGapFixes): a value the variants carry, or one that is set up elsewhere, is not the window's. A
@@ -170,11 +181,28 @@ function isFilledHere(entry: BulkProductReadiness, { field, problem }: Pick<Prod
   return isMissingProductField(field) || value === 'list' || (value === 'typed' && problem === 'empty')
 }
 
-function addFieldMapping(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, field: Pick<FieldMappingGap, 'fieldName' | 'detail' | 'stale' | 'absent' | 'externalAttributeId'>) {
-  const key = `field:${store.id}:${category.id}:${field.externalAttributeId ?? field.fieldName}`
+function addFieldMapping(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, field: Pick<FieldMappingGap, 'fieldName' | 'detail' | 'stale' | 'absent' | 'value' | 'unnamed' | 'externalAttributeId'>) {
+  const key = `field:${store.id}:${category.id}:${field.externalAttributeId ?? field.fieldName}${field.value ? `:${field.value}` : ''}`
   const gap = found.fields.get(key, () => ({ kind: 'field', key, connectionId: store.id, categoryId: category.id, categoryName: entry.categoryScopeName || category.name, ...field, models: [], issues: [] }))
   addModel(found, gap, entry, plain)
   return gap
+}
+
+// A panel value the store's field lacks: one row for every record that carries it, whether the window's check or the send found it.
+function addValue(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, value: Pick<ValueGap, 'externalAttributeId' | 'fieldName' | 'localValueId' | 'valueLabel' | 'stale'> & { attribute: string }) {
+  const { externalAttributeId, localValueId } = value
+  // A value whose list the store is still being asked for: the template may map it the moment the list is here.
+  if (entry.fetchingList && entry.missingValueLists?.includes(externalAttributeId)) return
+  const scope = entry.categoryScope!
+  const key = valueGapKey(store.id, scope, externalAttributeId, localValueId)
+  const gap = found.values.get(key, () => ({
+    kind: 'value', key, keys: [key], connectionId: store.id, scopes: [scope], categoryNames: [entry.categoryScopeName || category.name], categoryIds: [],
+    name: value.attribute, externalAttributeId, fieldName: value.fieldName, localValueId, valueLabel: value.valueLabel, stale: value.stale, models: []
+  }))
+  const list = entry.valueLists?.[externalAttributeId]
+  if (list) found.lists.set(key, list)
+  if (!gap.categoryIds.includes(category.id)) gap.categoryIds.push(category.id)
+  addModel(found, gap, entry, plain)
 }
 
 // What the product checks found on the record itself.
@@ -200,17 +228,7 @@ function collectProductGap(found: Found, store: Store, entry: BulkProductReadine
 function collectMappingIssue(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, issue: PublicationAttributeIssue) {
   if (issue.fix && entry.categoryScope) {
     const { externalAttributeId, attributeName, localValueId, valueLabel } = issue.fix
-    // A value whose list the store is still being asked for: the template may map it the moment the list is here.
-    if (entry.fetchingList && entry.missingValueLists?.includes(externalAttributeId)) return
-    const key = valueGapKey(store.id, entry.categoryScope, externalAttributeId, localValueId)
-    const gap = found.values.get(key, () => ({
-      kind: 'value', key, keys: [key], connectionId: store.id, scopes: [entry.categoryScope!], categoryNames: [entry.categoryScopeName || category.name], categoryIds: [],
-      name: issue.attribute, externalAttributeId, fieldName: attributeName, localValueId, valueLabel, stale: issue.state === 'stale', models: []
-    }))
-    const list = entry.valueLists?.[externalAttributeId]
-    if (list) found.lists.set(key, list)
-    if (!gap.categoryIds.includes(category.id)) gap.categoryIds.push(category.id)
-    addModel(found, gap, entry, plain)
+    addValue(found, store, entry, category, { attribute: issue.attribute, fieldName: attributeName, externalAttributeId, localValueId, valueLabel, stale: issue.state === 'stale' })
   } else if (issue.productAttribute && (issue.state === 'no-value' || issue.state === 'custom')) {
     const { id, name } = issue.productAttribute
     addProductField(found, store, entry, { field: attributeGapField(id), label: name, problem: issue.state === 'custom' ? 'custom' : 'empty' }, issue.detail, issue.attribute)

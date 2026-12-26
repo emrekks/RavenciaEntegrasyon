@@ -633,28 +633,18 @@ public static class InvoiceWorkspaceReadIssuePolicy
 public static class InvoiceWorkspaceActionPolicy
 {
     public static IReadOnlyList<string> Resolve(
-        string platformCode,
         MarketplaceInvoiceStatus platformStatus,
         bool hasFiscalInvoice,
         InvoiceStatus? fiscalStatus,
         bool fiscalDocumentAvailable,
         bool hasManualDocument,
-        bool canCreateInvoice,
         bool hasReadError)
     {
         var actions = new List<string> { "CHECK_PLATFORM" };
         if (platformStatus != MarketplaceInvoiceStatus.NotInvoiced || hasReadError) return actions;
 
-        if (hasFiscalInvoice || hasManualDocument)
-        {
-            var fiscalAccepted = fiscalStatus is InvoiceStatus.Accepted or InvoiceStatus.Completed or InvoiceStatus.MarketplaceFailed;
-            if (hasManualDocument || fiscalAccepted && fiscalDocumentAvailable)
-                actions.Add("DELIVER_EXISTING");
-            return actions;
-        }
-
-        if (canCreateInvoice && (platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify))
-            actions.Add("CREATE_FISCAL_INVOICE");
+        var fiscalAccepted = hasFiscalInvoice && fiscalStatus is InvoiceStatus.Accepted or InvoiceStatus.Completed or InvoiceStatus.MarketplaceFailed;
+        if (hasManualDocument || fiscalAccepted && fiscalDocumentAvailable) actions.Add("DELIVER_EXISTING");
         return actions;
     }
 }
@@ -662,7 +652,7 @@ public static class InvoiceWorkspaceActionPolicy
 // ReturnedQuantity: the line's units that came back (InvoiceSaleReturns); a sale invoice not issued yet leaves them out.
 // CancelledQuantity (owner, 1 Dec 2026): the line's cancelled units, shown struck through and left out of Quantity and of
 // every amount; a line cancelled whole has Quantity 0.
-public sealed record InvoiceWorkspaceLineView(string Sku, string? Barcode, string Description, decimal Quantity, decimal UnitPrice, decimal VatRate, string? ImageUrl, decimal ReturnedQuantity = 0m, decimal CancelledQuantity = 0m);
+public sealed record InvoiceWorkspaceLineView(string Sku, string? Barcode, string Description, decimal Quantity, decimal UnitPrice, decimal? VatRate, string? ImageUrl, decimal ReturnedQuantity = 0m, decimal CancelledQuantity = 0m);
 
 // Faturalar › İadeler: "İadeler'e Taşı" / "Geri Al" of orders (InvoiceReturnMove). Moved / Undone: orders changed; Skipped:
 // orders without returned units (nothing to move), already in that place, or not found.

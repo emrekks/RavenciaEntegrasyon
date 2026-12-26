@@ -8,7 +8,7 @@ const card = (productId: string, title: string, modelCode: string | null, missin
 describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlasın, bildirsin bildirimlerde")', () => {
   it('names the skipped cards with what they miss and leads to the closed cards', () => {
     const notice = requiredFieldsSkipNotice([card('p1', 'Triko Bluz', 'MZ051', ['Marka', 'Desi']), card('p2', 'Keten Gömlek', 'KG10', ['Barkod'])])
-    expect(notice?.message).toBe('2 ürün eksik alan nedeniyle satışa açılmadı: Triko Bluz (MZ051): Marka, Desi; Keten Gömlek (KG10): Barkod. Ürün düzenleme ekranından tamamlayıp tekrar deneyin.')
+    expect(notice?.message).toBe('2 renk kartı eksik alan nedeniyle satışa açılmadı: Triko Bluz (MZ051): Marka, Desi; Keten Gömlek (KG10): Barkod. Ürün düzenleme ekranından tamamlayıp tekrar deneyin.')
     expect(notice?.details).toEqual([
       { label: 'Triko Bluz (MZ051)', value: 'Eksik: Marka, Desi', tone: 'error' },
       { label: 'Keten Gömlek (KG10)', value: 'Eksik: Barkod', tone: 'error' }
@@ -19,7 +19,7 @@ describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlası
   it('opens one model straight away and counts the cards it does not name', () => {
     const skipped = ['S', 'M', 'L', 'XL'].map((size, index) => card(`p${index}`, `Bluz ${size}`, 'MZ051', ['Desi']))
     expect(requiredFieldsSkipHref(skipped)).toBe('/products?status=ARCHIVED&q=MZ051')
-    expect(requiredFieldsSkipNotice(skipped)?.message).toContain('Bluz L (MZ051): Desi ve 1 ürün daha.')
+    expect(requiredFieldsSkipNotice(skipped)?.message).toContain('Bluz L (MZ051): Desi ve 1 renk kartı daha.')
     expect(requiredFieldsSkipHref([card('a', 'A', 'MZ051', ['Desi']), card('b', 'B', null, ['Desi'])])).toBe('/products?status=ARCHIVED')
   })
 
@@ -29,7 +29,7 @@ describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlası
 
   it('counts the skipped cards apart from the opened ones in Toplu Satışa Aç', () => {
     const result = { doneIds: ['a', 'b', 'c'], remainingIds: [], error: null }
-    expect(bulkStatusResultMessage('Aktif', result, 1)).toEqual({ title: 'Ürün Durumları Kısmen Güncellendi', message: '2 ürün “Aktif” olarak güncellendi.', kind: 'error' })
+    expect(bulkStatusResultMessage('Aktif', result, 1)).toEqual({ title: 'Ürün Durumları Kısmen Güncellendi', message: '2 renk kartı “Aktif” olarak güncellendi.', kind: 'error' })
     expect(bulkStatusResultMessage('Aktif', result, 3).title).toBe('Ürün Durumları Güncellenemedi')
     expect(bulkStatusResultMessage('Aktif', result).kind).toBe('success')
   })
@@ -38,7 +38,7 @@ describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlası
     const outcome = bulkFieldResultMessage({ doneIds: ['a', 'b'], remainingIds: [], error: null }, { updatedCount: 1, unchangedCount: 0, variantCount: 5, failures: [], skipped: [card('b', 'Eski Kapalı', null, ['Marka', 'Desi'])] }, 'status')
     expect(outcome.title).toBe('Satış Durumu Kısmen Atandı')
     expect(outcome.kind).toBe('error')
-    expect(outcome.message).toContain('1 ürün eksik alan nedeniyle satışa açılmadı: Eski Kapalı: Marka, Desi.')
+    expect(outcome.message).toContain('1 renk kartı eksik alan nedeniyle satışa açılmadı: Eski Kapalı: Marka, Desi.')
     expect(outcome.skipped?.target.href).toBe('/products?status=ARCHIVED')
     const clean = bulkFieldResultMessage({ doneIds: ['a'], remainingIds: [], error: null }, { updatedCount: 1, unchangedCount: 0, variantCount: 5, failures: [], skipped: [] }, 'status')
     expect(clean.kind).toBe('success')

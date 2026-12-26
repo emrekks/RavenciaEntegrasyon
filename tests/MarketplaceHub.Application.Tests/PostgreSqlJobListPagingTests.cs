@@ -77,6 +77,74 @@ public sealed class PostgreSqlJobListPagingTests(PostgreSqlTenantIsolationFixtur
         }
     }
 
+    // 07-3: a job of before 23 Dec 2026 that a newer job of its target replaced is stored as a failure; every reader says İptal.
+    [PostgreSqlFact]
+    public async Task AReplacedJobStoredAsAFailureReadsAsCancelledEverywhere()
+    {
+        var tenant = NewTenant("job-list-replaced");
+        var at = DateTimeOffset.UtcNow.AddHours(-1);
+        IntegrationJob Failed(string code, int second)
+        {
+            var job = NewJob(tenant.Id, at.AddSeconds(second), JobStatus.Blocked);
+            job.LastErrorCode = code;
+            return job;
+        }
+        var replaced = JobLeaseService.SupersededStopCodes.Order().Select(Failed).ToList();
+        var real = Failed("PRICE_INVENTORY_REJECTED", 10);
+        var cancelled = NewJob(tenant.Id, at.AddSeconds(11), JobStatus.Cancelled);
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.IntegrationJobs.AddRange([.. replaced, real, cancelled]);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = new JobOperationsService(db, fixture.TimeProvider);
+            var counts = await service.CountAsync(tenant.Id, null, null, CancellationToken.None);
+            Assert.Equal([("BLOCKED", 1), ("CANCELLED", replaced.Count + 1)], counts.GroupBy(x => x.Status).Select(x => (x.Key, x.Sum(row => row.Count))).Order());
+            Assert.Equal(counts.Count, counts.DistinctBy(x => (x.Status, x.JobType, x.Acknowledged)).Count());
+            Assert.Equal([real.Id], (await service.ListAsync(tenant.Id, new JobListQuery(Status: "BLOCKED,MANUAL_REVIEW,DEAD"), CancellationToken.None)).Select(x => x.Id));
+            var shown = await service.ListAsync(tenant.Id, new JobListQuery(Status: "CANCELLED"), CancellationToken.None);
+            Assert.Equal(replaced.Append(cancelled).Select(x => x.Id).Order(), shown.Select(x => x.Id).Order());
+            Assert.All(shown, x => Assert.Equal("CANCELLED", x.Status));
+            Assert.Equal("CANCELLED", (await service.GetAsync(tenant.Id, replaced[0].Id, CancellationToken.None)).Value!.Job.Status);
+            Assert.Equal("JOB_NOT_RETRYABLE", (await service.RetryAsync(tenant.Id, replaced[0].Id, CancellationToken.None)).Error!.Code);
+            Assert.Equal("JOB_TERMINAL", (await service.CancelAsync(tenant.Id, replaced[0].Id, CancellationToken.None)).Error!.Code);
+            // "Tümü Görüldü" marks what the Hata number counts.
+            Assert.Equal(1, (await JobAcknowledgements.MarkMatchingAsync(db, tenant.Id, Guid.CreateVersion7(), new JobListQuery(), DateTimeOffset.UtcNow, "test", CancellationToken.None)).Value!.Marked);
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.IntegrationJobAcknowledgements.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    // L01-5: the other tabs and devices refresh their job list at once for a job a person retried, whatever its type; the
+    // operation says so, the resource is "jobs" as every job event's.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderSync)]
+    [InlineData(MarketplaceJobTypes.OrderReconciliation)]
+    public async Task ARetriedJobIsAnnouncedAsRetried(string jobType)
+    {
+        var tenant = NewTenant("job-list-retried");
+        var job = NewJob(tenant.Id, DateTimeOffset.UtcNow.AddHours(-1), JobStatus.Dead);
+        job.JobType = jobType;
+        IntegrationJobMetadataPolicy.Stamp(job);
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        db.IntegrationJobs.Add(job);
+        await db.SaveChangesAsync();
+        Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(tenant.Id, job.Id, CancellationToken.None)).Succeeded);
+        var announced = await db.IntegrationOutboxEvents.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.AggregateId == job.Id);
+        Assert.Equal(("jobs", "retried"), (announced.ResourceType, announced.OperationType));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task JobPageAndCounts_KeepOnlyTheChosenPlatformsConnections()
     {

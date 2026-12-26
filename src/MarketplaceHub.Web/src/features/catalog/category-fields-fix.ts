@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { ApiRequestError } from '../../shared/api'
 
-// A publication refused over a marketplace field (two panel attributes mapped to one field, AttributeFieldConflict) names
-// the field in its answer. The refusal toast's "Düzelt" asks for the product's category fields window on that field; the
+// A publication refused over a marketplace field (one with no mapping, a value of it, two panel attributes mapped to it) names
+// the field in its answer (PublicationRefusalTarget). The refusal toast's "Düzelt" asks for the product's category fields window on that field; the
 // store's publish card on the editor page opens it, exactly as its own gap chip does (owner, 17 Dec 2026: pressing the
 // error leads to the place to fix it).
 export type CategoryFieldsFixRequest = { connectionId: string; externalAttributeId: string; title: string; detail: string }
@@ -13,7 +13,7 @@ const requestEvent = 'rv:category-fields-fix'
 export function categoryFieldsFixFrom(reason: unknown, connectionId: string): CategoryFieldsFixRequest | null {
   if (!(reason instanceof ApiRequestError)) return null
   const externalAttributeId = reason.fieldErrors?.externalAttributeId?.[0]
-  return externalAttributeId ? { connectionId, externalAttributeId, title: 'Özellik Eşleme Çakışması', detail: reason.message } : null
+  return externalAttributeId ? { connectionId, externalAttributeId, title: reason.fieldErrors?.attributeName?.[0] ?? (/VALUE_MAPPING/.test(reason.code ?? '') ? 'Değer Eşlemesi' : 'Özellik Eşlemesi'), detail: reason.message } : null
 }
 
 // Whether a publish card took the request (it is on screen for that store).

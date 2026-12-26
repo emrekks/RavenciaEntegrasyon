@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiRequestError } from './api/client'
-import { answeredUnderKey, failedWithHttpAnswer, idempotencyKeyForAttempt, isStillRunning, newIdempotencyKey, resendLeftOpen, resetAnsweredIdempotencyKeys, sendWindowRequest, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
+import { answeredUnderKey, failedWithHttpAnswer, idempotencyKeyForAttempt, isFinishedEarlier, isStillRunning, newIdempotencyKey, resendLeftOpen, resetAnsweredIdempotencyKeys, sendWindowRequest, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
 import { httpsUrlProblem, safeExternalUrl } from './safe-url'
 
 describe("a window's submit (scan O-5)", () => {
@@ -146,6 +146,15 @@ describe('versioned key attempts (G4)', () => {
     expect(resendLeftOpen(resent(429, 'RATE_LIMITED'))).toBe(true)
     // Not a resend: the only attempt was refused, nothing was started.
     expect(resendLeftOpen(new ApiRequestError('x', 429, 'RATE_LIMITED'))).toBe(false)
+  })
+
+  it.each(['IDEMPOTENCY_RESPONSE_NOT_KEPT', 'IDEMPOTENCY_RESPONSE_WITHHELD'])('keeps the key of a finished action (409 %s): a fresh one would do it twice', async code => {
+    const formKey = newIdempotencyKey('product-create')
+    const error = new ApiRequestError('İşlem daha önce tamamlandı.', 409, code)
+    await expect(sendWithVersionedIdempotencyKey(formKey, async () => { throw error })).rejects.toBe(error)
+    expect(idempotencyKeyForAttempt(formKey)).toBe(formKey)
+    expect(isFinishedEarlier(error)).toBe(true)
+    expect(isFinishedEarlier(new ApiRequestError('x', 409, 'IDEMPOTENCY_RESULT_UNKNOWN'))).toBe(false)
   })
 
   it('tells a still-running answer from other refusals', () => {

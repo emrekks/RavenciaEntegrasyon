@@ -102,6 +102,14 @@ describe('bulk return approval dialog', () => {
     expect(api.keys[0]).toMatch(/^return-bulk:/u)
   })
 
+  it('never says nothing was sent of a request that is done but whose answer was not kept', async () => {
+    api.fail = Object.assign(new Error('İşlem daha önce tamamlandı.'), { status: 409, code: 'IDEMPOTENCY_RESPONSE_NOT_KEPT' })
+    const view = renderDialog()
+    await confirmApproval()
+    await waitFor(() => view.onDone.mock.calls.length === 1)
+    expect(view.onDone.mock.calls[0]![0]).toEqual({ kind: 'info', title: 'Toplu İade Onayı İsteği Tamamlandı', message: 'İstek tamamlandı ama yanıtı saklanmadı; iadelerin sonucunu Çalışanlar sekmesinde görün.' })
+  })
+
   // S-c: no answer may still have started the run: the owner is sent to Çalışanlar, never told that nothing was sent.
   it('sends the owner to Çalışanlar when only the resend of a lost answer was refused', async () => {
     api.fail = Object.assign(new Error('Çok fazla istek gönderildi.'), { status: 429, code: 'RATE_LIMITED', resent: true })

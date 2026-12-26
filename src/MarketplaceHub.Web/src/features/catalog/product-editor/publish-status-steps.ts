@@ -170,7 +170,7 @@ export function publishStepsAriaLabel(platformName: string, steps: PublishSteps,
 }
 
 // The counts sit as corner badges on the step they concern: the red one (required gaps, or the variants refused or no
-// longer found) on the failing step, the yellow one (optional warnings) on Hazırlık, the green one (how many are live)
+// longer found) on the failing step, the yellow one (warnings) on Hazırlık, the green one (how many are live)
 // on a partly live Yayında. A step with two badges carries the second at its lower corner.
 // chip is the words a red or yellow count reads beside the steps ("2 Eksik", "6 Uyarı").
 export type PublishStepBadge = { step: number; tone: 'red' | 'yellow' | 'green'; text: string; chip: string; corner: 'top' | 'bottom'; title: string }
@@ -190,7 +190,7 @@ export function publishStepBadges(steps: PublishSteps, unit: 'varyant' | 'renk' 
     title: `${missing.count} varyant ${missing.word === 'ret' ? 'reddedildi' : 'pazaryerinde bulunamadı'}`
   })
   if (partial) badges.push({ step: 3, tone: 'green', text: partial.split('/')[0], chip: `${partial} Yayında`, title: `${partial} ${unit} yayında` })
-  if (optional) badges.push({ step: 0, tone: 'yellow', text: String(optional), chip: `${optional} Uyarı`, title: `${optional} isteğe bağlı uyarı` })
+  if (optional) badges.push({ step: 0, tone: 'yellow', text: String(optional), chip: `${optional} Uyarı`, title: `${optional} uyarı` })
   return badges.map((badge, index) => ({ ...badge, corner: badges.slice(0, index).some(other => other.step === badge.step) ? 'bottom' : 'top' }))
 }
 

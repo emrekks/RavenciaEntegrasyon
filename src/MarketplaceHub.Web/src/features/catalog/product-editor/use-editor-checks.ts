@@ -1,6 +1,7 @@
 // What a save checks before it writes (the rows it sends, the catalog and publication rules) and how a stopped save
 // shows it: the required fields framed red, the first refused field brought into view.
 import { type FormEvent } from 'react'
+import { editorFormId } from './editor-gap-target'
 import { revealFieldError } from './field-error-reveal'
 import { stepOfElement } from './editor-steps'
 import { buildVariantGenerationDefaults } from '../variant-generation'
@@ -158,7 +159,7 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
     const message = `${requiredFieldsMessage(missing)} ${liveCard ? 'Satıştaki ürün taslağa alınmaz; alanları doldurup kaydedin.' : 'Yayınlamak ve pazaryerlerinde güncellemek için önce bu alanları doldurun.'}`
     setRequiredErrors(Object.fromEntries(missing.map(field => [field, requiredFieldMessage(field, form)])))
     if (!publishOnly) setWizardStep(1)
-    requestAnimationFrame(() => { lastFieldReveal.current = Date.now(); revealFieldError(document.getElementById('product-creation-form')) })
+    requestAnimationFrame(() => { lastFieldReveal.current = Date.now(); revealFieldError(document.getElementById(editorFormId(c.publishOnly))) })
     setError(new Error(message)); setNotice(message)
     showFeedback('Zorunlu Alan Eksik', message, 'error')
   }

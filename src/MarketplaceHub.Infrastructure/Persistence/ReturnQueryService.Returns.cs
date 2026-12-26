@@ -176,7 +176,7 @@ internal sealed partial class ReturnQueryService
                 CustomerRequest: claim.CustomerRequest,
                 OrderReturnStatus: partiallyApprovedOrders.Contains(claim.OrderId) ? ReturnClaimPartialApprovalPolicy.PartiallyApproved : null,
                 RequestedAt: claim.RequestedAt,
-                ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith),
+                ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith, claim.Status),
                 ExchangeMarkAvailable: ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed(platformCode, claim.CustomerRequest, claim.Status, claim.ResolvedWith),
                 ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource);
         }).ToList();
@@ -238,7 +238,7 @@ internal sealed partial class ReturnQueryService
                 // ReturnTabGroup counts under it (scan 25 Nov 2026 C-3: it counted them and listed none). ActionRequired
                 // claims belong only to their own operational tab.
                 "REVIEW" => query.Where(x => x.Status == ReturnClaimStatus.Unknown),
-                "SUSPENDED" => query.Where(_ => false),
+                "SUSPENDED" => query.Where(x => x.Status == ReturnClaimStatus.Suspended),
                 _ => query.Where(_ => false)
             };
         }

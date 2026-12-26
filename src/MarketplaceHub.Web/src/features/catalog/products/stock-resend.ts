@@ -234,9 +234,9 @@ export function sendButtonText(preview: StockResendPreview, excluded: ReadonlySe
   return targets.length ? `${what} Gönder (${count(targets.length)} pazaryeri, ${count(lines)} satır)` : 'Pazaryeri Seçin'
 }
 
-// The plain line before Gönder: "12 ürün, 96 varyant, Stok ve Fiyat, 6 pazaryeri".
+// The plain line before Gönder: "12 renk kartı, 96 varyant, Stok ve Fiyat, 6 pazaryeri".
 export function sendSummary(preview: Pick<StockResendPreview, 'cardCount' | 'variantCount'>, mode: StockResendMode, marketplaces: number): string {
-  return `${count(preview.cardCount)} ürün, ${count(preview.variantCount)} varyant, ${stockResendModeLabel(mode)}, ${count(marketplaces)} pazaryeri`
+  return `${count(preview.cardCount)} renk kartı, ${count(preview.variantCount)} varyant, ${stockResendModeLabel(mode)}, ${count(marketplaces)} pazaryeri`
 }
 
 export function previewSummary(preview: Pick<StockResendPreview, 'modelCount' | 'cardCount' | 'variantCount'>): string {

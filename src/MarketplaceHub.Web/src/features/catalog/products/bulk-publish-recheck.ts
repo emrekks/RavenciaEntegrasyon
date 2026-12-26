@@ -55,6 +55,7 @@ export async function recheckTargets({ client, records, results, connections, ta
       entries.push(await checkRecordOnConnection(client, record, connection, run, Boolean(before?.notPublished), Boolean(before?.addsToListing)))
     }
     if (!own.length) continue
+    run.server.prefetch(own.map(record => record.product.id), connection.id)
     await check(own[0])
     await runLimited(own.slice(1), bulkReadinessConcurrency, check, stopped)
     if (!stopped()) apply(place, connection.id, entries)

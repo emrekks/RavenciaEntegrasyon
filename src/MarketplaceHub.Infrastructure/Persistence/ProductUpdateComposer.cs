@@ -63,7 +63,7 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // An empty required attribute stops only what carries the attributes: the whole card of an unapproved product and the
         // attribute list (owner, 23 Dec 2026). The publish check (run) lists it as Yayınla would.
         var gaps = run is null ? new RequiredAttributeGaps() : null;
-        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run, gaps: gaps);
+        var create = await new ProductPublicationComposer(db, configuration, run?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run, gaps: gaps);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var productLink = await db.MarketplaceProductLinks.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
@@ -95,7 +95,7 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // The attribute list goes without an optional field's unmapped value (a warning, LeftOutValues) unless Trendyol may hold it.
         var leftOut = SendsAttributeList(draft, sections, unapproved: contentId is null && !splitContents) ? draft.LeftOutValues : [];
         if (await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, leftOut, (timeProvider ?? TimeProvider.System).GetUtcNow(), cancellationToken) is { Count: > 0 } held)
-            return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422);
+            return ServiceResult<ProductUpdateDraft>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held), 422).On(held);
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);
         var publication = Split(productId, contentId, draft.PayloadJson, sections, splitContents);

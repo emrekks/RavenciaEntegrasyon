@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Persistence;
 
 namespace MarketplaceHub.Api.Security;
 
@@ -25,6 +26,10 @@ public static class CostProfitVisibility
 
     public static ServiceResult<ProductView> ForRole(ServiceResult<ProductView> result, string? role) =>
         CanSee(role) || result.Value is null ? result : ServiceResult<ProductView>.Ok(ForRole(result.Value, role));
+
+    public static ServiceResult<ProductViewsAnswer> ForRole(ServiceResult<ProductViewsAnswer> result, string? role) =>
+        CanSee(role) || result.Value is not { } answer ? result : ServiceResult<ProductViewsAnswer>.Ok(new([.. answer.Items.Select(product => ForRole(product, role))],
+            [.. answer.Siblings.Select(card => card with { Variants = [.. card.Variants.Select(variant => variant with { CostPrice = null })] })]));
 
     public static PageResult<ProductActivityView> ForRole(PageResult<ProductActivityView> page, string? role) =>
         CanSee(role) ? page : page with
@@ -101,12 +106,13 @@ public static class CostProfitVisibility
     public static string? OrderProfitSort(string? sort, string? role) => CanSee(role) || sort is not ("profit" or "profitOnCost" or "margin") ? sort : null;
 
     // Genel Bakış and Raporlar: sales, quantities and the marketplaces' charges stay; the product cost, the profits and
-    // margins built on it and the net VAT (sales VAT less the cost's VAT) go.
+    // margins built on it and the net VAT (sales VAT less the cost's VAT) go, with the notes that tell how much of the cost is entered.
     public static ReportSalesView ForRole(ReportSalesView view, string? role) =>
         CanSee(role) ? view : view with
         {
             Cost = WithoutCost(view.Cost),
             Costs = WithoutCostVat(view.Costs),
+            DataNotes = [.. view.DataNotes.Except(ReportCostNotes.Of(view.Cost), StringComparer.Ordinal)],
             PreviousAccount = view.PreviousAccount is null ? null : view.PreviousAccount with { Cost = WithoutCost(view.PreviousAccount.Cost), Costs = WithoutCostVat(view.PreviousAccount.Costs) }
         };
 

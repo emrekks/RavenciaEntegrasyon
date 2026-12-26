@@ -8,7 +8,7 @@ import { notificationError, type NotificationDetail } from '../../shared/notific
 import { allocateStock, totalUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
-import { newIdempotencyKey, resendLeftOpen } from '../../shared/idempotency'
+import { isFinishedEarlier, newIdempotencyKey, resendLeftOpen } from '../../shared/idempotency'
 import { useSubmitLock } from '../../shared/hooks/useSubmitLock'
 import type { ReturnReasonSummary } from './return-reference-presentation'
 import { bulkApproveConfirmText, bulkDecisionCommand, bulkStartNotice, type BulkStartNotice } from './return-bulk-approve'
@@ -164,7 +164,13 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
       const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
       const refused = typeof status === 'number' && status >= 400 && status < 500 && code !== 'IDEMPOTENCY_IN_PROGRESS' && code !== 'IDEMPOTENCY_RESULT_UNKNOWN' && !resendLeftOpen(reason)
       const failure = notificationError(reason, 'Toplu karar başlatılamadı.')
-      onDone(refused
+      // "Done, answer not kept" is no refusal either: the run was started.
+      if (isFinishedEarlier(reason)) onDone({
+        kind: 'info',
+        title: approving ? 'Toplu İade Onayı İsteği Tamamlandı' : 'Toplu İade Reddi İsteği Tamamlandı',
+        message: 'İstek tamamlandı ama yanıtı saklanmadı; iadelerin sonucunu Çalışanlar sekmesinde görün.',
+      })
+      else onDone(refused
         ? { kind: 'error', title: approving ? 'Toplu İade Onayı Başlatılamadı' : 'Toplu İade Reddi Başlatılamadı', message: `Hiçbir iade gönderilmedi: ${failure.message}` }
         : { kind: 'error', title: approving ? 'Toplu İade Onayı Yanıtı Alınamadı' : 'Toplu İade Reddi Yanıtı Alınamadı', message: 'Cevap alınamadı; Çalışanlar sekmesine bakın.' })
     }

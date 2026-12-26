@@ -95,7 +95,7 @@ internal sealed partial class CatalogImportService
         return payload.ToJsonString();
     }
 
-    private void RewindModelAttempt(ProductSync sync, Exception conflict, string modelKey, int modelAttempt, (int, int, int, int, int, int, int) attemptCounters, ModelAttempt attempt)
+    private void RewindModelAttempt(ProductSync sync, Exception conflict, string modelKey, int modelAttempt, JobRunContext.ModelCounts attemptCounters, ModelAttempt attempt)
     {
         var (importJobId, existingProductExternalIds, existingVariantExternalIds) = (sync.ImportJobId, sync.ExistingProductExternalIds, sync.ExistingVariantExternalIds);
         var (categoryContexts, attemptAddedProductIds, attemptAddedVariantIds) = (sync.CategoryContexts, attempt.AddedProductIds, attempt.AddedVariantIds);
@@ -106,7 +106,7 @@ internal sealed partial class CatalogImportService
         db.ChangeTracker.Clear();
         categoryContexts.Clear();
         sync.ImportedAttributeLibrary.Clear();
-        (run.ImportProcessedCount, run.ImportSkippedCount, run.AlreadyInPanelCount, run.NewProductCount, run.NewSizeCount, run.UnaddedSizeCount, run.UnchangedVariantCount) = attemptCounters;
+        run.ModelCounters = attemptCounters;
         foreach (var id in attemptAddedProductIds) existingProductExternalIds?.Remove(id);
         foreach (var id in attemptAddedVariantIds) existingVariantExternalIds?.Remove(id);
     }

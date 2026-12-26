@@ -182,7 +182,7 @@
 =7
 @ 904-913 "value without a value mapping"→"option without a panel value"  [size option without a panel value]
 =2
-~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği için doğrulanmış Trendyol değer eşlemesi bulunamadı.",
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin.",
 =7
 @ 914-923 "size option without a panel"→"required attribute without a"  [required attribute without a value]
 =2

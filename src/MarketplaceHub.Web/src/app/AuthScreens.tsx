@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiRequestError, type Me, type TenantOption } from '../shared/api'
+import type { ApiAnswer } from '../shared/api/api-answer'
 import { queryKeys } from '../shared/api/query-keys'
 import { BrandSymbol } from '../shared/components/BrandSymbol'
 import { BrandWordmark } from '../shared/components/BrandWordmark'
@@ -14,7 +15,7 @@ import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
-import { offerToSavePassword } from '../shared/save-password'
+import { offerPasswordToPhone, offerSignInPassword, offerToSavePassword } from '../shared/save-password'
 import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 import './auth-steps.css'
@@ -70,6 +71,8 @@ function AuthPageFrame({ step, ariaLabel, accessLabel, accessMeta, children, foo
   // Phones where the sign-in screen fits one screen: it holds the page still through the one counted page lock, which
   // is released for sure when the screen goes (iOS Safari kept an html:has(.rv-auth-page) lock after signing in).
   useScrollLock(useMediaQuery(authFitsOneScreen), false, { root: true })
+  // Not left out by CSS: a style sheet hides the travelling dots, but they would go on moving.
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)')
   // The sign-in screens take the saved light or dark theme too, and switch it from their header.
   const [theme, setTheme] = useState<VisualTheme>(readVisualThemePreference)
   useEffect(() => {
@@ -97,14 +100,14 @@ function AuthPageFrame({ step, ariaLabel, accessLabel, accessMeta, children, foo
             <path id="auth-route-line-platform-top" className="auth-route-line auth-route-line-platform" d="M88 280 C300 145 645 145 850 316" />
             <path id="auth-route-line-platform-bottom" className="auth-route-line auth-route-line-platform" d="M108 674 C300 820 645 820 844 710" />
           </g>
-          <g filter="url(#auth-signal-packet-glow)">
+          {!still && <g filter="url(#auth-signal-packet-glow)">
             <circle className="auth-route-packet auth-route-packet-primary" r="3.25"><animateMotion dur="9.2s" begin="-1.4s" repeatCount="indefinite"><mpath href="#auth-route-line-core-left" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-accent" r="3"><animateMotion dur="10.8s" begin="-5.2s" repeatCount="indefinite"><mpath href="#auth-route-line-core-right" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-primary" r="2.75"><animateMotion dur="9.8s" begin="-7.6s" repeatCount="indefinite"><mpath href="#auth-route-line-core-bottom-left" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-accent" r="3.25"><animateMotion dur="11.6s" begin="-3.1s" repeatCount="indefinite"><mpath href="#auth-route-line-core-bottom-right" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-platform" r="2.5"><animateMotion dur="14s" begin="-4.8s" repeatCount="indefinite"><mpath href="#auth-route-line-platform-top" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-platform" r="2.5"><animateMotion dur="15.4s" begin="-9.3s" repeatCount="indefinite"><mpath href="#auth-route-line-platform-bottom" /></animateMotion></circle>
-          </g>
+          </g>}
         </svg>
         <span className="auth-signal-core" />
         {authPlatforms.map(platform => <span className={`auth-orbit-tag auth-orbit-tag-${platform.id}`} key={platform.id}><i /><b>{platform.name}</b><small>bağlı</small></span>)}
@@ -164,8 +167,9 @@ function Login({ notice }: { notice?: string }) {
     const form = event.currentTarget
     const data = new FormData(form)
     try {
-      await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
+      const answer = await api<ApiAnswer<'postAuthLogin'>>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
       offerToSavePassword(form)
+      offerSignInPassword(answer, email.trim(), String(data.get('password')))
       const currentUser = await api<Me>('/me')
       if (rememberMe) { writeStoredItem('ravencia.rememberedEmail', email.trim()); removeStoredItem('ravencia.rememberMe') }
       else { removeStoredItem('ravencia.rememberedEmail'); writeStoredItem('ravencia.rememberMe', '0') }
@@ -221,6 +225,7 @@ function ChangePassword() {
     }
     try {
       await api('/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: data.get('current'), newPassword: data.get('next') }) })
+      offerPasswordToPhone(client.getQueryData<Me>(queryKeys.me())?.email ?? '', String(data.get('next')), { changed: true })
       await client.invalidateQueries({ queryKey: queryKeys.me() })
     } catch (reason) {
       setError(passwordChangeErrorMessage(reason))
@@ -257,6 +262,7 @@ function mfaChallengeErrorMessage(reason: unknown, mode: 'code' | 'recovery') {
   if (reason instanceof ApiRequestError && reason.code === 'MFA_ATTEMPTS_EXCEEDED') return 'Çok fazla hatalı kod girildi; güvenliğiniz için oturum kapatıldı. Giriş ekranına dönüp yeniden giriş yapın.'
   if (reason instanceof ApiRequestError && reason.status === 429) return 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'
   if (reason instanceof ApiRequestError && reason.code === 'TENANT_NOT_AVAILABLE') return 'Bu hesap için aktif bir çalışma alanı bulunamadı.'
+  if (reason instanceof ApiRequestError && reason.code === 'MFA_SECRET_MISSING') return reason.message
   if (reason instanceof ApiRequestError && reason.status >= 500) return 'Doğrulama servisine ulaşılamadı. Kısa süre sonra yeniden deneyin.'
   if (!(reason instanceof ApiRequestError)) return 'Doğrulama servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
   return mode === 'code' ? 'Doğrulama kodu geçersiz veya süresi dolmuş.' : 'Kurtarma kodu geçersiz veya daha önce kullanılmış.'

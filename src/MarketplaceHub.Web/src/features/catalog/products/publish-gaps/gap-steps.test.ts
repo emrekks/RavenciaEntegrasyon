@@ -78,9 +78,9 @@ describe('the steps of a store', () => {
     const done = shownSteps(mergeSeen(new Map(), views).get('ty'), views.get('ty')!.slice(0, 1), none)
     expect(storeStatus(done, false)).toEqual({ tone: 'ok', text: 'Hazır' })
     // L44-5: the fields of a category mapped just now are on their way.
-    expect(storeStatus(done, false, true)).toEqual({ tone: 'busy', text: 'Kontrol ediliyor' })
-    expect(storeStatus(done, false, false, true)).toEqual({ tone: 'warning', text: 'Okunamayan kayıt var' })
+    expect(storeStatus(done, false, { waiting: true })).toEqual({ tone: 'busy', text: 'Kontrol ediliyor' })
+    expect(storeStatus(done, false, { unread: true })).toEqual({ tone: 'warning', text: 'Okunamayan kayıt var' })
     // A step that is left says more than either.
-    expect(storeStatus(shownSteps(mergeSeen(new Map(), views).get('ty'), views.get('ty')!, none), false, true, true).text).toBe('2 adım kaldı')
+    expect(storeStatus(shownSteps(mergeSeen(new Map(), views).get('ty'), views.get('ty')!, none), false, { waiting: true, unread: true }).text).toBe('2 adım kaldı')
   })
 })

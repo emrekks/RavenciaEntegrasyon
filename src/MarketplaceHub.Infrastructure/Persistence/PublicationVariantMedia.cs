@@ -103,15 +103,15 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
         coloursByAsset.TryGetValue(assetId, out var owners) && !owners.Contains(ColourOf(variantId));
 
     // The card's variants and every variant-level picture of the model (same brand and model code), with their colours.
-    public static async Task<PublicationColours> LoadAsync(AppDbContext db, Guid tenantId, CatalogCard product, IReadOnlyCollection<CatalogVariant> cardVariants, CancellationToken cancellationToken)
+    public static async Task<PublicationColours> LoadAsync(AppDbContext db, Guid tenantId, CatalogCard product, IReadOnlyCollection<CatalogVariant> cardVariants, CancellationToken cancellationToken, PublicationSharedReads? shared = null)
     {
         var modelCode = cardVariants.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
-        var familyIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId);
+        var familyIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId, shared);
         if (!familyIds.Contains(product.Id)) familyIds.Add(product.Id);
         var rows = await (from media in db.ProductMedia.AsNoTracking()
                           join variant in db.ProductVariants.AsNoTracking() on media.VariantId equals (Guid?)variant.Id
                           where media.TenantId == tenantId && variant.TenantId == tenantId && media.Status == "ACTIVE" && familyIds.Contains(variant.ProductId)
-                          select new { media.FileAssetId, variant.OptionSignature }).ToListAsync(cancellationToken);
+                          select new { media.FileAssetId, variant.OptionSignature }).ToListAsync(shared, cancellationToken);
         return new(cardVariants.ToDictionary(x => x.Id, x => Key(x.OptionSignature)), [.. rows.Select(row => (row.FileAssetId, Key(row.OptionSignature)))]);
     }
 

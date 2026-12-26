@@ -62,6 +62,8 @@
   .pg-side-icon { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; color: var(--rv-color-primary-text, var(--rv-color-primary));
     background: var(--rv-color-primary-soft, color-mix(in srgb, var(--rv-color-primary) 16%, transparent)); border-radius: 7px; }
   .pg-status { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--rv-color-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  /* The one long status ("2 varyant gönderilmeyecek") goes on a second line where two stores stand side by side. */
+  .pg-side-item .pg-status.is-warning { white-space: normal; }
   .pg-status.is-ok { color: var(--rv-color-accent); }
   .pg-status.is-warning, .pg-state { color: var(--rv-color-warning); }
   .pg-dot { flex: none; width: 7px; height: 7px; background: currentColor; border-radius: 50%; }
@@ -144,6 +146,11 @@
   .pg-ptitle > small { color: var(--rv-color-muted); font-size: 12.5px; }
   .pg-prow { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; min-width: 0; padding: 7px 0; border-top: 1px solid var(--rv-color-border); }
   .pg-ptable > .pg-step-save { margin-top: 10px; }
+  .pg-left-out { display: grid; min-width: 0; margin-top: 10px; padding: 12px 16px; background: color-mix(in srgb, var(--rv-color-warning) 6%, var(--rv-color-surface)); border: 1px solid color-mix(in srgb, var(--rv-color-warning) 34%, var(--rv-color-border)); border-radius: 12px; }
+  .pg-left-out > .pg-ptitle { margin-bottom: 8px; }
+  .pg-left-out-reason { display: grid; min-width: 0; gap: 2px; }
+  .pg-left-out-reason b { color: var(--rv-color-warning); font-size: 13px; font-weight: 600; }
+  .pg-left-out-reason small { color: var(--rv-color-ink); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
   .pg-model-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .pg-model-name b { overflow-wrap: anywhere; color: var(--rv-color-ink); font-size: 14px; font-weight: 600; }
   .pg-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
@@ -200,7 +207,7 @@ a.pg-thumb:hover > .rr-thumb { border-color: var(--rv-color-primary); }
     .pg-vrow { grid-template-columns: 96px minmax(0, 1fr); }
     .pg-vtool, .pg-step-save { flex-wrap: wrap; }
     .pg-prow { grid-template-columns: minmax(0, 1fr) auto; }
-    .pg-prow > .pg-state { grid-row: 2; grid-column: 1 / -1; }
+    .pg-prow > :is(.pg-state, .pg-left-out-reason) { grid-row: 2; grid-column: 1 / -1; }
     .pg-prow.is-head > :nth-child(2) { display: none; }
     .pg-actions { flex-wrap: wrap; }
   }

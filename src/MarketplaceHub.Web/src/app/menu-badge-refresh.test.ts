@@ -1,6 +1,7 @@
 import { QueryClient, QueryObserver, MutationObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { badgesAfterQuery, installMenuBadgeRefresh, menuBadgeKeys, menuBadgeRefetchMs, menuBadgeRefreshThrottleMs } from './menu-badge-refresh'
+import { badgesAfterQuery, installMenuBadgeRefresh, menuBadgeKeys, menuBadgeRefetchInterval, menuBadgeRefreshThrottleMs } from './menu-badge-refresh'
+import { setRealtimeConnected } from '../shared/realtime-connection'
 
 let client: QueryClient
 let stop: () => void
@@ -95,8 +96,22 @@ describe('what a page read asks for', () => {
     for (const key of Object.values(menuBadgeKeys)) expect(badgesAfterQuery(key)).toEqual([])
   })
 
-  it('polls every badge while the tab is on screen at least once a minute', () => {
-    expect(menuBadgeRefetchMs).toBeGreaterThanOrEqual(30_000)
-    expect(menuBadgeRefetchMs).toBeLessThanOrEqual(60_000)
+  it('polls a badge within a minute while the realtime channel is down, and only as a backup while it is up', async () => {
+    let polls = 0
+    const stop = new QueryObserver(client, { queryKey: menuBadgeKeys.returns, queryFn: async () => ++polls, refetchInterval: menuBadgeRefetchInterval }).subscribe(() => {})
+    await flush()
+    const first = polls
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(polls - first).toBeGreaterThanOrEqual(1)
+    expect(polls - first).toBeLessThanOrEqual(2)
+    setRealtimeConnected(true)
+    await client.invalidateQueries({ queryKey: menuBadgeKeys.returns })
+    const up = polls
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(polls).toBe(up)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(polls).toBe(up + 1)
+    setRealtimeConnected(false)
+    stop()
   })
 })

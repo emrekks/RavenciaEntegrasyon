@@ -79,7 +79,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const respond = async (path: string, init?: RequestInit) => {
     fixture.state.requests++
     // A save that has not answered yet.
-    if (fixture.state.holdWrites && init?.method && init.method !== 'GET') return new Promise(() => undefined)
+    if (path !== '/products/publication-readiness' && fixture.state.holdWrites && init?.method && init.method !== 'GET') return new Promise(() => undefined)
     // A product write is checked against the version it names, as the server does (If-Match).
     if (path === '/products/p1' && init?.method === 'PATCH') {
       const ifMatch = new Headers(init.headers).get('If-Match')

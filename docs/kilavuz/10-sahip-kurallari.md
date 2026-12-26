@@ -15,7 +15,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    için orada iki akış ayrılır: Bekleyen Stok ve Fiyat Gönderimi fiyatı tutmaz, ürün fiyatıyla birlikte gider; zamanlanmış gece turu ise ilk
    fiyatı bekleyen ürünü bütün varyantlarıyla dışarıda bırakır, stoğu da gitmez (2.5;
    `FullStockReconcileContracts.cs` › `FirstPriceHeld`; `PriceStockService.cs` › `NotifyFirstPricesHeldAsync`).
-3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri
+3. **İşleyiş ayarları veri değildir.** Stok kuralları, eşitleme kuralları, depo tanımları
    ile fatura kuralları **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).
 4. **Marka listesi çekimi tam listedir, ad araması yoktur.** Marka listesi Trendyol ve Pazarama'dan bütün olarak indirilir;

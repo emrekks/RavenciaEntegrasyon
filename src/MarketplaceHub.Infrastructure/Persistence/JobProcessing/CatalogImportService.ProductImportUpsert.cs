@@ -207,11 +207,10 @@ internal sealed partial class CatalogImportService
             // Two listings may share that first code (Shopify allows one barcode on several products), so the warning
             // names its listing and only that listing settles it (review 24 Nov 2026); one written before the name was
             // added names no listing, so no listing settles it: the next import of a listing that still clashes writes its
-            // name into it, else the 30-day stale pass closes it.
-            var conflictListing = $"(ilan {externalProductId})";
-            if (identityProductIds.Count <= 1)
-                await ResolveOpenListingIssue(tenantId, connectionId, barcodeConflictKey, cancellationToken,
-                    issue => issue.Summary.Contains(conflictListing, StringComparison.Ordinal));
+            // name into it, else the 30-day stale pass closes it. One that names its listing is not closed for its age
+            // (OperationalIssueRetentionService).
+            var conflictListing = $"{UnmatchedListingIssues.ConflictListingStart}{externalProductId})";
+            if (identityProductIds.Count <= 1) await ResolveListingConflicts(tenantId, connectionId, conflictListing, cancellationToken);
             if (identityProductIds.Count > 1)
             {
                 if (!allowCrossProductVariantMatch)

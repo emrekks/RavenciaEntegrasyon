@@ -5,6 +5,8 @@
 #   request                         the dispatch's inputs (topic, sha, dry_run, train): writes topic, branch, sha, dry_run,
 #                                   train, queue_deadline and train_deadline to $GITHUB_OUTPUT
 #   validate <sha> <branch>         waits for the Validate run of that commit on that branch: green or the ship stops
+#   validate-release <sha>          a ship alone: pushes the commit to a codex/train-alone-* branch, where Validate runs every check
+#                                   (a push of codex/<topic> leaves the heavy ones out), and waits for that run
 #   merge <sha> <branch>            main moved: merges origin/main into the branch (pushed unless a dry run); output sha
 #   push-main <sha>                 pushes the commit to main only when main is its ancestor (not in a dry run)
 #   deploy-wait <sha>               waits for the Deploy run that carries the commit; reruns it once when its SSH never
@@ -20,7 +22,7 @@ set -u
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/common.sh"
 
 validate_poll="${SHIP_VALIDATE_POLL_SECONDS:-30}"
-deploy_poll="${SHIP_DEPLOY_POLL_SECONDS:-30}"
+deploy_poll="${SHIP_DEPLOY_POLL_SECONDS:-10}"
 
 forward() {
   local ref="${REF:?}" sha="${PUSHED_SHA:-}" topic dry request status=0
@@ -92,8 +94,18 @@ validate_run_id() {
   return 1
 }
 
+# validate_pause <epoch the wait began> <seconds>: sleeps between two looks at a Validate. In the minutes in which one usually ends
+# (3.5 to 7 after its push) it looks every 10 s, so a green run is not noticed up to half a minute late; before and after that
+# every 30 s, because all ships share the hourly limit of the workflow's token (tests/ops/test-ship-actions-queue.sh counts).
+validate_pause() {
+  local took=$(($(date +%s) - $1)) pause="$2"
+  if [[ "$pause" == 30 ]] && ((took >= 210 && took < 420)); then pause=10; fi
+  sleep "$pause"
+}
+
 validate() {
-  local sha="$1" ref="$2" id="" out conclusion=""
+  local sha="$1" ref="$2" id="" out conclusion="" began
+  began="$(date +%s)"
   if ! valid_sha "$sha" || ! valid_topic "${ref#codex/}"; then say "validate result unknown: bad sha or branch"; return 1; fi
   for _ in $(seq 1 "${SHIP_VALIDATE_FIND_TRIES:-20}"); do
     id="$(validate_run_id "$sha" "$ref")" && break
@@ -103,16 +115,30 @@ validate() {
   [[ -n "$id" ]] || { say "validate run not found"; return 1; }
   echo "validate run: $id"
   # Up to 90 minutes.
-  for _ in $(seq 1 "${SHIP_VALIDATE_WAIT_TRIES:-180}"); do
+  for _ in $(seq 1 "${SHIP_VALIDATE_WAIT_TRIES:-194}"); do
     conclusion="$(run_conclusion "$id")" && [[ -n "$conclusion" ]] && break
     conclusion=""
-    sleep "$validate_poll"
+    validate_pause "$began" "$validate_poll"
   done
   [[ -n "$conclusion" ]] || { say "validate=1"; say "validate result unknown: no answer from GitHub"; return 1; }
   if [[ "$conclusion" == success ]]; then say "validate=0 ($conclusion)"; return 0; fi
   say "validate=1 ($conclusion)"
   failed_jobs "$id"
   return 1
+}
+
+# validate_release <sha>: the full Validate of a ship that goes alone. The branch is recorded as a train's is (train.sh, train_file), so
+# `train.sh drop` in the step "Leave the queue" removes it and cancels a run that still goes on.
+validate_release() {
+  local sha="$1" ref="codex/train-alone-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-1}"
+  valid_sha "$sha" || { say "validate result unknown: bad sha"; return 1; }
+  printf '%s %s\n' "$sha" "$ref" > "${SHIP_TICKET_FILE:-${RUNNER_TEMP:-/tmp}/ship-ticket}.train"
+  if ! git push -q origin "$sha:refs/heads/$ref"; then
+    say "not pushed: the branch for the full Validate could not be pushed; ship again"
+    return 1
+  fi
+  say "validate: every check on $ref"
+  validate "$sha" "$ref"
 }
 
 # run_conclusion <run id>: prints the run's conclusion once it completed, nothing while it runs; status 1 without an answer.
@@ -220,7 +246,7 @@ push_main() {
 # once, as ship.sh does, unless SHIP_DEPLOY_RERUN=0 (a ship a train took along: the train's own run reruns it); any other
 # failure is reported and not rerun. A cancelled newest run that no other run makes good is reported as cancelled.
 deploy_wait() {
-  local sha="$1" out covering id head status conclusion attempt steps ok rerun_done="" left="" said="" tries="${SHIP_DEPLOY_WAIT_TRIES:-120}"
+  local sha="$1" out covering id head status conclusion attempt steps ok rerun_done="" left="" said="" tries="${SHIP_DEPLOY_WAIT_TRIES:-360}"
   valid_sha "$sha" || { say "not live yet: bad sha"; return 1; }
   for _ in $(seq 1 "$tries"); do
     out="$(ship_api "repos/$(ship_repo)/actions/workflows/deploy.yml/runs?branch=main&per_page=30")" || { sleep "$deploy_poll"; continue; }
@@ -304,9 +330,10 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     forward) forward ;;
     request) request ;;
     validate) validate "${2:?sha}" "${3:?branch}" ;;
+    validate-release) validate_release "${2:?sha}" ;;
     merge) merge "${2:?sha}" "${3:?branch}" ;;
     push-main) push_main "${2:?sha}" ;;
     deploy-wait) deploy_wait "${2:?sha}" ;;
-    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
+    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | validate-release <sha> | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
   esac
 fi

@@ -158,6 +158,7 @@ public sealed class ExternalEffectRecord
     public Guid? ConnectionId { get; set; }
     public Guid? TargetId { get; set; }
     public string? Action { get; set; }
+    // A return decision, and a Hepsiburada package once it is made, keep a digest of the request here ("asked:…", RequestKeyMatches).
     public string? ExpectedValue { get; set; }
     // APPLIED, or UNRESOLVED when the marketplace could not confirm it in time; null while open.
     public string? Outcome { get; set; }
@@ -309,6 +310,11 @@ public static class OperationalIssueKinds
     public const string StockShortfall = "STOCK_SHORTFALL";
     // A line's own notice a STOCK_SHORTFALL record stands for: neither listed nor counted beside it.
     public const string StockShortfallLine = "STOCK_SHORTFALL_LINE";
+
+    // A sale whose code no panel variant answers (26 Dec 2026): its line takes nothing from the stock. One record per code of a
+    // connection, its subject the code, written and closed by the order reads' rematch pass (UnmatchedOrderLineNotices): it closes
+    // once the code matches or no line has it, never for its age. Counts and rings.
+    public const string OrderLineUnmatched = "ORDER_LINE_UNMATCHED";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
     public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled, ReconcileCapped, StockShortfall];

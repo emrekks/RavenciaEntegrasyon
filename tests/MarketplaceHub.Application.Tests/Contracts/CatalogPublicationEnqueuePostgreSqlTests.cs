@@ -177,6 +177,23 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
                 (refused.Error!.Code, refused.Error.Status, refused.Error.Message));
         }
         Assert.Empty(await JobsAsync(seeded.Tenant.Id));
+
+        // The publish window's check reads the cut cards many at a time (WhollyCutCardsAsync) and says of each what the send does.
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var check = new PublicationReadinessService(db, new CatalogPublicationService(db, PublicationReadinessPostgreSqlTests.Configuration(), new FrozenClock(Start)));
+            Assert.Equal(PublicationReadinessStates.AlreadyThere, Assert.Single((await check.ReadAsync(seeded.Tenant.Id, new([card.Id], [connection.Id]), CancellationToken.None)).Value!.Items).State);
+            async Task<(bool Check, bool Send)> WhollyCutAsync()
+            {
+                var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).ToListAsync();
+                return ((await PublicationUnsentVariants.WhollyCutCardsAsync(db, seeded.Tenant.Id, connection.Id, [card.Id], variants, CancellationToken.None)).Contains(card.Id),
+                    await PublicationUnsentVariants.CutRefusalAsync(db, seeded.Tenant.Id, card.Id, connection.Id, false, CancellationToken.None) is not null);
+            }
+            Assert.Equal((true, true), await WhollyCutAsync());
+            var one = await db.ProductVariants.Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).Select(x => x.Id).FirstAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == connection.Id && x.VariantId == one).ExecuteDeleteAsync();
+            Assert.Equal((false, false), await WhollyCutAsync());
+        }
     }
 
     // Some variants cut, the others there: nothing is left to send, and the refusal counts the cut ones.
@@ -392,7 +409,8 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         var dedup = $"pazarama-sale:{connection.Id:N}:True:{Sha256Hex(string.Join('|', normalized))}";
         Assert.Equal((jobId, MarketplaceJobTypes.ProductArchive), (job.Id, job.JobType));
         Assert.Equal($"{dedup}:{jobId:N}", job.JobDedupKey);
-        Assert.Equal($"{dedup}:{Sha256Hex("golden-publish")}", job.EffectIdempotencyKey);
+        // The key also marks what was asked for (the barcodes): the same key with other barcodes is another request (B23).
+        Assert.Equal($"{dedup}:r{Sha256Hex(string.Join('|', normalized.Select(code => code.ToUpperInvariant())))[..16]}:{Sha256Hex("golden-publish")}", job.EffectIdempotencyKey);
         Assert.Equal((JobStatus.Pending, 3, "user", "golden", JobPriorityPolicy.For(MarketplaceJobTypes.ProductArchive, userInitiated: true)),
             (job.Status, job.MaxAttempts, job.TriggerType, job.CorrelationId, job.Priority));
         var payload = JsonSerializer.Deserialize<SaleStatusJobPayload>(job.PayloadJson)!;
@@ -403,6 +421,9 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         {
             var again = await Catalog(db).EnqueuePazaramaSaleStatusAsync(seeded.Tenant.Id, connection.Id, normalized, close: true, "another-key", "golden-2", CancellationToken.None);
             Assert.Equal(jobId, again.Value);
+            Assert.Equal(jobId, (await Catalog(db).EnqueuePazaramaSaleStatusAsync(seeded.Tenant.Id, connection.Id, sent, close: true, IdempotencyKey, "golden-3", CancellationToken.None)).Value);
+            var other = await Catalog(db).EnqueuePazaramaSaleStatusAsync(seeded.Tenant.Id, connection.Id, [normalized[0]], close: true, IdempotencyKey, "golden-4", CancellationToken.None);
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
         }
         Assert.Single(await JobsAsync(seeded.Tenant.Id));
         // Çalışanlar (owner, 19 Dec 2026): the sale close is the person's send, named by its model, until it ends.

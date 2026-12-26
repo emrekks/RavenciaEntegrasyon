@@ -17,17 +17,19 @@ public sealed class ShopifyAdapterRequestTests
 
     // ADAPTOR-DIGER-2: a throttled or failing token service is a passing failure; only a refusal reads as bad credentials.
     [Theory]
-    [InlineData(HttpStatusCode.ServiceUnavailable, AdapterErrorClass.Remote5xx)]
-    [InlineData(HttpStatusCode.InternalServerError, AdapterErrorClass.Remote5xx)]
-    [InlineData(HttpStatusCode.TooManyRequests, AdapterErrorClass.RateLimit)]
-    public void ATokenServiceOutageIsNotInvalidCredentials(HttpStatusCode status, AdapterErrorClass expected)
+    // L91-3: only its 429 has a code a bulk return decision is sent again for.
+    [InlineData(HttpStatusCode.ServiceUnavailable, AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode, false)]
+    [InlineData(HttpStatusCode.InternalServerError, AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, AdapterErrorClass.RateLimit, ShopifyAuthenticationHandler.TokenRateLimitedCode, true)]
+    public void ATokenServiceOutageIsNotInvalidCredentials(HttpStatusCode status, AdapterErrorClass expected, string code, bool sentAgainInBulk)
     {
         using var response = new HttpResponseMessage(status);
 
         var error = ShopifyAuthenticationHandler.TokenServiceFailure(response);
 
         Assert.Equal(expected, error!.Class);
-        Assert.Equal(ShopifyAuthenticationHandler.TokenServiceUnavailableCode, error.Code);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(sentAgainInBulk, ReturnBulkActionPolicy.IsProvablyNotSent(error.Code));
         Assert.Equal(TimeSpan.FromSeconds(30), error.RetryAfter);
     }
 
@@ -103,6 +105,50 @@ public sealed class ShopifyAdapterRequestTests
         Assert.NotEqual(keys[0], keys[4]);
         Assert.NotEqual(keys[3], keys[4]);
         Assert.Matches("^[0-9a-f]{64}$", keys[0]);
+    }
+
+    // L93-T: what the send does when Shopify refuses a stock write's idempotency key (IDEMPOTENCY_KEY_PARAMETER_MISMATCH, a user error;
+    // never seen on live). The line is refused with Shopify's sentence and not tried again by itself, the write is not repeated under
+    // another key, and the lines after it go on. A price written just before is named by the line's code.
+    [Fact]
+    public async Task ARefusedIdempotencyKeyRefusesTheLineAloneAndIsNotRepeated()
+    {
+        const string refused = "The same idempotency key cannot be used with different parameters.";
+        static string Variant(string id) => """{"data":{"productVariant":{"id":"gid://shopify/ProductVariant/VARIANT","product":{"id":"gid://shopify/Product/1"},"inventoryItem":{"id":"gid://shopify/InventoryItem/VARIANT","tracked":true,"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/3","isActive":true},"quantities":[{"name":"available","quantity":9}]}],"pageInfo":{"hasNextPage":false}}}}}}""".Replace("VARIANT", id);
+        var handler = new Capturing(
+            Variant("1"),
+            """{"data":{"productVariantsBulkUpdate":{"userErrors":[]}}}""",
+            """{"data":{"inventorySetQuantities":{"userErrors":[{"code":"IDEMPOTENCY_KEY_PARAMETER_MISMATCH","field":null,"message":"REFUSED"}]}}}""".Replace("REFUSED", refused),
+            Variant("2"),
+            """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
+        var client = Client(handler);
+
+        var sent = await client.PushPriceAndInventoryAsync(Shop(), Context(),
+            """{"items":[{"barcode":"B-1","variantId":"1","quantity":4,"salePrice":100,"listPrice":120},{"barcode":"B-2","variantId":"2","quantity":5}]}""", CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.Code);
+        Assert.Equal(5, handler.Bodies.Count);
+        var lines = (await client.GetOperationAsync(Context(), sent.Value!.ExternalOperationId, CancellationToken.None)).Value!.Lines;
+        Assert.Equal(("B-1", false, ShopifyHttpClient.StockRefusedPriceWrittenCode, false, refused), (lines[0].ExternalKey, lines[0].Succeeded, lines[0].ErrorCode, lines[0].Retryable, lines[0].Status));
+        Assert.Equal(("B-2", true, "COMPLETED"), (lines[1].ExternalKey, lines[1].Succeeded, lines[1].Status));
+    }
+
+    // Nothing of the line was written: no price in it, or the price refused as well.
+    [Theory]
+    [InlineData("""{"barcode":"B-1","variantId":"1","quantity":4}""", false)]
+    [InlineData("""{"barcode":"B-1","variantId":"1","quantity":4,"salePrice":100,"listPrice":120}""", true)]
+    public async Task ARefusedStockWithoutAWrittenPriceIsRefusedWhole(string item, bool priced)
+    {
+        const string variant = """{"data":{"productVariant":{"id":"gid://shopify/ProductVariant/1","product":{"id":"gid://shopify/Product/1"},"inventoryItem":{"id":"gid://shopify/InventoryItem/1","tracked":true,"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","isActive":true},"quantities":[{"name":"available","quantity":9}]}],"pageInfo":{"hasNextPage":false}}}}}}""";
+        const string stock = """{"data":{"inventorySetQuantities":{"userErrors":[{"field":null,"message":"Stock refused"}]}}}""";
+        var client = Client(priced
+            ? new Capturing(variant, """{"data":{"productVariantsBulkUpdate":{"userErrors":[{"field":null,"message":"Price refused"}]}}}""", stock)
+            : new Capturing(variant, stock));
+
+        var sent = await client.PushPriceAndInventoryAsync(Shop(), Context(), $$"""{"items":[{{item}}]}""", CancellationToken.None);
+
+        var line = Assert.Single((await client.GetOperationAsync(Context(), sent.Value!.ExternalOperationId, CancellationToken.None)).Value!.Lines);
+        Assert.Equal(("SHOPIFY_INVENTORY_REJECTED", false, "Stock refused"), (line.ErrorCode, line.Retryable, line.Status));
     }
 
     [Fact]

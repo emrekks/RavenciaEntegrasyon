@@ -5,7 +5,7 @@
 // A failed or cancelled run adds nothing.
 import { notPersonalField } from '../../../shared/not-personal-field'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -32,11 +32,12 @@ export type SizeChartInfo = ApiAnswer<'getProductsByIdSizeChart'>
 export type SizeChartResult = ApiAnswer<'postProductsByIdSizeChartGenerate'>
 
 export function SizeChartButton({ productId, sizes, disabledReason, onUse }: { productId: string | null; sizes: string[]; disabledReason: string | null; onUse: (url: string) => void }) {
+  const reasonId = useId()
   const [open, setOpen] = useState(false)
   // A field of the price and stock grid (beside Güvenlik Stoğu): an empty label line keeps the button level with the inputs.
   return <div className="size-chart-trigger">
     {/* Why it is off sits behind a "?" on the label line, so the button stays level with the fields beside it. */}
-    <span className="size-chart-trigger-label">{disabledReason ? <FieldHelp id="size-chart-disabled-reason" label="Beden Tablosu">{disabledReason}</FieldHelp> : <span aria-hidden="true">&nbsp;</span>}</span>
+    <span className="size-chart-trigger-label">{disabledReason ? <FieldHelp id={reasonId} label="Beden Tablosu">{disabledReason}</FieldHelp> : <span aria-hidden="true">&nbsp;</span>}</span>
     <button type="button"
       className="secondary size-chart-button"
       disabled={
@@ -46,7 +47,7 @@ export function SizeChartButton({ productId, sizes, disabledReason, onUse }: { p
       disabledReason ?? 'Ölçüleri girip Ravencia tasarımında beden tablosu görseli oluşturun.'
     }
       aria-describedby={
-      disabledReason ? 'size-chart-disabled-reason' : undefined
+      disabledReason ? reasonId : undefined
     }
       onClick={
       () => setOpen(true)
@@ -124,7 +125,8 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
         const fresh = await info.refetch().then(read => read.data).catch(() => undefined)
         if (controller.signal.aborted) return
         const drawn = chartDrawnMeanwhile(lastGeneratedBefore, fresh?.lastGeneratedUrl)
-        if (drawn) { setResult({ url: drawn, fileAssetId: '', inputTokens: null, outputTokens: null, costUsd: null }); return }
+        // This try is over: "Yeniden Oluştur" is a new drawing, not a replay of this one.
+        if (drawn) { setDrawKey(newIdempotencyKey('draw')); setResult({ url: drawn, fileAssetId: '', inputTokens: null, outputTokens: null, costUsd: null }); return }
       }
       setError(sizeChartFailureMessage(reason))
     } finally {

@@ -21,7 +21,10 @@ describe('category fields fix from a refusal', () => {
     { externalAttributeId: ['00005OH6'], categoryExternalId: ['12095591'] })
 
   it('reads the field from a refusal that names it, and nothing from others', () => {
-    expect(categoryFieldsFixFrom(conflict, 'hb')).toEqual({ connectionId: 'hb', externalAttributeId: '00005OH6', title: 'Özellik Eşleme Çakışması', detail: conflict.message })
+    expect(categoryFieldsFixFrom(conflict, 'hb')).toEqual({ connectionId: 'hb', externalAttributeId: '00005OH6', title: 'Özellik Eşlemesi', detail: conflict.message })
+    // The field and the value it is about, when the refusal names them (PublicationRefusalTarget).
+    const value = new ApiRequestError("'Standart Kol' değeri eşlenmemiş.", 422, 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', { externalAttributeId: ['5'], attributeName: ['Kol Tipi'], localValueId: ['v1'] })
+    expect(categoryFieldsFixFrom(value, 'pz')).toMatchObject({ externalAttributeId: '5', title: 'Kol Tipi' })
     expect(categoryFieldsFixFrom(new ApiRequestError('Fiyat eksik', 422, 'CHANNEL_OFFER_REQUIRED'), 'hb')).toBeNull()
     expect(categoryFieldsFixFrom(new Error('ağ hatası'), 'hb')).toBeNull()
   })

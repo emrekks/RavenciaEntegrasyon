@@ -491,6 +491,17 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
         var issue = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey == key);
         Assert.Equal(IssueStatus.Resolved, issue.Status);
         Assert.NotNull(issue.ResolvedAt);
+
+        // L18-2: the seller puts it right on the marketplace instead: the listing's first code changes, so its key does, and the
+        // warning it named itself in closes all the same.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ProductVariants.Where(x => x.Id == onSecondCard.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Sku, "PRB-A2").SetProperty(x => x.SkuNormalized, "PRB-A2"));
+        }
+        await ImportAsync(snapshot);
+        Assert.Equal(IssueStatus.Open, await StatusAsync());
+        await ImportAsync(snapshot with { Variants = [snapshot.Variants[1]] });
+        Assert.Equal(IssueStatus.Resolved, await StatusAsync());
     }
 
     // The "several cards" warning of an N11 model product is resolved by the mapping itself once the product's variants land
@@ -921,7 +932,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
 
     // PACKAGE_TRANSITION_REJECTED (28 Nov 2026, live row of 25 Nov): a refused marketplace status closes only when the stored
     // history proves it is no longer the marketplace's latest: a marketplace status the panel accepted after the refusal, with
-    // an event time at least as new. Behind the marketplace, an older accepted event, a panel-written row or a package in
+    // a strictly newer event time. Behind the marketplace, an older accepted event, a panel-written row or a package in
     // manual review keep it open; a package that is gone closes the refusal and the end-state conflict as subject gone; the
     // end-state conflict is never closed by a later status.
     [PostgreSqlFact]

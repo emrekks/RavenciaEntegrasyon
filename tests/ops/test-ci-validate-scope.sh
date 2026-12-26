@@ -67,7 +67,7 @@ assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs 
   "$cs_readers" "the C# tests that read web, docs or .claude files are the known ones"
 web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'MarketplaceHub\.(Api|Application|Domain|Infrastructure|Worker)/|\.\./\.\./src/MarketplaceHub\.' src scripts tests --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' | sed 's#.*/##' | sort | tr '\n' ' ')"
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other four read one.
-assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
+assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts job-outcome.test.ts required-fields.ts validate-editor.test.ts " \
   "$web_readers" "the web tests that read C# files are the known ones"
 # The marker keys: a changed cross-read file changes the key of the side whose tests read it, so the marker of the unchanged inputs is
 # never found for it. Run on the real files with a scratch index, so HEAD and the work tree stay as they are.
@@ -135,14 +135,15 @@ assert_contains "$plan" 'base="$BEFORE_SHA"' "a main push is compared with the p
 assert_contains "$plan" 'prior-validate.sh "$GITHUB_SHA"' "a main push reuses only a green run of the very same sha (test-ci-prior-validate.sh)"
 gate="$(awk '/^  gate:/ { inside = 1 } inside { print }' "$ci")"
 assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job (a skipped one the plan asked for: test-ci-gate.sh)"
-for job in backend-format backend-analyze backend-build backend backend-postgres image-app; do
+for job in backend-format backend-analyze backend-build backend image-app; do
   assert_contains "$(awk -v job="$job" '$0 ~ "^  " job ":$" { inside = 1; next } inside && /^  [a-z-]+:$/ { exit } inside { print }' "$ci")" \
     "if: needs.plan.outputs.backend_needed == 'true'" "$job follows backend_needed"
 done
-for job in frontend image-edge ui-layout ui-design; do
+for job in frontend image-edge ui-layout; do
   assert_contains "$(awk -v job="$job" '$0 ~ "^  " job ":$" { inside = 1; next } inside && /^  [a-z-]+:$/ { exit } inside { print }' "$ci")" \
     "if: needs.plan.outputs.frontend_needed == 'true'" "$job follows frontend_needed"
 done
+# backend-postgres and ui-design follow them too, but not on a push of codex/<topic>: test-ci-prior-validate.sh.
 # Mutation is its own workflow, started only by the paths of its C# classes: a web-side change never starts it.
 mutation_paths="$(awk '/^    paths:/ { inside = 1; next } inside && /^      - / { print; next } inside { exit }' "$repository_root/.github/workflows/mutation.yml")"
 assert_not_contains "$mutation_paths" "MarketplaceHub.Web" "no web path starts the mutation workflow"

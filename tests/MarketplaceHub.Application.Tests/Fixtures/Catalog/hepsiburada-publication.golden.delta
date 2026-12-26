@@ -143,17 +143,19 @@
 =5
 @ 426-433 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: 'Eski' özelliğinin eşlendiği alan Hepsiburada kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin. externalAttributeId=[eski_property];attributeName=[Eski]",
 =5
 @ 434-441 "field not in the snapshot"→"standard field"  [a mapping to a standard field]
 =2
-~    "Refusal": "ATTRIBUTE_IMPORT_KEY_INVALID 422: Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor.",
+~    "Refusal": "ATTRIBUTE_IMPORT_KEY_INVALID 422: Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor. externalAttributeId=[Barcode];attributeName=[Barkod]",
 =5
 @ 442-449 "standard field"→"field whose key is unusable"  [a mapping to a field whose key is unusable]
-=8
+=2
+~    "Refusal": "ATTRIBUTE_IMPORT_KEY_INVALID 422: Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor. externalAttributeId=[bad key];attributeName=[Bozuk Anahtar]",
+=5
 @ 450-457 "a mapping to a field whose key is unusable"→"required field unmapped"  [required field unmapped]
 =2
-~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Hepsiburada özelliği 'Kumaş' eşlenmemiş.",
+~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Hepsiburada özelliği 'Kumaş' eşlenmemiş. externalAttributeId=[kumas_property];attributeName=[Kumaş]",
 =5
 @ 325-417 "listing category agrees"→"required field unmapped, a connection default fills it"  [required field unmapped, a connection default fills it]
 =9
@@ -363,39 +365,39 @@
 =11
 @ 1539-1546 "desi with three decimals"→"two values of one attribute"  [two values of one attribute]
 =2
-~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: 'Kumaş' özelliğine birden fazla değer Hepsiburada'ya gönderilemiyor; tek değer seçin.",
+~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: 'Kumaş' özelliğine birden fazla değer Hepsiburada'ya gönderilemiyor; tek değer seçin. externalAttributeId=[kumas_property];attributeName=[Kumaş]",
 =5
 @ 1733-1740 "two values of one attribute"→"attribute value without a value mapping"  [attribute value without a value mapping]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin. externalAttributeId=[kumas_property];attributeName=[Kumaş];localValueId=[4b5e0d13-0000-7000-8000-000000000023];valueName=[Pamuk]",
 =5
 @ 1741-1748 "without a value mapping"→"no longer active"  [attribute value no longer active]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı.",
+~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı. externalAttributeId=[kumas_property];attributeName=[Kumaş]",
 =5
 @ 1749-1756 "attribute value no longer active"→"free text on a field that takes none"  [free text on a field that takes none]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor ('Hakim Yaka'); listeden bir değer seçip eşleyin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Tipi' serbest değer kabul etmiyor ('Hakim Yaka'); listeden bir değer seçip eşleyin. externalAttributeId=[yaka_property];attributeName=[Yaka Tipi];valueName=[Hakim Yaka]",
 =5
 @ 1757-1764 "free text on a field that takes none"→"option without a mapped panel attribute"  [option without a mapped panel attribute]
 =2
-~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.",
+~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir. attributeName=[Renk Tonu]",
 =5
 @ 1765-1772 "without a mapped panel attribute"→"value without a panel value, field takes no free text"  [option value without a panel value, field takes no free text]
 =2
-~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.",
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin. externalAttributeId=[beden_variant_property];attributeName=[Beden];valueName=[L]",
 =5
 @ 1773-1780 "panel value, field takes no free text"→"value mapping"  [option value without a value mapping]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin. externalAttributeId=[renk_variant_property];attributeName=[Renk];localValueId=[4b5e0d13-0000-7000-8000-000000000027];valueName=[Siyah]",
 =5
 @ 1781-1788 "without a value mapping"→"mapped to two values"  [option value mapped to two values]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Renk: Siyah' birden fazla Hepsiburada değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Renk: Siyah' birden fazla Hepsiburada değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin. externalAttributeId=[renk_variant_property];attributeName=[Renk];localValueId=[4b5e0d13-0000-7000-8000-000000000027];valueName=[Siyah]",
 =5
 @ 1789-1796 "option value mapped to two values"→"required field left empty"  [required field left empty]
 =2
-~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' mz700-001 ' için Hepsiburada zorunlu özelliği 'Kumaş' değeri eksik.",
+~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' mz700-001 ' için Hepsiburada zorunlu özelliği 'Kumaş' değeri eksik. externalAttributeId=[kumas_property];attributeName=[Kumaş]",
 =5
 @ 996-1088 "stock under the safety stock"→"variant's own attribute value"  [variant's own attribute value]
 =9
@@ -425,7 +427,7 @@
 =6
 +  {
 +    "Scenario": "option on two fields, the second without a value mapping",
-+    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin.",
++    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kalıp: Siyah' için doğrulanmış Hepsiburada değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Hepsiburada değeriyle eşleyin. externalAttributeId=[kalip_property];attributeName=[Kalıp];localValueId=[4b5e0d13-0000-7000-8000-000000000027];valueName=[Siyah]",
 +    "Draft": null,
 +    "Skus": [],
 +    "PayloadHash": null,

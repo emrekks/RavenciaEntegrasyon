@@ -131,6 +131,37 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
         await transaction.RollbackAsync();
     }
 
+    // L18-2 (26 Dec 2026): a product the import could not store and a listing whose codes clash wait for what puts them right, not
+    // for their age; a whole read without the listing closes them too. One that names no listing keeps the age rule.
+    [PostgreSqlFact]
+    public async Task AFailedImportAndACodeClashWaitForTheirListingNotForTheirAge()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = new World(db);
+        db.Tenants.Add(world.Tenant);
+        var n11 = world.Connection(PlatformCodes.N11);
+        string Failed(string subject) => world.Issue($"product-sync-import:{n11.Id}:{subject}", OrphanedOperationalIssues.ImportFailedCode);
+        string Clash(string code, string text) => world.Issue($"product-sync-barcode-conflict:{n11.Id}:{code}", OrphanedOperationalIssues.BarcodeConflictCode, text);
+        const string Sentence = "N11 ürününün stok kodu veya barkodu birden fazla yerel üründe bulundu; otomatik eşleştirme yapılmadı";
+        var (failedHere, failedGone, failedNameless) = (Failed("main:P"), Failed("main:GONE"), Failed("missing:0123456789ABCDEF"));
+        var (clashHere, clashGone, clashOld) = (Clash("A-1", $"{Sentence} (ilan main:P)."), Clash("A-2", $"{Sentence} (ilan main:GONE)."), Clash("A-3", $"{Sentence}."));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await new OperationalIssueRetentionService(db, TimeProvider.System).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        var statuses = await StatusesAsync(db, world.Tenant.Id);
+        Assert.Equal([failedNameless, clashOld], statuses.Where(x => x.Value == IssueStatus.Resolved).Select(x => x.Key).Order(StringComparer.Ordinal).Reverse());
+
+        var whole = new UnmatchedListingIssues.Seen();
+        whole.AddPage(1, [Listing("main:P", "V-1")]);
+        Assert.Equal(2, await UnmatchedListingIssues.ResolveGoneAsync(db, world.Tenant.Id, n11.Id, whole, DateTimeOffset.UtcNow, CancellationToken.None));
+        statuses = await StatusesAsync(db, world.Tenant.Id);
+        Assert.Equal((IssueStatus.Resolved, IssueStatus.Resolved), (statuses[failedGone], statuses[clashGone]));
+        Assert.Equal((IssueStatus.Open, IssueStatus.Open), (statuses[failedHere], statuses[clashHere]));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task AnEmptyWebColorsWarningClosesOnceTheColourIsMatchedOnEveryStoreOrChosenOnTheCard()
     {
@@ -190,4 +221,70 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     private readonly Dictionary<(Guid ConnectionId, string Category), Guid> snapshots = [];
+
+    // L26-3: a warning only its age closed until now closes once the stored rows show its cause is gone, and not before.
+    [PostgreSqlFact]
+    public async Task AWarningWhoseCauseIsGoneInTheStoredRowsCloses()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = new World(db);
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = world.Tenant.Id;
+        db.Tenants.Add(world.Tenant);
+        var leaf = Category(tenantId, "YAPRAK");
+        var split = Category(tenantId, "BOLUNMUS");
+        split.IsLeaf = false;
+        db.Categories.AddRange(leaf, split);
+        var trendyol = world.Connection(PlatformCodes.Trendyol);
+        var n11 = world.Connection(PlatformCodes.N11);
+        var fabric = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "KUMAS", Name = "Kumaş", DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now };
+        db.AttributeDefinitions.Add(fabric);
+        var values = new[] { "PAMUK", "SATEN", "90" }.ToDictionary(name => name, name => new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = fabric.Id, Value = name, NormalizedValue = name });
+        db.AttributeValues.AddRange(values.Values);
+        var (card, variant) = world.Card(leaf);
+        var (shared, sharedVariant) = world.Card(leaf);
+        var (own, ownVariant) = world.Card(leaf);
+        void Assign(Product product, ProductVariant? of, string value) => db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, VariantId = of?.Id, AttributeId = fabric.Id, ValueId = values[value].Id, Version = 1 });
+        // The variant's own value; a value the whole card shares; a card value the variant replaces with another one of its own.
+        Assign(card, variant, "PAMUK");
+        Assign(shared, null, "PAMUK");
+        Assign(own, null, "PAMUK");
+        Assign(own, ownVariant, "SATEN");
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = n11.Id, VariantId = variant.Id, ExternalId = "R-1", HealthStatus = MarketplaceVariantLinkHealth.Rejected, Version = 1 });
+        var snapshot = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, ResourceType = "CATEGORIES", ScopeExternalId = "", SourceVersion = "1", ContentHash = Guid.NewGuid().ToString("N"), FetchedAt = now, IsCurrent = true };
+        db.ReferenceSnapshots.Add(snapshot);
+        foreach (var category in new[] { leaf, split }) db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, SnapshotId = snapshot.Id, LocalId = category.Id, ExternalId = $"R{category.Name}", Status = "VERIFIED", Version = 1 });
+        var readAt = DateTimeOffset.FromUnixTimeMilliseconds(1_797_000_000_000);
+        // Both orders were read again after the refused read: a Trendyol page with the sibling package alone, a Hepsiburada status
+        // read without a line. The later date is all the order row keeps of either.
+        var hepsiburada = world.Connection(PlatformCodes.Hepsiburada);
+        Order Stored(PlatformConnection store, string number) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = store.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = readAt, LastRemoteModifiedAt = readAt, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        Order[] orders = [Stored(trendyol, "S-1"), Stored(hepsiburada, "S-2")];
+        foreach (var order in orders) OrderSnapshots.Derive(order);
+        db.Orders.AddRange(orders);
+        string AttributeOf(Product product, ProductVariant of, string value) => world.Issue($"product-attribute-value:{product.Id}:{of.Id}:{fabric.Id}:{value}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED");
+        string Attribute(string value) => AttributeOf(card, variant, value);
+        string Unusable(Category category) => world.Issue($"category-mapping-unusable:{trendyol.Id:D}:{category.Id:D}", "CATEGORY_MAPPING_UNUSABLE");
+        string Refused(PlatformConnection store, string kind, string code, string number) => world.Issue($"{kind}:{store.Id}:{number}:1796000000000", code);
+        string[] closes =
+        [
+            Attribute("PAMUK"), AttributeOf(shared, sharedVariant, "PAMUK"), Unusable(leaf), world.Issue($"variant-link-rejected:{trendyol.Id}", "VARIANT_LINK_REJECTED")
+        ];
+        string[] stays =
+        [
+            // No such panel value; the panel has it but the variant does not (nothing assigned, or another value of its own).
+            Attribute("KETEN"), Attribute("90"), Attribute("SATEN"), AttributeOf(own, ownVariant, "PAMUK"),
+            Unusable(split), world.Issue($"variant-link-rejected:{n11.Id}", "VARIANT_LINK_REJECTED"),
+            // A later read of the order says nothing of the package that was refused.
+            Refused(trendyol, "order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S-1"), Refused(trendyol, "order-coverage", "ORDER_LINE_COVERAGE_INVALID", "S-1"), Refused(hepsiburada, "order-contract", "ORDER_CONTRACT_INVALID", "S-2")
+        ];
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await OrphanedOperationalIssues.ResolveAsync(db, tenantId, now, 500, 5, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);
+        var statuses = await StatusesAsync(db, tenantId);
+        Assert.All(closes, key => Assert.True(statuses[key] == IssueStatus.Resolved, key));
+        Assert.All(stays, key => Assert.True(statuses[key] == IssueStatus.Open, key));
+        await transaction.RollbackAsync();
+    }
 }

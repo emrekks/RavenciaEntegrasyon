@@ -34,6 +34,7 @@ case "$1" in
     esac ;;
   run)
     all="$*"
+    if [[ "$all" == *"--entrypoint age "*" --decrypt "* ]]; then exec tail -c +23; fi # the test's escrow: age's header, then the plain tar
     if [[ "$all" == *"POSTGRES_PASSWORD_FILE"* || "$all" == *"sha256sum -c"* ]]; then exit 0; fi
     if [[ "$all" == *"pg_restore --exit-on-error"* ]]; then
       exec "$DRILL_PG_BIN/pg_restore" --exit-on-error --no-owner -h 127.0.0.1 -p "$DRILL_PG_PORT" -U marketplacehub \

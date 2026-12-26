@@ -11,6 +11,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public bool ForcePasswordChange { get; set; } = true;
     public long SessionVersion { get => sessionVersion; init => sessionVersion = value; }
     public DateTimeOffset? LastLoginAt { get; set; }
+    /// <summary>When the password was last set, by the person or as a one-time password; null: not since this is recorded.</summary>
+    public DateTimeOffset? PasswordChangedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

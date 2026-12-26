@@ -298,6 +298,24 @@ assert_eq "pushed (main already at $ready)" "$out" "a second request for the sam
 no_force="$(grep -nE 'git push' "$steps" "$repository_root/.github/ship/train.sh" | grep -E -- '(--force|-f( |$)|\+[a-z$])' || true)"
 assert_eq "" "$no_force" "no git push in the steps or the train can force"
 
+# --- validate-release ----------------------------------------------------------------------------------------------------
+fresh_gh release
+release_branch=codex/train-alone-77-2
+answer GET "actions/runs?branch=codex/topic&head_sha=$feature&per_page=10" 1 '{"workflow_runs":[{"id":890,"name":"Validate"}]}'
+echo 891 > "$FAKE_GH_STATE/train-validate"
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/890"
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/891"
+echo failure > "$FAKE_GH_STATE/runs/891.conclusion"
+status=0
+out="$(GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature")" || status=$?
+assert_eq 1 "$status" "the branch's own green Validate does not pass a ship alone whose full one is red"
+assert_contains "$out" "validate run: 891" "the run of the release branch counts"
+assert_eq "$feature" "$(remote "$release_branch")" "the commit went to a codex/train-* branch, where every check runs"
+assert_eq "$feature $release_branch" "$(cat "$work/ticket-77.train")" "which train.sh drop finds and removes"
+echo success > "$FAKE_GH_STATE/runs/891.conclusion"
+out="$(GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature")"
+assert_contains "$out" "validate=0 (success)" "a green one passes"
+
 # --- validate --------------------------------------------------------------------------------------------------------------
 sha="0123456789abcdef0123456789abcdef01234567"
 filtered="actions/runs?branch=codex/topic&head_sha=$sha&per_page=10"
@@ -491,7 +509,12 @@ assert_contains "$(step_block "Queue for main")" "SHIP_TRAIN: \${{ steps.request
 for name in "Merge a moved main" "Push main"; do
   assert_contains "$(step_block "$name")" "steps.queue.outputs.mode == 'alone'" "$name runs only for a ship alone (or a dry run)"
 done
-assert_contains "$(step_block "Validate the merge")" "if: steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha != steps.request.outputs.sha" "a merge is validated only alone"
+assert_contains "$(step_block "Validate the release")" "if: steps.queue.outputs.mode == 'alone'" "a ship alone is validated in full"
+# shellcheck disable=SC2016 # the literal script text of the step
+assert_contains "$(step_block "Validate the release")" 'validate-release "$SHA"' "on a release branch"
+assert_contains "$(step_block "Validate the release")" "SHA: \${{ steps.merge.outputs.sha }}" "the very commit that Push main pushes"
+assert_contains "$(step_block "Push main")" "SHA: \${{ steps.merge.outputs.sha }}" "(this one)"
+assert_contains "$(step_block "Validate")" "if: steps.request.outputs.dry_run == 'true'" "the branch's own Validate, without the heavy checks, is enough only for a dry run"
 assert_contains "$(step_block "Wait for Deploy")" "SHA: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "Deploy is awaited for the train commit or the branch's"
 assert_contains "$(step_block "Wait for Deploy")" "SHIP_DEPLOY_RERUN: \${{ steps.queue.outputs.mode == 'carried' && '0' || '1' }}" "a ship taken along leaves the rerun to the train"
 assert_contains "$(step_block "Live")" "expect-sha: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "the live check waits for the same commit"

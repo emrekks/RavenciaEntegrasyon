@@ -1,0 +1,25 @@
+{
+  "raises": [
+    {
+      "file": "src/MarketplaceHub.Web/scripts/bundle-budget-baseline.json",
+      "metric": "missing-fields.js",
+      "from": 32242,
+      "to": 37271,
+      "reason": "The publish windows' shared check now asks the send in batches and names the variants left out; the chunk loads only with those windows."
+    },
+    {
+      "file": "src/MarketplaceHub.Web/scripts/bundle-budget-baseline.json",
+      "metric": "PublishGapsTab.js",
+      "from": 55307,
+      "to": 61227,
+      "reason": "Eksikleri Gider lists the variants that will not be sent and the unread records, and opens the product over itself; a lazy tab, not part of the first visit."
+    },
+    {
+      "file": "src/MarketplaceHub.Web/scripts/bundle-budget-baseline.json",
+      "metric": "BulkPublishDialog.js",
+      "from": 21522,
+      "to": 25780,
+      "reason": "The bulk window's check says which variants stay behind, tells unread records from missing ones and still ends when one record's check fails; the chunk loads only with that window."
+    }
+  ]
+}

@@ -248,7 +248,8 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             line.TitleSnapshot,
             OrderLinePresentationPolicy.ActiveQuantity(line.OrderedQuantity, line.CancelledQuantity),
             line.UnitPrice,
-            line.VatRate,
+            // A line the marketplace named no rate for is stored as 0; it is shown as unknown, never as %0.
+            line.VatRate == 0m && InvoiceIssuePolicy.IsLineVatRateUnknown(candidate.Connection.PlatformCode, line.SourceSnapshotJson) ? null : line.VatRate,
             InvoiceWorkspaceLabels.WorkspaceLineImage(catalog, line),
             returnedByLine?.GetValueOrDefault(line.Id) ?? 0m,
             Math.Min(Math.Max(0m, line.CancelledQuantity), Math.Max(0m, line.OrderedQuantity)))).ToList();
@@ -282,13 +283,11 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             currentPlatformInvoiceUrl = deliveryState.InvoiceLink
                 ?? (deliveredLinks.TryGetValue(candidate.Invoice.Id, out var deliveredLink) ? deliveredLink : null);
         var allowedActions = InvoiceWorkspaceActionPolicy.Resolve(
-            candidate.Connection.PlatformCode,
             candidate.Package.MarketplaceInvoiceStatus,
             candidate.Invoice is not null,
             candidate.Invoice?.Status,
             hasFiscalDocument,
             manualDocument is not null,
-            candidate.CanCreateInvoice,
             hasReadIssue);
         return new InvoiceWorkspaceItemView(
             candidate.Order.Id,

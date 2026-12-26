@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiRequestError, type Me } from '../shared/api'
+import type { ApiAnswer } from '../shared/api/api-answer'
 import { queryKeys } from '../shared/api/query-keys'
 import { focusOnMount } from '../shared/focus'
 import { readStoredItem } from '../shared/local-storage'
+import { offerSignInPassword } from '../shared/save-password'
 import { signOut } from '../shared/sign-out'
 import { leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
 import { RrModal } from '../shared/ui/rr-modal'
@@ -13,7 +15,8 @@ import './session-expired.css'
 // stays where it is, behind this window: a half-filled form, an open editor and the lists keep what they hold in memory.
 // Signing in again here, as the same person in the same workspace, closes the window and the screens read their data
 // again; nothing that failed is sent again by itself (the person presses Kaydet once more). Another account signing in
-// gets a fresh page, never this one's data. The password is sent once to the server and kept nowhere.
+// gets a fresh page, never this one's data. The password is sent once to the server and kept nowhere; in the
+// iOS app iOS may ask to save it, as after any sign-in.
 type SessionResumeResult = 'resumed' | 'other-account'
 
 function sessionResumeResult(before: Pick<Me, 'id' | 'tenantId'>, after: Pick<Me, 'id' | 'tenantId'>): SessionResumeResult {
@@ -25,6 +28,7 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery
   if (reason instanceof ApiRequestError && reason.status === 429) return 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'
   if (reason instanceof ApiRequestError && reason.status === 401 && step === 'password') return 'Parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.'
   if (reason instanceof ApiRequestError && reason.status === 401) return recovery ? 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.' : 'Doğrulama kodu geçersiz veya süresi dolmuş.'
+  if (reason instanceof ApiRequestError && reason.code === 'MFA_SECRET_MISSING') return reason.message
   if (reason instanceof ApiRequestError && reason.status === 400) return 'Güvenlik doğrulaması tamamlanamadı. Yeniden deneyin.'
   return 'Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
 }
@@ -60,7 +64,8 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
     setBusy(true); setError('')
     try {
       if (step === 'password') {
-        await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: me.email, password: data.get('password'), tenantId: me.tenantId, rememberMe: readStoredItem('ravencia.rememberMe') !== '0' }) })
+        const answer = await api<ApiAnswer<'postAuthLogin'>>('/login', { method: 'POST', body: JSON.stringify({ email: me.email, password: data.get('password'), tenantId: me.tenantId, rememberMe: readStoredItem('ravencia.rememberMe') !== '0' }) })
+        offerSignInPassword(answer, me.email, String(data.get('password')))
       } else {
         await api('/mfa/challenge', { method: 'POST', body: JSON.stringify({ code: recovery ? null : data.get('code'), recoveryCode: recovery ? data.get('code') : null }) })
       }

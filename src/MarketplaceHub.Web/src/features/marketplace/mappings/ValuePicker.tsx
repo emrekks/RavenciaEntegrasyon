@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { focusOnMount } from '../../../shared/focus'
+import { chosenFirst } from '../../../shared/chosen-row'
 import { matchingKey } from '../../../shared/value-matching'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import './value-picker.css'
@@ -78,7 +79,8 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
+  // The row the pointer rests on; null until it is moved: the chosen value then, or the first row.
+  const [moved, setActive] = useState<number | null>(null)
   const [box, setBox] = useState<{ left: number; top: number; width: number; up: boolean; maxHeight: number } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -91,7 +93,12 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   const first = folded ? none : suggested
   const sorted = useMemo(() => open ? alphabetical(options) : none, [open, options])
   const matches = useMemo(() => folded ? rankPickerMatches(sorted, folded) : first.length ? sorted.filter(option => !first.includes(option)) : sorted, [first, folded, sorted])
-  const shown = open ? [...first, ...matches.slice(0, shownLimit)] : none
+  // The chosen value is always in the list: one that the first 300 rows leave out stands on its own at the top.
+  const listed = open ? [...first, ...matches.slice(0, shownLimit)] : none
+  const { shown, pinned } = chosenFirst(listed, listed.length, open && !folded ? selected : undefined)
+  const lead = pinned ? 1 : 0
+  const active = moved ?? Math.max(0, shown.findIndex(option => option.value === value))
+  const more = matches.length - shownLimit - lead
 
   const place = useEffectEvent(() => {
     const rect = trigger.current?.getBoundingClientRect()
@@ -117,17 +124,20 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   }, [open])
   // Escape closes only the list (the hook catches it first), so the mapping window around it stays open.
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
-  useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active, open])
+  // The list is drawn one render after opening, once its place is measured: on the first open there is nothing to scroll
+  // to before that.
+  const placed = box !== null
+  useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [active, open, placed])
 
   // The pointer rests on the chosen value (or the first row); nothing is chosen by opening.
-  function openMenu() { setQuery(''); setActive(suggest ? 0 : Math.max(0, alphabetical(options).findIndex(option => option.value === value))); setOpen(true); onOpen?.() }
+  function openMenu() { setQuery(''); setActive(null); setOpen(true); onOpen?.() }
   function triggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); openMenu() }
   }
   function choose(next: string) { onChange(next); setOpen(false); trigger.current?.focus() }
   function keyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index => Math.min(index + 1, shown.length - 1)) }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(index => Math.max(index - 1, 0)) }
+    if (event.key === 'ArrowDown') { event.preventDefault(); setActive(Math.min(active + 1, shown.length - 1)) }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(Math.max(active - 1, 0)) }
     else if (event.key === 'Enter') { event.preventDefault(); if (shown[active]) choose(shown[active].value) }
   }
 
@@ -160,16 +170,16 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
       } />
       <div className="vp-list" role="listbox" aria-label={label}>
         {value && <button type="button" className="vp-clear" onClick={() => choose('')}>Seçimi Kaldır</button>}
-        {!folded && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle}</p>}
+        {!notice && pinned && <p className="vp-group" role="presentation">{`Seçili ${noun.charAt(0).toLocaleUpperCase('tr')}${noun.slice(1)}`}</p>}
+        {!folded && !pinned && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle}</p>}
         {
           notice ?? (shown.length ? shown.map((
             option,
             index
-          ) => <button type="button"
+          ) => <Fragment key={option.value}>
+          {pinned && index === lead && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle}</p>}
+          <button type="button"
             role="option"
-            key={
-            option.value
-          }
             aria-selected={
             option.value === value
           }
@@ -177,7 +187,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
             index === active
           }
             className={
-            `${index === active ? 'is-active' : ''}${first.length && index === first.length ? ' is-after-group' : ''}`.trim() || undefined
+            `${index === active ? 'is-active' : ''}${(first.length || lead) && index === lead + first.length ? ' is-after-group' : ''}`.trim() || undefined
           }
             onMouseEnter={
             () => setActive(index)
@@ -186,9 +196,9 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
             () => choose(option.value)
           }>
             {option.label}{option.hint && <> <small className="vp-hint">{option.hint}</small></>}
-          </button>)
+          </button></Fragment>)
           : <p className="vp-none">Aramaya uyan {noun} yok.</p>)}
-        {!notice && matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} {noun} daha var; daha fazlası için yazın.</p>}
+        {!notice && more > 0 && <p className="vp-none">{more.toLocaleString('tr-TR')} {noun} daha var; daha fazlası için yazın.</p>}
       </div>
     </div>, document.body)}
   </>

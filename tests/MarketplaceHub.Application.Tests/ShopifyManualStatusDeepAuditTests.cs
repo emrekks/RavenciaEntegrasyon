@@ -76,6 +76,9 @@ public sealed class ShopifyManualStatusPostgreSqlTests(PostgreSqlTenantIsolation
                 var resent = await NewService(db).SetShopifyOrderStatusAsync(tenantId, Guid.CreateVersion7(), orderId, 1, "SHIPPED", "sh-key", "sh", CancellationToken.None);
                 Assert.Null(resent.Error);
                 Assert.Equal(2L, resent.Value!.Version);
+                // Another status under the key is another request: refused, never answered as set.
+                var other = await NewService(db).SetShopifyOrderStatusAsync(tenantId, Guid.CreateVersion7(), orderId, 2, "DELIVERED", "sh-key", "sh", CancellationToken.None);
+                Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
             }
             await using var verify = fixture.CreateContext();
             var history = await verify.OrderStatusHistory.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.OrderId == orderId);

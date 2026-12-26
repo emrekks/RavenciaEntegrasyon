@@ -167,6 +167,10 @@ internal sealed partial class PriceStockService(
     }
     internal const string PriceOnlyAppliedCode = "SHOPIFY_PRICE_ONLY_APPLIED";
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
+    // Shopify wrote the price and refused the stock for good. The line stays REJECTED, as every refused line (the hourly check counts
+    // refusals, HourlyReconcilePolicy.NotReflectedStreak, and the values' key holds), but its price is recorded as sent.
+    internal const string StockRefusedPriceWrittenCode = "SHOPIFY_STOCK_REJECTED_PRICE_WRITTEN";
+    internal static string StockRefusedPriceWrittenText(string? reason) => $"Fiyat yazıldı, stok reddedildi{(string.IsNullOrWhiteSpace(reason) ? "" : ": " + reason.Trim().TrimEnd('.'))}.";
 
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
     // The wait before an unclear answer's values are sent again: PTT AVM refuses the same request within five minutes.
@@ -595,12 +599,16 @@ internal sealed partial class PriceStockService(
         var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, PttAvmPartialAllowed = [], HoldFirstPrices = true }, cancellationToken);
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         await NotifyFirstPricesHeldAsync(tenantId, connectionId, composer.FirstPricesHeld, cancellationToken);
-        if (build.Succeeded || build.Error!.Code == "NO_EXTERNAL_CHANGES") await PriceStockLineIssues.CloseEqualNotSentAsync(db, timeProvider, tenantId, connectionId, cancellationToken);
+        if (build.Succeeded || build.Error!.Code == "NO_EXTERNAL_CHANGES")
+            await PriceStockLineIssues.CloseEqualNotSentAsync(db, timeProvider, tenantId, connectionId, composer.MissingInventorySkus is { Count: 0 }, cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;
             if (code == "INVENTORY_REQUIRED")
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", code, build.Error.Message, cancellationToken);
+            // Nothing to send, but an offer still has no panel stock: the note is seen again, so it does not close by age and come back.
+            else if (code == "NO_EXTERNAL_CHANGES" && composer.MissingInventorySkus is { Count: > 0 } missing)
+                await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(missing), cancellationToken);
             // Every offer the pass could send is one the user has to fix: each is reported by itself.
             foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);

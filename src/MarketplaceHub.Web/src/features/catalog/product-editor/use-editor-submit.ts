@@ -4,6 +4,7 @@
 // separate (WEB-SAYFALAR-10): the product write (submit-product-payload.ts), the pictures (submit-media-step.ts), the
 // stock (submit-stock-step.ts), the marketplace prices (submit-offer-writes.ts) and the sends (editor-marketplace-sends.ts).
 import { useRef, useState, type FormEvent } from 'react'
+import { editorFormId } from './editor-gap-target'
 import { priceJumps } from '../price-jump'
 import { editorPriceChanges } from './editor-price-jumps'
 import { ApiRequestError } from '../../../shared/api'
@@ -52,9 +53,10 @@ import type { EditorChecksResult } from './use-editor-checks'
 import { sendToMarketplaces } from './editor-marketplace-sends'
 import { refusalFixAction } from '../category-fields-fix'
 import { PUBLISH_STEP } from './editor-steps'
+import { submitHeld } from './readiness-checking'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
-  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
+  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, checkingPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
   // The price-jump confirmation (price-jump.ts; owner's safeguard of 23 Nov 2026): a save that would put a price below half
   // or above three times what the variant had waits for Onayla ve Kaydet, then runs as it was pressed.
   const [priceJumpConfirm, setPriceJumpConfirm] = useState<{ lines: string[]; submitter: HTMLElement | null; platformUpdate: typeof pendingPlatformUpdate.current } | null>(null)
@@ -62,7 +64,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
   function confirmPriceJump() {
     const pending = priceJumpConfirm
     setPriceJumpConfirm(null)
-    const formElement = document.getElementById('product-creation-form')
+    const formElement = document.getElementById(editorFormId(c.publishOnly))
     if (!pending || !(formElement instanceof HTMLFormElement)) return
     priceJumpConfirmed.current = true
     pendingPlatformUpdate.current = pending.platformUpdate
@@ -124,6 +126,11 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (!(publishTakesVariantPictures && blockedByVariantPictures())) setWizardStep(PUBLISH_STEP)
       return
     }
+    const publishing = !saveAndStay && !createOnly && !platformUpdate && selectedChannelIds.length > 0
+    // A chosen store's check still awaited holds the send, however the submit came: Yayınla is closed then, but Onayla ve Kaydet of the
+    // price confirmation submits too, and a check may have started while that window was open.
+    const waiting = publishing ? submitHeld(selectedChannelIds.map(id => checkingPublishCards[id])) : null
+    if (waiting) { priceJumpConfirmed.current = false; showFeedback('Yayın Kontrolü Bitmedi', waiting, 'error'); return }
     if (editProductId && !saveDraft && !priceJumpConfirmed.current) {
       const jumps = priceJumps(editorPriceChanges({ rows: c.variantRows, saved: productToEdit.data, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited }))
       if (jumps.lines.length) { setPriceJumpConfirm({ lines: jumps.lines, submitter: submitter instanceof HTMLElement ? submitter : null, platformUpdate }); return }
@@ -132,7 +139,6 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     // Whether the product itself had edits to write: the result says "Ürün bilgileri kaydedildi" only then.
     const productChangedAtSubmit = editorDirty
     // The pending toast names what this press does: publishing (Yayınla), updating the stores, or only saving.
-    const publishing = !saveAndStay && !createOnly && !platformUpdate && selectedChannelIds.length > 0
     const storeCount = `${selectedChannelIds.length} platforma`
     const [pendingTitle, pendingMessage] = saveDraft
       ? ['Taslak Kaydediliyor', 'Ürün taslak olarak kaydediliyor…']
@@ -436,7 +442,7 @@ function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOpera
     }
     toasts.showDetached({
       title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
-      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false),
+      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false, outcome.unconfirmed),
       // The final result names the sends it tells, so the server does not tell them a second time.
       context: { ...context, settledJobIds: settledSendJobs(jobs, !interim && outcome.settled) }
     })
