@@ -58,12 +58,14 @@ ship() {
 }
 order() { awk '{ printf "%s %s ", $1, $2 }' "$1" | sed 's/ $//'; }
 
-# Three requests at once (a few milliseconds apart, so their order is known): all three ship, never two at a time, oldest first.
+# Three requests one right after another: all three ship, never two at a time, oldest first.
 fresh three
 for id in 101 102 103; do run "$id" "in_progress 1 Ship topic-$id"; done
 log="$work/three.log"
-ship 101 "$log" & sleep 0.05
-ship 102 "$log" & sleep 0.05
+# The next one starts once the one before it has its ticket: a fixed pause between them is overtaken on a busy runner.
+ticketed() { for _ in $(seq 1 200); do compgen -G "$FAKE_GH_STATE/refs/heads/ship-queue/*-$1-1" >/dev/null && return 0; sleep 0.05; done; }
+ship 101 "$log" & ticketed 101
+ship 102 "$log" & ticketed 102
 ship 103 "$log" &
 wait
 assert_eq "start 101 end 101 start 102 end 102 start 103 end 103" "$(order "$log")" \
