@@ -1237,15 +1237,37 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 
 ## Bulut oturumları
 
-Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, `codex/<konu>` dalını iter, `ship.yml` ile
-yayınlar, `live-check.yml` ile canlıyı okur. Kurallar: `CLAUDE.md` "Cloud sessions".
+Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, commit'ler ve tek komutla
+(`.claude/scripts/cloud-ship.sh`) yayınlar. Kurallar: `CLAUDE.md` "Cloud sessions".
+
+**Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
+yalnız onu `main`'den indirip çalıştıran satırlar durur:
+
+```bash
+#!/bin/bash
+curl -fsSL --retry 3 -o /tmp/cloud-setup.sh https://raw.githubusercontent.com/emrekks/RavenciaEntegrasyon/main/.claude/scripts/cloud-setup.sh && bash /tmp/cloud-setup.sh || echo "uyarı: kurulum betiği indirilemedi; oturum eksikleri kendisi indirir"
+exit 0
+```
+
+Betik oturumdan önce root olarak koşar ve sürümleri `main`'deki dosyalardan okur; bir sürüm güncellenince kutu değişmez:
+
+- .NET SDK (`global.json`) ve kilit dosyalarının NuGet paketleri;
+- PostgreSQL imajı (`deploy/compose/compose.yaml`);
+- web'in `node_modules`'ü (`package-lock.json`); oturum başı betiği onu klona taşır;
+- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri.
+
+Adımlar yan yana ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız kurulum yaklaşık 5 dakikada biterse
+saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270 saniyede (`SETUP_LIMIT_SECONDS`)
+bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
+`/opt/ravencia/logs` içindedir; oturum başı çıktısı özeti "Environment setup" satırında yazar. Ağ ayarı: Limited, paket yöneticileri
+açık, ek adresler `builds.dotnet.microsoft.com`, `cdn.playwright.dev`, `playwright.download.prss.microsoft.com`.
 
 **Hazırlık.** `.claude/scripts/cloud-session-start.sh` klonu derlemeye ve teste hazırlar; yerelde (`CLAUDE_CODE_REMOTE` `true` değilken)
 ilk satırda çıkar. Tek başına açılan bulut oturumunda `.claude/settings.json` içindeki SessionStart kancası onu kendisi çalıştırır; proje
 iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle çalıştırır ve değişkenleri
 `source ~/.cache/ravencia-cloud/session-env.sh` ile alır. Betik:
 
-- web için `npm ci` koşar (kilit dosyaları değişmediyse atlanır);
+- web için kurulumun hazırladığı `node_modules`'ü klona taşır; kilit dosyası farklıysa `npm ci` koşar (değişmediyse ikisi de atlanır);
 - `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince
   `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır). İmaj önce Docker Hub'dan istenir: Amazon'un
   kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
@@ -1257,18 +1279,27 @@ Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz.
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
 `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
 
-**Yayın.** Bulutta `gh workflow run` ve `gh run watch` yerine REST kullanılır:
+**Yayın.** Değişiklik commit'lendikten sonra tek komut:
 
 ```bash
-R=repos/emrekks/RavenciaEntegrasyon
-git push -u origin codex/<konu>
-gh api -X POST $R/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>' -f "inputs[sha]=$(git rev-parse HEAD)"
-gh api "$R/actions/workflows/ship.yml/runs?per_page=5" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion) \(.display_title)"'
-gh api $R/actions/runs/<id>/jobs --jq '.jobs[]|.id,(.steps[]|"\(.name): \(.status) \(.conclusion)")'
-gh api $R/actions/jobs/<iş id> --jq .conclusion && gh api $R/actions/jobs/<iş id>/logs | grep -E 'live|not pushed|not shipped|pushed'
+bash .claude/scripts/cloud-ship.sh <konu>              # yayınla ve sonucu bekle
+bash .claude/scripts/cloud-ship.sh --follow <çalışma>  # yarıda kesilen beklemeyi sürdür
 ```
 
-Yayın ancak çalışmanın `live:` satırıyla biter. Oturum canlı sunucuya ssh ile bağlanmaz; canlıyı `Live check` iş akışıyla okur.
+1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Depoda `.claude/scripts/ready.sh` varsa onu
+   koşar; kırmızıysa durur (`--no-ready` onu atlar ve bunu yazar).
+2. Dalı düz iter ve `ship.yml`'i `main` üzerinde tam bu commit için başlatır (yalnız REST; `gh workflow run` ve `gh run watch` bulutta çalışmaz).
+3. Kendi çalışmasını izler: GitHub'ın dispatch cevabındaki numara; cevap yoksa aynı konunun, dispatch'ten önceki bütün çalışmalardan yeni
+   olan ilk çalışması. Yarım dakikada bir tek istekle bakar, kısa ağ hatalarında bekler ve adım değiştikçe yazar.
+4. Çalışma bitince sonuç satırlarını yazar (`validate=`, `train:`, `pushed`, `live:` ya da `not live yet`); kırmızıysa düşen işlerin adlarını
+   ve loglarının hatalı bölümünü de.
+5. `live:` satırından sonra `Live check`'i `status` ve `errors` seçimleriyle başlatır ve cevaplarını yazar. Bu okumaların hatası yayının
+   sonucunu değiştirmez.
+
+Komut yalnız `live:` ile 0 döner. Başlattığı çalışmayı `~/.cache/ravencia-cloud/ship/` altında tutar: komut yarıda kesilirse aynı komut
+yeniden verilir, o çalışmayı izler ya da sonucunu yazar. Çalışması süren bir commit ikinci kez başlatılmaz; kayıt yoksa (yeni makine) aynı konunun
+süren çalışması izlenir ve hangi commit'i yayınladığı logundan denetlenir. Dal GitHub'da ilerlediyse (tek başına giden yayın `main`'i dala
+birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sunucuya ssh ile bağlanmaz.
 
 ## Buluttan yayın ve canlı denetim
 
