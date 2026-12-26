@@ -99,7 +99,10 @@ internal sealed partial class OfferWriteModel
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(Timeout);
+            // A budget of nothing reads nothing: its timer alone could lose to a quick read.
+            if (Timeout <= TimeSpan.Zero) timeout.Cancel();
+            else timeout.CancelAfter(Timeout);
+            timeout.Token.ThrowIfCancellationRequested();
             await using var connection = Source(db)();
             if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
             Dictionary<Guid, OfferWriteState> rows = [];
