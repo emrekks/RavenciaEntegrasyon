@@ -33,7 +33,8 @@ internal static class ExternalEffectJudgement
         : EffectVerdict.Applied;
 
     public static EffectVerdict ReturnClaim(ReturnClaimStatus status, string? rawStatus) =>
-        status is not (ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Requested) ? EffectVerdict.Applied
+        status == ReturnClaimStatus.Suspended ? EffectVerdict.Unknown
+        : status is not (ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Requested) ? EffectVerdict.Applied
         : ReturnLineStatusPolicy.IsUnderMarketplaceReview(rawStatus) ? EffectVerdict.Unknown
         : EffectVerdict.NotApplied;
 
