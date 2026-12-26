@@ -67,41 +67,6 @@ public sealed class DashboardSnapshot : IConcurrencyVersioned
     public long Version { get; set; } = 1;
 }
 
-public sealed class DashboardRevenueDaily
-{
-    public Guid TenantId { get; set; }
-    public DateTime Day { get; set; }
-    public required string PlatformName { get; set; }
-    public required string Currency { get; set; }
-    public decimal Amount { get; set; }
-    public int OrderCount { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-}
-
-public sealed class DashboardLowStockProjection
-{
-    public Guid TenantId { get; set; }
-    public Guid ProductId { get; set; }
-    public required string Title { get; set; }
-    public decimal TotalStock { get; set; }
-    public string? PrimaryImageUrl { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-}
-
-public sealed class DashboardSyncStatusProjection : IConcurrencyVersioned
-{
-    public Guid TenantId { get; set; }
-    public required string ResourceType { get; set; }
-    public required string DisplayName { get; set; }
-    public required string Kind { get; set; }
-    public string Status { get; set; } = "UNKNOWN";
-    public DateTimeOffset? LastAttemptAt { get; set; }
-    public DateTimeOffset? LastSuccessAt { get; set; }
-    public string? LastErrorCode { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-    public long Version { get; set; } = 1;
-}
-
 public sealed class IntegrationOutboxEvent
 {
     public Guid Id { get; set; }

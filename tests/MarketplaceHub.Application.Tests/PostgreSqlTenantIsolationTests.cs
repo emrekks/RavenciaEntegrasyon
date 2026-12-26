@@ -10828,10 +10828,12 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
     // ARC-011 F1: the plain fixture adds nothing to its contexts; the shadow fixture below adds the tenant filter shadow (counts only).
     protected virtual DbContextOptionsBuilder<AppDbContext> Observe(DbContextOptionsBuilder<AppDbContext> builder) => builder;
 
-    // ARC-011 F2: with Database__TenantFilter__Enforce=true in the environment (the switch's own variable, which the API test hosts read too)
-    // every context of these fixtures carries the global tenant filter in its model, without a tenant scope, as the worker's loops do: the
-    // suites then show that the filtered model translates every query they run and changes no result (docs/RUNBOOK-GERI-ALMA.md, 16).
-    internal static readonly bool TenantFilterOn = string.Equals(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), "true", StringComparison.OrdinalIgnoreCase);
+    // ARC-011 F2: every context of these fixtures carries the global tenant filter in its model as live does (TenantQueryFilter, on by
+    // code default), without a tenant scope, as the worker's loops do: the suites then show that the filtered model translates every
+    // query they run and changes no result. Until 26 Dec 2026 they ran without it (86-3). The switch's own variable, which the API test
+    // hosts read too, turns it off for a run: Database__TenantFilter__Enforce=false (docs/RUNBOOK-GERI-ALMA.md, 16). A test that is about
+    // the unfiltered model makes its own context with TenantQueryScope(enforced: false).
+    internal static readonly bool TenantFilterOn = bool.TryParse(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), out var enforced) ? enforced : TenantQueryFilter.EnforcedByDefault;
 
     private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null)
     {

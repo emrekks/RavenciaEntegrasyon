@@ -649,53 +649,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("brands", "catalog");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.CargoProviderMapping", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConnectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ExternalProviderId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("ExternalProviderName")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("LocalProviderCode")
-                        .IsRequired()
-                        .HasMaxLength(96)
-                        .HasColumnType("character varying(96)");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("VerifiedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "ConnectionId", "ExternalProviderId")
-                        .IsUnique();
-
-                    b.ToTable("cargo_provider_mappings", "sales");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.CatalogMapping", b =>
                 {
                     b.Property<Guid>("Id")
@@ -900,86 +853,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("category_attribute_requirements", "catalog");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelInventoryObservation", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConnectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ExternalLocationId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<Guid?>("LocationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("ObservedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(19, 4)
-                        .HasColumnType("numeric(19,4)");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("VariantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "LocationId");
-
-                    b.HasIndex("TenantId", "VariantId");
-
-                    b.HasIndex("TenantId", "ConnectionId", "ObservedAt");
-
-                    b.HasIndex("TenantId", "ConnectionId", "VariantId", "ExternalLocationId")
-                        .IsUnique();
-
-                    b.ToTable("channel_inventory_observations", "inventory");
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelListingAttribute", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("AttributeId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("CustomValue")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ExternalAttributeId")
-                        .HasColumnType("text");
-
-                    b.Property<string>("ExternalValueId")
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("ProfileId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "ProfileId", "AttributeId")
-                        .IsUnique();
-
-                    b.ToTable("channel_listing_attributes", "catalog");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.ChannelListingProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1102,32 +975,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("channel_listing_variants", "catalog");
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelMediaOrder", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("MediaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ProfileId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "ProfileId", "MediaId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("channel_media_order", "catalog");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.ChannelOffer", b =>
@@ -1649,48 +1496,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("connection_inventory_policies", "inventory");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.ConnectionLocationMapping", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConnectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ExternalLocationId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<Guid>("LocationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "LocationId");
-
-                    b.HasIndex("TenantId", "ConnectionId", "ExternalLocationId")
-                        .IsUnique();
-
-                    b.HasIndex("TenantId", "ConnectionId", "LocationId")
-                        .IsUnique();
-
-                    b.ToTable("connection_location_mappings", "inventory");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.ConnectionSyncPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1750,68 +1555,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardLowStockProjection", b =>
-                {
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ProductId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("PrimaryImageUrl")
-                        .HasMaxLength(1024)
-                        .HasColumnType("character varying(1024)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<decimal>("TotalStock")
-                        .HasColumnType("numeric");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("TenantId", "ProductId");
-
-                    b.HasIndex("TenantId", "TotalStock");
-
-                    b.ToTable("low_stock", "dashboard");
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardRevenueDaily", b =>
-                {
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("Day")
-                        .HasColumnType("date");
-
-                    b.Property<string>("PlatformName")
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
-
-                    b.Property<string>("Currency")
-                        .HasMaxLength(3)
-                        .HasColumnType("character varying(3)");
-
-                    b.Property<decimal>("Amount")
-                        .HasColumnType("numeric");
-
-                    b.Property<int>("OrderCount")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("TenantId", "Day", "PlatformName", "Currency");
-
-                    b.HasIndex("TenantId", "Day");
-
-                    b.ToTable("revenue_daily", "dashboard");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.DashboardSnapshot", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -1851,52 +1594,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasKey("TenantId");
 
                     b.ToTable("snapshot", "dashboard");
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardSyncStatusProjection", b =>
-                {
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ResourceType")
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(96)
-                        .HasColumnType("character varying(96)");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset?>("LastAttemptAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("LastErrorCode")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<DateTimeOffset?>("LastSuccessAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.HasKey("TenantId", "ResourceType");
-
-                    b.ToTable("sync_status", "dashboard");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.ExternalEffectRecord", b =>
@@ -1961,40 +1658,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("external_effect_records", "integration");
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.ExternalIdentifierAlias", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConnectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("EntityType")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("ExternalId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("LocalId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "ConnectionId", "EntityType", "ExternalId")
-                        .IsUnique();
-
-                    b.ToTable("external_identifier_aliases", "catalog");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.FileAsset", b =>
@@ -3042,6 +2705,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("TenantId", "Id");
 
                     b.HasIndex("TenantId", "Code")
                         .IsUnique();
@@ -9594,16 +9259,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.CargoProviderMapping", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "ConnectionId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.CatalogStructureRun", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
@@ -9652,32 +9307,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelInventoryObservation", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.InventoryLocation", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "LocationId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("MarketplaceHub.Domain.ProductVariant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "VariantId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelListingAttribute", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.ChannelListingProfile", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "ProfileId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.ChannelListingProfile", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Product", null)
@@ -9689,16 +9318,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.ChannelListingVariant", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.ChannelListingProfile", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "ProfileId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.ChannelMediaOrder", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.ChannelListingProfile", null)
                         .WithMany()
@@ -9790,16 +9409,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.ConnectionLocationMapping", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.InventoryLocation", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "LocationId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.ConnectionSyncPolicy", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
@@ -9810,34 +9419,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardLowStockProjection", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardRevenueDaily", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.DashboardSnapshot", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.DashboardSyncStatusProjection", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()

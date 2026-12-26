@@ -866,6 +866,53 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal((staleVariant.Id, PriceStockOfferIssueCodes.PttAvmProductCodeMissing), Assert.Single(draft.Value.InvalidOffers.Select(x => (x.VariantId, x.Code))));
     }
 
+    // L94-T: a product link without a PTT AVM code, or with an empty one, names no product. Its variants wait, one issue per product
+    // that says why, and they are never sent without a barcode or mixed with another such product; a product without variants still
+    // goes by its own code, and the products that have a code are sent as before.
+    [PostgreSqlTheory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task PttAvmPriceStock_AProductLinkWithoutACode_WaitsWithItsReason(string? code)
+    {
+        var tenant = NewTenant("pttavm-codeless");
+        var pttAvm = NewConnection(tenant, "PTTAVM", writesEnabled: true);
+        var (first, firstSmall) = NewVariant(tenant, "FK8000-S", "8690000000401", vatRate: 20m);
+        var firstMedium = NewVariant(tenant, "FK8000-M", "8690000000402", first.Id).Variant;
+        var (second, secondSmall) = NewVariant(tenant, "FK8100-S", "8690000000411", vatRate: 20m);
+        var secondMedium = NewVariant(tenant, "FK8100-M", "8690000000412", second.Id).Variant;
+        var (single, singleVariant) = NewVariant(tenant, "FK8200", "8690000000421", vatRate: 20m);
+        var (named, namedVariant) = NewVariant(tenant, "FK8300", "8690000000431", vatRate: 20m);
+        ProductVariant[] variants = [firstSmall, firstMedium, secondSmall, secondMedium, singleVariant, namedVariant];
+        foreach (var variant in variants) variant.OptionSignature = $"Renk: Siyah | Beden: {(variant.Sku.EndsWith("-M", StringComparison.Ordinal) ? "M" : "S")}";
+        (firstMedium.SortOrder, secondMedium.SortOrder) = (1, 1);
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(pttAvm);
+            seed.Products.AddRange(first, second, single, named);
+            seed.ProductVariants.AddRange(variants);
+            foreach (var variant in variants)
+            {
+                seed.InventoryItems.Add(NewInventory(tenant, variant, 3m));
+                seed.ChannelOffers.Add(NewOffer(tenant, pttAvm, variant));
+                seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, VariantId = variant.Id, ExternalId = variant.Sku });
+            }
+            foreach (var (product, externalId, externalCode) in new[] { (first, "1523600001", code), (second, "1523600002", code), (single, "1523600003", code), (named, "1523600004", "FK8300") })
+                seed.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, ProductId = product.Id, ExternalId = externalId, ExternalCode = externalCode });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, new() { Automatic = true }, CancellationToken.None);
+
+        Assert.True(draft.Succeeded, draft.Error?.Message);
+        Assert.Equal(["FK8200", "FK8300"], PttAvmPriceInventoryRules.Items(draft.Value!.PayloadJson)!.Select(x => x.Barcode).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { singleVariant.Id, namedVariant.Id }.Order(), draft.Value.Lines.Select(x => x.VariantId).Order());
+        Assert.Equal(new[] { firstSmall.Id, secondSmall.Id }.Order(), draft.Value.InvalidOffers.Select(x => x.VariantId).Order());
+        Assert.All(draft.Value.InvalidOffers, x => Assert.Equal(PriceStockOfferIssueCodes.PttAvmProductCodeMissing, x.Code));
+    }
+
     // A PTT AVM model variant that cannot be named (no colour or size), and a model whose variant stocks add up to more
     // than PTT AVM holds, are reported as offers that cannot be sent instead of being dropped without a word (audit C4).
     [PostgreSqlFact]

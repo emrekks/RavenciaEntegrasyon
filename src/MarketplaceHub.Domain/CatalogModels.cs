@@ -785,17 +785,6 @@ public sealed class MarketplaceListingState : IConcurrencyVersioned
     public long Version { get; set; } = 1;
 }
 
-public sealed class ExternalIdentifierAlias
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ConnectionId { get; set; }
-    public required string EntityType { get; set; }
-    public Guid LocalId { get; set; }
-    public required string ExternalId { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
 public sealed class ChannelListingProfile : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
@@ -845,24 +834,4 @@ public sealed class ChannelListingVariant
     public required string DesiredStatus { get; set; }
     public required string ActualStatus { get; set; }
     public string? RejectionCode { get; set; }
-}
-
-public sealed class ChannelListingAttribute
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ProfileId { get; set; }
-    public Guid AttributeId { get; set; }
-    public string? ExternalAttributeId { get; set; }
-    public string? ExternalValueId { get; set; }
-    public string? CustomValue { get; set; }
-}
-
-public sealed class ChannelMediaOrder
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ProfileId { get; set; }
-    public Guid MediaId { get; set; }
-    public int SortOrder { get; set; }
 }

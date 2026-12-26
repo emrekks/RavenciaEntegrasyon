@@ -1067,6 +1067,17 @@ tablolardan siler, tablolar yokken hata verir. Tabloları kullanmayan sürümler
 Bu migration'ı taşıyan sürümden bir önceki sürüme dönerken `rollback.sh` şema farkında durur; `--allow-schema-drift` ile sürer.
 Yedi tablo açısından bu güvenlidir: bir önceki sürüm de bu tabloları okumaz ve yazmaz, sıfırlamaları yalnız var olan tablolara bakar.
 
+**Dokuz boş tablo (migration `20261226150000_DropUnusedEmptyTables`).** Sahip onayıyla (25 Aralık 2026) düşürür: `catalog.channel_media_order`,
+`catalog.external_identifier_aliases`, `catalog.channel_listing_attributes`, `sales.cargo_provider_mappings`,
+`inventory.connection_location_mappings`, `inventory.channel_inventory_observations`, `dashboard.revenue_daily`, `dashboard.low_stock`,
+`dashboard.sync_status`. Birinde satır varsa hiçbir şey düşürmeden durur. Bir kilidi en çok 2 saniye bekler; alamazsa hiçbir şey
+düşürmeden biter ve `DatabaseMigrator` 20 saniye arayla yeniden dener (en çok dört deneme). `Down` dokuzunu boş ve aynı şemayla yeniden
+yaratır. Bir önceki
+sürüme kod geri alma (§2; `rollback.sh` şema farkında durur, `--allow-schema-drift` ile sürer) güvenlidir: o sürüm tabloları okumaz ve
+yazmaz, Ayarlar › Veri onları saymaz, sıfırlamaları yalnız var olan tablolara bakar. Daha ESKİ bir sürüme dönülecekse önce tablolar geri
+kurulur: o kod ürün silmede, beden silmede, bağlantı sıfırlama ve silmede bu tablolardan siler, ürün çekiminde birini okur ve birine
+yazar, Ayarlar › Veri de onları sayar; tablolar yokken hata verir.
+
 ## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 
 Kopya (Writes) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**; D6'dan (20 Aralık) beri ortak
@@ -1201,8 +1212,9 @@ veri yazılmaz. Kapalıyken modelde hiçbir sorgu filtresi yoktur: SQL ve sonuç
 2. Veri: canlıda tek kiracı (`iam.tenants` 1 satır); `TenantId` sütunlu 147 tablonun hiçbirinde boş, sıfır GUID'li ya da var
    olmayan kiracıya ait satır yok, her tabloda en çok bir kiracı. Kapsamlı bir sorgu bugün hiçbir satırı gizleyemez: filtre canlıda
    ikinci savunma hattıdır, görünür fark beklenmez.
-3. Anahtar açık testler: `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
-   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları filtreli modelle kurulur; API test sunucuları kod varsayılanıyla zaten açıktır).
+3. Testler: PostgreSQL test fikstürlerinin bağlamları canlıdaki gibi filtreli modelle kurulur (`PostgreSqlTenantIsolationFixture.TenantFilterOn`,
+   kod varsayılanı); API test sunucuları da öyle. Kapalı hâlini denemek için:
+   `Database__TenantFilter__Enforce=false bash .claude/scripts/test-pg.sh <Sınıf>` (SQL metnini sabitleyen altınlar o koşuda farklı çıkar).
 
 **Doğrulama (ship'ten sonra, salt okunur):** `/prod-logs status` api ve worker'da yeni sha; `/prod-logs errors --since 30m` yeni hata
 yok (özellikle `FromSql`, "non-composable", `InvalidOperationException ... another tenant`); `/prod-logs logs worker --since 30m --grep "Tenant filter shadow"`

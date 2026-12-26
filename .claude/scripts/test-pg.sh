@@ -13,9 +13,11 @@
 # printed. Extra loggers after -- work, a trx one too. Works in Git Bash on Windows and in bash 3.2+ on Linux/macOS.
 # As root (a cloud container) the cluster runs as the "postgres" user, because PostgreSQL refuses to run as root; the
 # temporary folder must then be one that user can reach (TMPDIR). The migrations need PostgreSQL 18 (uuidv7()).
+# A run that was killed outright (no signal to clean up on) leaves its folder behind; the next run deletes such a folder
+# when it is over a day old and neither its script nor its server lives. One kept with PG_KEEP=1 stays.
 set -Eeuo pipefail
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 filter=""
 classes=()
 extra=()
@@ -50,6 +52,7 @@ pg() { "$bin/$1" "${@:2}"; }
 top="$(git rev-parse --show-toplevel)"
 tmp_root="${TMPDIR:-${TEMP:-/tmp}}"
 work="$(mktemp -d "$tmp_root/marketplacehub-pg.XXXXXX")"
+echo "$$" > "$work/owner"
 data="$work/data"
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
@@ -66,7 +69,7 @@ cleanup() { # $1 the exit status of a signal; without it the script's own
     if [[ "$starting" != "done" ]]; then for _ in 1 2 3 4 5 6; do [[ -f "$data/postmaster.pid" ]] && break; sleep 0.5; done; fi
     pg pg_ctl -D "$(native "$data")" -m immediate -w stop >/dev/null 2>&1 || true
   fi
-  if [[ "${PG_KEEP:-}" == "1" ]]; then echo "Cluster kept (stopped) in $work"; else
+  if [[ "${PG_KEEP:-}" == "1" ]]; then : > "$work/kept"; echo "Cluster kept (stopped) in $work"; else
     # Windows refuses to delete a file a process that is just ending still has open: a few tries.
     for _ in 1 2 3 4 5; do rm -rf -- "$work" 2>/dev/null && break; sleep 1; done
     [[ ! -e "$work" ]] || echo "test-pg: $work could not be deleted; delete it by hand." >&2
@@ -88,6 +91,27 @@ if ! command -v cygpath >/dev/null 2>&1 && [[ "$(id -u)" == 0 ]]; then
   as_postgres test -x "$bin/initdb" || refuse "the postgres user cannot run $bin/initdb; set PG_BIN to a folder it can read."
   pg() { as_postgres "$bin/$1" "${@:2}"; }
 fi
+# The folders killed runs left (see the top): only this script's own names directly in the temporary folder, never a link,
+# never one touched in the last day, never one whose script still runs or whose server still answers for its own data
+# directory. Anything unclear is left alone, and a folder that cannot be deleted does not stop the run.
+sweep_leftovers() {
+  local left owner
+  for left in "$tmp_root"/marketplacehub-pg.??????; do
+    [[ -d "$left" && ! -L "$left" && "$left" != "$work" && "${left##*/}" =~ ^marketplacehub-pg\.[A-Za-z0-9]{6}$ ]] || continue
+    [[ ! -e "$left/kept" && -z "$(find "$left" -maxdepth 2 -mmin -1440 -print -quit 2>&1)" ]] || continue
+    owner="$(cat "$left/owner" 2>/dev/null || true)"
+    if [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; then continue; fi
+    # 3 is pg_ctl's "no server is running"; a folder without its pid file never had one or stopped it.
+    if [[ -e "$left/data/postmaster.pid" ]]; then
+      local answer=0
+      pg pg_ctl -D "$(native "$left/data")" status >/dev/null 2>&1 || answer=$?
+      [[ "$answer" == 3 ]] || continue
+    fi
+    if rm -rf -- "$left" 2>/dev/null; then echo "test-pg: deleted $left, left by a run that was killed"; fi
+  done
+  return 0
+}
+sweep_leftovers
 # A free port: ask the OS for one (node is on every machine that builds the web panel; python3 as a fallback).
 port="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' 2>/dev/null \
   || python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"

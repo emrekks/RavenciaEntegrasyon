@@ -122,19 +122,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<MarketplaceCargoInvoiceItem> MarketplaceCargoInvoiceItems => Set<MarketplaceCargoInvoiceItem>();
     public DbSet<MarketplaceFinanceSyncState> MarketplaceFinanceSyncStates => Set<MarketplaceFinanceSyncState>();
     public DbSet<MarketplaceListingState> MarketplaceListingStates => Set<MarketplaceListingState>();
-    public DbSet<ExternalIdentifierAlias> ExternalIdentifierAliases => Set<ExternalIdentifierAlias>();
     public DbSet<ChannelListingProfile> ChannelListingProfiles => Set<ChannelListingProfile>();
     public DbSet<ChannelListingVariant> ChannelListingVariants => Set<ChannelListingVariant>();
-    public DbSet<ChannelListingAttribute> ChannelListingAttributes => Set<ChannelListingAttribute>();
-    public DbSet<ChannelMediaOrder> ChannelMediaOrders => Set<ChannelMediaOrder>();
     public DbSet<ConnectionInventoryPolicy> ConnectionInventoryPolicies => Set<ConnectionInventoryPolicy>();
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
-    public DbSet<ConnectionLocationMapping> ConnectionLocationMappings => Set<ConnectionLocationMapping>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<ChannelOffer> ChannelOffers => Set<ChannelOffer>();
-    public DbSet<ChannelInventoryObservation> ChannelInventoryObservations => Set<ChannelInventoryObservation>();
     public DbSet<MarketplaceComparisonRun> MarketplaceComparisonRuns => Set<MarketplaceComparisonRun>();
     public DbSet<MarketplaceComparisonRow> MarketplaceComparisonRows => Set<MarketplaceComparisonRow>();
     public DbSet<MarketplaceComparisonSamePage> MarketplaceComparisonSamePages => Set<MarketplaceComparisonSamePage>();
@@ -154,7 +149,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<ShipmentDocument> ShipmentDocuments => Set<ShipmentDocument>();
     public DbSet<ShipmentDocumentAttempt> ShipmentDocumentAttempts => Set<ShipmentDocumentAttempt>();
-    public DbSet<CargoProviderMapping> CargoProviderMappings => Set<CargoProviderMapping>();
     public DbSet<ReturnClaim> ReturnClaims => Set<ReturnClaim>();
     public DbSet<ManualResend> ManualResends => Set<ManualResend>();
     public DbSet<ReturnLine> ReturnLines => Set<ReturnLine>();
@@ -178,9 +172,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<MarketplaceDelivery> MarketplaceDeliveries => Set<MarketplaceDelivery>();
     public DbSet<MarketplaceDeliveryState> MarketplaceDeliveryStates => Set<MarketplaceDeliveryState>();
     public DbSet<DashboardSnapshot> DashboardSnapshots => Set<DashboardSnapshot>();
-    public DbSet<DashboardRevenueDaily> DashboardRevenueDaily => Set<DashboardRevenueDaily>();
-    public DbSet<DashboardLowStockProjection> DashboardLowStockProjections => Set<DashboardLowStockProjection>();
-    public DbSet<DashboardSyncStatusProjection> DashboardSyncStatusProjections => Set<DashboardSyncStatusProjection>();
     public DbSet<ProductImportSession> ProductImportSessions => Set<ProductImportSession>();
     public DbSet<ProductImportStagingRecord> ProductImportStagingRecords => Set<ProductImportStagingRecord>();
     public DbSet<CatalogStructureRun> CatalogStructureRuns => Set<CatalogStructureRun>();

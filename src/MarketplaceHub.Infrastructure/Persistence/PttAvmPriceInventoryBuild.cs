@@ -177,6 +177,9 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         var productCodes = (await db.MarketplaceProductLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId) && x.ExternalCode != null)
                 .Select(x => new { x.ProductId, x.ExternalCode }).ToListAsync(cancellationToken))
+            // An empty code names no product, like none at all (PttAvmCreatedProductCodes): taken as a code it put every such product
+            // into one request line without a barcode.
+            .Where(x => !string.IsNullOrWhiteSpace(x.ExternalCode))
             .GroupBy(x => x.ProductId)
             .ToDictionary(group => group.Key, group => group.First().ExternalCode!.Trim());
         // A model the panel keeps as several products (one per colour) is one PTT AVM product, linked to one of them;
