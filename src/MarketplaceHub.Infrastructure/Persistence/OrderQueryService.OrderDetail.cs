@@ -262,7 +262,7 @@ internal sealed partial class OrderQueryService
             normalizedBarcode,
             cancellationToken);
         if (!result.IsSuccess)
-            return ServiceResult<string>.Fail("LIVE_PRODUCT_IMAGE_READ_FAILED", result.Error?.SafeMessage ?? "Ürün görseli okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
+            return ServiceResult<string>.Fail("LIVE_PRODUCT_IMAGE_READ_FAILED", result.Error?.InlineMessage() ?? "Ürün görseli okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
 
         var image = result.Value is null ? null : NormalizeImageUrl(SourceImageUrl(result.Value.RawJson));
         return image is not null ? ServiceResult<string>.Ok(image) : NotFound<string>();

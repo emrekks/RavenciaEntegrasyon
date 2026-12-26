@@ -1064,7 +1064,13 @@
 -          "Fields": null
 =2
 ~        "TrackedAfter": 6,
-=32
+=33
+@ 3217-3261 "concurrent-sale-invoice"→"key-taken-by-another-order"  [key-taken-by-another-order]
+=5
+~          "Refused": "IDEMPOTENCY_KEY_REUSED",
+=1
+~          "Text": "Bu istek anahtarı başka bir siparişin faturası için kullanılmış; fatura taslağı oluşturulmadı. Sayfayı yenileyip yeniden deneyin.",
+=36
 ~  }
 +]
 +

@@ -1,3 +1,5 @@
+import { isFinishedEarlier } from '../../shared/idempotency'
+
 // A bulk invoice press ("Toplu Fatura Kes") answers while some invoices are still going (owner, 14 Nov 2026: "2 siparişin
 // faturası işlendi: 1 başarılı, 0 başarısız, 1 devam ediyor" and the second one never said how it ended). The pending
 // ones are followed by reading their status only; nothing is submitted again, and the title never claims "Kesildi"
@@ -13,11 +15,12 @@ export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 
 /**
  * A "Fatura Kes" request that failed: whether an invoice may have been cut all the same. Only a refusal the server wrote (a 4xx)
- * says that nothing was; no answer, a server error, a repeat of a request whose end is not known, or a first attempt without an
- * answer whose resend was refused before the server looked at it (resendLeftOpen) leaves it open. So does a save conflict of the
+ * says that nothing was, but for "done, answer not kept" (isFinishedEarlier), which the window tells on its own; no answer, a
+ * server error, a repeat of a request whose end is not known, or a first attempt without an answer whose resend was refused before the server looked at it (resendLeftOpen) leaves it open. So does a save conflict of the
  * whole request (ApiExceptionHandler): it can come after earlier orders of a bulk press were queued.
  */
 export function confirmOutcomeUnknown(reason: unknown) {
+  if (isFinishedEarlier(reason)) return false
   const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
   return typeof status !== 'number' || status < 400 || status >= 500 || openEndedConflicts.has(code) || resendLeftOpen(reason)
 }

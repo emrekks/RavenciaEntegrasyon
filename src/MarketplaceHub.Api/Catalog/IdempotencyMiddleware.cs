@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
@@ -9,7 +10,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Api.Catalog;
 
-public sealed class IdempotencyMiddleware(RequestDelegate next)
+public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<IdempotencyMiddleware>? logger = null, IHostApplicationLifetime? lifetime = null)
 {
     private const int MaximumRequestBytes = 10 * 1024 * 1024;
 
@@ -26,6 +27,21 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
 
     // A stage that answered the request itself stops the run (StageOutcome.Stop(Answered)); otherwise the next stage runs.
     private const bool Answered = true;
+
+    /// <summary>
+    /// How long keyed work may go on once the API is stopping: shorter than HostOptions.ShutdownTimeout (Program.cs, 40 s), so work cut
+    /// off here still leaves its record as unknown before the process ends.
+    /// </summary>
+    public static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(35);
+
+    // Where the client's own token waits while a keyed endpoint runs (RunAndCaptureAsync).
+    private const string ClientAbortedItem = "MarketplaceHub.IdempotencyClientAborted";
+
+    /// <summary>
+    /// Cancelled once the client left. While a keyed endpoint runs, http.RequestAborted no longer says so; an endpoint
+    /// whose user may call the work off (the size chart's Vazgeç) reads this instead.
+    /// </summary>
+    public static CancellationToken ClientAborted(HttpContext http) => http.Items[ClientAbortedItem] is CancellationToken token ? token : http.RequestAborted;
 
     // What the request is held under: its route in its stored form (and the forms older records hold), its digest and
     // the user-scoped key.
@@ -72,6 +88,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         if (existing is null)
         {
             if (await AnswerLegacyRecordAsync(held, request, key, now) is { Stops: true }) return;
+            if (await AnswerKeyOfAnotherPathAsync(held, request, now) is { Stops: true }) return;
         }
         if (existing is not null)
         {
@@ -189,6 +206,25 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         return StageOutcome.Continue();
     }
 
+    // The user's key already belongs to a request on another path: it was issued for that one, so this request is refused and never
+    // run. The services that keep a key of their own compare its target too: their rows outlive this record, and two such
+    // requests at the same moment both pass here.
+    private static async Task<StageOutcome<bool>> AnswerKeyOfAnotherPathAsync(HeldRequest held, IdempotentRequest request, DateTimeOffset now)
+    {
+        var (context, db, tenant) = held;
+        var routes = request.Routes;
+        var storedKey = request.StoredKey;
+        var taken = await db.ApiIdempotencyRecords.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenant.TenantId && x.IdempotencyKey == storedKey && !routes.Contains(x.RouteTemplate) && (x.State != "COMPLETED" || x.ExpiresAt > now), context.RequestAborted);
+        if (!taken) return StageOutcome.Continue();
+        await ApiProblems.WriteAsync(context, KeyReused);
+        return StageOutcome.Stop(Answered);
+    }
+
+    private static readonly ServiceError KeyReused = new("IDEMPOTENCY_KEY_REUSED",
+        "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
+        StatusCodes.Status409Conflict);
+
     // A record held for this key always answers the request: still running, unknown, a replay or a reused key.
     private static async Task AnswerExistingRecordAsync(HttpContext context, IdempotentRequest request, ApiIdempotencyRecord existing)
     {
@@ -216,12 +252,26 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                     earlier);
                 return;
             }
+            // A refusal whose body was not kept did not finish anything: it is told as the refusal it was.
+            if (IdempotentResponse.RefusalNotKept(existing))
+            {
+                await ApiProblems.WriteAsync(context,
+                    new ServiceError("IDEMPOTENCY_REFUSAL_NOT_KEPT", "Bu istek daha önce reddedildi ama nedeni saklanmadı. Sayfayı yenileyip yeniden deneyin.", StatusCodes.Status409Conflict),
+                    earlier);
+                return;
+            }
+            // An empty 200 instead of the file it stood for would read as a result (an empty Excel): the work is done, its answer is gone.
+            if (IdempotentResponse.BodyNotKept(existing))
+            {
+                await ApiProblems.WriteAsync(context,
+                    new ServiceError("IDEMPOTENCY_RESPONSE_NOT_KEPT", "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu görmek için sayfayı yenileyin.", StatusCodes.Status409Conflict),
+                    earlier);
+                return;
+            }
             await IdempotentResponse.ReplayAsync(existing, context.Response, context.RequestAborted);
             return;
         }
-        await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_KEY_REUSED",
-            "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
-            StatusCodes.Status409Conflict), earlier);
+        await ApiProblems.WriteAsync(context, KeyReused, earlier);
     }
 
     // Holds the key as IN_PROGRESS; a request that inserted the same key first wins and this one is answered as running.
@@ -240,7 +290,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             ExpiresAt = now.Add(InProgressLease)
         };
         db.ApiIdempotencyRecords.Add(record);
-        try { await db.SaveChangesAsync(context.RequestAborted); }
+        try { await db.SaveChangesAsync(CancellationToken.None); }
         catch (DbUpdateException exception) when (IsExpectedIdempotencyRace(exception))
         {
             db.Entry(record).State = EntityState.Detached;
@@ -266,114 +316,132 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         return false;
     }
 
-    // Runs the endpoint into a buffer, settles the record from its answer and hands the answer on.
+    // Runs the endpoint into a buffer, settles the record from its answer and hands the answer on. While it runs, http.RequestAborted
+    // is not the client's token (InlineExecutionBudget does the same for the budgeted endpoints): a browser that leaves neither cuts
+    // a keyed write short nor empties its answer (the results write with that token), it asks for the answer again with the same key.
+    // The server still bounds the work.
     private async Task RunAndCaptureAsync(HeldRequest held, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse,
         JobErrorMask errorMask, MemoryStream requestBytes)
     {
-        var (context, db, tenant) = held;
-        var originalResponseBody = context.Response.Body;
-        await using var responseBuffer = new MemoryStream();
-        context.Response.Body = responseBuffer;
+        var context = held.Context;
+        var clientBody = context.Response.Body;
+        var clientAborted = context.RequestAborted;
+        using var serverStop = new CancellationTokenSource(Timeout.InfiniteTimeSpan, timeProvider);
+        // What ends keyed work besides itself: the API stopping (a deploy waits for it ShutdownGrace long), and, once nobody waits for
+        // the answer, the end of the key's own lease (what is left of it), after which its record is settled as unknown anyway.
+        var leaseEnds = record.ExpiresAt;
+        var stopping = lifetime?.ApplicationStopping ?? CancellationToken.None;
+        await using var onStopping = stopping.Register(() => serverStop.CancelAfter(ShutdownGrace));
+        await using var onClientLeft = clientAborted.Register(() => { if (!stopping.IsCancellationRequested) serverStop.CancelAfter(LeftUntil(leaseEnds, timeProvider)); });
+        await using var answer = new MemoryStream();
+        context.Response.Body = answer;
+        context.RequestAborted = serverStop.Token;
+        context.Items[ClientAbortedItem] = clientAborted;
+        var cutOff = false;
         try
         {
             await next(context);
-            responseBuffer.Position = 0;
-            if (context.Response.StatusCode < 500)
-            {
-                record.State = "COMPLETED";
-                // The IN_PROGRESS lease ends here; the answer is replayed for the full window from now on.
-                record.ExpiresAt = timeProvider.GetUtcNow().Add(ReplayWindow);
-                string? body = null;
-                var withhold = secretResponse && context.Response.StatusCode is >= 200 and < 300;
-                if (!withhold && IdempotentResponse.IsStorableBody(context.Response.ContentType, responseBuffer.Length))
-                {
-                    responseBuffer.Position = 0;
-                    using var reader = new StreamReader(responseBuffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-                    body = await reader.ReadToEndAsync(context.RequestAborted);
-                    // A marketplace's refusal can quote the keys it was sent; the kept copy never holds one (72-2).
-                    if (IdempotentAnswerSecrets.MayQuote(context.Response.StatusCode, body))
-                    {
-                        var (connectionId, typed) = IdempotentAnswerSecrets.Of(record.RouteTemplate, requestBytes.ToArray());
-                        body = await errorMask.MaskedAnswerAsync(db, tenant.TenantId, connectionId, typed, body, CancellationToken.None);
-                    }
-                }
-                IdempotentResponse.Capture(record, context.Response, body);
-                // A refused request (4xx) may have changed tracked entities before it refused; only the idempotency
-                // record is saved, so a "nothing was saved" answer stays true.
-                if (context.Response.StatusCode >= 400) DetachAllBut(db, record);
-                await ApiIdempotencyRecordSave.SaveAsync(db, record);
-            }
-            else
-            {
-                await MarkUnknownAsync(db, record, timeProvider.GetUtcNow());
-            }
-            context.Response.Body = originalResponseBody;
-            responseBuffer.Position = 0;
-            await responseBuffer.CopyToAsync(originalResponseBody, context.RequestAborted);
+            if (context.Response.StatusCode < 500) await CompleteAsync(held, record, answer, timeProvider.GetUtcNow(), secretResponse, errorMask, requestBytes);
+            else await MarkUnknownAsync(held, record, timeProvider.GetUtcNow());
         }
         catch (BadHttpRequestException)
         {
             // The body or parameters could not be read, so the endpoint never ran: the key is released
             // for the corrected request instead of being held as an unknown outcome.
-            context.Response.Body = originalResponseBody;
-            await ForgetAsync(db, record);
+            await ForgetAsync(held, record);
             throw;
+        }
+        catch (OperationCanceledException) when (serverStop.IsCancellationRequested && !clientAborted.IsCancellationRequested)
+        {
+            await MarkUnknownAsync(held, record, timeProvider.GetUtcNow());
+            cutOff = true;
         }
         catch
         {
-            context.Response.Body = originalResponseBody;
-            await MarkUnknownAsync(db, record, timeProvider.GetUtcNow());
+            await MarkUnknownAsync(held, record, timeProvider.GetUtcNow());
             throw;
         }
+        finally
+        {
+            context.Items.Remove(ClientAbortedItem);
+            context.RequestAborted = clientAborted;
+            context.Response.Body = clientBody;
+        }
+        if (cutOff)
+        {
+            context.Response.ContentLength = null;
+            await ApiProblems.WriteAsync(context, "INLINE_BUDGET_EXHAUSTED", "Sunucu yeniden başlatılırken işlem yarıda kaldı; sonucu iş listesinden kontrol edin.", StatusCodes.Status503ServiceUnavailable);
+            return;
+        }
+        // The record is settled by now: an answer that cannot be delivered is replayed to the next request with the key.
+        answer.Position = 0;
+        await answer.CopyToAsync(clientBody, clientAborted);
     }
 
-    private static void DetachAllBut(DbContext db, ApiIdempotencyRecord record)
+    private static TimeSpan LeftUntil(DateTimeOffset end, TimeProvider timeProvider) => end - timeProvider.GetUtcNow() is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+    // The IN_PROGRESS lease ends here; the answer is replayed for the full window from now on.
+    private static async Task CompleteAsync(HeldRequest held, ApiIdempotencyRecord record, MemoryStream answer, DateTimeOffset now, bool secretResponse,
+        JobErrorMask errorMask, MemoryStream requestBytes)
     {
-        foreach (var entry in db.ChangeTracker.Entries().Where(entry => !ReferenceEquals(entry.Entity, record)).ToList())
-            entry.State = EntityState.Detached;
+        var (context, db, tenant) = held;
+        string? body = null;
+        var withhold = secretResponse && context.Response.StatusCode is >= 200 and < 300;
+        if (!withhold && IdempotentResponse.IsStorableBody(context.Response.ContentType, answer.Length))
+        {
+            answer.Position = 0;
+            using var reader = new StreamReader(answer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            body = await reader.ReadToEndAsync(CancellationToken.None);
+            // A marketplace's refusal can quote the keys it was sent; the kept copy never holds one (72-2).
+            if (IdempotentAnswerSecrets.MayQuote(context.Response.StatusCode, body))
+            {
+                var (connectionId, typed) = IdempotentAnswerSecrets.Of(record.RouteTemplate, requestBytes.ToArray());
+                body = await errorMask.MaskedAnswerAsync(db, tenant.TenantId, connectionId, typed, body, CancellationToken.None);
+            }
+        }
+        record.State = "COMPLETED";
+        record.ExpiresAt = now.Add(ReplayWindow);
+        IdempotentResponse.Capture(record, context.Response, body, bodyLeftOut: body is null && answer.Length > 0);
+        // A refused request (4xx) may have changed tracked entities before it refused; only the idempotency
+        // record is saved, so a "nothing was saved" answer stays true.
+        if (context.Response.StatusCode >= 400)
+            foreach (var entry in db.ChangeTracker.Entries().Where(entry => !ReferenceEquals(entry.Entity, record)).ToList())
+                entry.State = EntityState.Detached;
+        await ApiIdempotencyRecordSave.SaveAsync(db, record);
     }
 
-    private static async Task ForgetAsync(DbContext db, ApiIdempotencyRecord record)
+    private async Task ForgetAsync(HeldRequest held, ApiIdempotencyRecord record)
     {
-        DetachAllBut(db, record);
-        db.Entry(record).State = EntityState.Deleted;
+        held.Db.ChangeTracker.Clear();
         try
         {
-            await db.SaveChangesAsync(CancellationToken.None);
+            await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS").ExecuteDeleteAsync(CancellationToken.None);
         }
-        catch (DbUpdateException)
-        {
-            // The expiry sweep turns a row that could not be removed into an unknown outcome later.
-        }
+        // The expiry sweep turns a row that could not be removed into an unknown outcome later.
+        catch (DbException exception) { LogUnsettled(exception, record); }
+        catch (InvalidOperationException exception) { LogUnsettled(exception, record); }
     }
 
-    private static async Task MarkUnknownAsync(DbContext db, ApiIdempotencyRecord record, DateTimeOffset now)
+    // The endpoint may have left unsaved tracked changes behind while throwing: they are forgotten, so nothing later in the request
+    // can commit the failed request's work. Only a record still running becomes unknown; a stored answer is never taken back.
+    private async Task MarkUnknownAsync(HeldRequest held, ApiIdempotencyRecord record, DateTimeOffset now)
     {
-        // The endpoint may have left unsaved tracked changes behind while
-        // throwing. Persist only the idempotency state so this recovery marker
-        // cannot accidentally commit unrelated work from the failed request.
-        DetachAllBut(db, record);
-
-        record.State = "UNKNOWN";
-        record.ResponseStatus = null;
-        record.ResponseBody = null;
-        record.ResponseContentType = null;
-        record.ResponseETag = null;
-        record.ResponseLocation = null;
-        record.ExpiresAt = now.AddDays(7);
+        held.Db.ChangeTracker.Clear();
+        var expiresAt = now.AddDays(7);
         try
         {
-            await ApiIdempotencyRecordSave.SaveAsync(db, record);
+            await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS")
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "UNKNOWN").SetProperty(x => x.ExpiresAt, expiresAt), CancellationToken.None);
         }
-        catch (DbUpdateException)
-        {
-            // Preserve the endpoint's original response/exception. The row
-            // remains IN_PROGRESS when this durable recovery marker itself
-            // cannot be written and will be retried by the expiry sweep.
-        }
-        catch (System.Data.Common.DbException)
-        {
-            // As above: the row written by its id (ApiIdempotencyRecordSave) fails with the database's own exception.
-        }
+        // Preserve the endpoint's original response/exception. The row
+        // remains IN_PROGRESS when this durable recovery marker itself
+        // cannot be written and will be retried by the expiry sweep.
+        catch (DbException exception) { LogUnsettled(exception, record); }
+        catch (InvalidOperationException exception) { LogUnsettled(exception, record); }
     }
+
+    // InvalidOperationException is EF's form of a dropped connection or a timeout, but also of a misused context: neither may take the
+    // place of the endpoint's own error, and both leave a trace here.
+    private void LogUnsettled(Exception exception, ApiIdempotencyRecord record) =>
+        logger?.LogWarning(exception, "Idempotency record {RecordId} of {Route} could not be settled; it stays IN_PROGRESS until its lease ends.", record.Id, record.RouteTemplate);
 }

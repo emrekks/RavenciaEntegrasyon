@@ -106,7 +106,7 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
             CreatedAt = failedAt
         });
         await db.SaveChangesAsync(cancellationToken);
-        var message = unknown ? error.SafeMessage : $"{error.SafeMessage} {instructions}";
+        var message = unknown ? error.InlineMessage(outcomeUnknown: true) : $"{error.InlineMessage()} {instructions}";
         return ServiceResult<MarketplaceLinkRevocationView>.Fail(error.Code, message, error.Class switch
         {
             AdapterErrorClass.Validation or AdapterErrorClass.NotSupported => 422,

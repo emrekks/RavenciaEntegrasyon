@@ -126,6 +126,8 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
             return saved
                 ? $"Kimlik bilgileri kaydedildi ama denenmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı doğrulanana kadar aktif değil. Süren işlem bitince yeniden kaydedin."
                 : $"Yeni kimlik bilgileri kaydedilmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı mevcut bilgilerle çalışmaya devam ediyor. Süren işlem bitince yeniden kaydedin.";
+        // Where the sentence itself says to save again, the answer's own "try again" is left out.
+        if (saved == refused) reason = reason?.WithoutRetryPromise();
         var answer = string.IsNullOrWhiteSpace(reason) ? "" : $" Pazaryerinin yanıtı: {reason.Trim().TrimEnd('.')}.";
         if (saved)
             return refused

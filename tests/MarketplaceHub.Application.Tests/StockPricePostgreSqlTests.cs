@@ -2294,6 +2294,33 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(jobs, job => Assert.Equal(4, PttAvmProductPayloadRules.Read(PttAvmFamilySend.Read(job.PayloadJson)!.PayloadJson, out _)!.Variants!.Count));
     }
 
+    // B01: the run clears the tracked rows between cards; its idempotency record was lost with them and its repeat was answered
+    // "çakışma". The record is finished now: the same key answers with the result and queues nothing more.
+    [PostgreSqlFact]
+    public async Task BulkPublication_SentAgainWithItsKeyAnswersWithItsResultAndQueuesNothingMore()
+    {
+        const string path = "/api/v1/products/bulk-publication-jobs";
+        var (tenant, pttAvm, black, brown, _) = await SeedPttAvmFamilyAsync("pttavm-bulk-again");
+        var runs = 0;
+        async Task<IdempotencyTargetKit.Answer> SendAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await IdempotencyTargetKit.SendAsync(db, tenant.Id, path, "K1", async http =>
+            {
+                runs++;
+                var result = await NewCatalogService(db).EnqueueBulkPublicationAsync(tenant.Id, IdempotencyTargetKit.UserId, new BulkPublicationCommand([black.Id, brown.Id], [pttAvm.Id]), "K1", "trace", CancellationToken.None);
+                await Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(http.Response, result.Value);
+            });
+        }
+        async Task<int> JobsAsync() { await using var db = fixture.CreateContext(); return await db.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.ProductCreate); }
+
+        var first = await SendAsync();
+        Assert.Equal((200, 2), (first.Status, await JobsAsync()));
+        Assert.Equal(("COMPLETED", 200, true), await IdempotencyTargetKit.RecordAsync(tenant.Id, path));
+        var again = await SendAsync();
+        Assert.Equal((200, first.Body, 1, 2), (again.Status, again.Body, runs, await JobsAsync()));
+    }
+
     // With PTT AVM's "Manuel Dış Yazmalar" switch off, a bulk publication queues nothing for PTT AVM and says why.
     [PostgreSqlFact]
     public async Task BulkPublication_ToPttAvmIsRefusedWhileItsManualWriteSwitchIsOff()

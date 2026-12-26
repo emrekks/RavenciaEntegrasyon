@@ -450,6 +450,9 @@ _Son doğrulama: 9 Aralık 2026._
   (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`). Toplu kesimde her sipariş kendi sonucunu alır: biri o sırada başka bir işlemle
   çakışırsa yalnız o sipariş "bu onayla fatura kesilmedi" diye adıyla yazılır, ötekiler kesilir ve özet "Toplu Fatura Kısmen Kesildi" der
   (`InvoiceWorkspaceWorkflow.cs` › `ConfirmOneAsync`).
+- **Onay yalnız kendi siparişinin faturasını sıraya alır**: siparişin taslak anahtarı altında başka bir siparişin taslağı bulunursa tutar
+  aynı olsa da hiçbir şey gönderilmez, satır "bu istek anahtarı başka bir siparişin faturası için kullanılmış" der
+  (`InvoiceDraftService.cs` › `ReplayAsync`).
 
 **e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
 

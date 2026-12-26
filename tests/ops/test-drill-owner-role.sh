@@ -24,7 +24,9 @@ if [[ -z "$bin" ]]; then
   done
 fi
 if [[ -z "$bin" ]]; then
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then fail "PostgreSQL binaries are missing on this runner"; finish "migration rehearsal with the live role layout"; fi
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then fail "PostgreSQL binaries are missing on this runner"; assert_not_contains "$(cat "$repository_root/deploy/backup/restore-drill.sh")" 'escrow.tar"' "the decrypted escrow is never written as a file"
+
+finish "migration rehearsal with the live role layout"; fi
   echo "  skip no PostgreSQL binaries found (set PG_BIN); runs in CI"
   exit 0
 fi
@@ -171,6 +173,36 @@ for case_name in not_owned needs_superuser; do
   assert_eq "0" "$status" "$case_name, roles not installed yet: passes as the superuser, as before"
   assert_contains "$output" "roles=superuser" "$case_name, roles not installed yet: the passed line says so"
   assert_not_contains "$output" "install-app-db-roles" "$case_name, roles not installed yet: no role setup is attempted"
+done
+
+# --escrow: a restore whose secrets come from the escrow. An escrow without the APNs key (made before one was installed) restores all the
+# same and says that it is missing; one with it says that it is there. The drill makes its own database password with openssl.
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\nprintf %%s "$DRILL_SUPER_PASSWORD"\n' > "$work/bin/openssl"
+chmod +x "$work/bin/openssl"
+escrow_dir="$(make_secrets superuser-only)"
+echo KEEP=1 > "$escrow_dir/production.env"
+echo "key body" > "$escrow_dir/apns_key.txt"
+echo identity > "$work/identity.txt"
+old_files=(credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env)
+for case_name in old new; do
+  files=("${old_files[@]}")
+  [[ "$case_name" == old ]] || files+=(apns_key.txt)
+  { printf 'age-encryption.org/v1\n'; tar -C "$escrow_dir" -cf - -- "${files[@]}"; } > "$work/$case_name.tar.age"
+  start_cluster
+  status=0
+  output="$(PATH="$work/bin:$PATH" DRILL_PG_BIN="$bin" DRILL_PG_PORT="$port" DRILL_SUPER_PASSWORD="$super_password" DRILL_DUMP="$dump" \
+    DRILL_MIGRATION_SQL="$normal" bash "$repository_root/deploy/backup/restore-drill.sh" --escrow "$work/$case_name.tar.age" "$work/identity.txt" \
+    --migration-only 20261211T000000Z "sha256:$(printf '0%.0s' {1..64})" 2>&1)" || status=$?
+  [[ "$status" == 0 ]] || printf '%s\n' "$output" >&2
+  assert_eq "0" "$status" "$case_name escrow: the restore passes"
+  assert_not_contains "$output" "key body" "$case_name escrow: no secret is printed"
+  if [[ "$case_name" == old ]]; then
+    assert_contains "$output" "the escrow holds no APNs key (apns_key.txt)" "old escrow: the missing key is said"
+    assert_contains "$output" "install-apns-key.sh installs one" "old escrow: with what brings it back"
+  else
+    assert_contains "$output" "the escrow holds the APNs key" "new escrow: the key is said to be there"
+  fi
 done
 
 finish "migration rehearsal with the live role layout"
