@@ -240,6 +240,8 @@ errors() {
           ($e.JobType // "-") ]
       | map(tostring | if . == "" then "-" else . end) | @tsv' 2>/dev/null)"
     rm -f "$out"
+    # A here-string of nothing is still one empty line, which would be counted as an error of its own.
+    [[ -n "$lines" ]] || continue
     while IFS=$'\t' read -r count level source exception job; do
       [[ -n "$count" ]] || continue
       say "errors $service count=$count level=$level source=$source exception=$exception job=$job"

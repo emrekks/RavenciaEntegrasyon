@@ -197,6 +197,15 @@ assert_contains "$(cat "$fake/calls.log")" "prod-logs logs api --since 2h --grep
 status=0
 out="$(live errors --since '2h; cat /etc/passwd')" || status=$?
 assert_eq 2 "$status" "a window that is not a duration is refused"
+# A service without errors has its total line only: no category is made up for the empty answer.
+cp "$fake/logs-worker" "$work/logs-worker"
+: > "$fake/logs-api"
+: > "$fake/logs-worker"
+assert_eq $'errors api since 30m: 0 line(s)\nerrors worker since 30m: 0 line(s)' "$(live errors)" "no error lines: no count= line"
+cp "$work/logs-worker" "$fake/logs-worker"
+out="$(live errors)"
+assert_not_contains "$out" "errors api count=" "a service without errors beside one with errors has no count= line"
+assert_eq 2 "$(grep -c '^errors worker count=1 ' <<<"$out")" "and the other service's errors are still counted"
 
 # --- sql -------------------------------------------------------------------------------------------------------------------
 cat > "$fake/sql-jobs-by-status" <<'EOF'
