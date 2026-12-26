@@ -88,7 +88,8 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
     { warn: true, text: 'Kesilmiş faturalar da silinir. Faturalar E-Faturam’da ve GİB’de geçerli kalır; panelden silmek faturayı iptal etmez. Pazaryerine gönderilen fatura bağlantıları açılmaz.' },
     { warn: true, text: 'Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.' },
     { text: `Pazaryerine ve E-Faturam’a yazılmaz; ${item.displayName} kayıtları sonraki eşitlemede yeniden alınabilir.` },
-    { text: 'Bağlantı ayarları korunur: kimlik bilgileri, Dış Yazma ve Fatura Oluşturma seçimleri, eşitleme akışları, Stok ve Fiyat Kontrolü zamanı, stok kuralları, bildirim aboneliği. Eşleme şablonları ve varsayılan özellik değerleri Eşleştirmelerle birlikte silinir.' },
+    { text: 'Bağlantı ayarları korunur: kimlik bilgileri, Dış Yazma ve Fatura Oluşturma seçimleri, eşitleme akışları, Stok ve Fiyat Kontrolü zamanı, stok kuralları, bildirim aboneliği. '
+      + 'Eşleme şablonları ve varsayılan özellik değerleri Eşleştirmelerle birlikte silinir.' },
     ...(kept ? [{ text: `${number(kept)} ürün başka bir bağlantıda kullanıldığı ya da panelde oluşturulduğu için korunur; yalnız bu bağlantıyla bağı silinir.` }] : []),
     { text: 'Siparişlerin düşürdüğü stok geri eklenmez; yeniden çekilen siparişler stoğu ikinci kez düşürmez.' },
     { text: 'Sıfırlama arka planda çalışır ve süren eşitlemelerin bitmesini bekler.' }
