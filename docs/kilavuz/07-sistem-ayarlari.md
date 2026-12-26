@@ -317,8 +317,9 @@ _Son doğrulama: 9 Aralık 2026._
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
    pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
    kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Pazaryerinin bütün ürün listesini
-   baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi", "panele alınamadı" ve kod çakışması kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
-   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
+   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
+   kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
