@@ -91,9 +91,11 @@ internal static class IdentityModelConfiguration
     private static readonly ValueConverter<RecordStatus, string> RecordStatusConverter = new(
         value => value == RecordStatus.Active ? "ACTIVE" : "DISABLED",
         value => value == "ACTIVE" ? RecordStatus.Active : RecordStatus.Disabled);
+    // A stored state this version does not know reads as Enabled: the second factor is asked, never skipped. Without a stored secret
+    // the code step says so and takes a recovery code (AuthEndpoints.MfaChallengeAsync).
     private static readonly ValueConverter<TotpState, string> TotpStateConverter = new(
         value => value == TotpState.Disabled ? "DISABLED" : value == TotpState.Pending ? "PENDING" : "ENABLED",
-        value => value == "PENDING" ? TotpState.Pending : value == "ENABLED" ? TotpState.Enabled : TotpState.Disabled);
+        value => value == "PENDING" ? TotpState.Pending : value == "DISABLED" ? TotpState.Disabled : TotpState.Enabled);
     private static readonly ValueConverter<SessionState, string> SessionStateConverter = new(
         value => value == SessionState.PasswordChangeRequired ? "PASSWORD_CHANGE_REQUIRED" : value == SessionState.MfaChallenge ? "MFA_CHALLENGE" : value == SessionState.Active ? "ACTIVE" : "REVOKED",
         value => value == "PASSWORD_CHANGE_REQUIRED" ? SessionState.PasswordChangeRequired : value == "MFA_CHALLENGE" ? SessionState.MfaChallenge : value == "ACTIVE" ? SessionState.Active : SessionState.Revoked);

@@ -118,6 +118,7 @@ public static class ApiErrorCatalog
         new("MFA_ENROLLMENT_REQUIRED", 403, "Yönetici rolleri için iki adımlı doğrulama zorunludur; değişiklik yapmadan önce Güvenlik ayarlarından kurun."),
         new("MFA_NOT_ENABLED", 409, "İki adımlı doğrulama açık değil."),
         new("MFA_REQUIRED_TO_ENFORCE", 409, "Bu zorunluluğu açmadan önce kendi hesabınızda Authenticator’ı etkinleştirin."),
+        new("MFA_SECRET_MISSING", 409, "Doğrulama uygulamanızın kaydı eksik olduğu için kod denetlenemiyor. Kurtarma kodunuzla girin; kurtarma kodunuz yoksa hesabınızın iki adımlı doğrulaması sıfırlanmalı."),
         new("N11_CONNECTION_INACTIVE", 409, "Kargo şablonları yalnız aktif veya doğrulanmış N11 bağlantısından okunur."),
         new("ORDER_CANCELLED_INVOICE_LOCKED", 409, "Sipariş iptal edildi; bu siparişe fatura yüklenmez, pazaryerine iletilmez ve fatura durumu elle değiştirilmez. Kesilmiş fatura Fatura İptal Et ile iptal edilir."),
         new("ORDER_CONNECTION_REQUIRED", 422, "Siparişin aktif platform bağlantısı bulunamadı."),

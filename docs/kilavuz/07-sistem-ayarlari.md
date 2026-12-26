@@ -35,7 +35,9 @@ _Son doğrulama: 9 Aralık 2026._
 
 QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır, o oturumlardan kayıtlı telefonlar silinir
 (`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
-bir kurtarma kodu istenir.
+bir kurtarma kodu istenir. Veritabanında tanınmayan bir doğrulama durumu da açık sayılır, ikinci adım atlanmaz (`IdentityModelConfiguration.cs` ›
+`TotpStateConverter`). Doğrulama açıkken kayıtlı anahtar yoksa hiçbir kod denetlenemez: giriş bunu yazar, yanlış kod saymaz (409
+`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
 
 Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
 **parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
