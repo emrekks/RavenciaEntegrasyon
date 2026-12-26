@@ -493,7 +493,7 @@ public sealed partial class ProductImportCharacterizationPostgreSqlTests(Postgre
         {
             var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(commands);
             if (saves is not null) options.AddInterceptors(saves);
-            return new AppDbContext(options.Options, Clock);
+            return TestDb.New(options.Options, Clock);
         }
 
         private async Task RecordAsync(string step, string header, CommandTrace commands, Seed seed)

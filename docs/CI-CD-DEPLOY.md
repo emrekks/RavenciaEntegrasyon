@@ -987,9 +987,9 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     `alert-settings-sync.sh --print` ile önce paneli sorar (`GET /internal/alert-settings`, loopback üzerinden;
     Caddy ve API bunu yalnız sunucunun kendi ağlarına ve `deploy/secrets/alert_sync_token.txt`'teki belirteçle
     açar), cevap gelirse `/var/lib/ravencia-alerts/alert_smtp.txt` önbelleğini yeniler; gelmezse önbelleği, o da yoksa
-    `deploy/secrets/alert_smtp.txt`'i kullanır. Geçici dosya yazılamadığında (dolu ya da salt okunur disk) panel sorulamaz,
-    alarm aynı kopyalarla gider. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
-    aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
+    `deploy/secrets/alert_smtp.txt`'i kullanır. Soru, cevap ve belirteç yalnız bellekte ve borudadır: disk dolu ya da salt okunurken
+    de panel sorulur ve alarm gider, yalnız host kopyaları yenilenmez. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
+    aynı yapar; kopyalar yazılamazsa uyarı basar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
     API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur. Yenileme: RUNBOOK-OLAY.md bölüm 2.8.
@@ -1011,7 +1011,7 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   e-postanın toplamı en çok 50 sn sürer (`email_budget`). Sohbet webhook'u e-postadan önce gönderilir, e-postanın sonucuna bağlı değildir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
-  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
+  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`. Adres bot anahtarını taşıdığı için curl'e o da boruyla verilir, komut satırında görünmez.
 
 Sohbet iletisi en çok 900 karakterdir; uzunsa son tam cümleden sonra kesilir. Hata veren birimin alarmı (`ravencia-alert@.service`)
 birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık gelen metni yazar, metin okunamazsa ilk argümanı gönderir.
@@ -1019,7 +1019,8 @@ birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık ge
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
 kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
-sayılmaz (dosya var ama okunamıyor, ya da geçici dosya yazılamıyor ve kopya da yok): `send-alert.sh` `The alert e-mail
+sayılmaz (dosya var ama okunamıyor, ya da panel kullanılabilir bir cevap vermiyor ve host'ta kopya da yok; panelin "ayar yok" cevabı
+ya da belirteçsiz, kopyasız sunucu ise kanal yokluğudur): `send-alert.sh` `The alert e-mail
 settings could not be read …` yazıp 1 ile çıkar, healthwatch alarmı gönderilmiş saymaz ve sonraki turda yeniden dener.
 
 Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start ravencia-alert@deneme.service` ve
@@ -1030,7 +1031,7 @@ düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türk�
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
 biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaçları bellekte
 (`/run/ravencia-healthwatch`) tutar, alarm kuralları aynı kalır (iki tur, saatte bir, ulaşmayanı yeniden deneme) ve API'yi yeniden başlatmaz; disk
-yeniden yazılınca değerler durum klasörüne döner. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+yeniden yazılınca değerler durum klasörüne döner. Uyarının yolu (healthwatch, `send-alert.sh`, `alert-settings-sync.sh`) hiçbir dosyaya yazmak zorunda değildir. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
 **Her çalışma `last.txt` yazar; dolu diskte yazılabilen son kayıt kalır, zamanına bakın** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
@@ -1237,15 +1238,37 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 
 ## Bulut oturumları
 
-Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, `codex/<konu>` dalını iter, `ship.yml` ile
-yayınlar, `live-check.yml` ile canlıyı okur. Kurallar: `CLAUDE.md` "Cloud sessions".
+Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, commit'ler ve tek komutla
+(`.claude/scripts/cloud-ship.sh`) yayınlar. Kurallar: `CLAUDE.md` "Cloud sessions".
+
+**Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
+yalnız onu `main`'den indirip çalıştıran satırlar durur:
+
+```bash
+#!/bin/bash
+curl -fsSL --retry 3 -o /tmp/cloud-setup.sh https://raw.githubusercontent.com/emrekks/RavenciaEntegrasyon/main/.claude/scripts/cloud-setup.sh && bash /tmp/cloud-setup.sh || echo "uyarı: kurulum betiği indirilemedi; oturum eksikleri kendisi indirir"
+exit 0
+```
+
+Betik oturumdan önce root olarak koşar ve sürümleri `main`'deki dosyalardan okur; bir sürüm güncellenince kutu değişmez:
+
+- .NET SDK (`global.json`) ve kilit dosyalarının NuGet paketleri;
+- PostgreSQL imajı (`deploy/compose/compose.yaml`);
+- web'in `node_modules`'ü (`package-lock.json`); oturum başı betiği onu klona taşır;
+- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri.
+
+Adımlar yan yana ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız kurulum yaklaşık 5 dakikada biterse
+saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270 saniyede (`SETUP_LIMIT_SECONDS`)
+bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
+`/opt/ravencia/logs` içindedir; oturum başı çıktısı özeti "Environment setup" satırında yazar. Ağ ayarı: Limited, paket yöneticileri
+açık, ek adresler `builds.dotnet.microsoft.com`, `cdn.playwright.dev`, `playwright.download.prss.microsoft.com`.
 
 **Hazırlık.** `.claude/scripts/cloud-session-start.sh` klonu derlemeye ve teste hazırlar; yerelde (`CLAUDE_CODE_REMOTE` `true` değilken)
 ilk satırda çıkar. Tek başına açılan bulut oturumunda `.claude/settings.json` içindeki SessionStart kancası onu kendisi çalıştırır; proje
 iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle çalıştırır ve değişkenleri
 `source ~/.cache/ravencia-cloud/session-env.sh` ile alır. Betik:
 
-- web için `npm ci` koşar (kilit dosyaları değişmediyse atlanır);
+- web için kurulumun hazırladığı `node_modules`'ü klona taşır; kilit dosyası farklıysa `npm ci` koşar (değişmediyse ikisi de atlanır);
 - `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince
   `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır). İmaj önce Docker Hub'dan istenir: Amazon'un
   kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
@@ -1257,18 +1280,27 @@ Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz.
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
 `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
 
-**Yayın.** Bulutta `gh workflow run` ve `gh run watch` yerine REST kullanılır:
+**Yayın.** Değişiklik commit'lendikten sonra tek komut:
 
 ```bash
-R=repos/emrekks/RavenciaEntegrasyon
-git push -u origin codex/<konu>
-gh api -X POST $R/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>' -f "inputs[sha]=$(git rev-parse HEAD)"
-gh api "$R/actions/workflows/ship.yml/runs?per_page=5" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion) \(.display_title)"'
-gh api $R/actions/runs/<id>/jobs --jq '.jobs[]|.id,(.steps[]|"\(.name): \(.status) \(.conclusion)")'
-gh api $R/actions/jobs/<iş id> --jq .conclusion && gh api $R/actions/jobs/<iş id>/logs | grep -E 'live|not pushed|not shipped|pushed'
+bash .claude/scripts/cloud-ship.sh <konu>              # yayınla ve sonucu bekle
+bash .claude/scripts/cloud-ship.sh --follow <çalışma>  # yarıda kesilen beklemeyi sürdür
 ```
 
-Yayın ancak çalışmanın `live:` satırıyla biter. Oturum canlı sunucuya ssh ile bağlanmaz; canlıyı `Live check` iş akışıyla okur.
+1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Depoda yayın öncesi denetim betiği varsa onu
+   koşar; kırmızıysa durur (`--no-ready` onu atlar ve bunu yazar).
+2. Dalı düz iter ve `ship.yml`'i `main` üzerinde tam bu commit için başlatır (yalnız REST; `gh workflow run` ve `gh run watch` bulutta çalışmaz).
+3. Kendi çalışmasını izler: GitHub'ın dispatch cevabındaki numara; cevap yoksa aynı konunun, dispatch'ten önceki bütün çalışmalardan yeni
+   olan ilk çalışması. Yarım dakikada bir tek istekle bakar, kısa ağ hatalarında bekler ve adım değiştikçe yazar.
+4. Çalışma bitince sonuç satırlarını yazar (`validate=`, `train:`, `pushed`, `live:` ya da `not live yet`); kırmızıysa düşen işlerin adlarını
+   ve loglarının hatalı bölümünü de.
+5. `live:` satırından sonra `Live check`'i `status` ve `errors` seçimleriyle başlatır ve cevaplarını yazar. Bu okumaların hatası yayının
+   sonucunu değiştirmez.
+
+Komut yalnız `live:` ile 0 döner. Başlattığı çalışmayı `~/.cache/ravencia-cloud/ship/` altında tutar: komut yarıda kesilirse aynı komut
+yeniden verilir, o çalışmayı izler ya da sonucunu yazar. Çalışması süren bir commit ikinci kez başlatılmaz; kayıt yoksa (yeni makine) aynı konunun
+süren çalışması izlenir ve hangi commit'i yayınladığı logundan denetlenir. Dal GitHub'da ilerlediyse (tek başına giden yayın `main`'i dala
+birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sunucuya ssh ile bağlanmaz.
 
 ## Buluttan yayın ve canlı denetim
 
@@ -1694,9 +1726,11 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   test `src/`'yi diskten okur, yani testler bir kez derlendikten sonra `--no-build` ile yeniden derlemeden saniyeler içinde yanıt verir.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
-  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
+  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/`, `scripts/` ve `tests/visual/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
   `.d.mts` ve üretilen `api-types.ts` hariç); satır 250 karakter, işlev 300 satır, dosya 800 satır; taban `scripts/size-baseline.json`.
-  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
+  Uzun satır iki sayıyla tutulur: dosyadaki sayısı (`longLines`) ve hepsinin 250'yi aşan toplam karakteri (`longLineChars`); uzun bir satırın yerine
+  daha uzununu koymak ya da onu uzatmak ikinci sayıyı artırır ve reddedilir, aynı dosyada başka bir uzun satırı kısaltmak onu dengeler.
+  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları ve `tests/visual/fixtures/` verisi satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
   gerekçesiyle birlikte olur (aşağıdaki kapı).
@@ -1746,7 +1780,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Pencere sözü veren ama iki denemede de açılmayan ve ölçümü hata veren açıcı bulgudur (`D0`, koşu kırmızı). Üstü örtülü olduğu için ya da
   ekran başına 14 pencere sınırı yüzünden basılmadığı için yargılanmayan açıcılar bulgu değildir: günlükte adlarıyla listelenir, son satır ölçülen katman ile
   basılmayan açıcı sayısını yazar. (`design-sweep.mjs`; `design-sweep-coverage.mjs` › `sweepCoverage`)
-- Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
+- Ön yüz `npm run lint` adımı her zaman, üç iş parçacığıyla çalışır (`--concurrency=3`; tek parçacıkta tip bilgili kural süreyi 1,5 katına
+  çıkarıyordu). `src/` altında beklenmeyen bir Promise de hatadır
   (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
   `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan

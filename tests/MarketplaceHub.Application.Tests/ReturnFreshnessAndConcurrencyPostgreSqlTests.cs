@@ -465,7 +465,7 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         var connectionString = applicationName is null ? ConnectionString : new NpgsqlConnectionStringBuilder(ConnectionString) { ApplicationName = applicationName, Pooling = false }.ConnectionString;
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString);
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return new AppDbContext(builder.Options);
+        return TestDb.New(builder.Options);
     }
 
     private MarketplaceSalesService SalesService(AppDbContext db, IReturnPort port) =>

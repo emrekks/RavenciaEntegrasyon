@@ -10,7 +10,7 @@ public sealed class ConnectionDataInventoryTests
 {
     private static List<string> ConnectionTables()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
         return db.Model.GetEntityTypes()
             .Where(entity => entity.ClrType != typeof(MarketplaceHub.Domain.PlatformConnection) && entity.GetTableName() is not null)
             .Where(entity => entity.GetProperties().Any(property => property.Name.EndsWith("ConnectionId", StringComparison.Ordinal)))

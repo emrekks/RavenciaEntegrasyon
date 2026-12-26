@@ -100,7 +100,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
             .Where(x => x.PropertyType.IsGenericType && x.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>))
             .ToDictionary(x => x.Name, x => x.PropertyType.GetGenericArguments()[0].Name, StringComparer.Ordinal);
 
-    private static AppDbContext ModelOnlyContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+    private static AppDbContext ModelOnlyContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
 
     // "schema.table" → entity type name, from the model.
     internal static Dictionary<string, string> Tables()

@@ -214,7 +214,7 @@ public sealed class ShipmentPackageSupersessionTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
 
         var sql = service.CurrentShipmentPackages().ToQueryString();

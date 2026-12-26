@@ -117,7 +117,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -137,7 +137,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -155,7 +155,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -175,7 +175,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
 
@@ -228,7 +228,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var tenantId = Guid.NewGuid();
 
         // The shared definition the Returns page and the dashboard count with (deep audit 2026-10-20 P12).
@@ -246,7 +246,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -268,7 +268,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> shippedQuery = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -294,7 +294,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -313,7 +313,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -334,7 +334,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> shippedQuery = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);
@@ -357,7 +357,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
 
         var sql = service.CurrentManualShopifyOrderStatuses(Guid.NewGuid()).ToQueryString();
@@ -379,7 +379,7 @@ public sealed class MarketplaceSalesStatusTabTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var service = new MarketplaceSalesService(db, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         var tenantId = Guid.NewGuid();
         IQueryable<Order> query = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId);

@@ -23,7 +23,7 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
     private const int Colours = 8;
     private const int Sizes = 6;
 
-    private static AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
 
     // One model: eight colour cards of six sizes, every size listed on every connection at the panel price it follows.
     internal sealed record World(Guid[] Connections, Guid[] Products, Guid[][] Variants, Dictionary<(int Variant, int Connection), Guid> Offers)

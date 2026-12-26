@@ -88,10 +88,8 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
         var other = Seed("cs-other", lineMatched: true, costAtSale: 40m);
         await RunAsync(own, () => RunAsync(other, async () =>
         {
-            var scope = new TenantQueryScope(enforced: true);
-            scope.Use(own.Tenant.Id);
             var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options;
-            await using var db = new AppDbContext(options, new FixedClock(ReportNow), scope);
+            await using var db = TestDb.NewFor(own.Tenant.Id, options, new FixedClock(ReportNow));
             var service = new ReportsService(db, new FixedClock(ReportNow));
 
             Guid[] orders = [own.Order.Id, other.Order.Id];

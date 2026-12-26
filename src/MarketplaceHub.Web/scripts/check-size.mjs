@@ -1,7 +1,8 @@
-// A growth barrier for the size of the TS/TSX/MJS under src and of the check scripts under scripts: lines longer than 250 characters, functions and components over 300
-// lines and files over 800 lines may not grow and no new one may start; the numbers only go down. Only code lines count (comments
-// and blank lines are free), and test files are not held to the line length (size-lib.mjs). Debt that exists is recorded in
-// size-baseline.json (one entry per line, so parallel branches merge). A fix that lowers a number lowers the baseline with it:
+// A growth barrier for the size of the TS/TSX/MJS under src, of the check scripts under scripts and of the visual checks under
+// tests/visual: lines longer than 250 characters (their number in a file, and the characters beyond 250 they hold together),
+// functions and components over 300 lines and files over 800 lines may not grow and no new one may start; the numbers only go down.
+// Only code lines count (comments and blank lines are free), and test files are not held to the line length (size-lib.mjs).
+// Debt that exists is recorded in size-baseline.json (one entry per line, so parallel branches merge). A fix that lowers a number lowers the baseline with it:
 //
 //   node scripts/check-size.mjs                   check (npm run check:size, run in CI after lint)
 //   node scripts/check-size.mjs --write-baseline  record the current numbers (refuses to raise any; --allow-raise is for a person
@@ -21,8 +22,9 @@ function sourceFiles(directory) {
   })
 }
 
-const sources = Object.fromEntries(['src', 'scripts'].flatMap(folder => sourceFiles(join(root, folder))).map(file => [relative(root, file).replace(/\\/g, '/'), readFileSync(file, 'utf8')]))
+const sources = Object.fromEntries(['src', 'scripts', 'tests/visual'].flatMap(folder => sourceFiles(join(root, folder))).map(file => [relative(root, file).replace(/\\/g, '/'), readFileSync(file, 'utf8')]))
 const current = measureAll(sources)
+const total = record => Object.values(record).reduce((a, b) => a + b, 0)
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
 const { failures, lowered } = compare(current, baseline)
 
@@ -39,5 +41,5 @@ if (process.argv.includes('--write-baseline')) {
   process.exit(1)
 } else {
   if (lowered.length) console.log(`${lowered.length} entries fell below the baseline: lower it (node scripts/check-size.mjs --write-baseline).`)
-  console.log(`Size check clean (${Object.keys(current.files).length} files, ${Object.keys(current.functions).length} functions, ${Object.values(current.longLines).reduce((a, b) => a + b, 0)} long lines recorded).`)
+  console.log(`Size check clean (${Object.keys(current.files).length} files, ${Object.keys(current.functions).length} functions, ${total(current.longLines)} long lines with ${total(current.longLineChars)} characters beyond the limit recorded).`)
 }

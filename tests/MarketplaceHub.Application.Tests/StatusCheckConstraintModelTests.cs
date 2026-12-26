@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application.Tests;
 // writes. A new status that is not added here (and to a migration) fails this test instead of every write in production.
 public sealed class StatusCheckConstraintModelTests
 {
-    private static AppDbContext ModelOnly() => new(new DbContextOptionsBuilder<AppDbContext>()
+    private static AppDbContext ModelOnly() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
         .UseNpgsql("Host=localhost;Database=schema-model-only;Username=none;Password=none").Options);
 
     private static string[] Listed(IEntityType entity, string name)

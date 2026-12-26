@@ -133,7 +133,7 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         Seed seed;
         await using (var db = fixture.CreateContext()) seed = await SeedAsync(db);
         await using var plain = fixture.CreateContext();
-        await using var failing = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(plain.Database.GetConnectionString()).AddInterceptors(new DeadlockOnCardUpdate()).Options);
+        await using var failing = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(plain.Database.GetConnectionString()).AddInterceptors(new DeadlockOnCardUpdate()).Options);
 
         var applied = await new ProductTransferService(failing, fixture.TimeProvider).ApplyAsync(seed.TenantId, Guid.CreateVersion7(), new ApplyProductTransferCommand([],
             [new ProductTransferProductChange(seed.A1.Id, 1, null, 20m)]), $"transfer-deadlock-{Guid.NewGuid():N}", CancellationToken.None);

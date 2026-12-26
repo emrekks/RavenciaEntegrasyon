@@ -190,7 +190,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         }
 
         private static AppDbContext Context(params IInterceptor[] interceptors) =>
-            new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
+            TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
 
         public string Payload(string code, string? extra = null) =>
             $"{{\"manualOrderInvoiceDocumentId\":\"{Cases[code].DocumentId}\",\"packageId\":\"{Cases[code].PackageId}\"{(extra is null ? "" : "," + extra)}}}";

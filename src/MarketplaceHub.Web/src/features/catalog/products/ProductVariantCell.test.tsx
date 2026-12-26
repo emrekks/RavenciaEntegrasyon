@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testVariant } from '../../../test/product'
 import { installTouchTips } from '../../../shared/touch-tips'
 import { ProductVariantCell } from './ProductVariantCell'
+import { loadSaveReport } from './quick-edit-loaders'
 import { closeVariantTip, openVariantTipAnchor } from './variant-tip'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; rows: unknown[] }>, refuse: false, wait: null as Promise<void> | null }))
@@ -15,6 +16,7 @@ vi.mock('../../../shared/api', async importOriginal => ({ ...await importOrigina
     await api.wait
     return { rows: rows.map(row => ({ variantId: row.variantId, stock: api.refuse ? { id: row.variantId, status: 409, code: 'STOCK_CHANGED', message: 'Stok başka bir işlemle değişti.' } : { id: row.variantId, status: 200, version: 2 } })) }
   }) }))
+vi.mock('./quick-edit-loaders', async importOriginal => { const loaders = await importOriginal<typeof import('./quick-edit-loaders')>(); return { ...loaders, loadSaveReport: vi.fn(loaders.loadSaveReport) } })
 const saved = vi.fn(async () => undefined)
 const results = vi.fn()
 
@@ -226,6 +228,14 @@ describe('saving from the variant stock window', () => {
     expect(tip().querySelector('[role="status"]')!.textContent).toBe('1 varyantın stoğu kaydedildi.')
     expect(results).toHaveBeenCalledWith('Stok Kaydedildi', expect.any(String), 'success', expect.objectContaining({ operation: 'Hızlı Düzenleme' }))
     expect(button('Kaydet').disabled).toBe(true)
+  })
+
+  it('a save whose bell text cannot be downloaded still says it was written', async () => {
+    vi.mocked(loadSaveReport).mockResolvedValueOnce(null)
+    await press(cell())
+    await change('Bordo L', '7')
+    await saveNow()
+    await vi.waitFor(() => expect(results).toHaveBeenCalledWith('Stok Kaydedildi', '1 varyantın stoğu kaydedildi.', 'success', undefined))
   })
 
   it('a refused save keeps the typed count, marks the cell and says why', async () => {

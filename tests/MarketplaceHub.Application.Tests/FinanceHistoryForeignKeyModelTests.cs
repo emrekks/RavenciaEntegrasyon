@@ -21,7 +21,7 @@ public sealed class FinanceHistoryForeignKeyModelTests
     [InlineData(typeof(MarketplaceQuestionSyncState))]
     public void FinanceHistoryRestrictsConnectionDelete(Type entityType)
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=schema-model-only;Username=none;Password=none").Options);
         var connectionKey = Assert.Single(db.Model.FindEntityType(entityType)!.GetForeignKeys(), key => key.PrincipalEntityType.ClrType == typeof(PlatformConnection));
 
@@ -31,7 +31,7 @@ public sealed class FinanceHistoryForeignKeyModelTests
     [Fact]
     public void NoForeignKeyToAConnectionCascades()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=schema-model-only;Username=none;Password=none").Options);
         var cascading = db.Model.GetEntityTypes().SelectMany(type => type.GetForeignKeys())
             .Where(key => key.PrincipalEntityType.ClrType == typeof(PlatformConnection) && key.DeleteBehavior == DeleteBehavior.Cascade)

@@ -165,7 +165,7 @@ public sealed class ProductImportQueryBudgetPostgreSqlTests(PostgreSqlTenantIsol
     private static async Task RunAsync(Seed seed, CatalogPort port, string payloadJson, ReadCounter counter)
     {
         var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options, TimeProvider.System);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options, TimeProvider.System);
         var processor = new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), TimeProvider.System);
         var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, payloadJson, $"query-budget-{Guid.NewGuid():N}", CancellationToken.None);
         Assert.True(result.Succeeded, result.ErrorSummary);

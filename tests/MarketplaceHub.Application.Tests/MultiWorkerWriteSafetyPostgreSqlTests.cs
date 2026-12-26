@@ -318,7 +318,7 @@ public sealed class MultiWorkerWriteSafetyPostgreSqlTests(PostgreSqlTenantIsolat
         var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")) { ApplicationName = $"mw-worker-{process}" }.ConnectionString;
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection);
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return new AppDbContext(builder.Options, clock);
+        return TestDb.New(builder.Options, clock);
     }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, string JobType);

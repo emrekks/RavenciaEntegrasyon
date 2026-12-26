@@ -112,7 +112,7 @@ public sealed class SizeChartGenerationPostgreSqlTests(PostgreSqlTenantIsolation
         var settings = new AiSettingsService(setup, new EphemeralDataProtectionProvider(), TimeProvider.System);
         var (tenantId, productId) = await SeedAsync(settings);
         var otherTab = new ChartRowOpenedMeanwhile(tenantId, productId);
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(otherTab).Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(otherTab).Options);
         // The settings service that saved the key reads it back (an ephemeral protector is one per instance).
         var claude = new ClaudeService(settings, new FakeClaude(SizeChartRules.Validate(Input()).Table!), db, TimeProvider.System);
         var service = new SizeChartService(db, claude, new FailingStorage(), TimeProvider.System);

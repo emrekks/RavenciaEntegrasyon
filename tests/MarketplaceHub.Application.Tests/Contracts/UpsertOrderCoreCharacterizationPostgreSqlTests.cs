@@ -164,7 +164,7 @@ public sealed class UpsertOrderCoreCharacterizationPostgreSqlTests(PostgreSqlTen
     }
 
     private AppDbContext Context(TimeProvider clock, SaveCounter saves) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(saves).Options, clock);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(saves).Options, clock);
 
     private sealed class SaveCounter : SaveChangesInterceptor
     {

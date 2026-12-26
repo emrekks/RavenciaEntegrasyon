@@ -24,7 +24,7 @@ public sealed partial class ProductEditorCharacterizationPostgreSqlTests
         public List<object> Runs { get; } = [];
 
         public AppDbContext Context() =>
-            new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options, clock);
+            TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options, clock);
 
         public CatalogService Service(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), clock, new MemoryCache(new MemoryCacheOptions()));
 

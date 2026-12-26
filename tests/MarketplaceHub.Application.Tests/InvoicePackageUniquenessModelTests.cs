@@ -13,7 +13,7 @@ public sealed class InvoicePackageUniquenessModelTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=invoice-model-only;Username=none;Password=none")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var invoice = db.Model.FindEntityType(typeof(Invoice))!;
         var index = Assert.Single(invoice.GetIndexes(), candidate => candidate.IsUnique
             && candidate.Properties.Select(property => property.Name).SequenceEqual(new[] { nameof(Invoice.TenantId), nameof(Invoice.PackageId) }));
@@ -29,7 +29,7 @@ public sealed class InvoicePackageUniquenessModelTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=invoice-model-only;Username=none;Password=none")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var invoice = db.Model.FindEntityType(typeof(Invoice))!;
         var index = Assert.Single(invoice.GetIndexes(), candidate => candidate.IsUnique
             && candidate.Properties.Select(property => property.Name).SequenceEqual(new[] { nameof(Invoice.TenantId), nameof(Invoice.OrderId) }));
@@ -45,7 +45,7 @@ public sealed class InvoicePackageUniquenessModelTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=invoice-model-only;Username=none;Password=none")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var state = db.Model.FindEntityType(typeof(MarketplaceDeliveryState))!;
         var index = Assert.Single(state.GetIndexes(), candidate => candidate.IsUnique
             && candidate.Properties.Select(property => property.Name).SequenceEqual(new[]

@@ -330,7 +330,7 @@ public sealed class PackageIngestionSafetyTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=package-model-only;Username=none;Password=none")
             .Options;
-        using var db = new AppDbContext(options);
+        using var db = TestDb.New(options);
         var package = db.Model.FindEntityType(typeof(ShipmentPackage))!;
         var index = Assert.Single(package.GetIndexes(), candidate => candidate.IsUnique
             && candidate.Properties.Select(property => property.Name).SequenceEqual(new[] { nameof(ShipmentPackage.TenantId), nameof(ShipmentPackage.ConnectionId), nameof(ShipmentPackage.ExternalPackageId) }));

@@ -197,7 +197,7 @@ public sealed class PostgreSqlWebhookInboxConcurrencyTests(PostgreSqlTenantIsola
     {
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(new ErrorCollector(errors)).SetMinimumLevel(LogLevel.Warning));
         var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseLoggerFactory(loggerFactory).Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseLoggerFactory(loggerFactory).Options);
         var verifier = new FixedVerifier(new(messageId, "payload-hash", "PACKAGE", RawJson));
         var service = new MarketplaceWebhookService(db, fixture.TokenHasher, verifier, fixture.TimeProvider);
         return await service.ReceiveAsync(connectionPublicId, RouteToken, Encoding.UTF8.GetBytes(RawJson), new Dictionary<string, string>(), $"race-{Guid.NewGuid():N}", CancellationToken.None);

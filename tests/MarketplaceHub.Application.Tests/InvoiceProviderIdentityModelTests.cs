@@ -11,7 +11,7 @@ public sealed class InvoiceProviderIdentityModelTests
     [Fact]
     public void ProviderInvoiceIdentityIsUnique()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=schema-model-only;Username=none;Password=none").Options);
         var invoice = db.Model.FindEntityType(typeof(Invoice))!;
         var ettn = Assert.Single(invoice.GetIndexes(), index => index.IsUnique

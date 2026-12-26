@@ -51,7 +51,7 @@ public sealed class CommissionTariffSaveFailurePostgreSqlTests(PostgreSqlTenantI
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
         if (beforeSave is not null) options.AddInterceptors(new BeforeSave(beforeSave));
-        await using var db = new AppDbContext(options.Options);
+        await using var db = TestDb.New(options.Options);
         return await new CommissionTariffService(db, Clock).UploadAsync(tenantId, null, connectionId, "tarife.xlsx", new MemoryStream(file), "test", CancellationToken.None);
     }
 

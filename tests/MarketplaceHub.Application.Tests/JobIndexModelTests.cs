@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 // must stay the ones its SQL uses.
 public sealed class JobIndexModelTests
 {
-    private static AppDbContext MetadataContext() => new(new DbContextOptionsBuilder<AppDbContext>()
+    private static AppDbContext MetadataContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
         .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
         .Options);
 

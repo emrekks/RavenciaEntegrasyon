@@ -133,7 +133,7 @@ public sealed class InvoiceIssueGateTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only")
             .Options;
-        await using var db = new AppDbContext(options);
+        await using var db = TestDb.New(options);
         var dataProtection = new EphemeralDataProtectionProvider();
         var service = InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, TimeProvider.System), dataProtection, null!,
             new ConfigurationBuilder().Build(), TimeProvider.System, null!);

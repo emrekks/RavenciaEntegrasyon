@@ -28,7 +28,7 @@ import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
 import { useStockDrafts } from './quick-edit-stock-drafts'
-import { loadApplied, loadDraftApply } from './quick-edit-loaders'
+import { loadApplied, loadDraftApply, loadSaveReport } from './quick-edit-loaders'
 import { useMatrixSelection } from './quick-edit-selection'
 import { QuickEditHead } from './QuickEditHead'
 import { QuickEditBar } from './QuickEditBar'
@@ -136,7 +136,7 @@ function useWantedRef(now: boolean) {
 // for that code alone: the others' failed download (their files are gone after a new release) reloads the page, which is right
 // where nothing unsaved waits behind the window, and not on the editor.
 function preloadActionCode(inEditor: boolean) {
-  for (const load of inEditor ? [loadDraftApply] : [() => import('./quick-price-adjust'), loadApplied, () => import('./quick-edit-report'), loadCostWriter]) void load()
+  for (const load of inEditor ? [loadDraftApply] : [() => import('./quick-price-adjust'), loadApplied, () => import('./quick-edit-report').catch(() => null), loadCostWriter]) void load()
 }
 // The editor window's Varyantlara Uygula: the cells and the values below are checked, then handed to the editor with the
 // switches flipped here. Returns why nothing was applied, or null. Code that arrives when the window is closed, or is asking
@@ -475,7 +475,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     }
     setRowErrors(errors)
     const saved = [stockSaved ? `${stockSaved} varyantın stoğu` : '', priceSaved ? `${priceSaved} fiyat hücresi` : '', followSaved ? `${followSaved} kanalda Özel Fiyat seçimi` : '', costSaved ? `${costSaved} varyantın maliyeti` : ''].filter(Boolean).join(', ')
-    if (!failures.length) { setNotice(saved ? `${saved} kaydedildi.` : 'Kaydedilecek değişiklik kalmadı.'); const report = stockLog.length || priceLog.length ? (await import('./quick-edit-report')).quickEditSaveReport({ product: { id: contextProduct.id, modelCode: contextModelCode ?? '', title: contextTitle }, stock: stockLog, price: priceLog, info: id => variantInfoOf(byId.get(id)?.variant), order: matrix.rows.flatMap(row => matrix.sizes.flatMap(size => (matrix.cells.get(matrixCellKey(row.key, size)) ?? []).map(item => item.variant.id))), id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }) : null
+    if (!failures.length) { setNotice(saved ? `${saved} kaydedildi.` : 'Kaydedilecek değişiklik kalmadı.'); const report = stockLog.length || priceLog.length ? (await loadSaveReport())?.quickEditSaveReport({ product: { id: contextProduct.id, modelCode: contextModelCode ?? '', title: contextTitle }, stock: stockLog, price: priceLog, info: id => variantInfoOf(byId.get(id)?.variant), order: matrix.rows.flatMap(row => matrix.sizes.flatMap(size => (matrix.cells.get(matrixCellKey(row.key, size)) ?? []).map(item => item.variant.id))), id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }) : null
       if (!saved) { onResult?.('Değişiklik Yok', 'Hiçbir şey kaydedilmedi ve gönderilmedi.', 'info'); return }
       onResult?.(`${draftKindNoun[draftKindOf(stockSaved, priceSaved + followSaved, costSaved)]} Kaydedildi`, report?.message ?? `${saved} kaydedildi.`, 'success', report ? { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey } : undefined); return }
     const summary = `${saved ? `${saved} kaydedildi, ` : ''}${failures.length} değişiklik kaydedilemedi. ${failures.slice(0, 3).map(failure => `${failure.sku}: ${failure.message}`).join('; ')}`

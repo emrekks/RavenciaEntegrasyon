@@ -774,7 +774,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         }
 
         private AppDbContext Context(params IInterceptor[] interceptors) =>
-            new(PostgreSqlTenantIsolationFixture.WithServices(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options), new FrozenClock(Start));
+            TestDb.New(PostgreSqlTenantIsolationFixture.WithServices(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options), new FrozenClock(Start));
 
         public async Task EditAsync(Func<AppDbContext, Task> change)
         {

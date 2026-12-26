@@ -3,7 +3,8 @@
 # starts it by hand (CLAUDE.md "Cloud sessions"). Locally it leaves at the first line: nothing is
 # read, started or written unless CLAUDE_CODE_REMOTE is "true". In a cloud session it makes the clone ready to build and test:
 #   - web: npm ci in src/MarketplaceHub.Web, skipped while package.json and package-lock.json keep the hash of the last
-#     install (node_modules/.cloud-npm-ci.sha256); Node 24 (/opt/node24/bin, package.json "engines") comes first on PATH;
+#     install (node_modules/.cloud-npm-ci.sha256); the node_modules that the environment's setup prepared for the same two
+#     files is moved in instead; Node 24 (/opt/node24/bin, package.json "engines") comes first on PATH;
 #   - PostgreSQL 18: a container of the image deploy/compose/compose.yaml pins (the digest Validate tests with) on
 #     127.0.0.1:55432 (the VM's own PostgreSQL 16 keeps 5432; the migrations need 18, uuidv7()), with the database, role and
 #     password of Validate's backend-postgres lanes. MARKETPLACEHUB_TEST_CONNECTION is set only once it answers, so without
@@ -14,8 +15,8 @@
 #   - a pre-push hook in the clone that refuses a push to main (docs/CI-CD-DEPLOY.md "Bulut oturumları").
 # The slow steps run side by side. The variables reach the session's commands through CLAUDE_ENV_FILE (else a file
 # to source, named in the output). Every step is best effort: a failure is reported in the output Claude reads at session
-# start and never stops the session (exit 0). The cloud environment's setup script, kept in the owner's notes and not in
-# git, installs the .NET SDK and the Playwright Chromium and pulls the PostgreSQL image; this script only starts and restores.
+# start and never stops the session (exit 0). The cloud environment's setup script (.claude/scripts/cloud-setup.sh) puts the .NET SDK,
+# the packages, the PostgreSQL image and the Playwright Chromium on the machine's disk; this script only starts and restores.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 set -uo pipefail
 
@@ -25,6 +26,7 @@ web="$root/src/MarketplaceHub.Web"
 state="${HOME:-/root}/.cache/ravencia-cloud"
 logs="$state/logs"
 node24="${RAVENCIA_NODE24_BIN:-/opt/node24/bin}"
+prepared="${RAVENCIA_SETUP_DIR:-/opt/ravencia}"
 pg_container=ravencia-test-pg
 pg_port=55432
 mkdir -p -- "$logs" 2>/dev/null || { state="$(mktemp -d)"; logs="$state"; }
@@ -61,6 +63,13 @@ web_step() {
     return 0
   fi
   rm -f -- "${web:?}/$marker"
+  # A rename on the machine's own disk takes no time; npm ci unpacks every package again.
+  local ready="$prepared/repo/src/MarketplaceHub.Web/node_modules"
+  if [[ -d "$ready" ]] && (cd "$web" && sha256sum --check --status "$ready/${marker##*/}") 2>/dev/null \
+    && rm -rf -- "${web:?}/node_modules" && mv -- "$ready" "$web/node_modules" 2>>"$logs/npm-ci.log"; then
+    echo "node_modules of the environment's setup moved in (same package-lock.json), npm ci skipped"
+    return 0
+  fi
   if (cd "$web" && run_limited 420 npm ci --no-audit --no-fund --prefer-offline) >"$logs/npm-ci.log" 2>&1; then
     (cd "$web" && sha256sum package.json package-lock.json >"$marker") || true
     echo "npm ci done (node $(node --version 2>/dev/null || echo '?'))"
@@ -83,7 +92,7 @@ pg_step() {
       else
         "${sudo[@]}" nohup dockerd >"$logs/dockerd.log" 2>&1 </dev/null &
       fi
-      for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+      for _ in $(seq 1 150); do docker info >/dev/null 2>&1 && break; sleep 0.2; done
     fi
     docker info >/dev/null 2>&1 || {
       echo "FAILED: the Docker daemon does not answer ($logs/dockerd.log); the PostgreSQL tests stay skipped"
@@ -114,20 +123,22 @@ pg_step() {
     [[ -n "$ref" ]] || { echo "FAILED: could not pull $pinned ($logs/pg.log); the PostgreSQL tests stay skipped"; return 1; }
     docker run -d --name "$pg_container" -p "127.0.0.1:$pg_port:5432" \
       -e POSTGRES_DB=marketplacehub_test -e POSTGRES_USER=marketplacehub -e POSTGRES_PASSWORD=development-only \
+      -e POSTGRES_INITDB_ARGS=--no-sync \
       "$ref" -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200 >>"$logs/pg.log" 2>&1 \
       || { echo "FAILED: docker run ($logs/pg.log: $(last_line "$logs/pg.log"))"; return 1; }
   elif [[ "$current" == false* ]]; then
     docker start "$pg_container" >>"$logs/pg.log" 2>&1 || { echo "FAILED: docker start ($logs/pg.log)"; return 1; }
   fi
   # Over TCP: the image's first-run initialisation listens on the socket only, so a socket check could pass too early.
-  for _ in $(seq 1 60); do
+  local deadline=$((SECONDS + 60))
+  while ((SECONDS < deadline)); do
     if docker exec "$pg_container" pg_isready -h 127.0.0.1 -U marketplacehub -d marketplacehub_test >/dev/null 2>&1; then
       printf '%s\n' "Host=127.0.0.1;Port=$pg_port;Database=marketplacehub_test;Username=marketplacehub;Password=development-only;Options=-c jit=off" \
         >"$state/pg-ready"
       echo "PostgreSQL $(docker exec "$pg_container" postgres --version 2>/dev/null | sed -E 's/^[^0-9]*([0-9][0-9.]*).*/\1/') ready on 127.0.0.1:$pg_port ($pinned)"
       return 0
     fi
-    sleep 1
+    sleep 0.2
   done
   docker logs --tail 20 "$pg_container" >>"$logs/pg.log" 2>&1
   echo "FAILED: PostgreSQL did not answer within 60 s ($logs/pg.log)"
@@ -135,19 +146,18 @@ pg_step() {
 }
 
 dotnet_step() {
-  local wanted hint
+  local wanted hint sdk
   wanted="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$root/global.json" 2>/dev/null | head -n 1)"
   hint="curl -fsSL https://builds.dotnet.microsoft.com/dotnet/scripts/v1/dotnet-install.sh | bash -s -- --version ${wanted:-<global.json>} --install-dir /usr/share/dotnet && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet"
   if ! command -v dotnet >/dev/null 2>&1; then
     echo "WARNING: no .NET SDK, so no backend build or test. The environment's setup script installs it; in this session: $hint"
     return 1
   fi
-  if ! (cd "$root" && dotnet --version) >/dev/null 2>&1; then
+  if ! sdk="$(cd "$root" && dotnet --version 2>/dev/null)"; then
     echo "WARNING: the installed .NET SDK ($(dotnet --list-sdks 2>/dev/null | awk '{print $1}' | paste -sd ' ' -)) does not satisfy global.json ($wanted); install it: $hint"
     return 1
   fi
-  local marker="$state/dotnet-restore.sha256" inputs sdk
-  sdk="$(cd "$root" && dotnet --version 2>/dev/null)"
+  local marker="$state/dotnet-restore.sha256" inputs
   inputs="$(cd "$root" && git ls-files -z -- '*.csproj' '*packages.lock.json' 'Directory.*.props' global.json \
     .config/dotnet-tools.json MarketplaceHub.sln 2>/dev/null | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)"
   inputs="$inputs $sdk"
@@ -232,6 +242,7 @@ fi
 
 status_of() { head -n 3 "$state/$1.status" 2>/dev/null | paste -sd ' ' - | grep . || echo "no result (see $logs/steps.log)"; }
 echo "Cloud session setup (.claude/scripts/cloud-session-start.sh, ${SECONDS} s; logs in $logs):"
+echo "- Environment setup: $(paste -sd ';' "$prepared/summary" 2>/dev/null | sed 's/;/; /g' | grep . || echo "no record on this machine (the setup box: docs/CI-CD-DEPLOY.md, Bulut oturumları)")"
 echo "- Web: $(status_of web)"
 echo "- PostgreSQL: $(status_of pg)$pg_note"
 echo "- .NET: $(status_of dotnet)"
@@ -239,5 +250,5 @@ echo "- Git history: $(status_of history)"
 echo "- Push guard: $guard_status"
 echo "- Playwright: $playwright"
 echo "- Variables: $env_note"
-echo "Rules: CLAUDE.md \"Cloud sessions\" (push your own codex/<topic> branch, never main; ship with ship.yml, check live with live-check.yml)."
+echo "Rules: CLAUDE.md \"Cloud sessions\" (push your own codex/<topic> branch, never main; ship with .claude/scripts/cloud-ship.sh <topic>)."
 exit 0
