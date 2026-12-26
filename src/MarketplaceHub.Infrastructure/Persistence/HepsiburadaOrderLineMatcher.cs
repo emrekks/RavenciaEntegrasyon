@@ -28,6 +28,10 @@ internal static class HepsiburadaOrderLineMatcher
         return existingLines.Any(line => IdentityAliases(line.ExternalLineId, line.SourceSnapshotJson).Overlaps(identities));
     }
 
+    // The same by the line's number alone.
+    public static bool Holds(IEnumerable<OrderLine> existingLines, string lineNumber) =>
+        existingLines.Any(line => IdentityAliases(line.ExternalLineId, line.SourceSnapshotJson).Contains($"id:{lineNumber.Trim()}"));
+
     public static OrderLine? FindExistingLine(
         RemoteOrderLine remoteLine,
         IReadOnlyCollection<OrderLine> existingLines,

@@ -101,12 +101,14 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
     }
 
     // The order's second line comes in a later read, without a status the panel knows. The order is in the panel, the line is not:
-    // the order is named and read by its number. A read that brings the line ends it; one that does not is not repeated every half hour.
+    // the order is named and read by its number. The record stays open until the line is in the panel, whichever read brings it; a read
+    // by number without the line is made again only after a week.
     [PostgreSqlTheory]
-    [InlineData(null, true)]
-    [InlineData("OnHold", true)]
-    [InlineData("OnHold", false)]
-    public async Task ALineTheStoredOrderIsShortOfIsReadByTheOrdersNumber(string? status, bool detailHasIt)
+    [InlineData(null, "first read")]
+    [InlineData("OnHold", "first read")]
+    [InlineData("OnHold", "next week's read")]
+    [InlineData("OnHold", "list")]
+    public async Task ALineTheStoredOrderIsShortOfIsReadByTheOrdersNumber(string? status, string broughtBy)
     {
         var run = new GoldenRun(fixture, "HEPSIBURADA");
         await run.SeedAsync();
@@ -115,28 +117,30 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
         var first = Remote("4000000004", "Open");
         // The same product on the second line: only its line number tells it from the first.
         var second = first with { LifecycleStatus = status, Lines = [first.Lines[0] with { ExternalLineId = "4000000004-2", RawStatus = status ?? "" }] };
+        var whole = first with { Lines = [first.Lines[0], second.Lines[0] with { RawStatus = "Open" }], GrossAmount = 100m, NetAmount = 100m };
+        var detailHasIt = broughtBy == "first read";
         var listed = new List<RemoteOrder> { first };
         port.Answers["orders.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new([.. listed], null, false, listed.Count));
         port.Answers["packages.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrderPackage>>.Success(new([], null, false, 0));
         AdapterResult<RemoteOrder> Get(object?[] args)
         {
             read++;
-            return AdapterResult<RemoteOrder>.Success(detailHasIt ? first with { Lines = [first.Lines[0], second.Lines[0] with { RawStatus = "Open" }], GrossAmount = 100m, NetAmount = 100m } : first);
+            return AdapterResult<RemoteOrder>.Success(detailHasIt ? whole : first);
         }
         port.Answers["orders.Get"] = Get;
         port.Answers["orders.GetHinted"] = Get;
-        async Task PassesAsync(string name, int count)
+        async Task PassesAsync(string name, int count, int minutes = 10)
         {
             for (var pass = 0; pass < count; pass++)
             {
                 await run.RunAsync($"{name}-{pass}", MarketplaceJobTypes.HepsiburadaOrderSync, port, "{}", Guid.CreateVersion7());
-                run.Clock.Advance(TimeSpan.FromMinutes(10));
+                run.Clock.Advance(TimeSpan.FromMinutes(minutes));
             }
         }
         async Task<OperationalIssue?> IssueAsync()
         {
             await using var db = fixture.CreateContext();
-            return await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode);
+            return await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.Tenant.Id && x.Code == HepsiburadaStatuslessOrders.MissingLineCode);
         }
 
         // The first read takes the month day by day; the re-read list is read once it is through.
@@ -153,10 +157,23 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
 
         await PassesAsync("read", 30);
         Assert.Equal(1, read);
+        if (broughtBy != "first read")
+        {
+            // Read without the line: six more days of lists that name it open nothing again and read nothing, and its age does not close it.
+            await PassesAsync("days", 24, minutes: 360);
+            await using (var db = fixture.CreateContext())
+                await new OperationalIssueRetentionService(db, run.Clock).ResolveStaleAsync(TimeSpan.Zero, CancellationToken.None);
+            issue = await IssueAsync();
+            Assert.Equal((IssueStatus.Open, 1, 1), (issue!.Status, issue.OpenCount, read));
+            if (broughtBy == "list") listed[0] = whole;
+            else detailHasIt = true;
+            await PassesAsync("arrives", broughtBy == "list" ? 1 : 8, minutes: 360);
+            Assert.Equal(broughtBy == "list" ? 1 : 2, read);
+        }
         issue = await IssueAsync();
         Assert.Equal((IssueStatus.Resolved, 1), (issue!.Status, issue.OpenCount));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(detailHasIt ? 2 : 1, await db.OrderLines.CountAsync(x => x.TenantId == run.Tenant.Id));
+            Assert.Equal(2, await db.OrderLines.CountAsync(x => x.TenantId == run.Tenant.Id));
     }
 
     private async Task<bool> StoredAsync(GoldenRun run)

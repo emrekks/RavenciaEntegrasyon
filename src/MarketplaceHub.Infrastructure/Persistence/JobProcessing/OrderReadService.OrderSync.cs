@@ -472,6 +472,8 @@ internal sealed partial class OrderReadService
         await OrderQuarantine.ResolveStoredAsync(db, tenantId, connectionId, cancellationToken);
         var requested = await OrderQuarantine.RereadRequestedAsync(db, tenantId, connectionId, cancellationToken);
         if (requested.Count > 0) entries = RejectedOrderRereadPolicy.Hurry(entries, requested, now);
+        // Only Hepsiburada's list writes these records; the other marketplaces have none.
+        var shortOfLine = await HepsiburadaStatuslessOrders.CloseArrivedAsync(db, timeProvider, tenantId, connectionId, cancellationToken);
         if (dropped.Count > 0)
             await RecordIssue(tenantId, $"order-reread-full:{connectionId}", RejectedOrderRereadPolicy.OverflowIssueCode, RejectedOrderRereadPolicy.OverflowSummary(dropped), cancellationToken);
         if (saved is null && entries.Count == 0)
@@ -491,6 +493,11 @@ internal sealed partial class OrderReadService
                 TrackReceived();
                 await UpsertOrder(tenantId, connectionId, read.Value!, cancellationToken);
                 stillRefused = run.RereadOrderIds.Remove(entry.OrderId);
+                if (!stillRefused && shortOfLine.Contains(entry.OrderId) && (await HepsiburadaStatuslessOrders.CloseArrivedAsync(db, timeProvider, tenantId, connectionId, cancellationToken)).Contains(entry.OrderId))
+                {
+                    entries = RejectedOrderRereadPolicy.AfterReadWithoutLine(entries, entry, now);
+                    continue;
+                }
             }
             // Not found, or found but refused again by the mapper (a contract error naming the refusal, e.g. still no
             // order date): a try is spent, so a record that stays broken leaves the list after its last try.

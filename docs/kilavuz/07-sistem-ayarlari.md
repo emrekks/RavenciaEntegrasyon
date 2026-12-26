@@ -309,7 +309,7 @@ _Son doğrulama: 9 Aralık 2026._
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
    (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
    ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır; eşleşmeyen pazaryeri ürünü, boş kalan
-   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Eşleşmeyen Satış, panele alınamayan ürün
+   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Hepsiburada siparişinin panelde olmayan satırı; Eşleşmeyen Satış, panele alınamayan ürün
    ve kodu birden çok panel ürününde bulunan ilan da öyle: ilan yeniden okunup alınınca ya da kodları tek ürüne düşünce kapanır; ilanının kimliğini
    söylemeyen kayıt yaşla kapanır);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
