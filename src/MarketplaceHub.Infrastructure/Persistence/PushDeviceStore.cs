@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The phones that receive push notifications (PushDevice). The caller owns the transaction, so a removal commits together with what
+// The phones that receive push notifications (PushDevice). The caller owns the transaction (but for
+// RemoveOfEndedSessionsAsync), so a removal commits together with what
 // caused it (signing out, an ended session, a changed password, a disabled membership). Removing a device takes its waiting deliveries with it
 // (cascade). A token is compared in lowercase; it is a secret and never logged.
 public static class PushDeviceStore
@@ -74,6 +75,26 @@ public static class PushDeviceStore
     // "Paneli Tamamen Sıfırla": the phones of the workspace's ended sessions, whoever they belong to; the same order and transaction.
     public static Task<int> RemoveForTenantSessionsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
         db.PushDevices.Where(x => x.TenantId == tenantId && x.SessionId != null && sessionIds.Contains(x.SessionId.Value)).ExecuteDeleteAsync(cancellationToken);
+
+    // The tenant's phones whose session was ended, however it was: its row is REVOKED or no longer there (a closed session's record can be
+    // deleted, and the full panel reset deletes sessions). A session that only ran out is not one, nor is a phone without a session on
+    // record. A session has its workspace before it can register a phone and keeps it, so both rows name this tenant.
+    public static IQueryable<PushDevice> OfEndedSessions(AppDbContext db, Guid tenantId) =>
+        db.PushDevices.Where(x => x.TenantId == tenantId && x.SessionId != null
+            && !db.UserSessions.Any(session => session.TenantId == tenantId && session.Id == x.SessionId && session.State != SessionState.Revoked));
+
+    // The push sender's pass, in its own transaction. The phones are locked and then judged again by the DELETE itself, a new statement: one
+    // that passed meanwhile to a session opened after the first look stays. One that registers after the DELETE is a new phone.
+    public static async Task<int> RemoveOfEndedSessionsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var ids = await OfEndedSessions(db, tenantId).Select(x => x.Id).ToArrayAsync(cancellationToken);
+        if (ids.Length == 0) return 0;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM ops.push_devices WHERE \"TenantId\" = {tenantId} AND \"Id\" = ANY({ids}) ORDER BY \"Id\" FOR UPDATE", cancellationToken);
+        var removed = await OfEndedSessions(db, tenantId).Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return removed;
+    }
 
     // The hourly retention pass, every tenant.
     public static Task<int> PurgeAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)

@@ -6,8 +6,9 @@ button.price-suggestion-link { min-height: 0; height: auto; padding: 2px 4px; ma
 button.price-suggestion-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 button.price-suggestion-link:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 
+/* The panel's segment measure (styles/segments.css): a 36 px frame, 28 px options. */
 .rr-layer.rr-layer .price-suggestion-modal .price-suggestion-basis { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.rr-layer.rr-layer .price-suggestion-modal .price-suggestion-basis button { min-height: 0; height: 30px; padding: 0 12px; color: var(--rv-color-muted); font: inherit; font-size: 13px; font-weight: 500; text-transform: none; white-space: nowrap;
+.rr-layer.rr-layer .price-suggestion-modal .price-suggestion-basis button { min-height: 0; height: 28px; padding: 0 12px; color: var(--rv-color-muted); font: inherit; font-size: 13px; font-weight: 500; text-transform: none; white-space: nowrap;
   background: transparent; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
 .rr-layer.rr-layer .price-suggestion-modal .price-suggestion-basis button:hover { color: var(--rv-color-ink); }
 .rr-layer.rr-layer .price-suggestion-modal .price-suggestion-basis button[aria-pressed='true'] { color: var(--rv-color-ink); font-weight: 600; background: var(--rv-color-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 14%); }

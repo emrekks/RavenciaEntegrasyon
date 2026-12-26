@@ -507,9 +507,13 @@ public static class AuthEndpoints
     private static async Task<IResult> EndSessionAfterFailuresAsync(UserSession session, AppDbContext db, HttpContext context, TimeProvider time, string reason)
     {
         var now = time.GetUtcNow();
+        // The session ends first, then the phone it registered loses its notifications (as in RevokeSessionAsync).
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
         MfaAttemptPolicy.Revoke(session, now);
         AuthAudit.Record(db, context, AuthAudit.SessionRevoked, session.UserId, session.TenantId, reason, now, session.Id);
         await db.SaveChangesAsync(CancellationToken.None);
+        await PushDeviceStore.RemoveForSessionsAsync(db, session.UserId, [session.Id], CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
         context.Response.Cookies.Delete(SessionAuthMiddleware.CookieName(context), new CookieOptions { Secure = SecureCookie(context), Path = "/" });
         return Problem("MFA_ATTEMPTS_EXCEEDED", "Doğrulama tamamlanamadı ve oturum kapatıldı; yeniden giriş yapın.", 401);
     }
