@@ -79,9 +79,6 @@
 .inv-glyph:is(.is-cancelled, .is-idle) { color: var(--rv-color-subtle); }
 
 /* Column filters: radio list */
-.app-shell.stitch-shell main .reference-invoices-page .order-column-filter-popover { min-width: 230px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
-  box-shadow: var(--rv-shadow-md); }
-.reference-invoices-page .invoice-filter-choices-label { padding: 6px 8px 8px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .order-column-filter.has-filter .order-column-filter-trigger { color: var(--inv-violet); background: var(--rv-color-primary-soft); }
 
 /* Row actions menu (rendered on the body) */

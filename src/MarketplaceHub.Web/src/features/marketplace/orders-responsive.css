@@ -2,18 +2,18 @@
    named for what they filter, larger tap targets, the invoice menu across the card and no text
    below 13px. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main :is(.orders-page, .returns-page) .cargo-provider-display { flex: 0 0 auto; width: auto; max-width: none; }
+  .app-shell.stitch-shell main :is(.orders-page) .cargo-provider-display { flex: 0 0 auto; width: auto; max-width: none; }
 }
 /* Column filters on phones and tablets: select-all on its own quiet line, the filters in a tidy
    two-column grid of 8px-radius cells (the round chips read as tags), each cell tappable as a
    whole. The marketplace logo sits on its own line above the order number. */
 @media (max-width: 1024px) {
-  .app-shell.stitch-shell main :is(.orders-page .order-reference-table > .order-reference-head, .returns-page .return-reference-table > .return-reference-head, .invoices-page .invoice-reference-table > .invoice-reference-head) {
+  .app-shell.stitch-shell main :is(.invoices-page .invoice-reference-table > .invoice-reference-head) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .app-shell.stitch-shell main :is(.orders-page .order-reference-table > .order-reference-head, .returns-page .return-reference-table > .return-reference-head, .invoices-page .invoice-reference-table > .invoice-reference-head) > * {
+  .app-shell.stitch-shell main :is(.invoices-page .invoice-reference-table > .invoice-reference-head) > * {
     position: relative;
     display: flex;
     align-items: center;
@@ -22,7 +22,7 @@
     padding: 0 12px;
     border-radius: 7px;
   }
-  .app-shell.stitch-shell main :is(.order-reference-head, .return-reference-head, .invoice-reference-head) :is(.order-column-filter-trigger, .platform-multi-select-trigger) {
+  .app-shell.stitch-shell main :is(.invoice-reference-head) :is(.order-column-filter-trigger) {
     position: absolute;
     inset: 0;
     display: flex;
@@ -35,19 +35,13 @@
     border: 0;
     border-radius: 7px;
   }
-  .app-shell.stitch-shell main :is(.order-reference-head, .return-reference-head, .invoice-reference-head) :is(.platform-multi-select-field, .platform-multi-select) { position: static; }
-  .app-shell.stitch-shell main :is(.order-reference-head, .return-reference-head, .invoice-reference-head) .platform-multi-select-label { display: none; }
 }
 
 /* Filter popovers on phones: cells in the right-hand column (the odd filters, as the platform
    filter takes the first left cell) open from their right edge so the popover stays on screen. */
 @media (max-width: 1024px) {
-  .app-shell.stitch-shell main :is(.order-reference-head, .return-reference-head, .invoice-reference-head) .order-column-filter-popover { width: min(320px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
-  .app-shell.stitch-shell main :is(.order-reference-head, .return-reference-head, .invoice-reference-head) > :nth-child(odd of .order-column-filter) .order-column-filter-popover { left: auto; right: 0; }
-}
-@media (max-width: 1024px) {
   /* Cargo logos keep a 20px height in the cards now that they have no badge. */
-  .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .cargo-provider-icon.cargo-provider-icon { width: auto; max-width: 96px; height: 20px; max-height: 28px; }
+  .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .cargo-provider-icon.cargo-provider-icon { width: auto; max-width: 96px; height: 20px; max-height: 28px; }
 }
 
 /* Phone order card: no checkbox. Long-press selects (the card tints), a tap on a selected card

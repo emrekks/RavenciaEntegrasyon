@@ -572,12 +572,12 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 
 .app-shell.stitch-shell main .reports-page .reports-stacked { display: flex; gap: 3px; height: 18px; overflow: hidden; background: var(--rv-color-surface-soft); border-radius: 999px; }
 .app-shell.stitch-shell main .reports-page .reports-stacked span { height: 100%; border-radius: 7px; transition: width 1100ms cubic-bezier(.2, .7, .2, 1); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-left { background: var(--rv-color-primary); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-cost { background: color-mix(in srgb, var(--rv-color-ink) 48%, transparent); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-commission { background: color-mix(in srgb, var(--rv-color-ink) 32%, transparent); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-cargo { background: color-mix(in srgb, var(--rv-color-ink) 21%, transparent); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-fees { background: color-mix(in srgb, var(--rv-color-ink) 13%, transparent); }
-.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i, .reports-cost-list i).is-returned { background: color-mix(in srgb, var(--rv-color-danger) 60%, transparent); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-left { background: var(--rv-color-primary); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-cost { background: color-mix(in srgb, var(--rv-color-ink) 48%, transparent); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-commission { background: color-mix(in srgb, var(--rv-color-ink) 32%, transparent); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-cargo { background: color-mix(in srgb, var(--rv-color-ink) 21%, transparent); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-fees { background: color-mix(in srgb, var(--rv-color-ink) 13%, transparent); }
+.app-shell.stitch-shell main .reports-page :is(.reports-stacked span, .reports-legend-row i).is-returned { background: color-mix(in srgb, var(--rv-color-danger) 60%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-legend-row { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; color: var(--rv-color-muted); font-size: 12.5px; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-legend-row li { display: inline-flex; align-items: center; gap: 6px; }
 .app-shell.stitch-shell main .reports-page .reports-legend-row i { width: 9px; height: 9px; border-radius: 50%; }
@@ -642,7 +642,7 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 .app-shell.stitch-shell main .reports-page .reports-journey-pane h3 { margin: 0; color: var(--rv-color-muted); font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list.is-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
 @media (max-width: 900px) {
-  .app-shell.stitch-shell main .reports-page :is(.reports-platform-list.is-columns, .reports-cost-list.is-detailed) { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.stitch-shell main .reports-page :is(.reports-platform-list.is-columns) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Kârlılık accounts: rows one under another; a minus on deductions, a rule over subtotals, the result in the accent. */
@@ -1042,10 +1042,6 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 /* The metric cards: a name and a value per row, every row of every card one height (a value with its second line fits
    it), the rows from the top of the card and the space of a shorter card left at its bottom; a row with its own tab is a
    button. The name stays on one line with its "?" right after it; the value side takes what the name leaves. */
-.app-shell.stitch-shell main .reports-page .reports-metric-label { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 0; min-width: 0; font-size: 13px; white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-metric-label .reports-qmark { flex: none; }
-.app-shell.stitch-shell main .reports-page .reports-metric-value { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; max-width: 62%; text-align: right; }
-.app-shell.stitch-shell main .reports-page .reports-metric-value strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (max-width: 1440px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis strong { font-size: 22px; }

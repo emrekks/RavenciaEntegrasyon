@@ -728,8 +728,8 @@ Hareketleri (3.14).
 **Pazaryerine giden stok ve Güvenlik Stoğu** (`InventoryModels.cs` › `InventoryProjection`):
 
 - Gönderilen = max(0, eldeki stok − Güvenlik Stoğu) (rezervasyon tutulmadığı için).
-- **Güvenlik Stoğu** teklif başına tutulur; bağlantının varsayılan değeri yeni tekliflere kopyalanır. Ürün düzenleyicide ve
-  Toplu Değer Ata'da değişir, sınır 0–100.000.
+- **Güvenlik Stoğu** teklif başına tutulur; bağlantıda kayıtlı bir varsayılan varsa yeni tekliflere kopyalanır, yoksa 0'dır
+  (varsayılanı değiştiren ekran yoktur). Ürün düzenleyicide ve Toplu Değer Ata'da değişir, sınır 0–100.000.
 - Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs` › `TrendyolStockRules`).
 - **Stok düşüşü öne geçer** (sahip, 16 Ara 2026; satış ayrımı 17 Ara 2026): her mağazanın otomatik fiyat ve stok gönderimleri üç sırayla
   gider; giden değerler değişmez, yalnız sıra değişir (`JobPriorityPolicy.cs` › `ForStockSend`):
