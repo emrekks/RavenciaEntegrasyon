@@ -2,7 +2,7 @@ Kategori: Sorunlar ve İşlem Takibi
 Tür: Düzeltme
 Başlık: Stok ve Fiyat Gönderimi Kendi Adıyla Görünür
 
-15 dakikada bir çalışan stok ve fiyat gönderimi artık "Kapsamlı stok taraması" diye yazılmaz.
+15 dakikada bir giden stok ve fiyat gönderimi artık "tarama" diye anlatılmaz.
 İş ayrıntısında "Bekleyen stok ve fiyat gönderimi" yazar.
 
 Ayrıntı:
