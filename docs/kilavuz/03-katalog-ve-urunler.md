@@ -187,7 +187,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Excel içe aktarma** taslak olmayan kartın **Model Kodu**'nu ("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez."),
   hiçbir kartın da **Desi**'sini silemez (`ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
-  eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
+  eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N renk kartı eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
   bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogBulkEditService.cs` › `BulkSetStatusAsync`;
   `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).

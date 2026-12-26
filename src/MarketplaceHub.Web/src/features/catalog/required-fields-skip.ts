@@ -27,9 +27,9 @@ export function requiredFieldsSkipNotice(skipped: readonly RequiredFieldsSkipped
   if (!skipped.length) return null
   const count = skipped.length.toLocaleString('tr-TR')
   const named = skipped.slice(0, namedInMessage).map(card => `${cardName(card)}: ${card.missingFields.join(', ')}`).join('; ')
-  const more = skipped.length > namedInMessage ? ` ve ${(skipped.length - namedInMessage).toLocaleString('tr-TR')} ürün daha` : ''
+  const more = skipped.length > namedInMessage ? ` ve ${(skipped.length - namedInMessage).toLocaleString('tr-TR')} renk kartı daha` : ''
   return {
-    message: `${count} ürün eksik alan nedeniyle satışa açılmadı: ${named}${more}. Ürün düzenleme ekranından tamamlayıp tekrar deneyin.`,
+    message: `${count} renk kartı eksik alan nedeniyle satışa açılmadı: ${named}${more}. Ürün düzenleme ekranından tamamlayıp tekrar deneyin.`,
     details: skipped.slice(0, detailLimit).map(card => ({ label: cardName(card), value: `Eksik: ${card.missingFields.join(', ')}`, tone: 'error' as const })),
     target: { href: requiredFieldsSkipHref(skipped), label: 'Eksik Ürünleri Göster' }
   }
