@@ -10,11 +10,14 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (integration.outbox_events) before each use: a change to an order, package, return claim or invoice of the report's
 // days (the previous period's too), a question that may have been asked in it, a product, stock, store or other data
 // change, or a finished marketplace finance read (whose records raise no events of their own) drops it. The entry's
-// time is taken before its reads began, so a change made while it was being worked out drops it too.
+// time is taken before its reads began, so a change made while it was being worked out drops it too. An event carries the time it was
+// written, not the time its transaction committed, so the check looks CommitSlack further back: a change written before the entry's
+// reads and committed after them is not missed.
 public sealed class ReportCache
 {
     public static readonly TimeSpan OpenLifetime = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan ClosedLifetime = TimeSpan.FromHours(1);
+    public static readonly TimeSpan CommitSlack = TimeSpan.FromMinutes(1);
     // A few dozen reports of a few MB each at most; the oldest go first.
     private const int Entries = 48;
 
@@ -60,7 +63,7 @@ public sealed class ReportCache
         var quiet = Checked;
         var inPeriod = db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.OrderedAt >= start && order.OrderedAt < end).Select(order => order.Id);
         return db.IntegrationOutboxEvents.AsNoTracking()
-            .Where(change => change.TenantId == tenantId && change.CreatedAt > EF.Constant(entry.ComputedAt))
+            .Where(change => change.TenantId == tenantId && change.CreatedAt > EF.Constant(entry.ComputedAt - CommitSlack))
             .AnyAsync(change =>
                 (change.AggregateType == "IntegrationJob" && (EF.Functions.JsonContains(change.PayloadJson, FinanceReads[0]) || EF.Functions.JsonContains(change.PayloadJson, FinanceReads[1])
                     || EF.Functions.JsonContains(change.PayloadJson, FinanceReads[2]) || EF.Functions.JsonContains(change.PayloadJson, FinanceReads[3])))

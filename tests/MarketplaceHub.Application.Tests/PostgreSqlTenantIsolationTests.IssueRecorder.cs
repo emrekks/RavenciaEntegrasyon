@@ -44,7 +44,18 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Assert.True((issues[0].ResolvedAt!.Value - now).Duration() < TimeSpan.FromMilliseconds(1));
             // Already resolved: the second resolve leaves it as it was.
             Assert.True((issues[0].LastSeenAt - now).Duration() < TimeSpan.FromMilliseconds(1));
-            Assert.Equal((IssueStatus.Open, "C3", "again", 2), (issues[1].Status, issues[1].Code, issues[1].Summary, issues[1].OccurrenceCount));
+            // Still open when it came again: counted, not reopened.
+            Assert.Equal((IssueStatus.Open, "C3", "again", 2, (DateTimeOffset?)null), (issues[1].Status, issues[1].Code, issues[1].Summary, issues[1].OccurrenceCount, issues[1].ReopenedAt));
+
+            // The resolved one comes back: the same row opens again and says when.
+            await using (var db = fixture.CreateContext())
+            {
+                await new IssueRecorder(db).RecordAsync(tenant.Id, "k1", "C4", "back", now.AddMinutes(2), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            var reopened = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == "k1");
+            Assert.Equal((issues[0].Id, IssueStatus.Open, "C4", "back", 2, issues[0].OpenCount + 1), (reopened.Id, reopened.Status, reopened.Code, reopened.Summary, reopened.OccurrenceCount, reopened.OpenCount));
+            Assert.True((reopened.ReopenedAt!.Value - now.AddMinutes(2)).Duration() < TimeSpan.FromMilliseconds(1));
         }
         finally
         {

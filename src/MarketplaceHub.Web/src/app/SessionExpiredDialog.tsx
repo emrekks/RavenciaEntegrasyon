@@ -28,6 +28,7 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery
   if (reason instanceof ApiRequestError && reason.status === 429) return 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'
   if (reason instanceof ApiRequestError && reason.status === 401 && step === 'password') return 'Parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.'
   if (reason instanceof ApiRequestError && reason.status === 401) return recovery ? 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.' : 'Doğrulama kodu geçersiz veya süresi dolmuş.'
+  if (reason instanceof ApiRequestError && reason.code === 'MFA_SECRET_MISSING') return reason.message
   if (reason instanceof ApiRequestError && reason.status === 400) return 'Güvenlik doğrulaması tamamlanamadı. Yeniden deneyin.'
   return 'Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
 }

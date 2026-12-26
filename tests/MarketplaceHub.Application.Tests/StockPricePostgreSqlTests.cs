@@ -3127,6 +3127,14 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.True(again.Succeeded, again.Error?.Message);
         Assert.Equal(0, again.Value!.Skipped);
         Assert.Empty(again.Value.Failed);
+        // The whole send waits again beside the finished first one (as many jobs), and the waiting check is retired.
+        db.ChangeTracker.Clear();
+        var sends = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.ProductCreate).Select(x => x.Status).ToListAsync();
+        var firstSends = sends.Count(status => status == JobStatus.Succeeded);
+        Assert.True(firstSends > 0);
+        Assert.Equal((firstSends, firstSends * 2), (sends.Count(status => status == JobStatus.Pending), sends.Count));
+        var check = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+        Assert.Equal((JobStatus.Cancelled, "PRODUCT_APPROVAL_SUPERSEDED"), (check.Status, check.LastErrorCode));
         await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
     }
 

@@ -1,4 +1,5 @@
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -176,8 +177,15 @@ public sealed class CostProfitVisibilityTests
             summary, summary, commission, cost, [], [], [], [], [], [], [], [], [], new ReportCancellationView(0, 0m, null, 0m, [], []), [], [], new ReportCustomerView(0, 0, 0, 0, null, null),
             new ReportInvoiceView([], []), new ReportStockView(30, [], []), [], [], costs, new ReportGeographyView([], [], [], 0), PreviousAccount: new ReportPreviousAccountView(commission, cost, costs));
 
+        // The notes that tell how much of the cost is entered go with it; the others stay, in their order.
+        var costNotes = ReportCostNotes.Of(cost).ToList();
+        Assert.Equal(2, costNotes.Count);
+        Assert.All(costNotes, note => Assert.Contains("maliyet", note, StringComparison.OrdinalIgnoreCase));
+        view = view with { DataNotes = ["Komisyon notu.", .. costNotes, "Kargo notu."] };
+
         var masked = CostProfitVisibility.ForRole(view, "READONLY");
 
+        Assert.Equal(["Komisyon notu.", "Kargo notu."], masked.DataNotes);
         foreach (var masks in new[] { masked.Cost, masked.PreviousAccount!.Cost })
         {
             Assert.Equal((0m, 0m, 0m, null, 0m, 0m, null, 0), (masks.CostTotal, masks.GrossProfit, masks.NetProfit, masks.GrossMargin, masks.ProfitCost, masks.CostedRevenue, masks.NetMargin, masks.CostedVariants));

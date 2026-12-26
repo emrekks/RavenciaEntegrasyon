@@ -23,7 +23,7 @@ public sealed partial class PazaramaHttpClient : IProductPort
 {
     internal const int ProductPageSize = 100;
     internal const string UnapprovedProducts = "product/products/unapproved";
-    private const string ProductWritesLater = "Pazarama ürün açma ve güncelleme sonraki entegrasyon aşamasında açılacak.";
+    private const string ContentNotUpdatable = "Pazarama API ile ürün içeriği güncellenmiyor; değişikliği Pazarama satıcı panelinden yapın. Pazarama'ya API ile yalnız KDV oranı gider.";
 
     // A single-product lookup reaches the adapter as a barcode or, from the import screen, as the text
     // typed into the lookup box; either way Pazarama finds a product by its barcode (Code).
@@ -136,7 +136,7 @@ public sealed partial class PazaramaHttpClient : IProductPort
 
 
     private static Task<AdapterResult<RemoteOperationRef>> ProductWriteUnsupported() =>
-        Task.FromResult(NotSupported<RemoteOperationRef>("PAZARAMA_PRODUCT_WRITE_UNSUPPORTED", ProductWritesLater));
+        Task.FromResult(NotSupported<RemoteOperationRef>("PAZARAMA_PRODUCT_WRITE_UNSUPPORTED", ContentNotUpdatable));
 }
 
 public static class PazaramaProductMapper

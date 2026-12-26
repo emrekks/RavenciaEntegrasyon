@@ -206,6 +206,8 @@ internal sealed class VariantLinkBookkeeping(
             return;
         }
         var now = timeProvider.GetUtcNow();
+        // The marks and the notice that tells of them go together: a run that dies between them leaves both to the next one.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         var unseen = links.Where(x => (x.LastSeenAt == null || x.LastSeenAt < scanStartedAt) && (x.HealthChangedAt == null || x.HealthChangedAt < scanStartedAt));
         // A link the previous full scan already missed breaks now; one missed for the first time only becomes
         // suspect and keeps reading as linked. The order matters: a link made suspect here is not broken in the same scan.
@@ -225,6 +227,7 @@ internal sealed class VariantLinkBookkeeping(
                 + "kod pazaryerinde yeniden görülene kadar bu varyantlara fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden kontrol edin.", cancellationToken);
         else await CloseNotFoundNoticeAsync(tenantId, connectionId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 
     // The connection's notice of codes not found closes once no code it could name is broken any more: each was seen again,
