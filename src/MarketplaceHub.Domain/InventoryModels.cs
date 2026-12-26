@@ -45,17 +45,6 @@ public sealed class InventoryLocation : IConcurrencyVersioned
     public long Version { get; set; } = 1;
 }
 
-public sealed class ConnectionLocationMapping : IConcurrencyVersioned
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ConnectionId { get; set; }
-    public Guid LocationId { get; set; }
-    public required string ExternalLocationId { get; set; }
-    public required string Status { get; set; }
-    public long Version { get; set; } = 1;
-}
-
 public sealed class InventoryItem : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
@@ -139,19 +128,6 @@ public sealed class ChannelOffer : IConcurrencyVersioned
     // at the panel price; the screens offer it when Özel Fiyat is turned on. Both set or both null; null once the own price is in force.
     public decimal? OwnSalePrice { get; set; }
     public decimal? OwnListPrice { get; set; }
-    public long Version { get; set; } = 1;
-}
-
-public sealed class ChannelInventoryObservation : IConcurrencyVersioned
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ConnectionId { get; set; }
-    public Guid VariantId { get; set; }
-    public Guid? LocationId { get; set; }
-    public required string ExternalLocationId { get; set; }
-    public decimal Quantity { get; set; }
-    public DateTimeOffset ObservedAt { get; set; }
     public long Version { get; set; } = 1;
 }
 

@@ -16,17 +16,13 @@ BackgroundRunItem|ops.background_run_items|tenant|
 BootstrapState|iam.bootstrap_state|tenant|
 Brand|catalog.brands|tenant|
 BrandMapping|catalog.brand_mappings|tenant|
-CargoProviderMapping|sales.cargo_provider_mappings|tenant|
 CatalogMapping|(no table)|tenant|
 CatalogStructureRun|catalog.catalog_structure_runs|tenant|
 Category|catalog.categories|tenant|
 CategoryAttributeRequirement|catalog.category_attribute_requirements|tenant|
 CategoryMapping|catalog.category_mappings|tenant|
-ChannelInventoryObservation|inventory.channel_inventory_observations|tenant|
-ChannelListingAttribute|catalog.channel_listing_attributes|tenant|
 ChannelListingProfile|catalog.channel_listing_profiles|tenant|
 ChannelListingVariant|catalog.channel_listing_variants|tenant|
-ChannelMediaOrder|catalog.channel_media_order|tenant|
 ChannelOffer|inventory.channel_offers|tenant|
 ChannelPriceHistory|inventory.channel_price_history|tenant|
 CommissionTariff|catalog.commission_tariffs|tenant|
@@ -36,14 +32,9 @@ CommissionTariffSelection|catalog.commission_tariff_selections|tenant|
 CommissionTariffSourceFile|catalog.commission_tariff_source_files|tenant|
 ConnectionAttributeDefault|catalog.connection_attribute_defaults|tenant|
 ConnectionInventoryPolicy|inventory.connection_inventory_policies|tenant|
-ConnectionLocationMapping|inventory.connection_location_mappings|tenant|
 ConnectionSyncPolicy|integration.connection_sync_policies|tenant|
-DashboardLowStockProjection|dashboard.low_stock|tenant|
-DashboardRevenueDaily|dashboard.revenue_daily|tenant|
 DashboardSnapshot|dashboard.snapshot|tenant|
-DashboardSyncStatusProjection|dashboard.sync_status|tenant|
 ExternalEffectRecord|integration.external_effect_records|tenant|
-ExternalIdentifierAlias|catalog.external_identifier_aliases|tenant|
 FileAsset|ops.file_assets|tenant|
 FileAssetArchive|ops.file_asset_archives|tenant|
 FullStockReconcileLine|integration.full_stock_reconcile_lines|tenant|

@@ -501,14 +501,12 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             .SetProperty(x => x.ProgressLabel, steps[step]), cancellationToken);
     }
 
-    // A table a later release creates or drops may not exist: not counted.
-    internal static List<PanelResetTable> CountedTables() => [.. PanelFactoryResetInventory.Tables.Where(x => x.Action == PanelResetAction.Delete && x.Name != "integration.reference_items"
-        && !PanelFactoryResetInventory.CreatedByALaterRelease.Contains(x.Name) && !PanelFactoryResetInventory.DroppedByTheNextRelease.Contains(x.Name))];
-
     private async Task<PanelFactoryResetView> ViewAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         // The reference lists are counted by their stored sizes: counting their rows scans millions.
-        var parts = CountedTables().Select(x => $"""SELECT '{x.Group!.Key}' AS "Key", count(*) AS "Count" FROM {Quote(x.Name)} WHERE "TenantId" = @tenant{CountFilter(x.Name)}""")
+        // A table a later release creates (PanelFactoryResetInventory.CreatedByALaterRelease) may not exist yet: not counted.
+        var counted = PanelFactoryResetInventory.Tables.Where(x => x.Action == PanelResetAction.Delete && x.Name != "integration.reference_items" && !PanelFactoryResetInventory.CreatedByALaterRelease.Contains(x.Name)).ToList();
+        var parts = counted.Select(x => $"""SELECT '{x.Group!.Key}' AS "Key", count(*) AS "Count" FROM {Quote(x.Name)} WHERE "TenantId" = @tenant{CountFilter(x.Name)}""")
 
             .Append("""SELECT 'REFERENCES' AS "Key", coalesce(sum("ItemCount"), 0)::bigint AS "Count" FROM integration.reference_snapshots WHERE "TenantId" = @tenant""")
             .Append("""SELECT 'LEGACY_CONNECTIONS' AS "Key", count(*) AS "Count" FROM integration.platform_credentials c WHERE c."TenantId" = @tenant AND (c."RevokedAt" IS NOT NULL OR EXISTS (SELECT 1 FROM integration.platform_connections p WHERE p."Id" = c."ConnectionId" AND p."Status" = 'DELETED'))""")
