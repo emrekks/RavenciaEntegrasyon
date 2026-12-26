@@ -388,14 +388,17 @@ git clone --quiet "$work/late.git" "$work/late" 2>/dev/null
 train_commit="$(git -C "$work/late" rev-parse HEAD)"
 eighth="${tickets[7]}"
 late() { # late <name> <event> <seconds to wait>: the eighth ship waits; prints the seconds from the event to its end.
-  local start clock="$work/clock-late-$1"
+  # Its commit is late_sha when set; the exit status goes to rc-late-<name>, the step outputs to kv-late-<name>.
+  local start status=0 clock="$work/clock-late-$1"
   cp -R "$FAKE_GH_STATE" "$work/state-late-$1"
   printf '%s\n' "cd '$work/state-late-$1/refs/heads'" "$2" > "$work/event-$1"
   start="$(date +%s)"
   echo "$start" > "$clock"
   (cd "$work/late" && FAKE_GH_STATE="$work/state-late-$1" FAKE_CLOCK="$clock" FAKE_EVENT="$work/event-$1" FAKE_EVENT_AT=$((start + 125)) \
     env -u SHIP_QUEUE_POLL_SECONDS -u SHIP_QUEUE_CONFIRM_SECONDS GITHUB_RUN_ID=1808 GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-1808" \
-    SHIP_QUEUE_MAX_WAIT_SECONDS="$3" SHIP_TRAIN_MAX=0 SHIP_VALIDATE_WAIT_TRIES=1 bash "$train" wait "$sha" codex/t8 > "$work/out-late-$1" 2>&1) || true
+    SHIP_QUEUE_MAX_WAIT_SECONDS="$3" SHIP_TRAIN_MAX=0 SHIP_VALIDATE_WAIT_TRIES=1 GITHUB_OUTPUT="$work/kv-late-$1" \
+    bash "$train" wait "${late_sha:-$sha}" codex/t8 > "$work/out-late-$1" 2>&1) || status=$?
+  echo "$status" > "$work/rc-late-$1"
   echo $(($(cat "$clock") - start - 125))
 }
 gone="rm ship-lock/* 'ship-queue/${tickets[0]}'"
@@ -412,5 +415,35 @@ if ((took <= 120 + 15)); then pass "within one interval and the second look ($to
 late over "$pushed; $gone" 130 > /dev/null
 assert_contains "$(cat "$work/out-late-over")" "pushed (train: codex/t1 codex/t8)" "a ship whose wait ended just after its train reached main says it is on main"
 assert_not_contains "$(cat "$work/out-late-over")" "not pushed" "and is not told to ship again"
+
+# The train took the ship to main but could not write its mark (no pushed/<sha>): main itself tells. new_member makes the ship's own
+# commit, $late_sha, and the train commit that carries it, $on_main_now; the event moves main there.
+new_member() {
+  late_sha="$(cd "$work/late" && git fetch --quiet origin && git -c user.name=ops-test -c user.email=ops-test@example.invalid \
+    commit-tree "origin/main^{tree}" -p origin/main -m "change $1")"
+  on_main_now="$(cd "$work/late" && git -c user.name=ops-test -c user.email=ops-test@example.invalid \
+    commit-tree "origin/main^{tree}" -p origin/main -p "$late_sha" -m "Ship train: codex/t1 codex/t8")"
+  # The ship's own clone has not seen it: it has to fetch.
+  main_moves="git -C '$work/late' push --quiet origin $on_main_now:refs/heads/main; git -C '$work/late' update-ref refs/remotes/origin/main $late_sha^"
+}
+late_main() { git --git-dir="$work/late.git" rev-parse main; }
+new_member unmarked-over
+late unmarked-over "$main_moves; $gone" 130 > /dev/null
+assert_eq "0 mode=carried sha=$late_sha" "$(cat "$work/rc-late-unmarked-over") $(paste -sd' ' "$work/kv-late-unmarked-over")" \
+  "a ship whose wait ends before its turn finds its commit on main without a mark"
+assert_contains "$(cat "$work/out-late-unmarked-over")" "pushed (main already carries $late_sha)" "and says so"
+assert_not_contains "$(cat "$work/out-late-unmarked-over")" "not pushed" "it is not told to ship again"
+new_member unmarked-turn
+late unmarked-turn "$main_moves; rm ship-lock/*; $ahead_gone" 3600 > /dev/null
+assert_eq "0 mode=carried sha=$late_sha" "$(cat "$work/rc-late-unmarked-turn") $(paste -sd' ' "$work/kv-late-unmarked-turn")" \
+  "a ship without a mark whose turn comes finds its commit on main"
+assert_contains "$(cat "$work/out-late-unmarked-turn")" "ship lock: held by this run" "(it held the lock)"
+assert_eq "$on_main_now" "$(late_main)" "and nothing is pushed a second time"
+# Main cannot be read: nothing is claimed on a doubt.
+new_member unread
+late unread "$main_moves; mv '$work/late.git' '$work/late.away'; $gone" 130 > /dev/null
+mv "$work/late.away" "$work/late.git"
+assert_eq 1 "$(cat "$work/rc-late-unread")" "a wait that ends while main cannot be read stops as before"
+assert_contains "$(cat "$work/out-late-unread")" "not pushed: waited" "and says that it waited"
 
 finish "ship actions queue"

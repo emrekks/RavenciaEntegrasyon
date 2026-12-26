@@ -93,7 +93,8 @@ validate_state() {
 }
 
 # Called by queue.sh's wait on every pass (it looks every SHIP_TRAIN_CHECK_SECONDS): 11 when a train took this ship to main,
-# 10 when its own Validate is red. With "now" (the wait is over) it looks whatever the time of the last look.
+# 10 when its own Validate is red. With "now" (the wait is over) it looks whatever the time of the last look, and
+# also whether main carries this ship's commit already (12, said by on_main): a train whose mark could not be written took it there.
 queue_wait_hook() {
   local now list line
   now="$(date +%s)"
@@ -108,6 +109,7 @@ queue_wait_hook() {
       say "train disbanded ($(reason_text "${line#solo/}")): shipping alone"
     fi
   fi
+  if [[ "${1:-}" == now ]] && on_main; then return 12; fi
   if [[ -z "$own_green" ]]; then
     validate_state "$ship_sha" "$ship_branch" || return 0
     case "$vstate" in
@@ -479,6 +481,7 @@ cmd_wait() {
       return 1
       ;;
     11) carried "$carried_sha"; return ;;
+    12) return 0 ;;
     *) return "$status" ;;
   esac
   # This ship holds the lock.
