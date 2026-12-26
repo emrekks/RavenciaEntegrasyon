@@ -26,15 +26,14 @@ xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug
 # Booted after the build: a freshly booted simulator indexes for minutes and starves the compiler.
 echo "Booting"
 xcrun simctl bootstatus "$device" -b
-# The sign-in page moves all the time, and the simulator draws without a graphics card on a hosted runner: it fell so far behind that a
-# picture took minutes. The panel stands still for a phone with Reduce Motion on.
-xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 echo "Installing"
 xcrun simctl uninstall "$device" com.ravencia.panel || true
 xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimulator/App.app
 
 # Debug builds print Capacitor's log to the console; "WebView loaded" is written when a page has finished loading.
 echo "Starting"
+still="$(cat scripts/simulator-still.js)"
+export SIMCTL_CHILD_PANEL_SCRIPT="$still${SIMCTL_CHILD_PANEL_SCRIPT:-}"
 : > "$log"
 xcrun simctl launch --console-pty "$device" com.ravencia.panel < /dev/null > "$log" 2>&1 &
 trap 'kill %1 2>/dev/null || true' EXIT

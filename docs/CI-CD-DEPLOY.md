@@ -1467,8 +1467,8 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, iki temada kaydırılmış sayfa, yazdırma, kilit, uygulama değiştiricideki örtü) `ios-screenshots` artefaktı
-  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz. Simülatörde Hareketi Azalt açıktır: hareketli giriş sayfası
-  ekran kartı olmayan çalıştırıcıyı dakikalarca oyalıyordu. Ekran görüntüsü bir dakikada gelmezse bir kez daha denenir.
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz. Sayfa simülatörde kımıldamaz (`simulator-still.js`): ekran kartı olmayan
+  çalıştırıcı, hareketli giriş sayfasının üstünde açık klavyeyi çizmeye yetişemez. Ekran görüntüsü bir dakikada gelmezse bir kez daha denenir.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
   yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını, commit'teki paket listelerinin güncel olduğunu ve logo görsellerinin web'in
   bugünkü dosyalarından üretildiğini (`mobile/scripts/sync-brand.mjs`) gösterir.

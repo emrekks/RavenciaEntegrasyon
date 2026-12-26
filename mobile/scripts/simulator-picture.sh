@@ -9,5 +9,6 @@ for try in 1 2; do
   # macOS has no timeout(1). The alarm outlives exec and ends simctl.
   if perl -e 'alarm shift; exec @ARGV or die "$!\n"' 60 xcrun simctl io "$device" screenshot "$file"; then exit 0; fi
   echo "Try $try: no picture for $(basename "$file") within a minute." >&2
+  top -l 2 -s 2 -n 8 -o cpu -stats command,cpu,mem | tail -n 20 >&2 || true
 done
 exit 1

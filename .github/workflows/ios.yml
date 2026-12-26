@@ -73,12 +73,12 @@ jobs:
           RAVENCIA_PANEL_URL: https://panel.invalid
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" offline "failed provisional navigation"
 
-      # Last: the sign-in page is heavy for the simulator on a hosted runner, also with Reduce Motion on (simulator-screenshots.sh).
+      # Last: the sign-in page is heavy for the simulator on a hosted runner, also while it stands still (mobile/scripts/simulator-still.js).
       - name: Open the panel
         timeout-minutes: 10
         env:
           UDID: ${{ steps.device.outputs.udid }}
-          SIMCTL_CHILD_PANEL_SCRIPT: "console.log('Plugins on the page: ' + Object.keys(Capacitor.Plugins).sort().join(', ')); console.log('Reduced motion: ' + matchMedia('(prefers-reduced-motion: reduce)').matches)"
+          SIMCTL_CHILD_PANEL_SCRIPT: "console.log('Plugins on the page: ' + Object.keys(Capacitor.Plugins).sort().join(', '))"
         run: |
           set -Eeuo pipefail
           bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
