@@ -183,7 +183,7 @@ public static class ImportFileReader
 
     private static int RowNumber(XmlReader reader, int previous, XlsxBudget budget)
     {
-        if (++budget.Rows > MaximumRows) throw new InvalidDataException($"XLSX en fazla {MaximumRows:N0} satır içerebilir; dosyayı bölerek yükleyin.");
+        if (++budget.Rows > MaximumRows) throw new InvalidDataException($"XLSX en fazla {TurkishNumber.Count(MaximumRows)} satır içerebilir; dosyayı bölerek yükleyin.");
         var text = reader.GetAttribute("r");
         if (text is null) return previous + 1;
         if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number is < 1 or > ExcelMaximumRows)
@@ -202,8 +202,8 @@ public static class ImportFileReader
                 if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "c") continue; var reference = reader.GetAttribute("r");
                 var type = reader.GetAttribute("t"); var index = reference is null ? previous + 1 : ColumnIndex(reference);
                 var value = string.Empty; var formula = false;
-                if (index >= MaximumColumns) throw new InvalidDataException($"XLSX en fazla {MaximumColumns:N0} sütun içerebilir.");
-                if (++budget.Cells > MaximumCells) throw new InvalidDataException($"XLSX en fazla {MaximumCells:N0} hücre içerebilir; dosyayı bölerek yükleyin.");
+                if (index >= MaximumColumns) throw new InvalidDataException($"XLSX en fazla {TurkishNumber.Count(MaximumColumns)} sütun içerebilir.");
+                if (++budget.Cells > MaximumCells) throw new InvalidDataException($"XLSX en fazla {TurkishNumber.Count((int)MaximumCells)} hücre içerebilir; dosyayı bölerek yükleyin.");
                 previous = index;
                 using var cellReader = reader.ReadSubtree();
                 while (cellReader.Read())
@@ -247,7 +247,7 @@ public static class ImportFileReader
     {
         var width = cells.Keys.DefaultIfEmpty(-1).Max() + 1;
         budget.Cells += width - cells.Count;
-        if (budget.Cells > MaximumCells) throw new InvalidDataException($"XLSX en fazla {MaximumCells:N0} hücre içerebilir; dosyayı bölerek yükleyin.");
+        if (budget.Cells > MaximumCells) throw new InvalidDataException($"XLSX en fazla {TurkishNumber.Count((int)MaximumCells)} hücre içerebilir; dosyayı bölerek yükleyin.");
         var result = new List<string>(width);
         for (var index = 0; index < width; index++) result.Add(cells.TryGetValue(index, out var cell) ? cell.Value.Trim() : string.Empty);
         return result;

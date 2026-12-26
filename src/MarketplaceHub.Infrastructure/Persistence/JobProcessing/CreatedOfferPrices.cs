@@ -100,7 +100,7 @@ internal static class CreatedOfferPrices
             .Select(x => x.OfferId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var siblings = shape.SharedSend ? await SharedSendsAsync(db, tenantId, connectionId, productId, job.Id, job.CreatedAt, operationId, shape, cancellationToken) : [];
         var reads = approved.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
-        var missing = ProductBatchResultPolicy.MissingReason(MarketplaceDisplayNames.Of(platformCode, platformCode));
+        var marketplace = MarketplaceDisplayNames.Of(platformCode, platformCode);
 
         // The offer's own record and its model row stand or fall together: the first-price rule asks both, so one without the other
         // would leave a price that reads as sent and is held all the same, with nothing left to complete it.
@@ -119,7 +119,7 @@ internal static class CreatedOfferPrices
             var (_, readSale, readList) = reads[offer.VariantId];
             if (shape.ProvenByReadOnly && readSale is null) continue;
             var accepted = answer.Status == JobVariantResultPolicy.Sent
-                || answer.Status == JobVariantResultPolicy.Pending && string.Equals(answer.Reason, missing, StringComparison.Ordinal) && readSale is not null;
+                || answer.Status == JobVariantResultPolicy.Pending && ProductBatchResultPolicy.IsMissingReason(marketplace, answer.Reason) && readSale is not null;
             if (!accepted || readSale is not null && readSale != values.Sale || readList is not null && values.List is not null && readList != values.List) continue;
             var (inForceList, inForceSale) = PriceInventoryComposer.ComparisonPrices(platformCode, offer, variant, cards);
             if (inForceSale != values.Sale || values.List is { } sentList && inForceList is { } list && sentList != list) continue;
