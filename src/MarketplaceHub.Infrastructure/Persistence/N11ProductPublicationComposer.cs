@@ -309,7 +309,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 N11SkuAttribute optionAttribute;
                 if (match is not null)
                 {
-                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionMapping.ExternalId, match.Value.Id, match.Name, cancellationToken, match.Takes);
+                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionMapping.ExternalId, match.Value.Id, match.Name, cancellationToken, match);
                     if (valueId.Succeeded) optionAttribute = new(optionAttributeId, valueId.Value, null);
                     else if (match.InchOnly && valueId.Error!.Code == PublicationValueRefusal.Code && optionRemote.AllowsCustomValue != true)
                         return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", UnmappedOption(option, optionRemote, several));
@@ -447,9 +447,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     private static string UnmappedOption(VariantOptionRow option, ReferenceItem remote, bool several) =>
         $"{(several ? $"'{remote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel N11 değer eşlemesi gerekir.";
 
-    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    // match: of the mapped values, only those the variant's own size may go as (SizeMarks.OptionMatch).
     private async Task<ServiceResult<long>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken,
-        Func<string, bool>? takes = null)
+        SizeMarks.OptionMatch? match = null)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -471,9 +471,10 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
             return ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' için eşlenen N11 değeri güncel listede bulunamadı.", 422);
-        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        var listed = await SizeMarks.ListedAlikeAsync(db, tenantId, connectionId, scope, match, remoteValues.Select(item => item.Name), cancellationToken);
+        if (match is not null) remoteValues = [.. remoteValues.Where(item => match.Takes(item.Name, listed))];
         if (remoteValues.Count == 0)
-            return ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' değeri güncel N11 değer listesinde eşlenmemiş.", 422);
+            return ServiceResult<long>.Fail(listed ? SizeMarks.OptionRefusal : PublicationValueRefusal.Code, $"'{localValue}' değeri güncel N11 değer listesinde eşlenmemiş.", 422);
         return SelectValueId(localValue, remoteValues.Select(item => (item.ExternalId, item.Name)).ToList()) is long selected
             ? ServiceResult<long>.Ok(selected)
             : ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", $"'{localValue}' panel değeri birden fazla N11 değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.", 422);

@@ -385,7 +385,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı."));
                 var match = SizeMarks.Option(localValues, localAttribute.Id, option, state.OptionRows);
                 var valueMapping = match is null ? null
-                    : await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, match.Value.Id, match.Name, cancellationToken, match.Takes);
+                    : await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, match.Value.Id, match.Name, cancellationToken, match);
                 // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
                 if (match is { InchOnly: true } && valueMapping!.Error?.Code == PublicationValueRefusal.Code) valueMapping = null;
                 string optionValue;
@@ -639,9 +639,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // An optional field's value is refused like a required one's (PublicationValueRefusal): Hepsiburada's import takes only
     // the values it lists, and the publish check blocks the same values. attributeName names the field in the refusal.
-    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    // match: of the mapped values, only those the variant's own size may go as (SizeMarks.OptionMatch).
     private async Task<ServiceResult<string>> ResolveMappedValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, string attributeName, Guid localValueId, string localValue, CancellationToken cancellationToken,
-        Func<string, bool>? takes = null)
+        SizeMarks.OptionMatch? match = null)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -662,9 +662,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
             return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Stale("Hepsiburada", attributeName, localValue), 422);
-        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        var listed = await SizeMarks.ListedAlikeAsync(db, tenantId, connectionId, scope, match, remoteValues.Select(item => item.Name), cancellationToken);
+        if (match is not null) remoteValues = [.. remoteValues.Where(item => match.Takes(item.Name, listed))];
         if (remoteValues.Count == 0)
-            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
+            return ServiceResult<string>.Fail(listed ? SizeMarks.OptionRefusal : PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
         var selectedValueName = SelectOutboundEnumValue(localValue, remoteValues.Select(item => item.Name).ToArray());
         return selectedValueName is null
             ? ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", PublicationValueRefusal.Ambiguous("Hepsiburada", attributeName, localValue), 422)

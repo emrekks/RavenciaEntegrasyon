@@ -576,7 +576,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var hasCustomColorValue = TrendyolColorValuePolicy.TrySetCustomPanelColorValue(optionPayload, optionRemote.Name, option.ValueLabel);
             if (!hasCustomColorValue && localValue is not null)
             {
-                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken, match!.Takes);
+                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken, match);
                 if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
                 optionPayload["attributeValueId"] = externalValue.Value;
             }
@@ -667,17 +667,18 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     }
 
     private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string attribute, string value, CancellationToken cancellationToken,
-        Func<string, bool>? takes = null)
+        SizeMarks.OptionMatch? match = null)
     {
         var scope = $"{categoryExternalId}/{attributeExternalId}";
         var mappings = await VerifiedValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
-        return ChooseUsableExternalValue(takes is null ? mappings.Usable : mappings.Taken(takes)) is { } usable
+        var listed = await SizeMarks.ListedAlikeAsync(db, tenantId, connectionId, scope, match, mappings.Named.Select(item => item.Name), cancellationToken);
+        return ChooseUsableExternalValue(match is null ? mappings.Usable : mappings.Taken(name => match.Takes(name, listed))) is { } usable
             ? ServiceResult<long>.Ok(usable)
-            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0 && mappings.Usable.Count == 0), 422);
+            : ServiceResult<long>.Fail(listed ? SizeMarks.OptionRefusal : PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0 && mappings.Usable.Count == 0), 422);
     }
 
     private async Task<bool> HasExternalValueAsync(Guid tenantId, Guid connectionId, string scope, SizeMarks.OptionMatch match, CancellationToken cancellationToken) =>
-        ChooseUsableExternalValue((await VerifiedValueMappingsAsync(tenantId, connectionId, scope, match.Value.Id, cancellationToken)).Taken(match.Takes)) is not null;
+        ChooseUsableExternalValue((await VerifiedValueMappingsAsync(tenantId, connectionId, scope, match.Value.Id, cancellationToken)).Taken(name => match.Takes(name))) is not null;
 
     // Only a mapping in the current value snapshot that points at an active Trendyol value may be sent,
     // the same rule the readiness check applies. An older mapping outside the snapshot is not a fallback:

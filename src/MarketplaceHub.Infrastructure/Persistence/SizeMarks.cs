@@ -1,6 +1,7 @@
 using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -59,13 +60,32 @@ internal static class SizeMarks
     // The panel value of a variant's option (OptionValue) and the marketplace values it may go as, told by the variant's own size, not by
     // the panel value's spelling: the panel's one value 34" may be mapped to the marketplace's 34 and to its 34". Found by the inch
     // mark alone (InchOnly) it goes only as a value written like the variant's size. Found alike it keeps the owner's mapping,
-    // except when the card has the other spelling too (BothSizes): then never as that one, so 34 and 34" never go as one value.
+    // except when the card has the other spelling too (BothSizes): then never as that one, so 34 and 34" never go as one value. Nor
+    // when the marketplace's own list has the value written like the size (listed, ListedAlikeAsync): 34" is not sent as 34 where 34" is there.
     internal sealed record OptionMatch(AttributeValue Value, string Label, bool InchOnly, bool BothSizes)
     {
         public bool LabelDecides => InchOnly || BothSizes;
         // The name the marketplace values are compared with, and the text a free field takes.
         public string Name => InchOnly ? Label.Trim() : Value.Value;
-        public bool Takes(string name) => InchOnly ? WithoutInch(name) == WithoutInch(Label) && Same(name, Label) : !BothSizes || !OtherInch(name, Label);
+        public bool Takes(string name, bool listed = false) => InchOnly ? Alike(name) : !(BothSizes || listed) || !OtherInch(name, Label);
+        public bool Alike(string name) => WithoutInch(name) == WithoutInch(Label) && Same(name, Label);
+        public bool OtherSpelling(string name) => OtherInch(name, Label);
+    }
+
+    // The refusal of a size mapped only to the other spelling while the marketplace lists its own.
+    public const string OptionRefusal = "OPTION_VALUE_MAPPING_REQUIRED";
+
+    // Whether the marketplace's current list has the value written like the variant's size while a mapping points at the other spelling
+    // (panel 34" mapped to 34, and the list has 34"). Asked only then. A mapping counts only in the current list, so without a list there
+    // is no mapped value either and the send stops before this, as for any unmapped value.
+    public static async Task<bool> ListedAlikeAsync(AppDbContext db, Guid tenantId, Guid connectionId, string scope, OptionMatch? match, IEnumerable<string> mapped, CancellationToken cancellationToken)
+    {
+        if (match is null or { LabelDecides: true } || !mapped.Any(match.OtherSpelling)) return false;
+        var names = await db.ReferenceListEntriesOf(tenantId).AsNoTracking()
+            .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent && item.IsActive)
+            .Select(item => item.Name)
+            .ToListAsync(cancellationToken);
+        return names.Any(match.Alike);
     }
 
     public static OptionMatch? Option(IEnumerable<AttributeValue> values, Guid attributeId, VariantOptionRow option, IEnumerable<VariantOptionRow> card)
