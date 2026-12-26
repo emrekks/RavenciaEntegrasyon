@@ -64,7 +64,8 @@ Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiş
 
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka planda en az bir dakika kaldıktan sonra dönüldüğünde (`AppLock.swift` › `gracePeriod`) Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
-panel oturumunun kuralları değişmez.
+panel oturumunun kuralları değişmez. Kilit ekranında logo, "Uygulama Kilitli" yazısı, telefonun kullandığı yöntemi (Face ID, Touch ID ya da telefon parolası)
+adıyla söyleyen neden ve düğme durur; doğrulama tamamlanmazsa bunu yazar (`LockCover.swift` › `LockCoverViewController`). Uygulama değiştiricide yalnız logo görünür.
 
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
 Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
