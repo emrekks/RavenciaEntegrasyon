@@ -133,11 +133,12 @@ assert_eq "1" "$(printf '%s\n' "$sha_a" "$sha_b" | grep -cx "$main")" "main is o
 assert_contains "$first" "pushed" "the ship that held the lock ships alone"
 assert_contains "$second" "not pushed: merge conflict with main, resolve it and ship again" "the other stops on its conflict with today's line"
 assert_eq "0 1" "$codes" "and says so with its exit code"
-assert_eq "0" "$(validated_branches | grep -o 'codex/train-' | wc -l | tr -d ' ')" "a train that cannot merge is not validated"
+assert_eq "0" "$(validated_branches | grep -o 'codex/train-topic' | wc -l | tr -d ' ')" "a train that cannot merge is not validated"
+assert_eq "1" "$(validated_branches | grep -o 'codex/train-alone-' | wc -l | tr -d ' ')" "the ship alone passes every check on a release branch, the other never got there"
 
 echo "a red train Validate disbands the train"
 setup a.txt b.txt
-echo 'codex/train-*' > "$SHIP_TEST_STATE/fail"
+echo 'codex/train-topic*' > "$SHIP_TEST_STATE/fail"
 run_two
 assert_contains "$a_out$b_out" "train disbanded (the train failed Validate): every ship goes on alone" "the red train disbands"
 assert_contains "$a_out$b_out" "train disbanded (the train failed Validate): shipping alone" "the ship taken along goes on alone"
@@ -150,8 +151,10 @@ $b_out")" "both ships reach main, each with its own push"
 assert_eq "3" "$(git --git-dir="$work/remote.git" rev-list --parents -n 1 main | wc -w | tr -d ' ')" "main ends in the second ship's merge with main"
 assert_eq "two a|two b" "$(git --git-dir="$work/remote.git" show main:a.txt | sed -n 2p)|$(git --git-dir="$work/remote.git" show main:b.txt | sed -n 2p)" "main holds both changes"
 runs="$(validated_branches)"
-assert_eq "1" "$(grep -o 'codex/train-' <<<"$runs" | wc -l | tr -d ' ')" "the train was validated once"
-assert_eq "4" "$(wc -w <<<"$runs" | tr -d ' ')" "then the second ship's merge with main as before (own runs, train, merge)"
+assert_eq "1" "$(grep -o 'codex/train-topic' <<<"$runs" | wc -l | tr -d ' ')" "the train was validated once"
+assert_eq "2" "$(grep -o 'codex/train-alone-' <<<"$runs" | wc -l | tr -d ' ')" "then each ship alone, in full"
+assert_eq "5" "$(wc -w <<<"$runs" | tr -d ' ')" "and nothing else (own runs, train, two alone)"
+assert_eq "" "$(git --git-dir="$work/remote.git" for-each-ref --format='%(refname)' 'refs/heads/codex/train-alone-*')" "the release branches are removed"
 
 echo "the real script"
 script="$(cat "$ship")"
@@ -159,6 +162,8 @@ script="$(cat "$ship")"
 assert_contains "$script" 'git merge-base --is-ancestor origin/main "$train_sha"' "the train reaches main only when main is its ancestor"
 # shellcheck disable=SC2016 # the literal text of ship.sh
 assert_contains "$script" 'validate "$train_sha" "$train_branch" nofast || { disband' "the train reaches main only after a green Validate"
+# shellcheck disable=SC2016 # the literal text of ship.sh
+assert_contains "$script" 'validate "$full" "$alone_branch" nofast' "and so does a ship alone, on a codex/train-* branch"
 assert_not_contains "$script" "push -f" "nothing is force-pushed"
 assert_not_contains "$script" "--force" "nothing is force-pushed"
 finish "test-ship-train"

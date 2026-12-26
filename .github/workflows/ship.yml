@@ -7,8 +7,8 @@ run-name: Ship ${{ inputs.topic || github.ref_name }}${{ (inputs.dry_run || star
 # GitHub's concurrency would drop waiting ships) while its branch Validate runs (red: it stops). The ship that gets the lock
 # takes the ships waiting behind it along as one train (.github/ship/train.sh): one commit with main and all of them, one
 # Validate, one push to main, one Deploy; each ship taken along prints its own pushed and live lines. Alone (nobody waiting,
-# a disbanded train, train=false), a ship merges a moved main into its branch and validates that merge, or waits for its
-# branch Validate when main has not moved. Main is pushed only when main is its ancestor (never a force-push); then Deploy
+# a disbanded train, train=false), a ship merges a moved main into its branch and the commit passes every check on a
+# codex/train-alone-* branch (a push of codex/<topic> leaves the heavy ones out). Main is pushed only when main is its ancestor (never a force-push); then Deploy
 # (one rerun when its SSH never connected; a later Deploy run that carries the commit counts) and the live images (caddy
 # only for a web-only release; a later release that carries the commit counts).
 # A request: a dispatch of this workflow on main (topic, optional sha, dry_run), or a push of the branch ship/<topic> (or
@@ -136,22 +136,22 @@ jobs:
           DRY_RUN: ${{ steps.request.outputs.dry_run }}
         run: bash .github/ship/ship-actions.sh merge "$SHA" "$BRANCH"
 
-      # The branch's own Validate: a dry run, or a ship alone whose branch holds main (a merge is validated below instead).
+      # A dry run pushes nothing: it reads the branch's own Validate, which leaves the heavy checks out.
       - name: Validate
-        if: steps.request.outputs.dry_run == 'true' || (steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha == steps.request.outputs.sha)
+        if: steps.request.outputs.dry_run == 'true'
         env:
           SHA: ${{ steps.request.outputs.sha }}
           BRANCH: ${{ steps.request.outputs.branch }}
         run: bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH"
 
-      - name: Validate the merge
-        if: steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha != steps.request.outputs.sha
+      # A ship alone: the commit that goes to main (the branch's, or its merge with a moved main) passes every check, as a train does.
+      - name: Validate the release
+        if: steps.queue.outputs.mode == 'alone'
         env:
           SHA: ${{ steps.merge.outputs.sha }}
-          BRANCH: ${{ steps.request.outputs.branch }}
         run: |
           set -Eeuo pipefail
-          bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH" || { echo "not pushed: the merge with main failed Validate"; exit 1; }
+          bash .github/ship/ship-actions.sh validate-release "$SHA" || { echo "not pushed: the release failed Validate"; exit 1; }
 
       - name: Push main
         if: steps.request.outputs.dry_run == 'true' || steps.queue.outputs.mode == 'alone'

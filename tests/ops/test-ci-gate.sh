@@ -31,12 +31,17 @@ needs_line="$(awk '/^  gate:/ { on = 1 } on && /^    needs: \[/ { print; exit }'
 while read -r job _; do assert_contains "${needs_line//[\[\],]/ } " " $job " "$job is in the needs of the gate"; done <<<"$jobs"
 
 # <backend> <frontend> <docs> [<job>=<result>]...: the jobs the plan leaves out are skipped, the others succeed, then the overrides.
+# HEAVY (default true) is false on a push of codex/<topic>: the plan leaves the PostgreSQL lanes and the design slices out.
 # CHAIN (default true) is the plan's chain_needed: false only for a main push of a commit that already passed.
 gate() {
   local needs job kind status=0
   declare -A asked=([always]=true [backend]="$1" [frontend]="$2" [docs]="$3" [chain]="${CHAIN-true}")
-  needs="$(jq -n --arg b "$1" --arg f "$2" --arg d "$3" --arg c "${CHAIN-true}" \
-    '{plan: {outputs: {backend_needed: $b, frontend_needed: $f, docs_needed: $d, chain_needed: $c}}}')"
+  local postgres=false design=false
+  [[ "$1" != true ]] || postgres="${HEAVY-true}"
+  [[ "$2" != true ]] || design="${HEAVY-true}"
+  asked[postgres]="$postgres" asked[design]="$design"
+  needs="$(jq -n --arg b "$1" --arg f "$2" --arg d "$3" --arg c "${CHAIN-true}" --arg p "$postgres" --arg u "$design" \
+    '{plan: {outputs: {backend_needed: $b, frontend_needed: $f, docs_needed: $d, chain_needed: $c, postgres_needed: $p, design_needed: $u}}}')"
   while read -r job kind; do
     needs="$(jq --arg job "$job" --arg result "$([[ "${asked[$kind]}" == true ]] && echo success || echo skipped)" '.[$job].result = $result' <<<"$needs")"
   done <<<"$jobs"
@@ -48,6 +53,9 @@ gate() {
 assert_eq "0 " "$(gate true true false)" "everything asked for and passed"
 assert_eq "0 " "$(gate false true true)" "a web-only change: the skipped backend jobs pass"
 assert_eq "0 " "$(gate true false false)" "a C#-only change: the skipped frontend jobs pass"
+assert_eq "0 " "$(HEAVY=false gate true true false)" "a push of codex/<topic>: the heavy checks are left out"
+assert_eq "1 Jobs this change needs did not run to success: backend-postgres=skipped ui-design=skipped" "$(HEAVY="" gate true true false)" \
+  "a plan that did not say whether to leave them out: skipped heavy checks are red"
 assert_eq "0 " "$(CHAIN=false gate false false false)" "a commit that already passed: every job but plan and ops skips"
 assert_eq "1 Jobs this change needs did not run to success: ops=skipped" "$(CHAIN=false gate false false false ops=skipped)" "but ops still has to run"
 assert_eq "1 Jobs this change needs did not run to success: backup-chain=skipped postgres-boot=skipped" \
