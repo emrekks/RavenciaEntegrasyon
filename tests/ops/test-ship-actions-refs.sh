@@ -229,6 +229,16 @@ push_answer refused "a missing permission" "remote: Permission to owner/repo.git
 push_answer refused "a 403" "fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"
 push_answer refused "a token GitHub no longer takes" "remote: Invalid username or token.
 fatal: Authentication failed for 'https://github.com/owner/repo/'"
+push_answer refused "a repository the token cannot see" "remote: Repository not found.
+fatal: repository 'https://github.com/owner/repo/' not found"
+push_answer refused "no token at all" "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+push_answer failed "a rate limit" "remote: API rate limit exceeded for user ID 1.
+fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"
+push_answer failed "a secondary rate limit" "remote: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.
+fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"
+push_answer failed "GitHub's abuse detection" "remote: You have triggered an abuse detection mechanism. Please wait a few minutes before you try again.
+fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"
+push_answer failed "refs GitHub could not commit" "$rejected (fatal error in commit_refs)"
 push_answer failed "no connection" "fatal: unable to access 'https://github.com/owner/repo/': Failed to connect to github.com port 443 after 21 ms: Couldn't connect to server"
 push_answer failed "a timeout" "fatal: unable to access 'https://github.com/owner/repo/': Operation timed out after 300000 milliseconds"
 push_answer failed "a 502" "error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502"
