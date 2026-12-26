@@ -9,8 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 // What each stage of BuildWorkspacePreviewAsync hands to the next.
 using PreviewAmounts = (
-    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal?> LineVatRates,
-    bool VatRateKnown,
+    MarketplaceHub.Infrastructure.Persistence.InvoiceResolvedVatRates LineVatRates,
     MarketplaceHub.Infrastructure.Persistence.InvoiceSalePlan Plan,
     decimal PackageTotal,
     MarketplaceHub.Domain.InvoicePackageCalculation Calculated,
@@ -134,7 +133,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", "Sipariş bulunamadı.");
             }
             var fresh = await BuildWorkspacePreviewAsync(tenantId,
-                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
+                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue, confirmation.VatRateChoices), request.IncludeInternetSalesInfo, cancellationToken);
             if (!fresh.Succeeded)
             {
                 await transaction.RollbackAsync(cancellationToken);
@@ -198,9 +197,9 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var invoices = await LoadPreviewInvoicesAsync(tenantId, order, provider, cancellationToken);
         if (!invoices.Succeeded) return Relay(invoices);
         var (orderInvoices, existing) = invoices.Value;
-        var amounts = await PreviewAmountsAsync(tenantId, order, wholeSale, marketplace, sourceLines, activePackages, activeLines, returnedUnits, keptLines, cancellationToken);
+        var amounts = await PreviewAmountsAsync(tenantId, order, target.VatRateChoices, wholeSale, marketplace, sourceLines, activePackages, activeLines, returnedUnits, keptLines, cancellationToken);
         if (!amounts.Succeeded) return Relay(amounts);
-        var (lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine) = amounts.Value;
+        var (lineVatRates, plan, packageTotal, calculated, lines, unreadableLine) = amounts.Value;
 
         var recipientStage = await PreviewRecipientAsync(tenantId, order, marketplace, provider, existing, cancellationToken);
         if (!recipientStage.Succeeded) return Relay(recipientStage);
@@ -212,7 +211,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var taxTotal = calculated.TaxTotal;
         var taxExclusive = calculated.TaxExclusiveTotal;
         var (canCreate, blockedReason, nextAction, manualDocument) = await PreviewIssueGateAsync(tenantId, order, activePackages, activePackageIds, orderInvoices, existing,
-            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, vatRateKnown, cancellationToken);
+            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, lineVatRates.UnknownRefusal(marketplace.PlatformCode), cancellationToken);
         (canCreate, blockedReason) = await PreviewWriteGatesAsync(tenantId, marketplace, provider, nextAction, canCreate, blockedReason, cancellationToken);
 
         var digest = PreviewDigest(target, order, activePackages, marketplace, provider, allocations, sourceLines, lineVatRates, returnedUnits, orderInvoices,
@@ -228,7 +227,14 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // An invoice already issued or past redrafting is not shown as a draft: its recipient and figures are the ones it froze, not
         // the order recalculated now (review, 18 Dec 2026), so the draft blocks stay empty for it.
         var issued = !TakesNewApproval(existing);
-        var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null) : PreviewDraftFigures(lines, calculated.PayableTotal);
+        // The VAT rate is asked only when a pick opens the invoice; an order stopped for another reason says that reason instead.
+        // While a pick is open there is no draft to show: its VAT would be a rate he did not pick.
+        var vatRateConflicts = issued || !canConfirm || lineVatRates.Conflicts.Count == 0 ? null : lineVatRates.Conflicts;
+        var awaitsPick = vatRateConflicts is not null && lineVatRates.AwaitsPick;
+        if (awaitsPick) (canConfirm, blockedReason) = (false, InvoiceIssuePolicy.LineVatRateChoiceNeeded);
+        var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null)
+            : awaitsPick ? ([], null)
+            : PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
             string.IsNullOrWhiteSpace(order.InvoiceAddressSnapshotJson) ? "{}" : order.InvoiceAddressSnapshotJson,
@@ -256,7 +262,8 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             EfaturamTurkeyTime.Day(order.OrderedAt),
             EfaturamTurkeyTime.Day(timeProvider.GetUtcNow()),
             TrendyolEFaturamInvoicePayload.SaleTypeCode,
-            provider.DisplayName);
+            provider.DisplayName,
+            VatRateConflicts: vatRateConflicts);
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
 
@@ -383,7 +390,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     }
 
     // The order's totals without cancelled units, the lines' VAT rates and the invoice's lines and totals for the kept units.
-    private async Task<ServiceResult<PreviewAmounts>> PreviewAmountsAsync(Guid tenantId, Order order, bool wholeSale, PlatformConnection marketplace,
+    private async Task<ServiceResult<PreviewAmounts>> PreviewAmountsAsync(Guid tenantId, Order order, IReadOnlyList<InvoiceVatRateChoice>? vatRateChoices, bool wholeSale, PlatformConnection marketplace,
         List<OrderLine> sourceLines, List<ShipmentPackage> activePackages, IReadOnlyList<OrderLine> activeLines, IReadOnlyDictionary<Guid, decimal> returnedUnits,
         List<OrderLine> keptLines, CancellationToken cancellationToken)
     {
@@ -401,12 +408,12 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returnedUnits), orderTotals))
             return InvoicingResults.Refuse<PreviewAmounts>(InvoiceIssuePolicy.DiscountNotAllocatable);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
-        // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
-        // in full is not on the invoice, so its rate does not matter.
-        var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, marketplace.PlatformCode, order.ConnectionId, keptLines, cancellationToken);
-        var vatRateKnown = InvoiceLineVatRates.TryApply(keptLines, lineVatRates, out _);
+        // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A reported rate that is
+        // not the panel's is asked: the preview is confirmed only with the owner's pick on the request ("KDV Oranı
+        // Uyuşmuyor"). A line returned in full is not on the invoice, so its rate does not matter.
+        var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, marketplace.PlatformCode, order.ConnectionId, keptLines, cancellationToken, vatRateChoices);
         // A partly returned order is invoiced for its kept units, at their share of the order total (InvoiceSaleReturns.Plan).
-        var plan = InvoiceSaleReturns.Plan(activeLines, returnedUnits, line => lineVatRates.GetValueOrDefault(line.Id) ?? line.VatRate, orderTotals);
+        var plan = InvoiceSaleReturns.Plan(activeLines, returnedUnits, line => lineVatRates[line.Id] ?? line.VatRate, orderTotals);
         var packageTotal = plan.Totals.PayableAmount;
         // A package holding a product line that could not be read: the preview shows what is known but cannot be
         // confirmed ("Okunamayan Ürün Satırı"); when the known lines do not even add up to the order, that is the reason.
@@ -418,7 +425,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
         var lines = InvoiceLineArrangement.Computed(calculated!.Lines, sourceLines).Select(line => new InvoiceWorkspacePreviewLine(line.Description, line.Sku, line.Quantity, "ADET", line.VatRate,
             line.UnitPrice, line.DiscountAmount, line.VatAmount, line.PayableAmount)).ToArray();
-        return ServiceResult<PreviewAmounts>.Ok((lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine));
+        return ServiceResult<PreviewAmounts>.Ok((lineVatRates, plan, packageTotal, calculated, lines, unreadableLine));
     }
 
     // Who the invoice is issued to: the document type, the tax number, individual or corporate, the name.
@@ -496,7 +503,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     // Whether a new fiscal invoice is offered, with the first reason it is not, and the next action of the invoice on the order.
     private async Task<(bool CanCreate, string? BlockedReason, string NextAction, object? ManualDocument)> PreviewIssueGateAsync(Guid tenantId, Order order,
         List<ShipmentPackage> activePackages, List<Guid> activePackageIds, List<Invoice> orderInvoices, Invoice? existing, PlatformConnection marketplace,
-        PlatformConnection provider, string invoiceType, EInvoiceRecipientDecision recipient, string? deliveryBlockedReason, bool unreadableLine, bool vatRateKnown,
+        PlatformConnection provider, string invoiceType, EInvoiceRecipientDecision recipient, string? deliveryBlockedReason, bool unreadableLine, InvoiceIssueRefusal? vatRateRefusal,
         CancellationToken cancellationToken)
     {
         // A package the seller reopened after a cancelled invoice (n11, Pazarama, PTT AVM) holds no invoice any more.
@@ -537,10 +544,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message;
         }
-        else if (TakesNewApproval(existing) && !vatRateKnown)
+        else if (TakesNewApproval(existing) && vatRateRefusal is not null)
         {
             canCreate = false;
-            blockedReason = InvoiceIssuePolicy.LineVatRateUnknownFor(marketplace.PlatformCode).Message;
+            blockedReason = vatRateRefusal.Message;
         }
         var nextAction = manualDocument is not null ? "MANUAL_DOCUMENT_PRESENT" : existing is null ? "CREATE_AND_SUBMIT"
             : ExistingInvoiceNextAction(existing.Status, existing.LastErrorCode, existing.ExternalReference);
@@ -586,7 +593,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
     // The digest of what the owner approves (PreviewDigest): the confirmation builds the preview again and compares it.
     private static string PreviewDigest(InvoiceWorkspacePreviewTarget target, Order order, List<ShipmentPackage> activePackages, PlatformConnection marketplace,
-        PlatformConnection provider, List<PackageLineAllocation> allocations, List<OrderLine> sourceLines, IReadOnlyDictionary<Guid, decimal?> lineVatRates,
+        PlatformConnection provider, List<PackageLineAllocation> allocations, List<OrderLine> sourceLines, InvoiceResolvedVatRates lineVatRates,
         IReadOnlyDictionary<Guid, decimal> returnedUnits, List<Invoice> orderInvoices, object? manualDocument, bool includeInternetSalesInfo,
         bool noInvoiceDueAcknowledged, decimal taxExclusive, InvoicePackageCalculation calculated, decimal taxTotal, decimal packageTotal, string invoiceType,
         EInvoiceRecipientDecision recipient)
@@ -633,7 +640,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                     line.CancelledQuantity,
                     line.UnitPrice,
                     line.VatRate,
-                    InvoicedVatRate = lineVatRates.GetValueOrDefault(line.Id),
+                    InvoicedVatRate = lineVatRates[line.Id],
                     Returned = returnedUnits.GetValueOrDefault(line.Id)
                 }),
             Existing = orderInvoices.Select(item => new { item.Id, item.PackageId, item.Status, item.Version, item.InvoiceNumber, item.ExternalReference, item.LastErrorCode, item.OrderFiscalGuarded }),
@@ -643,7 +650,8 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             Totals = new { taxExclusive, Discount = calculated.DiscountTotal, taxTotal, Payable = packageTotal, invoiceType },
             Taxpayer = new { recipient.TaxpayerState, recipient.TargetAlias }
         });
-        return InvoiceBillingRules.Hash(digestSource);
+        // The rates a pick was made between, only where one is asked: every other order's digest is what it was.
+        return InvoiceBillingRules.Hash(lineVatRates.Conflicts.Count == 0 ? digestSource : digestSource + JsonSerializer.Serialize(lineVatRates.Conflicts));
     }
 
     // A pre-provider refusal is checked before the in-progress states: it sits in Submitting with an error code.

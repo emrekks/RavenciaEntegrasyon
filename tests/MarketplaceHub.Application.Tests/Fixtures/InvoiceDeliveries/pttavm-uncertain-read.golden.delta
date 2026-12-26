@@ -64,6 +64,7 @@
 ~          "OrderId": "order-k1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:01",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-k3",
@@ -75,7 +76,7 @@
 ~          "OrderId": "order-k3",
 =5  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
-=9  Tables[Invoice].Rows[2].DeliveryRetryAttempts
+=10  Tables[Invoice].Rows[2].DeliveryRetryAttempts
 ~          "DeliveryRetryAttempts": 1,
 ~          "DeliveryRetryNextAt": "T+00:15:04",
 =3  Tables[Invoice].Rows[2].ExternalReference
@@ -88,6 +89,7 @@
 ~          "OrderId": "order-k2",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:15",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 4
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-k1",
@@ -117,7 +119,7 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 263-273 "k1"→"k2"  Tables[InvoiceDocument].Rows[4]
+@ 266-276 "k1"→"k2"  Tables[InvoiceDocument].Rows[4]
 =11
 +        {
 +          "CreatedAt": "T+00:01:00",
@@ -183,7 +185,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 372-388 "3"→"4"  Tables[MarketplaceDelivery].Rows[3]
+@ 375-391 "3"→"4"  Tables[MarketplaceDelivery].Rows[3]
 =2
 ~          "CompletedAt": "T+00:00:10",
 =1
@@ -191,7 +193,7 @@
 =9
 ~          "Status": "SUBMITTED",
 =2
-@ 389-405 "4"→"5"  Tables[MarketplaceDelivery].Rows[4]
+@ 392-408 "4"→"5"  Tables[MarketplaceDelivery].Rows[4]
 =2
 ~          "CompletedAt": "T+00:00:14",
 =1
@@ -298,11 +300,11 @@
 +          "VatRate": 0.0000,
 +          "Version": 1
 +        },
-@ 579-603 "id9"→"id10"  Tables[OrderLine].Rows[1]
+@ 582-606 "id9"→"id10"  Tables[OrderLine].Rows[1]
 =9
 ~          "OrderId": "order-k2",
 =15
-@ 604-628 "id10"→"id11"  Tables[OrderLine].Rows[2]
+@ 607-631 "id10"→"id11"  Tables[OrderLine].Rows[2]
 =9
 ~          "OrderId": "order-k3",
 =14

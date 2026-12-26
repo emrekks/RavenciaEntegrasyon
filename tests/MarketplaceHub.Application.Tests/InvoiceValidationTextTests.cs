@@ -13,6 +13,7 @@ public sealed partial class InvoiceValidationTextTests
     private static readonly Dictionary<string, string[]> NamedCodes = new(StringComparer.Ordinal)
     {
         ["InvoiceIssuePolicy.LineVatRateUnknownCode"] = [InvoiceIssuePolicy.LineVatRateUnknownCode],
+        ["InvoiceIssuePolicy.LineVatRateConflictCode"] = [InvoiceIssuePolicy.LineVatRateConflictCode],
         ["InvoiceIssuePolicy.RecipientTaxIdInvalidCode"] = [InvoiceIssuePolicy.RecipientTaxIdInvalidCode],
         ["InvoiceDeliveryPolicies.DeliveryPackageSnapshotInvalidCode"] = [InvoiceDeliveryPolicies.DeliveryPackageSnapshotInvalidCode],
         // InvoiceDeliveryPolicies.RecipientIdentityRefusal answers one of these.

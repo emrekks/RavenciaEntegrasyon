@@ -62,6 +62,7 @@
 ~          "OrderId": "order-u1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:20",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 5
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-u1",

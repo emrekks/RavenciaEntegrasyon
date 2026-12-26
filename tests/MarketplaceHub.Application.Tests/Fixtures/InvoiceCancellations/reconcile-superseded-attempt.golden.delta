@@ -166,9 +166,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:04",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 165-198 "z1"→"z2"  Tables[Invoice].Rows[1]
+@ 165-199 "z1"→"z2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
@@ -177,15 +178,15 @@
 ~          "Status": "Completed",
 =3
 ~          "UpdatedAt": "T+00:00:08",
-=2
-@ 165-198 "z1"→"z3"  Tables[Invoice].Rows[2]
+=3
+@ 165-199 "z1"→"z3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =14
 ~          "Status": "CancellationPending",
 =3
 ~          "UpdatedAt": "T+00:00:11",
-=1
+=2
 ~        }
 +      ]
 +    },
@@ -203,9 +204,9 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 272-282 "z1"→"z2"  Tables[InvoiceDocument].Rows[1]
+@ 275-285 "z1"→"z2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 283-293 "z2"→"z3"  Tables[InvoiceDocument].Rows[2]
+@ 286-296 "z2"→"z3"  Tables[InvoiceDocument].Rows[2]
 =10
 ~        }
 +      ]
@@ -246,12 +247,12 @@
 +          "StartedAt": "T-03:00:00",
 +          "TenantId": "tenant"
 +        },
-@ 329-342 "01"→"06"  Tables[InvoiceSubmissionAttempt].Rows[1]
+@ 332-345 "01"→"06"  Tables[InvoiceSubmissionAttempt].Rows[1]
 =6
 ~          "Id": "attempt-z2-1",
 ~          "InvoiceId": "invoice-z2",
 =6
-@ 343-356 "\"T+00:00:06\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[2]
+@ 346-359 "\"T+00:00:06\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[2]
 =4
 ~          "ErrorCode": null,
 =1
@@ -273,20 +274,20 @@
 +          "StartedAt": "T-02:00:00",
 +          "TenantId": "tenant"
 +        },
-@ 371-384 "z1"→"z2"  Tables[InvoiceSubmissionAttempt].Rows[4]
+@ 374-387 "z1"→"z2"  Tables[InvoiceSubmissionAttempt].Rows[4]
 =14
-@ 385-398 "z2"→"z3"  Tables[InvoiceSubmissionAttempt].Rows[5]
+@ 388-401 "z2"→"z3"  Tables[InvoiceSubmissionAttempt].Rows[5]
 =14
-@ 357-370 "1"→"3"  Tables[InvoiceSubmissionAttempt].Rows[6]
+@ 360-373 "1"→"3"  Tables[InvoiceSubmissionAttempt].Rows[6]
 =6
 ~          "Id": "attempt-z1-3",
 ~          "InvoiceId": "invoice-z1",
 =3
 ~          "StartedAt": "T-01:00:00",
 =2
-@ 413-426 "z1"→"z2"  Tables[InvoiceSubmissionAttempt].Rows[7]
+@ 416-429 "z1"→"z2"  Tables[InvoiceSubmissionAttempt].Rows[7]
 =14
-@ 427-440 "z2"→"z3"  Tables[InvoiceSubmissionAttempt].Rows[8]
+@ 430-443 "z2"→"z3"  Tables[InvoiceSubmissionAttempt].Rows[8]
 =13
 ~        }
 +      ]
@@ -340,7 +341,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 478-505 "id2"→"id3"  Tables[Order].Rows[1]
+@ 481-508 "id2"→"id3"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "z2",
 =1
@@ -348,7 +349,7 @@
 =4
 ~          "OrderNumber": "z2",
 =8
-@ 506-533 "id3"→"id4"  Tables[Order].Rows[2]
+@ 509-536 "id3"→"id4"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "z3",
 =1
@@ -380,7 +381,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 567-584 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 570-587 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -426,9 +427,9 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 608-637 "z1"→"z2"  Tables[ShipmentPackage].Rows[1]
+@ 611-640 "z1"→"z2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 638-667 "z2"→"z3"  Tables[ShipmentPackage].Rows[2]
+@ 641-670 "z2"→"z3"  Tables[ShipmentPackage].Rows[2]
 =29
 ~        }
 +      ]

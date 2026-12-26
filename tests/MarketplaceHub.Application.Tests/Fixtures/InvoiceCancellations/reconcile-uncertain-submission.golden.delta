@@ -235,9 +235,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:05",
++          "VatRateChoicesJson": null,
 +          "Version": 3
 +        },
-@ 401-434 "1"→"2"  Tables[Invoice].Rows[1]
+@ 401-435 "1"→"2"  Tables[Invoice].Rows[1]
 =16
 ~          "LastErrorCode": "INVOICE_ISSUE_DATE_UNVERIFIED",
 =7
@@ -247,9 +248,10 @@
 ~          "TaxExclusiveTotal": 100.0000,
 =2
 ~          "UpdatedAt": "T+00:00:08",
+=1
 ~          "Version": 2
 =1
-@ 401-434 "1"→"9"  Tables[Invoice].Rows[2]
+@ 401-435 "1"→"9"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": null,
 =3
@@ -261,8 +263,8 @@
 ~          "TaxExclusiveTotal": 100.0000,
 =2
 ~          "UpdatedAt": "T+00:00:28",
-=2
-@ 469-502 "\"ettn-9\""→"null"  Tables[Invoice].Rows[3]
+=3
+@ 471-505 "\"ettn-9\""→"null"  Tables[Invoice].Rows[3]
 =9
 ~          "Id": "invoice-y3",
 ~          "IdempotencyKey": "golden:y3",
@@ -272,27 +274,29 @@
 ~          "OrderId": "order-y3",
 =9
 ~          "UpdatedAt": "T-02:00:00",
+=1
 ~          "Version": 1
 =1
-@ 503-536 "y3"→"y4"  Tables[Invoice].Rows[4]
+@ 506-540 "y3"→"y4"  Tables[Invoice].Rows[4]
 =16
 ~          "LastErrorCode": "EFATURAM_INVOICE_NOT_FOUND_BY_UUID",
 =14
 ~          "UpdatedAt": "T+00:00:14",
+=1
 ~          "Version": 2
 =1
-@ 537-570 "y4"→"y5"  Tables[Invoice].Rows[5]
+@ 541-575 "y4"→"y5"  Tables[Invoice].Rows[5]
 =16
 ~          "LastErrorCode": "EFATURAM_UUID_NOT_HONOURED",
 =14
 ~          "UpdatedAt": "T+00:00:31",
-=2
-@ 503-536 "y3"→"y6"  Tables[Invoice].Rows[6]
+=3
+@ 506-540 "y3"→"y6"  Tables[Invoice].Rows[6]
+=35
+@ 611-645 "y6"→"y7"  Tables[Invoice].Rows[7]
+=35
+@ 646-680 "y7"→"y8"  Tables[Invoice].Rows[8]
 =34
-@ 605-638 "y6"→"y7"  Tables[Invoice].Rows[7]
-=34
-@ 639-672 "y7"→"y8"  Tables[Invoice].Rows[8]
-=33
 ~        }
 +      ]
 +    },
@@ -310,21 +314,21 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 712-722 "y1"→"y2"  Tables[InvoiceDocument].Rows[1]
+@ 721-731 "y1"→"y2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 723-733 "y2"→"y3"  Tables[InvoiceDocument].Rows[2]
+@ 732-742 "y2"→"y3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 734-744 "y3"→"y4"  Tables[InvoiceDocument].Rows[3]
+@ 743-753 "y3"→"y4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 745-755 "y4"→"y5"  Tables[InvoiceDocument].Rows[4]
+@ 754-764 "y4"→"y5"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 756-766 "y5"→"y6"  Tables[InvoiceDocument].Rows[5]
+@ 765-775 "y5"→"y6"  Tables[InvoiceDocument].Rows[5]
 =11
-@ 767-777 "y6"→"y7"  Tables[InvoiceDocument].Rows[6]
+@ 776-786 "y6"→"y7"  Tables[InvoiceDocument].Rows[6]
 =11
-@ 778-788 "y7"→"y8"  Tables[InvoiceDocument].Rows[7]
+@ 787-797 "y7"→"y8"  Tables[InvoiceDocument].Rows[7]
 =11
-@ 789-799 "y8"→"y9"  Tables[InvoiceDocument].Rows[8]
+@ 798-808 "y8"→"y9"  Tables[InvoiceDocument].Rows[8]
 =10
 ~        }
 +      ]
@@ -365,17 +369,17 @@
 +          "StartedAt": "T-02:00:00",
 +          "TenantId": "tenant"
 +        },
-@ 835-848 "an-earlier-reference"→"ettn-1"  Tables[InvoiceSubmissionAttempt].Rows[1]
+@ 844-857 "an-earlier-reference"→"ettn-1"  Tables[InvoiceSubmissionAttempt].Rows[1]
 =6
 ~          "Id": "attempt-y1-1",
 ~          "InvoiceId": "invoice-y1",
 =6
-@ 835-848 "an-earlier-reference"→"ettn-4"  Tables[InvoiceSubmissionAttempt].Rows[2]
+@ 844-857 "an-earlier-reference"→"ettn-4"  Tables[InvoiceSubmissionAttempt].Rows[2]
 =6
 ~          "Id": "attempt-y4-1",
 ~          "InvoiceId": "invoice-y4",
 =6
-@ 863-876 "4"→"5"  Tables[InvoiceSubmissionAttempt].Rows[3]
+@ 872-885 "4"→"5"  Tables[InvoiceSubmissionAttempt].Rows[3]
 =14
 +        {
 +          "AttemptNumber": 1,
@@ -391,14 +395,14 @@
 +          "StartedAt": "T-1.02:00:00",
 +          "TenantId": "tenant"
 +        },
-@ 891-904 "\"GOLDEN_REFUSED\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[5]
+@ 900-913 "\"GOLDEN_REFUSED\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[5]
 =5
 ~          "ExternalReference": "ettn-2",
 ~          "Id": "attempt-y2-1",
 ~          "InvoiceId": "invoice-y2",
 ~          "Outcome": "UNKNOWN",
 =5
-@ 905-918 "T-1.01:59:55"→"T+00:00:05"  Tables[InvoiceSubmissionAttempt].Rows[6]
+@ 914-927 "T-1.01:59:55"→"T+00:00:05"  Tables[InvoiceSubmissionAttempt].Rows[6]
 =5
 ~          "ExternalReference": "ettn-3",
 ~          "Id": "attempt-y3-1",
@@ -406,18 +410,18 @@
 =3
 ~          "StartedAt": "T+00:00:00",
 =2
-@ 877-890 "\"T-01:59:55\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[7]
+@ 886-899 "\"T-01:59:55\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[7]
 =5
 ~          "ExternalReference": "ettn-6",
 ~          "Id": "attempt-y6-1",
 ~          "InvoiceId": "invoice-y6",
 ~          "Outcome": "STARTED",
 =5
-@ 849-862 "1"→"2"  Tables[InvoiceSubmissionAttempt].Rows[8]
+@ 858-871 "1"→"2"  Tables[InvoiceSubmissionAttempt].Rows[8]
 =2
 ~          "CompletedAt": "T-01:59:55",
 =11
-@ 947-960  Tables[InvoiceSubmissionAttempt].Rows[9]
+@ 956-969  Tables[InvoiceSubmissionAttempt].Rows[9]
 =5
 ~          "ExternalReference": "ettn-9",
 ~          "Id": "attempt-y9-2",
@@ -505,7 +509,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1028-1055 "id3"→"id4"  Tables[Order].Rows[1]
+@ 1037-1064 "id3"→"id4"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "y2",
 =1
@@ -513,7 +517,7 @@
 =4
 ~          "OrderNumber": "y2",
 =8
-@ 1056-1083 "id4"→"id5"  Tables[Order].Rows[2]
+@ 1065-1092 "id4"→"id5"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "y3",
 =1
@@ -521,7 +525,7 @@
 =4
 ~          "OrderNumber": "y3",
 =8
-@ 1084-1111 "id5"→"id6"  Tables[Order].Rows[3]
+@ 1093-1120 "id5"→"id6"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "y4",
 =1
@@ -529,7 +533,7 @@
 =4
 ~          "OrderNumber": "y4",
 =8
-@ 1112-1139 "id6"→"id7"  Tables[Order].Rows[4]
+@ 1121-1148 "id6"→"id7"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "y5",
 =1
@@ -537,7 +541,7 @@
 =4
 ~          "OrderNumber": "y5",
 =8
-@ 1140-1167 "id7"→"id8"  Tables[Order].Rows[5]
+@ 1149-1176 "id7"→"id8"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "y6",
 =1
@@ -545,7 +549,7 @@
 =4
 ~          "OrderNumber": "y6",
 =8
-@ 1168-1195 "id8"→"id9"  Tables[Order].Rows[6]
+@ 1177-1204 "id8"→"id9"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "y7",
 =1
@@ -553,7 +557,7 @@
 =4
 ~          "OrderNumber": "y7",
 =8
-@ 1196-1223 "id9"→"id10"  Tables[Order].Rows[7]
+@ 1205-1232 "id9"→"id10"  Tables[Order].Rows[7]
 =12
 ~          "ExternalOrderId": "y8",
 =1
@@ -561,7 +565,7 @@
 =4
 ~          "OrderNumber": "y8",
 =8
-@ 1224-1251 "id10"→"id11"  Tables[Order].Rows[8]
+@ 1233-1260 "id10"→"id11"  Tables[Order].Rows[8]
 =12
 ~          "ExternalOrderId": "y9",
 =1
@@ -595,7 +599,7 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 1285-1304 "y2:review-required"→"y4:result-unknown"  Tables[PanelNotification].Rows[1]
+@ 1294-1313 "y2:review-required"→"y4:result-unknown"  Tables[PanelNotification].Rows[1]
 =7
 ~          "Href": "/invoices?tab=ALL&q=y4",
 ~          "Id": "id13",
@@ -604,7 +608,7 @@
 =5
 ~          "Title": "Fatura Sonucu Belirsiz",
 =3
-@ 1305-1324 "y4"→"y5"  Tables[PanelNotification].Rows[2]
+@ 1314-1333 "y4"→"y5"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id14",
 ~          "Message": "Trendyol siparişi için E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panelin kimliğiyle bulunamaması faturanın kesilmediğini göstermez. Yeniden göndermeden önce E-Faturam portalında sipariş numarasıyla arayın; aksi halde müşteriye ikinci fatura gider. Faturalar sayfasında inceleyin.",
@@ -634,7 +638,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1350-1367 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1359-1376 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -680,21 +684,21 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1391-1420 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
+@ 1400-1429 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 1421-1450 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
+@ 1430-1459 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1451-1480 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
+@ 1460-1489 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1481-1510 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
+@ 1490-1519 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1511-1540 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
+@ 1520-1549 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1541-1570 "y6"→"y7"  Tables[ShipmentPackage].Rows[6]
+@ 1550-1579 "y6"→"y7"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1571-1600 "y7"→"y8"  Tables[ShipmentPackage].Rows[7]
+@ 1580-1609 "y7"→"y8"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1601-1630 "y8"→"y9"  Tables[ShipmentPackage].Rows[8]
+@ 1610-1639 "y8"→"y9"  Tables[ShipmentPackage].Rows[8]
 =29
 ~        }
 +      ]

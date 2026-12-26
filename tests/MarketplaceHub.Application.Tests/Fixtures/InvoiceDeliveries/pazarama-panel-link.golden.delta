@@ -59,6 +59,7 @@
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-z2",
@@ -70,6 +71,7 @@
 ~          "OrderId": "order-z2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:21",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-z1",
@@ -124,7 +126,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 254-270 "04"→"15"  Tables[MarketplaceDelivery].Rows[1]
+@ 256-272 "04"→"15"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
 =1
@@ -150,7 +152,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 288-304 "06"→"17"  Tables[MarketplaceDelivery].Rows[3]
+@ 290-306 "06"→"17"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
 ~          "ExternalReference": "PKG-z2",
@@ -159,7 +161,7 @@
 ~          "InvoiceId": "invoice-z2",
 ~          "PackageId": "package-z2",
 =4
-@ 288-304 "2"→"3"  Tables[MarketplaceDelivery].Rows[4]
+@ 290-306 "2"→"3"  Tables[MarketplaceDelivery].Rows[4]
 =2
 ~          "CompletedAt": "T+00:00:09",
 =1
@@ -167,7 +169,7 @@
 =4
 ~          "Id": "id9",
 =7
-@ 322-338 "09"→"20"  Tables[MarketplaceDelivery].Rows[5]
+@ 324-340 "09"→"20"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
 ~          "ExternalReference": "PKG-z2",
@@ -201,7 +203,7 @@
 +          "UpdatedAt": "T+00:00:09",
 +          "Version": 4
 +        },
-@ 361-379 "04"→"15"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 363-381 "04"→"15"  Tables[MarketplaceDeliveryState].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
 ~          "ExternalReference": "PKG-z2",

@@ -132,29 +132,33 @@
 +          "TenantId": "tenant"
 =22  Tables[Invoice].Rows[0].LastErrorCode
 ~          "LastErrorCode": "HEPSIBURADA_INVOICE_REFUSED",
-=33  Tables[Invoice].Rows[1].LastErrorCode
+=34  Tables[Invoice].Rows[1].LastErrorCode
 ~          "LastErrorCode": "HEPSIBURADA_RATE_LIMITED",
 =10  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:13",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 2
 =32  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:35",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 5
 =32  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:45",
+=1  Tables[Invoice].Rows[3].Version
 ~          "Version": 3
 =28  Tables[Invoice].Rows[4].Status
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:56",
+=1  Tables[Invoice].Rows[4].Version
 ~          "Version": 3
 =17  Tables[Invoice].Rows[5].LastErrorCode
 ~          "LastErrorCode": "DELIVERY_PROOF_MISSING",
 =14  Tables[Invoice].Rows[5].UpdatedAt
 ~          "UpdatedAt": "T+00:01:05",
-=1  Tables[Invoice].Rows[5]
+=2  Tables[Invoice].Rows[5]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -188,6 +192,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:01:27",
++          "VatRateChoicesJson": null,
 +          "Version": 5
 =71  Tables[InvoiceDocument].Rows[5]
 +        },
@@ -225,7 +230,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 755-771 "39"→"49"  Tables[MarketplaceDelivery].Rows[4]
+@ 762-778 "39"→"49"  Tables[MarketplaceDelivery].Rows[4]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s5:package-s5",
 =1
@@ -260,7 +265,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 806-822 "10"→"20"  Tables[MarketplaceDelivery].Rows[7]
+@ 813-829 "10"→"20"  Tables[MarketplaceDelivery].Rows[7]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s7:package-s7-2",
 =1
@@ -344,7 +349,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 942-958 "12"→"22"  Tables[MarketplaceDelivery].Rows[15]
+@ 949-965 "12"→"22"  Tables[MarketplaceDelivery].Rows[15]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s7:package-s7-2",
 ~          "ExternalReference": "PKG-s7-2",
@@ -554,7 +559,7 @@
 +          "UpdatedAt": "T+00:01:16",
 +          "Version": 4
 +        },
-@ 1210-1228 "16"→"26"  Tables[MarketplaceDeliveryState].Rows[5]
+@ 1217-1235 "16"→"26"  Tables[MarketplaceDeliveryState].Rows[5]
 =4
 ~          "CreatedAt": "T+00:01:20",
 =2
@@ -710,7 +715,7 @@
 ~          "UpdatedAt": "T+00:00:59",
 =1  Tables[ShipmentPackage].Rows[5]
 +        },
-@ 1668-1697 "s4"→"s7"  Tables[ShipmentPackage].Rows[6]
+@ 1675-1704 "s4"→"s7"  Tables[ShipmentPackage].Rows[6]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000007",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:15",

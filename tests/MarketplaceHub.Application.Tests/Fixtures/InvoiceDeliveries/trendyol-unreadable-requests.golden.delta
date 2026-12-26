@@ -80,6 +80,7 @@
 ~          "OrderId": "order-q1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-q2",
@@ -89,7 +90,7 @@
 ~          "OrderId": "order-q2",
 =5  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
-=14  Tables[Invoice].Rows[2].ExternalReference
+=15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-q3",
 ~          "Id": "invoice-q3",
 ~          "IdempotencyKey": "golden:q3",
@@ -97,7 +98,7 @@
 ~          "OrderId": "order-q3",
 =5  Tables[Invoice].Rows[2].Status
 ~          "Status": "MarketplacePending",
-=15  Tables[InvoiceDocument].Rows[0].FileAssetId
+=16  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-q1",
 ~          "Id": "pdf-q1",
 ~          "InvoiceId": "invoice-q1",

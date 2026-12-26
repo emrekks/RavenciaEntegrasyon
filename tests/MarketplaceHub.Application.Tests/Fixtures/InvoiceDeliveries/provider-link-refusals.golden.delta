@@ -126,9 +126,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:26",
++          "VatRateChoicesJson": null,
 +          "Version": 4
 +        },
-@ 171-204 "r1"→"r2"  Tables[Invoice].Rows[1]
+@ 171-205 "r1"→"r2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
@@ -137,22 +138,23 @@
 ~          "Status": "MarketplaceFailed",
 =3
 ~          "UpdatedAt": "T+00:00:07",
+=1
 ~          "Version": 2
 =1
-@ 205-238 "r2"→"r3"  Tables[Invoice].Rows[2]
+@ 206-240 "r2"→"r3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =3
 ~          "LastErrorCode": "INVOICE_PROVIDER_LINK_MISSING",
 =14
 ~          "UpdatedAt": "T+00:00:11",
-=2
-@ 205-238 "r2"→"r4"  Tables[Invoice].Rows[3]
+=3
+@ 206-240 "r2"→"r4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =18
 ~          "UpdatedAt": "T+00:00:15",
-=1
+=2
 ~        }
 +      ]
 +    },
@@ -170,11 +172,11 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 312-322 "r1"→"r2"  Tables[InvoiceDocument].Rows[1]
+@ 316-326 "r1"→"r2"  Tables[InvoiceDocument].Rows[1]
 =7
 ~          "PermanentUrl": "http://efaturam.example.test/documents/r2/invoice",
 =3
-@ 323-333 "r2"→"r4"  Tables[InvoiceDocument].Rows[2]
+@ 327-337 "r2"→"r4"  Tables[InvoiceDocument].Rows[2]
 =7
 ~          "PermanentUrl": "https://efaturam.example.test:8443/documents/r4/invoice",
 =2
@@ -329,7 +331,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 467-494 "id5"→"id6"  Tables[Order].Rows[1]
+@ 471-498 "id5"→"id6"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "r2",
 =1
@@ -337,7 +339,7 @@
 =4
 ~          "OrderNumber": "r2",
 =8
-@ 495-522 "id6"→"id7"  Tables[Order].Rows[2]
+@ 499-526 "id6"→"id7"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "r3",
 =1
@@ -345,7 +347,7 @@
 =4
 ~          "OrderNumber": "r3",
 =8
-@ 523-550 "id7"→"id8"  Tables[Order].Rows[3]
+@ 527-554 "id7"→"id8"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "r4",
 =1
@@ -379,7 +381,7 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 584-603 "r1"→"r2"  Tables[PanelNotification].Rows[1]
+@ 588-607 "r1"→"r2"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id10",
 ~          "Message": "Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: E-Faturam’ın kalıcı belge linki pazaryerinin link kuralına uymuyor; fatura linki gönderilmedi ve panel linkine geçilmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez.",
@@ -389,13 +391,13 @@
 =2
 ~          "Title": "Fatura İletilemedi",
 =3
-@ 604-623 "r2"→"r3"  Tables[PanelNotification].Rows[2]
+@ 608-627 "r2"→"r3"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id11",
 ~          "Message": "Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: E-Faturam’ın doğrulanmış kalıcı belge linki yok; fatura linki pazaryerine gönderilmedi. Tekrar Gönder ile yeniden deneyebilirsiniz. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-r3:delivery-failed:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: E-Faturam\\u2019\\u0131n do\\u011Frulanm\\u0131\\u015F kal\\u0131c\\u0131 belge linki yok; fatura linki pazaryerine g\\u00F6nderilmedi. Tekrar G\\u00F6nder ile yeniden deneyebilirsiniz. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz, yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=r3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-r3\",\"label\":\"#r3\",\"href\":\"/invoices?tab=ALL\\u0026q=r3\"},\"groupKey\":\"invoice-problem:invoice-r3:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"INVOICE_PROVIDER_LINK_MISSING\"}",
 =9
-@ 604-623 "r2"→"r4"  Tables[PanelNotification].Rows[3]
+@ 608-627 "r2"→"r4"  Tables[PanelNotification].Rows[3]
 =8
 ~          "Id": "id12",
 =10
@@ -423,7 +425,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 669-686 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 673-690 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -469,7 +471,7 @@
 +          "UpdatedAt": "T+00:00:24",
 +          "Version": 4
 +        },
-@ 710-739 "r1"→"r2"  Tables[ShipmentPackage].Rows[1]
+@ 714-743 "r1"→"r2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:06",
@@ -481,13 +483,13 @@
 ~          "UpdatedAt": "T+00:00:06",
 ~          "Version": 2
 =1
-@ 740-769 "r2"→"r3"  Tables[ShipmentPackage].Rows[2]
+@ 744-773 "r2"→"r3"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:10",
 =13
 ~          "UpdatedAt": "T+00:00:10",
 =2
-@ 770-799 "r3"→"r4"  Tables[ShipmentPackage].Rows[3]
+@ 774-803 "r3"→"r4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
 =13

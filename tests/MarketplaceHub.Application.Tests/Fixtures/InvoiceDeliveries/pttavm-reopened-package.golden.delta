@@ -129,9 +129,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:03",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 162-195 "o1"→"o2"  Tables[Invoice].Rows[1]
+@ 162-196 "o1"→"o2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
@@ -140,25 +141,26 @@
 ~          "Status": "Completed",
 =3
 ~          "UpdatedAt": "T+00:00:15",
+=1
 ~          "Version": 3
 =1
-@ 162-195 "o1"→"o3"  Tables[Invoice].Rows[2]
+@ 162-196 "o1"→"o3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =3
 ~          "LastErrorCode": "PLATFORM_INVOICE_STATUS_NOT_CLEAR",
 =14
 ~          "UpdatedAt": "T+00:00:19",
-=2
-@ 230-263 "o3"→"o4"  Tables[Invoice].Rows[3]
+=3
+@ 232-266 "o3"→"o4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =3
 ~          "LastErrorCode": "PLATFORM_INVOICE_ALREADY_PRESENT",
 =14
 ~          "UpdatedAt": "T+00:00:23",
-=2
-@ 196-229 "03"→"2.00"  Tables[Invoice].Rows[4]
+=3
+@ 197-231 "03"→"2.00"  Tables[Invoice].Rows[4]
 =8
 ~          "ExternalReference": "remote-cancelled-o1",
 ~          "Id": "cancelled-invoice-o1",
@@ -175,12 +177,13 @@
 ~          "Status": "Cancelled",
 =3
 ~          "UpdatedAt": "T-1.00:00:00",
+=1
 ~          "Version": 1
 =1
-@ 298-331 "o1"→"o2"  Tables[Invoice].Rows[5]
+@ 302-336 "o1"→"o2"  Tables[Invoice].Rows[5]
+=35
+@ 337-371 "o2"→"o3"  Tables[Invoice].Rows[6]
 =34
-@ 332-365 "o2"→"o3"  Tables[Invoice].Rows[6]
-=33
 ~        }
 +      ]
 +    },
@@ -198,11 +201,11 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 405-415 "o1"→"o2"  Tables[InvoiceDocument].Rows[1]
+@ 412-422 "o1"→"o2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 416-426 "o2"→"o3"  Tables[InvoiceDocument].Rows[2]
+@ 423-433 "o2"→"o3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 427-437 "o3"→"o4"  Tables[InvoiceDocument].Rows[3]
+@ 434-444 "o3"→"o4"  Tables[InvoiceDocument].Rows[3]
 =11
 +        {
 +          "CreatedAt": "T+00:00:01",
@@ -215,13 +218,13 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 449-459 "01"→"05"  Tables[InvoiceDocument].Rows[5]
+@ 456-466 "01"→"05"  Tables[InvoiceDocument].Rows[5]
 =4
 ~          "FileAssetId": "asset-o2",
 ~          "Id": "id3",
 ~          "InvoiceId": "invoice-o2",
 =4
-@ 460-470 "05"→"17"  Tables[InvoiceDocument].Rows[6]
+@ 467-477 "05"→"17"  Tables[InvoiceDocument].Rows[6]
 =4
 ~          "FileAssetId": "asset-o3",
 ~          "Id": "id4",
@@ -355,9 +358,9 @@
 +          "UpdatedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 591-609 "o1"→"o2"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 598-616 "o1"→"o2"  Tables[MarketplaceDeliveryState].Rows[1]
 =19
-@ 610-628 "o2"→"o3"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 617-635 "o2"→"o3"  Tables[MarketplaceDeliveryState].Rows[2]
 =19
 +        {
 +          "AttemptNumber": 3,
@@ -411,7 +414,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 672-699 "id9"→"id10"  Tables[Order].Rows[1]
+@ 679-706 "id9"→"id10"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "o2",
 =1
@@ -419,7 +422,7 @@
 =4
 ~          "OrderNumber": "o2",
 =8
-@ 700-727 "id10"→"id11"  Tables[Order].Rows[2]
+@ 707-734 "id10"→"id11"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "o3",
 =1
@@ -427,7 +430,7 @@
 =4
 ~          "OrderNumber": "o3",
 =8
-@ 728-755 "id11"→"id12"  Tables[Order].Rows[3]
+@ 735-762 "id11"→"id12"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "o4",
 =1
@@ -466,15 +469,15 @@
 +          "VatRate": 0.0000,
 +          "Version": 1
 +        },
-@ 789-813 "id13"→"id14"  Tables[OrderLine].Rows[1]
+@ 796-820 "id13"→"id14"  Tables[OrderLine].Rows[1]
 =9
 ~          "OrderId": "order-o2",
 =15
-@ 814-838 "id14"→"id15"  Tables[OrderLine].Rows[2]
+@ 821-845 "id14"→"id15"  Tables[OrderLine].Rows[2]
 =9
 ~          "OrderId": "order-o3",
 =15
-@ 839-863 "id15"→"id16"  Tables[OrderLine].Rows[3]
+@ 846-870 "id15"→"id16"  Tables[OrderLine].Rows[3]
 =9
 ~          "OrderId": "order-o4",
 =14
@@ -504,13 +507,13 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 894-913 "o1"→"o3"  Tables[PanelNotification].Rows[1]
+@ 901-920 "o1"→"o3"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id18",
 ~          "Message": "PttAVM siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryeri fatura durumunu net bildirmedi. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-o3:review-required:\",\"message\":\"PttAVM sipari\\u015Finin faturas\\u0131 E-Faturam\\u0027da kesildi ve incelemenizi bekliyor. Neden: Pazaryeri fatura durumunu net bildirmedi. Pazaryeri panelinde kontrol edin. Faturalar sayfas\\u0131nda inceleyin; yeni fatura kesilmez.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130nceleme Gerekiyor\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=o3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"PTTAVM\",\"storeName\":\"PTTAVM\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-o3\",\"label\":\"#o3\",\"href\":\"/invoices?tab=ALL\\u0026q=o3\"},\"groupKey\":\"invoice-problem:invoice-o3:review-required:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"PLATFORM_INVOICE_STATUS_NOT_CLEAR\"}",
 =9
-@ 914-933 "o3"→"o4"  Tables[PanelNotification].Rows[2]
+@ 921-940 "o3"→"o4"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id19",
 ~          "Message": "PttAVM siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
@@ -540,7 +543,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 959-976 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 966-983 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "PTTAVM",
 =1
@@ -586,7 +589,7 @@
 +          "UpdatedAt": "T+00:00:03",
 +          "Version": 2
 +        },
-@ 1000-1029 "o1"→"o2"  Tables[ShipmentPackage].Rows[1]
+@ 1007-1036 "o1"→"o2"  Tables[ShipmentPackage].Rows[1]
 =11
 ~          "ManualInvoiceStatus": null,
 =1
@@ -595,7 +598,7 @@
 =12
 ~          "UpdatedAt": "T+00:00:13",
 =2
-@ 1000-1029 "o1"→"o3"  Tables[ShipmentPackage].Rows[2]
+@ 1007-1036 "o1"→"o3"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:19",
 ~          "MarketplaceInvoiceRawStatus": "SomethingElse",
@@ -604,7 +607,7 @@
 =10
 ~          "UpdatedAt": "T+00:00:19",
 =2
-@ 1000-1029 "o1"→"o4"  Tables[ShipmentPackage].Rows[3]
+@ 1007-1036 "o1"→"o4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:23",
 =13

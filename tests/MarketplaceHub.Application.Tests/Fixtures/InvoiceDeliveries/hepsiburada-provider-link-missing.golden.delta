@@ -57,7 +57,7 @@
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
-=10  Tables[Invoice].Rows[1].ExternalReference
+=11  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-l2",
 ~          "Id": "invoice-l2",
 ~          "IdempotencyKey": "golden:l2",
@@ -69,7 +69,7 @@
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:07",
-=1  Tables[Invoice].Rows[1]
+=2  Tables[Invoice].Rows[1]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -103,6 +103,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:11",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-l1",
@@ -164,7 +165,7 @@
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-l1:delivery-failed:\",\"message\":\"Hepsiburada sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: E-Faturam\\u2019\\u0131n do\\u011Frulanm\\u0131\\u015F kal\\u0131c\\u0131 belge linki yok; fatura linki pazaryerine g\\u00F6nderilmedi. Tekrar G\\u00F6nder ile yeniden deneyebilirsiniz. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz, yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=7101\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-l1\",\"label\":\"#7101\",\"href\":\"/invoices?tab=ALL\\u0026q=7101\"},\"groupKey\":\"invoice-problem:invoice-l1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"INVOICE_PROVIDER_LINK_MISSING\"}",
 =8  Tables[PanelNotification].Rows[0]
 +        },
-@ 368-387 "l1"→"l2"  Tables[PanelNotification].Rows[1]
+@ 371-390 "l1"→"l2"  Tables[PanelNotification].Rows[1]
 =7
 ~          "Href": "/invoices?tab=ALL&q=7102",
 ~          "Id": "id5",

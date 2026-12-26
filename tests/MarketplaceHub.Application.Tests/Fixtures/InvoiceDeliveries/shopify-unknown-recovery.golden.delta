@@ -88,15 +88,17 @@
 +          "TenantId": "tenant"
 =37  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =28  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
-=22  Tables[Invoice].Rows[2].LastErrorCode
+=23  Tables[Invoice].Rows[2].LastErrorCode
 ~          "LastErrorCode": "REMOTE_INVOICE_NUMBER_MISMATCH",
 =10  Tables[Invoice].Rows[2].Status
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 +          "UpdatedAt": "T+00:00:09",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
 +        {
@@ -130,7 +132,7 @@
 +          "TaxExclusiveTotal": 100.0000,
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
-=2  Tables[Invoice].Rows[3]
+=3  Tables[Invoice].Rows[3]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -164,10 +166,11 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:17",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 =38  Tables[InvoiceDocument].Rows[2]
 +        },
-@ 383-393 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
+@ 388-398 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
 =11
 +        {
 +          "CreatedAt": "T+00:00:00",
@@ -233,7 +236,7 @@
 +          "Status": "UNKNOWN",
 +          "TenantId": "tenant"
 +        },
-@ 458-474 "02"→"16"  Tables[MarketplaceDelivery].Rows[3]
+@ 463-479 "02"→"16"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-a5:package-a5",
 ~          "ExternalReference": "PKG-a5",
@@ -337,7 +340,7 @@
 ~          "OrderNumber": "7003",
 =7  Tables[Order].Rows[2]
 +        },
-@ 687-714 "id7"→"id8"  Tables[Order].Rows[3]
+@ 692-719 "id7"→"id8"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "7004",
 =1
@@ -404,7 +407,7 @@
 ~          "PlatformCode": "SHOPIFY",
 =100  Tables[ShipmentPackage].Rows[2]
 +        },
-@ 902-931 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 907-936 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =30
 +        {
 +          "CargoBarcode": null,

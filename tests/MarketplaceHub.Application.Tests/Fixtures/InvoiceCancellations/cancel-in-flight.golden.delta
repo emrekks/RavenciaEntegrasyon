@@ -251,6 +251,7 @@
 ~          "OrderId": "order-g1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:10:11",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 4
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-g2",
@@ -264,6 +265,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:10:18",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-g3",
@@ -277,6 +279,7 @@
 ~          "OrderId": "order-g3",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:10:25",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-g1",

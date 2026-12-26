@@ -171,6 +171,7 @@
 ~          "Status": "Accepted",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:19",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-i1",
@@ -186,6 +187,7 @@
 ~          "Status": "Accepted",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:04",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-i2",
@@ -201,6 +203,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": "remote-i4",
@@ -214,7 +217,7 @@
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
-=11  Tables[InvoiceDocument].Rows[0].FileAssetId
+=12  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-i1",
 ~          "Id": "pdf-i1",
 ~          "InvoiceId": "invoice-i1",
@@ -276,7 +279,7 @@
 +        }
 +      ]
 +    },
-@ 517-538 "MarketplaceDelivery"→"MarketplaceDeliveryState"  Tables[MarketplaceDeliveryState]
+@ 521-542 "MarketplaceDelivery"→"MarketplaceDeliveryState"  Tables[MarketplaceDeliveryState]
 =5
 ~          "CompletedAt": null,
 =1

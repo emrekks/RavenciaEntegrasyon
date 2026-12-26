@@ -83,6 +83,7 @@
           "TaxTotal": 20.0000,
           "TenantId": "tenant",
           "UpdatedAt": "T+00:00:11",
+          "VatRateChoicesJson": null,
           "Version": 3
         }
       ]

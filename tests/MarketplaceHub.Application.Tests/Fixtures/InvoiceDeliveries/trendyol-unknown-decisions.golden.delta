@@ -150,9 +150,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:02",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 217-250 "d1"→"d2"  Tables[Invoice].Rows[1]
+@ 217-251 "d1"→"d2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
@@ -161,8 +162,8 @@
 ~          "Status": "MarketplacePending",
 =3
 ~          "UpdatedAt": "T+00:00:04",
-=2
-@ 251-284 "d2"→"d3"  Tables[Invoice].Rows[2]
+=3
+@ 252-286 "d2"→"d3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =3
@@ -171,27 +172,29 @@
 ~          "Status": "MarketplaceFailed",
 =3
 ~          "UpdatedAt": "T+00:00:07",
-=2
-@ 217-250 "d1"→"d4"  Tables[Invoice].Rows[3]
+=3
+@ 217-251 "d1"→"d4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =18
 ~          "UpdatedAt": "T+00:00:20",
+=1
 ~          "Version": 4
 =1
-@ 319-352 "d4"→"d5"  Tables[Invoice].Rows[4]
+@ 322-356 "d4"→"d5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
 =14
 ~          "Status": "MarketplacePending",
 =3
 ~          "UpdatedAt": "T-02:00:00",
+=1
 ~          "Version": 1
 =1
-@ 353-386 "d5"→"d6"  Tables[Invoice].Rows[5]
+@ 357-391 "d5"→"d6"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
-=20
+=21
 ~        }
 +      ]
 +    },
@@ -209,15 +212,15 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 426-436 "d1"→"d2"  Tables[InvoiceDocument].Rows[1]
+@ 432-442 "d1"→"d2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 437-447 "d2"→"d3"  Tables[InvoiceDocument].Rows[2]
+@ 443-453 "d2"→"d3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 448-458 "d3"→"d4"  Tables[InvoiceDocument].Rows[3]
+@ 454-464 "d3"→"d4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 459-469 "d4"→"d5"  Tables[InvoiceDocument].Rows[4]
+@ 465-475 "d4"→"d5"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 470-480 "d5"→"d6"  Tables[InvoiceDocument].Rows[5]
+@ 476-486 "d5"→"d6"  Tables[InvoiceDocument].Rows[5]
 =10
 ~        }
 +      ]
@@ -347,7 +350,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 602-618 "3"→"4"  Tables[MarketplaceDelivery].Rows[5]
+@ 608-624 "3"→"4"  Tables[MarketplaceDelivery].Rows[5]
 =2
 ~          "CompletedAt": "T+00:00:15",
 =1
@@ -398,7 +401,7 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 658-676 "d2:package-d2"→"d5:package-d5"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 664-682 "d2:package-d2"→"d5:package-d5"  Tables[MarketplaceDeliveryState].Rows[1]
 =8
 ~          "ExternalReference": "PKG-d5",
 ~          "Id": "state-d5",
@@ -515,7 +518,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 777-804 "id8"→"id9"  Tables[Order].Rows[1]
+@ 783-810 "id8"→"id9"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "d2",
 =1
@@ -523,7 +526,7 @@
 =4
 ~          "OrderNumber": "d2",
 =8
-@ 805-832 "id9"→"id10"  Tables[Order].Rows[2]
+@ 811-838 "id9"→"id10"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "d3",
 =1
@@ -531,7 +534,7 @@
 =4
 ~          "OrderNumber": "d3",
 =8
-@ 833-860 "id10"→"id11"  Tables[Order].Rows[3]
+@ 839-866 "id10"→"id11"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "d4",
 =1
@@ -539,7 +542,7 @@
 =4
 ~          "OrderNumber": "d4",
 =8
-@ 861-888 "id11"→"id12"  Tables[Order].Rows[4]
+@ 867-894 "id11"→"id12"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "d5",
 =1
@@ -547,7 +550,7 @@
 =4
 ~          "OrderNumber": "d5",
 =8
-@ 889-916 "id12"→"id13"  Tables[Order].Rows[5]
+@ 895-922 "id12"→"id13"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "d6",
 =1
@@ -604,7 +607,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 975-992 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 981-998 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -650,17 +653,17 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1016-1045 "d1"→"d2"  Tables[ShipmentPackage].Rows[1]
+@ 1022-1051 "d1"→"d2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "ANOTHER-NUMBER",
 =17
-@ 1046-1075 "d2"→"d3"  Tables[ShipmentPackage].Rows[2]
+@ 1052-1081 "d2"→"d3"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 =3
 ~          "MarketplaceInvoiceStatus": "Rejected",
 =13
-@ 1046-1075 "d2"→"d4"  Tables[ShipmentPackage].Rows[3]
+@ 1052-1081 "d2"→"d4"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000004",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:18",
@@ -671,11 +674,11 @@
 ~          "UpdatedAt": "T+00:00:18",
 ~          "Version": 3
 =1
-@ 1076-1105 "d3"→"d5"  Tables[ShipmentPackage].Rows[4]
+@ 1082-1111 "d3"→"d5"  Tables[ShipmentPackage].Rows[4]
 =16
 ~          "MarketplaceInvoiceStatus": "Unknown",
 =13
-@ 1136-1165 "d5"→"d6"  Tables[ShipmentPackage].Rows[5]
+@ 1142-1171 "d5"→"d6"  Tables[ShipmentPackage].Rows[5]
 =16
 ~          "MarketplaceInvoiceStatus": "NotInvoiced",
 =12

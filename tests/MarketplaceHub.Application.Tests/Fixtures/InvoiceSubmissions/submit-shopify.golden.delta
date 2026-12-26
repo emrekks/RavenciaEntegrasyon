@@ -111,6 +111,7 @@
 ~          "OrderId": "order-s1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[0].Version
 +          "Version": 4
 +        },
 +        {
@@ -145,6 +146,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:20",
++          "VatRateChoicesJson": null,
 =10  Tables[InvoiceLine].Rows[0].Id
 ~          "Id": "invoice-line-s1",
 ~          "InvoiceId": "invoice-s1",
@@ -223,14 +225,14 @@
 +          "Currency": "TRY",
 +          "CustomerSearchName": "Golden Buyer",
 +          "CustomerSearchStamp": "id6",
-@ 379-383  Tables[Order].Rows[1].CustomerSnapshotJson
+@ 381-385  Tables[Order].Rows[1].CustomerSnapshotJson
 =5
 +          "DerivedStatus": "DELIVERED",
 +          "DiscountAmount": 0.0000,
 +          "ExternalOrderId": "s2",
 +          "GrossAmount": 120.0000,
 +          "Id": "order-s2",
-@ 389-393  Tables[Order].Rows[1].InvoiceAddressSnapshotJson
+@ 391-395  Tables[Order].Rows[1].InvoiceAddressSnapshotJson
 =5
 +          "LabelPrintedAt": null,
 +          "LastRemoteModifiedAt": "T-3.00:00:00",
