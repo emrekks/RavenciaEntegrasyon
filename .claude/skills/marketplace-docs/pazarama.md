@@ -173,6 +173,9 @@ Turkey time without offset; finance dates sent in Turkey time with milliseconds.
   önceki değerleriyle aynı olamaz") of a whole request or of one barcode in the batch result counts as already held,
   not failed (`PazaramaHttpClient.PushAsync`, `PazaramaBatchMapper.Merge`; scan finding O2, 23 Nov 2026; whether
   Pazarama also answers it per barcode is not documented, the panel accepts both).
+- One refused barcode refuses the whole price or stock request, and the answer does not name it in a field the panel reads.
+  A gathered send (`PriceSendGathering`, off by default) is split in halves to find it. A list of several lines of which
+  Pazarama took none counts as a refusal of the request, not of its lines: they go again one by one (`PazaramaPriceStockPush`).
 - A discount of 70% or more goes to approval. Price/stock results can take up to 4 h; product batch results are
   queryable for 4 h.
 - Orders without a package get a virtual package `order:{orderNumber}`.
