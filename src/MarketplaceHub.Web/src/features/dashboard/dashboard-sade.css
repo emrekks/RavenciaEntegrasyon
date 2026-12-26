@@ -49,23 +49,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-bd-r .rr-logo { width: 22px; height: 22px; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-bd-r b { font-weight: 600; white-space: nowrap; }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-bd-r > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-metrics.rr-perf article { position: relative; overflow: visible; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm { position: relative; display: grid; gap: 2px; padding: 14px 16px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; outline: none; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm:hover { border-color: var(--rr-line-strong); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm small { color: var(--rr-muted); font-size: 13px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm strong { font-size: 24px; font-weight: 600; line-height: 1.3; }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-trend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-trend em:not(.rv-change) { color: var(--rr-subtle); font-style: normal; font-weight: 400; } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-trend.rr-up { color: var(--rr-ok); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-trend.rr-down { color: var(--rr-bad); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-detail-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-dcard { display: grid; grid-template-rows: auto 1fr auto; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctools { display: flex; gap: 8px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctools .rr-trigger { width: auto; min-width: 140px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-dbody { display: grid; gap: 12px; align-content: start; padding: 0 16px 16px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctotal { display: grid; gap: 2px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctotal small { color: var(--rr-muted); font-size: 13px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctotal strong { font-size: 26px; font-weight: 600; line-height: 1.25; }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-chart { position: relative; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-chart svg { display: block; width: 100%; height: auto; overflow: visible; } }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-chart .rr-grid line { stroke: var(--rr-line); }
@@ -89,54 +74,15 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-legend span { display: inline-flex; align-items: center; gap: 6px; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-legend i { width: 18px; height: 0; border-top: 2px solid var(--rr-violet); }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-legend .rr-lg-prev { border-top: 2px dashed var(--rr-subtle); } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-chan { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px; padding-top: 4px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-donut { display: grid; place-items: center; width: 168px; height: 168px; border-radius: 50%; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-donut > div { display: grid; justify-items: center; width: 116px; height: 116px; align-content: center; background: var(--rr-surface); border-radius: 50%; text-align: center; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-donut small { color: var(--rr-muted); font-size: 12px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-donut strong { font-size: 22px; font-weight: 600; line-height: 1.2; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-donut span { color: var(--rr-subtle); font-size: 11.5px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist li { display: grid; grid-template-columns: 8px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist i { width: 8px; height: 8px; border-radius: 50%; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist .rr-logo { width: 22px; height: 22px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist b { font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-dfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; color: var(--rr-muted); border-top: 1px solid var(--rr-line); font-size: 13px; }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-hpill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 7px; color: var(--rr-ink); border: 1px solid var(--rr-line-strong); border-radius: 999px;
   font-size: 12.5px; font-weight: 500; } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-hpill .rr-st { width: 15px; height: 15px; }
-@media (max-width: 1024px) {
-:is(main .rr.rr-dashboard, .rr-layer) .rr-detail-grid { grid-template-columns: 1fr; }
-}
 
 @layer features { @media (max-width: 760px) { :is(main .rr.rr-dashboard, .rr-layer) .rr-opgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard { grid-template-columns: minmax(0, 1fr) auto; } } }
-@media (max-width: 760px) { :is(main .rr.rr-dashboard, .rr-layer) .rr-chan { grid-template-columns: 1fr; justify-items: center; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist { width: 100%; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctools { width: 100%; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctools .rr-anchor { flex: 1; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-ctools .rr-trigger { min-width: 0; width: 100%; }
+@media (max-width: 760px) {
 :is(main .rr.rr-dashboard, .rr-layer) .rr-ph .rr-acts .rr-anchor { flex: 1; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-ph .rr-acts .rr-trigger { width: 100%; min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-ctip { width: 250px; } }
-
-:is(main .rr.rr-dashboard, .rr-layer) .rr-dcard { container-type: inline-size; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-clist b { padding-left: 8px; text-align: right; }
-@container (max-width: 440px) {
-:is(main .rr.rr-dashboard, .rr-layer) .rr-chan { grid-template-columns: 1fr; justify-items: center; gap: 16px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-chan .rr-clist { width: 100%; }
-}
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm { gap: 4px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-avg { margin-top: 4px; color: var(--rr-muted); font-size: 12.5px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-avg b { color: var(--rr-ink); font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-range { position: relative; height: 6px; margin: 10px 0 2px; border-radius: 3px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--rr-violet) 25%, transparent), color-mix(in srgb, var(--rr-violet) 75%, transparent)); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-range i { position: absolute; top: 50%; width: 12px; height: 12px; border: 2px solid var(--rr-surface); border-radius: 50%; background: var(--rr-ink); transform: translate(-50%, -50%); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-ends { display: flex; justify-content: space-between; gap: 8px; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-ends span { display: grid; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-ends span + span { text-align: right; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-ends small { color: var(--rr-subtle); font-size: 11.5px; white-space: nowrap; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm .rr-ends b { color: var(--rr-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-mxwrap { border-top: 1px solid var(--rr-line); overflow-x: auto; overflow-y: hidden; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-mxt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; } }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-mxt th { padding: 9px 12px; color: var(--rr-muted); font-size: 12px; font-weight: 500; text-align: left; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line); white-space: nowrap; }
@@ -211,7 +157,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-mx-foot .rr-legend i.rr-mx-l { width: 8px; height: 8px; border-top: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-mx-foot .rr-legend i.rr-mx-l.rr-off { border: 1px dashed var(--rr-line-strong); } }
 /* live-only additions */
-:is(main .rr.rr-dashboard, .rr-layer) .rr-opcard > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm > .rr-bd { display: none; }
+:is(main .rr.rr-dashboard, .rr-layer) .rr-opcard > .rr-bd { display: none; }
 /* while the report loads the trend, average and range keep their place but stay hidden, so they appear in place */
 :is(main .rr.rr-dashboard, .rr-layer) .rr-crows.rr-crows-wait > * { visibility: hidden; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-kc.rr-kc-wait :is(.rr-trend, .rr-avg, .rr-krange) { visibility: hidden; }
@@ -225,7 +171,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows.rr-crows { gap: 6px; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-crows > .rr-crow { position: relative; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-crows > .rr-crow + .rr-crow::before { content: ""; position: absolute; left: 10px; right: 10px; top: -4px; height: 1px; background: var(--rr-line); pointer-events: none; } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-opcard:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard:focus-visible > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer) .rr-pcardm:focus-visible > .rr-bd { display: grid;
+:is(main .rr.rr-dashboard, .rr-layer) .rr-opcard:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard:focus-visible > .rr-bd { display: grid;
   }
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-hpill .inv-glyph { width: 15px; height: 15px; flex: none; } }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-ph .rr-date .date-range-picker-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -297,8 +243,6 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-cv { display: grid; justify-items: end; } }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-cv b { font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-cv small { font-size: 12px; font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-cv small.rr-up { color: var(--rr-ok); }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-cv small.rr-down { color: var(--rr-bad); }
 
 @layer features { @media (max-width: 1024px) { :is(main .rr.rr-dashboard, .rr-layer) .rr-kgrid { grid-template-columns: 1fr 1fr; } } }
 @media (max-width: 1024px) { :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc:nth-child(2) { border-right: 0; } }
@@ -360,7 +304,6 @@ main .rr.rr-dashboard > * { min-width: 0; }
 
 @layer features { /* channel percentages and KPI trend values keep one width for every row and period, so the bars and the "önceki döneme göre" note do not move when the figures change */
 :is(main .rr.rr-dashboard, .rr-layer) .rr-crow > .rr-cv { min-width: 64px; font-variant-numeric: tabular-nums; } }
-:is(main .rr.rr-dashboard, .rr-layer) .rr-trend .rr-trend-v { min-width: 0; font-variant-numeric: tabular-nums; }
 /* when the integration rows turn into grid cards the hover fills the whole row, not each cell with the gaps left bare */
 
 @layer features { @media (max-width: 1024px) { :is(main .rr.rr-dashboard, .rr-layer) .rr-mxt tbody tr:hover { background: var(--rv-hover, var(--rr-hover)); } } }
@@ -577,7 +520,6 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer) .rr-opca
 :root main .rr.rr-dashboard :is(.rr-opcard, .rr-kc) .rr-op-x { margin-left: 4px; font-size: 10.5px; letter-spacing: -.1px; white-space: nowrap; }
 :root main .rr.rr-dashboard :is(.rr-opcard, .rr-kc) .rr-op-x .rr-op-sep { margin-inline: 2px; }
 :root main .rr.rr-dashboard .rr-kc > strong .rr-op-x { display: inline; }
-:root main .rr.rr-dashboard .rr-kc .rr-op-drop { display: none; }
 }
 @layer features { /* Gelecek Hakediş note: amount, day, separator, logos and name sit on one rhythm (6 px), the separator hugging both
    neighbours equally (4 px) like "8 Bekleyen | 2 Yaklaşan" on the other cards. */

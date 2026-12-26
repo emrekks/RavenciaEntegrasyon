@@ -883,7 +883,6 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 }
 .app-shell.stitch-shell main .category-attribute-field-head strong { white-space: normal; }
 
-.variant-header-action-shell > .variant-header-action-menu { display: none !important; }
 .variant-header-action-menu-portal button strong { font-size: var(--rv-font-size-sm); }
 .publish-platform-fact-publication dd { display: flex; min-width: 0; align-items: center; gap: 5px; }
 .publish-platform-fact-publication .publish-platform-status { max-width: 100%; min-height: 30px; box-sizing: border-box; padding-inline: 8px; font-size: 11px; white-space: normal; line-height: 1.25; padding-block: 4px; text-align: left; }
