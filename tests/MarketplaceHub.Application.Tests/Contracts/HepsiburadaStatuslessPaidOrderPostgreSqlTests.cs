@@ -1,12 +1,14 @@
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests.Contracts;
 
 // The paid-order list carries Open and Unpacked orders. An item without any status used to be passed over in silence: the
-// order is named in an issue and read by its number; one of another named status stays out as before.
+// order is named in an issue and read by its number, and so is one with a status the panel does not know; one of another known
+// status stays out as before.
 [Collection("postgres-integration")]
 public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -17,15 +19,35 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
             [new RemoteOrderLine($"{number}-1", "SKU-H1", null, "Ürün", 1m, 50m, 20m, status ?? "")], [], "{}")
         { LifecycleStatus = status };
 
-    [PostgreSqlFact]
-    public async Task AnOrderListedWithoutAStatusIsSaidAndReadByItsNumber()
+    [Theory]
+    [InlineData("Open", false)]
+    [InlineData("Unpacked", false)]
+    [InlineData("Packaged", false)]
+    [InlineData("Delivered", false)]
+    [InlineData("CancelledByMerchant", false)]
+    [InlineData("CancelledBySomeoneNew", false)]
+    [InlineData("Returned", false)]
+    [InlineData("ClaimCreated", false)]
+    [InlineData("OnHold", true)]
+    [InlineData(null, true)]
+    public void OnlyAStatusThePanelDoesNotKnowIsNamed(string? status, bool named)
+    {
+        var issues = HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus([Remote("4000000006", status), Remote("4000000006", status)], Start);
+        Assert.Equal(named ? ["4000000006"] : [], issues.Select(issue => issue.RereadOrderId));
+        Assert.Empty(HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus([Remote("4000000006", status)], Start.AddMonths(2)));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData(null, "durum bilgisi olmadan")]
+    [InlineData("OnHold", "panelin tanımadığı bir durumla (OnHold)")]
+    public async Task AnOrderListedWithoutAKnownStatusIsSaidAndReadByItsNumber(string? status, string said)
     {
         var run = new GoldenRun(fixture, "HEPSIBURADA");
         await run.SeedAsync();
         var port = new GoldenMarketplace();
         var read = new List<string>();
         var known = false;
-        port.Answers["orders.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new([Remote("4000000004", null), Remote("4000000005", "ClaimCreated")], null, false, 2));
+        port.Answers["orders.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new([Remote("4000000004", status), Remote("4000000005", "ClaimCreated")], null, false, 2));
         port.Answers["packages.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrderPackage>>.Success(new([], null, false, 0));
         AdapterResult<RemoteOrder> Get(object?[] args)
         {
@@ -47,7 +69,7 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
         {
             var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode);
             Assert.Contains("4000000004", issue.Summary, StringComparison.Ordinal);
-            Assert.Contains("durum bilgisi olmadan", issue.Summary, StringComparison.Ordinal);
+            Assert.Contains(said, issue.Summary, StringComparison.Ordinal);
             Assert.False(await db.Orders.AnyAsync(x => x.TenantId == run.Tenant.Id));
         }
 
