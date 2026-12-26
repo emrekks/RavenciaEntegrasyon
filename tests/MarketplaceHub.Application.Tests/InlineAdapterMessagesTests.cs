@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -28,6 +29,18 @@ public sealed class InlineAdapterMessagesTests
         Assert.EndsWith("Şimdi tamamlanamadı; birazdan yeniden deneyin.", (Error(message) with { RetryAfter = TimeSpan.FromSeconds(30) }).InlineMessage(), StringComparison.Ordinal);
         Assert.Equal($"Shopify kendi tarafında bir hata bildirdi. {InlineAdapterMessages.OutcomeUnknown}", Error(message).InlineMessage(outcomeUnknown: true));
         Assert.Equal("Shopify kendi tarafında bir hata bildirdi.", Error(message).WithoutRetryPromise());
+    }
+
+    // The connection window says itself "save again": the answer's own "try again" is not said a second time.
+    [Fact]
+    public void ACredentialCheckThatCouldNotFinish_AsksToTryAgainOnce()
+    {
+        var reason = Error("Trendyol istek kotası dolu olduğu için istek gönderilmedi; yeniden denenecek.").InlineMessage();
+        var message = ConnectionCredentialSave.Message("TRENDYOL", refused: false, saved: false, reason);
+        Assert.EndsWith("Biraz sonra yeniden kaydedin. Pazaryerinin yanıtı: Trendyol istek kotası dolu olduğu için istek gönderilmedi.", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("yeniden deneyin", message, StringComparison.Ordinal);
+        // Saved but unverified: the answer's advice is the only one, so it stays.
+        Assert.Contains("yeniden deneyin", ConnectionCredentialSave.Message("TRENDYOL", refused: false, saved: true, reason), StringComparison.Ordinal);
     }
 
     // Every such text the adapters hold is one the translation knows: a new wording fails here.

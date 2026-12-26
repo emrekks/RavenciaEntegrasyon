@@ -20,6 +20,9 @@ public static partial class InlineAdapterMessages
     /// <summary>The reason alone, for a sentence that says itself what follows.</summary>
     public static string WithoutRetryPromise(this AdapterError error) => Promise().Replace(error.SafeMessage, ".");
 
+    /// <summary>The same for a text already in either form (a job's summary), where the sentence around it gives its own advice.</summary>
+    public static string WithoutRetryPromise(this string message) => Advice().Replace(Promise().Replace(message, "."), "");
+
     public static string Translate(string message, TimeSpan? retryAfter, bool outcomeUnknown = false) =>
         Promise().Replace(message, match => $". {(outcomeUnknown ? OutcomeUnknown : $"Şimdi tamamlanamadı; {When(match.Groups["when"].Value, retryAfter)} yeniden deneyin.")}");
 
@@ -35,6 +38,10 @@ public static partial class InlineAdapterMessages
     // The last clause up to "yeniden denenecek." or "yeniden denenir.", with the mark or the "ve" that joins it to the reason.
     [GeneratedRegex(@"(?:\s+ve|[;.,])\s+(?![Oo]kumalar\b)(?<when>(?:(?!\sve\s)[^;.,])*?)\byeniden denen(?:ecek|ir)\.", RegexOptions.CultureInvariant)]
     private static partial Regex Promise();
+
+    // What Translate puts in the promise's place.
+    [GeneratedRegex(@"\s*Şimdi tamamlanamadı; [^.]*?yeniden deneyin\.", RegexOptions.CultureInvariant)]
+    private static partial Regex Advice();
 
     [GeneratedRegex(@"\d+ dakika sonra|[Ss]üre dolunca", RegexOptions.CultureInvariant)]
     private static partial Regex NamedWait();
