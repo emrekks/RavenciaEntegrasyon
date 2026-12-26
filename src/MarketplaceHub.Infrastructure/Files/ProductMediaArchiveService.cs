@@ -310,9 +310,10 @@ public sealed class ProductMediaArchiveService(
         var leftovers = store.SweepLeftovers(tenantId, recorded, LeftoverAge, timeProvider.GetUtcNow());
         if (leftovers > 0) _log.LogInformation("Picture archive removed {Count} leftover files no record points at", leftovers);
 
-        // Our own copies, every version: the least recently verified first.
+        // Our own copies, every version: the least recently verified first. Not one of a removed picture the disk would not delete:
+        // checking it would restamp the record whose first refusal the stuck-file problem counts from.
         var files = await db.FileAssetArchives
-            .Where(x => x.TenantId == tenantId && x.Status == FileAssetArchiveStatus.Archived && x.ArchivePath != null)
+            .Where(x => x.TenantId == tenantId && x.Status == FileAssetArchiveStatus.Archived && x.ArchivePath != null && x.FailureReason != DeleteRefused)
             .OrderBy(x => x.LastVerifiedAt != null).ThenBy(x => x.LastVerifiedAt).ThenBy(x => x.Id)
             .Take(options.VerifyFileBatch)
             .ToListAsync(cancellationToken);
