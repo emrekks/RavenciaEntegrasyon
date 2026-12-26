@@ -129,7 +129,6 @@ internal sealed partial class ReturnQueryService
         var stockDispositionAvailable = sourceLines.Count == 0
             ? ReturnCustomerRequestPolicy.StockDispositionAllowed(claim.Status, null, ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith))
             : lines.Any(line => line.StockDispositionAvailable);
-        var package = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderByDescending(x => x.StatusOccurredAt).FirstOrDefaultAsync(cancellationToken);
         var customer = Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
         return ServiceResult<ReturnDetailView>
             .Ok(new(claim.Id, claim.ExternalClaimId, order.OrderNumber,
