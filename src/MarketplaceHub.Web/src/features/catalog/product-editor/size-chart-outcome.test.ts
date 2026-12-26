@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiRequestError, clientTimeoutCode, clientWriteTimeoutMessage } from '../../../shared/api'
-import { chartDrawnMeanwhile, isUnknownSizeChartOutcome, sizeChartFailureMessage, sizeChartGenerateInit, sizeChartTimeoutMessage, unknownSizeChartOutcomeMessage } from './size-chart-outcome'
+import { chartDrawnMeanwhile, finishedSizeChartMessage, isUnknownSizeChartOutcome, sizeChartFailureMessage, sizeChartGenerateInit, sizeChartTimeoutMessage, unknownSizeChartOutcomeMessage } from './size-chart-outcome'
 
 describe('a size chart try whose answer was lost', () => {
   it('never shows the cryptic idempotency text: the key held as unknown or running reads as a plain retry hint', () => {
@@ -9,6 +9,12 @@ describe('a size chart try whose answer was lost', () => {
       expect(isUnknownSizeChartOutcome(reason)).toBe(true)
       expect(sizeChartFailureMessage(reason)).toBe(unknownSizeChartOutcomeMessage)
     }
+  })
+
+  it('says the chart was drawn when the request is done but its answer was not kept, and looks for it', () => {
+    const reason = new ApiRequestError('İşlem daha önce tamamlandı.', 409, 'IDEMPOTENCY_RESPONSE_NOT_KEPT')
+    expect(isUnknownSizeChartOutcome(reason)).toBe(true)
+    expect(sizeChartFailureMessage(reason)).toBe(finishedSizeChartMessage)
   })
 
   it('treats the proxy\'s bare 502/503/504 and a dropped connection as unknown', () => {

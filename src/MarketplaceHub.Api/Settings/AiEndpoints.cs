@@ -136,7 +136,8 @@ public static class AiEndpoints
             return refusal == AiRunGate.Refusal.SubjectBusy
                 ? Problem(http, new("SIZE_CHART_BUSY", "Bu ürün için beden tablosu zaten hazırlanıyor; bitmesini bekleyin.", 409))
                 : Problem(http, new("AI_BUSY", $"Aynı anda en fazla {AiRunGate.PerTenant} beden tablosu hazırlanabilir; biri bitince tekrar deneyin.", 429));
-        try { return Results.Ok(await service.GenerateAsync(tenant.TenantId, tenant.UserId, id, request, http.RequestAborted)); }
+        // Vazgeç closes the request: the paid drawing stops with it (D4), although a keyed write otherwise outlives its client.
+        try { return Results.Ok(await service.GenerateAsync(tenant.TenantId, tenant.UserId, id, request, Catalog.IdempotencyMiddleware.ClientAborted(http))); }
         catch (SizeChartException exception) { return Problem(http, new(exception.Code, exception.Message, exception.Status)); }
     }
 

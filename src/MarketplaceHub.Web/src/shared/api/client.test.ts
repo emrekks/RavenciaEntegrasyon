@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError, backgroundPollInit, clientTimeoutCode, clientTimeoutMessage, fileTimeoutMs, hubApi, hubFile, hubPoll, onUnauthorized, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, trackUserActivity } from './client'
+import { ApiRequestError, backgroundPollInit, clientTimeoutCode, clientTimeoutMessage, fileTimeoutMs, hubApi, hubFile, hubPoll, onUnauthorized, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, stillRunningMessage, trackUserActivity } from './client'
 
 const respond = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
@@ -199,6 +199,33 @@ describe('a request that lands while a new version starts', () => {
     expect(calls).toBe(2)
     expect(await send()).not.toHaveProperty('resent', true)
     vi.useRealTimers()
+  })
+
+  it('waits for the outcome of a write whose answer was lost while the server still handles it', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/auth/csrf') return jsonResponse(200, { token: 'gw' })
+      calls += 1
+      if (calls === 1) throw new TypeError('Failed to fetch')
+      return calls === 2 ? jsonResponse(409, { code: 'IDEMPOTENCY_IN_PROGRESS', title: 'Aynı istek hâlâ işleniyor.' }) : jsonResponse(200, { status: 'QUEUED' })
+    }))
+    const result = hubApi<{ status: string }>('/invoice-workspace/confirm', { method: 'POST', headers: { 'Idempotency-Key': 'k1' }, body: '{}' })
+    await vi.advanceTimersByTimeAsync(6000)
+    await expect(result).resolves.toEqual({ status: 'QUEUED' })
+    expect(calls).toBe(3)
+    vi.useRealTimers()
+  })
+
+  it('answers "still running" at once when the first send itself is told so', async () => {
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/auth/csrf') return jsonResponse(200, { token: 'gw' })
+      calls += 1
+      return jsonResponse(409, { code: 'IDEMPOTENCY_IN_PROGRESS', title: 'Aynı istek hâlâ işleniyor.' })
+    }))
+    await expect(hubApi('/invoice-workspace/confirm', { method: 'POST', headers: { 'Idempotency-Key': 'k1' }, body: '{}' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_IN_PROGRESS', message: stillRunningMessage })
+    expect(calls).toBe(1)
   })
 
   it('does not send a write again when the API itself answered 502 with a problem (the key is held as unknown)', async () => {

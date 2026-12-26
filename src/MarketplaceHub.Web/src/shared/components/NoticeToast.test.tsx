@@ -68,6 +68,12 @@ describe('notice toast', () => {
     expect(view.querySelector('p')?.textContent).toBe('Ad zorunlu.')
   })
 
+  it('tells a finished action whose answer was not kept as done, not as a failure', () => {
+    const view = render(<ErrorToast title="Ürün Oluşturulamadı" error={new ApiRequestError('İşlem daha önce tamamlandı.', 409, 'IDEMPOTENCY_RESPONSE_NOT_KEPT')} />)
+    expect(view.querySelector('.app-toast')?.className).toContain('app-toast-info')
+    expect(view.querySelector('strong')?.textContent).toBe('İşlem Tamamlandı')
+  })
+
   it('tells a still-running answer (409 IDEMPOTENCY_IN_PROGRESS) calmly, as information', () => {
     const view = render(<ErrorToast title="Ürün Oluşturulamadı" error={new ApiRequestError(stillRunningMessage, 409, 'IDEMPOTENCY_IN_PROGRESS')} />)
     expect(view.querySelector('.app-toast')?.className).toContain('app-toast-info')
