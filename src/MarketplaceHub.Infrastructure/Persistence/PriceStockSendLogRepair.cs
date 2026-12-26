@@ -125,6 +125,8 @@ internal static class PriceStockSendLogRepair
             return new(PriceStockSendResults.Failed, PriceStockService.PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
         if (string.Equals(line.ErrorCode, PriceStockService.StockOnlyAppliedCode, StringComparison.Ordinal))
             return new(PriceStockSendResults.Failed, PriceStockService.StockOnlyAppliedCode, $"Stok yazıldı, fiyat reddedildi: {line.Status}. Fiyat sonraki gönderimde yeniden denenecek.");
+        if (string.Equals(line.ErrorCode, PriceStockService.StockRefusedPriceWrittenCode, StringComparison.Ordinal))
+            return new(PriceStockSendResults.Rejected, PriceStockService.StockRefusedPriceWrittenCode, PriceStockService.StockRefusedPriceWrittenText(line.Status));
         if (line.Succeeded) return new(PriceStockSendResults.Applied, null, RepairedNote);
         return new(PriceStockSendResults.Rejected, ProductJobService.SafeCode(line.ErrorCode) ?? "PRICE_INVENTORY_LINE_REJECTED",
             $"Pazar yeri fiyat-stok satırını reddetti{(line.Status is { Length: > 0 } status ? " — " + status : "")}.");

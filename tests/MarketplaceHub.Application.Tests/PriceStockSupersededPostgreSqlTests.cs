@@ -1313,6 +1313,51 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // Shopify writes the price and refuses the stock for good: the price is recorded as sent (offer, send log and write model), the
+    // stock is not, and neither goes again by itself, as after any refusal; the next stock change goes with the price as before.
+    [PostgreSqlFact]
+    public async Task Shopify_ARefusedStockWhosePriceWasWritten_KeepsThePriceAndIsNotSentAgain()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("SHOPIFY");
+        var marketplace = new Marketplace("SHOPIFY");
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+        await SetSafetyStockAsync(seed, 1m);
+        marketplace.LineAnswers[$"op-{marketplace.Operations.Count + 1}"] = new(Barcode, false, null, PriceStockService.StockRefusedPriceWrittenCode, false, "Stock refused");
+        var job = await CatchUpAsync(seed, marketplace, "refused");
+        var result = await SendToEndAsync(seed, marketplace, job!.Id, "refused");
+
+        Assert.Equal((JobCompletionKind.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE"), (result.Kind, result.ErrorCode));
+        var offer = await OfferAsync(seed);
+        Assert.Equal((110m, 5m), (offer.LastSentSalePrice, offer.LastSentQuantity));
+        await using (var db = fixture.CreateContext())
+        {
+            var row = await db.PriceStockSendLogs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobId == job.Id);
+            Assert.Equal((PriceStockSendResults.Rejected, PriceStockService.StockRefusedPriceWrittenCode, "Fiyat yazıldı, stok reddedildi: Stock refused."), (row.Result, row.ErrorCode, row.ErrorMessage));
+            var model = await db.OfferWriteStates.AsNoTracking().SingleAsync(x => x.OfferId == seed.OfferId);
+            Assert.Equal((110m, "APPLIED", 5m, "REJECTED"), (model.PriceConfirmedSale, model.PriceLastResult, model.StockConfirmed, model.StockLastResult));
+            var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.Code == "SHOPIFY_INVENTORY_REJECTED");
+            Assert.Equal((IssueStatus.Open, $"{Barcode}: Fiyat yazıldı, stok reddedildi: Stock refused."), (issue.Status, issue.Summary));
+        }
+
+        var pushes = marketplace.Operations.Count;
+        for (var scan = 0; scan < 3; scan++)
+        {
+            seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+            Assert.Null(await CatchUpAsync(seed, marketplace, $"later-{scan}"));
+        }
+        Assert.Equal(pushes, marketplace.Operations.Count);
+
+        await SetSafetyStockAsync(seed, 2m);
+        var next = await CatchUpAsync(seed, marketplace, "next");
+        var line = Assert.Single(Lines(next!));
+        Assert.Equal((3m, 110m, false), (line.Quantity, line.SalePrice, line.PriceOmitted));
+        Assert.True((await SendToEndAsync(seed, marketplace, next!.Id, "next")).Succeeded);
+        Assert.Equal(0, await OpenLineIssuesAsync(seed));
+    }
+
     // Second review of 8 Dec 2026: a cut code whose barcode then changes. The offer's next send goes to the new code, so the
     // old code's "not sent" record closes with it instead of waiting 30 days for the retention.
     [PostgreSqlFact]

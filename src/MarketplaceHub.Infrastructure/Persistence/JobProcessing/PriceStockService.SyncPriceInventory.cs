@@ -525,7 +525,7 @@ internal sealed partial class PriceStockService
         var (isHepsiburada, isPttAvm, isTrendyol) = (sync.IsHepsiburada, sync.IsPttAvm, sync.IsTrendyol);
         var (offers, lineByBarcode, sendLog) = (sync.Offers, sync.LineByBarcode, sync.SendLog);
         var (StockCurrent, PriceCurrent) = (sync.StockCurrent, sync.PriceCurrent);
-        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0; var stockOnly = 0;
+        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0; var stockOnly = 0; var priceWritten = 0;
         var movedMarks = new List<MovedMark>();
         var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
@@ -592,12 +592,7 @@ internal sealed partial class PriceStockService
             if (found.Found && string.Equals(found.Remote!.ErrorCode, PriceOnlyAppliedCode, StringComparison.Ordinal))
             {
                 notSent++;
-                if (PriceCurrent(line) && !line.PriceHeld && !line.PriceOmitted)
-                {
-                    offer.LastPriceHash = line.PriceHash;
-                    PriceInventorySendPolicy.RecordSent(offer, line with { QuantityOmitted = true }, payload.SubmittedAt ?? timeProvider.GetUtcNow());
-                    offer.BumpVersion();
-                }
+                RecordPriceAlone(line, offer);
                 sendLog.Settle(line, PriceStockSendResults.Failed, PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
                 await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için {PriceStockLineIssues.PriceWrittenText}. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
@@ -679,6 +674,15 @@ internal sealed partial class PriceStockService
                 await RecordIssue(tenantId, TrendyolPriceRefusal.Key(connectionId, line.VariantId), TrendyolPriceRefusal.Code, summary, cancellationToken);
                 sendLog.Settle(line, PriceStockSendResults.Rejected, TrendyolPriceRefusal.Code, Short(summary, 500));
             }
+            else if (string.Equals(found.Remote!.ErrorCode, StockRefusedPriceWrittenCode, StringComparison.Ordinal))
+            {
+                // Refused like any other line, except that Shopify holds its price now: the price is recorded as sent, the stock is not.
+                failed++; priceWritten++;
+                RecordPriceAlone(line, offer);
+                sendLog.Settle(line, PriceStockSendResults.Rejected, StockRefusedPriceWrittenCode, Short(StockRefusedPriceWrittenText(found.Remote.Status), 500));
+                await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:SHOPIFY_INVENTORY_REJECTED", "SHOPIFY_INVENTORY_REJECTED",
+                    $"{line.Barcode}: {StockRefusedPriceWrittenText(found.Remote.Status)}", cancellationToken);
+            }
             else
             {
                 sendLog.Settle(line, PriceStockSendResults.Rejected, SafeCode(found.Remote!.ErrorCode) ?? "PRICE_INVENTORY_LINE_REJECTED", RemoteRefusalReason(found.Remote));
@@ -686,11 +690,20 @@ internal sealed partial class PriceStockService
                     $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, stockOnly, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
+        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, stockOnly, priceWritten, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
+
+        // The line's price is the marketplace's while its stock is not: the price mark moves on where it still names the price the line carried.
+        void RecordPriceAlone(PriceInventoryPushLine line, ChannelOffer offer)
+        {
+            if (!PriceCurrent(line) || line.PriceHeld || line.PriceOmitted) return;
+            offer.LastPriceHash = line.PriceHash;
+            PriceInventorySendPolicy.RecordSent(offer, line with { QuantityOmitted = true }, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+            offer.BumpVersion();
+        }
     }
 
     // The answer is closed: the "not sent" records, the follow-up sends of values that moved, the offers' save, the link health, the listing lookups, PTT AVM's partial check and the job's result.
-    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, int stockOnly, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
+    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, int stockOnly, int priceWritten, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
         Dictionary<Guid, string> unknownCodes, List<Guid> confirmedCodes, HashSet<Guid> succeededVariants, List<string> stockThrough, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
@@ -714,7 +727,7 @@ internal sealed partial class PriceStockService
         var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, pttAvmAfter, correlationId, cancellationToken) : null;
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
-            : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
+            : success == 0 && priceWritten == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
             : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
