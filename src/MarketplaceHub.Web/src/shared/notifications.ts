@@ -261,7 +261,7 @@ export function normalizeNotificationKind(message: string, kind: AppNotification
   if (kind === 'warning') return kind
   // A count of none ("3 başarılı, 0 başarısız") reports no failure, nor does a sentence about marking failures as seen.
   const normalized = message.toLocaleLowerCase('tr-TR')
-    .replace(/(?<![\d.,])0\s+(?:başarısız|hatalı|hata)|hata\s+(?:yok|kalmadı|görüldü|sayımından|yeniden\s+sayılır)/gu, '')
+    .replace(/(?<![\d.,])0\s+(?:başarısız|hatalı|hata|reddedildi)|hata\s+(?:yok|kalmadı|görüldü|sayımından|yeniden\s+sayılır)/gu, '')
   if (/(hata|başarısız|kaydedilemedi|güncellenemedi|silinemedi|oluşturulamadı|alınamadı|bulunamadı|geçersiz|uygulanamadı|okunamadı|yenilenemedi|eşlenemedi|sorgulanamadı|aktarılamadı|gönderilemedi|inceleme bekliyor|reddi|reddedildi|yayın uyarısı|eşlemesi (?:yok|gerek)|zorunlu özellik)/u.test(normalized)) return 'error'
   if (/(kuyruğa\s+alındı|sıraya\s+alındı|aktarım\s+(?:başladı|sürüyor|sırada)|gönderiliyor|sonucu?\s+henüz\s+bilinmiyor|kuyrukta|işleniyor|sonucu\s+(?:henüz\s+)?bekleniyor|incelemesi\s+bekleniyor|onayı\s+bekleniyor|yeniden\s+kuyruğa|waiting(?:fraudcheck|[_\s-]*approval)|pending|processing|salt-okunur)/u.test(normalized)) return 'info'
   return kind
@@ -882,7 +882,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     id: row.clientKey.slice(0, 120),
     message: row.message,
     // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
-    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : cancelled ? 'warning' : row.clientKey.startsWith(newOrderNoticePrefix) ? 'info' : severityKind(row.severity),
+    kind: cancelled ? 'warning' : row.clientKey.startsWith(newOrderNoticePrefix) ? 'info' : severityKind(row.severity),
     createdAt: row.createdAt,
     ...serverRead(row, previous),
     href,
@@ -927,7 +927,7 @@ function catchUpNotification(row: NewOrderNoticeRow, card: Record<string, unknow
   }
 }
 
-const newOrderSignature = (notification: AppNotification) => JSON.stringify([notification.message, notification.href, notification.read, notification.storeName, subjectsOf(notification).map(subject => subject.label)])
+const newOrderSignature = (notification: AppNotification) => JSON.stringify([notification.kind, notification.message, notification.href, notification.read, notification.storeName, subjectsOf(notification).map(subject => subject.label)])
 
 /** Brings the server's new-order notifications into the history; returns whether the history changed. */
 export function syncNewOrderNotices(rows: NewOrderNoticeRow[]) {

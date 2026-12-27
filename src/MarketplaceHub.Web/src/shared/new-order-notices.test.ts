@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bellKind } from './notification-kind'
 import { clearNotificationHistory, markNotificationRead, markNotificationsUnread, readNotificationHistory, removeNotifications, syncNewOrderNotices, type NewOrderNoticeRow } from './notifications'
 import { startNotificationCenterSink } from './notification-center'
 import { presentNotification } from './notification-describe'
@@ -181,6 +182,11 @@ describe('job alerts in the bell', () => {
     })
   }
   const alerts = () => readNotificationHistory().filter(item => item.id.startsWith('job-alert:'))
+
+  it('reads finished work as the success the server calls it, not as a warning', () => {
+    syncNewOrderNotices([{ ...dead, clientKey: 'job-alert:fullstock:0123:done', severity: 'SUCCESS', title: 'Stok ve Fiyat Kontrolü Tamamlandı', message: 'Stok ve fiyat kontrolü bitti: 3 uygulandı, 0 reddedildi.' }])
+    expect(alerts().map(item => [item.kind, bellKind(item)])).toEqual([['success', 'INFO']])
+  })
 
   it('adds a dead job as an error and a review as a warning, once, leading to the job', () => {
     expect(syncNewOrderNotices([dead, { ...dead, clientKey: 'job-alert:20261127:fedcba9876543210', severity: 'WARNING', title: 'İş İnceleme Bekliyor', createdAt: '2026-11-27T11:05:00Z' }])).toBe(true)
