@@ -654,6 +654,12 @@ Satır istekler gidince yazılır; Pazarama'nın sonradan bildirdiği satır ret
 yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
 [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
 
+## Hepsiburada ürün güncelleme kotası
+
+Anahtar `Hepsiburada:ProductUpdateQuota`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA`: `shadow` (varsayılan) dakikada 100
+istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak dakikada 94 istekte tutar, fazlasını bekletir (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp
+yeniden deploy (uygulama açılırken okunur); geri almak: satırı silip yeniden deploy.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
@@ -1280,8 +1286,9 @@ bunu bildirir.
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
 dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
-altındaki sorgu dosyaları için verir). O deponun başka bir dosyasını (örneğin `planlar/` altındaki bir ölçüm kaydını) taslak PR olarak açar;
-PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
+altındaki sorgu dosyaları için verir). `planlar/` altındaki değişikliği önce onu yazmayan ayrı bir ajana inceletir: ajan onaylarsa `main`'e iter, itirazı varsa PR açar ve nedenini
+sahibe söyler (plan işin kapılarını belirler; yazanın kendi kapısını tek başına değiştirmemesi içindir). O deponun başka bir dosyasını taslak
+PR olarak açar; PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
 "sormadan yürüt" diye verdiğinde iş parçacığı planın kendi sırasını ve kapılarını izler; duracağı yerler `KARARLAR.md`'dedir.
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda

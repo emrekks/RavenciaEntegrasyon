@@ -24,6 +24,8 @@ services:
       Marketplace__PublicBaseUrl: ${MARKETPLACEHUB_SITE_ADDRESS:?set production https address}
       Hepsiburada__AuthenticationMode: BASIC
       Hepsiburada__ProductionCatalogBaseAddress: ${HEPSIBURADA_PRODUCTION_CATALOG_BASE_ADDRESS:-https://mpop.hepsiburada.com/product/}
+      # The product update quota of 100 requests a minute per IP: shadow only counts, enforce also holds back what is over it.
+      Hepsiburada__ProductUpdateQuota: "${MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA:-shadow}"
       # Marketplace writes (audit OPS-012): off unless set. The deploy scripts always pass both (production.env's value,
       # lib.sh read_write_switch); a hand-run Compose on a new or restored host without them starts with writes off.
       FeatureFlags__ExternalWrites: "${MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED:-false}"

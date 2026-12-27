@@ -72,7 +72,7 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
 
     private TimeSpan GroupInterval => trendyol.GroupRequestInterval <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : trendyol.GroupRequestInterval;
 
-    // hepsiburada:{account}:{oms|listing|asktoseller|finance}, hepsiburada:egress:catalog (one per server IP, every account).
+    // hepsiburada:{account}:{oms|listing|asktoseller|finance}, hepsiburada:egress:{catalog|product-update} (one per server IP, every account).
     private static Bucket Hepsiburada(string[] parts)
     {
         var name = parts[^1];
@@ -85,6 +85,7 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
             "asktoseller" => "Müşteri Soruları",
             "finance" => "Finans",
             HepsiburadaRateLimitHandler.CatalogBucket => "Katalog (Sunucu IP'si Ortak)",
+            HepsiburadaRateLimitHandler.ProductUpdateBucket => "Ürün Güncelleme (Sunucu IP'si Ortak)",
             _ => name
         };
         return new(PlatformCodes.Hepsiburada, $"HEPSIBURADA:{name.ToUpperInvariant()}", label, limit, shared);

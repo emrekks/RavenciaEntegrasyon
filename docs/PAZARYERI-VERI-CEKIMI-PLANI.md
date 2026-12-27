@@ -132,8 +132,8 @@ arasında 1 sn beklenir. Genel kota uç nokta başına 10 sn'de 50 istektir (`Tr
 | Açık iade durumu | 30 dk | Açık iadeler |
 | Sorular | 2–10 dk | Son 7 gün |
 
-**Kota (dakikada):** OMS 600, ürün güncelleme (listeleme) 100, katalog 180 (sunucu IP'si ortak), Satıcıya Sor 60, finans
-60 (`HepsiburadaRateLimitHandler`).
+**Kota (dakikada):** OMS 600, listeleme (fiyat ve stok) 100, katalog 180 ve ürün güncelleme 100 (ikisi de sunucu IP'si ortak;
+güncellemeninki `shadow` iken yalnız sayılır), Satıcıya Sor 60, finans 60 (`HepsiburadaRateLimitHandler`).
 
 ### 4.3 N11
 | Veri türü | Aralık | Kapsam |
