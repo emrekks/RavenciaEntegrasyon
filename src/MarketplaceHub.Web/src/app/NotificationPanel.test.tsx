@@ -363,6 +363,12 @@ describe('the bell on its history', () => {
     expect(titles()).toEqual(['Yeni Sipariş', 'Yeni Sipariş', 'Yeni Sipariş'])
   })
 
+  it('leaves no colon behind the marketplace of a notice that says nothing more than its title', () => {
+    open([entry('Fatura Kesildi', 1, { message: 'Fatura kesildi.', platformCode: 'HEPSIBURADA' }), entry('İade', 2, { message: '3 iade onaylandı.', platformCode: 'TRENDYOL' })])
+    const texts = Array.from(host!.querySelectorAll('.rv-notification-text')).map(text => text.textContent)
+    expect(texts).toEqual(['Hepsiburada', 'Trendyol: 3 iade onaylandı.'])
+  })
+
   it('says plainly what an empty tab would hold', () => {
     open([entry('Eski', 1, { read: true })])
     const empty = () => host!.querySelector('.rv-notification-history-empty')?.textContent

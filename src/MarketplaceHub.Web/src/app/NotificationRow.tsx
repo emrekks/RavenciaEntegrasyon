@@ -29,9 +29,7 @@ function Tile({ notification, platformCode }: { notification: AppNotification; p
     <span className="rv-notification-icon">{logo
       ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} alt="" />
       : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={18} />}</span>
-    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'PROBLEM'
-      ? '!'
-      : <UiIcon name={kind === 'ORDER' ? 'bag' : 'info'} size={11} />}</i>
+    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'ORDER' ? <UiIcon name="bag" size={11} /> : kind === 'INFO' ? 'i' : '!'}</i>
   </span>
 }
 
@@ -88,7 +86,7 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
     unread={!notification.read}
     name={title}
     title={<><span>{title}</span>{count > 1 && <b className="rv-notification-count" aria-label={`${count} kez`}>{count}×</b>}</>}
-    text={newOrder && about ? <><span className="sr-only">{place} </span>Sipariş No: <b>{about.label}</b></> : <>{place && !text.includes(place) && <span className="rv-notification-platform">{place}: </span>}{text || (place ? null : area)}</>}
+    text={newOrder && about ? <><span className="sr-only">{place} </span>Sipariş No: <b>{about.label}</b></> : <>{place && !text.includes(place) && <span className="rv-notification-platform">{place}{text && ': '}</span>}{text || (place ? null : area)}</>}
     platformCode={platformCode}
     expanded={expanded}
     onToggle={onToggle}
