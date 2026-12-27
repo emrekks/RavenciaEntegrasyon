@@ -197,6 +197,7 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         var global = catalog.Describe("trendyol:global:apigw.trendyol.com:111 - Agent:order:claims")!;
         Assert.Equal(("TRENDYOL:GLOBAL:ORDER:CLAIMS", 300d), (global.Code, global.LimitPerMinute));
         Assert.Equal(new QuotaBucketCatalog.Bucket("HEPSIBURADA", "HEPSIBURADA:CATALOG", "Katalog (Sunucu IP'si Ortak)", 180, Shared: true), catalog.Describe("hepsiburada:egress:catalog"));
+        Assert.Equal(new QuotaBucketCatalog.Bucket("HEPSIBURADA", "HEPSIBURADA:PRODUCT-UPDATE", "Ürün Güncelleme (Sunucu IP'si Ortak)", 100, Shared: true), catalog.Describe("hepsiburada:egress:product-update"));
         Assert.Equal(100, catalog.Describe("hepsiburada:ABCDEF:listing")!.LimitPerMinute);
         Assert.Equal(600, catalog.Describe("hepsiburada:ABCDEF:oms")!.LimitPerMinute);
         Assert.Equal(600, catalog.Describe("n11:ABCDEF:orders")!.LimitPerMinute);
