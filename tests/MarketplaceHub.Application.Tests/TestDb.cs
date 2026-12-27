@@ -17,13 +17,17 @@ internal static class TestDb
     // (docs/RUNBOOK-GERI-ALMA.md, 16).
     internal static readonly bool TenantFilterOn = bool.TryParse(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), out var enforced) ? enforced : TenantQueryFilter.EnforcedByDefault;
 
+    // ARC-011 F5: a save of our code that writes another tenant's row, or moves one, fails here before live counts it. The scope
+    // requirement only counts: a test's own contexts have no tenant.
+    internal static readonly TenantIsolationChecks Checks = new(enforceWrites: true, enforceScope: false);
+
     internal static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null) =>
-        new(options, clock ?? TimeProvider.System, new TenantQueryScope(TenantFilterOn));
+        new(options, clock ?? TimeProvider.System, new TenantQueryScope(TenantFilterOn, checks: Checks));
 
     // The context of one tenant's request or job; what it sees is the point of the test, so the run's switch does not turn it off.
     internal static AppDbContext NewFor(Guid tenantId, DbContextOptions<AppDbContext> options, TimeProvider? clock = null)
     {
-        var scope = new TenantQueryScope(enforced: true);
+        var scope = new TenantQueryScope(enforced: true, checks: Checks);
         scope.Use(tenantId);
         return New(options, clock, scope);
     }
@@ -44,13 +48,13 @@ internal static class TestDb
 
     // A container's context as the host registers it: one tenant scope per DI scope, which LeasedJobRunner gives the job's tenant.
     internal static IServiceCollection AddTestDb(this IServiceCollection services, DbContextOptions<AppDbContext> options) => services
-        .AddScoped(_ => new TenantQueryScope(TenantFilterOn))
+        .AddScoped(_ => new TenantQueryScope(TenantFilterOn, checks: Checks))
         .AddScoped(provider => New(options, provider.GetService<TimeProvider>(), provider.GetRequiredService<TenantQueryScope>()));
 
     // The same through EF's AddDbContext, for a test about what a context reads from its own container.
     internal static IServiceCollection AddTestDbContext(this IServiceCollection services, Action<DbContextOptionsBuilder> configure)
     {
         services.TryAddSingleton(TimeProvider.System);
-        return services.AddScoped(_ => new TenantQueryScope(TenantFilterOn)).AddDbContext<AppDbContext>(configure);
+        return services.AddScoped(_ => new TenantQueryScope(TenantFilterOn, checks: Checks)).AddDbContext<AppDbContext>(configure);
     }
 }

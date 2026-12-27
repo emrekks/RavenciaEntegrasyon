@@ -42,6 +42,8 @@ public class ApiTestHost(string connectionString) : WebApplicationFactory<Sessio
         builder.UseSetting("Storage:Root", Path.Combine(root, "files"));
         builder.UseSetting("DataProtection:KeysRoot", Path.Combine(root, "keys"));
         builder.UseSetting("FeatureFlags:ExternalWrites", "false");
+        // A save that writes another tenant's row is refused in every test, before live counts it (ARC-011 F5, TenantIsolationChecks).
+        builder.UseSetting(MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecks.WriteGuardKey, "enforce");
         builder.ConfigureTestServices(services =>
         {
             // Background loops are not part of the request pipeline under test.

@@ -12,7 +12,7 @@ public sealed class SaveHookRationaleArchitectureTests
 {
     // Markers and the steps that only refuse: they change nothing, so they carry no rationale.
     private static readonly string[] NoSideEffect =
-        ["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "EntityFrameworkWrite"];
+        ["ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "EntityFrameworkWrite"];
 
     private static readonly string TestsFolder = Path.Combine(TestRepository.Root(), "tests", "MarketplaceHub.Application.Tests");
 

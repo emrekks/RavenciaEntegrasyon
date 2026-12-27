@@ -35,7 +35,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     internal bool TenantFilterEnforced => _tenantQueryScope?.Enforced == true;
 
     // The tenant the filter admits, read by EF each time a filtered query runs; null lets every row through.
-    internal Guid? TenantFilterTenantId => _tenantQueryScope?.TenantId;
+    // Only EF asks here; F5's scope requirement sees each filtered query by it (TenantIsolationChecks). Our own code asks TenantScopeId.
+    internal Guid? TenantFilterTenantId => _tenantQueryScope is not { } scope ? null : scope.Checks is { } checks ? checks.OnFilteredQuery(scope.TenantId) : scope.TenantId;
+
+    internal Guid? TenantScopeId => _tenantQueryScope?.TenantId;
+
+    internal TenantIsolationChecks? TenantChecks => _tenantQueryScope?.Checks;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantSetting> TenantSettings => Set<TenantSetting>();
@@ -222,6 +227,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             // The guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
             using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) AppendOnlyRows.Check(ChangeTracker);
+            using (SaveHooks.Time(SaveHooks.TenantWriteGuard, this)) TenantIsolationChecks.CheckWrites(this);
             using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) JobEnqueuer.CheckBuiltByFactory(ChangeTracker);
             using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
             using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);

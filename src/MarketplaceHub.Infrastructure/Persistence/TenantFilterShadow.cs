@@ -136,7 +136,7 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
     }
 
     // The publish check's shared reads only pass a query on: the method that wrote it is the one judged, by its own name, as in a send.
-    private static bool IsSharedRead(Type type) =>
+    internal static bool IsSharedRead(Type type) =>
         type == typeof(PublicationSharedReads) || type == typeof(PublicationSharedReadExtensions) || type.DeclaringType is { } outer && IsSharedRead(outer);
 
     // The method that asked for the query: the innermost frame of the stack in one of our own assemblies, outside this shadow, with the

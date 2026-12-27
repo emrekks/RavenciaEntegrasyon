@@ -674,6 +674,13 @@ varsayılan `true`, filtre açık**; kod varsayılanı da açık: `TenantQueryFi
 davranış F2 öncesiyle aynı). Açılış kanıtı, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
 
+## Kiracı yazma koruması ve kapsam zorunluluğu (ARC-011 F5)
+
+`Database:TenantWriteGuard` (compose `MARKETPLACEHUB_TENANT_WRITE_GUARD`) ve `Database:TenantScopeRequired` (compose
+`MARKETPLACEHUB_TENANT_SCOPE_REQUIRED`); ikisinin de varsayılanı `shadow`: yalnız sayar. `enforce` başka kiracının satırını yazan kaydı ya da
+kapsamsız sorguyu durdurur (`TENANT_WRITE_REFUSED`, `TENANT_SCOPE_MISSING`). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp yeniden
+deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlüğünde "Tenant isolation checks since start" satırı.
+
 ## WAL artıklarının Drive'a kopyası
 
 Tek anahtar: `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (**21 Aralık 2026'dan beri

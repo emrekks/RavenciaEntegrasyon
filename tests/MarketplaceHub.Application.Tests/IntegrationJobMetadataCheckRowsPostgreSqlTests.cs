@@ -250,10 +250,10 @@ public sealed class IntegrationJobMetadataCheckRowsPostgreSqlTests(PostgreSqlTen
         }
     }
 
-    // Every job production saves is built by the factory, by one of three writers. Each passes the check; the check is the second step
+    // Every job production saves is built by the factory, by one of three writers. Each passes the check; the check is the fourth step
     // of the save and runs once, and a refusal stops the save there: no later step has run and nothing was added to the tracker.
     [PostgreSqlFact]
-    public async Task TheThreeWritersOfAJob_PassTheCheck_WhichRunsOnceAndSecond_AndARefusalStopsTheSaveThere()
+    public async Task TheThreeWritersOfAJob_PassTheCheck_WhichRunsOnceAndFourth_AndARefusalStopsTheSaveThere()
     {
         var tenant = await SeedTenantAsync();
         try
@@ -272,7 +272,7 @@ public sealed class IntegrationJobMetadataCheckRowsPostgreSqlTests(PostgreSqlTen
                 db.SaveHookTrace = [];
                 await db.SaveChangesAsync();
 
-                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck"], db.SaveHookTrace.Take(4));
+                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace.Take(4));
                 Assert.Equal(1, db.SaveHookTrace.Count(x => x == "IntegrationJobMetadataCheck"));
             }
 
@@ -293,7 +293,7 @@ public sealed class IntegrationJobMetadataCheckRowsPostgreSqlTests(PostgreSqlTen
                 var error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
                 Assert.Equal(Refusal(byHand), error.Message);
-                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
+                Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
                 Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
                 Assert.Equal(2, db.ChangeTracker.Entries().Count());
             }

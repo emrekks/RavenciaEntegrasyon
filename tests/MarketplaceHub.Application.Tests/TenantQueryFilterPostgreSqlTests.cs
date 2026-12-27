@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -200,6 +201,23 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
         using var sessions = await inA.GetAsync("/api/v1/auth/sessions");
         Assert.Equal(HttpStatusCode.OK, sessions.StatusCode);
         Assert.Equal(2, (await sessions.Content.ReadFromJsonAsync<JsonElement>()).GetArrayLength());
+
+        // Under the write guard (enforced in this host) the person still ends a session of B from A, and signs into B while signed into A,
+        // where the notice of a sign-in from a new device is B's.
+        var idInB = (await (await inB.GetAsync("/api/v1/auth/sessions")).Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Single(x => x.GetProperty("current").GetBoolean()).GetProperty("id").GetGuid();
+        using var ended = await inA.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/sessions/{idInB}/revoke", await host.CsrfAsync(inA)));
+        Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+        using var again = ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", await host.CsrfAsync(inA), new { email, password, tenantId = s.B.Id });
+        again.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0) Firefox/140.0");
+        using var switched = await inA.SendAsync(again);
+        Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
+        await using (var read = host.Services.CreateAsyncScope())
+        {
+            var db = read.ServiceProvider.GetRequiredService<AppDbContext>();
+            var latest = await db.UserSessions.Where(x => x.TenantId == s.B.Id).OrderByDescending(x => x.IssuedAt).FirstAsync();
+            Assert.Equal(SessionState.Revoked, (await db.UserSessions.SingleAsync(x => x.Id == idInB)).State);
+            Assert.Equal(s.B.Id, (await db.PanelNotifications.SingleAsync(x => x.ClientKey == $"{NewSignInNotice.KeyPrefix}new-device:{latest.Id:N}")).TenantId);
+        }
 
         // The request scope's context: what a request signed into A reads, even without a tenant condition.
         await using (var request = host.Services.CreateAsyncScope())

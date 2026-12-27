@@ -11,14 +11,17 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the API's request scope takes the signed-in request's tenant (ITenantContextAccessor, read when a query runs, so the session lookup
 // that runs before the sign-in is known sees no scope); the worker gives a leased job's scope the job's tenant (Use). Every other
 // scope (the scheduler, the upkeep loops, start-up, the API's background loops, a context made with `new`) has none, and the filter
-// then lets every row through: those paths work exactly as without it (fail-open; F5 would turn that into "nothing without a mark").
-public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? request = null)
+// then lets every row through: those paths work exactly as without it (fail-open; F5, TenantIsolationChecks, counts them and refuses them once enforced).
+public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? request = null, TenantIsolationChecks? checks = null)
 {
     private Guid? tenantId;
 
     // Database:TenantFilter:Enforce, read at start-up: whether the model carries the filter at all (on by default, EnforcedByDefault). Off, the model has no
     // query filter: the model, the SQL and every result are those of before F2.
     public bool Enforced { get; } = enforced;
+
+    // The write guard and the scope requirement (F5); null where no container made the scope.
+    internal TenantIsolationChecks? Checks { get; } = checks;
 
     // The scope's tenant, null for none. A request's tenant is kept once known (its claims do not change within the request).
     public Guid? TenantId => tenantId ??= request?.Current?.TenantId;
@@ -53,7 +56,7 @@ public static class TenantQueryFilter
     public const string SwitchKey = "Database:TenantFilter:Enforce";
     public const bool EnforcedByDefault = true;
 
-    private const string TenantIdName = "TenantId";
+    internal const string TenantIdName = "TenantId";
     private static readonly string[] Names = [Name];
 
     // Adds the filter to every root entity type with a TenantId; called by AppDbContext.OnModelCreating only when the switch is on.

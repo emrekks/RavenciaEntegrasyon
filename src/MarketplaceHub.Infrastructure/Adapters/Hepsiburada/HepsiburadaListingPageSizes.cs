@@ -49,7 +49,7 @@ public sealed class HepsiburadaListingPageSizes(AppDbContext db, TimeProvider ti
         var json = JsonSerializer.Serialize(new State(size, source, timeProvider.GetUtcNow(), note is { Length: > 1000 } ? note[..1000] : note));
         for (var attempt = 0; ; attempt++)
         {
-            await using var own = new AppDbContext((DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>(), timeProvider);
+            await using var own = db.Beside((DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>(), timeProvider);
             var row = await new SyncCursorStore(own).GetAsync(tenantId, connectionId, Resource, cancellationToken);
             if (own.Entry(row).State != EntityState.Added) row.BumpVersion();
             SyncCursorWrites.SetCursor(row, json);

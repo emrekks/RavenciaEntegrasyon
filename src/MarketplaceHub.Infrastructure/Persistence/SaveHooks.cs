@@ -48,6 +48,7 @@ internal static class SaveHooks
     public const string OrderCustomerSearchNameCheck = nameof(OrderCustomerSearchNameCheck);
     public const string DataChangeOutbox = nameof(DataChangeOutbox);
     public const string AppendOnlyGuard = nameof(AppendOnlyGuard);
+    public const string TenantWriteGuard = nameof(TenantWriteGuard);
     public const string ReturnCardColumnsBefore = nameof(ReturnCardColumnsBefore);
     public const string ProductModelLinkCapture = nameof(ProductModelLinkCapture);
     public const string CatalogListGenerationBump = nameof(CatalogListGenerationBump);
@@ -78,7 +79,7 @@ internal static class SaveHooks
     //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
     //   - ChangeDetection runs first: the tracker compares its rows with their snapshots once, and the five checks after it read that
     //     result with automatic detection off (each Entries<T>() of theirs scanned every tracked row again until 17 Dec 2026).
-    //   - AppendOnlyGuard, IntegrationJobMetadataCheck, OrderBuyerTypeCheck and OrderCustomerSearchNameCheck run first, before any step that adds or changes something: a guard that throws
+    //   - AppendOnlyGuard, TenantWriteGuard, IntegrationJobMetadataCheck, OrderBuyerTypeCheck and OrderCustomerSearchNameCheck run first, before any step that adds or changes something: a guard that throws
     //     leaves no outbox event, order column or sent mark the save cleared behind in the tracker (the append-only guard ran after DataChangeOutbox
     //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here). The sent
     //     marks a writer cleared before the save (ChannelOfferSendMarks.SettleAsync) stay in its tracker like any other change it made.
@@ -101,6 +102,10 @@ internal static class SaveHooks
                 typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,
             "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written, and no step below has run: " +
             "no outbox event or order column is left in the tracker)"),
+        // A guard like the one above, and counting only until its switch is on (TenantIsolationChecks).
+        new(TenantWriteGuard, SaveHookPhase.BeforeSave, "TenantIsolationChecks.CheckWrites", [], Always,
+            "Counts the rows that belong to another tenant than the context's scope and the stored rows whose TenantId changes; with "
+            + "Database:TenantWriteGuard=enforce it throws TenantWriteRefusedException for them instead (nothing was written)"),
         // Not a hook: a check. It changes nothing; the job's three fields are filled where the job is built (IntegrationJobFactory.New).
         // The check lives beside the door that adds a job (JobEnqueuer); the save only calls it.
         new(IntegrationJobMetadataCheck, SaveHookPhase.BeforeSave, "JobEnqueuer.CheckBuiltByFactory, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,

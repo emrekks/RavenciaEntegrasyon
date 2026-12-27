@@ -13,7 +13,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
 {
     internal static readonly string[] BeforeSave =
     [
-        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ReaddressedOfferMarksCheck", "SyncCursorProgress",
+        "ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ReaddressedOfferMarksCheck", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 
@@ -194,7 +194,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
         Assert.Contains("PRICE_INVENTORY_SYNC", error.Message, StringComparison.Ordinal);
-        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
         Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
         Assert.Equal("jobs", byHand.ResourceType);
         // The same job from the factory carries the three fields and saves.
