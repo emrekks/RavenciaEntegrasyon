@@ -189,12 +189,12 @@ describe('the Çalışanlar button', () => {
 })
 
 describe('the bell panel without Çalışanlar', () => {
-  it('has three tabs only', () => {
+  it('has its four tabs only', () => {
     host = document.createElement('div')
     document.body.append(host)
     root = createRoot(host)
-    act(() => root?.render(<NotificationPanel notifications={[]} onNavigate={vi.fn()} onCleared={() => undefined} />))
-    expect(Array.from(host.querySelectorAll('.rv-notification-filters > button')).map(tab => tab.textContent)).toEqual(['Tümü0', 'Okunmamış0', 'Hatalar0'])
+    act(() => root?.render(<NotificationPanel notifications={[]} onNavigate={vi.fn()} />))
+    expect(Array.from(host.querySelectorAll('.rv-notification-filters > button')).map(tab => tab.textContent)).toEqual(['Tümü', 'Sorunlar', 'Siparişler', 'Bilgiler'])
     expect(host.textContent).not.toContain('Çalışanlar')
   })
 })
