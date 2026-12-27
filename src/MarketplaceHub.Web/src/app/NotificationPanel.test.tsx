@@ -352,7 +352,7 @@ describe('the bell on its history', () => {
     open([order('1', 1, 'TRENDYOL', 3), order('2', 2, 'N11', 1, { read: true }), entry('Bilgi', 3), order('3', 4, 'PAZARAMA', 1, { subject: { kind: 'order', id: 'o3', label: 'PZR-3' } })])
     expect(titles()).toEqual(['4 Yeni Sipariş', 'Bilgi', 'Yeni Sipariş'])
     expect(row('4 Yeni Sipariş').querySelector('.rv-notification-text')?.textContent).toBe('Trendyol, N11')
-    expect(row('Yeni Sipariş').querySelector('.rv-notification-text')?.textContent).toBe('Pazarama Sipariş No: PZR-3')
+    expect(row('Yeni Sipariş').querySelector('.rv-notification-text')?.textContent).toBe('Pazarama Sipariş No PZR-3')
     click(button('4 Yeni Sipariş: Okundu Yap'))
     expect(sent).toEqual([['read', ['new-orders:c:1']]])
     click(button('4 Yeni Sipariş: Okunmadı Yap'))
@@ -363,10 +363,11 @@ describe('the bell on its history', () => {
     expect(titles()).toEqual(['Yeni Sipariş', 'Yeni Sipariş', 'Yeni Sipariş'])
   })
 
-  it('leaves no colon behind the marketplace of a notice that says nothing more than its title', () => {
+  it('reads as one sentence: the logo names the marketplace, the words only when there are no others', () => {
     open([entry('Fatura Kesildi', 1, { message: 'Fatura kesildi.', platformCode: 'HEPSIBURADA' }), entry('İade', 2, { message: '3 iade onaylandı.', platformCode: 'TRENDYOL' })])
+    host!.querySelectorAll('.rv-notification-text > .sr-only').forEach(name => name.remove())
     const texts = Array.from(host!.querySelectorAll('.rv-notification-text')).map(text => text.textContent)
-    expect(texts).toEqual(['Hepsiburada', 'Trendyol: 3 iade onaylandı.'])
+    expect(texts).toEqual(['Hepsiburada', '3 iade onaylandı.'])
   })
 
   it('says plainly what an empty tab would hold', () => {

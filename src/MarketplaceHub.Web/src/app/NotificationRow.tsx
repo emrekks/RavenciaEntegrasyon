@@ -80,14 +80,14 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
   const newOrder = isNewOrderNotice(notification)
   const subject = items.length <= 1 && !newOrder ? about : null
   // "Trendyol'dan 1 yeni sipariş geldi." says no more than the title and the logo do: the order's number does.
-  const text = newOrder ? `${newOrderCount(notification)} sipariş` : summary
+  const text = !newOrder ? summary : about ? `Sipariş No ${about.label}` : `${newOrderCount(notification)} sipariş`
   const place = platformName ?? storeName
   return <Line notification={notification}
     unread={!notification.read}
     name={title}
     title={<><span>{title}</span>{count > 1 && <b className="rv-notification-count" aria-label={`${count} kez`}>{count}×</b>}</>}
-    text={newOrder && about ? <><span className="sr-only">{place} </span>Sipariş No: <b>{about.label}</b></>
-      : <>{place && !text.includes(place) && <span className="rv-notification-platform">{place}{text && ': '}</span>}{text || (place ? null : area)}</>}
+    // The logo names the marketplace: the line is one plain sentence, no "Trendyol: …" before it (owner, 27 Dec 2026).
+    text={<>{place && text && !text.includes(place) && <span className="sr-only">{place} </span>}{text || place || area}</>}
     platformCode={platformCode}
     expanded={expanded}
     onToggle={onToggle}
