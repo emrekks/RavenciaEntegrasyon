@@ -530,9 +530,10 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     }
 
     // True when the answer certainly did not leave: the connection to the marketplace could not even be opened
-    // (refused, name not resolved). A timeout or a dropped connection may have delivered it and stays uncertain.
+    // (refused, name not resolved), or the tenant was closed before the store's key was loaded. A timeout or a dropped connection may
+    // have delivered it and stays uncertain.
     internal static bool NeverReachedMarketplace(Exception exception) =>
-        exception is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError };
+        exception is TenantClosedException or HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError };
 
     private async Task<int> ReconcilePendingAnswerSubmissionsAsync(Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
     {

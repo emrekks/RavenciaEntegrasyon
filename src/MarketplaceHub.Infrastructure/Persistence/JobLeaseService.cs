@@ -488,17 +488,21 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
+        return await TenantGate.IsClosedAsync(db, tenantId, cancellationToken)
+            ? await PutBackAsync(job, TenantGate.ClosedCode, TenantGate.ClosedSummary, now, cancellationToken)
+            : await PutBackAsync(job, "WORKER_SHUTDOWN", "Sunucu yeniden başlatıldı; işlem sıraya geri alındı ve kendiliğinden devam edecek.", now, cancellationToken);
+    }
 
-        // The interrupted run is refunded: its attempt row is dropped so the next lease
-        // re-runs the job under the same attempt number.
-        var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
+    // The interrupted run is refunded: its attempt row is dropped so the next lease
+    // re-runs the job under the same attempt number.
+    private async Task<bool> PutBackAsync(IntegrationJob job, string code, string summary, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var attempt = await AttemptOf(db, job.TenantId, job.Id, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         if (attempt is not null) db.JobAttempts.Remove(attempt);
         job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
         JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
         job.AvailableAt = now;
-        (job.LastErrorCode, job.LastErrorSummary) = await TenantGate.IsClosedAsync(db, tenantId, cancellationToken)
-            ? (TenantGate.ClosedCode, TenantGate.ClosedSummary)
-            : ("WORKER_SHUTDOWN", "Sunucu yeniden başlatıldı; işlem sıraya geri alındı ve kendiliğinden devam edecek.");
+        (job.LastErrorCode, job.LastErrorSummary) = (code, summary);
         job.LeaseTokenHash = null;
         job.LeaseExpiresAt = null;
         job.HeartbeatAt = null;
@@ -564,6 +568,12 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
+        // The tenant was closed while the run was on: what it could not do (its stores are passive now, a request was refused) is no outcome
+        // of the job. It waits for the reopening instead of ending blocked or spending its try. An outcome of its own stands: done, given up,
+        // or left for review because a request that may have been applied got no answer.
+        if ((result.Kind == JobCompletionKind.Retry || (result.Kind == JobCompletionKind.Blocked && !CancelsWhenSuperseded(result.ErrorCode)))
+            && await TenantGate.IsClosedAsync(db, job.TenantId, cancellationToken))
+            return await PutBackAsync(job, TenantGate.ClosedCode, TenantGate.ClosedSummary, now, cancellationToken);
         result = await MaskedAsync(job, result, cancellationToken);
         // Consecutive write conflicts are counted on the job: only the first few version conflicts go without an
         // attempt, and a duplicate insert that keeps coming back goes to review.
@@ -735,19 +745,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // that may be in flight, which the hand-over exists to avoid.
         var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         if (HandedOver(attempt)) return true;
-        // The tenant was closed (TenantGate): the run loses its lease here, so the worker cancels it, and the mark lets the reaper put
-        // the job back without spending its attempt. The lease keeps its end: until then what was in flight can still answer.
-        if (await TenantGate.IsClosedAsync(db, tenantId, cancellationToken))
-        {
-            if (attempt is { CompletedAt: null }) { attempt.ErrorCode = TenantGate.ClosedCode; attempt.ErrorSummary = TenantGate.ClosedSummary; }
-            await db.SaveChangesAsync(cancellationToken);
-            return false;
-        }
-        job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension);
+        // The tenant was closed (TenantGate): a read loses its lease here, so the worker cancels it, and the mark lets the reaper put the job
+        // back without spending its attempt. A write is left alone, as on a shutdown: cancelled in flight it could be applied with nothing
+        // recorded. It records the answer it waits for, and its next request is the one the main lock refuses.
+        var stopped = !MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsShutdownProtected(job.JobType) && await TenantGate.IsClosedAsync(db, tenantId, cancellationToken);
+        if (!stopped) { job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension); }
+        else if (attempt is { CompletedAt: null }) { attempt.ErrorCode = TenantGate.ClosedCode; attempt.ErrorSummary = TenantGate.ClosedSummary; }
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            return true;
+            return !stopped;
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -819,6 +826,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             .FromSqlInterpolated($"SELECT * FROM integration.jobs WHERE \"Status\" = 'LEASED' AND \"LeaseExpiresAt\" < {now} ORDER BY \"LeaseExpiresAt\" ASC FOR UPDATE SKIP LOCKED")
             .AcrossTenants("IntegrationJob@JobLeaseService.ReapExpiredAsync").ToListAsync(cancellationToken);
         changes.Clear();
+        var expiredTenants = expired.Select(job => job.TenantId).Distinct().ToArray();
+        var closedTenants = expired.Count == 0 ? [] : await db.Tenants.AsNoTracking()
+            .Where(tenant => expiredTenants.Contains(tenant.Id) && tenant.Status == RecordStatus.Disabled).Select(tenant => tenant.Id).ToListAsync(cancellationToken);
         var retiring = new List<UnreapableLease>();
         foreach (var job in expired)
         {
@@ -835,9 +845,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // rows are untouched. A database error still ends the pass (it aborts the transaction). The skipped row stays visible
             // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
             // Skipped on MaximumSkippedReaps passes in a row, it is retired as dead after the pass's commit (RetireUnreapableAsync).
-            // A run its tenant's closing stopped (HeartbeatAsync marked it) goes back without spending its attempt, however often it happens:
-            // nothing leases it before the tenant opens again.
-            var tenantClosed = attempt is { CompletedAt: null, ErrorCode: TenantGate.ClosedCode };
+            // A run its tenant's closing stopped (HeartbeatAsync marked it), or one that died while its tenant is closed, goes back without
+            // spending its attempt, however often it happens: nothing leases it before the tenant opens again.
+            var tenantClosed = attempt is { CompletedAt: null } && (attempt.ErrorCode == TenantGate.ClosedCode || closedTenants.Contains(job.TenantId));
             try
             {
                 if (freeHandover || tenantClosed)

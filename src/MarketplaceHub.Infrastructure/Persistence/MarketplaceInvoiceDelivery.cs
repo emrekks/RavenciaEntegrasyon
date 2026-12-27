@@ -188,7 +188,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         {
             throw;
         }
-        catch (Exception exception) when (exception is not JobProcessingException)
+        catch (Exception exception) when (exception is not (JobProcessingException or TenantClosedException))
         {
             var message = $"Değişim için fatura Hepsiburada'ya yeniden gönderilirken sonuç alınamadı; otomatik tekrar gönderilmedi ({facts}).";
             await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.FailedCode, message, timeProvider.GetUtcNow(), CancellationToken.None);

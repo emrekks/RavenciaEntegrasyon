@@ -40,7 +40,7 @@ public static class BackgroundRunSweep
     // The oldest first: no run is passed over for ever, and each closes at InvoiceRunPolicy.MaximumAge at the latest.
     private static async Task<int> SettleInvoiceRunsAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var runs = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SettleInvoiceRunsAsync").AsNoTracking()
+        var runs = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SettleInvoiceRunsAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => x.Status == BackgroundRunStatuses.Running && InvoiceRunPolicy.Kinds.Contains(x.Kind))
             .OrderBy(x => x.CreatedAt).Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         var changed = 0;

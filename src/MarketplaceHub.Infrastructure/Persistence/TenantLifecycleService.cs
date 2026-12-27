@@ -25,7 +25,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         if (closed == 0) return false;
         // Locked, so a test or a passivation of the same store that runs now waits instead of failing the closing; saved below by the tracker,
         // whose hooks tell the screens.
-        var stores = await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} ORDER BY \"Id\" FOR UPDATE")
+        var stores = await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} ORDER BY \"Id\" FOR NO KEY UPDATE")
             .ToListAsync(cancellationToken);
         foreach (var store in stores.Where(store => store.Status is ConnectionStatus.Active or ConnectionStatus.Verified))
         {

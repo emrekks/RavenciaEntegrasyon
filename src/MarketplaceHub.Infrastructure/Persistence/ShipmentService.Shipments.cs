@@ -244,6 +244,7 @@ internal sealed partial class ShipmentService
         var packagesBefore = await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken);
         var effects = new ExternalEffectGuard(db, timeProvider);
         var effect = effects.New(tenantId, effectPrefix, effectPrefix, connection.Id, order.Id, "CREATE_PACKAGE", packagesBefore.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         // The reservation key is unique: another request holding it is answered here, before anything is sent.
         db.ExternalEffectRecords.Add(effect);
         try { await db.SaveChangesAsync(cancellationToken); }

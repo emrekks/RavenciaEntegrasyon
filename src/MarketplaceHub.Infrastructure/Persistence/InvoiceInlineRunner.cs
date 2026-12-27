@@ -66,7 +66,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             catch (Exception exception) { Note(exception, invoiceId, leased.JobType); }
             return null;
         }
-        // Closed while the step ran: nothing left since, and the job waits for the reopening without spending its try.
+        // Closed while the step ran: the completion below puts the job back (JobLeaseService.CompleteAsync) until the reopening.
         catch (TenantClosedException) { result = JobExecutionResult.Deferred(TenantGate.ClosedCode, TenantGate.ClosedSummary, TimeSpan.FromMinutes(1)); }
         // A request that left has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
         catch (JsonException exception) { result = InvalidJobState(exception); }
@@ -99,10 +99,10 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
     private static JobExecutionResult InvalidJobState(Exception exception) =>
         JobExecutionResult.Blocked("INVALID_JOB_STATE", $"İşlem verisi veya mevcut durum doğrulaması başarısız oldu. ({exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")})");
 
-    // Not logged: a stop (shutdown, the budget's hard stop) is no fault.
+    // Not logged: a stop (shutdown, the budget's hard stop, the tenant's closing) is no fault.
     private void Note(Exception exception, Guid invoiceId, string? jobType)
     {
-        if (exception is not OperationCanceledException)
+        if (exception is not (OperationCanceledException or TenantClosedException))
             logger?.LogError(exception, "Fatura Kes: the request's run of invoice {InvoiceId} failed around {JobType}; the worker goes on with it", invoiceId, jobType ?? "its first job");
     }
 

@@ -313,6 +313,7 @@ internal sealed partial class ReturnDecisionService
         // ISLEYICI-10/6: the marketplace line ids are read before the record is saved (with the reservation), so nothing
         // but the request runs between that save and the send; the guard sends and sorts the answer.
         var lineIds = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId && returnLineIds.Contains(x.Id)).OrderBy(x => x.Id).Select(x => x.ExternalLineId).ToListAsync(cancellationToken);
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         var effects = new ExternalEffectGuard(db, timeProvider);
         var effect = effects.New(tenantId, effectType, normalizedKey, claim.ConnectionId, claim.Id, $"RETURN_{action}", RequestKeyMatches.ReturnDecisionOf(command), now);
         db.ExternalEffectRecords.Add(effect);

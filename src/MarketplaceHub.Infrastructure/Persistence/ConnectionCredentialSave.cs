@@ -64,12 +64,15 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
             check = await runner.RunAsync(tenantId, id, marketplace ? MarketplaceJobTypes.ForPlatform(before.PlatformCode, MarketplaceJobTypes.ConnectionTest) : InvoicingJobTypes.ConnectionTest,
                 marketplace, correlationId, command, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not (OperationCanceledException or TenantClosedException))
         {
             // The check broke off midway: its writes may be half done, so nothing of this save is kept.
             await RollbackAsync(transaction);
             return ServiceResult<ConnectionView>.Fail(CheckUnknownCode, Message(before.PlatformCode, refused: false, saved: false, null), 422);
         }
+
+        // The tenant was closed meanwhile: says nothing about the keys, and nothing of this save is kept (the transaction ends uncommitted).
+        if (check.ErrorCode == TenantGate.ClosedCode) throw new TenantClosedException(tenantId);
 
         // The processor may have dropped what it tracked; the connection is read again inside the transaction.
         db.ChangeTracker.Clear();

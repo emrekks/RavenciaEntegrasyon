@@ -185,6 +185,8 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                 await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, exception.Result, cancellationToken);
                 return exception.Result;
             }
+            // The tenant was closed while the job ran: no failure of the sync.
+            catch (TenantClosedException) { throw; }
             catch (Exception exception)
             {
                 run.FailedCount++;

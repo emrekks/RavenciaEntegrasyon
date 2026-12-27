@@ -256,6 +256,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
     private async Task<StageOutcome<bool>> MarkDeliveryStartedAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
     {
         var (tenantId, document, package, state, documentHash) = (run.TenantId, run.Document, run.Package, run.State, run.DocumentHash);
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         if (state is null)
         {
             state = new ManualOrderInvoiceDeliveryState

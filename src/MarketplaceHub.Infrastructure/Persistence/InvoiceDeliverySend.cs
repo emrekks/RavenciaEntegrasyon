@@ -365,6 +365,7 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
         state.InvoiceLink = link.AbsoluteUri;
         var stateIsNew = db.Entry(state).State == EntityState.Added;
         var (statusBefore, errorBefore) = (state.Status, state.ErrorCode);
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         AppendDeliveryHistory(state, "STARTED", null, null, now);
         await db.SaveChangesAsync(cancellationToken);
         run.State = state;

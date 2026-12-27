@@ -101,6 +101,78 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(Guid.Empty, a, b); }
     }
 
+    // The closing makes the stores passive too, so a run caught by it can end "the store is passive" before any request of it is refused.
+    [PostgreSqlFact]
+    public async Task What_a_run_could_not_do_because_its_tenant_closed_is_no_outcome_of_its_job()
+    {
+        var (a, b) = (await SeedAsync("tl-end-a"), await SeedAsync("tl-end-b"));
+        var passive = JobExecutionResult.Blocked("CONNECTION_INACTIVE", "test");
+        try
+        {
+            var (blocked, retried, unclear, done, ofB) = (await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(b));
+            var runs = new Dictionary<Guid, LeasedJob>();
+            foreach (var id in new[] { blocked, retried, unclear, done, ofB }) runs[id] = await LeaseAsync(id) ?? throw new InvalidOperationException("A job was not leased.");
+            await CloseAsync(a.TenantId);
+            Task<bool> EndAsync(Guid id, JobExecutionResult result) => WithLeasesAsync(leases => leases.CompleteAsync(id, runs[id].LeaseToken, result, CancellationToken.None));
+
+            Assert.True(await EndAsync(blocked, passive));
+            Assert.True(await EndAsync(retried, JobExecutionResult.Retry("REMOTE_5XX", "test")));
+            Assert.True(await EndAsync(unclear, JobExecutionResult.ManualReview("OUTCOME_UNKNOWN", "test")));
+            Assert.True(await EndAsync(done, JobExecutionResult.Success()));
+            Assert.True(await EndAsync(ofB, passive));
+
+            foreach (var id in new[] { blocked, retried })
+            {
+                var job = await JobAsync(id);
+                Assert.Equal((JobStatus.RetryScheduled, TenantGate.ClosedCode, 0), (job.Status, job.LastErrorCode, job.AttemptCount));
+            }
+            // What the run did, or may have done, stands; an open tenant's job ends as before.
+            Assert.Equal((JobStatus.ManualReview, JobStatus.Succeeded, JobStatus.Blocked), ((await JobAsync(unclear)).Status, (await JobAsync(done)).Status, (await JobAsync(ofB)).Status));
+        }
+        finally { await CleanupAsync(Guid.Empty, a, b); }
+    }
+
+    [PostgreSqlFact]
+    public async Task A_running_write_is_not_cut_off_by_the_closing()
+    {
+        var a = await SeedAsync("tl-write-a") with { JobType = MarketplaceJobTypes.ProductUpdate };
+        try
+        {
+            var id = await AddJobAsync(a);
+            var run = await LeaseAsync(id) ?? throw new InvalidOperationException("The job was not leased.");
+            await CloseAsync(a.TenantId);
+            Assert.True(await WithLeasesAsync(leases => leases.HeartbeatAsync(a.TenantId, id, run.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None)));
+
+            // Its process dies: the job goes back with its try all the same.
+            var allowed = (await JobAsync(id)).MaxAttempts;
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LeaseExpiresAt\" = now() - interval '1 minute' WHERE \"Id\" = {id}");
+            await WithLeasesAsync(leases => leases.ReapExpiredAsync(CancellationToken.None));
+            var job = await JobAsync(id);
+            Assert.Equal((JobStatus.RetryScheduled, TenantGate.ClosedCode, allowed + 1), (job.Status, job.LastErrorCode, job.MaxAttempts));
+        }
+        finally { await CleanupAsync(Guid.Empty, a); }
+    }
+
+    [PostgreSqlFact]
+    public async Task A_write_that_never_left_keeps_no_record_of_a_send()
+    {
+        var a = await SeedAsync("tl-effect-a");
+        try
+        {
+            await CloseAsync(a.TenantId);
+            await using var db = fixture.CreateContext();
+            var (guard, sent) = (new ExternalEffectGuard(db, TimeProvider.System), false);
+            await Assert.ThrowsAsync<TenantClosedException>(() => guard.SendAsync(guard.New(a.TenantId, "TL_TEST", "tl-1", a.ConnectionId), () =>
+            {
+                sent = true;
+                return Task.FromResult(AdapterResult<int>.Success(1));
+            }, CancellationToken.None));
+            Assert.False(sent);
+            Assert.False(await guard.ExistsAsync(a.TenantId, "TL_TEST", "tl-1", CancellationToken.None));
+        }
+        finally { await CleanupAsync(Guid.Empty, a); }
+    }
+
     // The worker hands a run the main lock stopped back itself (LeasedJobRunner): the same end, at once.
     [PostgreSqlFact]
     public async Task A_run_handed_back_for_a_closed_tenant_says_so_and_keeps_its_try()
