@@ -423,8 +423,9 @@ internal sealed partial class PriceStockService
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         // Pazarama may answer a batch up to four hours late, so it is waited for eight; the others for four.
         var pollDeadline = PriceInventorySendPolicy.PollDeadline(platformCode);
-        if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > pollDeadline) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Unknown, JobExecutionResult.ManualReview("PRICE_INVENTORY_BATCH_EXPIRED",
-            $"Fiyat-stok gönderiminin sonucu {pollDeadline.TotalHours:0} saatlik pencerede alınamadı.", payload.ExternalOperationId), cancellationToken);
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.SubmittedAt.Value, pollDeadline, timeProvider.GetUtcNow(), cancellationToken)) return await SettleSendLogAsync(
+            tenantId, job.Id, payload, PriceStockSendResults.Unknown, JobExecutionResult.ManualReview("PRICE_INVENTORY_BATCH_EXPIRED",
+                $"Fiyat-stok gönderiminin sonucu {pollDeadline.TotalHours:0} saatlik pencerede alınamadı.", payload.ExternalOperationId), cancellationToken);
         TrackRequest();
         var operation = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:poll"), payload.ExternalOperationId, cancellationToken);
         if (!operation.IsSuccess)

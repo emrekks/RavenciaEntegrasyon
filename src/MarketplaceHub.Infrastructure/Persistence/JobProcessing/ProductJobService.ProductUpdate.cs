@@ -111,6 +111,8 @@ internal sealed partial class ProductJobService
             return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Boş ürün güncelleme fazı atlandı.", TimeSpan.FromSeconds(1));
         }
 
+        if (TenantReopening.StopBeforeNextPart(job, payload) is { } closed) return await MarkUpdateResult(tenantId, connectionId, profile, "UPDATE_BLOCKED", closed.ErrorCode, closed, cancellationToken, notSent);
+
         var effectType = $"{MarketplaceJobTypes.ProductUpdate}:{phase}";
         var effectKey = $"{job.EffectIdempotencyKey}:{phase}";
         // Any record stops the send (open, unresolved or done).
@@ -164,7 +166,7 @@ internal sealed partial class ProductJobService
         if (groupedTrendyol && payload.GroupLeaderJobId is not null) return await PollTrendyolGroupAsync(tenantId, connectionId, job, payload, profile, listings, states, phase, correlationId, cancellationToken);
         // When the answer is asked for: the date an accepted value is known from.
         var polledAt = timeProvider.GetUtcNow();
-        if (polledAt - payload.SubmittedAt.Value > TimeSpan.FromHours(4))
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.SubmittedAt.Value, TimeSpan.FromHours(4), polledAt, cancellationToken))
             return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED",
                 JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme sonucu dört saatlik pencerede alınamadı.",
                     payload.ExternalOperationId),
@@ -425,8 +427,8 @@ internal sealed partial class ProductJobService
             !string.Equals(x.PayloadHash, payload.PayloadHash,
                 StringComparison.Ordinal))) return JobExecutionResult.Blocked("PRODUCT_ARCHIVE_SUPERSEDED",
             "Daha yeni listing işlemi bulundu; eski arşiv işi uzak çağrı yapmadan durduruldu.");
-        if (timeProvider.GetUtcNow() > payload.DeadlineAt) return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW",
-            "PRODUCT_ARCHIVE_DEADLINE_EXPIRED",
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.StartedAt, payload.DeadlineAt - payload.StartedAt, timeProvider.GetUtcNow(), cancellationToken)) return await MarkPublicationResult(
+            tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_ARCHIVE_DEADLINE_EXPIRED",
             JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_DEADLINE_EXPIRED", "Ürün arşiv durumu belirlenen pencerede kesinleşmedi."),
             cancellationToken);
 

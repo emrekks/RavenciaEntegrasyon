@@ -1,0 +1,154 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// PlatformConnection.ReopenState. A connection that carries one and is still passive runs its connection test and nothing else.
+public static class ReopenStates
+{
+    // Its connection test runs.
+    public const string Testing = "TESTING";
+    // The test did not pass: the connection stays passive until the owner makes it active himself.
+    public const string Failed = "FAILED";
+    // Active again; the send hold of the tenant waits for its first order read.
+    public const string Reading = "READING";
+}
+
+// What the reopening of a tenant (TenantLifecycleService.ReopenAsync, TenantReopeningService) does with its jobs. Two rules:
+//   - nothing that was waiting to be sent when the tenant was closed goes out by itself: the owner sends it again if he still wants it;
+//   - as long as Tenant.SendHeldSince is set, no stock, price or product goes to any store of the tenant. The stock is shared, so what a
+//     store not read yet has sold meanwhile must not be put on sale in another one.
+internal static class TenantReopening
+{
+    internal const string InactiveSummary = "Bağlantı pasif olduğu için işlem çalıştırılmadı.";
+    internal const string ResetSummary = "Çalışma alanı kapalıyken bekleyen sıfırlama iptal edildi; gerekiyorsa yeniden başlatın.";
+    internal const string ReconcileSummary = "Çalışma alanı kapalıyken bekleyen kontrol iptal edildi; siparişler okununca yenisi başlar.";
+
+    internal const string StaleCardCode = "PRODUCT_CREATE_BEFORE_CLOSING";
+    internal const string StaleCardSummary = "Bu kart çalışma alanı kapatılmadan önce gönderilecekti; fiyatı ve stoğu eskimiş olabilir. Ürünler ekranından yeniden Yayınla ile gönderin.";
+
+    // Held in the lease (JobLeaseService.TryLeaseAsync) and left out where waiting jobs are counted (QueueHealthService, LaneWaitMonitor).
+    internal static readonly string[] HeldJobTypes =
+    [
+        MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.StockReconciliation,
+        MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive
+    ];
+
+    // The jobs a connection under reopening may run.
+    internal static readonly string[] TestJobTypes = [.. PlatformProfile.ConnectionCodes.Select(ActiveIntegrationScope.ConnectionTestJob).Distinct(StringComparer.Ordinal)];
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    internal static IQueryable<Tenant> Locked(AppDbContext db, Guid tenantId) => db.Tenants.FromSql($"SELECT * FROM iam.tenants WHERE \"Id\" = {tenantId} FOR NO KEY UPDATE");
+
+    // Locked, so a test or a passivation of the same store that runs now waits instead of failing the caller; changed through the tracker,
+    // whose hooks tell the screens.
+    internal static Task<List<PlatformConnection>> LockedConnectionsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} ORDER BY \"Id\" FOR NO KEY UPDATE").ToListAsync(cancellationToken);
+
+    // The jobs that waited while the tenant was closed. A write that was not sent is stopped the way its run on a passive store stops it, so
+    // the catch-up note counts it and Tekrar Gönder runs it. One that was sent and waits for its answer goes on: asking sends nothing.
+    // A reset must not delete what it was not confirmed for, and a half-done stock check is replaced by the one that ends the hold.
+    internal static async Task StopQueuedAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        string[] types = [.. JobTypeRegistry.WritingJobTypes, .. JobTypeRegistry.DestructiveJobTypes, MarketplaceJobTypes.StockReconciliation];
+        var jobs = await db.IntegrationJobs.Where(job => job.TenantId == tenantId && types.Contains(job.JobType)
+            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken);
+        var (stopped, cancelled) = (0, 0);
+        foreach (var job in jobs)
+        {
+            if (JobTypeRegistry.IsDestructive(job.JobType) || job.JobType == MarketplaceJobTypes.StockReconciliation)
+            {
+                JobStateMachine.Cancel(db, job, now, TenantGate.ClosedCode, JobTypeRegistry.IsDestructive(job.JobType) ? ResetSummary : ReconcileSummary, JobEvent.None);
+                cancelled++;
+            }
+            else if (AwaitsAnswer(job)) StopAfterAnswer(job);
+            else
+            {
+                JobStateMachine.Stop(job, now, ReactivationCatchUpPolicy.InactiveCode, InactiveSummary);
+                stopped++;
+            }
+        }
+        JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Blocked, stopped);
+        JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Cancelled, cancelled);
+        var runs = await db.FullStockReconcileRuns.Where(run => run.TenantId == tenantId && (run.Status == FullStockReconcilePolicy.Running || run.Status == FullStockReconcilePolicy.Paused))
+            .ToListAsync(cancellationToken);
+        foreach (var run in runs)
+        {
+            run.Status = FullStockReconcilePolicy.Cancelled;
+            run.CompletedAt = run.UpdatedAt = now;
+            run.BumpVersion();
+        }
+    }
+
+    // Only what its own stored state says was sent, and has nothing left to send but a product update's next part (StopAfterAnswer). A payload
+    // that cannot be read names no request.
+    internal static bool AwaitsAnswer(IntegrationJob job)
+    {
+        try
+        {
+            return job.JobType switch
+            {
+                MarketplaceJobTypes.PriceInventorySync => SentPriceStockJobs.AwaitsAnswer(job),
+                MarketplaceJobTypes.ProductCreate => Read<ProductPublicationJobPayload>(job) is { ExternalOperationId.Length: > 0, SubmittedAt: not null } create && Polls(create.Phase),
+                MarketplaceJobTypes.ProductUpdate => Read<ProductUpdateJobPayload>(job) is { } update
+                    && (update.Phase is TrendyolUpdateGroups.DonePhase or TrendyolUpdateGroups.StoppedPhase || update is { ExternalOperationId.Length: > 0, SubmittedAt: not null } && Polls(update.Phase)),
+                MarketplaceJobTypes.ProductArchive when SaleStatusJobService.Applies(job.PayloadJson) => Read<SaleStatusJobPayload>(job) is { } sale
+                    && (sale.WrittenAt is not null || sale.Units is { Count: > 0 } units && units.All(unit => unit.Result is not null && unit.Unsent is null)),
+                MarketplaceJobTypes.ProductArchive => Read<ProductArchiveJobPayload>(job) is { ExternalOperationId.Length: > 0 },
+                MarketplaceJobTypes.CommonLabel => Polls(Read<CommonLabelJobPayload>(job)?.Phase),
+                InvoicingJobTypes.MarketplaceDelivery => job.LastErrorCode is "DELIVERY_RESULT_UNKNOWN" or "DELIVERY_REMOTE_PENDING",
+                InvoicingJobTypes.InvoiceCancellation => job.LastErrorCode == "INVOICE_CANCELLATION_REMOTE_PENDING",
+                _ => false
+            };
+        }
+        catch (JsonException) { return false; }
+    }
+
+    // A product update goes in parts, each sent after the answer to the one before: the parts still to come were written before the closing.
+    private static void StopAfterAnswer(IntegrationJob job)
+    {
+        if (job.JobType != MarketplaceJobTypes.ProductUpdate || Read<ProductUpdateJobPayload>(job) is not { } payload) return;
+        job.PayloadJson = JsonSerializer.Serialize(payload with { StopAfterAnswer = true });
+        job.PayloadHash = IntegrationJobFactory.PayloadHash(job.PayloadJson);
+        job.BumpVersion();
+    }
+
+    // Such an update at its next part: the result that stops it, null for every other one. Once: Tekrar Gönder sends this part and the rest.
+    internal static JobExecutionResult? StopBeforeNextPart(IntegrationJob job, ProductUpdateJobPayload payload)
+    {
+        if (!payload.StopAfterAnswer) return null;
+        job.PayloadJson = JsonSerializer.Serialize(payload with { StopAfterAnswer = false });
+        job.PayloadHash = IntegrationJobFactory.PayloadHash(job.PayloadJson);
+        return JobExecutionResult.Blocked(ReactivationCatchUpPolicy.InactiveCode, "Çalışma alanı kapatıldığında güncellemenin kalan bölümü gönderilmemişti; kendiliğinden gönderilmedi.");
+    }
+
+    private static T? Read<T>(IntegrationJob job) where T : class => JsonSerializer.Deserialize<T>(job.PayloadJson, JsonOptions);
+
+    private static bool Polls(string? phase) => phase?.Trim().StartsWith("POLL", StringComparison.OrdinalIgnoreCase) == true;
+
+    // A store the owner activates himself joins the hold that runs, or starts one again. The tenant's row stays locked until its transaction
+    // ends, so a release that runs now either sees the store or is over before the new hold begins.
+    internal static Task HoldAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Tenants.Where(tenant => tenant.Id == tenantId).ExecuteUpdateAsync(set => set
+            .SetProperty(tenant => tenant.SendHeldSince, tenant => tenant.SendHeldSince ?? now).SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
+
+    // Whether the answer to a request has been waited for longer than it may take. The time nobody could ask for it, from the closing of the
+    // tenant to the end of the hold after the reopening, does not count; read only once the window looks passed.
+    internal static async Task<bool> WaitIsOverAsync(AppDbContext db, Guid tenantId, DateTimeOffset startedAt, TimeSpan window, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (now - startedAt <= window) return false;
+        var tenant = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => new { x.ClosedAt, x.SendHeldSince, x.SendReleasedAt }).SingleOrDefaultAsync(cancellationToken);
+        if (tenant?.ClosedAt is not { } closedAt) return true;
+        var askedAgainAt = tenant.SendHeldSince is null ? tenant.SendReleasedAt ?? closedAt : now;
+        var from = startedAt > closedAt ? startedAt : closedAt;
+        return now - startedAt - (askedAgainAt > from ? askedAgainAt - from : TimeSpan.Zero) > window;
+    }
+
+    // A passive store that only its tenant's closing made passive, and that is on its way back: what is queued for it waits for it.
+    internal static string? StatusToComeBackTo(PlatformConnection connection) =>
+        connection.Status == ConnectionStatus.Disabled && connection.ReopenState != ReopenStates.Failed && connection.StatusBeforeTenantClose is { } before ? before : connection.Status;
+}

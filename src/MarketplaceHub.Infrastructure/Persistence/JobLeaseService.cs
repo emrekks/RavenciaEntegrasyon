@@ -91,25 +91,18 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
-                WHERE running."Status" = 'LEASED'
-                  AND running."LeaseExpiresAt" > {now}
-                  AND running."ConnectionId" IS NOT NULL),
+                WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL),
             -- Bulkheads: the running jobs with their marketplace (only read when a bulkhead is set).
             running_platform AS (
                 SELECT running."TenantId", running."JobType", running."Priority", running_connection."PlatformCode" AS platform
                 FROM integration.jobs running
                 JOIN integration.platform_connections running_connection ON running_connection."Id" = running."ConnectionId"
-                WHERE {bulkOn}
-                  AND running."Status" = 'LEASED'
-                  AND running."LeaseExpiresAt" > {now}),
+                WHERE {bulkOn} AND running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now}),
             -- Queue phase 2: each connection's running jobs that count toward the per-store cap (only read when it is set).
             capped_load AS (
                 SELECT running."ConnectionId", count(*) AS running_count
                 FROM integration.jobs running
-                WHERE {capOn}
-                  AND running."Status" = 'LEASED'
-                  AND running."LeaseExpiresAt" > {now}
-                  AND running."ConnectionId" IS NOT NULL
+                WHERE {capOn} AND running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL
                   AND EXISTS (
                       SELECT 1 FROM unnest({capMinimums}::int[], {capMaximums}::int[], {capIncluded}::text[], {capExcluded}::text[]) AS rule(minimum, maximum, included, excluded)
                       WHERE running."Priority" BETWEEN rule.minimum AND rule.maximum
@@ -131,6 +124,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                   AND ahead."Priority" BETWEEN {aheadMinimum} AND {aheadMaximum}
                   AND ahead."AvailableAt" <= {now}
                   AND ahead."JobType" = ANY({aheadJobTypes}::text[])
+                  -- nor held by a reopening (TenantReopening), else it would keep back the very read the hold waits for
+                  AND NOT (ahead."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND ahead."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
                   AND ahead."AttemptCount" < ahead."MaxAttempts"
                   AND ahead."ConnectionId" IS NOT NULL
                   AND NOT EXISTS (
@@ -228,6 +223,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                   AND ({onlyJobType}::text IS NULL OR candidate."JobType" = {onlyJobType}::text)
                   AND (cardinality({includedJobTypes}::text[]) = 0 OR candidate."JobType" = ANY({includedJobTypes}::text[]))
                   AND NOT (candidate."JobType" = ANY({excludedJobTypes}::text[]))
+                  -- A tenant being reopened (TenantReopening): no stock, price or product goes out while its hold lasts, and a store not back yet runs its test only.
+                  AND NOT (candidate."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND candidate."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
+                  AND NOT (candidate."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
+                      AND coalesce(candidate."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" IS NOT NULL AND back."Status" = 'DISABLED'), false))
                   AND ({onlyJobId}::uuid IS NULL OR candidate."Id" = {onlyJobId}::uuid)
                   AND NOT EXISTS (
                       SELECT 1 FROM busy

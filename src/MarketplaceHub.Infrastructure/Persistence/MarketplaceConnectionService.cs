@@ -75,6 +75,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     private readonly IDataProtector _webhookProtector = dataProtection.CreateProtector("MarketplaceHub.WebhookVerifier.v1");
     private readonly ConnectionViews views = new(db, cursors, timeProvider, configuration);
     private readonly ConnectionSyncPolicies syncPolicies = new(db, timeProvider, configuration);
+    private readonly ActivationBootstrap activation = new(db, timeProvider, configuration);
     private readonly ConnectionCredentialWrites credentials = new(db, dataProtection, timeProvider, new ConnectionViews(db, cursors, timeProvider, configuration));
 
     public Task<ServiceResult<ConnectionView>> CreateAsync(Guid tenantId, CreateConnectionCommand command, CancellationToken cancellationToken) =>
@@ -308,7 +309,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
         var runCorrelationId = $"{correlationId}:manual-initial-sync:{id:N}:{idempotencyKey}";
         foreach (var item in plan)
-            AddBootstrapJob(tenantId, id, item.JobType, $"{runPrefix}{item.KeySuffix}", item.PayloadJson, runCorrelationId);
+            activation.AddBootstrapJob(tenantId, id, item.JobType, $"{runPrefix}{item.KeySuffix}", item.PayloadJson, runCorrelationId);
         await db.SaveChangesAsync(cancellationToken);
         var firstJob = db.IntegrationJobs.Local.First(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(runPrefix));
         return ServiceResult<Guid>.Ok(firstJob.Id);
@@ -323,7 +324,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection is null) return NotFound<ConnectionView>();
         if (!ActiveIntegrationScope.Contains(connection.PlatformCode) && active) return Deferred<ConnectionView>();
         if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
-        var queueActivationBootstrap = false;
+        var (queueActivationBootstrap, joinsReopening) = (false, false);
         if (active)
         {
             // Hidden data is shown again through the data visibility switch, never by activating directly.
@@ -342,6 +343,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             // marketplace snapshot. Checking for remaining rows is not reliable:
             // reference snapshots can survive an operational data reset while the
             // connection is still missing orders/products/returns.
+            // Under the reopening of its tenant, or left passive by it: the stock and product sends wait for this store's orders too.
+            joinsReopening = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode) && connection.Status is not ("ACTIVE" or "VERIFIED")
+                && (connection.ReopenState is not null || await db.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.SendHeldSince != null, cancellationToken));
             queueActivationBootstrap = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)
                 && connection.Status is not ("ACTIVE" or "VERIFIED");
             connection.Status = "ACTIVE";
@@ -357,13 +361,16 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(ReadShopifySettings(connection).ExternalWritesEnabled, MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)));
         else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
+        (connection.ReopenState, connection.StatusBeforeTenantClose) = (joinsReopening ? ReopenStates.Reading : null, null);
         connection.BumpVersion();
+        await using var transaction = joinsReopening ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (joinsReopening) await TenantReopening.HoldAsync(db, tenantId, timeProvider.GetUtcNow(), cancellationToken);
         if (queueActivationBootstrap)
         {
-            await syncPolicies.CancelScheduledSyncsAsync(tenantId, id, cancellationToken);
-            await QueueActivationBootstrapAsync(tenantId, connection, cancellationToken);
+            await activation.QueueAsync(connection, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         var webhookNotice = await ConnectionWebhookAsync(connection, active, cancellationToken);
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)) with { WebhookNotice = webhookNotice, WebhookNoticeCode = InstantNotificationTexts.NoticeCode(active, webhookNotice) });
     }
@@ -536,53 +543,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         ServiceResult<ConnectionView>.Fail("CONNECTION_SCOPE_IMMUTABLE", ScopeImmutableMessage, 422, new Dictionary<string, string[]> { [field] = [ScopeImmutableMessage] });
 
     private Task<bool> HasCredential(Guid tenantId, Guid id, CancellationToken cancellationToken) => db.PlatformCredentials.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.RevokedAt == null, cancellationToken);
-    private async Task QueueActivationBootstrapAsync(Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
-    {
-        var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}:";
-        var correlationId = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}";
-        var includeHepsiburadaCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada
-            || ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);
-        foreach (var item in CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog))
-            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{prefix}{item.KeySuffix}", item.PayloadJson, correlationId);
-        // The pause's customer questions and payouts are read at once too (reads only), under a key of their own: the
-        // activation-bootstrap prefix holds the incremental order reads back while any of its jobs is open, and a question
-        // or finance read waiting on a quota must never delay new orders. The question read goes back to its last success
-        // (MarketplaceQuestionService.CatchUpStart), the finance read too (FinanceGapPolicy, n11 RewalkAfterGap).
-        var readsPrefix = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:{connection.Version}:";
-        foreach (var item in ActivationReads(connection.PlatformCode, connection.Environment, connection.Id))
-            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{readsPrefix}{item.KeySuffix}", item.PayloadJson, correlationId);
-        await SnapshotPauseAsync(tenantId, connection, cancellationToken);
-    }
-
-    // What the catch-up note compares with (ReactivationCatchUpNotice): each data kind's last successful read before this
-    // activation, kept on a cursor row of its own because the reads move those cursors right after.
-    private async Task SnapshotPauseAsync(Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
-    {
-        var cursors = await db.SyncCursors.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && (x.ResourceType == "ORDERS_HOT" || x.ResourceType == "RETURNS" || x.ResourceType == "FINANCE"))
-            .Select(x => new { x.ResourceType, x.LastSuccessAt })
-            .ToListAsync(cancellationToken);
-        var questions = await db.MarketplaceQuestionSyncStates.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id)
-            .Select(x => x.LastSuccessAt)
-            .FirstOrDefaultAsync(cancellationToken);
-        DateTimeOffset? Of(string resource) => cursors.FirstOrDefault(x => x.ResourceType == resource)?.LastSuccessAt;
-        var snapshot = new ReactivationPause(connection.Version, connection.DisabledAt, Of("ORDERS_HOT"), Of("RETURNS"), questions, Of("FINANCE"));
-        var row = await db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource, cancellationToken);
-        if (row is null)
-        {
-            row = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, ResourceType = ReactivationCatchUpPolicy.PauseResource, Version = 1 };
-            db.SyncCursors.Add(row);
-        }
-        SyncCursorWrites.SetCursor(row, ReactivationCatchUpPolicy.Serialize(snapshot));
-        row.LastAttemptAt = timeProvider.GetUtcNow();
-        // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
-        // "still running" note. A new activation replaces an earlier one that never got its note.
-        SyncCursorWrites.MarkSuccess(row, null);
-        row.LastSliceAt = null;
-        row.BumpVersion();
-    }
-
     internal static IReadOnlyList<InitialDataSyncJobPlanItem> ActivationReads(string platformCode, string? environment, Guid connectionId)
     {
         var platform = platformCode.Trim().ToUpperInvariant();
@@ -644,16 +604,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             JsonSerializer.Serialize(new { connectionId, forceFull = true }));
     }
 
-    private void AddBootstrapJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId)
-    {
-        var job = NewJob(tenantId, connectionId, type, dedup, payload, correlationId);
-        // Keep activation/manual bootstrap jobs in the hot lane. Incremental
-        // priority-0 work is continuously produced, so priority 1 can starve.
-        // These queued plans are read-only imports; giving them the hot priority
-        // lets older snapshots drain before newer incremental work.
-        job.Priority = InitialDataSyncPriority;
-        db.IntegrationJobs.Add(job);
-    }
     internal static bool ShouldBootstrapHepsiburadaCatalogReferences(string environment, string? productionCatalogBaseAddress)
     {
         if (string.Equals(environment, "STAGE", StringComparison.OrdinalIgnoreCase)) return true;
@@ -740,8 +690,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         && shop[^1] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
         && shop.All(value => value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
     internal static string MaskEmail(string value) { var separator = value.IndexOf('@'); return separator <= 1 ? "***" : value[..1] + "***" + value[separator..]; }
-    private IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) =>
-        IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()));
     internal const string UnsendableUserAgentMessage = "User-Agent kimliğinde Türkçe karakter (ç, ğ, ı, İ, ö, ş, ü) veya özel/kontrol karakteri kullanılamaz; bu kimlikle Trendyol’a hiçbir istek gönderilemez. Örn. “123456 - Ravencia”.";
 
     internal static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });

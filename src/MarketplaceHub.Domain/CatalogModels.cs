@@ -362,6 +362,8 @@ public sealed class PlatformConnection : IConcurrencyVersioned
     public DateTimeOffset? DisabledAt { get; set; }
     // The status this connection had when its tenant was closed and it went passive with it (TenantLifecycleService); null for any other.
     public string? StatusBeforeTenantClose { get; set; }
+    // Where the reopening of its tenant stands for this connection (ReopenStates); null once it is over, and for any other connection.
+    public string? ReopenState { get; set; }
     public long Version { get; set; } = 1;
 }
 

@@ -69,7 +69,7 @@ internal sealed partial class ProductJobService
 
         if (phase != "POLL_UNAPPROVED" || string.IsNullOrWhiteSpace(payload.ExternalOperationId) || payload.SubmittedAt is null)
             return JobExecutionResult.Blocked("PRODUCT_UPDATE_PHASE_INVALID", "Ürün güncelleme işi bilinmeyen bir fazda.");
-        if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > TimeSpan.FromHours(4))
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.SubmittedAt.Value, TimeSpan.FromHours(4), timeProvider.GetUtcNow(), cancellationToken))
             return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED",
                 JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "PttAVM güncelleme sonucu dört saatlik pencerede alınamadı.",
                     payload.ExternalOperationId),

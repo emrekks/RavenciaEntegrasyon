@@ -11,6 +11,7 @@ internal sealed partial class Worker
         if (!schedulerEnabled) return scheduled;
         scheduled.Add((nameof(leaderLoops.RunSchedulerAsync), leaderLoops.RunSchedulerAsync));
         scheduled.Add((nameof(leaderLoops.RunPolicyMaintenanceAsync), leaderLoops.RunPolicyMaintenanceAsync));
+        scheduled.Add((nameof(leaderLoops.RunTenantReopeningAsync), leaderLoops.RunTenantReopeningAsync));
         // Second worker (SkippedReaps): one reaper across the worker copies, the leader's (Worker.AddSupportLoops).
         scheduled.Add((nameof(lanes.RunLeaseReaperAsync), lanes.RunLeaseReaperAsync));
         if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobRetentionAsync), upkeep.RunJobRetentionAsync));

@@ -1,0 +1,73 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// What a store reads when it becomes active again: Aktifleştir (MarketplaceConnectionService.SetActiveAsync) and the reopening of its tenant
+// (TenantReopeningService) queue the same reads. The caller has set the status and bumped the version the keys carry, and saves.
+internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
+{
+    public async Task QueueAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        var tenantId = connection.TenantId;
+        await new ConnectionSyncPolicies(db, timeProvider, configuration).CancelScheduledSyncsAsync(tenantId, connection.Id, cancellationToken);
+        var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}:";
+        var correlationId = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}";
+        var includeHepsiburadaCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada
+            || MarketplaceConnectionService.ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);
+        foreach (var item in MarketplaceConnectionService.CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog))
+            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{prefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        // The pause's customer questions and payouts are read at once too (reads only), under a key of their own: the
+        // activation-bootstrap prefix holds the incremental order reads back while any of its jobs is open, and a question
+        // or finance read waiting on a quota must never delay new orders. The question read goes back to its last success
+        // (MarketplaceQuestionService.CatchUpStart), the finance read too (FinanceGapPolicy, n11 RewalkAfterGap).
+        var readsPrefix = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:{connection.Version}:";
+        foreach (var item in MarketplaceConnectionService.ActivationReads(connection.PlatformCode, connection.Environment, connection.Id))
+            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{readsPrefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        await SnapshotPauseAsync(tenantId, connection, cancellationToken);
+    }
+
+    // What the catch-up note compares with (ReactivationCatchUpNotice): each data kind's last successful read before this
+    // activation, kept on a cursor row of its own because the reads move those cursors right after.
+    private async Task SnapshotPauseAsync(Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        var cursors = await db.SyncCursors.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && (x.ResourceType == "ORDERS_HOT" || x.ResourceType == "RETURNS" || x.ResourceType == "FINANCE"))
+            .Select(x => new { x.ResourceType, x.LastSuccessAt })
+            .ToListAsync(cancellationToken);
+        var questions = await db.MarketplaceQuestionSyncStates.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id)
+            .Select(x => x.LastSuccessAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        DateTimeOffset? Of(string resource) => cursors.FirstOrDefault(x => x.ResourceType == resource)?.LastSuccessAt;
+        var snapshot = new ReactivationPause(connection.Version, connection.DisabledAt, Of("ORDERS_HOT"), Of("RETURNS"), questions, Of("FINANCE"));
+        var row = await db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource, cancellationToken);
+        if (row is null)
+        {
+            row = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, ResourceType = ReactivationCatchUpPolicy.PauseResource, Version = 1 };
+            db.SyncCursors.Add(row);
+        }
+        SyncCursorWrites.SetCursor(row, ReactivationCatchUpPolicy.Serialize(snapshot));
+        row.LastAttemptAt = timeProvider.GetUtcNow();
+        // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
+        // "still running" note. A new activation replaces an earlier one that never got its note.
+        SyncCursorWrites.MarkSuccess(row, null);
+        row.LastSliceAt = null;
+        row.BumpVersion();
+    }
+
+    public void AddBootstrapJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId)
+    {
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()));
+        // Keep activation/manual bootstrap jobs in the hot lane. Incremental
+        // priority-0 work is continuously produced, so priority 1 can starve.
+        // These queued plans are read-only imports; giving them the hot priority
+        // lets older snapshots drain before newer incremental work.
+        job.Priority = MarketplaceConnectionService.InitialDataSyncPriority;
+        db.IntegrationJobs.Add(job);
+    }
+}

@@ -62,18 +62,22 @@ internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProv
         // rotation) silently kept issued invoices off the marketplace.
         var marketplaceConnection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(connection => connection.TenantId == tenantId && connection.Id == marketplaceConnectionId, cancellationToken);
+        // A store that only the closing of the workspace made passive is judged as it will be when it is back: the job waits for it in the queue.
+        var status = marketplaceConnection is null ? null : TenantReopening.StatusToComeBackTo(marketplaceConnection);
+        var comesBack = status != marketplaceConnection?.Status;
         var skip = marketplaceConnection is null
             ? InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode
             : InvoiceMarketplaceAutoDeliveryPolicy.SkipReason(
                 marketplaceConnection.PlatformCode,
-                marketplaceConnection.Status,
+                status!,
                 marketplaceConnection.Environment,
                 marketplaceConnection.SettingsJson,
                 configuration.GetValue<bool>("FeatureFlags:ExternalWrites"),
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
                 !string.IsNullOrWhiteSpace(permanentUrl),
                 await ShopifyWriteScopeVerifiedAsync(tenantId, marketplaceConnection, cancellationToken));
-        if ((skip = await WriteGateDecision.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken)) is not null)
+        if (!comesBack) skip = await WriteGateDecision.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken);
+        if (skip is not null)
         {
             RecordAutomaticDeliverySkip(invoice, skip);
             return;

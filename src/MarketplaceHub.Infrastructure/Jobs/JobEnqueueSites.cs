@@ -102,7 +102,7 @@ public static class JobEnqueueSites
         new("PriceSendGathering.DispatchAsync", "PRICE_INVENTORY_SYNC", 2, true, true, null, CallerChecked,
             "The key names the job itself (unique by construction); values a waiting gathered send or a job of a line's own key stands for are left out, and the gathered dispatches close in the same save."),
         new("WebhookIngestService.QueueHepsiburadaOrderReadsAsync", "HEPSIBURADA_ORDER_SYNC", 0, false, true, null, ReuseAnyWithKey),
-        new("MarketplaceConnectionService.AddBootstrapJob", "TRENDYOL_ORDER_RECOVERY_SYNC", -1, false, false, null, CallerChecked,
+        new("ActivationBootstrap.AddBootstrapJob", "TRENDYOL_ORDER_RECOVERY_SYNC", -1, false, false, null, CallerChecked,
             "The key prefix carries the connection version just bumped, so it is unique by construction."),
         new("SalesJobService.EnqueueStageTestOrderAsync", "TRENDYOL_STAGE_TEST_ORDER", 3, true, true, null, CallerChecked,
             "A job with the same effect key is returned."),

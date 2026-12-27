@@ -1,14 +1,16 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The one writer of Tenant.Status after a tenant exists. Nothing in the panel calls it yet: closing waits for the reopening steps.
+// The one writer of Tenant.Status after a tenant exists. Nothing in the panel calls it yet.
 // The caller runs it in a scope of the tenant it closes (CreateTenantScope), never in the scope of whoever asked for it.
 public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timeProvider)
 {
     public const string ClosedAction = "TENANT_CLOSED";
+    public const string ReopenedAction = "TENANT_REOPENED";
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions
@@ -21,12 +23,15 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var closed = await db.Tenants.Where(tenant => tenant.Id == tenantId && tenant.Status == RecordStatus.Active)
             .ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Status, RecordStatus.Disabled).SetProperty(tenant => tenant.ClosedAt, now)
-                .SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
+                .SetProperty(tenant => tenant.SendHeldSince, (DateTimeOffset?)null).SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
         if (closed == 0) return false;
-        // Locked, so a test or a passivation of the same store that runs now waits instead of failing the closing; saved below by the tracker,
-        // whose hooks tell the screens.
-        var stores = await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} ORDER BY \"Id\" FOR NO KEY UPDATE")
-            .ToListAsync(cancellationToken);
+        var stores = await TenantReopening.LockedConnectionsAsync(db, tenantId, cancellationToken);
+        // Closed again before its reopening was over: a store still under test keeps the status it had before the first closing.
+        foreach (var store in stores.Where(store => store.ReopenState is not null))
+        {
+            store.ReopenState = null;
+            store.BumpVersion();
+        }
         foreach (var store in stores.Where(store => store.Status is ConnectionStatus.Active or ConnectionStatus.Verified))
         {
             store.StatusBeforeTenantClose = store.Status;
@@ -36,19 +41,54 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         }
         await db.UserSessions.Where(session => session.TenantId == tenantId && session.State != SessionState.Revoked)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
-        db.AuditLogs.Add(new AuditLog
-        {
-            TenantId = tenantId,
-            ActorUserId = actorUserId,
-            Action = ClosedAction,
-            TargetType = nameof(Tenant),
-            TargetId = tenantId.ToString("D"),
-            Reason = "closed",
-            CorrelationId = correlationId,
-            CreatedAt = now
-        });
+        Audit(tenantId, actorUserId, ClosedAction, "closed", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
+
+    // In one transaction, while nothing of the tenant can be leased yet: what waited to be sent is stopped (TenantReopening.StopQueuedAsync),
+    // the send hold is set, and every connection the closing made passive gets its connection test. The connections stay passive until
+    // TenantReopeningService has read the test's outcome; one that was passive before the closing is not touched.
+    // False: there is no such tenant, or it is not closed.
+    public async Task<bool> ReopenAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var tenant = await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken);
+        if (tenant is not { Status: RecordStatus.Disabled }) return false;
+        var stores = await TenantReopening.LockedConnectionsAsync(db, tenantId, cancellationToken);
+        await TenantReopening.StopQueuedAsync(db, tenantId, now, cancellationToken);
+        foreach (var store in stores)
+        {
+            // Active all the same: somebody activated it while the tenant was closed. It has read nothing since, so it goes the way of the others.
+            if (store.Status is ConnectionStatus.Active or ConnectionStatus.Verified)
+                (store.StatusBeforeTenantClose, store.Status, store.DisabledAt) = (store.Status, ConnectionStatus.Disabled, tenant.ClosedAt ?? now);
+            // Hidden or deleted while the tenant was closed: it does not come back by itself.
+            else if (store.Status != ConnectionStatus.Disabled) store.StatusBeforeTenantClose = null;
+            if (store.StatusBeforeTenantClose is null) continue;
+            store.ReopenState = ReopenStates.Testing;
+            store.BumpVersion();
+            TenantReopeningService.QueueTest(db, store, now);
+        }
+        (tenant.Status, tenant.SendHeldSince, tenant.UpdatedAt) = (RecordStatus.Active, now, now);
+        tenant.BumpVersion();
+        Audit(tenantId, actorUserId, ReopenedAction, "reopened", correlationId, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await JobStateMachine.RestartWaitsAsync(db.IntegrationJobs.Where(job => job.TenantId == tenantId), now, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private void Audit(Guid tenantId, Guid actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
+    {
+        TenantId = tenantId,
+        ActorUserId = actorUserId,
+        Action = action,
+        TargetType = nameof(Tenant),
+        TargetId = tenantId.ToString("D"),
+        Reason = reason,
+        CorrelationId = correlationId,
+        CreatedAt = now
+    });
 }

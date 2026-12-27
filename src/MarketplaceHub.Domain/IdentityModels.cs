@@ -16,6 +16,10 @@ public sealed class Tenant : IConcurrencyVersioned
     public DateTimeOffset UpdatedAt { get; set; }
     // When the tenant was last closed (TenantLifecycleService).
     public DateTimeOffset? ClosedAt { get; set; }
+    // Since when the reopened tenant sends no stock, price or product because its stores' orders are not read yet (TenantReopeningService);
+    // null: nothing is held. SendReleasedAt: when the last such hold ended.
+    public DateTimeOffset? SendHeldSince { get; set; }
+    public DateTimeOffset? SendReleasedAt { get; set; }
     public long Version { get; set; }
 }
 

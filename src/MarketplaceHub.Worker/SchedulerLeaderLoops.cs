@@ -167,6 +167,22 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
         }, exception => logger.LogError(exception, "Sync policy maintenance pass failed"), stoppingToken, "policy-maintenance");
     }
 
+    // Leads each tenant that is being reopened to its end (TenantReopeningService), each in a scope of its own; on a usual day there is none.
+    internal Task RunTenantReopeningAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20), async token =>
+        {
+            List<Guid> tenants;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+                tenants = await TenantReopeningService.HeldTenantsAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
+            if (tenants.Count == 0) return;
+            await Task.WhenAll(tenants.Select(async tenant =>
+            {
+                await using var scope = scopeFactory.CreateTenantScope(tenant);
+                await scope.ServiceProvider.GetRequiredService<TenantReopeningService>().AdvanceAsync(tenant, token);
+            }));
+            dueRecheck.Pulse();
+        }, exception => logger.LogError(exception, "The reopening of a tenant could not be led on"), stoppingToken, "tenant-reopening");
+
     private async Task ProduceScheduledJobsAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();

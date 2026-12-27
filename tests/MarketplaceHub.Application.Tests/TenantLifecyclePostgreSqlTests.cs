@@ -363,7 +363,7 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
     }
 
     private static IntegrationJobRequest Request(Seed seed, Guid id) =>
-        new(seed.TenantId, seed.ConnectionId, seed.JobType, "{}", $"tl:{id:N}", Correlation, DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = id, Priority = 1 };
+        new(seed.TenantId, seed.ConnectionId, seed.JobType, "{}", $"tl:{id:N}", Correlation, DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = id, Priority = 1, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5) };
 
     private async Task<Guid> AddJobAsync(Seed seed)
     {

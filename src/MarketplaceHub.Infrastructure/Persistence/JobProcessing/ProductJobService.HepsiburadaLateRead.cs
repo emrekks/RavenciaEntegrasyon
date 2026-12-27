@@ -123,7 +123,8 @@ internal sealed partial class ProductJobService
         if (update.Status != JobStatus.Blocked || stillRefused.Count == 0)
             return JobExecutionResult.SuccessWithNote(LateReadStoppedCode, "Hepsiburada güncellemesi artık bu retle beklemiyor (yeniden gönderildi ya da kapandı); yeniden okunmadı.");
         var now = timeProvider.GetUtcNow();
-        if (late.ReadsDone >= LateReadMaxReads || now > payload.DeadlineAt) return await EndLateReadAsync(tenantId, update, late, cancellationToken);
+        if (late.ReadsDone >= LateReadMaxReads || await TenantReopening.WaitIsOverAsync(db, tenantId, payload.StartedAt, payload.DeadlineAt - payload.StartedAt, now, cancellationToken))
+            return await EndLateReadAsync(tenantId, update, late, cancellationToken);
 
         // The slot is taken before the call, so a crash after it never makes a third read.
         var before = late;

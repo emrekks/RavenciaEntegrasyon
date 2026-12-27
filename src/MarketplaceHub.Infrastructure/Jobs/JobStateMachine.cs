@@ -12,7 +12,8 @@ public enum JobEvent { Publish, None }
 // The one place a job's Status changes (KUYRUK-7, 15 Nov 2026). Every writer goes through MoveTo, directly or through one
 // of the operations below, so a transition that is not in the table throws instead of leaving a job in a state nothing
 // expects. The table lists the transitions the code makes today:
-// - Pending / RetryScheduled -> Leased (lease), Dead (attempts used up), Cancelled, Pending (queued again at once).
+// - Pending / RetryScheduled -> Leased (lease), Dead (attempts used up), Cancelled, Pending (queued again at once) and Blocked
+//   (a write that waited while its tenant was closed: Stop).
 // - Leased -> the completion results, RetryScheduled (refunded deferral, shutdown release), Pending (a never-failed job
 //   handed back for its quota before its run, queue phase 3) and Cancelled.
 // - Blocked / ManualReview / Dead -> RetryScheduled (operator retry) and Cancelled (operator, closed as settled or
@@ -22,8 +23,8 @@ public static class JobStateMachine
 {
     private static readonly IReadOnlyDictionary<JobStatus, JobStatus[]> Allowed = new Dictionary<JobStatus, JobStatus[]>
     {
-        [JobStatus.Pending] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending],
-        [JobStatus.RetryScheduled] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending],
+        [JobStatus.Pending] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending, JobStatus.Blocked],
+        [JobStatus.RetryScheduled] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending, JobStatus.Blocked],
         [JobStatus.Leased] = [JobStatus.Succeeded, JobStatus.RetryScheduled, JobStatus.Pending, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead, JobStatus.Cancelled],
         [JobStatus.Blocked] = [JobStatus.RetryScheduled, JobStatus.Pending, JobStatus.Cancelled],
         [JobStatus.ManualReview] = [JobStatus.RetryScheduled, JobStatus.Cancelled],
@@ -61,6 +62,23 @@ public static class JobStateMachine
         job.BumpVersion();
         if (jobEvent == JobEvent.Publish) Publish(db, job, now);
     }
+
+    // Stops a queued job as its own run would have stopped it at once: the owner's Tekrar Gönder runs it. The caller publishes one bulk event.
+    public static void Stop(IntegrationJob job, DateTimeOffset now, string code, string summary)
+    {
+        MoveTo(job, JobStatus.Blocked);
+        job.CompletedAt = now;
+        (job.LastErrorCode, job.LastErrorSummary) = (code, summary);
+        job.BumpVersion();
+    }
+
+    // The queued jobs of the query wait from now on: the time nobody could run them counts neither against their waiting allowances
+    // (JobLeaseService.AllowanceAge) nor as a wait to be alarmed about.
+    public static Task<int> RestartWaitsAsync(IQueryable<IntegrationJob> jobs, DateTimeOffset now, CancellationToken cancellationToken) =>
+        jobs.Where(x => x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled).ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.RetriedAt, now)
+            .SetProperty(x => x.AvailableAt, x => x.AvailableAt < now ? now : x.AvailableAt)
+            .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
 
     // Closes the open attempt of a running job that is stopped from outside the worker (operator cancel, product deleted).
     public static async Task CloseRunningAttemptAsync(AppDbContext db, IntegrationJob job, DateTimeOffset now, string code, string summary, CancellationToken cancellationToken)

@@ -54,7 +54,8 @@ internal sealed partial class ProductJobService
 
         if (!string.Equals(payload.Phase, "POLL", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(payload.ExternalOperationId)
             || payload.SubmittedAt is null) return JobExecutionResult.Blocked("PRODUCT_PUBLICATION_PHASE_INVALID", "Yayın işi bilinmeyen bir fazda.");
-        if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > TimeSpan.FromHours(4)) return await ExpiredBatchResult(tenantId, connectionId, profile, payload, platformCode, correlationId, cancellationToken);
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.SubmittedAt.Value, TimeSpan.FromHours(4), timeProvider.GetUtcNow(), cancellationToken))
+            return await ExpiredBatchResult(tenantId, connectionId, profile, payload, platformCode, correlationId, cancellationToken);
 
         TrackRequest();
         var operationResult = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:poll"), payload.ExternalOperationId, cancellationToken);

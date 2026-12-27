@@ -216,7 +216,7 @@ internal sealed class LabelJobService(
             : !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return JobExecutionResult.Blocked("COMMON_LABEL_CARRIER_UNSUPPORTED",
             hepsiburada ? "Hepsiburada ortak etiket yalnız HepsiJet ve Aras paketlerinde desteklenir."
             : "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.");
-        if (timeProvider.GetUtcNow() > payload.DeadlineAt)
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.StartedAt, payload.DeadlineAt - payload.StartedAt, timeProvider.GetUtcNow(), cancellationToken))
         {
             attempt.Status = "MANUAL_REVIEW"; attempt.ErrorCode = "COMMON_LABEL_DEADLINE_EXPIRED";
             attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);

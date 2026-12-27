@@ -162,7 +162,7 @@ internal sealed partial class ProductJobService
         }
 
         var polledAt = timeProvider.GetUtcNow();
-        if (polledAt - payload.SubmittedAt!.Value > TimeSpan.FromHours(4))
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.SubmittedAt!.Value, TimeSpan.FromHours(4), polledAt, cancellationToken))
             return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme sonucu dört saatlik pencerede alınamadı.", payload.ExternalOperationId));
         TrackRequest();
         var operationResult = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:{phase}:poll"), payload.ExternalOperationId!, cancellationToken);

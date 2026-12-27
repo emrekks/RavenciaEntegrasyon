@@ -49,7 +49,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         // sent again; it does not make this check stale.
         if (states.Values.Any(x => !string.Equals(x.PayloadHash, payload.PayloadHash, StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "LIVE", StringComparison.Ordinal)))
             return JobExecutionResult.Blocked("PRODUCT_APPROVAL_SUPERSEDED", "Daha yeni bir ürün yayınlama payload'ı bulundu; eski onay işi güncel listing durumunu değiştirmedi.");
-        if (timeProvider.GetUtcNow() > payload.DeadlineAt)
+        if (await TenantReopening.WaitIsOverAsync(db, tenantId, payload.StartedAt, payload.DeadlineAt - payload.StartedAt, timeProvider.GetUtcNow(), cancellationToken))
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_DEADLINE_EXPIRED",
                 JobExecutionResult.ManualReview("PRODUCT_APPROVAL_DEADLINE_EXPIRED",
                     ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(platformCode, payload.StartedAt, payload.DeadlineAt)),

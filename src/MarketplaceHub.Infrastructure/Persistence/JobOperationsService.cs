@@ -219,6 +219,11 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (await AnotherProductWriteRunsAsync(job, cancellationToken))
             return ServiceResult<JobDetailView>.Fail(CatalogPublicationService.PublicationWriteInProgressCode, CatalogPublicationService.PublicationWriteInProgressMessage, 409);
 
+        // A new card carries the price and stock of the day it was published; after a closing of the workspace it is published again instead.
+        if (job.JobType == MarketplaceJobTypes.ProductCreate && !TenantReopening.AwaitsAnswer(job)
+            && await db.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.ClosedAt >= job.CreatedAt, cancellationToken))
+            return ServiceResult<JobDetailView>.Fail(TenantReopening.StaleCardCode, TenantReopening.StaleCardSummary, 409);
+
         var now = timeProvider.GetUtcNow();
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit)
         {

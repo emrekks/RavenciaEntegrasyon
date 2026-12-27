@@ -258,7 +258,10 @@ public sealed record ProductUpdateJobPayload(Guid JobId, Guid ProductId, Guid Pr
     Guid? SendGroupId = null, DateTimeOffset? GroupReadySince = null, Guid? GroupLeaderJobId = null, IReadOnlyList<ProductUpdateSharedRequest>? SharedRequests = null, ProductUpdateGroupOutcome? GroupOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<Guid, HepsiburadaRefusedLine>? RefusedLineCodes = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Fields = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Fields = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool StopAfterAnswer = false);
+// StopAfterAnswer: the tenant was closed between two parts of the update; the answer waited for is read and the next part is not sent by
+// itself (TenantReopening).
 // Fields: the product fields the owner picked (RunningSendPolicy.NormalizedFields), null when the update sends every field it
 // can; read only to name the send in Çalışanlar (the pictures alone are a picture send), never by the job itself.
 // RefusedLineCodes: per variant Hepsiburada refused in the product request, the raw answer it came with as codes

@@ -196,8 +196,8 @@ internal static partial class JobGolden
     private static readonly HashSet<string> ShownWhenSet = new(StringComparer.Ordinal)
     {
         "ChannelListingProfile.RemoteAttributesJson", "ChannelListingProfile.RemoteAttributesReadAt",
-        // What a store was before its tenant was closed (TenantLifecycleService): empty for every store of an open tenant.
-        "PlatformConnection.StatusBeforeTenantClose"
+        // What a store was before its tenant was closed, and how far its reopening is (TenantLifecycleService): empty for every other store.
+        "PlatformConnection.StatusBeforeTenantClose", "PlatformConnection.ReopenState"
     };
 
     private static string SortKey(string text, IReadOnlyDictionary<Guid, string> known) =>

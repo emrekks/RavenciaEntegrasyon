@@ -62,6 +62,28 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
         await AssertSecondRunAsync(outcome, () => RunAsync(seed, port, MarketplaceJobTypes.ProductUpdate, payload, jobId), () => port.Updates);
     }
 
+    // The workspace was closed and opened again between two parts of an update (TenantReopening): the part not sent yet does not go out by
+    // itself, and Tekrar Gönder sends it.
+    [PostgreSqlFact]
+    public async Task Update_NextPartAfterAClosing_WaitsForTheOwner()
+    {
+        var seed = await SeedCardAsync("ef-update-closing", "TRENDYOL", "LIVE", "LIVE");
+        var jobId = Guid.CreateVersion7();
+        const string variants = """{"items":[{"barcode":"ef-update-closing-0","dimensionalWeight":2}]}""";
+        var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, seed.ProductId, seed.ProfileId, "SUBMIT_VARIANTS", "APPROVED", "H-EF", "{}", """{"items":[]}""", variants, """{"items":[]}""", null, null, StopAfterAnswer: true));
+        await AddJobAsync(seed, jobId, MarketplaceJobTypes.ProductUpdate, payload);
+        var port = new Port(PostgreSqlTenantIsolationTests.EffectAnswer("success"));
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductUpdate, payload, jobId);
+
+        Assert.Equal((JobCompletionKind.Blocked, "CONNECTION_INACTIVE", 0), (result.Kind, result.ErrorCode, port.Updates));
+        string stored;
+        await using (var db = fixture.CreateContext()) stored = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).PayloadJson;
+        Assert.DoesNotContain("StopAfterAnswer", stored, StringComparison.Ordinal);
+        Assert.Equal("PRODUCT_UPDATE_BATCH_PENDING", (await RunAsync(seed, port, MarketplaceJobTypes.ProductUpdate, stored, jobId)).ErrorCode);
+        Assert.Equal(1, port.Updates);
+    }
+
     [PostgreSqlTheory]
     [InlineData("success", JobCompletionKind.Retry, "PRODUCT_ARCHIVE_BATCH_PENDING", true, "ARCHIVE_BATCH_SUBMITTED")]
     [InlineData("uncertain", JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", false, "MANUAL_REVIEW")]
