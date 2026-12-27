@@ -28,6 +28,8 @@ export type AppNotification = {
   kind: 'success' | 'error' | 'info' | 'warning'
   createdAt: string
   read: boolean
+  // Marked unread again here: true until the server holds it, then the moment it confirmed (serverRead below).
+  keptUnread?: true | number
   // Where the notification leads: the page that explains or fixes what it reports.
   href?: string
   actionLabel?: string
@@ -231,9 +233,11 @@ export function settledSendJobs(jobs: ReadonlyArray<{ jobId: string; platformNam
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
  * only then its oldest unread ones, so an entry nobody has seen is not dropped while a read one stays.
- * The job alerts of stopped invoices (one per invoice, JobFailureAlertPolicy.InvoiceKeyPart) are a kind of their own: they push no other job's out. */
+ * The job alerts of stopped invoices (one per invoice, JobFailureAlertPolicy.InvoiceKeyPart) are a kind of their own: they push no other job's out.
+ * So are this browser's own errors and warnings: twenty finished pieces of work never push a problem out. */
 export function capNotificationHistory(history: AppNotification[]) {
-  const kindOf = (notification: AppNotification) => /^job-alert:\d{8}:invoice:/u.test(notification.id) ? 'job-alert-invoice' : serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
+  const kindOf = (notification: AppNotification) => /^job-alert:\d{8}:invoice:/u.test(notification.id) ? 'job-alert-invoice'
+    : serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? (notification.kind === 'error' || notification.kind === 'warning' ? 'problem' : '')
   const byKind = new Map<string, AppNotification[]>()
   for (const notification of history) byKind.set(kindOf(notification), [...(byKind.get(kindOf(notification)) ?? []), notification])
   const dropped = new Set<AppNotification>()
@@ -255,8 +259,9 @@ const burstWindowMs = 5 * 60_000
 export function normalizeNotificationKind(message: string, kind: AppNotification['kind']): AppNotification['kind'] {
   // A producer that calls its result a warning (partly done, action needed) knows more than the wording does.
   if (kind === 'warning') return kind
-  // A count of none ("3 başarılı, 0 başarısız") reports no failure.
-  const normalized = message.toLocaleLowerCase('tr-TR').replace(/(?<![\d.,])0\s+(?:başarısız|hatalı|hata)/gu, '')
+  // A count of none ("3 başarılı, 0 başarısız") reports no failure, nor does a sentence about marking failures as seen.
+  const normalized = message.toLocaleLowerCase('tr-TR')
+    .replace(/(?<![\d.,])0\s+(?:başarısız|hatalı|hata)|hata\s+(?:yok|kalmadı|görüldü|sayımından|yeniden\s+sayılır)/gu, '')
   if (/(hata|başarısız|kaydedilemedi|güncellenemedi|silinemedi|oluşturulamadı|alınamadı|bulunamadı|geçersiz|uygulanamadı|okunamadı|yenilenemedi|eşlenemedi|sorgulanamadı|aktarılamadı|gönderilemedi|inceleme bekliyor|reddi|reddedildi|yayın uyarısı|eşlemesi (?:yok|gerek)|zorunlu özellik)/u.test(normalized)) return 'error'
   if (/(kuyruğa\s+alındı|sıraya\s+alındı|aktarım\s+(?:başladı|sürüyor|sırada)|gönderiliyor|sonucu?\s+henüz\s+bilinmiyor|kuyrukta|işleniyor|sonucu\s+(?:henüz\s+)?bekleniyor|incelemesi\s+bekleniyor|onayı\s+bekleniyor|yeniden\s+kuyruğa|waiting(?:fraudcheck|[_\s-]*approval)|pending|processing|salt-okunur)/u.test(normalized)) return 'info'
   return kind
@@ -388,6 +393,7 @@ export function registerNotificationConnectionResolver(resolver: ((connectionId:
 export type NotificationSink = {
   saved: (notification: AppNotification) => void
   read: (ids: string[]) => void
+  unread: (ids: string[]) => void
   dismissed: (ids: string[]) => void
 }
 let notificationSink: NotificationSink | null = null
@@ -517,6 +523,7 @@ export function readNotificationHistory(): AppNotification[] {
         kind,
         createdAt: value.createdAt,
         read: value.read === true,
+        keptUnread: value.keptUnread === true || typeof value.keptUnread === 'number' ? value.keptUnread : undefined,
         href: inferred ? inferred.href : typeof value.href === 'string' ? value.href : undefined,
         actionLabel: inferred ? inferred.label : typeof value.actionLabel === 'string' ? value.actionLabel : undefined,
         targetInferred: inferred ? true : undefined,
@@ -624,23 +631,58 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
   return saved
 }
 
-/** Marks one bell entry read; local: the center already marked it (only this browser's bell follows). */
-export function markNotificationRead(notificationId: string, options?: { local?: boolean }) {
+// Changes the read state of the entries it picks.
+function setRead(picked: (notification: AppNotification) => boolean, read: boolean, local?: boolean) {
   const history = readNotificationHistory()
-  const next = history.map(notification => notification.id === notificationId ? { ...notification, read: true } : notification)
-  if (next.every((notification, index) => notification.read === history[index]?.read)) return
-  if (!writeHistory(next)) return
+  const ids = new Set(history.filter(notification => notification.read !== read && picked(notification)).map(notification => notification.id))
+  if (ids.size === 0 || !writeHistory(history.map(entry => ids.has(entry.id) ? { ...entry, read, keptUnread: read ? undefined : true } : entry))) return
   window.dispatchEvent(new CustomEvent(notificationChangeEvent))
-  if (!options?.local) sinkCall(sink => sink.read([notificationId]))
+  if (!local) sinkCall(sink => read ? sink.read([...ids]) : sink.unread([...ids]))
 }
 
-export function markAllNotificationsRead(options?: { local?: boolean }) {
+/** Marks one bell entry read; local: the center already marked it (only this browser's bell follows). */
+export const markNotificationRead = (notificationId: string, options?: { local?: boolean }) => setRead(({ id }) => id === notificationId, true, options?.local)
+export const markNotificationsRead = (ids: readonly string[]) => setRead(({ id }) => ids.includes(id), true)
+export const markAllNotificationsRead = (options?: { local?: boolean }) => setRead(() => true, true, options?.local)
+/** "Okunmadı Yap": here at once, and for this person on the server too, so the next read of the notices does not turn it read. */
+export const markNotificationsUnread = (ids: readonly string[]) => setRead(({ id }) => ids.includes(id), false)
+
+/** The server holds the unread marks (the sink's request succeeded). */
+export function confirmNotificationsUnread(ids: readonly string[]) {
+  const waiting = ({ id, keptUnread }: AppNotification) => keptUnread === true && ids.includes(id)
   const history = readNotificationHistory()
-  if (!history.some(notification => !notification.read)) return
-  const next = history.map(notification => notification.read ? notification : { ...notification, read: true })
-  if (!writeHistory(next)) return
+  if (history.some(waiting)) writeHistory(history.map(entry => waiting(entry) ? { ...entry, keptUnread: Date.now() } : entry))
+}
+
+// Placed by when it was raised (the history is newest first).
+function placedByTime(history: AppNotification[], notification: AppNotification) {
+  const created = Date.parse(notification.createdAt)
+  const position = history.findIndex(existing => Date.parse(existing.createdAt) < created)
+  return position < 0 ? [...history, notification] : [...history.slice(0, position), notification, ...history.slice(position)]
+}
+
+export type NotificationRemoval = { count: number; undo: () => void; commit: () => void }
+/**
+ * Takes entries out of the bell at once, in every tab of this browser. The center hears of it only with commit, so undo has
+ * nothing to take back there: it puts the same entries in their places. Whichever is called first counts.
+ */
+export function removeNotifications(ids: readonly string[]): NotificationRemoval | null {
+  const history = readNotificationHistory()
+  const removed = history.filter(notification => ids.includes(notification.id))
+  if (removed.length === 0 || !writeHistory(history.filter(notification => !removed.includes(notification)))) return null
   window.dispatchEvent(new CustomEvent(notificationChangeEvent))
-  if (!options?.local) sinkCall(sink => sink.read(history.filter(notification => !notification.read).map(notification => notification.id)))
+  let open = true
+  const once = (run: () => void) => () => { if (open) { open = false; run() } }
+  return {
+    count: removed.length,
+    commit: once(() => sinkCall(sink => sink.dismissed(removed.map(({ id }) => id)))),
+    undo: once(() => {
+      const current = readNotificationHistory()
+      const back = removed.filter(({ id }) => !current.some(notification => notification.id === id))
+      writeHistory(capNotificationHistory(back.reduce(placedByTime, current)))
+      window.dispatchEvent(new CustomEvent(notificationChangeEvent))
+    })
+  }
 }
 
 /** Empties the bell. The notification center keeps every entry (dismissed from the bell) until its week is over. */
@@ -814,6 +856,19 @@ function newOrderCard(payload: string | null | undefined): Record<string, unknow
   }
 }
 
+// No answer to a poll sent before the server took the unread mark comes later than this (api/client.ts: a read gives up after 90 s).
+const lateAnswerMs = 90_000
+
+/**
+ * Read on the server (another device) is read here; a notice that grew since this browser read it is new again. One marked unread
+ * here stays unread while an answer may still carry the old mark: until the server took the unread mark, and a little after.
+ */
+function serverRead(row: NewOrderNoticeRow, previous?: AppNotification): Pick<AppNotification, 'read' | 'keptUnread'> {
+  const kept = previous?.keptUnread
+  if (row.readAt && kept && (kept === true || Date.now() - kept < lateAnswerMs)) return { read: false, keptUnread: kept }
+  return { read: row.readAt ? true : previous ? previous.read && previous.message === row.message : false, keptUnread: row.readAt ? undefined : kept }
+}
+
 function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification): AppNotification {
   const card = newOrderCard(row.payload)
   const alert = row.clientKey.startsWith(jobAlertPrefix)
@@ -823,15 +878,13 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   const quarantined = row.clientKey.startsWith(orderQuarantinePrefix)
   const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : quarantined ? '/orders/unreadable' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
-  // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
-  const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
   return {
     id: row.clientKey.slice(0, 120),
     message: row.message,
     // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
     kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : cancelled ? 'warning' : row.clientKey.startsWith(newOrderNoticePrefix) ? 'info' : severityKind(row.severity),
     createdAt: row.createdAt,
-    read,
+    ...serverRead(row, previous),
     href,
     actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : quarantined ? 'Okunamayan Siparişler' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
     title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : quarantined ? 'Sipariş İçeri Alınamadı' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
@@ -855,13 +908,12 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
 // connection.
 function catchUpNotification(row: NewOrderNoticeRow, card: Record<string, unknown>, previous?: AppNotification): AppNotification {
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : '/integrations'
-  const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
   return {
     id: row.clientKey.slice(0, 120),
     message: row.message,
     kind: row.severity?.toUpperCase() === 'WARNING' ? 'warning' : 'info',
     createdAt: row.createdAt,
-    read,
+    ...serverRead(row, previous),
     href,
     actionLabel: text(row.actionLabel, 80) ?? 'Entegrasyona Git',
     title: text(row.title, 80) ?? 'Pasif Dönem Okuması Tamamlandı',
@@ -897,10 +949,7 @@ export function syncNewOrderNotices(rows: NewOrderNoticeRow[]) {
       }
     } else if (!(row.clientKey in seen) && !row.dismissedAt) {
       // New to this browser: placed by when it was raised among the entries (newest first).
-      const notification = newOrderNotification(row)
-      const created = Date.parse(notification.createdAt)
-      const position = next.findIndex(existing => Date.parse(existing.createdAt) < created)
-      next = position < 0 ? [...next, notification] : [...next.slice(0, position), notification, ...next.slice(position)]
+      next = placedByTime(next, newOrderNotification(row))
       changed = true
     }
     // Seen and no longer in the history: the person cleared it; it is not raised again.

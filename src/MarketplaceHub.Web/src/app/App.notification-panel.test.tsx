@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, flush, render, until } from '../test/render'
 
 // The bell pressed before the panel's code was loaded ahead: the shell's next render (a new notification, a menu count) drew the open
-// panel as another component, so it was mounted anew and lost its filter, its open card and the "temizlensin mi?" question.
+// panel as another component, so it was mounted anew and lost its tab, its switch and its open row.
 vi.mock('../features/dashboard/DashboardPage', () => ({ DashboardPage: () => <h1>Genel bakış ekranı</h1> }))
 vi.mock('./hooks/useOperationsRealtime', () => ({ useOperationsRealtime: () => undefined }))
 
@@ -40,22 +40,24 @@ async function openWorkspace() {
   return { bell: host.querySelector<HTMLElement>('.rv-topbar-notification-trigger[aria-label^="Bildirim"]')!, notify }
 }
 
-/** Filter, open card and question set; then a new notification renders the shell again. */
+/** Tab, switch and open row set (the row, now read, stays under the switch); then a new notification renders the shell again. */
 async function expectKept(notify: (message: string, kind: 'error' | 'success') => void) {
   const before = panel()!
-  click(byText(before, '[role="tab"]', 'Hatalar'))
-  click(byText(before, '.rv-notification-more', 'Ayrıntı'))
-  click(before.querySelector<HTMLElement>('.rv-notification-clear')!)
+  click(byText(before, '[role="tab"]', 'Sorunlar'))
+  click(before.querySelector<HTMLElement>('[role="switch"]')!)
+  click(before.querySelector<HTMLElement>('.rv-notification-open')!)
   expect(titles()).toHaveLength(1)
   const card = before.querySelector('.rv-notification-history-item')
   notify('İade alındı', 'success')
   await flush()
   expect(panel()).toBe(before)
-  expect(byText(before, '[role="tab"]', 'Tümü').textContent).toContain('3')
-  expect(byText(before, '[role="tab"]', 'Hatalar').getAttribute('aria-selected')).toBe('true')
+  // Two unread: the problem was read as it opened, the return has just come.
+  expect(byText(before, '[role="tab"]', 'Tümü').querySelector('b')?.textContent).toBe('2 okunmamış')
+  expect(before.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true')
+  expect(byText(before, '[role="tab"]', 'Sorunlar').getAttribute('aria-selected')).toBe('true')
   expect(titles()).toHaveLength(1)
   expect(before.querySelector('.rv-notification-history-item.is-expanded')).toBe(card)
-  expect(before.querySelector('.rv-notification-confirm')?.textContent).toContain('temizlensin mi?')
+  expect(card?.className).toContain('is-read')
 }
 
 describe('the open notification panel stays as it is when the shell renders again', () => {

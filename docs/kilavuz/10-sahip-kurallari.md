@@ -73,6 +73,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    - **Hızlı Güncelle** seçimi hesap başına sunucuda tutulur (12 Kas; 3.13).
    - Kimlik yenilenince eski anahtar hemen silinir; silinen bağlantının ayarları ve satırı kökten kaldırılır (12 Kas; 2.1, 2.7).
    - Sayfa değişince sayfa en üstten açılır (12 Kas; 1.3).
+   - Zil penceresinde sorunlar üstte toplanmaz ve renkle ayrılmaz: tek akış, dört sekme (Tümü, Sorunlar, Siparişler, Bilgiler), sekmeler her
+     genişlikte üstte, pazaryeri süzgeci yok; okunmamış bildirim temizlikle kaybolmaz (27 Ara; 7.4).
    - Var olan hesap çalışma alanına eklenmez, davet edilir; kabul edene kadar yetki almaz (16 Kas; 7.5).
    - Hepsiburada'da `11111111111` tek başına bireysel değildir; belirsiz alıcı türünde fatura durur (16 Kas; 4.2).
    - **Model = marka + model kodu**; ad, açıklama, KDV, desi, teslimat, garanti, marka ve kategori modelindir, her renk

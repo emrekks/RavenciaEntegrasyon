@@ -96,6 +96,19 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
         MarkAsync(tenantId, userId, selection, dismiss: true, cancellationToken);
 
+    // The person's own row, or their mark on a shared notice; the notice's own ReadAt is the whole tenant's and stays.
+    public async Task<int> MarkUnreadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    {
+        if (Selected(tenantId, userId, selection) is null) return 0;
+        var picked = Picked(Visible(tenantId, userId), selection);
+        var shared = picked.Where(x => x.UserId == null).Select(x => x.Id);
+        return await picked.Where(x => x.UserId == userId && x.ReadAt != null)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, (DateTimeOffset?)null), cancellationToken)
+            + await db.PanelNotificationUserStates
+                .Where(mark => mark.TenantId == tenantId && mark.UserId == userId && mark.ReadAt != null && shared.Contains(mark.NotificationId))
+                .ExecuteUpdateAsync(set => set.SetProperty(mark => mark.ReadAt, (DateTimeOffset?)null), cancellationToken);
+    }
+
     private async Task<int> MarkAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool dismiss, CancellationToken cancellationToken)
     {
         if (Selected(tenantId, userId, selection) is not { } selected) return 0;

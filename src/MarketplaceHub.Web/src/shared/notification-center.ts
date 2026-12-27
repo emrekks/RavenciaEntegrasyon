@@ -2,7 +2,7 @@ import type { ApiAnswer } from './api/api-answer'
 import { backgroundPollInit, hubApi, isPermanentRequestError } from './api'
 import { istanbulDayBoundary } from './format-date'
 import { readStoredItem, writeStoredItem } from './local-storage'
-import { isServerNoticeKey, readNotificationHistory, readNotificationOutcome, readStockReturns, registerNotificationSink, type AppNotification, type NotificationSink, type NotificationSubjectKind } from './notifications'
+import { confirmNotificationsUnread, isServerNoticeKey, readNotificationHistory, readNotificationOutcome, readStockReturns, registerNotificationSink, type AppNotification, type NotificationSink, type NotificationSubjectKind } from './notifications'
 import { presentNotification } from './notification-describe'
 import { scopedStorageKey } from './storage-scope'
 
@@ -89,23 +89,24 @@ export function subscribeNotificationCenter(listener: () => void) {
   return () => window.removeEventListener(centerChangeEvent, listener)
 }
 
-type Pending = { saves: Map<string, ReturnType<typeof centerInput>>; read: Set<string>; dismissed: Set<string> }
+type Pending = { saves: Map<string, ReturnType<typeof centerInput>>; read: Set<string>; unread: Set<string>; dismissed: Set<string> }
 const flushDelayMs = 600
 const migratedKey = 'ravencia.notification-history.center'
 
 function post(path: string, body: unknown) {
   // Sent with the notification, not by the person: it does not keep an idle session alive.
-  return hubApi(path, backgroundPollInit({ method: 'POST', body: JSON.stringify(body) }))
+  // Marks are small and may be the last thing a page sends as it goes away: they outlive it (a save can be over keepalive's 64 KB).
+  return hubApi(path, backgroundPollInit({ method: 'POST', body: JSON.stringify(body), keepalive: path !== '/notifications' }))
 }
 
 /**
  * The bell's sink into the center (registered once by the signed-in shell): saves, reads and dismissals are batched
- * for a moment and sent in that order. A refusal that a repeat cannot fix (a read-only role, not an ended session) turns the sink off for the
+ * for a moment and sent in that order, at once when the page goes away; of a read and an unread of one entry the later counts. A refusal that a repeat cannot fix (a read-only role, not an ended session) turns the sink off for the
  * session; any other failure keeps the batch for the next send. The first time for this person on this browser the
  * bell's current history is sent too (older than a week is not kept by the server).
  */
 export function startNotificationCenterSink(send: (path: string, body: unknown) => Promise<unknown> = post) {
-  const pending: Pending = { saves: new Map(), read: new Set(), dismissed: new Set() }
+  const pending: Pending = { saves: new Map(), read: new Set(), unread: new Set(), dismissed: new Set() }
   let timer: number | null = null
   let sending = false
   let stopped = false
@@ -119,25 +120,28 @@ export function startNotificationCenterSink(send: (path: string, body: unknown) 
     sending = true
     const saves = [...pending.saves.values()]
     const read = [...pending.read]
+    const unread = [...pending.unread]
     const dismissed = [...pending.dismissed]
-    pending.saves.clear(); pending.read.clear(); pending.dismissed.clear()
+    pending.saves.clear(); pending.read.clear(); pending.unread.clear(); pending.dismissed.clear()
     try {
       for (let index = 0; index < saves.length; index += 50) await send('/notifications', { items: saves.slice(index, index + 50) })
       if (read.length > 0) await send('/notifications/read', { clientKeys: read })
+      if (unread.length > 0) { await send('/notifications/unread', { clientKeys: unread }); confirmNotificationsUnread(unread) }
       if (dismissed.length > 0) await send('/notifications/dismiss', { clientKeys: dismissed })
       failures = 0
-      if (saves.length + read.length + dismissed.length > 0) window.dispatchEvent(new CustomEvent(centerChangeEvent))
+      if (saves.length + read.length + unread.length + dismissed.length > 0) window.dispatchEvent(new CustomEvent(centerChangeEvent))
     } catch (error) {
       // A session that ended (401) comes back with Oturum Doldu: the batch waits for it.
       if (isPermanentRequestError(error) && (error as { status?: number }).status !== 401) { stopped = true; return }
       failures += 1
       // Newer saves of the same notification win over the ones that failed.
       for (const save of saves) if (!pending.saves.has(save.clientKey)) pending.saves.set(save.clientKey, save)
-      read.forEach(key => pending.read.add(key))
+      read.forEach(key => { if (!pending.unread.has(key)) pending.read.add(key) })
+      unread.forEach(key => { if (!pending.read.has(key)) pending.unread.add(key) })
       dismissed.forEach(key => pending.dismissed.add(key))
     } finally {
       sending = false
-      if (!stopped && pending.saves.size + pending.read.size + pending.dismissed.size > 0) schedule()
+      if (!stopped && pending.saves.size + pending.read.size + pending.unread.size + pending.dismissed.size > 0) schedule()
     }
   }
   const sink: NotificationSink = {
@@ -145,10 +149,13 @@ export function startNotificationCenterSink(send: (path: string, body: unknown) 
     // (job-alert:…), catch-up notices (connection-catchup:…) and invoice problem notices (invoice-problem:…) are the
     // server's to record (isServerNoticeKey); the rest is this person's own.
     saved: notification => { if (notification.id.startsWith('attention:') || isServerNoticeKey(notification.id)) return; pending.saves.set(notification.id, centerInput(notification)); schedule() },
-    read: ids => { ids.forEach(id => pending.read.add(id)); schedule() },
+    read: ids => { ids.forEach(id => { pending.unread.delete(id); pending.read.add(id) }); schedule() },
+    unread: ids => { ids.forEach(id => { pending.read.delete(id); pending.unread.add(id) }); schedule() },
     dismissed: ids => { ids.forEach(id => pending.dismissed.add(id)); schedule() }
   }
   const unregister = registerNotificationSink(sink)
+  const leave = () => void flush()
+  window.addEventListener('pagehide', leave)
   try {
     if (readStoredItem(scopedStorageKey(migratedKey)) !== '1') {
       readNotificationHistory().forEach(notification => sink.saved(notification))
@@ -157,6 +164,7 @@ export function startNotificationCenterSink(send: (path: string, body: unknown) 
   } catch { /* the move is best effort; new notifications reach the center either way */ }
   return () => {
     unregister()
+    window.removeEventListener('pagehide', leave)
     if (timer !== null) window.clearTimeout(timer)
     void flush()
     stopped = true

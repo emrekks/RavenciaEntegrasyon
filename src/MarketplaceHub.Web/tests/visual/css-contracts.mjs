@@ -395,56 +395,52 @@ const contracts = [
   {
     id: 'notification-read-style',
     replaces: 'src/app/notification-read-style.test.ts (all 4 tests)',
-    note: 'Okunmuş bildirim kayıtları geri çekilir: başlık hafif ve sönük, metin ve künye daha yumuşak (renk belirteçleriyle); okunmuş hata soluk kenar tutar ve bağlantısı kırmızı olmaz; uyarının kendi renginde kenarı vardır; satır opacity ile soldurulmaz',
+    note: 'Zildeki her satır türü ne olursa olsun aynı görünür (kenar ve renkli zemin yok); türü yalnız logodaki yuvarlak işaret söyler; okunmuş satır renk belirteçleriyle geri çekilir, opacity ile soldurulmaz',
     states: [{ name: '1262', path: '/dashboard', width: 1262, ready: '.rr-opgrid' }, { name: '402', path: '/dashboard', width: 402, touch: true, ready: '.rr-opgrid' }],
     async measure(page) {
       await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
       await page.locator('.rv-notification-history-item').first().waitFor({ timeout: 10000 })
       await settle(page)
-      // The fixture's error and warning records are unread: they are marked read the way the app marks them (the class), to measure
-      // their read look; the unread look of the warning is taken first. The colour transition runs to its end before measuring.
-      const warningUnread = await page.evaluate(() => {
-        const items = [...document.querySelectorAll('.rv-notification-history-item')]
-        const warning = items.find(item => item.classList.contains('is-warning'))
-        const unread = warning ? getComputedStyle(warning).boxShadow : ''
-        for (const item of items) if (item.classList.contains('is-error') || item.classList.contains('is-warning')) item.classList.add('is-read')
-        return unread
-      })
-      await settle(page)
-      return page.evaluate(warningUnread => {
-        const found = []
-        const resolve = value => { const probe = document.createElement('span'); probe.style.color = value; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color }
-        const items = [...document.querySelectorAll('.rv-notification-history-item')]
-        const error = items.find(item => item.classList.contains('is-error'))
-        const warning = items.find(item => item.classList.contains('is-warning'))
-        const read = items.filter(item => item.classList.contains('is-read'))
-        if (!read.length || !error || !warning) return { found: ['okunmuş/hata/uyarı bildirim kaydı bulunamadı (fixture)'], data: null }
-        const muted = resolve('var(--rv-color-muted)')
-        const subtle = resolve('var(--rv-color-subtle)')
-        const link = resolve('var(--rv-color-primary-text)')
-        for (const item of read) {
-          const title = item.querySelector('.rv-notification-title')
-          const text = item.querySelector('.rv-notification-text')
-          const meta = item.querySelector('.rv-notification-meta')
-          if (title && (getComputedStyle(title).fontWeight !== '500' || getComputedStyle(title).color !== muted)) found.push(`okunmuş başlık ${getComputedStyle(title).fontWeight} ${getComputedStyle(title).color} (500 ve sönük renk olmalı)`)
-          if (text && getComputedStyle(text).color !== subtle) found.push('okunmuş bildirim metni yumuşak renkte değil')
-          if (meta && getComputedStyle(meta).color !== subtle) found.push('okunmuş bildirim künyesi yumuşak renkte değil')
-          if (getComputedStyle(item).opacity !== '1') found.push(`okunmuş satır opacity ${getComputedStyle(item).opacity} ile soldurulmuş (yalnız logo kutusu solar)`)
+      // The badge is the only thing that tells a kind: the unread rows are compared first, then all of them marked read the way the app does (the class).
+      const looks = read => page.evaluate(read => {
+        const token = name => {
+          const probe = document.createElement('span')
+          probe.style.color = `var(--rv-color-${name})`
+          document.body.append(probe)
+          const color = getComputedStyle(probe).color
+          probe.remove()
+          return color
         }
-        const faint = tone => resolve(`color-mix(in srgb, var(--rv-color-${tone}) 35%, transparent)`)
-        if (!getComputedStyle(error).boxShadow.includes(faint('danger'))) found.push('okunmuş hata soluk kenarını (%35 tehlike) tutmuyor')
-        const go = error.querySelector('.rv-notification-go')
-        if (go && getComputedStyle(go).color !== link) found.push('okunmuş hatanın eylem bağlantısı birincil metin renginde değil (kırmızı olmamalı)')
-        if (!getComputedStyle(warning).boxShadow.includes(faint('warning'))) found.push('okunmuş uyarı soluk kenarını (%35 uyarı) tutmuyor')
-        if (!warningUnread.includes(resolve('var(--rv-color-warning)')) || !warningUnread.includes('3px')) found.push('okunmamış uyarının kendi renginde 3 px kenarı yok')
-        return { found, data: null }
-      }, warningUnread)
+        const found = []
+        const items = [...document.querySelectorAll('.rv-notification-history-item')]
+        if (read) for (const item of items) { item.classList.remove('is-unread'); item.classList.add('is-read') }
+        const seen = new Set()
+        const looks = new Set()
+        for (const item of items) {
+          const style = getComputedStyle(item)
+          const title = getComputedStyle(item.querySelector('.rv-notification-title'))
+          const text = getComputedStyle(item.querySelector('.rv-notification-text'))
+          const badge = item.querySelector('.rv-notification-kind')
+          const kind = ['problem', 'order', 'info'].find(name => badge.classList.contains(`is-${name}`))
+          seen.add(kind)
+          looks.add([style.backgroundColor, style.boxShadow, style.borderLeftWidth, title.fontSize, title.fontWeight, title.color, text.fontSize, text.color, Math.round(item.getBoundingClientRect().height)].join(' '))
+          if (style.boxShadow !== 'none' || style.opacity !== '1') found.push(`satırda kenar ya da opacity var (${style.boxShadow}, ${style.opacity})`)
+          if (getComputedStyle(badge).backgroundColor !== token({ problem: 'danger', order: 'info', info: 'accent' }[kind])) found.push(`${kind} işaretinin rengi belirteci değil`)
+          if (title.color !== token(read ? 'muted' : 'ink') || title.fontWeight !== (read ? '500' : '600')) found.push(`${read ? 'okunmuş' : 'okunmamış'} başlık ${title.fontWeight} ${title.color}`)
+          if (text.color !== token(read ? 'subtle' : 'muted')) found.push(`${read ? 'okunmuş' : 'okunmamış'} metin ${text.color}`)
+        }
+        if (!seen.has('problem') || !seen.has('order')) found.push('sorun ya da sipariş kaydı bulunamadı (fixture)')
+        // A one pixel border between rows is part of the height of all but a day's first.
+        if (new Set([...looks].map(look => look.replace(/ \d+$/, ''))).size !== 1) found.push(`satırlar türe göre farklı görünüyor: ${[...looks].join(' | ')}`)
+        return found
+      }, read)
+      return { found: [...await looks(false), ...await (async () => { const found = looks(true); await settle(page); return found })()], data: null }
     },
     seeded: [
       { name: 'okunmuş satır opacity ile soldurulur', css: '.rv-notification-history-item.is-read { opacity: .5 !important; }', on: ['1262'], expect: /opacity/ },
       { name: 'okunmuş başlık kalın ve parlak', css: '.rv-notification-history-item.is-read .rv-notification-title { font-weight: 700 !important; color: red !important; }', on: ['1262'], expect: /okunmuş başlık/ },
-      { name: 'okunmuş hatanın bağlantısı kırmızı', css: '.rv-notification-history-item.is-read .rv-notification-go { color: red !important; }', on: ['402'], expect: /eylem bağlantısı/ },
-      { name: 'uyarının kenarı kalkar', css: '.rv-notification-history-item.is-warning { box-shadow: none !important; }', on: ['1262'], expect: /uyarı soluk kenarını|3 px kenarı yok/ },
+      { name: 'sorun satırı renkli zemin alır', css: '.rv-notification-history-item:has(.is-problem) { background: rgb(80 0 0) !important; }', on: ['402'], expect: /türe göre farklı/ },
+      { name: 'sorun satırının kenarı olur', css: '.rv-notification-history-item:has(.is-problem) { box-shadow: inset 3px 0 0 red !important; }', on: ['1262'], expect: /kenar/ },
     ],
   },
   {

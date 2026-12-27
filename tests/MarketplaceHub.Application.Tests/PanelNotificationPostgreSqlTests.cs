@@ -186,6 +186,45 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
     }
 
 
+    // Owner, 27 Dec 2026: "Okunmadı Yap" in the bell. It takes back this person's own mark only.
+    [PostgreSqlFact]
+    public async Task Marking_unread_takes_back_the_persons_own_mark_only()
+    {
+        var tenant = await SeedTenant();
+        var other = await SeedTenant();
+        var owner = Guid.NewGuid();
+        var accountant = Guid.NewGuid();
+        await Save(tenant, owner, Input("shared-1", "Ortak.") with { Shared = true }, Input("mine", "Kendi."), Input("mine-2", "Kendi iki."));
+        await using (var db = fixture.CreateContext())
+        {
+            await Service(db).MarkReadAsync(tenant, owner, new(All: true), CancellationToken.None);
+            await Service(db).DismissAsync(tenant, owner, new(ClientKeys: ["shared-1"]), CancellationToken.None);
+            await Service(db).MarkReadAsync(tenant, accountant, new(All: true), CancellationToken.None);
+        }
+
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(0, await Service(db).MarkUnreadAsync(other, owner, new(ClientKeys: ["shared-1", "mine"]), CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkUnreadAsync(tenant, accountant, new(ClientKeys: ["mine"]), CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkUnreadAsync(tenant, owner, new(), CancellationToken.None));
+            Assert.Equal(2, await Service(db).MarkUnreadAsync(tenant, owner, new(ClientKeys: ["shared-1", "mine"]), CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkUnreadAsync(tenant, owner, new(ClientKeys: ["shared-1", "mine"]), CancellationToken.None));
+        }
+        var view = (await Page(tenant, owner)).Items.ToDictionary(x => x.ClientKey);
+        Assert.Null(view["shared-1"].ReadAt);
+        Assert.NotNull(view["shared-1"].DismissedAt);
+        Assert.Null(view["mine"].ReadAt);
+        Assert.NotNull(view["mine-2"].ReadAt);
+        Assert.NotNull((await Page(tenant, accountant)).Items.Single(x => x.ClientKey == "shared-1").ReadAt);
+
+        // A mark of the whole tenant (the server set it on the notice itself) is not a person's to take back.
+        await using (var db = fixture.CreateContext())
+            await db.PanelNotifications.Where(x => x.TenantId == tenant && x.ClientKey == "shared-1").ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, DateTimeOffset.UtcNow));
+        await using (var db = fixture.CreateContext())
+            await Service(db).MarkUnreadAsync(tenant, owner, new(ClientKeys: ["shared-1"]), CancellationToken.None);
+        Assert.NotNull((await Page(tenant, owner)).Items.Single(x => x.ClientKey == "shared-1").ReadAt);
+    }
+
     // Migration review: a notice removed (retention, a reset) between reading the ids and writing the marks, another tenant's
     // notice and a person's own notification get no mark, and the mark does not fail on its foreign key.
     [PostgreSqlFact]
