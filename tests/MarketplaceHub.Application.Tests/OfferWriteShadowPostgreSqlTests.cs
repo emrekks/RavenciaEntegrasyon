@@ -493,6 +493,31 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal(failures, Shadow.Failures);
     }
 
+    // What a read saw belongs to the address it saw: a changed barcode clears it (28 Dec 2026: a first-ever Pazarama price is compared with
+    // it). A variant's second listing is never what is recorded, whichever row comes first.
+    [PostgreSqlFact]
+    public async Task AReadsObservationIsTheComparedListingsAndGoesWithAChangedAddress()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        static NightlyReadRow Row(Guid variant, string outcome, decimal price) => new(variant, outcome, [new NightlyReadCell(MarketplaceComparisonFields.SalePrice, "DIFFERENT", 120m, price, null)], null);
+        await using (var db = fixture.CreateContext())
+            await Shadow.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(),
+                [Row(seed.VariantId, MarketplaceComparisonOutcomes.SecondListing, 90m), Row(seed.VariantId, MarketplaceComparisonOutcomes.Different, 110m)], fixture.Now, CancellationToken.None);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        Assert.Equal(110m, (await StateAsync(seed)).ObservedSale);
+
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ProductVariants.Where(x => x.Id == seed.VariantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Barcode, "8690000009999"));
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.VariantId == seed.VariantId)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "8690000009999").SetProperty(x => x.ExternalBarcode, "8690000009999"));
+        }
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        var moved = await StateAsync(seed);
+        Assert.Equal(("8690000009999", null, null, null), (moved.Code, moved.ObservedSale, moved.ObservedAt, moved.ObservedRunId));
+    }
+
     // A decision build seen again with nothing changed writes nothing (the row's version stays) and never the offer; with no
     // measurement left there is nothing else a repeated build could write.
     [PostgreSqlFact]

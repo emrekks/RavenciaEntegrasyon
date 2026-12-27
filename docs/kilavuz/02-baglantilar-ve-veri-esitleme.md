@@ -453,7 +453,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
   Açılışta pazaryerinin onayladığı fiyat kaydı silinir (`AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`), bu yüzden zamanlanmış
   Stok ve Fiyat Kontrolü açılıştan sonra hiç gitmemiş fiyatı, kapalıyken değişmiş olsun olmasın, ilk kez gidecek fiyat sayar ve pazaryerindekinden
-  farklıysa stokla birlikte gönderir; karşılaştıracağı onaylı fiyat olmadığı için fiyat koruması ona bakmaz. Fiyat bir kez gidince koruma işler
+  farklıysa stokla birlikte gönderir; panelin pazaryerinde bildiği bir fiyat varsa fiyat koruması onunla karşılaştırır, yoksa bakmaz. Fiyat bir kez gidince koruma işler
   (`FullStockReconcileRuns.cs` › `ScheduledPriceHolds`). Ana anahtar kapatılınca otomatik gönderim de kapanır
   (Shopify hariç); ana anahtarı açmak onu açmaz.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
@@ -564,7 +564,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (sahip kararı, 28 Ara 2026); boş, 0 ya da kurala uymayan fiyat yine gitmez, stok tek başına gider
   (`PriceStockService.cs` › `ReconcileStock`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`). **Pazarama**: hiç gitmemiş bir fiyatı son
   derin okuma (en çok 26 saat önce) Pazarama'da aynı görmüşse istek atılmaz, fiyat gönderilmiş sayılır; Pazarama eşit fiyat yüzünden bütün
-  isteği reddeder. Okumadan sonra o teklifin fiyatı gönderildiyse okuma sayılmaz ve fiyat gider (`TrendyolWriteComposers.cs` › `PazaramaObservedPricesAsync`).
+  isteği reddeder. Okuma başladıktan sonra o teklifin fiyatı gönderildiyse ya da barkodu değiştiyse okuma sayılmaz ve fiyat gider (`TrendyolWriteComposers.cs` › `PazaramaObservedPricesAsync`).
   **Panelden yayınlanan ürünün fiyatı bir daha gönderilmez** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
   içinde alır; pazaryeri varyantı kabul edip yayına alınca o istekteki satış ve liste fiyatı (PttAVM'de stok hariç, ötekilerde
   stok da) gönderilmiş sayılır, stok yine bir kez olağan yolla gider (`JobProcessing/CreatedOfferPrices.cs`,

@@ -165,8 +165,6 @@ internal static class GoldenMessageTexts
         ["TRENDYOL_PRICE_REFUSED#2"] = "Trendyol 869200000001 için fiyatı reddetti (satış 120,00 TL, liste 150,00 TL): Satış fiyatı geçerli değil. Stok fiyatsız gönderilmeye devam ediyor; fiyat, panel fiyatı veya Özel Fiyat değişene kadar gönderilmeyecek. [reddedilen fiyat: 3AFB217FC1C54C6E]",
         ["WEBHOOK_BODY_UNREADABLE"] = "Pazaryeri bildiriminin içeriği okunamadı; bildirim işlenmedi. Değişiklik planlı okumayla gelecek.",
         ["WEBHOOK_ORDER_NUMBER_MISSING"] = "Shopify bildiriminde sipariş numarası yok; sipariş okunmadı. Değişiklik planlı sipariş okumasıyla gelecek.",
-        ["job-alert:fullstock:connection:first-price:<held-set>#1"] = "Fiyat Onayınızı Bekliyor",
-        ["job-alert:fullstock:connection:first-price:<held-set>#2"] = "2 teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderilir. Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise yalnız bunları değil, mağazanın bütün stok ve fiyatlarını gönderir.",
         ["DELIVERY_ALREADY_FAILED"] = "Önceki fatura bağlantısı teslimi kalıcı olarak reddedildi; yeni dış işlem başlatılmadı.",
         ["DELIVERY_PROOF_MISSING"] = "Pazaryeri yalnızca genel bir 'faturalı' durumu döndürdü; bu mali faturayla eşleşen numara veya bağlantı doğrulanamadı.",
         ["DELIVERY_REFERENCE_MISSING"] = "Gönderilmiş fatura bağlantısı için uzak referans bulunamadı; yeniden gönderim yapılmadı.",

@@ -15,8 +15,8 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // The safety net for splitting PriceStockService.SyncPriceInventoryOnce (10 Dec 2026), the one method that writes prices and
 // stock to the marketplaces (the SUBMIT phase sends the request, the POLL phase reads its answer line by line and moves the
 // offers' marks). Invented stores (two to four offers on one marketplace) are sent step by step through the job processor with
-// a scripted marketplace (never a real one): stock only, price only, both, nothing changed, first prices (held on a scheduled
-// send, sent by an event send), the scheduled price guard, the write switches, refusals, partial failures, unclear and
+// a scripted marketplace (never a real one): stock only, price only, both, nothing changed, first prices (sent by
+// every automatic send), the scheduled price guard, the write switches, refusals, partial failures, unclear and
 // rate-limited answers, a repeat request, a price a line refused, offers changed while a batch was polled, a row changed by
 // another writer, Özel Fiyat and panel prices, Hepsiburada's listing waits and depot listings, PTT AVM and Pazarama. Every step
 // pins the result, every marketplace call (with its idempotency key and body), what each SaveChanges held and whether it ran in

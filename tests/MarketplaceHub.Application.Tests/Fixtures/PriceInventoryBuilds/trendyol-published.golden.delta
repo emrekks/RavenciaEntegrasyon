@@ -2,7 +2,7 @@
 +{
 +  "Steps": [
 +    {
-+      "Build": "hold-first-prices",
++      "Build": "hold-price",
 +      "Succeeded": true,
 +      "Error": null,
 +      "Payload": "{\"items\":[{\"barcode\":\"8690000000080\",\"quantity\":5}]}",
@@ -48,9 +48,6 @@
 +      "ListingPendingSkus": [
 +        "TP-E"
 +      ],
-+      "FirstPricesHeld": [
-+        "variant-TP-H"
-+      ],
 +      "Statements": [
 +        "SELECT integration.platform_connections",
 +        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
@@ -62,16 +59,7 @@
 +      ],
 +      "ClockReads": 0
 +    },
-@ 3-67 "first-prices"→"price"  Steps[1]
-=51
-~      "FirstPricesHeld": [],
--        "variant-TP-H"
--      ],
-=6
-~        "SELECT ops.operational_issues"
--        "UPDATE inventory.channel_offers"
-=3
-@ 68-129 "price"→"stock"  Steps[2]
+@ 3-64 "price"→"stock"  Steps[1]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"8690000000080\",\"salePrice\":120.00,\"listPrice\":150.00}]}",
 =15
@@ -80,15 +68,18 @@
 =1
 ~          "PriceHeld": false,
 ~          "StockHeld": true
-=37
-@ 130-191 "hold-stock"→"automatic"  Steps[3]
+=32
+~        "SELECT ops.operational_issues"
+-        "UPDATE inventory.channel_offers"
+=3
+@ 65-125 "hold-stock"→"automatic"  Steps[2]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"8690000000080\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00}]}",
 =15
 ~          "QuantityOmitted": false,
 =3
 ~          "StockHeld": false
-=37
+=36
 +    {
 +      "Build": "manual-bulk",
 +      "Succeeded": false,
@@ -107,12 +98,11 @@
 +      "ListingPendingSkus": [
 +        "TP-E"
 +      ],
-+      "FirstPricesHeld": [],
-@ 244-251  Steps[4].Statements
+@ 177-184  Steps[3].Statements
 =8
 +      "ClockReads": 0
 +    },
-@ 254-282 "bulk"→"rejected-variant"  Steps[5]
+@ 187-214 "bulk"→"rejected-variant"  Steps[4]
 =4
 ~        "Code": "NO_EXTERNAL_CHANGES",
 ~        "Message": "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok.",
@@ -121,11 +111,11 @@
 ~      "ListingPendingSkus": [],
 -        "TP-E"
 -      ],
-=7
+=6
 ~        "UPDATE inventory.channel_offers"
 =3
-@ 254-282 "bulk"→"product"  Steps[6]
-=21
+@ 187-214 "bulk"→"product"  Steps[5]
+=20
 +        "SELECT catalog.products catalog.product_models",
 +        "SELECT catalog.product_variants",
 +        "SELECT catalog.product_variants catalog.products catalog.product_models catalog.product_variants catalog.products catalog.product_models catalog.products",
@@ -137,7 +127,7 @@
 +      "Succeeded": true,
 +      "Error": null,
 +      "Payload": "{\"items\":[{\"barcode\":\"8690000000011\",\"quantity\":5},{\"barcode\":\"8690000000080\",\"quantity\":5}]}",
-@ 73-94  Steps[7].Lines
+@ 8-29  Steps[6].Lines
 =2
 +          "VariantId": "variant-TP-A",
 +          "OfferId": "offer-TP-A",
@@ -166,12 +156,11 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
-@ 300-307 "UPDATE inventory.channel_offers"→"SELECT ops.operational_issues"  Steps[7].Statements
+@ 231-238 "UPDATE inventory.channel_offers"→"SELECT ops.operational_issues"  Steps[6].Statements
 =8
 +      "ClockReads": 0
 +    },
-@ 344-407 "resend"→"resend-with-prices"  Steps[8]
+@ 274-336 "resend"→"resend-with-prices"  Steps[7]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"8690000000011\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00},{\"barcode\":\"8690000000080\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00}]}",
 =16
@@ -182,9 +171,9 @@
 ~          "PriceOmitted": false,
 =1
 ~          "PriceHeld": false,
-=20
-@ 192-253 "automatic"→"automatic-again"  Steps[9]
-=61
+=19
+@ 126-186 "automatic"→"automatic-again"  Steps[8]
+=60
 ~    }
 +  ],
 +  "Tables": [
@@ -229,25 +218,25 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant-TP-A"
 +        },
-@ 566-576 "8690000000010"→"8690000000020"  Tables[ChannelListingVariant].Rows[1]
+@ 493-503 "8690000000010"→"8690000000020"  Tables[ChannelListingVariant].Rows[1]
 =5
 ~          "Id": "listing-TP-B",
 =3
 ~          "VariantId": "variant-TP-B"
 =1
-@ 577-587 "8690000000020"→"8690000000040"  Tables[ChannelListingVariant].Rows[2]
+@ 504-514 "8690000000020"→"8690000000040"  Tables[ChannelListingVariant].Rows[2]
 =5
 ~          "Id": "listing-TP-D",
 =3
 ~          "VariantId": "variant-TP-D"
 =1
-@ 588-598 "8690000000040"→"8690000000070"  Tables[ChannelListingVariant].Rows[3]
+@ 515-525 "8690000000040"→"8690000000070"  Tables[ChannelListingVariant].Rows[3]
 =5
 ~          "Id": "listing-TP-G",
 =3
 ~          "VariantId": "variant-TP-G"
 =1
-@ 599-609 "\"8690000000070\""→"null"  Tables[ChannelListingVariant].Rows[4]
+@ 526-536 "\"8690000000070\""→"null"  Tables[ChannelListingVariant].Rows[4]
 =5
 ~          "Id": "listing-TP-C",
 =3
@@ -284,7 +273,7 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 626-651 "EUR"→"TRY"  Tables[ChannelOffer].Rows[1]
+@ 553-578 "EUR"→"TRY"  Tables[ChannelOffer].Rows[1]
 =4
 ~          "Id": "offer-TP-A",
 ~          "LastPriceHash": "<hash>",
@@ -299,7 +288,7 @@
 =2
 ~          "Version": 2
 =1
-@ 652-677  Tables[ChannelOffer].Rows[2]
+@ 579-604  Tables[ChannelOffer].Rows[2]
 =4
 ~          "Id": "offer-TP-B",
 =2
@@ -309,29 +298,29 @@
 =2
 ~          "Version": 1
 =1
-@ 678-703 "B"→"C"  Tables[ChannelOffer].Rows[3]
+@ 605-630 "B"→"C"  Tables[ChannelOffer].Rows[3]
 =7
 ~          "LastSentCode": "8690000000030",
 =3
 ~          "LastStockProjectionVersion": 1,
 =14
-@ 626-651 "EUR"→"TRY"  Tables[ChannelOffer].Rows[4]
+@ 553-578 "EUR"→"TRY"  Tables[ChannelOffer].Rows[4]
 =4
 ~          "Id": "offer-TP-D",
 =16
 ~          "VariantId": "variant-TP-D",
 =4
-@ 730-755 "D"→"E"  Tables[ChannelOffer].Rows[5]
+@ 657-682 "D"→"E"  Tables[ChannelOffer].Rows[5]
 =22
 ~          "VatInclusion": "INCLUDED",
 =3
-@ 678-703 "B"→"F"  Tables[ChannelOffer].Rows[6]
+@ 605-630 "B"→"F"  Tables[ChannelOffer].Rows[6]
 =7
 ~          "LastSentCode": "8690000000060",
 =16
 ~          "Version": 2
 =1
-@ 730-755 "D"→"H"  Tables[ChannelOffer].Rows[7]
+@ 657-682 "D"→"H"  Tables[ChannelOffer].Rows[7]
 =22
 ~          "VatInclusion": "INCLUDED",
 =2
@@ -355,21 +344,21 @@
 +          "VariantId": "variant-TP-A",
 +          "Version": 1
 +        },
-@ 839-852  Tables[InventoryItem].Rows[1]
+@ 766-779  Tables[InventoryItem].Rows[1]
 =2
 ~          "Id": "inventory-TP-B",
 =8
 ~          "VariantId": "variant-TP-B",
 =2
-@ 853-866 "B"→"C"  Tables[InventoryItem].Rows[2]
+@ 780-793 "B"→"C"  Tables[InventoryItem].Rows[2]
 =14
-@ 853-866 "B"→"E"  Tables[InventoryItem].Rows[3]
+@ 780-793 "B"→"E"  Tables[InventoryItem].Rows[3]
 =14
-@ 881-894 "E"→"F"  Tables[InventoryItem].Rows[4]
+@ 808-821 "E"→"F"  Tables[InventoryItem].Rows[4]
 =14
-@ 895-908 "F"→"G"  Tables[InventoryItem].Rows[5]
+@ 822-835 "F"→"G"  Tables[InventoryItem].Rows[5]
 =14
-@ 909-922 "G"→"H"  Tables[InventoryItem].Rows[6]
+@ 836-849 "G"→"H"  Tables[InventoryItem].Rows[6]
 =13
 ~        }
 +      ]
@@ -388,15 +377,15 @@
 +          "VariantId": "variant-TP-A",
 +          "Version": 1
 +        },
-@ 942-952 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
+@ 869-879 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
 =1
 ~          "ActualStatus": "LIVE",
 =9
-@ 953-963 "B"→"C"  Tables[MarketplaceListingState].Rows[2]
+@ 880-890 "B"→"C"  Tables[MarketplaceListingState].Rows[2]
 =11
-@ 953-963 "B"→"D"  Tables[MarketplaceListingState].Rows[3]
+@ 880-890 "B"→"D"  Tables[MarketplaceListingState].Rows[3]
 =11
-@ 953-963 "B"→"G"  Tables[MarketplaceListingState].Rows[4]
+@ 880-890 "B"→"G"  Tables[MarketplaceListingState].Rows[4]
 =10
 ~        }
 +      ]
@@ -427,7 +416,7 @@
 +          "VariantId": "variant-TP-A",
 +          "Version": 1
 +        },
-@ 1002-1024 "8690000000011"→"8690000000030"  Tables[MarketplaceVariantLink].Rows[1]
+@ 929-951 "8690000000011"→"8690000000030"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "TP-C",
 =3
@@ -436,7 +425,7 @@
 =9
 ~          "VariantId": "variant-TP-C",
 =2
-@ 1002-1024 "8690000000011"→"8690000000040"  Tables[MarketplaceVariantLink].Rows[2]
+@ 929-951 "8690000000011"→"8690000000040"  Tables[MarketplaceVariantLink].Rows[2]
 =5
 ~          "ExternalSku": "TP-D",
 =4
@@ -444,7 +433,7 @@
 =9
 ~          "VariantId": "variant-TP-D",
 =2
-@ 1048-1070 "8690000000040"→"8690000000050"  Tables[MarketplaceVariantLink].Rows[3]
+@ 975-997 "8690000000040"→"8690000000050"  Tables[MarketplaceVariantLink].Rows[3]
 =5
 ~          "ExternalSku": "TP-E",
 =3
@@ -453,7 +442,7 @@
 =9
 ~          "VariantId": "variant-TP-E",
 =2
-@ 1071-1093 "8690000000050"→"8690000000060"  Tables[MarketplaceVariantLink].Rows[4]
+@ 998-1020 "8690000000050"→"8690000000060"  Tables[MarketplaceVariantLink].Rows[4]
 =5
 ~          "ExternalSku": "TP-F",
 =3
@@ -462,7 +451,7 @@
 =9
 ~          "VariantId": "variant-TP-F",
 =2
-@ 1048-1070 "8690000000040"→"8690000000070"  Tables[MarketplaceVariantLink].Rows[5]
+@ 975-997 "8690000000040"→"8690000000070"  Tables[MarketplaceVariantLink].Rows[5]
 =5
 ~          "ExternalSku": "TP-G",
 =4
@@ -470,7 +459,7 @@
 =9
 ~          "VariantId": "variant-TP-G",
 =2
-@ 1117-1139 "8690000000070"→"8690000000080"  Tables[MarketplaceVariantLink].Rows[6]
+@ 1044-1066 "8690000000070"→"8690000000080"  Tables[MarketplaceVariantLink].Rows[6]
 =5
 ~          "ExternalSku": "TP-H",
 =4
@@ -535,7 +524,7 @@
 +        }
 +      ]
 +    },
-@ 1190-1218 "Product"→"ProductModel"  Tables[ProductModel]
+@ 1117-1145 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -577,7 +566,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1248-1270 "8690000000011"→"8690000000020"  Tables[ProductVariant].Rows[1]
+@ 1175-1197 "8690000000011"→"8690000000020"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-TP-B",
 =2
@@ -587,7 +576,7 @@
 ~          "SkuNormalized": "TP-B",
 ~          "SortOrder": 2,
 =7
-@ 1271-1293 "8690000000020"→"8690000000030"  Tables[ProductVariant].Rows[2]
+@ 1198-1220 "8690000000020"→"8690000000030"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-TP-C",
 =2
@@ -597,7 +586,7 @@
 ~          "SkuNormalized": "TP-C",
 ~          "SortOrder": 3,
 =7
-@ 1294-1316 "8690000000030"→"8690000000040"  Tables[ProductVariant].Rows[3]
+@ 1221-1243 "8690000000030"→"8690000000040"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-TP-D",
 =2
@@ -607,7 +596,7 @@
 ~          "SkuNormalized": "TP-D",
 ~          "SortOrder": 4,
 =7
-@ 1317-1339 "8690000000040"→"8690000000050"  Tables[ProductVariant].Rows[4]
+@ 1244-1266 "8690000000040"→"8690000000050"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-TP-E",
 =2
@@ -617,7 +606,7 @@
 ~          "SkuNormalized": "TP-E",
 ~          "SortOrder": 5,
 =7
-@ 1340-1362 "8690000000050"→"8690000000060"  Tables[ProductVariant].Rows[5]
+@ 1267-1289 "8690000000050"→"8690000000060"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-TP-F",
 =2
@@ -627,7 +616,7 @@
 ~          "SkuNormalized": "TP-F",
 ~          "SortOrder": 6,
 =7
-@ 1363-1385 "8690000000060"→"8690000000070"  Tables[ProductVariant].Rows[6]
+@ 1290-1312 "8690000000060"→"8690000000070"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-TP-G",
 =2
@@ -637,7 +626,7 @@
 ~          "SkuNormalized": "TP-G",
 ~          "SortOrder": 7,
 =7
-@ 1386-1408 "8690000000070"→"8690000000080"  Tables[ProductVariant].Rows[7]
+@ 1313-1335 "8690000000070"→"8690000000080"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-TP-H",
 =2

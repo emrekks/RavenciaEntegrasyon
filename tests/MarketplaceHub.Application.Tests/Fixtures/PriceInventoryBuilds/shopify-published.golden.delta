@@ -17,7 +17,6 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections"
 +      ],
@@ -49,7 +48,7 @@
 +          "PriceHeld": true,
 +          "StockHeld": false
 +        },
-@ 31-50 "A"→"B"  Steps[1].Lines[1]
+@ 30-49 "A"→"B"  Steps[1].Lines[1]
 =3
 ~          "Barcode": "8690000000320",
 =6
@@ -58,7 +57,7 @@
 ~          "HepsiburadaSku": null,
 ~          "ExternalVariantId": null,
 =6
-@ 51-70 "B"→"C"  Steps[1].Lines[2]
+@ 50-69 "B"→"C"  Steps[1].Lines[2]
 =3
 ~          "Barcode": "gid://shopify/ProductVariant/7003",
 =6
@@ -75,7 +74,6 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections",
 +        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
@@ -85,7 +83,7 @@
 +      ],
 +      "ClockReads": 0
 +    },
-@ 25-107 "hold-price"→"automatic"  Steps[2]
+@ 24-105 "hold-price"→"automatic"  Steps[2]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"8690000000310\",\"variantId\":\"gid://shopify/ProductVariant/7001\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00},{\"barcode\":\"8690000000320\",\"variantId\":null,\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00},{\"barcode\":\"gid://shopify/ProductVariant/7003\",\"variantId\":\"gid://shopify/ProductVariant/7003\",\"quantity\":5,\"salePrice\":120.00,\"listPrice\":150.00}]}",
 =16
@@ -100,7 +98,7 @@
 ~          "PriceOmitted": false,
 =1
 ~          "PriceHeld": false,
-=18
+=17
 ~    }
 +  ],
 +  "Tables": [
@@ -145,7 +143,7 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant-SP-A"
 +        },
-@ 223-233 "8690000000310"→"8690000000320"  Tables[ChannelListingVariant].Rows[1]
+@ 220-230 "8690000000310"→"8690000000320"  Tables[ChannelListingVariant].Rows[1]
 =5
 ~          "Id": "listing-SP-B",
 =3
@@ -182,7 +180,7 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 250-275  Tables[ChannelOffer].Rows[1]
+@ 247-272  Tables[ChannelOffer].Rows[1]
 =4
 ~          "Id": "offer-SP-B",
 =2
@@ -192,7 +190,7 @@
 =9
 ~          "VariantId": "variant-SP-B",
 =4
-@ 276-301 "B"→"C"  Tables[ChannelOffer].Rows[2]
+@ 273-298 "B"→"C"  Tables[ChannelOffer].Rows[2]
 =7
 ~          "LastSentCode": "8690000000330",
 =3
@@ -218,13 +216,13 @@
 +          "VariantId": "variant-SP-A",
 +          "Version": 1
 +        },
-@ 333-346  Tables[InventoryItem].Rows[1]
+@ 330-343  Tables[InventoryItem].Rows[1]
 =2
 ~          "Id": "inventory-SP-B",
 =8
 ~          "VariantId": "variant-SP-B",
 =2
-@ 347-360 "B"→"C"  Tables[InventoryItem].Rows[2]
+@ 344-357 "B"→"C"  Tables[InventoryItem].Rows[2]
 =13
 ~        }
 +      ]
@@ -243,7 +241,7 @@
 +          "VariantId": "variant-SP-A",
 +          "Version": 1
 +        },
-@ 380-390 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
+@ 377-387 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
 =1
 ~          "ActualStatus": "LIVE",
 =8
@@ -276,7 +274,7 @@
 +          "VariantId": "variant-SP-A",
 +          "Version": 1
 +        },
-@ 407-429 "\"8690000000310\""→"null"  Tables[MarketplaceVariantLink].Rows[1]
+@ 404-426 "\"8690000000310\""→"null"  Tables[MarketplaceVariantLink].Rows[1]
 =3
 ~          "ExternalId": "gid://shopify/ProductVariant/7003",
 =1
@@ -343,7 +341,7 @@
 +        }
 +      ]
 +    },
-@ 480-508 "Product"→"ProductModel"  Tables[ProductModel]
+@ 477-505 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -385,7 +383,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 538-560 "8690000000310"→"8690000000320"  Tables[ProductVariant].Rows[1]
+@ 535-557 "8690000000310"→"8690000000320"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-SP-B",
 =2
@@ -395,7 +393,7 @@
 ~          "SkuNormalized": "SP-B",
 ~          "SortOrder": 2,
 =7
-@ 561-583 "8690000000320"→"8690000000330"  Tables[ProductVariant].Rows[2]
+@ 558-580 "8690000000320"→"8690000000330"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-SP-C",
 =2

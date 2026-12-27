@@ -221,7 +221,8 @@ internal sealed partial class OfferWriteModel
         return RunAsync(db, "nightly observation", async (connection, token) =>
         {
             static decimal? Seen(NightlyReadRow row, string field) => row.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace;
-            var seen = rows.GroupBy(row => row.VariantId).Select(group => group.First())
+            // A variant with several listings is what its compared one shows, never a second listing.
+            var seen = rows.GroupBy(row => row.VariantId).Select(group => group.OrderBy(row => row.Outcome == MarketplaceComparisonOutcomes.SecondListing).First())
                 .Select(row => (row.VariantId, Stock: Seen(row, MarketplaceComparisonFields.Stock), Sale: Seen(row, MarketplaceComparisonFields.SalePrice), List: Seen(row, MarketplaceComparisonFields.ListPrice)))
                 .Where(row => row.Stock is not null || row.Sale is not null || row.List is not null)
                 .ToList();
@@ -282,6 +283,9 @@ internal sealed partial class OfferWriteModel
                 {
                     stock = OfferWriteStateMachine.Readdressed(stock);
                     price = OfferWriteStateMachine.Readdressed(price);
+                    // Nor does what a read saw at the old address.
+                    if (!string.Equals(row.Code, item.Code, StringComparison.Ordinal))
+                        (row.ObservedStock, row.ObservedSale, row.ObservedList, row.ObservedAt, row.ObservedRunId) = (null, null, null, null, null);
                 }
                 // 9: a send whose window and grace passed without a result, and whose job is over, is given up.
                 if (stock.InFlight is not { } stockFlight || !active.Contains(stockFlight.JobId)) stock = OfferWriteStateMachine.TimedOut(stock, now, deadline);

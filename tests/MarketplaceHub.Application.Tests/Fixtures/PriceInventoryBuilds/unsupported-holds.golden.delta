@@ -17,19 +17,18 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections"
 +      ],
 +      "ClockReads": 0
 +    },
-@ 3-24 "price"→"stock"  Steps[1]
-=22
-@ 25-46 "stock"→"both"  Steps[2]
+@ 3-23 "price"→"stock"  Steps[1]
+=21
+@ 24-44 "stock"→"both"  Steps[2]
 =4
 ~        "Code": "PRICE_INVENTORY_FIELDS_REQUIRED",
 ~        "Message": "Fiyat veya stoktan en az biri seçilmelidir.",
-=11
+=10
 ~      "Statements": [],
 -        "SELECT integration.platform_connections"
 -      ],
@@ -37,13 +36,13 @@
 +    {
 +      "Edit": "pazarama"
 +    },
-@ 25-46 "n11"→"pazarama"  Steps[4]
-=22
+@ 24-44 "n11"→"pazarama"  Steps[4]
+=21
 +    {
 +      "Edit": "pttavm"
 +    },
-@ 70-91 "pazarama-hold-stock"→"pttavm-hold-price"  Steps[6]
-=21
+@ 67-87 "pazarama-hold-stock"→"pttavm-hold-price"  Steps[6]
+=20
 ~    }
 +  ],
 +  "Tables": [
@@ -179,7 +178,7 @@
 +        }
 +      ]
 +    },
-@ 222-250 "Product"→"ProductModel"  Tables[ProductModel]
+@ 217-245 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3

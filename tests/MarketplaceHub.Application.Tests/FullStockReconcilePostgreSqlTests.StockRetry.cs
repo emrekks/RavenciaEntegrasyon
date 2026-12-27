@@ -223,15 +223,17 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     // Pazarama refuses a whole request over one price equal to its own: a first-ever price the last deep read already saw there is
-    // settled without a request; one it saw different goes, and so does any price when that read is old, or a price was sent since.
+    // settled without a request; one it saw different goes, and so does any price when that read is old, a price was sent since it began, or
+    // it saw another barcode's listing.
     [PostgreSqlTheory]
     [InlineData(500, 600, 2, false, false)]
+    [InlineData(500, 600, 2, false, true, true)]
     [InlineData(480, 600, 2, false, true)]
     [InlineData(500, 650, 2, false, true)]
     [InlineData(500, 600, 30, false, true)]
     [InlineData(500, 600, 2, true, true)]
     [InlineData(null, null, 2, false, true)]
-    public async Task RetryPass_AFirstPricePazaramaAlreadyShows_IsSettledWithoutARequest(int? sale, int? list, int hoursAgo, bool sentSince, bool goes)
+    public async Task RetryPass_AFirstPricePazaramaAlreadyShows_IsSettledWithoutARequest(int? sale, int? list, int hoursAgo, bool sentSince, bool goes, bool seenAtAnotherBarcode = false)
     {
         var seed = await SeedAsync("PAZARAMA");
         var (tenantId, bs) = (seed.Run.Tenant.Id, seed.Variants["B-S"]);
@@ -245,9 +247,14 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         }
         await db.SaveChangesAsync();
         var target = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.VariantId == bs);
+        var barcode = await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && x.VariantId == bs).Select(x => x.ExternalId).SingleAsync();
+        var (readId, runId, seenAt) = (Guid.CreateVersion7(), Guid.CreateVersion7(), now.AddHours(-hoursAgo));
+        db.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = readId, TenantId = tenantId, ConnectionId = target.ConnectionId, BatchId = readId, Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = MarketplaceComparisonFields.SalePrice, Status = MarketplaceComparisonStatuses.Completed, StartedAt = seenAt.AddMinutes(-20), CreatedAt = seenAt.AddMinutes(-21), CompletedAt = seenAt, Version = 1 });
+        db.FullStockReconcileRuns.Add(new FullStockReconcileRun { Id = runId, TenantId = tenantId, ConnectionId = target.ConnectionId, Status = FullStockReconcilePolicy.Completed, Trigger = FullStockReconcilePolicy.ScheduledTrigger, Mode = FullStockReconcileModes.Diff, Phase = FullStockReconcilePhases.Done, RequestKey = $"{runId:N}", PlannedJson = "[]", ReadComparisonRunId = readId, CreatedAt = seenAt, UpdatedAt = seenAt, CompletedAt = seenAt, Version = 1 });
         db.OfferWriteStates.Add(new OfferWriteState
         {
             OfferId = target.Id,
+            Code = seenAtAnotherBarcode ? "8690000009999" : barcode,
             TenantId = tenantId,
             ConnectionId = target.ConnectionId,
             VariantId = bs,
@@ -261,12 +268,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             PriceConfirmedState = OfferConfirmedStates.None,
             ObservedSale = sale,
             ObservedList = list,
-            ObservedAt = now.AddHours(-hoursAgo),
+            ObservedAt = seenAt,
+            ObservedRunId = runId,
             CreatedAt = now,
             UpdatedAt = now
         });
         if (sentSince)
-            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = target.ConnectionId, PlatformCode = "PAZARAMA", JobId = Guid.CreateVersion7(), VariantId = bs, OfferId = target.Id, Barcode = "x", NewSalePrice = 490m, NewListPrice = 600m, Currency = "TRY", Trigger = "test", Result = PriceStockSendResults.Unknown, CreatedAt = now.AddMinutes(-10) });
+            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = target.ConnectionId, PlatformCode = "PAZARAMA", JobId = Guid.CreateVersion7(), VariantId = bs, OfferId = target.Id, Barcode = barcode, NewSalePrice = 490m, NewListPrice = 600m, Currency = "TRY", Trigger = "test", Result = PriceStockSendResults.Unknown, CreatedAt = seenAt.AddMinutes(-10) });
         await db.SaveChangesAsync();
 
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None);
@@ -285,5 +293,85 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             Assert.Equal("NO_EXTERNAL_CHANGES", build.Error?.Code);
             Assert.Equal(PriceInventoryComposer.CurrentPriceHash("PAZARAMA", target), mark);
         }
+    }
+
+    // Review of 28 Dec 2026: before that day the pass sent the stock and held the first-ever price; its job succeeded under the very key the
+    // values with the price build (the key does not name an omitted price). The price goes all the same, once: refused or taken, the
+    // next pass queues nothing for it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", PriceStockSendResults.Applied)]
+    [InlineData("HEPSIBURADA", PriceStockSendResults.Applied)]
+    [InlineData("TRENDYOL", PriceStockSendResults.Rejected)]
+    public async Task RetryPass_SendsThePriceAnOlderJobOfTheSameValuesHeld_Once(string platform, string result)
+    {
+        var seed = await SeedAsync(platform);
+        var tenantId = seed.Run.Tenant.Id;
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, (string?)null).SetProperty(x => x.LastStockProjectionVersion, (long?)null));
+        async Task PassAsync(string name) => Assert.Equal(JobCompletionKind.Succeeded, (await seed.Run.RunAsync(name, MarketplaceJobTypes.StockReconciliation, new GoldenMarketplace(), "{}", seed.Run.NewId())).Kind);
+        async Task<List<IntegrationJob>> JobsAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync).ToListAsync();
+        }
+
+        await PassAsync("held-1");
+        var old = Assert.Single(await JobsAsync());
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(old.PayloadJson)!;
+        var lines = payload.Lines.Select(line => line with { PriceOmitted = true, PriceHeld = true }).ToList();
+        await using (var db = fixture.CreateContext())
+        {
+            // As the old rule left it: the stock went, the price did not.
+            var heldPayload = JsonSerializer.Serialize(payload with { Lines = lines });
+            await db.IntegrationJobs.Where(x => x.Id == old.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded).SetProperty(x => x.CompletedAt, Start).SetProperty(x => x.PayloadJson, heldPayload));
+            foreach (var line in lines)
+                await db.ChannelOffers.Where(x => x.Id == line.OfferId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, (long?)line.ProjectionVersion));
+        }
+
+        await PassAsync("held-2");
+        var jobs = await JobsAsync();
+        Assert.Equal(2, jobs.Count);
+        var sent = jobs.Single(x => x.Id != old.Id);
+        Assert.Equal(old.JobDedupKey, sent.JobDedupKey);
+        Assert.StartsWith(old.JobDedupKey + PriceInventoryOutboxPolicy.RetiredMarker, jobs.Single(x => x.Id == old.Id).JobDedupKey, StringComparison.Ordinal);
+        var sentLines = JsonSerializer.Deserialize<PriceInventoryJobPayload>(sent.PayloadJson)!.Lines;
+        Assert.Equal(lines.Count, sentLines.Count);
+        Assert.All(sentLines, line => Assert.False(line.PriceOmitted));
+
+        // The price went and its marks did not move (refused, or taken with the answer not applied): the stock-only job under the key again
+        // does not call for the price a second time.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.Id == sent.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded).SetProperty(x => x.CompletedAt, Start).SetProperty(x => x.PayloadJson, JsonSerializer.Serialize(payload with { Lines = lines })));
+            db.PriceStockSendLogs.AddRange(sentLines.Select(line => new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Run.Connection.Id, PlatformCode = platform, JobId = sent.Id, VariantId = line.VariantId, OfferId = line.OfferId, Barcode = line.Barcode, NewSalePrice = line.SalePrice, NewListPrice = line.ListPrice, Currency = "TRY", Trigger = "test", Result = result, CreatedAt = Start }));
+            await db.SaveChangesAsync();
+        }
+        await PassAsync("held-3");
+        Assert.Equal(2, (await JobsAsync()).Count);
+    }
+
+    // Review of 28 Dec 2026: a price the panel knows the marketplace holds is guarded also when the offer's model row names none at the code
+    // (the writes were opened again, or the price was read from the marketplace, without a code); one nothing knows goes unguarded.
+    [PostgreSqlTheory]
+    [InlineData(false, true, 100, true)]
+    [InlineData(true, true, 100, true)]
+    [InlineData(true, true, 490, false)]
+    [InlineData(true, false, 100, false)]
+    public async Task ScheduledGuard_ComparesWithTheLastKnownPrice_WhenTheModelHasNone(bool withCode, bool known, int panelPrice, bool held)
+    {
+        var seed = await SeedAsync("N11");
+        var (tenantId, am) = (seed.Run.Tenant.Id, seed.Variants["A-M"]);
+        await using var db = fixture.CreateContext();
+        var barcode = await db.ProductVariants.Where(x => x.Id == am).Select(x => x.Barcode).SingleAsync();
+        await db.ChannelOffers.Where(x => x.TenantId == tenantId && x.VariantId == am).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, withCode ? barcode : null)
+            .SetProperty(x => x.LastSentSalePrice, known ? 500m : (decimal?)null).SetProperty(x => x.LastSentListPrice, known ? 600m : (decimal?)null));
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.VariantId == am);
+        db.OfferWriteStates.Add(new OfferWriteState { OfferId = offer.Id, TenantId = tenantId, ConnectionId = offer.ConnectionId, VariantId = am, PlatformCode = "N11", StockMode = "SEND", StockConfirmedState = OfferConfirmedStates.None, PriceConfirmedState = OfferConfirmedStates.None, CreatedAt = Start, UpdatedAt = Start });
+        await db.SaveChangesAsync();
+        var line = new PriceInventoryPushLine(am, offer.Id, barcode!, 1, 600m, panelPrice, "TRY", 1, 1, "hash");
+        var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, [line], new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), CancellationToken.None, "N11");
+        Assert.Equal(held, bad.Contains(am));
+        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == offer.ConnectionId), CancellationToken.None);
+        Assert.Equal(known ? 500m : (decimal?)null, plan.Lines.Single(x => x.VariantId == am).PreviousSalePrice);
     }
 }

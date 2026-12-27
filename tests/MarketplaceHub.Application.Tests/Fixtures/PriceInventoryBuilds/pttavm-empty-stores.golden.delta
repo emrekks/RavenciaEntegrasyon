@@ -17,7 +17,6 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections",
 +        "SELECT integration.sync_cursors",
@@ -28,20 +27,20 @@
 +    {
 +      "Edit": "codes-known-stock-rows-gone"
 +    },
-@ 3-26 "every-code-unknown"→"no-stock-rows"  Steps[2]
+@ 3-25 "every-code-unknown"→"no-stock-rows"  Steps[2]
 =4
 ~        "Code": "INVENTORY_REQUIRED",
 ~        "Message": "MAIN stok kaydı olmayan 2 aktif teklif fiyat-stok gönderimine alınmadı: PZ-1S, PZ-1M. Bu varyantlar için stok kaydı oluşturun.",
 ~        "Status": 422
-=17
+=16
 +    {
 +      "Edit": "offers-passive"
 +    },
-@ 30-53 "stock-rows"→"active-offer"  Steps[4]
+@ 29-51 "stock-rows"→"active-offer"  Steps[4]
 =4
 ~        "Code": "LIVE_OFFER_REQUIRED",
 ~        "Message": "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.",
-=17
+=16
 ~    }
 +  ],
 +  "Tables": [
@@ -74,7 +73,7 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 86-111 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
+@ 83-108 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
 =25
 ~        }
 +      ]
@@ -127,7 +126,7 @@
 +          "VariantId": "variant-PZ-1M",
 +          "Version": 1
 +        },
-@ 165-187 "PZ1M"→"PZ1S"  Tables[MarketplaceVariantLink].Rows[1]
+@ 162-184 "PZ1M"→"PZ1S"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "PZ-1S",
 =4
@@ -192,7 +191,7 @@
 +        }
 +      ]
 +    },
-@ 238-266 "Product"→"ProductModel"  Tables[ProductModel]
+@ 235-263 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -234,7 +233,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 296-318 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
+@ 293-315 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PZ-1S",
 =2

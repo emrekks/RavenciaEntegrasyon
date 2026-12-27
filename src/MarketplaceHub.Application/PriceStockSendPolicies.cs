@@ -248,6 +248,23 @@ public static class PriceInventoryOutboxPolicy
             && !string.Equals(row.Result, PriceStockSendResults.Rejected, StringComparison.Ordinal)));
     }
 
+    // A send-log row that carried a price, whatever came of it.
+    public sealed record SentPriceRow(Guid OfferId, string Barcode, decimal SalePrice, decimal? ListPrice);
+
+    // The key does not name an omitted price, so a job that succeeded with the stock alone (its price was held: a first-ever price before
+    // 28 Dec 2026) would swallow the send of the same values with the price, and the price would wait for a new value. It does not
+    // stand for a line whose price it left out and no send ever carried. No loop: once sent, the price has its row, taken or refused.
+    public static bool LeftAPriceUnsent(IReadOnlyList<PriceInventoryPushLine> held, IReadOnlyCollection<SentPriceRow> sentPrices, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(sentPrices);
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.Any(line => !line.PriceOmitted
+            && held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal) && other.PriceOmitted)
+            && !sentPrices.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal)
+                && row.SalePrice == line.SalePrice && (row.ListPrice is null || row.ListPrice == line.ListPrice)));
+    }
+
     // A row of the succeeded job itself for a line part it never sent: the stock, the price or both.
     public sealed record OwnUnsentRow(Guid OfferId, string Barcode, bool QuantityUnsent, bool PriceUnsent);
 

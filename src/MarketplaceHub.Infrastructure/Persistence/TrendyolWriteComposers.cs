@@ -444,7 +444,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
         // A resend is told by its own read (or the owner) that the price goes; a due send asks what the last deep read saw.
         var observed = force ? [] : await PazaramaObservedPricesAsync(tenantId, rows.Where(row => row.Inventory is not null && row.Offer.LastPriceHash is null && row.Offer.LastSentSalePrice is null)
-            .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
+            .Select(row => (row.Offer.Id, row.Barcode.Trim())).ToList(), cancellationToken);
         var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.Pazarama, rows.Select(row => (row.Offer, row.Inventory)), null, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
@@ -740,26 +740,30 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
 
     // A price that would go for the first time (no mark, nothing confirmed): the one the last deep read of Stok ve Fiyat Kontrolü saw
     // on Pazarama, which is what Pazarama holds. Pazarama refuses a whole request over one equal price without naming it, so a batch of
-    // first prices it already shows would be searched line by line for nothing. Not known when the read is older than a day's turn or a
-    // price was sent since it began (that send may have reached Pazarama whatever its answer).
+    // first prices it already shows would be searched line by line for nothing. Not known when the read is older than a day's turn, a price
+    // was sent since it began (that send may have reached Pazarama whatever its answer), its run is gone, or the offer goes to another
+    // barcode than the model's row names (what was seen at the old address says nothing of the new one).
     private static readonly TimeSpan PazaramaObservedFor = TimeSpan.FromHours(26);
-    private static readonly TimeSpan PazaramaReadLasts = TimeSpan.FromHours(1);
 
-    private async Task<Dictionary<Guid, (decimal List, decimal Sale)?>> PazaramaObservedPricesAsync(Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, (decimal List, decimal Sale)?>> PazaramaObservedPricesAsync(Guid tenantId, IReadOnlyCollection<(Guid OfferId, string Barcode)> offers, CancellationToken cancellationToken)
     {
-        if (offerIds.Length == 0) return [];
+        if (offers.Count == 0) return [];
+        var offerIds = offers.Select(x => x.OfferId).Distinct().ToArray();
         var since = (Clock.GetUtcNow() - PazaramaObservedFor).ToUniversalTime();
         var rows = await db.OfferWriteStates.AsNoTracking()
             .Where(x => x.TenantId == tenantId && offerIds.Contains(x.OfferId) && x.ObservedAt >= since && x.ObservedSale > 0 && x.ObservedList > 0)
-            .Select(x => new { x.OfferId, x.ObservedAt, x.ObservedSale, x.ObservedList }).ToListAsync(cancellationToken);
+            .Select(x => new { x.OfferId, x.Code, x.ObservedRunId, x.ObservedSale, x.ObservedList }).ToListAsync(cancellationToken);
+        var addresses = offers.ToHashSet();
+        var readBegan = await StockResendKnownValues.ReadBeganAsync(db, tenantId, rows.Select(x => x.ObservedRunId), cancellationToken);
+        rows.RemoveAll(x => x.Code is null || !addresses.Contains((x.OfferId, x.Code)) || x.ObservedRunId is not { } run || !readBegan.ContainsKey(run));
         if (rows.Count == 0) return [];
-        var from = since - PazaramaReadLasts;
+        var from = rows.Min(x => readBegan[x.ObservedRunId!.Value]).ToUniversalTime();
         var seen = rows.Select(x => x.OfferId).ToArray();
         var sent = (await db.PriceStockSendLogs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && seen.Contains(x.OfferId) && x.NewSalePrice != null && x.CreatedAt >= from)
                 .Select(x => new { x.OfferId, x.CreatedAt }).ToListAsync(cancellationToken))
             .GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Max(x => x.CreatedAt));
-        return rows.Where(x => !sent.TryGetValue(x.OfferId, out var at) || at < x.ObservedAt - PazaramaReadLasts)
+        return rows.Where(x => !sent.TryGetValue(x.OfferId, out var at) || at < readBegan[x.ObservedRunId!.Value])
             .ToDictionary(x => x.OfferId, x => ((decimal, decimal)?)(PazaramaPriceInventoryRules.Price(x.ObservedList!.Value), PazaramaPriceInventoryRules.Price(x.ObservedSale!.Value)));
     }
 
