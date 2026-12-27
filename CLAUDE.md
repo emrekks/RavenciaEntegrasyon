@@ -118,7 +118,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money. Invoices
   and the price/stock switches are never yours, asked or not ("Live server").
 - The machine's tools and caches come from `.claude/scripts/cloud-setup.sh` on `main` (the environment's setup box only downloads and runs it).
-- No ssh, `/prod-sql` or `/prod-logs`: live is read through `live-check.yml`. The repository and its run logs are public, so no
+- No ssh, `/prod-sql` or `/prod-logs`: live is read through `live-check.yml`, real values with `bash canli-oku.sh` in the private
+  repository (read-only; every query is a committed file under `canli-sorgular/`). The repository and its run logs are public, so no
   customer data, server address or secret goes into code, commits, branch names or logs.
 
 ## Live server

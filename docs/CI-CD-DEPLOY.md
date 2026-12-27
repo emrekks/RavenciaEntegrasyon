@@ -1184,7 +1184,7 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
 ## Notlar
 
 - Sunucu Hostinger KVM 4, sabit IPv4. Sunucu taşınırsa `DEPLOY_HOST` ve
-  `DEPLOY_KNOWN_HOSTS` (`production`), `RAVENCIA_RO_KNOWN_HOSTS` (`ship`) secret'ları ve özel depodaki `ssh-host` dosyası güncellenir.
+  `DEPLOY_KNOWN_HOSTS` (`production`), `RAVENCIA_RO_KNOWN_HOSTS` (`ship` ve özel depo) secret'ları ve özel depodaki `ssh-host` dosyası güncellenir.
 - **Sunucu adresi** herkese açık depoya yazılmaz; belgelerdeki `<sunucu>` onun yeridir. `/prod-logs`, `/prod-sql` ve `ship.sh` adresi
   `.claude/scripts/live-host.sh` ile bulur: `RAVENCIA_SSH_HOST`, GitHub Actions'ta `RAVENCIA_RO_KNOWN_HOSTS` satırındaki adres, bilgisayarda
   özel depo `emrekks/ravencia-ozel` içindeki `ssh-host` dosyasının ilk satırı. Dosya bilgisayardaki `gh` girişiyle okunur; bilgisayarda
@@ -1253,6 +1253,12 @@ depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlü
    inceler (migration için `migration-reviewer`); kanıtlanan bulgular düzeltilir.
 4. Yayın komutundan sonra sahibine üç şey yazılır: canlı sürüm (`live:` satırı), canlı denetimin sonucu, ekranda bakacağı tek yer.
 5. Özel depodaki durum dosyası güncellenir, yeni karar karar dosyasına yazılır, ikisi de itilir.
+
+**Proje.** Sahip işi claude.ai/code → Projects altındaki "Ravencia" projesine yazar. Projeye iki depo (bu depo ve `emrekks/ravencia-ozel`)
+ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
+yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
+dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
+altındaki sorgu dosyaları için verir).
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
 yalnız onu `main`'den indirip çalıştıran satırlar durur:
@@ -1339,6 +1345,39 @@ Komut yalnız `live:` ile 0 döner. Başlattığı çalışmayı `~/.cache/raven
 yeniden verilir, o çalışmayı izler ya da sonucunu yazar. Çalışması süren bir commit ikinci kez başlatılmaz; kayıt yoksa (yeni makine) aynı konunun
 süren çalışması izlenir ve hangi commit'i yayınladığı logundan denetlenir. Dal GitHub'da ilerlediyse (tek başına giden yayın `main`'i dala
 birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sunucuya ssh ile bağlanmaz.
+
+**Özel depo.** `emrekks/ravencia-ozel` projenin hafızasıdır: `DURUM.md` (canlıda ne var, açık işler, sahipten beklenenler, tarihli
+bakılacaklar), `KARARLAR.md` (sahibin kararları), `planlar/`, `pazaryeri-belgeleri/` (pazaryerlerinin resmî API belgeleri),
+`canli-sorgular/` ve `canli-oku.sh`.
+
+**Canlıyı okumak.** ssh'ı olmayan oturum gerçek değerleri özel deponun kökünden okur:
+
+```bash
+bash canli-oku.sh status                                      # konteynerlerin durumu
+bash canli-oku.sh sql canli-sorgular/<dosya>.sql              # commit'lenip main'e itilmiş sorgu
+bash canli-oku.sh logs <api|worker|caddy|postgres> [--since 2h] [--grep DESEN]
+bash canli-oku.sh kolonlar <şema.tablo>                       # tablonun gerçek kolon adları
+bash canli-oku.sh izle <çalışma no>                           # yarıda kesilen beklemeyi sürdür
+```
+
+`--satir N` yazılacak en çok satırdır (1-2000, varsayılan 400). Betik özel deponun `canli-oku` iş akışını başlatır (yalnız REST) ve
+cevabı yazar. İş akışı bu depoyu `main`'den alır ve `.claude/skills/prod-sql/run.sh` ile `.claude/skills/prod-logs/run.sh`'ı salt okunur
+`ravencia-ro` girişiyle koşar, yani SQL `BEGIN READ ONLY … ROLLBACK` içinde çalışır; bu iki betikteki bir değişiklik canlı okumayı da
+değiştirir. SQL yalnız özel deponun `main`'indeki `canli-sorgular/` dosyasından çalışır: klasörün git geçmişi her sorgunun kaydıdır.
+Çalışma günlükleri özeldir ve 1 gün saklanır. İki gizli değer özel deponun repo gizli değerleridir, adları buradakilerle aynıdır
+(`RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`); anahtar yenilenince orada da güncellenir. Sunucunun 22. kapısına ulaşamayan makine
+işi bir kez yeni bir makineye devreder. Müşteri verisi taşıyan sonuç bu depoya, bir commit'e, dal adına ya da herkese açık bir günlüğe
+kopyalanmaz. `Live check` ayrıdır: onu yayın kullanır ve yalnız sayım yazar.
+
+**Sabah denetimi.** "Ravencia Sabah Denetimi" adlı zamanlanmış bulut görevi her gün 09:00'da (İstanbul) koşar; sahip onu
+claude.ai/code/routines'ten yönetir, duraklatır ya da siler. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
+`canli-sorgular/` altındaki `sabah-isler` ve `sabah-sorunlar` dosyaları), api ile worker'ın son 24 saatteki hata satırları ve
+`DURUM.md`'deki tarihli bakılacaklar. Sonucu `DURUM.md`'ye yazar, hiçbir şey yayınlamaz.
+
+**Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları; canlı panele tarayıcıda bakmak (girişi
+sahip yapar, şifreyi ve kodu hiçbir oturum yazmaz); pazaryerlerinin satıcı panelleri; GitHub'da gizli değer eklemek ya da yenilemek.
+
+**Ücret.** Bu düzen ek ücret istemez: herkese açık deponun Actions kullanımı ücretsizdir, özel depo yalnız bu kısa okumaları koşar.
 
 ## Buluttan yayın ve canlı denetim
 
