@@ -646,7 +646,8 @@ internal static class FullStockReconcileRuns
             }
             db.ChangeTracker.Clear();
         }
-        var schedules = await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").AsNoTracking().OfOpenTenants(db).Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
+        var schedules = await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+            .OfOpenTenants(db).Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
             if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;

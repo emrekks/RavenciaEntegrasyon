@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     is past it (one signing in before its write, the pages of one read, the items of one write) ends as it began;
 //   - no job of it is leased or counted as waiting (JobLeaseService, QueueHealthService, LaneWaitMonitor ask in their SQL). A running read
 //     loses its lease at its next heartbeat; a running write ends at the main lock or records the answer it waits for;
-//   - what the closing kept such a run from doing is no outcome of its job (IsStopOfClosing, JobLeaseService.CompleteAsync): the job waits
+//   - what the closing kept such a run from doing is no outcome of its job (IsStopOfClosing, ClosedTenantJobs): the job waits
 //     with its try kept; what the marketplace answered stands. The writes that store "sent" before they send ask here first and then run to
 //     their end (BeginWriteAsync), so a request that never left is not kept as one with an unknown outcome, nor an answer lost;
 //   - the loops that serve every tenant leave it out (OfOpenTenants), so nothing is queued for it and no alarm rings about its waiting jobs.

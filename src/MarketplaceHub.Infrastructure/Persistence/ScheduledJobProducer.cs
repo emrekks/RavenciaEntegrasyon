@@ -811,7 +811,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     internal async Task<int> RetestFailedOperationalConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tested = PlatformProfile.ConnectionCodes;
-        var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking().OfOpenTenants(db)
+        var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync")
+            .AsNoTracking().OfOpenTenants(db)
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && x.LastErrorCode != null && x.LastErrorCode != ""
                 && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
