@@ -211,6 +211,11 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   - "Updated" proves the price no more than "no change" does (live 26-27 Dec 2026: 36 variants of one model answered as updated at 825, read
     40 minutes later still at 799; its stock did change). A price already taken before and read otherwise since gets the same note with
     PTT AVM's text, so the reason, if PTT AVM gives one, is on the send log row (`ShownOtherwiseAsync`).
+    First night kept (live 28 Dec 2026, 00:02): 63 rows, every one "Ürün güncellendi." and nothing else: PTT AVM names no reason and no lock.
+  - The storefront (pttavm.com) can show an older price than the service reads (live 28 Dec 2026, 00:15): of 45 product pages read, three models
+    raised 799 to 825 on 14 Dec still sold at 799. One of them the service reads at 799 too; the other two it reads at the sent 825, so the
+    panel's comparison finds no difference there. Why is not known; the panel does not read the storefront.
+    The site answers a burst of page reads with 429 and a bot check: read a few pages at most.
   - Measured, one Information line per job that got it, in the worker log:
     `PTTAVM_NO_CHANGE_MEASURE ConnectionId: …, JobId: …, Lines: …, PriceChanged: …, StockChanged: …, NeverConfirmed: …`.
     `Lines`: price/stock lines (variants) answered so. `PriceChanged`/`StockChanged`: of those, the value sent differed

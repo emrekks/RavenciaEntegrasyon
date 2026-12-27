@@ -1293,8 +1293,9 @@ bunu bildirir.
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
 dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
-altındaki sorgu dosyaları için verir). O deponun başka bir dosyasını (örneğin `planlar/` altındaki bir ölçüm kaydını) taslak PR olarak açar;
-PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
+altındaki sorgu dosyaları için verir). `planlar/` altındaki değişikliği önce onu yazmayan ayrı bir ajana inceletir: ajan onaylarsa `main`'e iter, itirazı varsa PR açar ve nedenini
+sahibe söyler (plan işin kapılarını belirler; yazanın kendi kapısını tek başına değiştirmemesi içindir). O deponun başka bir dosyasını taslak
+PR olarak açar; PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
 "sormadan yürüt" diye verdiğinde iş parçacığı planın kendi sırasını ve kapılarını izler; duracağı yerler `KARARLAR.md`'dedir.
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
@@ -1598,7 +1599,10 @@ denetler.
 - `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
   ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
+- `isolation` (`since`, bir gün için `1d`): kiracı yalıtımı denetimlerinin (`TenantIsolationChecksReport`) satırlarını journal'dan okur,
+  api ve worker için yalnız `covered=yes|no` (pencerede 2 saat 10 dakikadan uzun sessizlik yok) ve `clean=yes|no` (hiçbir satırda bulgu ya
+  da başarısız denetim yok), sonda `passed` ya da `not passed` yazar. Sayı, yol adı ve mod yazılmaz.
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-product-update-gate`, `jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.

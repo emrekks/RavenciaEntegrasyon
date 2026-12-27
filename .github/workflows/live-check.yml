@@ -11,18 +11,18 @@ on:
   workflow_dispatch:
     inputs:
       preset:
-        description: "status: containers; images: the release; errors: error counts; sql: a checked-in count query"
+        description: "status: containers; images: the release; errors: error counts; isolation: tenant checks clean or not; sql: a checked-in count query"
         type: choice
-        options: [status, images, errors, sql]
+        options: [status, images, errors, isolation, sql]
         default: status
       since:
-        description: "errors: the window (30m, 2h, 1d)"
+        description: "errors, isolation: the window (30m, 2h, 1d)"
         type: string
         default: 30m
       query:
         description: "sql: which checked-in query (.github/live-checks)"
         type: choice
-        options: [jobs-by-status, open-issues]
+        options: [hepsiburada-product-update-gate, jobs-by-status, open-issues]
         default: jobs-by-status
 
 permissions:
