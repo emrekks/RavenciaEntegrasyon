@@ -107,7 +107,10 @@ internal static class PttAvmUnprovenAnswers
                 Add(line, Words("Stok", line.Quantity.ToString("0.##", Turkish), from?.Value.ToString("0.##", Turkish), from?.Read == true));
         }
         foreach (var line in unchanged.Concat(repeated).Where(line => parts.ContainsKey(line.OfferId)))
-            notes[line.OfferId] = $"{(repeated.Contains(line) ? "PttAVM bu fiyatı daha önce de kabul etti ama göstermedi" : "PttAVM değişiklik bulmadığını bildirdi")}, gönderilen değer doğrulanmadı. {string.Join(" ", parts[line.OfferId])} PttAVM yanıtı: {Answer(line)!.Status}";
+        {
+            var reason = repeated.Contains(line) ? "PttAVM bu fiyatı daha önce de kabul etti ama göstermedi" : "PttAVM değişiklik bulmadığını bildirdi";
+            notes[line.OfferId] = $"{reason}, gönderilen değer doğrulanmadı. {string.Join(" ", parts[line.OfferId])} PttAVM yanıtı: {Answer(line)!.Status}";
+        }
         return notes;
 
         RemoteOperationLine? Answer(PriceInventoryPushLine line) => answers.GetValueOrDefault(line.ExternalVariantId ?? line.Barcode);

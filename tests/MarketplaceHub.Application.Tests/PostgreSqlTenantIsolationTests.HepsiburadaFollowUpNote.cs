@@ -100,6 +100,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 stored.RawStatus = "AwaitingAction";
                 db.ReturnClaims.Add(stored);
                 await db.SaveChangesAsync();
+                // The helper dates the order from the real clock; the list hides an order placed after this test's own "now".
+                await db.Orders.Where(x => x.Id == order).ExecuteUpdateAsync(set => set.SetProperty(x => x.OrderedAt, DateTimeOffset.Parse("2026-12-18T09:00:00Z")));
             }
             var markedAt = DateTimeOffset.Parse("2026-12-19T09:00:00Z");
             if (sawWaitingAt is not null) await FollowUpAsync(DateTimeOffset.Parse(sawWaitingAt), "AwaitingAction", markedAt);
