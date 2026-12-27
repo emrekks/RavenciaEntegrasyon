@@ -127,6 +127,8 @@ public static class JobEnqueueSites
             "Open-job check on the key prefix; the key carries unix seconds."),
         new("ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "TRENDYOL_CONNECTION_TEST", 3, false, true, null, CallerChecked,
             "An open test of that type means no new one; the key carries seconds."),
+        new("TenantReopeningService.QueueTest", "TRENDYOL_CONNECTION_TEST", 3, true, true, null, CallerChecked,
+            "Queued under the lock of the tenant's row, once per reopening and connection; the key carries the ticks."),
         new("JobLeaseService.AddLeased (ConnectionTestInlineRunner.RunAsync)", "TRENDYOL_CONNECTION_TEST", 3, true, true, null, CallerChecked,
             "The panel's own test of one connection: every request adds its own job, already leased to the request (a worker never sees it queued); "
             + "the key carries a new Guid (unique by construction); a test already running is answered busy by the processor's lock and the job is cancelled."),
@@ -178,7 +180,8 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/WebhookIngestService.Webhooks.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonService.cs"] = 1,
-        ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ActivationBootstrap.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/TenantReopeningService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/SaleStatusJobService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/SaleStatusService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs"] = 1,
