@@ -15,16 +15,16 @@ describe('the bell tab of a notification', () => {
     expect(kindOf({ kind: 'warning' })).toBe('PROBLEM')
   })
 
-  it('puts new and cancelled orders, returns and customer questions under Siparişler', () => {
+  it('puts new and cancelled orders under Siparişler', () => {
     expect(kindOf({ id: 'new-orders:c:r', kind: 'info', subject: order })).toBe('ORDER')
     // A cancellation reads as a warning, but it is an order.
     expect(kindOf({ id: 'cancelled-orders:c:r', kind: 'warning', subject: order })).toBe('ORDER')
-    expect(kindOf({ id: 'background-run:1', href: '/returns' })).toBe('ORDER')
-    expect(kindOf({ subject: { kind: 'return', label: 'R1' }, title: 'İade Stok Kararı Kaydedildi' })).toBe('ORDER')
-    expect(kindOf({ subject: { kind: 'question', label: 'S1' } })).toBe('ORDER')
   })
 
-  it('puts the rest under Bilgiler, also an invoice result that names an order or a return', () => {
+  it('puts the rest under Bilgiler: what work on an order, a return, a question or an invoice came to', () => {
+    expect(kindOf({ id: 'background-run:1', href: '/returns', title: 'Toplu İade Kabulü Tamamlandı' })).toBe('INFO')
+    expect(kindOf({ subject: { kind: 'return', label: 'R1' }, title: 'İade Stok Kararı Kaydedildi' })).toBe('INFO')
+    expect(kindOf({ subject: { kind: 'question', label: 'S1' } })).toBe('INFO')
     expect(kindOf({ subject: order, title: 'Fatura Kesildi' })).toBe('INFO')
     expect(kindOf({ kind: 'info', subject: order, title: 'Fatura Sonucu Kontrol Ediliyor' })).toBe('INFO')
     expect(kindOf({ subject: { kind: 'return', label: 'R1' }, title: 'Fatura Yeniden İletildi' })).toBe('INFO')

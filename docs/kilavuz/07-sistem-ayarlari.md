@@ -305,10 +305,10 @@ _Son doğrulama: 9 Aralık 2026._
      oturum, eşitleme, aktarım). Form doğrulama, önizleme, kopyalama ve "kuyruğa alındı" gibi ilerleme mesajları yalnız ekranda
      görünür.
    - Panel (sahip kararı, 27 Ara 2026): üstte dört sekme, her birinde okunmamış sayısı: **Tümü**, **Sorunlar** (hata ve uyarılar), **Siparişler**
-     (yeni ve iptal edilen sipariş, iade, müşteri sorusu), **Bilgiler** (kalan her şey; siparişi anlatan fatura sonucu da)
+     (yeni ve iptal edilen sipariş), **Bilgiler** (kalan her şey: yapılan işlerin sonucu, iade kabulü, soru yanıtı ve fatura sonucu da)
      (`notification-kind.ts` › `bellKind`). Zilin üstündeki sayı bütün okunmamışlardır.
    - Kayıtlar tek akışta, yeniden eskiye, Bugün / Dün / tarih başlıkları altındadır; her satır aynı görünür, türünü logonun köşesindeki küçük yuvarlak
-     işaret söyler. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
+     işaret söyler. Kapalı satırın metni en çok iki satırdır. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
      (`notification-stream.ts` › `notificationStream`).
    - Satırın neresine basılırsa basılsın ayrıntısı yerinde açılır, yeniden basınca kapanır (gidilecek sayfa ve **Kaldır** orada) ve bildirim okundu olur; satırın sağındaki yuvarlak düğme okundu ile
      okunmadı arasında değiştirir. **Yalnız Okunmamış** anahtarı her sekmede çalışır; açıkken okunan satır, sekme ya da anahtar değişene kadar yerinde kalır.

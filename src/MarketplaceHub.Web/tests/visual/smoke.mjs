@@ -343,7 +343,9 @@ async function bellFooterStep() {
           if (!go || !remove) continue
           cards += 1
           const tallest = Math.max(...items.map(item => item.getBoundingClientRect().height))
-          if (box.height > tallest + 1) problems.push(`footer wraps (${Math.round(box.height)} px for ${Math.round(tallest)} px controls)`)
+          const style = getComputedStyle(foot)
+          const inner = foot.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+          if (inner > tallest + 1) problems.push(`footer wraps (${Math.round(inner)} px for ${Math.round(tallest)} px controls)`)
           for (const item of items) {
             const rect = item.getBoundingClientRect()
             if (rect.right > box.right + 0.5 || rect.left < box.left - 0.5) problems.push(`${item.className.split(' ')[0]} leaves the footer`)

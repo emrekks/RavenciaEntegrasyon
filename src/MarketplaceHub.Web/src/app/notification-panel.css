@@ -62,14 +62,15 @@
 .rv-notification-title > .ui-icon { flex: none; color: var(--rv-color-subtle); transition: transform .15s; }
 .rv-notification-open[aria-expanded="true"] .rv-notification-title > .ui-icon { transform: rotate(180deg); }
 .rv-notification-count { flex: none; padding: 0 5px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 14%, transparent); border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; }
-.rv-notification-text { display: block; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.rv-notification-platform { margin-right: 4px; font-weight: 500; }
+/* Two lines at most (owner, 27 Dec 2026); the open row says all of it. */
+.rv-notification-text { display: -webkit-box; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; line-height: 18px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rv-notification-platform { font-weight: 500; }
 /* An open row says all of it; its logo, time and button stay on its first lines, where they were. */
 .is-expanded > :is(.rv-notification-tile, .rv-notification-mark) { align-self: start; margin-top: calc((var(--rv-row-line) - 36px) / 2); }
 .is-expanded > .rv-notification-open { align-self: start; margin-top: calc((var(--rv-row-line) - 44px) / 2); }
 .is-expanded > time { align-self: start; line-height: var(--rv-row-line); }
 .is-expanded > .rv-notification-open > .rv-notification-title { white-space: normal; }
-.is-expanded > .rv-notification-open > .rv-notification-text { overflow-wrap: anywhere; white-space: normal; }
+.is-expanded > .rv-notification-open > .rv-notification-text { display: block; }
 .rv-notification-history-item > time { color: var(--rv-color-subtle); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Read rows recede by colour tokens only, no opacity on the row, so the text keeps its contrast. */
 .rv-notification-history-item.is-read:not(.is-expanded) .rv-notification-title { color: var(--rv-color-muted); font-weight: 500; }
@@ -90,15 +91,19 @@
   font-size: 12.5px; }
 .rv-notification-subject > span { flex: none; color: var(--rv-color-subtle); font-size: 11.5px; }
 .rv-notification-subject > b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.rv-notification-foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The two actions are the Ayrıntı card's own last line: where to go on the left, Kaldır at the far end. */
+.rv-notification-more > .rv-notification-detail { border-end-start-radius: 0; border-end-end-radius: 0; }
+.rv-notification-foot { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: -8px; padding: 6px; background: var(--rv-color-surface-raised); border-top: 1px solid var(--rv-color-border); border-radius: 0 0 12px 12px; }
 .rv-notification-go, .rv-notification-remove { display: inline-flex; align-items: center; gap: 4px; min-width: 0; width: auto; height: 36px; min-height: 0; padding: 0 8px; color: var(--rv-color-primary-text); background: none; border: 0; border-radius: 7px;
   font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-notification-go > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rv-notification-go > .ui-icon { flex: none; transition: transform .12s; }
 .rv-notification-go:hover > .ui-icon { transform: translateX(2px); }
-.rv-notification-foot > .rv-notification-go { padding: 0 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); }
-.rv-notification-remove { flex: none; color: var(--rv-color-muted); }
-.rv-notification-go:hover, .rv-notification-remove:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+.rv-notification-foot > .rv-notification-go { padding: 0 12px; background: var(--rv-color-primary-soft); font-weight: 600; }
+.rv-notification-remove { flex: none; gap: 6px; margin-inline-start: auto; color: var(--rv-color-muted); }
+.rv-notification-go:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+.rv-notification-foot > .rv-notification-go:hover { background: color-mix(in srgb, var(--rv-color-primary) 26%, transparent); }
+.rv-notification-remove:hover { color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 12%, transparent); }
 @media (prefers-reduced-motion: reduce) { .rv-notification-switch > i, .rv-notification-switch > i::after, .rv-notification-title > .ui-icon, .rv-notification-go > .ui-icon { transition: none; } }
 
 /* Ayrıntı: the sentence first, then the rows that matter, the records, and the small facts (where, who, when) in two columns. */

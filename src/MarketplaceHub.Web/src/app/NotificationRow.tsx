@@ -31,7 +31,7 @@ function Tile({ notification, platformCode }: { notification: AppNotification; p
       : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={18} />}</span>
     <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'PROBLEM'
       ? '!'
-      : <UiIcon name={kind === 'ORDER' ? 'bag' : notification.kind === 'info' ? 'info' : 'check'} size={11} />}</i>
+      : <UiIcon name={kind === 'ORDER' ? 'bag' : 'info'} size={11} />}</i>
   </span>
 }
 
@@ -82,13 +82,13 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
   const newOrder = isNewOrderNotice(notification)
   const subject = items.length <= 1 && !newOrder ? about : null
   // "Trendyol'dan 1 yeni sipariş geldi." says no more than the title and the logo do: the order's number does.
-  const text = !newOrder ? summary : about ? `Sipariş ${about.label}` : `${newOrderCount(notification)} sipariş`
+  const text = !newOrder ? summary : about ? `${about.label} numaralı sipariş` : `${newOrderCount(notification)} sipariş`
   const place = platformName ?? storeName
   return <Line notification={notification}
     unread={!notification.read}
     name={title}
     title={<><span>{title}</span>{count > 1 && <b className="rv-notification-count" aria-label={`${count} kez`}>{count}×</b>}</>}
-    text={<>{place && !text.includes(place) && <span className="rv-notification-platform">{place} </span>}{text || (place ? null : area)}</>}
+    text={<>{place && !text.includes(place) && <span className="rv-notification-platform">{place}: </span>}{text || (place ? null : area)}</>}
     platformCode={platformCode}
     expanded={expanded}
     onToggle={onToggle}
@@ -98,7 +98,7 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
       <NotificationDetail notification={notification} onOpen={onOpen} />
       <div className="rv-notification-foot">
         {notification.href && <button type="button" className="rv-notification-go" onClick={() => onOpen(notification.href!)}><span>{notification.actionLabel ?? 'Sayfaya Git'}</span><UiIcon name="arrowRight" size={14} /></button>}
-        <button type="button" className="rv-notification-remove" onClick={onRemove}>Kaldır</button>
+        <button type="button" className="rv-notification-remove" onClick={onRemove}><UiIcon name="trash" size={15} /><span>Kaldır</span></button>
       </div>
     </div>}
   </Line>
