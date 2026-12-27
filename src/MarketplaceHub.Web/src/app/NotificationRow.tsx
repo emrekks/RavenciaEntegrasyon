@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type MouseEvent, type ReactNode } from 'react'
 import { UiIcon } from '../shared/components'
 import type { UiIconName } from '../shared/components/UiIcon'
 import { formatDateTime, formatIstanbul } from '../shared/format-date'
@@ -49,11 +49,21 @@ type LineProps = {
   children?: ReactNode
 }
 
+// The whole row answers a press, not only its words (owner, 27 Dec 2026). The row's button carries it for the keyboard and screen readers;
+// a press on another button of the row is that button's own, and dragging over the Ayrıntı to copy it does not close the row.
+function pressesRow(event: MouseEvent<HTMLElement>) {
+  const control = (event.target as Element).closest('button, a')
+  if (control) return control.classList.contains('rv-notification-open')
+  const selection = window.getSelection()
+  return !selection || selection.isCollapsed || !event.currentTarget.contains(selection.anchorNode)
+}
+
 function Line({ notification, unread, title, name, text, platformCode, expanded, onToggle, onToggleRead, children }: LineProps) {
   const action = unread ? 'Okundu Yap' : 'Okunmadı Yap'
-  return <article className={`rv-notification-history-item ${unread ? 'is-unread' : 'is-read'}${expanded ? ' is-expanded' : ''}`}>
+  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the whole row is a press target; its button is the keyboard control
+  return <article className={`rv-notification-history-item ${unread ? 'is-unread' : 'is-read'}${expanded ? ' is-expanded' : ''}`} onClick={event => { if (pressesRow(event)) onToggle() }}>
     <Tile notification={notification} platformCode={platformCode} />
-    <button type="button" className="rv-notification-open" aria-expanded={expanded} onClick={onToggle}>
+    <button type="button" className="rv-notification-open" aria-expanded={expanded}>
       <span className="sr-only">{kindNames[bellKind(notification)]}{unread ? ', Okunmamış' : ''}: </span>
       <strong className="rv-notification-title">{title}</strong>
       <span className="rv-notification-text">{text}</span>

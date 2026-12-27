@@ -310,7 +310,7 @@ _Son doğrulama: 9 Aralık 2026._
    - Kayıtlar tek akışta, yeniden eskiye, Bugün / Dün / tarih başlıkları altındadır; her satır aynı görünür, türünü logonun köşesindeki küçük yuvarlak
      işaret söyler. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
      (`notification-stream.ts` › `notificationStream`).
-   - Satıra basınca ayrıntısı yerinde açılır (gidilecek sayfa ve **Kaldır** orada) ve bildirim okundu olur; satırın sağındaki yuvarlak düğme okundu ile
+   - Satırın neresine basılırsa basılsın ayrıntısı yerinde açılır, yeniden basınca kapanır (gidilecek sayfa ve **Kaldır** orada) ve bildirim okundu olur; satırın sağındaki yuvarlak düğme okundu ile
      okunmadı arasında değiştirir. **Yalnız Okunmamış** anahtarı her sekmede çalışır; açıkken okunan satır, sekme ya da anahtar değişene kadar yerinde kalır.
    - **Hepsini Okundu Yap** yalnız açık sekmeye uygulanır. **Okunmuşları Temizle** açık sekmenin okunmuş satırlarını kaldırır; okunmamışa ve sorunlara
      dokunmaz (sorun tek tek Kaldır ile kalkar). Üçünde de 7 saniye **Geri Al** çıkar; kaldırma sunucuya bu süre bitince ya da pencere kapanınca

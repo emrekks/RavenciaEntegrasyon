@@ -264,6 +264,28 @@ describe('the bell on its history', () => {
     expect(sent).toEqual([['read', ['Bilgi']], ['unread', ['Bilgi']], ['read', ['Bilgi']]])
   })
 
+  it('opens and closes wherever the row is pressed: its logo, time, edges and Ayrıntı, but not on a button or over selected text', () => {
+    const panel = render([{ id: 'a', message: 'Senkronizasyon tamamlandı.', kind: 'success', createdAt: now, read: true, title: 'Senkronizasyon Tamamlandı', href: '/jobs' }])
+    const isOpen = () => panel.querySelector('.rv-notification-more') !== null
+    const press = (selector: string) => act(() => { panel.querySelector(selector)!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    for (const part of ['.rv-notification-history-item', '.rv-notification-icon', 'time', '.rv-notification-title', '.rv-notification-text']) {
+      press(part)
+      expect([part, isOpen()]).toEqual([part, true])
+      press(part)
+      expect([part, isOpen()]).toEqual([part, false])
+    }
+    press('.rv-notification-mark')
+    expect(isOpen()).toBe(false)
+    press('time')
+    const selection = window.getSelection()!
+    selection.selectAllChildren(panel.querySelector('.rv-notification-detail')!)
+    press('.rv-notification-detail')
+    expect(isOpen()).toBe(true)
+    selection.removeAllRanges()
+    press('.rv-notification-detail')
+    expect(isOpen()).toBe(false)
+  })
+
   it('keeps a row read under Yalnız Okunmamış in its place until the switch or the tab changes, whoever read it', () => {
     open([entry('Bir', 1), entry('Eski', 2, { read: true }), entry('İki', 3), entry('Üç', 4)])
     click(onlyUnread())
