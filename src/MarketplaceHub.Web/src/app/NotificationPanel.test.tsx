@@ -349,9 +349,10 @@ describe('the bell on its history', () => {
   })
 
   it('folds new orders that came one after another into one row, in Tümü only', () => {
-    open([order('1', 1, 'TRENDYOL', 3), order('2', 2, 'N11', 1, { read: true }), entry('Bilgi', 3), order('3', 4, 'PAZARAMA')])
+    open([order('1', 1, 'TRENDYOL', 3), order('2', 2, 'N11', 1, { read: true }), entry('Bilgi', 3), order('3', 4, 'PAZARAMA', 1, { subject: { kind: 'order', id: 'o3', label: 'PZR-3' } })])
     expect(titles()).toEqual(['4 Yeni Sipariş', 'Bilgi', 'Yeni Sipariş'])
     expect(row('4 Yeni Sipariş').querySelector('.rv-notification-text')?.textContent).toBe('Trendyol, N11')
+    expect(row('Yeni Sipariş').querySelector('.rv-notification-text')?.textContent).toBe('Pazarama Sipariş No: PZR-3')
     click(button('4 Yeni Sipariş: Okundu Yap'))
     expect(sent).toEqual([['read', ['new-orders:c:1']]])
     click(button('4 Yeni Sipariş: Okunmadı Yap'))

@@ -65,6 +65,9 @@
 /* Two lines at most (owner, 27 Dec 2026); the open row says all of it. */
 .rv-notification-text { display: -webkit-box; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; line-height: 18px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .rv-notification-platform { font-weight: 500; }
+/* "Sipariş No: 123": the label recedes, the number is what is read. */
+.rv-notification-text > b { color: var(--rv-color-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.is-read:not(.is-expanded) .rv-notification-text > b { color: var(--rv-color-muted); }
 /* An open row says all of it; its logo, time and button stay on its first lines, where they were. */
 .is-expanded > :is(.rv-notification-tile, .rv-notification-mark) { align-self: start; margin-top: calc((var(--rv-row-line) - 36px) / 2); }
 .is-expanded > .rv-notification-open { align-self: start; margin-top: calc((var(--rv-row-line) - 44px) / 2); }
