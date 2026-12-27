@@ -797,13 +797,15 @@ _Son doğrulama: 9 Aralık 2026._
   - Toplu iade kararı: sunucunun tek bitiş bildirimi (`background-run:`; başlık, kaç iadenin sonuçlandığı, hatalar, iadeler).
   - Fatura (sahip kararı, 27 Ara 2026; `InvoiceRunContracts.cs` › `InvoiceRunPolicy`; `InvoiceRuns.cs` › `SettleAsync`): "Onayla ve Faturayı Kes" (tek ya da toplu) ile Tekrar Dene ve
     Tekrar Gönder, onaydan zincirin sonuna kadar tek satırdır. Tek faturada başlık "Fatura Kesiliyor" (yalnız iletimse "Fatura İletiliyor"), sipariş numarası, pazaryeri
-    ve adım yazar: Kesiliyor, E-Faturam Onayı Bekleniyor, Pazaryerine İletiliyor. Topluda "4 Fatura Kesiliyor" ve kaçının sonuçlandığı yazar; kart açılınca faturalar görünür.
+    ve adım yazar: Kesiliyor, E-Faturam Onayı Bekleniyor, Pazaryerine İletiliyor. Topluda "4 Fatura Kesiliyor" (içinde önceden kesilmiş, yalnız iletilecek fatura varsa
+    "4 Fatura İşleniyor") ve kaçının sonuçlandığı yazar; kart açılınca faturalar görünür.
     Nerede olduğu faturanın kaydından okunur, bir işin cevabından değil: sekme kapansa, sunucu yeniden başlasa ya da iletim saatlerce yeniden denense de satır sürer.
     Pazaryerine iletilen fatura işi biter bitmez, diğer sonlar 2 dk'lık süpürmede kapanır. Hiçbir satır sonsuza kadar açık kalmaz: 3 günün sonunda, kesilmemiş ve bekleyen
     işi olmayan faturada 2 saat hareketsizlikten sonra "sonucu bilinmiyor" diye kapanır. Kayıt yazılamazsa fatura yine kesilir, yalnız satırı olmaz.
-    Bitişi zile sunucu yazar, tek bildirimle: "Fatura kesildi ve Hepsiburada'ya iletildi."; topluda sayılarla (kaçı iletildi, kaçı iletilemedi, kesilmedi ya da belirsiz).
-    Başlatan ekranın "Fatura Kesildi" yazısı ekranda görünür, zile ayrıca yazılmaz. Tek faturanın sorunu fatura sorun bildiriminde (4.4) söylendiyse ikinci kez yazılmaz;
-    sonucu bilinmeyen fatura "kesildi" diye anlatılmaz.
+    Bitişi zile sunucu yazar, tek bildirimle: "Fatura kesildi ve Hepsiburada'ya iletildi."; topluda sayılarla (kaçı iletildi, kaçı iletilemedi, kesilmedi ya da belirsiz;
+    önceden kesilmiş olup yalnız iletilenler ayrı sayılır, "kesildi" denmez).
+    Başlatan ekranın "Fatura Kesildi" yazısı ekranda görünür, zile ayrıca yazılmaz. Tek faturanın sorunu fatura sorun bildiriminde (4.4) ya da
+    işinin durduğu "Arka Plan İşi Durdu" bildiriminde söylendiyse ikinci kez yazılmaz; sonucu bilinmeyen fatura "kesildi" diye anlatılmaz.
   - Pazaryeri gönderimi: önce gönderimi başlatan ekranın sonucu (tarayıcı işi izler, sonucu bildirim kutusuna yazar ve
     anlattığı işleri bildirimde `settledJobIds` olarak adlandırır). Hiçbir tarayıcı anlatmadıysa (sekme ya da pencere kapandı,
     sayfa yenilendi, gönderim tarayıcının 30 dakikalık takibinden uzun sürdü) sunucu anlatır: gönderimin son işi kuyruğa

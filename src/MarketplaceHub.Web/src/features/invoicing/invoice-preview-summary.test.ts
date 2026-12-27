@@ -17,6 +17,11 @@ describe('invoicePreviewSummary', () => {
       .toBe(`2 sipariş okundu, 1 sipariş faturalanacak, Fatura Toplamı ${formatMoney(10, 'TRY')}, 1 siparişin mevcut faturası yalnız pazaryerine iletilecek`)
     expect(invoicePreviewSummary([delivery])).toBe('1 sipariş okundu, 1 siparişin mevcut faturası yalnız pazaryerine iletilecek')
   })
+  it('tells an order that only waits for his answer apart from one that cannot be invoiced', () => {
+    const closed = { canConfirm: false, payableTotal: 0, currency: 'TRY' }
+    expect(invoicePreviewSummary([{ canConfirm: true, payableTotal: 10, currency: 'TRY', removedUnits: [{}] }, { ...closed, removedUnits: [{}] }, { ...closed, removedUnits: null, vatRateConflicts: [{}] }, closed]))
+      .toBe(`4 sipariş okundu, 1 sipariş faturalanacak, Fatura Toplamı ${formatMoney(10, 'TRY')}, 2 sipariş seçimini bekliyor, bu onayla kesilmez, 1 sipariş faturalanamaz`)
+  })
   it('keeps currencies apart and names no total when nothing can be invoiced', () => {
     expect(invoicePreviewSummary([{ canConfirm: true, payableTotal: 10, currency: 'TRY' }, { canConfirm: true, payableTotal: 5, currency: 'EUR' }]))
       .toBe(`2 sipariş okundu, 2 sipariş faturalanacak, Fatura Toplamı ${formatMoney(10, 'TRY')} + ${formatMoney(5, 'EUR')}`)

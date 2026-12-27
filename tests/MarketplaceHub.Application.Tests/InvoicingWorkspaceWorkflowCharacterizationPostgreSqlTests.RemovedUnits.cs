@@ -229,6 +229,37 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // The included product's VAT rate is unknown: the approval closes, the question stays, and "Çıkar" opens it again (review, 27 Dec 2026).
+    [PostgreSqlTheory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public async Task AnIncludedProductWithoutAVatRateKeepsTheQuestion(int discount)
+    {
+        var world = RemovedWorld($"removed-vat-{discount}", discount);
+        foreach (var line in world.Lines.Skip(1)) (line.VatRate, line.SourceSnapshotJson) = (0m, "{}");
+        await WithWorldAsync(world, async () =>
+        {
+            var asked = await RowAsync(world);
+            Assert.Equal((discount == 0, 2), (asked.CanConfirm, asked.RemovedUnits?.Count));
+            var choices = InvoiceRemovedUnitChoicePolicy.Choices(asked.RemovedUnits!.Select(units => units with { Included = true }));
+            var row = await RowIncludingAsync(world, choices);
+            Assert.Equal((false, InvoiceRemovedUnitChoicePolicy.IncludedVatRateUnknown), (row.CanConfirm, row.BlockedReason));
+            Assert.All(row.RemovedUnits!, units => Assert.True(units.CanInclude && units.Included));
+            Assert.Empty(row.Lines);
+            var refused = await ConfirmIncludingAsync(world, row, "rateless", choices);
+            Assert.Equal(("BLOCKED", InvoiceRemovedUnitChoicePolicy.IncludedVatRateUnknown), (refused.Status, refused.Message));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(InvoiceIssuePolicy.LineVatRateUnknownCode, (await Service(db, world).CreateDraftAsync(world.Tenant.Id,
+                    new CreateInvoiceCommand(world.Order.Id, world.Package.Id, world.Provider.Id, null, true, false, null, choices), "rateless-draft", CancellationToken.None)).Error?.Code);
+            Assert.Equal(discount == 0, (await RowIncludingAsync(world)).CanConfirm);
+        });
+
+        // A product that is sold for certain has none: as before, the order is stopped and nothing is asked.
+        var sold = RemovedWorld($"removed-vat-sold-{discount}", discount);
+        (sold.Lines[0].VatRate, sold.Lines[0].SourceSnapshotJson) = (0m, "{}");
+        await WithWorldAsync(sold, async () => Assert.Equal((false, null), (await RowAsync(sold) is var row ? (row.CanConfirm, row.RemovedUnits) : default)));
+    }
+
     // An order stopped for another reason is not asked, and an order returned in full keeps its own warning.
     [PostgreSqlFact]
     public async Task NothingIsAskedWhereNoChoiceOpensTheInvoice()

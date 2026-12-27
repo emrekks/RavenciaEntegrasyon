@@ -60,8 +60,9 @@ public static class InvoiceRunPolicy
 
     public static bool HasEnded(InvoiceRunState state) => state > InvoiceRunState.Delivering;
 
-    public static string Title(bool deliveryOnly, int count) =>
-        $"{(count > 1 ? $"{count} " : "")}Fatura {(deliveryOnly ? "İletiliyor" : "Kesiliyor")}";
+    /// <param name="deliveryOnly">How many of the invoices were issued before: only their delivery runs.</param>
+    public static string Title(int count, int deliveryOnly) =>
+        $"{(count > 1 ? $"{count} " : "")}Fatura {(deliveryOnly == 0 ? "Kesiliyor" : deliveryOnly == count ? "İletiliyor" : "İşleniyor")}";
 
     /// <summary>
     /// Where the invoice stands. status null: the record is gone. problem: the panel's one problem state (InvoiceProblemNoticePolicy);
@@ -126,7 +127,8 @@ public static class InvoiceRunPolicy
 /// <summary>The one end notice of an invoice run ("background-run:{id}").</summary>
 public static class InvoiceRunNoticeText
 {
-    public sealed record Item(string OrderNumber, string PlatformName, InvoiceRunState State);
+    /// <param name="DeliveryOnly">The invoice was issued before the run: the run only delivered it, and never says that it issued it.</param>
+    public sealed record Item(string OrderNumber, string PlatformName, InvoiceRunState State, bool DeliveryOnly = false);
 
     public sealed record Notice(string Severity, string Title, string Message);
 
@@ -134,12 +136,15 @@ public static class InvoiceRunNoticeText
 
     /// <summary>
     /// Null when he has it already. problemTold: an invoice problem notice of this invoice was raised or closed since the run began
-    /// (InvoiceProblemNotices), which says the same end with its reason. answered: the run is ended by the request he waits for, whose
-    /// answer names a refusal.
+    /// (InvoiceProblemNotices), which says the same end with its reason. stopTold: a job of the invoice stopped since then and the bell
+    /// said so (JobFailureAlertPolicy); an end that knows no more than that is not told again. answered: the run is ended by the
+    /// request he waits for, whose answer names a refusal.
     /// </summary>
-    public static Notice? ForOne(Item item, bool deliveryOnly, bool problemTold, bool answered = false)
+    public static Notice? ForOne(Item item, bool problemTold, bool stopTold = false, bool answered = false)
     {
-        if (problemTold || item.State == InvoiceRunState.Withdrawn || answered && item.State == InvoiceRunState.NotIssued) return null;
+        if (problemTold || item.State == InvoiceRunState.Withdrawn || answered && item.State == InvoiceRunState.NotIssued
+            || stopTold && item.State is not (InvoiceRunState.Delivered or InvoiceRunState.NotIssued)) return null;
+        var deliveryOnly = item.DeliveryOnly;
         var to = NoticeTurkish.Dative(item.PlatformName);
         return item.State switch
         {
@@ -155,24 +160,34 @@ public static class InvoiceRunNoticeText
     }
 
     /// <summary>A bulk run always ends with its counts; which invoice stopped and why stays with the problem notices.</summary>
-    public static Notice ForMany(IReadOnlyList<Item> items, bool deliveryOnly)
+    public static Notice ForMany(IReadOnlyList<Item> items)
     {
-        int Count(params InvoiceRunState[] states) => items.Count(item => states.Contains(item.State));
-        var delivered = Count(InvoiceRunState.Delivered);
-        var platforms = items.Where(item => item.State == InvoiceRunState.Delivered).Select(item => item.PlatformName).Distinct(StringComparer.Ordinal).ToList();
-        var to = platforms.Count == 1 ? NoticeTurkish.Dative(platforms[0]) : "pazaryerlerine";
-        (int Count, string Text)[] groups =
+        // The ones the run issued and the ones it only delivered are counted apart: an invoice of last week was not "kesildi" now.
+        var before = items.Count(item => item.DeliveryOnly);
+        var (onlyIssued, onlyDelivered) = (before == 0, before == items.Count);
+        string Named(int count, bool deliveryOnly) => $"{count.ToString(Turkish)} {(deliveryOnly && !onlyDelivered ? "önceden kesilmiş fatura" : "fatura")}";
+        string? Group(bool? deliveryOnly, string text, params InvoiceRunState[] states)
+        {
+            var group = items.Where(item => (deliveryOnly is null || item.DeliveryOnly == deliveryOnly) && states.Contains(item.State)).ToList();
+            var platforms = group.Select(item => item.PlatformName).Distinct(StringComparer.Ordinal).ToList();
+            return group.Count == 0 ? null : $"{Named(group.Count, deliveryOnly == true)} {text.Replace("{to}", platforms.Count == 1 ? NoticeTurkish.Dative(platforms[0]) : "pazaryerlerine", StringComparison.Ordinal)}";
+        }
+        string?[] groups =
         [
-            (delivered, deliveryOnly ? $"{to} iletildi" : $"kesildi ve {to} iletildi"),
-            (Count(InvoiceRunState.IssuedNotDelivered), deliveryOnly ? "iletilemedi" : "kesildi ama iletilemedi"),
-            (Count(InvoiceRunState.IssuedUnsettled), deliveryOnly ? "iletildi mi doğrulanamadı" : "kesildi ama iletildiği doğrulanamadı"),
-            (Count(InvoiceRunState.NotIssued, InvoiceRunState.Withdrawn), "kesilmedi"),
-            (Count(InvoiceRunState.ResultUnknown, InvoiceRunState.Unsettled), "için sonuç bilinmiyor")
+            Group(false, "kesildi ve {to} iletildi", InvoiceRunState.Delivered),
+            Group(true, "{to} iletildi", InvoiceRunState.Delivered),
+            Group(false, "kesildi ama iletilemedi", InvoiceRunState.IssuedNotDelivered),
+            Group(true, "iletilemedi", InvoiceRunState.IssuedNotDelivered),
+            Group(false, "kesildi ama iletildiği doğrulanamadı", InvoiceRunState.IssuedUnsettled),
+            Group(true, "için iletim doğrulanamadı", InvoiceRunState.IssuedUnsettled),
+            Group(null, "kesilmedi", InvoiceRunState.NotIssued, InvoiceRunState.Withdrawn),
+            Group(null, "için sonuç bilinmiyor", InvoiceRunState.ResultUnknown, InvoiceRunState.Unsettled)
         ];
-        var parts = groups.Where(group => group.Count > 0).Select(group => $"{group.Count.ToString(Turkish)} fatura {group.Text}").ToList();
-        var message = string.Join(", ", parts) + (delivered == items.Count ? "." : "; nedenleri Faturalar sayfasında.");
-        var done = deliveryOnly ? "İletildi" : "Kesildi";
-        return delivered == items.Count ? new(PanelNotificationSeverities.Success, $"{items.Count} Fatura {done}", message)
-            : new(PanelNotificationSeverities.Warning, delivered > 0 ? $"Faturaların Bir Kısmı {done}" : $"Toplu Fatura {(deliveryOnly ? "İletimi" : "Kesimi")} Tamamlanamadı", message);
+        var delivered = items.Count(item => item.State == InvoiceRunState.Delivered);
+        var message = string.Join(", ", groups.OfType<string>()) + (delivered == items.Count ? "." : "; nedenleri Faturalar sayfasında.");
+        if (delivered == items.Count)
+            return new(PanelNotificationSeverities.Success, onlyIssued || onlyDelivered ? $"{items.Count} Fatura {(onlyIssued ? "Kesildi" : "İletildi")}" : $"{items.Count - before} Fatura Kesildi, {before} Fatura İletildi", message);
+        var (part, whole) = onlyIssued ? ("Kesildi", "Kesimi") : onlyDelivered ? ("İletildi", "İletimi") : ("Tamamlandı", "İşlemi");
+        return new(PanelNotificationSeverities.Warning, delivered > 0 ? $"Faturaların Bir Kısmı {part}" : $"Toplu Fatura {whole} Tamamlanamadı", message);
     }
 }

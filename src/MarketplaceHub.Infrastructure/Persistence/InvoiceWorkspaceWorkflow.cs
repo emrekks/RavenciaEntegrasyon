@@ -212,7 +212,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var taxTotal = calculated.TaxTotal;
         var taxExclusive = calculated.TaxExclusiveTotal;
         var (canCreate, blockedReason, nextAction, manualDocument) = await PreviewIssueGateAsync(tenantId, order, activePackages, activePackageIds, orderInvoices, existing,
-            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, lineVatRates.UnknownRefusal(marketplace.PlatformCode), cancellationToken);
+            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, lineVatRates.UnknownRefusal(marketplace.PlatformCode, choice.LinesOnlyAsked), cancellationToken);
         (canCreate, blockedReason) = await PreviewWriteGatesAsync(tenantId, marketplace, provider, nextAction, canCreate, blockedReason, cancellationToken);
 
         var digest = PreviewDigest(target, order, activePackages, marketplace, provider, allocations, sourceLines, lineVatRates, choice, returnedUnits, orderInvoices,
@@ -233,13 +233,16 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var removedUnits = issued || !canConfirm || choice.Asked.Count == 0 ? null : choice.Asked;
         var awaitsChoice = choice.Refusal is not null;
         if (awaitsChoice && canConfirm) (canConfirm, blockedReason) = (false, choice.AllCanBeIncluded ? InvoiceRemovedUnitChoicePolicy.IncludeAllNeeded : InvoiceRemovedUnitChoicePolicy.OtherChoiceNeeded);
+        // An included product whose VAT rate nobody knows closes the approval, never the question: "Çıkar" is the way back.
+        var includedRateUnknown = removedUnits is not null && !awaitsChoice && lineVatRates.UnknownRefusal(marketplace.PlatformCode) is not null;
+        if (includedRateUnknown) (canConfirm, blockedReason) = (false, InvoiceRemovedUnitChoicePolicy.IncludedVatRateUnknown);
         // The VAT rate is asked only when a pick opens the invoice; an order stopped for another reason says that reason instead.
         // While a pick is open there is no draft to show: its VAT would be a rate he did not pick.
         var vatRateConflicts = issued || !canConfirm || lineVatRates.Conflicts.Count == 0 ? null : lineVatRates.Conflicts;
         var awaitsPick = vatRateConflicts is not null && lineVatRates.AwaitsPick;
         if (awaitsPick) (canConfirm, blockedReason) = (false, InvoiceIssuePolicy.LineVatRateChoiceNeeded);
         var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null)
-            : awaitsPick || awaitsChoice ? ([], null)
+            : awaitsPick || awaitsChoice || includedRateUnknown ? ([], null)
             : PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,

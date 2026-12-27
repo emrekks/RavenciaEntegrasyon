@@ -15,7 +15,10 @@ internal static class InvoiceRuns
     private static readonly string[] ChainJobTypes =
         [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
 
-    private sealed record ItemCommand(bool DeliveryOnly);
+    // What was pressed for the invoice. The job stands here and not in the item's JobId: until every worker runs this release (a deploy
+    // replaces the api first), a sweep that knows only the returns' runs takes an item whose job ended for a lost return decision and
+    // closes it; an item without a job id it leaves alone for its first five minutes.
+    private sealed record ItemCommand(bool DeliveryOnly, Guid? JobId = null);
     // The invoice's problem notices as the run began: a later difference means the bell told its end already (InvoiceProblemNotices).
     private sealed record ItemSnapshot(IReadOnlyList<string> ProblemNotices);
 
@@ -23,11 +26,10 @@ internal static class InvoiceRuns
     {
         var starts = invoices.DistinctBy(start => start.InvoiceId).ToDictionary(start => start.InvoiceId);
         var ids = starts.Keys.ToArray();
-        var jobIds = starts.Values.Select(start => (Guid?)start.JobId).ToArray();
         // A press answered twice (the same key, the same job) is one run.
-        var noted = await db.Set<BackgroundRunItem>().AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.SubjectType == InvoiceRunPolicy.SubjectType && ids.Contains(x.SubjectId) && jobIds.Contains(x.JobId))
-            .Select(x => x.SubjectId).ToListAsync(cancellationToken);
+        var noted = (await db.Set<BackgroundRunItem>().AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.SubjectType == InvoiceRunPolicy.SubjectType && ids.Contains(x.SubjectId)).ToListAsync(cancellationToken))
+            .Where(item => CommandOf(item).JobId == starts[item.SubjectId].JobId).Select(item => item.SubjectId).ToHashSet();
         var subjects = (await (from invoice in db.Invoices.AsNoTracking()
                                join order in db.Orders.AsNoTracking() on new { invoice.TenantId, Id = invoice.OrderId } equals new { order.TenantId, order.Id }
                                join connection in db.PlatformConnections.AsNoTracking() on new { order.TenantId, Id = order.ConnectionId } equals new { connection.TenantId, connection.Id }
@@ -35,14 +37,14 @@ internal static class InvoiceRuns
                                select new { invoice.Id, order.OrderNumber, connection.PlatformCode }).ToListAsync(cancellationToken))
             .Where(x => !noted.Contains(x.Id)).OrderBy(x => x.Id).ToList();
         if (subjects.Count == 0) return null;
-        var deliveryOnly = subjects.All(x => starts[x.Id].DeliveryOnly);
+        var deliveryOnly = subjects.Count(x => starts[x.Id].DeliveryOnly);
         var run = new BackgroundRun
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
             ActorUserId = userId,
-            Kind = deliveryOnly ? InvoiceRunPolicy.Delivery : InvoiceRunPolicy.Issue,
-            Title = InvoiceRunPolicy.Title(deliveryOnly, subjects.Count),
+            Kind = deliveryOnly == subjects.Count ? InvoiceRunPolicy.Delivery : InvoiceRunPolicy.Issue,
+            Title = InvoiceRunPolicy.Title(subjects.Count, deliveryOnly),
             Status = BackgroundRunStatuses.Running,
             Total = subjects.Count,
             CreatedAt = now
@@ -53,24 +55,27 @@ internal static class InvoiceRuns
         var written = 0;
         foreach (var subject in subjects)
         {
-            var command = JsonSerializer.Serialize(new ItemCommand(starts[subject.Id].DeliveryOnly), Json);
+            var start = starts[subject.Id];
+            var command = JsonSerializer.Serialize(new ItemCommand(start.DeliveryOnly, start.JobId), Json);
             var snapshot = JsonSerializer.Serialize(new ItemSnapshot(await ProblemNoticesAsync(db, tenantId, subject.Id, cancellationToken)), Json);
             // An invoice that is still followed by an earlier press stays with that run (the open-subject index).
             var insert = FormattableStringFactory.Create(
                 """
-                INSERT INTO ops.background_run_items ("Id", "TenantId", "RunId", "SubjectType", "SubjectId", "Label", "PlatformCode", "CommandJson", "SnapshotJson", "Attempt", "JobId", "Status", "CreatedAt", "Version")
-                VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, 0, {9}, {10}, {11}, 1)
+                INSERT INTO ops.background_run_items ("Id", "TenantId", "RunId", "SubjectType", "SubjectId", "Label", "PlatformCode", "CommandJson", "SnapshotJson", "Attempt", "Status", "CreatedAt", "Version")
+                VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, 0, {9}, {10}, 1)
                 ON CONFLICT ("TenantId", "SubjectType", "SubjectId") WHERE
                 """ + " " + BackgroundRunItemStatuses.OpenSqlFilter + " DO NOTHING",
                 Guid.CreateVersion7(), tenantId, run.Id, InvoiceRunPolicy.SubjectType, subject.Id, Clip(subject.OrderNumber.Trim(), 120), subject.PlatformCode,
-                command, snapshot, starts[subject.Id].JobId, BackgroundRunItemStatuses.Running, now);
-            written += await db.Database.ExecuteSqlInterpolatedAsync(insert, cancellationToken);
+                command, snapshot, BackgroundRunItemStatuses.Running, now);
+            if (await db.Database.ExecuteSqlInterpolatedAsync(insert, cancellationToken) == 1) written++;
+            else if (start.DeliveryOnly) deliveryOnly--;
         }
         if (written == 0) return null;
         if (written != run.Total)
         {
             run.Total = written;
-            run.Title = InvoiceRunPolicy.Title(deliveryOnly, written);
+            run.Kind = deliveryOnly == written ? InvoiceRunPolicy.Delivery : InvoiceRunPolicy.Issue;
+            run.Title = InvoiceRunPolicy.Title(written, deliveryOnly);
             run.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -148,11 +153,10 @@ internal static class InvoiceRuns
 
     private static async Task<ServerNotices.Notice?> EndNoticeAsync(AppDbContext db, BackgroundRun run, IReadOnlyList<BackgroundRunItem> items, bool answered, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var deliveryOnly = run.Kind == InvoiceRunPolicy.Delivery;
-        var told = items.Select(item => new InvoiceRunNoticeText.Item(item.Label, MarketplaceDisplayNames.Of(item.PlatformCode, "Pazaryeri"), StateOf(item))).ToList();
+        var told = items.Select(item => new InvoiceRunNoticeText.Item(item.Label, MarketplaceDisplayNames.Of(item.PlatformCode, "Pazaryeri"), StateOf(item), CommandOf(item).DeliveryOnly)).ToList();
         var single = items.Count == 1 ? items[0] : null;
-        var notice = single is null ? InvoiceRunNoticeText.ForMany(told, deliveryOnly)
-            : InvoiceRunNoticeText.ForOne(told[0], deliveryOnly, await ProblemToldSinceAsync(db, single, cancellationToken), answered);
+        var notice = single is null ? InvoiceRunNoticeText.ForMany(told)
+            : InvoiceRunNoticeText.ForOne(told[0], await ProblemToldSinceAsync(db, single, cancellationToken), await StopToldSinceAsync(db, single, cancellationToken), answered);
         if (notice is null) return null;
         var subjects = items.OrderBy(item => item.Status == BackgroundRunItemStatuses.Succeeded ? 1 : 0).Take(BackgroundRunPolicy.NoticeNamedItems).Select(item => new
         {
@@ -175,6 +179,22 @@ internal static class InvoiceRuns
     private static InvoiceRunState StateOf(BackgroundRunItem item) =>
         item.Status == BackgroundRunItemStatuses.Succeeded ? InvoiceRunState.Delivered
         : Enum.TryParse<InvoiceRunState>(item.ErrorCode, out var state) ? state : InvoiceRunState.ResultUnknown;
+
+    private static ItemCommand CommandOf(BackgroundRunItem item) => JsonSerializer.Deserialize<ItemCommand>(item.CommandJson, Json) ?? new(false);
+
+    // A job of this invoice stopped since the run began and has an alert of its own in the bell (JobFailureAlerts). One only counted in the
+    // day's summary names no invoice and tells him nothing of this one.
+    private static async Task<bool> StopToldSinceAsync(AppDbContext db, BackgroundRunItem item, CancellationToken cancellationToken)
+    {
+        var alerts = await db.PanelNotifications.AsNoTracking()
+            .Where(x => x.TenantId == item.TenantId && x.UserId == null && x.CreatedAt >= item.CreatedAt && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix) && x.Href != null)
+            .Select(x => x.Href!).ToListAsync(cancellationToken);
+        var jobIds = alerts.Select(JobFailureAlertPolicy.JobOf).OfType<Guid>().ToArray();
+        if (jobIds.Length == 0) return false;
+        var payloads = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == item.TenantId && jobIds.Contains(job.Id) && ChainJobTypes.Contains(job.JobType))
+            .Select(job => job.PayloadJson).ToListAsync(cancellationToken);
+        return payloads.Any(payload => InvoiceOf(payload) == item.SubjectId);
+    }
 
     private static async Task<bool> ProblemToldSinceAsync(AppDbContext db, BackgroundRunItem item, CancellationToken cancellationToken)
     {

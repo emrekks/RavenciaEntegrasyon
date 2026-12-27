@@ -124,7 +124,11 @@ public static class JobFailureAlertPolicy
     }
 
     // The job's own page in İşlem Takibi (the search finds it by its id, as the bell's other job links do).
-    public static string Href(Guid jobId) => $"/jobs?ara={jobId:D}";
+    public static string Href(Guid jobId) => $"{JobHref}{jobId:D}";
+    private const string JobHref = "/jobs?ara=";
+
+    /// <summary>The job an alert's link opens; null for any other link.</summary>
+    public static Guid? JobOf(string href) => href.StartsWith(JobHref, StringComparison.Ordinal) && Guid.TryParse(href.AsSpan(JobHref.Length), out var jobId) ? jobId : null;
 
     // The reason as İşlem Takibi words it: the code's Turkish text, else the job's own summary, else the code.
     public static string Reason(string? errorCode, string? errorSummary)

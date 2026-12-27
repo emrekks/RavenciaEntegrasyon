@@ -206,7 +206,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           else onNotice(`${label} nolu siparişin faturası: ${result.message}`, response.items.length === 1 ? 'pending' : 'info', resultContext(result, 'Fatura İşleniyor'))
         }
         for (const notice of notFinal)
-          onNotice(notice.text, notice.followed && response.items.length === 1 ? 'pending' : 'info', { ...(notice.items.length === 1 ? resultContext(notice.items[0], notice.title) : { title: notice.title, operation: 'Fatura kesme' }), record: notice.record })
+          onNotice(notice.text, notice.followed && response.items.length === 1 ? 'pending' : 'info', { ...(notice.items.length === 1 ? { ...resultContext(notice.items[0], notice.title), ...followed(notice.items[0]) } : { title: notice.title, operation: 'Fatura kesme' }), record: notice.record })
         // E-Faturam's state was not recognised: told as unknown, neither cut nor refused, and kept in the bell's history.
         const tellUnknown = (item: BulkInvoiceFollow, result: BulkInvoiceRead, original: ConfirmResult['items'][number]) =>
           onNotice(invoiceSentence(item.label, result.reason ?? ''), 'info', { ...resultContext({ ...original, status: 'UNKNOWN_RESULT' }, statusUnrecognisedTitle), record: true, ...followed(original) })

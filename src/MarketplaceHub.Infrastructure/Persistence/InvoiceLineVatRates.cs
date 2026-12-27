@@ -63,10 +63,11 @@ internal sealed record InvoiceResolvedVatRates(IReadOnlyDictionary<Guid, decimal
     // A line whose rate nobody knows comes first: no pick opens the invoice while it is there.
     public InvoiceIssueRefusal? Refusal(string? platformCode) => UnknownRefusal(platformCode) ?? (AwaitsPick ? InvoiceIssuePolicy.LineVatRateConflictFor(platformCode) : null);
 
-    public InvoiceIssueRefusal? UnknownRefusal(string? platformCode)
+    // except: lines a question of its own answers for (InvoiceSaleChoice.LinesOnlyAsked).
+    public InvoiceIssueRefusal? UnknownRefusal(string? platformCode, IReadOnlySet<Guid>? except = null)
     {
         var asked = Conflicts.Select(conflict => conflict.OrderLineId).ToHashSet();
-        return Rates.Any(rate => rate.Value is null && !asked.Contains(rate.Key)) ? InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode) : null;
+        return Rates.Any(rate => rate.Value is null && !asked.Contains(rate.Key) && except?.Contains(rate.Key) != true) ? InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode) : null;
     }
 
     // Every pick of a request is one that stands; a pick for a rate that is not offered, or for a line nothing is asked about, does not.

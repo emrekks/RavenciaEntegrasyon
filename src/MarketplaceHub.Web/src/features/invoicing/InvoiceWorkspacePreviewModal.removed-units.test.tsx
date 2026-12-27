@@ -7,7 +7,7 @@ import type { RemovedUnitChoice, RemovedUnits } from './invoice-removed-units'
 // Owner, 27 Dec 2026: a returned or cancelled product stays off the invoice, but the preview asks first.
 type Target = { orderId: string; packageId: string; providerConnectionId: string; removedUnitChoices?: RemovedUnitChoice[] }
 const server = vi.hoisted(() => ({
-  previews: [] as Target[][], confirms: [] as Array<{ items: Array<Target & { previewDigest: string }> }>, rows: [] as RemovedUnits[], fail: null as Error | null,
+  previews: [] as Target[][], confirms: [] as Array<{ items: Array<Target & { previewDigest: string }> }>, rows: [] as RemovedUnits[], fail: null as Error | null, rateless: '',
   answer: { status: 'COMPLETED', runId: 'run-1' as string | null, message: 'Fatura kesildi ve pazaryerine iletildi.' }
 }))
 const returned: RemovedUnits = { orderLineId: 'line-1', kind: 'RETURNED', description: 'Örnek Bluz', sku: 'BLZ-1', orderedQuantity: 3, cancelledQuantity: 0, returnedQuantity: 1, included: false, canInclude: true, reason: null }
@@ -25,10 +25,12 @@ vi.mock('../../shared/api', () => ({
     if (server.fail) throw server.fail
     return body.items.map(target => {
       const rows = server.rows.map(row => ({ ...row, included: target.removedUnitChoices?.some(choice => choice.orderLineId === row.orderLineId) ?? row.included }))
+      // "Dahil Et" of a product whose VAT rate nobody knows: closed, with the question and the way back.
+      const closed = target.orderId === server.rateless && rows.some(row => row.included)
       return {
         orderId: target.orderId, packageId: target.packageId, providerConnectionId: target.providerConnectionId, orderNumber: 'TEST-1', platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', environment: 'PRODUCTION',
         customerType: 'Bireysel', customerName: 'Test Alıcı', taxIdentityNumber: '11111111111', invoiceAddressJson: '{}', invoiceType: 'EARSIVFATURA', currency: 'TRY', taxExclusiveTotal: 100, discountTotal: 0, taxTotal: 20,
-        payableTotal: 120, lines: [], canConfirm: true, blockedReason: null, previewDigest: `digest-${rows.filter(row => row.included).length}`, existingInvoiceId: null, existingInvoiceStatus: null, nextAction: 'CREATE_AND_SUBMIT',
+        payableTotal: 120, lines: [], canConfirm: !closed, blockedReason: closed ? 'Dahil ettiğin ürünün KDV oranı bilinmiyor.' : null, previewDigest: `digest-${rows.filter(row => row.included).length}`, existingInvoiceId: null, existingInvoiceStatus: null, nextAction: 'CREATE_AND_SUBMIT',
         includeInternetSalesInfo: false, returnedLines: [{ description: 'Örnek Bluz', sku: 'BLZ-1', quantity: 3, returnedQuantity: 1 }], removedUnits: rows.length ? rows : null
       }
     })
@@ -46,11 +48,11 @@ let root: Root
 let notices: Array<{ message: string; kind: string; context?: NotificationContext }>
 const settle = () => settleWhileBusy(client, 1, 20)
 
-async function open() {
+async function open(orders = ['order-1']) {
   client = new QueryClient()
   client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' })
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><InvoiceWorkspacePreviewModal targets={[{ orderId: 'order-1', packageId: 'pkg-1', providerConnectionId: 'provider-1' }]} onClose={() => {}} onComplete={() => {}}
+    root.render(<QueryClientProvider client={client}><InvoiceWorkspacePreviewModal targets={orders.map(orderId => ({ orderId, packageId: orderId.replace('order', 'pkg'), providerConnectionId: 'provider-1' }))} onClose={() => {}} onComplete={() => {}}
       onNotice={(message, kind, context) => notices.push({ message, kind, context })} /></QueryClientProvider>)
   })
   await settle()
@@ -63,7 +65,7 @@ const choice: RemovedUnitChoice = { orderLineId: 'line-1', kind: 'RETURNED', ord
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  Object.assign(server, { previews: [], confirms: [], rows: [returned, cancelled], fail: null, answer: { status: 'COMPLETED', runId: 'run-1', message: 'Fatura kesildi ve pazaryerine iletildi.' } })
+  Object.assign(server, { previews: [], confirms: [], rows: [returned, cancelled], fail: null, rateless: '', answer: { status: 'COMPLETED', runId: 'run-1', message: 'Fatura kesildi ve pazaryerine iletildi.' } })
   notices = []
   localStorage.clear()
   container = document.createElement('div')
@@ -120,6 +122,26 @@ describe('İade veya iptal edilen ürün faturaya dahil edilsin mi?', () => {
     expect(confirmButton().disabled).toBe(true)
   })
 
+  // Review, 27 Dec 2026: the question went away with the closed approval, and an order of a bulk went with it unsaid.
+  it.each([[['order-1']], [['order-2', 'order-1']]])('keeps the question of an included product that closes the approval (%s)', async orders => {
+    server.rateless = 'order-1'
+    server.rows = [returned]
+    await open(orders)
+    const [leaveOut, include] = [radios().length - 2, radios().length - 1]
+    await act(async () => { radios()[include].click() })
+    await settle()
+    expect(state().slice(-2)).toEqual([['Çıkar', false, false], ['Dahil Et', true, false]])
+    expect(document.body.textContent).toContain('Dahil ettiğin ürünün KDV oranı bilinmiyor.')
+    expect(document.body.textContent).toContain('1 sipariş seçimini bekliyor, bu onayla kesilmez')
+    expect(confirmButton().disabled).toBe(orders.length === 1)
+    await act(async () => { radios()[leaveOut].click() })
+    await settle()
+    expect(confirmButton().disabled).toBe(false)
+    expect(document.body.textContent).not.toContain('seçimini bekliyor')
+    await confirm()
+    expect(server.confirms[0].items.map(item => item.orderId)).toEqual(orders)
+  })
+
   it('keeps the plain list when nothing is asked', async () => {
     server.rows = []
     await open()
@@ -144,6 +166,15 @@ describe('the result of an approval the server follows', () => {
     await open()
     await confirm()
     expect(told().map(notice => [notice.context?.title, notice.context?.toastOnly])).toEqual([['Fatura Kesildi', undefined]])
+  })
+
+  // The server's end notice follows: "maybe issued" is a toast here, and one entry in the bell (review, 27 Dec 2026).
+  it.each([['run-1', true], [null, undefined]])('leaves an unknown result to the server it follows (%s)', async (runId, toastOnly) => {
+    server.answer = { status: 'UNKNOWN_RESULT', runId, message: 'Fatura kesilmiş olabilir; sonucu kontrol ediliyor.' }
+    await open()
+    await confirm()
+    const unknown = notices.filter(notice => notice.context?.title === 'Fatura Sonucu Kontrol Ediliyor')
+    expect(unknown.map(notice => notice.context?.toastOnly)).toEqual([toastOnly])
   })
 
   it('keeps a refusal, and shows the end of an invoice still on its way as a toast later', async () => {

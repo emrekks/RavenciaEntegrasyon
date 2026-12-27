@@ -589,10 +589,19 @@ edilmiş, faturası kesilmemiş siparişte bu adetler varsayılan olarak faturay
 
 - **Dahil Et** satırları, KDV'yi ve toplamı sunucuda yeniden hesaplatır; onay düğmesi yeni tutar ekrana gelince açılır. Fatura başka bir nedenle
   zaten kesilemiyorsa soru çıkmaz, o neden yazar.
-- **Tutar tahmin edilmez** (`InvoiceRemovedUnitsPolicy.cs` › `InvoiceRemovedUnitsPolicy`). Siparişin tutarı seçilen adetlerin satış fiyatları toplamına eşitse o tutar
-  olduğu gibi kullanılır. Siparişte indirim varsa ayrıca aynı toplamı veren başka bir seçim olmamalıdır. Eşit değilse yalnız hiçbir yerde indirim yokken (sipariş, paketler,
-  iptal edilen paketler) ve sipariş tutarı ürün fiyatlarından oluşuyorsa seçilen adetlerin fiyatları toplanır. İkisi de değilse
-  **Dahil Et** kapalıdır ve nedeni altında yazar. İndirimin hangi ürüne ait olduğu bilinmeyen siparişte çıkarılanların hepsi dahil edilince fatura sipariş
+- Dahil edilen ürünün KDV oranı bilinmiyorsa (pazaryeri bildirmedi, ürün kartında da yok) onay kapanır, soru ve nedeni ekranda kalır; **Çıkar** seçilince fatura yeniden
+  açılır. Topluda bu sipariş üstteki özette "seçimini bekliyor, bu onayla kesilmez" diye sayılır.
+- **Tutar tahmin edilmez** (`InvoiceRemovedUnitsPolicy.cs` › `InvoiceRemovedUnitsPolicy`). Siparişin tutarı seçilen adetlerin satış fiyatları toplamına eşitse ve aynı toplamı
+  veren başka bir seçim yoksa o tutar olduğu gibi kullanılır. Değilse seçilen adetlerin fiyatları toplanır; bunun için hiçbir yerde indirim olmaması (sipariş, paketler,
+  iptal edilen paketler), sipariş ve paket tutarlarının ürün fiyatlarından oluşması ve dahil edilen her ürünün **indirimsiz satıldığının bilinmesi** gerekir. Hiçbiri yoksa
+  **Dahil Et** kapalıdır ve nedeni altında yazar.
+- **İndirimsiz satıldığı nereden bilinir** (`OrderLineDiscountEvidence.cs` › `OrderLineDiscountEvidence`): ya indirimsiz bir sipariş tutarı ancak o ürünle tutuyordur ya da
+  satırın pazaryerinden gelen kendi kaydı bunu söylüyordur. Pazarama, PTT AVM ve Shopify iptal edilen ürünün indirimini toplamlardan ürünle birlikte düşürür; toplamda indirim
+  görünmemesi bu yüzden kanıt sayılmaz. Okunan alanlar: Trendyol `lineTotalDiscount` ya da `lineSellerDiscount` ile `lineTyDiscount`; N11 `sellerInvoiceAmount` (fiyat çarpı adet) ya da
+  `totalSellerDiscountPrice`; Hepsiburada `merchantDiscount`, `unitMerchantDiscount`, `totalMerchantDiscount`; Pazarama `discountAmount` ve `totalPrice`; PTT AVM `IndirimToplam`.
+  Alan yoksa ya da okunamıyorsa ürün dahil edilemez. Shopify satırında indirim okunmadığı için iptal edilen Shopify ürünü dahil edilemez.
+- Pay edilerek hesaplanan indirim tutar sayılmaz: iade edilen adedi olan indirimli Shopify siparişinde ve iptal edilen adedi olan indirimli Hepsiburada siparişinde **Dahil Et** kapalıdır.
+- İndirimin hangi ürüne ait olduğu bilinmeyen siparişte çıkarılanların hepsi dahil edilince fatura sipariş
   tutarıyla kesilebilir; bir kısmı dahil edilirse önizleme bunu söyler ve onay verilmez.
 - **Seçimin ömrü** (`InvoiceRemovedUnits.cs` › `InvoiceRemovedUnitChoicePolicy`): seçim, satırın sipariş, iptal ve iade adetleriyle birlikte faturada saklanır
   (`billing.invoices.RemovedUnitChoicesJson`) ve yalnız bu adetler aynı kaldıkça geçerlidir. Taslak denetimi, yeniden gönderim ve kesimden önceki son kontrol aynı

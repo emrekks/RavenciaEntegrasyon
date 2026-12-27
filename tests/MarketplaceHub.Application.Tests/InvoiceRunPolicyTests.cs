@@ -66,7 +66,7 @@ public sealed class InvoiceRunPolicyTests
     public void One_invoice_ends_with_one_sentence()
     {
         InvoiceRunNoticeText.Notice? One(InvoiceRunState state, bool deliveryOnly = false, bool told = false, bool answered = false) =>
-            InvoiceRunNoticeText.ForOne(new("TEST-1", "Hepsiburada", state), deliveryOnly, told, answered);
+            InvoiceRunNoticeText.ForOne(new("TEST-1", "Hepsiburada", state, deliveryOnly), told, answered: answered);
         Assert.Equal(new("SUCCESS", "Fatura Kesildi", "Fatura kesildi ve Hepsiburada'ya iletildi."), One(InvoiceRunState.Delivered));
         Assert.Equal(new("SUCCESS", "Fatura İletildi", "Fatura Hepsiburada'ya iletildi."), One(InvoiceRunState.Delivered, deliveryOnly: true));
         // The problem notice (raised, or closed as solved) said it already, or the answer of the request he waits for named the refusal.
@@ -82,21 +82,56 @@ public sealed class InvoiceRunPolicyTests
         Assert.Contains("iletildiği doğrulanamadı", One(InvoiceRunState.IssuedUnsettled)!.Message, StringComparison.Ordinal);
     }
 
+    // "Arka Plan İşi Durdu" of the same invoice was told: an end that knows no more is not a second notice, one that does is.
+    [Theory]
+    [InlineData(InvoiceRunState.Unsettled, false)]
+    [InlineData(InvoiceRunState.ResultUnknown, false)]
+    [InlineData(InvoiceRunState.IssuedUnsettled, false)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, false)]
+    [InlineData(InvoiceRunState.Delivered, true)]
+    [InlineData(InvoiceRunState.NotIssued, true)]
+    public void A_stopped_job_already_told_is_not_told_again(InvoiceRunState state, bool told) =>
+        Assert.Equal(told, InvoiceRunNoticeText.ForOne(new("TEST-1", "N11", state), problemTold: false, stopTold: true) is not null);
+
+    [Fact]
+    public void An_alert_link_names_its_job()
+    {
+        var job = Guid.NewGuid();
+        Assert.Equal(job, JobFailureAlertPolicy.JobOf(JobFailureAlertPolicy.Href(job)));
+        Assert.Null(JobFailureAlertPolicy.JobOf(JobFailureAlertPolicy.SummaryHref));
+        Assert.Null(JobFailureAlertPolicy.JobOf("/invoices?ara=1"));
+    }
+
     [Fact]
     public void A_bulk_ends_with_its_counts()
     {
         InvoiceRunNoticeText.Item[] Items(params InvoiceRunState[] states) => [.. states.Select((state, index) => new InvoiceRunNoticeText.Item($"TEST-{index}", index == 1 ? "N11" : "Hepsiburada", state))];
         Assert.Equal(new("SUCCESS", "3 Fatura Kesildi", "3 fatura kesildi ve pazaryerlerine iletildi."),
-            InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.Delivered, InvoiceRunState.Delivered), false));
+            InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.Delivered, InvoiceRunState.Delivered)));
         Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Kesildi",
                 "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesildi ama iletilemedi, 1 fatura kesilmedi, 1 fatura için sonuç bilinmiyor; nedenleri Faturalar sayfasında."),
-            InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.IssuedNotDelivered, InvoiceRunState.NotIssued, InvoiceRunState.Unsettled), false));
-        Assert.Equal(("WARNING", "Toplu Fatura Kesimi Tamamlanamadı"), (InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.NotIssued, InvoiceRunState.NotIssued), false) is var none ? (none.Severity, none.Title) : default));
+            InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.IssuedNotDelivered, InvoiceRunState.NotIssued, InvoiceRunState.Unsettled)));
+        Assert.Equal(("WARNING", "Toplu Fatura Kesimi Tamamlanamadı"), (InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.NotIssued, InvoiceRunState.NotIssued)) is var none ? (none.Severity, none.Title) : default));
+    }
+
+    // Issued before the press and only delivered by it: never counted as issued (review, 27 Dec 2026).
+    [Fact]
+    public void A_bulk_counts_the_delivered_ones_apart_from_the_issued_ones()
+    {
+        static InvoiceRunNoticeText.Item Item(InvoiceRunState state, bool before = false, string platform = "Hepsiburada") => new("TEST", platform, state, before);
+        Assert.Equal(new("SUCCESS", "2 Fatura Kesildi, 1 Fatura İletildi", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura N11'e iletildi."),
+            InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered, true, "N11")]));
+        Assert.Equal(new("SUCCESS", "2 Fatura İletildi", "2 fatura Hepsiburada'ya iletildi."), InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered, true), Item(InvoiceRunState.Delivered, true)]));
+        Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Tamamlandı", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura iletilemedi; nedenleri Faturalar sayfasında."),
+            InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.IssuedNotDelivered, true)]));
+        Assert.Equal(new("WARNING", "Toplu Fatura İşlemi Tamamlanamadı", "1 önceden kesilmiş fatura için iletim doğrulanamadı, 1 fatura kesilmedi; nedenleri Faturalar sayfasında."),
+            InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.NotIssued), Item(InvoiceRunState.IssuedUnsettled, true)]));
     }
 
     [Theory]
-    [InlineData(false, 1, "Fatura Kesiliyor")]
-    [InlineData(false, 4, "4 Fatura Kesiliyor")]
-    [InlineData(true, 1, "Fatura İletiliyor")]
-    public void The_row_is_named_by_what_runs(bool deliveryOnly, int count, string title) => Assert.Equal(title, InvoiceRunPolicy.Title(deliveryOnly, count));
+    [InlineData(1, 0, "Fatura Kesiliyor")]
+    [InlineData(4, 0, "4 Fatura Kesiliyor")]
+    [InlineData(1, 1, "Fatura İletiliyor")]
+    [InlineData(3, 1, "3 Fatura İşleniyor")]
+    public void The_row_is_named_by_what_runs(int count, int deliveryOnly, string title) => Assert.Equal(title, InvoiceRunPolicy.Title(count, deliveryOnly));
 }

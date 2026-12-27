@@ -21,6 +21,9 @@ internal sealed record InvoiceSaleChoice(InvoiceSaleBasis? Basis, IReadOnlyList<
     /// <summary>The unchanged amounts of an order the owner invoices whole ("Yine de Kes"): nothing is asked about it.</summary>
     public static InvoiceSaleChoice Whole(IReadOnlyList<OrderLine> lines, InvoiceOrderTotals totals) => new(new(lines, new Dictionary<Guid, decimal>(), totals), [], null, false);
 
+    /// <summary>The lines with no unit still sold: on the invoice only when the owner includes them.</summary>
+    public IReadOnlySet<Guid> LinesOnlyAsked => Asked.Where(units => units.OrderedQuantity - units.CancelledQuantity - units.ReturnedQuantity <= 0).Select(units => units.OrderLineId).ToHashSet();
+
     /// <param name="sourceLines">Every line of the order, cancelled ones too.</param>
     /// <param name="activeLines">Its lines with a unit still ordered (InvoiceLineResolver.TryResolveWholeOrderInvoiceLines).</param>
     /// <param name="totals">InvoiceAmounts.ResolveOrderTotals of its live packages.</param>
@@ -35,34 +38,34 @@ internal sealed record InvoiceSaleChoice(InvoiceSaleBasis? Basis, IReadOnlyList<
         var parts = ask ? InvoiceRemovedUnitsPolicy.Parts(lines) : [];
         if (parts.Count == 0) return new(leftOut, [], leftOut is null ? InvoiceIssuePolicy.DiscountNotAllocatable : null, false);
 
-        var discountElsewhere = await CancelledPackageDiscountAsync(db, order, cancellationToken);
-        var orderTotals = new InvoiceOrderTotals(order.GrossAmount, order.DiscountAmount, order.NetAmount);
-        InvoiceOrderTotals? Exact(IReadOnlyCollection<InvoiceRemovedPart> included) => InvoiceRemovedUnitsPolicy.Totals(lines, included, totals, orderTotals, discountElsewhere);
-        IReadOnlyCollection<InvoiceRemovedPart>? With(InvoiceRemovedPart part, IReadOnlyCollection<InvoiceRemovedPart> others) =>
-            InvoiceRemovedUnitsPolicy.ExactWith(part, lines, others, totals, orderTotals, discountElsewhere);
-
         var byId = sourceLines.ToDictionary(line => line.Id);
+        var platform = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId)
+            .Select(connection => connection.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        lines = [.. lines.Select(line => line with { SoldWithoutDiscount = OrderLineDiscountEvidence.SoldWithoutDiscount(platform, byId[line.OrderLineId].SourceSnapshotJson) })];
+        var policy = new InvoiceRemovedUnitsPolicy(lines, totals, new(order.GrossAmount, order.DiscountAmount, order.NetAmount), await CancelledPackageDiscountAsync(db, order, cancellationToken),
+            OrderLineDiscountEvidence.Reading(platform));
         var removal = lines.ToDictionary(line => line.OrderLineId);
-        var reason = discountElsewhere || totals.DiscountAmount > 0 || order.DiscountAmount > 0 ? InvoiceRemovedUnitChoicePolicy.DiscountReason : InvoiceRemovedUnitChoicePolicy.TotalsReason;
+        var reason = policy.DiscountKnown ? InvoiceRemovedUnitChoicePolicy.DiscountReason
+            : policy.TotalsExplained ? InvoiceRemovedUnitChoicePolicy.UnknownDiscountReason : InvoiceRemovedUnitChoicePolicy.TotalsReason;
         var asked = parts.Select(part =>
         {
             var line = byId[part.OrderLineId];
             var units = new InvoiceRemovedUnits(line.Id, part.Kind == InvoiceRemovalKind.Returned ? InvoiceRemovedUnitChoicePolicy.Returned : InvoiceRemovedUnitChoicePolicy.Cancelled,
                 line.TitleSnapshot, line.Sku, line.OrderedQuantity, line.CancelledQuantity, removal[line.Id].ReturnedUnits);
-            return With(part, []) is null ? units with { Reason = reason }
+            return policy.ExactWith(part, []) is null ? units with { Reason = reason }
                 : units with { CanInclude = true, Included = (choices ?? []).Any(choice => InvoiceRemovedUnitChoicePolicy.Stands(choice, units)) };
         }).ToList();
-        var allExact = Exact(parts) is not null;
+        var allExact = policy.Totals(parts) is not null;
         var chosen = parts.Zip(asked).Where(pair => pair.Second.Included).Select(pair => pair.First).ToArray();
         if (chosen.Length == 0)
         {
             if (leftOut is not null) return new(leftOut, asked, null, allExact);
-            var other = parts.Select(part => With(part, [])).FirstOrDefault(choice => choice is not null);
-            return new(other is null ? null : Basis(other, Exact(other)!), asked, InvoiceIssuePolicy.DiscountNotAllocatable, allExact);
+            var other = parts.Select(part => policy.ExactWith(part, [])).FirstOrDefault(choice => choice is not null);
+            return new(other is null ? null : Basis(other, policy.Totals(other)!), asked, InvoiceIssuePolicy.DiscountNotAllocatable, allExact);
         }
-        if (Exact(chosen) is { } exact) return new(Basis(chosen, exact), asked, null, allExact);
-        var instead = With(chosen[0], chosen)!;
-        return new(leftOut ?? Basis(instead, Exact(instead)!), asked, InvoiceIssuePolicy.DiscountNotAllocatable, allExact);
+        if (policy.Totals(chosen) is { } exact) return new(Basis(chosen, exact), asked, null, allExact);
+        var instead = policy.ExactWith(chosen[0], chosen)!;
+        return new(leftOut ?? Basis(instead, policy.Totals(instead)!), asked, InvoiceIssuePolicy.DiscountNotAllocatable, allExact);
 
         InvoiceSaleBasis Basis(IReadOnlyCollection<InvoiceRemovedPart> included, InvoiceOrderTotals amount) => new(
             [.. sourceLines.Select(line => included.Contains(new(line.Id, InvoiceRemovalKind.Cancelled)) ? InvoiceSaleReturns.WithNothingCancelled(line) : line).Where(line => line.OrderedQuantity > line.CancelledQuantity)],

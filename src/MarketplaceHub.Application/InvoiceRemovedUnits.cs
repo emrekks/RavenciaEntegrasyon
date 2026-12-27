@@ -20,11 +20,15 @@ public static class InvoiceRemovedUnitChoicePolicy
     public const string Cancelled = "CANCELLED";
 
     public const string DiscountReason = "Sipariş indiriminin bu ürüne düşen payı bilinmiyor; dahil edilirse tutar doğrulanamaz.";
+    public const string UnknownDiscountReason = "Bu ürünün indirimsiz satıldığı pazaryeri verisinden doğrulanamıyor; dahil edilirse tutar yanlış olabilir.";
     public const string TotalsReason = "Pazaryerinin sipariş tutarı ürün fiyatlarıyla eşleşmiyor; dahil edilirse tutar doğrulanamaz.";
 
     /// <summary>The choice has no exact amount, but another one has: the invoice waits for it.</summary>
     public const string OtherChoiceNeeded = "Bu seçimle fatura tutarı doğrulanamıyor; sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura, tutarı doğrulanan bir seçim yapana kadar bekler.";
     public const string IncludeAllNeeded = "Bu seçimle fatura tutarı doğrulanamıyor; sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Çıkarılan ürünlerin hepsini dahil edersen fatura sipariş tutarıyla kesilir.";
+
+    /// <summary>The included product's VAT rate is not known (InvoiceIssuePolicy.LineVatRateUnknown): leaving it out opens the invoice again.</summary>
+    public const string IncludedVatRateUnknown = "Dahil ettiğin ürünün KDV oranı bilinmiyor; bu ürünle fatura kesilmez. Çıkar’ı seç ya da ürün kartına KDV oranını girip önizlemeyi yeniden aç.";
 
     /// <summary>Kept on the invoice, but the line's units are others now: the issue stops and he is asked again.</summary>
     public const string ChangedDetail = "Faturaya dahil etmeyi seçtiğin ürünün iade ya da iptal adedi değişti.";

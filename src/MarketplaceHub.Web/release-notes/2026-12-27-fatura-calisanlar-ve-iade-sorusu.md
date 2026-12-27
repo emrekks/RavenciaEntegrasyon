@@ -14,5 +14,5 @@ Fatura kestiğinde ya da yeniden gönderdiğinde üst çubuktaki Çalışanlar'd
 
 Faturası kesilmemiş bir siparişte ürünün bir kısmı iade ya da iptal edildiyse Fatura Oluşturma Önizlemesi her ürün için sorar. Çıkar seçili gelir; dokunmazsan fatura eskisi gibi kesilir. Dahil Et seçersen tutar yeniden hesaplanır ve onaydan önce ekranda görünür.
 
-- İndirimin hangi ürüne ait olduğu bilinmiyorsa Dahil Et kapalı kalabilir; nedeni altında yazar.
+- Ürünün indirimsiz satıldığı pazaryeri verisinden doğrulanamıyorsa Dahil Et kapalıdır; nedeni altında yazar.
 - Dahil ettiğin iade için fatura kesildikten sonra İade Belgesi Gerekli uyarısı açılır.

@@ -162,6 +162,51 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(("WARNING", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri Faturalar sayfasında.", 3), (notice.Severity, notice.Message, notice.Count));
     });
 
+    // An invoice issued long ago goes with a new one in one press: the row and the end say which was issued now.
+    [PostgreSqlFact]
+    public Task A_bulk_that_only_delivers_some_says_so() => WithWorldAsync(async world =>
+    {
+        var issued = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var before = await SaleAsync(world, "TEST-2", InvoiceStatus.Accepted, reference: "remote-2");
+        await using (var db = fixture.CreateContext())
+            await InvoiceRuns.StartAsync(db, world.TenantId, Guid.NewGuid(), [new(issued.InvoiceId, issued.JobId, false), new(before.InvoiceId, before.JobId, true)], Now, CancellationToken.None);
+        Assert.Equal("2 Fatura İşleniyor", (await RowAsync(world, Now))!.Value.Title);
+        await MoveAsync(issued, InvoiceStatus.Completed, reference: "remote-1");
+        await MoveAsync(before, InvoiceStatus.Completed);
+        await SweepAsync(Now.AddMinutes(2));
+        Assert.Equal(("1 Fatura Kesildi, 1 Fatura İletildi", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura Hepsiburada'ya iletildi."),
+            Assert.Single(await NoticesAsync(world)) is var notice ? (notice.Title, notice.Message) : default);
+    });
+
+    // Its job died and the bell said so: two hours later the run ends without saying "unknown" a second time.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_stopped_job_is_told_once(bool alerted) => WithWorldAsync(async world =>
+    {
+        var sale = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var other = await SaleAsync(world, "TEST-2", InvoiceStatus.Submitting);
+        await StartAsync(world, Now, sale);
+        var stopped = alerted ? sale : other;
+        await ReadAsync(db => db.IntegrationJobs.Where(x => x.Id == sale.JobId || x.Id == other.JobId).ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, job => job.Id == stopped.JobId ? JobStatus.Dead : JobStatus.Succeeded)
+            .SetProperty(job => job.CompletedAt, Now.AddMinutes(1)).SetProperty(job => job.LastErrorCode, "TEST_STOPPED")));
+        await using (var db = fixture.CreateContext()) Assert.Equal(1, await JobFailureAlerts.RaiseAsync(db, Now.AddMinutes(2), TimeSpan.FromMinutes(30), CancellationToken.None));
+        await SweepAsync(Now + InvoiceRunPolicy.QuietBeforeIssue + TimeSpan.FromMinutes(1));
+        Assert.Null(await RowAsync(world, Now.AddHours(3)));
+        var titles = (await NoticesAsync(world)).Select(notice => notice.Title).Order(StringComparer.Ordinal);
+        Assert.Equal(alerted ? ["Arka Plan İşi Durdu"] : ["Arka Plan İşi Durdu", "Fatura Sonucu Bilinmiyor"], titles);
+    });
+
+    // A worker of the release before this one still sweeps while a deploy replaces it: it takes an item with an ended job for a lost
+    // return decision, and leaves one without a job id alone for five minutes.
+    [PostgreSqlFact]
+    public Task The_item_names_no_job_for_the_sweep_of_the_release_before() => WithWorldAsync(async world =>
+    {
+        var sale = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitted);
+        await StartAsync(world, Now, sale);
+        Assert.Null(await ReadAsync(db => db.Set<BackgroundRunItem>().Where(x => x.TenantId == world.TenantId).Select(x => x.JobId).SingleAsync()));
+    });
+
     [PostgreSqlFact]
     public Task A_run_closes_at_its_limit_whatever_its_job_does() => WithWorldAsync(async world =>
     {

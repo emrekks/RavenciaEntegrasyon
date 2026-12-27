@@ -904,6 +904,7 @@
 ~              "VatAmount": 10.0000,
 ~              "LineTotal": 60.0000
 =42
++          "7F5BB0C80DB0 SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE @p0 AND p.\"Tenant",
 +          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
 =24
 ~          "IdempotencyKey": "golden-draft-135",
@@ -944,6 +945,7 @@
 ~          "Text": "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor: iptal ya da iade edilen ürünler sipariş tutarından çıkarılmalı, ancak sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura kesilmedi; tutarı pazaryeri panelinde kontrol edip faturayı E-Faturam portalında düzenleyin ya da pazaryeri tutarı güncelleyince yeniden deneyin.",
 =28
 ~          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
++          "7F5BB0C80DB0 SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE @p0 AND p.\"Tenant",
 +          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
 +          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 +          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
@@ -959,7 +961,7 @@
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
 =10
-@ 2505-2676 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
+@ 2505-2677 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013800000006",
 ~          "OrderNumber": "wf-draft-138-order",
@@ -972,7 +974,7 @@
 -          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
-=25
+=26
 ~          "IdempotencyKey": "golden-draft-138",
 ~          "OrderId": "6f1e0000-0000-7000-8000-013800000006",
 =2
@@ -990,14 +992,14 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-138-package",
 =12
-@ 2677-2726 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
+@ 2678-2728 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
 =33
 -          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
 -          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
-=13
-@ 2727-2771 "vat-rate-unknown"→"totals-not-read"  [totals-not-read]
+=14
+@ 2729-2773 "vat-rate-unknown"→"totals-not-read"  [totals-not-read]
 =5
 ~          "Refused": "VALIDATION_FAILED",
 =1
@@ -1008,7 +1010,7 @@
 +            ]
 +          }
 =36
-@ 2986-3034 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
+@ 2990-3038 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
 =7
 ~          "Text": "Paket kalemleri (100.00), brüt tutar (120.00), indirim (0.00) ve ödenecek tutar (120.00) birbiriyle uyuşmuyor.",
 =2
@@ -1055,7 +1057,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-142-package",
 =12
-@ 2727-2771 "vat-rate-unknown"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
+@ 2729-2773 "vat-rate-unknown"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
 =5
 ~          "Refused": "INVOICE_ALREADY_EXISTS",
 ~          "Http": 409,
@@ -1067,7 +1069,7 @@
 +          "1CD6B93186FD SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE @p0 AND o.\"TenantId\"",
 +          "-- SAVE FAILS"
 =10
-@ 3251-3297 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
+@ 3255-3301 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
 =5
 ~          "Thrown": "DbUpdateException",
 ~          "Text": "Simulated concurrent fiscal write."
@@ -1076,7 +1078,7 @@
 =2
 ~        "TrackedAfter": 6,
 =35
-@ 3251-3297 "concurrent-sale-invoice"→"key-taken-by-another-order"  [key-taken-by-another-order]
+@ 3255-3301 "concurrent-sale-invoice"→"key-taken-by-another-order"  [key-taken-by-another-order]
 =5
 ~          "Refused": "IDEMPOTENCY_KEY_REUSED",
 =1
