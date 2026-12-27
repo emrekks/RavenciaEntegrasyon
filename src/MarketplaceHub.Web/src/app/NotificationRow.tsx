@@ -86,7 +86,8 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
     unread={!notification.read}
     name={title}
     title={<><span>{title}</span>{count > 1 && <b className="rv-notification-count" aria-label={`${count} kez`}>{count}×</b>}</>}
-    text={newOrder && about ? <><span className="sr-only">{place} </span>Sipariş No: <b>{about.label}</b></> : <>{place && !text.includes(place) && <span className="rv-notification-platform">{place}{text && ': '}</span>}{text || (place ? null : area)}</>}
+    text={newOrder && about ? <><span className="sr-only">{place} </span>Sipariş No: <b>{about.label}</b></>
+      : <>{place && !text.includes(place) && <span className="rv-notification-platform">{place}{text && ': '}</span>}{text || (place ? null : area)}</>}
     platformCode={platformCode}
     expanded={expanded}
     onToggle={onToggle}
