@@ -234,7 +234,7 @@ public sealed class AppendOnlyGuardTests
         Assert.False(db.ChangeTracker.AutoDetectChangesEnabled);
     }
 
-    // The fourth and last check (OrderCustomerSearchNameCheck) still runs inside the block with automatic detection off: a save it
+    // The last check (OrderCustomerSearchNameCheck) still runs inside the block with automatic detection off: a save it
     // refuses has paid one detection, so a check moved out of the block (and detecting again) fails here.
     [Fact]
     public async Task A_save_refused_by_the_last_check_detects_changes_once()
@@ -254,7 +254,7 @@ public sealed class AppendOnlyGuardTests
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
 
         Assert.Contains("customer search name", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck"], db.SaveHookTrace);
+        Assert.Equal(["ChangeDetection", "AppendOnlyGuard", "TenantWriteGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck"], db.SaveHookTrace);
         Assert.Equal(1, detections);
         Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
     }

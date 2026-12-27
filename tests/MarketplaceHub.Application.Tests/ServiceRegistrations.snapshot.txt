@@ -192,6 +192,7 @@ MarketplaceHub.Infrastructure.Persistence.ReportCache|Singleton|type:Marketplace
 MarketplaceHub.Infrastructure.Persistence.ReturnEvidenceStore|Scoped|type:MarketplaceHub.Infrastructure.Persistence.ReturnEvidenceStore
 MarketplaceHub.Infrastructure.Persistence.ReturnQuarantineService|Scoped|type:MarketplaceHub.Infrastructure.Persistence.ReturnQuarantineService
 MarketplaceHub.Infrastructure.Persistence.TenantFilterShadow|Singleton|type:MarketplaceHub.Infrastructure.Persistence.TenantFilterShadow
+MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecks|Singleton|factory
 MarketplaceHub.Infrastructure.Persistence.TenantQueryScope|Scoped|factory
 MarketplaceHub.Infrastructure.Persistence.TenantSettingStore|Scoped|type:MarketplaceHub.Infrastructure.Persistence.TenantSettingStore
 MarketplaceHub.Infrastructure.Persistence.WebhookRouteLookup|Scoped|type:MarketplaceHub.Infrastructure.Persistence.WebhookRouteLookup
@@ -240,6 +241,7 @@ Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infras
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.SharedReferenceReadsLog
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:Microsoft.AspNetCore.DataProtection.Internal.DataProtectionHostedService
+Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecksReport
 Microsoft.Extensions.Hosting.IHostedService|Singleton|factory
 Microsoft.Extensions.Http.DefaultHttpClientFactory|Singleton|type:Microsoft.Extensions.Http.DefaultHttpClientFactory
 Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>|Singleton|type:Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>
@@ -536,6 +538,7 @@ MarketplaceHub.Infrastructure.Persistence.ProductViewBuilder|Scoped|type:Marketp
 MarketplaceHub.Infrastructure.Persistence.ReportCache|Singleton|type:MarketplaceHub.Infrastructure.Persistence.ReportCache
 MarketplaceHub.Infrastructure.Persistence.ReturnEvidenceStore|Scoped|type:MarketplaceHub.Infrastructure.Persistence.ReturnEvidenceStore
 MarketplaceHub.Infrastructure.Persistence.ReturnQuarantineService|Scoped|type:MarketplaceHub.Infrastructure.Persistence.ReturnQuarantineService
+MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecks|Singleton|factory
 MarketplaceHub.Infrastructure.Persistence.TenantQueryScope|Scoped|factory
 MarketplaceHub.Infrastructure.Persistence.TenantSettingStore|Scoped|type:MarketplaceHub.Infrastructure.Persistence.TenantSettingStore
 MarketplaceHub.Infrastructure.Persistence.WebhookRouteLookup|Scoped|type:MarketplaceHub.Infrastructure.Persistence.WebhookRouteLookup
@@ -583,6 +586,7 @@ Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infras
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.SharedReferenceReadsLog
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:Microsoft.AspNetCore.DataProtection.Internal.DataProtectionHostedService
+Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecksReport
 Microsoft.Extensions.Hosting.IHostedService|Singleton|factory
 Microsoft.Extensions.Http.DefaultHttpClientFactory|Singleton|type:Microsoft.Extensions.Http.DefaultHttpClientFactory
 Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>|Singleton|type:Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>
