@@ -8,6 +8,26 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Web: `src/MarketplaceHub.Web`, React 19, TypeScript, Vite, TanStack Query, vitest.
 - Live: Hostinger KVM 4 (address never in this public repository, it is in the private `emrekks/ravencia-ozel`: `.claude/scripts/live-host.sh`), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
 
+## Start of a session (owner, 27 Dec 2026)
+- The work is run from the Claude project "Ravencia": the owner writes each job there and its threads write, ship and report. A session on
+  his PC does what he asks there and is the only place for steps that write to the server, for looking at the live panel in a browser and
+  for reading and merging a project thread's pull request. For a job that belongs to the project give him the one sentence to write there.
+- What must be connected: the GitHub account `emrekks` with both repositories, this public one and the private `emrekks/ravencia-ozel`. On
+  his PC `gh auth status` names the account and `gh repo view emrekks/ravencia-ozel` answers; a project or cloud session has both
+  repositories attached and the cloud environment "Ravencia". If one is missing, say which in the first answer and give the one step he
+  takes (`gh auth login` in his own terminal, or attaching the repository in the project's settings). Never ask for or type a token or password.
+- Set up before work. PC: a worktree under `.claude/worktrees/` and `link-web-deps.sh` ("Checks"); the memory hook has printed `DURUM.md`,
+  else read it as "Memory" says. Cloud session and project thread: `cloud-session-start.sh` ("Cloud sessions"), then the two memory files.
+- Pass on what the other sessions must know, to the place they read, in the same turn: his decision into `KARARLAR.md`; what is live, open or
+  waits for him into `DURUM.md`; a rule for every session into this file or the guide, shipped; a job for the project as the sentence he
+  writes there plus its open row in `DURUM.md`. Nothing that matters stays only in a chat or in one session's local notes.
+- Project threads and sessions on his PC work at the same time and must not undo each other (owner, 27 Dec 2026). Before starting a job read
+  "Süren işler" in `DURUM.md`: if another session holds the job or its files, do not start it, tell the owner. When you start, add your row
+  (the job, `codex/<topic>`, where it runs) and push it; one job is one branch in one session: never continue, rebase or ship another
+  session's branch. Code reaches `main` only through the ship queue, which merges and validates what the other one shipped. In the private
+  repository change only your own rows and `git pull --rebase` before every push. A checkout whose rules are older than `main`'s is brought up to
+  date before work (the start hook says so).
+
 ## Memory (private `emrekks/ravencia-ozel`)
 - Before any work read its `DURUM.md` (what is live, open work, what waits for the owner) and `KARARLAR.md` (the owner's decisions): the clone
   next to this one, pulled first, else `gh api repos/emrekks/ravencia-ozel/contents/DURUM.md -H "Accept: application/vnd.github.raw"`.
@@ -18,6 +38,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   the main checkout) and prints `DURUM.md`; the end of each turn commits and pushes those two files, so locally just edit them there. A project
   thread runs no hooks: read and push by hand.
 - Nothing from that repository goes into this public one: no code, doc, commit, branch name, release note or workflow log.
+- A project thread pushes to that repository's `main` only `DURUM.md`, `KARARLAR.md` and `canli-sorgular/`; any other file there is a draft
+  pull request, merged by the owner or by a session on his PC after it read the diff and checked its numbers.
+- A plan he told the project to carry out without asking runs in the plan's own order and gates; the stops he set for it are in `KARARLAR.md`.
 
 ## Working with the owner
 - Decide small ambiguities yourself and say what you chose; product rules, permissions and data moves are his. When he says he is away, ask

@@ -2,7 +2,8 @@
 # Hooks (.claude/settings.json) that keep the project's private memory, the repository emrekks/ravencia-ozel, read and pushed on
 # the owner's computer and in a cloud session (CLAUDE.md "Memory"); a project thread runs no repository hooks:
 #   memory-sync.sh start   SessionStart: brings the private clone up to date and prints its DURUM.md; Claude Code gives a
-#                          SessionStart hook's plain stdout to the session.
+#                          SessionStart hook's plain stdout to the session. Before it, outside a cloud session: a warning when the
+#                          rules and hooks of this checkout are older than main's. It only says so, it never moves a checkout.
 #   memory-sync.sh push    Stop: commits KARARLAR.md and DURUM.md, only those two, when they changed, and pushes main. With nothing
 #                          to do it leaves after a look at the clone, without a network call.
 # The clone: $RAVENCIA_OZEL_DIR when set, else ravencia-ozel next to this repository, else .local-docs/ravencia-ozel (gitignored) in
@@ -16,8 +17,9 @@ mode="${1:-}"
 [[ "$mode" == start || "$mode" == push ]] || exit 0
 repository=emrekks/ravencia-ozel
 memory=(KARARLAR.md DURUM.md)
+rules=(:/CLAUDE.md :/.claude/settings.json :/.claude/scripts/memory-sync.sh)
 max_lines=150
-max_bytes=8500   # Claude Code keeps 10,000 characters of a hook's stdout; the other lines need the rest
+max_bytes=8000   # Claude Code keeps 10,000 characters of a hook's stdout; the other lines need the rest
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # Nobody is there to answer a question about credentials.
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GH_PROMPT_DISABLED=1
@@ -31,6 +33,15 @@ root="${CLAUDE_PROJECT_DIR:-}"
 [[ -n "$root" ]] || root="$(git rev-parse --show-toplevel 2>/dev/null)"
 root="$(cd -- "${root:-.}" 2>/dev/null && pwd -P)" || exit 0
 
+# A session usually runs in a worktree; the main checkout holds the common .git folder.
+main_checkout=""
+find_main_checkout() {
+  local common
+  common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  [[ "$common" == */.git ]] || return 1
+  main_checkout="${common%/.git}"
+}
+
 clone=""
 local_docs=""
 find_clone() {
@@ -39,11 +50,8 @@ find_clone() {
     return
   fi
   if [[ -e "${root%/*}/ravencia-ozel/.git" ]]; then clone="${root%/*}/ravencia-ozel"; return; fi
-  # A session usually runs in a worktree; the main checkout holds the common .git folder.
-  local common
-  common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return
-  [[ "$common" == */.git ]] || return
-  local_docs="${common%/.git}/.local-docs"
+  find_main_checkout || return
+  local_docs="$main_checkout/.local-docs"
   if [[ -e "$local_docs/ravencia-ozel/.git" ]]; then clone="$local_docs/ravencia-ozel"; fi
 }
 
@@ -131,12 +139,34 @@ print_state_file() {
   if ((shown < total)); then echo "(DURUM.md is cut here: $shown of $total lines shown; read the rest in $place/DURUM.md)"; fi
 }
 
+# The fetch of this public repository runs beside the private pull; its result is waited for just before the first line is printed.
+rules_fetch=""
+fetch_rules() {
+  [[ "${CLAUDE_CODE_REMOTE:-}" != true ]] || return 0   # a cloud session's clone is fresh
+  run_limited 8 git -C "$root" fetch --quiet --no-auto-maintenance --no-write-fetch-head origin main &
+  rules_fetch=$!
+}
+print_rules_warning() {
+  local behind differs=0
+  [[ -n "$rules_fetch" ]] && wait "$rules_fetch" || return 0
+  # A branch with commits of its own is not told: the difference can be its own edit.
+  git -C "$root" merge-base --is-ancestor HEAD origin/main || return 0
+  git -C "$root" diff --quiet HEAD origin/main -- "${rules[@]}" || differs=$?
+  ((differs == 1)) || return 0
+  behind="$(git -C "$root" rev-list --count HEAD..origin/main)" || return 0
+  echo "This checkout is $behind commit(s) behind origin/main and its rules and hooks are older than main's: before working read the current rules with: git show origin/main:CLAUDE.md"
+  [[ -n "$main_checkout" ]] || find_main_checkout || return 0
+  echo "A session on the owner's PC may bring the main checkout up to date when it is clean and on no branch: git -C \"$(cygpath -m -- "$main_checkout" 2>/dev/null || printf '%s' "$main_checkout")\" checkout --detach origin/main"
+}
+
 start_memory() {
   local fresh=0 place pull_note=""
+  fetch_rules
   find_clone
   if [[ -z "$clone" ]]; then clone_once; [[ -z "$clone" ]] || fresh=1; fi
   if [[ -z "$clone" ]] || ! is_private_origin || [[ ! -r "$clone/DURUM.md" ]] || ! read_state; then
-    echo "Private memory ($repository) could not be read: no usable clone. Try the gh command in CLAUDE.md \"Memory\"; if that fails too, say so in the first answer."
+    print_rules_warning
+    echo "Private memory ($repository) could not be read: no usable clone. Try the gh command in CLAUDE.md \"Memory\"; if that fails too, say so in the first answer. What must be connected: CLAUDE.md \"Start of a session\"."
     return 0
   fi
   if ((!fresh)); then
@@ -148,6 +178,7 @@ start_memory() {
   fi
   # A path the Read tool opens on Windows too.
   place="$(cygpath -m -- "$clone" 2>/dev/null || printf '%s' "$clone")"
+  print_rules_warning
   echo "Private memory ($repository), clone: $place"
   if [[ -n "$pull_note" ]]; then echo "Not pulled, so this may be out of date: $pull_note."; fi
   if ((ahead)); then echo "The clone holds $ahead commit(s) that are not pushed to main; on main the end of the next turn tries again, look into it if they stay."; fi
