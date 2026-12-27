@@ -1,5 +1,6 @@
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.N11;
+using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -69,7 +70,8 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
             // Only the tenant's status is what holds it: the job kept its place and its tries.
             await SetTenantStatusAsync(a.TenantId, RecordStatus.Active);
             Assert.Contains(await WaitsAsync(a.TenantId), wait => wait.OldestWaitSeconds > 0);
-            Assert.Equal(1, (await LeaseAsync(jobOfA))?.Attempt);
+            Assert.NotNull(await LeaseAsync(jobOfA));
+            Assert.Equal(1, (await JobAsync(jobOfA)).AttemptCount);
         }
         finally { await CleanupAsync(Guid.Empty, a, b); }
     }
@@ -107,13 +109,13 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
         try
         {
             var id = await AddJobAsync(a);
+            var before = await JobAsync(id);
             var run = await LeaseAsync(id) ?? throw new InvalidOperationException("The job was not leased.");
-            var allowed = (await JobAsync(id)).MaxAttempts - run.Attempt;
             await CloseAsync(a.TenantId);
             Assert.True(await WithLeasesAsync(leases => leases.ReleaseAsync(a.TenantId, id, run.LeaseToken, CancellationToken.None)));
             var job = await JobAsync(id);
             Assert.Equal((JobStatus.RetryScheduled, TenantGate.ClosedCode), (job.Status, job.LastErrorCode));
-            Assert.Equal(allowed + 1, job.MaxAttempts - job.AttemptCount);
+            Assert.Equal(before.MaxAttempts - before.AttemptCount, job.MaxAttempts - job.AttemptCount);
         }
         finally { await CleanupAsync(Guid.Empty, a); }
     }
@@ -266,7 +268,7 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
         await db.Tenants.Where(x => x.Id == tenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, status));
     }
 
-    private async Task<IReadOnlyList<LaneWait>> WaitsAsync(Guid tenantId)
+    private async Task<IReadOnlyList<LaneWaitMonitor.LaneWait>> WaitsAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
         return await new LaneWaitMonitor(db, TimeProvider.System).SnapshotAsync(tenantId, LaneWaitMonitor.DefaultWindow, CancellationToken.None);

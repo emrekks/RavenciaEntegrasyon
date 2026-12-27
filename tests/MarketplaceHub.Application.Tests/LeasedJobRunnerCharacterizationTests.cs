@@ -4,6 +4,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Jobs;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,6 +82,20 @@ public sealed class LeasedJobRunnerCharacterizationTests
         Assert.Contains((ReadType, outcomeTag), outcomes.Seen);
         // The wait ledger saw the run end (its lock group is free from now).
         Assert.Equal(1, Get<JobWaitLedger>(worker, "waitLedger").RunEndCount);
+    }
+
+    // The main lock (TenantGate) stopped a request of the run: no result is written and no try is spent, the job waits for the reopening.
+    [Fact]
+    public async Task ARunStoppedBecauseItsTenantIsClosedIsHandedBackWithoutAResult()
+    {
+        var leases = new ScriptedLeases();
+        var (worker, log) = NewWorker(leases, new ScriptedProcessor(_ => throw new TenantClosedException(Guid.CreateVersion7())));
+
+        await Run(worker, Read(), CancellationToken.None);
+
+        Assert.Equal(["release"], leases.Calls);
+        Assert.Empty(leases.Completed);
+        Assert.DoesNotContain(log.Lines, line => line.Level >= LogLevel.Warning);
     }
 
     [Fact]

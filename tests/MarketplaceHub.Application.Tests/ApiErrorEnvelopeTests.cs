@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using MarketplaceHub.Api.Marketplace;
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -220,6 +221,21 @@ public sealed class ApiErrorEnvelopeTests
 
         Assert.Equal(panelStatus, result.Error!.Status);
         Assert.Equal("PICKING_FAILED", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task ClosedTenant_IsRefusedAsClosedAndNotAsAFault()
+    {
+        var context = NewContext();
+        var tenantId = Guid.CreateVersion7();
+
+        Assert.True(await new ApiExceptionHandler().TryHandleAsync(context, new TenantClosedException(tenantId), CancellationToken.None));
+
+        Assert.Equal(403, context.Response.StatusCode);
+        var body = await ReadBody(context);
+        Assert.Equal(TenantGate.ClosedCode, body.GetProperty("code").GetString());
+        Assert.False(body.GetProperty("retryable").GetBoolean());
+        Assert.DoesNotContain(tenantId.ToString(), body.GetRawText(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static DefaultHttpContext NewContext()
