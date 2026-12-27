@@ -336,13 +336,14 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             Assert.True(PushKinds.Qualifies(PushKinds.Of(summary.ClientKey)!, summary.Severity, summary.ClientKey));
         }
 
-        // A warning past the cap is counted in a summary of its own, which stays in the bell.
+        // A warning past the cap is counted in a summary of its own, which stays in the bell. Read at the same instant: the cap is
+        // the Istanbul day's, and a pass some minutes later is the next day's when the test runs just before midnight.
         await using (var db = fixture.CreateContext())
         {
             db.OperationalIssues.Add(Issue(capTenant, stores[0], OperationalIssueKinds.ListingMissing, Guid.NewGuid().ToString("D"), now, notified: 0));
             await db.SaveChangesAsync();
         }
-        await RaiseAsync(capTenant.Id, now.AddMinutes(5));
+        await RaiseAsync(capTenant.Id, now);
         await using (var db = fixture.CreateContext())
         {
             var summaries = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == capTenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.SummaryPrefix)).OrderBy(x => x.Count).ToListAsync();

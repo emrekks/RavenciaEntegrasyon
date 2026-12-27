@@ -20,8 +20,13 @@ public sealed class PostgresSharedRateLimiter(NpgsqlDataSource dataSource) : ISh
         command.Parameters.Add(new NpgsqlParameter { Value = capacity });
         command.Parameters.Add(new NpgsqlParameter { Value = tokensPerSecond });
         var seconds = Convert.ToDouble(await command.ExecuteScalarAsync(cancellationToken), System.Globalization.CultureInfo.InvariantCulture);
-        return seconds <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(seconds);
+        return WaitOf(seconds);
     }
+
+    // Zero means "taken" to the callers, so a refusal shorter than a tick (rounding left the bucket a hair under one token)
+    // stays a wait: rounded down to zero it would send a request that no bucket counted.
+    internal static TimeSpan WaitOf(double seconds) =>
+        seconds <= 0 ? TimeSpan.Zero : TimeSpan.FromTicks(Math.Max(1, TimeSpan.FromSeconds(seconds).Ticks));
 
     internal static string StorageKey(string key) => key.Length <= 200
         ? key

@@ -37,6 +37,10 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   100/min, asktoseller 60/min (undocumented), finance 60/min (the `mpfinance-external` host, accounting records
   `transactions/merchantid`; undocumented). Money text in the catalog uses a decimal comma ("130,50").
   (`HepsiburadaRateLimitHandler`, 2026-11-05)
+- Product update (mpop `ticket-api`, upload and status) has its own documented quota: "100 istek/1 dakika" for each IP
+  (official docs, Ürün Güncelleme Önemli Bilgiler). Code: a second bucket shared by every account
+  (`hepsiburada:egress:product-update`), taken besides the catalog token. `Hepsiburada:ProductUpdateQuota`: `shadow` (default)
+  only counts, `enforce` also holds back what is over it.
 - Repo docs say orders 1000/s and catalog 180/min per IP; a May 2024 changelog snippet says 10k per 10 s
   (**unverified** directly). Jan 2026 changelog: catalog burst measured in 5 s windows, excess blocks the IP and
   unblocking needs a ticket with a static IP (number **unverified**).

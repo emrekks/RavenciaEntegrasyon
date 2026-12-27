@@ -654,6 +654,12 @@ Satır istekler gidince yazılır; Pazarama'nın sonradan bildirdiği satır ret
 yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
 [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
 
+## Hepsiburada ürün güncelleme kotası
+
+Anahtar `Hepsiburada:ProductUpdateQuota`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA`: `shadow` (varsayılan) dakikada 100
+istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak dakikada 94 istekte tutar, fazlasını bekletir (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp
+yeniden deploy (uygulama açılırken okunur); geri almak: satırı silip yeniden deploy.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
