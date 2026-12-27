@@ -53,10 +53,12 @@
 /* E-Faturam's mark is a wordmark on a transparent file: it keeps a light tile so it stays legible. */
 .rv-notification-logo.platform-logo-trendyol-efaturam { box-sizing: border-box; padding: 3px; object-fit: contain; background: #fff; }
 /* The kind: the surface's own colour on the tone reads in every theme, as the tone does on the surface. */
-.rv-notification-kind { position: absolute; right: -5px; bottom: -4px; display: grid; width: 18px; height: 18px; place-items: center; color: var(--rv-color-surface); background: var(--rv-color-accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--rv-color-surface); font-size: 13px; font-style: normal; font-weight: 800; line-height: 1; }
+.rv-notification-kind { position: absolute; right: -4px; bottom: -4px; display: grid; width: 16px; height: 16px; place-items: center; color: var(--rv-color-surface); background: var(--rv-color-accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--rv-color-surface); }
 .rv-notification-kind.is-problem { background: var(--rv-color-danger); }
 .rv-notification-kind.is-order { background: var(--rv-color-info); }
-.rv-notification-kind > .ui-icon { width: 11px; height: 11px; stroke-width: 3; }
+/* Drawn, not typed: a letter sits off the middle by its font's own spacing. */
+.rv-notification-kind > svg { display: block; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.rv-notification-kind > .ui-icon { stroke-width: 3; }
 
 .rv-notification-open { position: relative; display: block; min-width: 0; height: auto; min-height: 44px; padding: 2px 0; color: inherit; background: none; border: 0; border-radius: 7px; font: inherit; text-align: left; cursor: pointer; }
 .rv-notification-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }

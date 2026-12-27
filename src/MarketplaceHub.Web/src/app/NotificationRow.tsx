@@ -29,7 +29,7 @@ function Tile({ notification, platformCode }: { notification: AppNotification; p
     <span className="rv-notification-icon">{logo
       ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} alt="" />
       : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={18} />}</span>
-    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'ORDER' ? <UiIcon name="bag" size={11} /> : kind === 'INFO' ? 'i' : '!'}</i>
+    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'ORDER' ? <UiIcon name="bag" size={10} /> : <svg viewBox="0 0 10 10"><path d={kind === 'INFO' ? 'M5 2h0M5 4.8V8' : 'M5 2v3.2M5 8h0'} /></svg>}</i>
   </span>
 }
 
