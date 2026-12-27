@@ -147,6 +147,40 @@ public sealed class TenantIsolationChecksPostgreSqlTests(PostgreSqlTenantIsolati
         await scoped.Products.CountAsync();
     }
 
+    // Counting only: a check that fails (here its log) is counted, and the query and the save it looked at go on.
+    [PostgreSqlFact]
+    public async Task Counting_only_a_check_that_fails_stops_neither_the_query_nor_the_save()
+    {
+        var (a, b) = await TwoTenantsAsync();
+        var checks = new TenantIsolationChecks(enforceWrites: false, enforceScope: false, new FailingLogger());
+        await using (var db = Context(checks, null)) Assert.Equal(0, await db.Products.CountAsync(x => x.TenantId == a));
+        var failed = checks.Failures;
+        Assert.True(failed > 0);
+        await using (var db = Context(checks, a))
+        {
+            db.OperationalIssues.Add(Issue(b));
+            await db.SaveChangesAsync();
+        }
+        Assert.True(checks.Failures > failed);
+        await using var read = fixture.CreateContext();
+        Assert.Equal(1, await read.OperationalIssues.CountAsync(x => x.TenantId == b));
+    }
+
+    // A refusal is not taken for a database fault: a handler that goes on from one would hide it.
+    [Fact]
+    public void A_refusal_is_not_a_database_fault()
+    {
+        Assert.False(DatabaseFaults.IsStoreFault(new TenantWriteRefusedException("ForeignRow Product", "X.Y")));
+        Assert.False(DatabaseFaults.IsStoreFault(new TenantScopeMissingException("X.Y")));
+    }
+
+    private sealed class FailingLogger : Microsoft.Extensions.Logging.ILogger<TenantIsolationChecks>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => throw new NotSupportedException("the log is down");
+    }
+
     // Every API test host refuses such a save, so a new endpoint that makes one fails its own test.
     [PostgreSqlFact]
     public void The_api_test_hosts_enforce_the_write_guard()

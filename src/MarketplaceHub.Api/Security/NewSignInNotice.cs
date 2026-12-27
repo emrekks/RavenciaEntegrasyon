@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 
 namespace MarketplaceHub.Api.Security;
@@ -113,8 +114,10 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
         try
         {
             if (!await IsNewDeviceAsync(history, userId, sessionId, device, now, CancellationToken.None)) return;
-            role = await history.RoleAsync(tenantId, userId, CancellationToken.None);
+            // A scope of the workspace signed into: the request may still carry a session of another one, whose tenant would hide the role.
             await using var scope = scopes.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantQueryScope>().Use(tenantId);
+            role = await scope.ServiceProvider.GetRequiredService<SignInDeviceHistory>().RoleAsync(tenantId, userId, CancellationToken.None);
             var notifications = scope.ServiceProvider.GetRequiredService<IPanelNotificationService>();
             await notifications.SaveAsync(tenantId, userId, [new PanelNotificationInput($"{KeyPrefix}new-device:{sessionId:N}", PanelNotificationSeverities.Warning, "ACCOUNT", Title, Message(device, now),
                 Href: Href, ActionLabel: "Oturumlara Git")], CancellationToken.None);
@@ -133,6 +136,7 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
         try
         {
             await using var scope = scopes.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantQueryScope>().Use(tenantId);
             if (await scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>().LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
             {
                 logger.LogInformation("New sign-in of user {UserId} not e-mailed: Alarm Bildirimleri has no sender saved", userId);

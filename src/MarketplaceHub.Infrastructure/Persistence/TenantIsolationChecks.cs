@@ -66,35 +66,42 @@ public sealed class TenantIsolationChecks(bool enforceWrites, bool enforceScope,
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting an invitation adds the person's membership of the inviting workspace, not of the one signed into.",
         ["AuditLog@WorkspaceInvitationEndpoints.AcceptAsync"] = "The answer to an invitation is recorded in the inviting workspace's log.",
         ["AuditLog@WorkspaceInvitationEndpoints.DeclineAsync"] = "The answer to an invitation is recorded in the inviting workspace's log.",
+        ["AuditLog@AuthEndpoints.LoginAsync"] = "A person signed into one workspace signs into another: the sign-in is recorded in the one signed into.",
+        ["UserSession@AuthEndpoints.LoginAsync"] = "A person signed into one workspace signs into another: the new session is the other workspace's.",
+        ["UserSession@AuthEndpoints.RevokeSessionAsync"] = "A person ends a session of their own in another workspace than the one signed into (found by the person).",
         ["UserSession@AuthEndpoints.ChangePasswordAsync"] = "A session opened without a workspace takes the person's own once the forced password change is done.",
         ["UserSession@AuthEndpoints.FinishMfaSignInAsync"] = "A session waits for the second factor without a workspace and takes the chosen one after it.",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // The save's step; nothing for a context whose scope no container made.
-    internal static void CheckWrites(AppDbContext db) => db.TenantChecks?.Check(db.ChangeTracker, db.TenantScopeId);
+    internal static void CheckWrites(AppDbContext db)
+    {
+        if (db.TenantChecks is not { } checks) return;
+        if (checks.EnforcesWrites) checks.Check(db);
+        else checks.Counted(() => checks.Check(db));
+    }
 
-    // Shadow: whatever happens here, the save goes on.
-    private void Check(ChangeTracker changeTracker, Guid? scope)
+    // Counting only: whatever a check runs into, the save and the query it looks at go on.
+    private void Counted(Action check)
+    {
+        try { check(); }
+        catch (Exception) { Interlocked.Increment(ref failures); }
+    }
+
+    private void Check(AppDbContext db)
     {
         List<(Finding Finding, string Entity)>? broken = null;
         string? caller = null;
-        try
+        var scope = db.TenantScopeId;
+        foreach (var entry in db.ChangeTracker.Entries())
         {
-            foreach (var entry in changeTracker.Entries())
-            {
-                if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
-                if (entry.Metadata.FindProperty(TenantQueryFilter.TenantIdName) is not { } property) continue;
-                Interlocked.Increment(ref rowsChecked);
-                var tenant = entry.Property(property);
-                if (entry.State == EntityState.Modified && tenant.IsModified && !Equals(tenant.OriginalValue, tenant.CurrentValue)) Note(Finding.MovedRow, entry);
-                // The installation's own rows (no tenant) stand in sight of every scope, as they do for the filter.
-                else if (scope is { } own && tenant.CurrentValue is { } value && !Equals(value, own)) Note(Finding.ForeignRow, entry);
-            }
-        }
-        catch (InvalidOperationException) when (!EnforcesWrites)
-        {
-            Interlocked.Increment(ref failures);
-            return;
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted)) continue;
+            if (entry.Metadata.FindProperty(TenantQueryFilter.TenantIdName) is not { } property) continue;
+            Interlocked.Increment(ref rowsChecked);
+            var tenant = entry.Property(property);
+            if (entry.State == EntityState.Modified && tenant.IsModified && !Equals(tenant.OriginalValue, tenant.CurrentValue)) Note(Finding.MovedRow, entry);
+            // The installation's own rows (no tenant) stand in sight of every scope, as they do for the filter.
+            else if (scope is { } own && tenant.CurrentValue is { } value && !Equals(value, own)) Note(Finding.ForeignRow, entry);
         }
         if (broken is null || !EnforcesWrites) return;
         throw new TenantWriteRefusedException(string.Join(", ", broken.Select(x => $"{x.Finding} {x.Entity}").Distinct(StringComparer.Ordinal)), caller!);
@@ -111,14 +118,19 @@ public sealed class TenantIsolationChecks(bool enforceWrites, bool enforceScope,
         }
     }
 
-    // A filtered query is about to run: EF asks for the scope's tenant, twice for each filtered table of the query (the counts are of
-    // these reads, not of queries).
+    // A filtered query is about to run: EF asks for the scope's tenant twice each time it runs, however many filtered tables it has
+    // (the counts are of these reads, not of queries).
     internal Guid? OnFilteredQuery(Guid? scope)
     {
         if (scope is not null) { Interlocked.Increment(ref scopedReads); return scope; }
-        var caller = EnforcesScope || MayName() ? Caller(IsFilterFrame) : NotNamed;
-        Add(Finding.UnscopedQuery, caller, EnforcesScope);
-        return EnforcesScope ? throw new TenantScopeMissingException(caller) : null;
+        if (!EnforcesScope)
+        {
+            Counted(() => Add(Finding.UnscopedQuery, MayName() ? Caller(IsFilterFrame) : NotNamed, refused: false));
+            return null;
+        }
+        var caller = Caller(IsFilterFrame);
+        Add(Finding.UnscopedQuery, caller, refused: true);
+        throw new TenantScopeMissingException(caller);
     }
 
     // Each path is written once as it is first seen; refusals are written every time.
@@ -149,18 +161,20 @@ public sealed class TenantIsolationChecks(bool enforceWrites, bool enforceScope,
             if (method?.DeclaringType is not { Namespace: { } space } type || !space.StartsWith("MarketplaceHub.", StringComparison.Ordinal)) continue;
             var outer = type;
             while (outer.DeclaringType is { } declaring) outer = declaring;
-            if (outer == typeof(TenantIsolationChecks) || outer == typeof(TenantQueryScope) || skipped(outer, method.Name)) continue;
+            if (outer == typeof(TenantIsolationChecks) || outer == typeof(TenantQueryScope) || TenantFilterShadow.IsSharedRead(outer) || skipped(outer, method.Name)) continue;
             return TenantFilterShadow.Label(method);
         }
         return "(unknown)";
     }
 }
 
+// Not InvalidOperationException, which many handlers take for a database fault they may go on from (DatabaseFaults.IsStoreFault): a
+// refusal is a bug in the caller and goes up to the job or the host that logs it.
 public sealed class TenantWriteRefusedException(string what, string caller)
-    : InvalidOperationException($"TENANT_WRITE_REFUSED: the save was refused before anything was written ({what}), asked by {caller}.");
+    : Exception($"TENANT_WRITE_REFUSED: the save was refused before anything was written ({what}), asked by {caller}.");
 
 public sealed class TenantScopeMissingException(string caller)
-    : InvalidOperationException($"TENANT_SCOPE_MISSING: a query on tenant rows ran without a tenant and without a registered all-tenants path, asked by {caller}.");
+    : Exception($"TENANT_SCOPE_MISSING: a query on tenant rows ran without a tenant and without a registered all-tenants path, asked by {caller}.");
 
 // The checks' line every five minutes (when something changed, at least once an hour) and at shutdown: what each one counted since the
 // process started and the paths it found, the most frequent first.
