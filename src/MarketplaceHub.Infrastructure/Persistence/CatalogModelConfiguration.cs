@@ -217,7 +217,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.PlatformCode).HasMaxLength(64); entity.Property(x => x.Environment).HasMaxLength(24);
             entity.Property(x => x.DisplayName).HasMaxLength(160); entity.Property(x => x.ExternalStoreId).HasMaxLength(256);
             entity.Property(x => x.Status).HasMaxLength(24); entity.Property(x => x.ApiVersion).HasMaxLength(64);
-            entity.Property(x => x.LastErrorClass).HasMaxLength(32);
+            entity.Property(x => x.LastErrorClass).HasMaxLength(32); entity.Property(x => x.StatusBeforeTenantClose).HasMaxLength(24);
             entity.HasIndex(x => x.PublicId).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.PlatformCode, x.Environment, x.ExternalStoreId }).IsUnique().HasFilter("\"Status\" <> 'DELETED'"); entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });

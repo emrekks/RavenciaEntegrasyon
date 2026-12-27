@@ -360,6 +360,8 @@ public sealed class PlatformConnection : IConcurrencyVersioned
     // When the connection was last disabled (or hidden); re-enabling it needs
     // a successful connection test newer than this.
     public DateTimeOffset? DisabledAt { get; set; }
+    // The status this connection had when its tenant was closed and it went passive with it (TenantLifecycleService); null for any other.
+    public string? StatusBeforeTenantClose { get; set; }
     public long Version { get; set; } = 1;
 }
 

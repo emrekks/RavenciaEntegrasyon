@@ -17,7 +17,7 @@ public static class OrderReadStalls
     public static async Task<IReadOnlyList<Judged>> JudgeAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var connections = await (
-                from connection in db.PlatformConnections.AcrossTenants("PlatformConnection@OrderReadStalls.JudgeAsync").AsNoTracking()
+                from connection in db.PlatformConnections.AcrossTenants("PlatformConnection@OrderReadStalls.JudgeAsync").AsNoTracking().OfOpenTenants(db)
                 join policy in db.ConnectionSyncPolicies.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { policy.TenantId, policy.ConnectionId }
                 join cursor in db.SyncCursors.AsNoTracking().Where(x => x.ResourceType == OrderReadStallPolicy.Resource)
                     on new { connection.TenantId, ConnectionId = connection.Id } equals new { cursor.TenantId, cursor.ConnectionId }

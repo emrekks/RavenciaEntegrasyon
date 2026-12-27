@@ -56,7 +56,7 @@ public static class OperationalIssueAlerts
         var utcNow = now.ToUniversalTime();
         var offerSince = utcNow - OfferWindow;
         var offer = OperationalIssueKinds.OfferUnsendable;
-        var candidates = await db.OperationalIssues.AsNoTracking().Where(SeenMarks.IssueUnseen)
+        var candidates = await db.OperationalIssues.AsNoTracking().OfOpenTenants(db).Where(SeenMarks.IssueUnseen)
             .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.NotifiedOpenCount < x.OpenCount
                 && (x.Kind != offer || (x.ReopenedAt ?? x.FirstSeenAt) > offerSince)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")))

@@ -91,7 +91,7 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         // read made before its request went out would take the action for not applied and drop the record.
         var ownerJobs = OpenOwnerJobs(db).AcrossTenants("IntegrationJob@ExternalEffectSweep.SweepAsync");
         var bulkJobs = RunningBulkReturnJobs(db).AcrossTenants("IntegrationJob@ExternalEffectSweep.SweepAsync");
-        var candidates = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").AsNoTracking()
+        var candidates = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => x.CompletedAt == null && (x.SentAt ?? x.CreatedAt) <= verifyBefore
                 && !ownerJobs.Any(job => job.TenantId == x.TenantId && job.JobType == x.EffectType && job.EffectIdempotencyKey == x.IdempotencyKey)
                 && !bulkJobs.Any(job => job.TenantId == x.TenantId && x.IdempotencyKey.StartsWith(job.JobDedupKey + ":")))

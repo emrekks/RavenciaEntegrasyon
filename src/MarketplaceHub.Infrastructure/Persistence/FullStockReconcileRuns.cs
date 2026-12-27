@@ -628,7 +628,7 @@ internal static class FullStockReconcileRuns
         // checks (22 Dec 2026: a deep run paused on refusals held Trendyol's hourly checks back for 26 hours).
         var stuckAfter = HourlyStuck(configuration);
         var stuckRule = StuckRule((now - stuckAfter).ToUniversalTime());
-        foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+        foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking().OfOpenTenants(db)
                      .Where(stuckRule).Select(x => x.Id).ToListAsync(cancellationToken))
         {
             try
@@ -651,7 +651,7 @@ internal static class FullStockReconcileRuns
             }
             db.ChangeTracker.Clear();
         }
-        var schedules = await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
+        var schedules = await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").AsNoTracking().OfOpenTenants(db).Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
             if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;
@@ -675,7 +675,7 @@ internal static class FullStockReconcileRuns
         }
         // By id: each run is loaded by its own watch, so a failure (and the tracker cleared after it) never leaves a later run
         // detached with only part of its changes saved.
-        var running = await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+        var running = await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => x.Status == FullStockReconcilePolicy.Running).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
         foreach (var runId in running)
         {

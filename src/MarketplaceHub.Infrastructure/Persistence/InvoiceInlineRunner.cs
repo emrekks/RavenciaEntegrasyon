@@ -66,6 +66,8 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             catch (Exception exception) { Note(exception, invoiceId, leased.JobType); }
             return null;
         }
+        // Closed while the step ran: nothing left since, and the job waits for the reopening without spending its try.
+        catch (TenantClosedException) { result = JobExecutionResult.Deferred(TenantGate.ClosedCode, TenantGate.ClosedSummary, TimeSpan.FromMinutes(1)); }
         // A request that left has its STARTED attempt stored, so the next run reads the invoice by its UUID and never sends it again.
         catch (JsonException exception) { result = InvalidJobState(exception); }
         catch (ArgumentException exception) { result = InvalidJobState(exception); }

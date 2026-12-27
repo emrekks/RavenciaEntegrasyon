@@ -40,6 +40,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
         {
             new Npgsql.NpgsqlParameter("since", now - window),
             new Npgsql.NpgsqlParameter("tenant", (object?)tenantId ?? DBNull.Value) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid },
+            new Npgsql.NpgsqlParameter("closedStatus", TenantGate.ClosedStatus),
             new Npgsql.NpgsqlParameter("userAction", JobPriorityPolicy.UserAction),
             new Npgsql.NpgsqlParameter("firstNonUser", JobPriorityPolicy.InitialDataSync),
             new Npgsql.NpgsqlParameter("hotCeiling", hotPriorityCeiling)
@@ -58,6 +59,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
                 THEN greatest(0, EXTRACT(EPOCH FROM attempt."StartedAt" - job."AvailableAt")::double precision
                     - CASE WHEN job."Priority" <= @hotCeiling THEN coalesce(attempt."WaitQuotaHoldMs", 0) / 1000.0 ELSE 0 END) END AS seconds) wait
             WHERE attempt."StartedAt" >= @since AND (@tenant IS NULL OR attempt."TenantId" = @tenant)
+              AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = attempt."TenantId" AND closed_tenant."Status" = @closedStatus)
             GROUP BY 1, 2
             """;
         var recent = await db.Database.SqlQueryRaw<RecentRow>(sql, [.. parameters]).ToListAsync(cancellationToken);

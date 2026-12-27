@@ -78,7 +78,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var tenants = await (from tenant in db.Tenants.AsNoTracking()
+            var tenants = await (from tenant in TenantGate.OpenTenants(db)
                                  join snapshot in db.DashboardSnapshots.AsNoTracking() on tenant.Id equals snapshot.TenantId into snapshots
                                  from snapshot in snapshots.DefaultIfEmpty()
                                  select new

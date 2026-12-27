@@ -632,7 +632,7 @@ public sealed class InstantNotificationService(
     public async Task<int> RetryConnectionWebhooksAsync(CancellationToken cancellationToken)
     {
         await ResolveQuietCallsRejectedAsync(cancellationToken);
-        var pending = await db.OperationalIssues.AsNoTracking()
+        var pending = await db.OperationalIssues.AsNoTracking().OfOpenTenants(db)
             .Where(x => x.TenantId != null && x.Status != IssueStatus.Resolved && (x.DedupeKey.StartsWith(PausePendingPrefix) || x.DedupeKey.StartsWith(ResumePendingPrefix)))
             .Select(x => new { TenantId = x.TenantId!.Value, x.DedupeKey })
             .ToListAsync(cancellationToken);
@@ -665,7 +665,7 @@ public sealed class InstantNotificationService(
         // Registrations whose opening ended unclear (a timeout or server fault) and that are old enough not to be in
         // flight: the marketplace's list decides whether they are adopted or removed.
         db.ChangeTracker.Clear();
-        var unclearConnections = await (from subscription in db.WebhookSubscriptions.AsNoTracking()
+        var unclearConnections = await (from subscription in db.WebhookSubscriptions.AsNoTracking().OfOpenTenants(db)
                                         join connection in db.PlatformConnections.AsNoTracking() on new { subscription.TenantId, subscription.ConnectionId } equals new { connection.TenantId, ConnectionId = connection.Id }
                                         where subscription.Status == "ACTIVE" && subscription.ExternalSubscriptionId == null && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify)
                                         select connection).Distinct().ToListAsync(cancellationToken);
@@ -882,7 +882,7 @@ public sealed class InstantNotificationService(
 
     public async Task<int> ReactivatePassiveAsync(CancellationToken cancellationToken)
     {
-        var subscriptions = await (from subscription in db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@InstantNotificationService.ReactivatePassiveAsync").AsNoTracking()
+        var subscriptions = await (from subscription in db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@InstantNotificationService.ReactivatePassiveAsync").AsNoTracking().OfOpenTenants(db)
                                    join connection in db.PlatformConnections.AcrossTenants("PlatformConnection@InstantNotificationService.ReactivatePassiveAsync").AsNoTracking() on subscription.ConnectionId equals connection.Id
                                    where subscription.Status == "ACTIVE" && subscription.ExternalSubscriptionId != null && subscription.ExternalSubscriptionId != ManualRegistration
                                        && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify) && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")

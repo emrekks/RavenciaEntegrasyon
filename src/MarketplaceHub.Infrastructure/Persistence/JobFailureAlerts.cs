@@ -37,7 +37,7 @@ public static class JobFailureAlerts
         // the owner's settings or replaced by a newer job, not marked as seen, not recovered from by a later success of the
         // same target), read from that query, not copied here: the bell and the Sorun / Tamamlanamayan / Karar Bekleyen
         // counts cannot drift apart again. Only the jobs of this pass's windows are read.
-        var open = await OpenJobFailures.QueryAllTenants(db)
+        var open = await OpenJobFailures.QueryAllTenants(db).OfOpenTenants(db)
             .Where(x => (x.Status != JobStatus.Blocked && x.CompletedAt > since)
                 || (x.Status == JobStatus.Blocked && x.CompletedAt <= blockedBefore && x.CompletedAt > blockedSince))
             .Select(x => x.Id)

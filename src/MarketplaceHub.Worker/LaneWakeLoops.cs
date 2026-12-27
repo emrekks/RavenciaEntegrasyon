@@ -138,6 +138,7 @@ internal sealed class LaneWakeLoops(IServiceScopeFactory scopeFactory, ILogger<W
             WHERE job."Status" IN ('PENDING', 'RETRY_SCHEDULED')
               AND job."AttemptCount" < job."MaxAttempts"
               AND job."AvailableAt" <= {now}
+              AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = job."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})
               AND (job."AvailableAt" > {since}
                 OR EXISTS (
                     SELECT 1 FROM integration.connection_backoffs backoff

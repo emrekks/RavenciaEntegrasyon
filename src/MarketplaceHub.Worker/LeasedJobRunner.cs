@@ -73,6 +73,8 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
             : CancellationTokenSource.CreateLinkedTokenSource(shutdown);
         var heartbeat = MaintainLeaseAsync(job, execution, heartbeatStop.Token);
         JobExecutionResult? result = null;
+        // The tenant was closed while the job ran (TenantGate): nothing was sent since, and the job waits in the queue unspent.
+        var tenantClosed = false;
         // Queue phase 4: a write still running near the shutdown deadline is handed over (ShutdownHandover), never cancelled.
         using var runEnded = new CancellationTokenSource();
         var handover = finishesOnShutdown && lanes.Resilience.ShutdownHandover && MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)
@@ -98,6 +100,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
                 "İşlem geçici olarak iptal edildi ve yeniden denenecek.",
                 RetryDelayAfterOrderReadTimeout(job.JobType));
         }
+        catch (TenantClosedException) { tenantClosed = true; }
         catch (Exception exception)
         {
             logger.LogError(exception, "Job {JobId} execution failed", job.Id);
@@ -127,7 +130,12 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
                 logger.LogInformation("Job {JobId} ({JobType}): shutdown stopped {Count} marketplace request(s) still waiting for quota; they were not sent", job.Id, job.JobType, quotaWaitsStopped);
             if (ReleasesOnShutdown(leaseHeld, shutdown.IsCancellationRequested, quotaWaitsStopped > 0, result))
             {
-                await ReleaseOnShutdownAsync(job);
+                await ReleaseAsync(job, "on shutdown");
+                return;
+            }
+            if (leaseHeld && tenantClosed)
+            {
+                await ReleaseAsync(job, "because its tenant is closed");
                 return;
             }
             if (!leaseHeld || result is null)
@@ -209,7 +217,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         MarketplaceHub.Infrastructure.Jobs.QuotaPressure.Shared.Learn(connectionId, job.JobType, keys);
     }
 
-    // Whether a run that ended during shutdown goes back to the queue (ReleaseOnShutdownAsync: no attempt spent) instead of
+    // Whether a run that ended during shutdown goes back to the queue (ReleaseAsync: no attempt spent) instead of
     // recording its outcome. A job the shutdown cancelled goes back when it has no outcome or one to be retried. A write job
     // (not cancelled by the shutdown) goes back only when the shutdown stopped one of its requests before the quota token
     // (KUYRUK-1: nothing of that request was sent) and the job ended to be retried; any other outcome it reached is recorded.
@@ -256,19 +264,20 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
 
     // Shutdown cancels the running job; hand it straight back to the queue instead of waiting
     // for lease expiry, so a deploy neither delays it by minutes nor burns one of its attempts.
-    private async Task ReleaseOnShutdownAsync(LeasedJob job)
+    // A job whose tenant was closed goes back the same way.
+    private async Task ReleaseAsync(LeasedJob job, string why)
     {
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             if (await lanes.LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
-                logger.LogInformation("Job {JobId} ({JobType}) released back to the queue on shutdown", job.Id, job.JobType);
+                logger.LogInformation("Job {JobId} ({JobType}) released back to the queue {Why}", job.Id, job.JobType, why);
             else
-                logger.LogWarning("Job {JobId} could not be released on shutdown; lease expiry will recover it", job.Id);
+                logger.LogWarning("Job {JobId} could not be released {Why}; lease expiry will recover it", job.Id, why);
         }
         catch (Exception exception) when (LaneRuntime.LeaseWriteFault(exception))
         {
-            logger.LogWarning(exception, "Job {JobId} release on shutdown failed; lease expiry will recover it", job.Id);
+            logger.LogWarning(exception, "Job {JobId} release {Why} failed; lease expiry will recover it", job.Id, why);
         }
     }
 

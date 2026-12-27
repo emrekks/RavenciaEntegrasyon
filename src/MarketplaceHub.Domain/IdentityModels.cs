@@ -14,6 +14,8 @@ public sealed class Tenant : IConcurrencyVersioned
     public string Timezone { get; set; } = "Europe/Istanbul";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    // When the tenant was last closed (TenantLifecycleService).
+    public DateTimeOffset? ClosedAt { get; set; }
     public long Version { get; set; }
 }
 

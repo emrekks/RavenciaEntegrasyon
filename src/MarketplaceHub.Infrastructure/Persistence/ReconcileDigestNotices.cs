@@ -35,7 +35,7 @@ public static class ReconcileDigestNotices
     {
         if (ReconcileDigestPolicy.DayDue(now) is not { } day) return 0;
         var written = 0;
-        foreach (var tenantId in await db.Tenants.AsNoTracking().Select(x => x.Id).ToListAsync(cancellationToken))
+        foreach (var tenantId in await TenantGate.OpenTenants(db).Select(x => x.Id).ToListAsync(cancellationToken))
             written += await RaiseAsync(db, tenantId, day, now, cancellationToken);
         return written;
     }

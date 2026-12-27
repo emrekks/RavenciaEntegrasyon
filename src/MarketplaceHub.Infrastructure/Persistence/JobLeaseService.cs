@@ -835,13 +835,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // rows are untouched. A database error still ends the pass (it aborts the transaction). The skipped row stays visible
             // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
             // Skipped on MaximumSkippedReaps passes in a row, it is retired as dead after the pass's commit (RetireUnreapableAsync).
+            // A run its tenant's closing stopped (HeartbeatAsync marked it) goes back without spending its attempt, however often it happens:
+            // nothing leases it before the tenant opens again.
+            var tenantClosed = attempt is { CompletedAt: null, ErrorCode: TenantGate.ClosedCode };
             try
             {
-                if (freeHandover)
+                if (freeHandover || tenantClosed)
                 {
                     attempt!.CompletedAt = now; attempt.Succeeded = false;
-                    job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
-                    job.LastErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
+                    (job.LastErrorCode, job.LastErrorSummary) = tenantClosed ? (TenantGate.ClosedCode, TenantGate.ClosedSummary)
+                        : (MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary);
                     job.MaxAttempts++;
                     job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
                     JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);

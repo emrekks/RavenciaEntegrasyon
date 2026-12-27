@@ -35,6 +35,8 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
 
     public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken, InlineRunSecrets.RunSecrets? secrets = null)
     {
+        // A closed tenant starts nothing: no job is written for it.
+        if (await TenantGate.IsClosedAsync(db, request.TenantId, cancellationToken)) return JobExecutionResult.Blocked(TenantGate.ClosedCode, TenantGate.ClosedSummary);
         var leased = leases.AddLeased(request with { TriggerType = "user", MaxAttempts = MaximumAttempts }, JobRetryPolicy.DefaultLeaseDuration);
         await db.SaveChangesAsync(cancellationToken);
         // The completion reads the row again; the tracked copies of this save would hide what it writes.

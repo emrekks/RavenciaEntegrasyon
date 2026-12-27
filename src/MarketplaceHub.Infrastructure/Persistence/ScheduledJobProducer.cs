@@ -127,7 +127,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             log.LogWarning("Scheduler pass skipped {Failed} of {Total} sync policies that failed", failedPolicies, policies.Count);
         }
         // Tenants that have invoices (an EXISTS per tenant instead of a DISTINCT over every invoice).
-        var dueTenants = await db.Tenants.AsNoTracking()
+        var dueTenants = await TenantGate.OpenTenants(db)
             .Where(tenant => db.Invoices.Any(invoice => invoice.TenantId == tenant.Id))
             .Select(tenant => tenant.Id)
             .ToListAsync(cancellationToken);
@@ -196,7 +196,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     private async Task<List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)>> SchedulablePoliciesAsync(CancellationToken cancellationToken)
     {
         // The stock retry row is read also while it is off: it runs while one of the retired stock rows is on (StockRetryEnabled).
-        var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking()
+        var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking().OfOpenTenants(db)
                                     join connection in db.PlatformConnections.AsNoTracking()
                                         on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
                                     where (policy.Enabled || policy.ResourceType == StockRetryPolicy) && policy.ResourceType != "PRODUCTS" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
@@ -699,7 +699,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         now = now.ToUniversalTime();
         var archiveBucket = now.ToUnixTimeSeconds() / ProductMediaArchiveIntervalSeconds;
         var verifyBucket = now.ToUnixTimeSeconds() / ProductMediaVerifyIntervalSeconds;
-        var tenants = await db.Tenants.AsNoTracking()
+        var tenants = await TenantGate.OpenTenants(db)
             // A tenant whose linked pictures are all gone (a reset) but that still has archive records gets its verification,
             // which removes them; the API's hourly sweep removes them too, also while the archive is switched off.
             .Where(tenant => (onlyTenant == null || tenant.Id == onlyTenant)
@@ -770,7 +770,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tested = PlatformProfile.ConnectionCodes;
-        var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking()
+        var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => x.Status == "DRAFT" && x.LastTestedAt != null && x.LastErrorCode != null
                 && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
@@ -811,7 +811,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     internal async Task<int> RetestFailedOperationalConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tested = PlatformProfile.ConnectionCodes;
-        var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking()
+        var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && x.LastErrorCode != null && x.LastErrorCode != ""
                 && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))

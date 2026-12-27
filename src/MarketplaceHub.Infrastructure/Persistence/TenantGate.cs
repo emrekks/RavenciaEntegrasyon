@@ -18,10 +18,13 @@ public static class TenantGate
     public const string ClosedCode = "TENANT_CLOSED";
     public const string ClosedSummary = "Çalışma alanı kapalı; işlem çalışma alanı yeniden açılınca devam eder.";
     // Tenant.Status as the database stores it, for raw SQL.
-    internal const string ClosedStatus = "DISABLED";
+    public const string ClosedStatus = "DISABLED";
 
     public static Task<bool> IsClosedAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id == tenantId && tenant.Status == RecordStatus.Disabled, cancellationToken);
+
+    // The tenants the loops serve.
+    public static IQueryable<Tenant> OpenTenants(AppDbContext db) => db.Tenants.AsNoTracking().Where(tenant => tenant.Status != RecordStatus.Disabled);
 
     public static async Task EnsureOpenAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
