@@ -747,9 +747,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         if (HandedOver(attempt)) return true;
         // The tenant was closed (TenantGate): a read loses its lease here, so the worker cancels it, and the mark lets the reaper put the job
-        // back without spending its attempt. A write is left alone, as on a shutdown: cancelled in flight it could be applied with nothing
+        // back without spending its attempt. A write is left alone (IsStoppedByClosing), as on a shutdown: cancelled in flight it could be applied with nothing
         // recorded. It records the answer it waits for, and its next request is the one the main lock refuses.
-        var stopped = !MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsShutdownProtected(job.JobType) && await TenantGate.IsClosedAsync(db, tenantId, cancellationToken);
+        var stopped = MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsStoppedByClosing(job.JobType) && await TenantGate.IsClosedAsync(db, tenantId, cancellationToken);
         if (!stopped) { job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension); }
         else if (attempt is { CompletedAt: null }) { attempt.ErrorCode = TenantGate.ClosedCode; attempt.ErrorSummary = TenantGate.ClosedSummary; }
         try
@@ -850,7 +850,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // spending its attempt: nothing leases it before the tenant opens again. A write that died is given back only where a second run
             // cannot send twice (ShutdownHandover's types); any other one counts as run, as for an open tenant.
             var tenantClosed = attempt is { CompletedAt: null } && (attempt.ErrorCode == TenantGate.ClosedCode || closedTenants.Contains(job.TenantId)
-                && (!MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsShutdownProtected(job.JobType) || MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)));
+                && (MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsStoppedByClosing(job.JobType) || MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)));
             try
             {
                 if (freeHandover || tenantClosed)

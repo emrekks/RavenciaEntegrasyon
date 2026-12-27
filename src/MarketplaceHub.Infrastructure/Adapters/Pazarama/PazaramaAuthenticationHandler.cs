@@ -21,9 +21,9 @@ public sealed class PazaramaAuthenticationHandler(
     public async Task<PazaramaRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
+        var connection = TenantGate.AsTheWriteFoundIt(db, await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PAZARAMA" && x.ApiVersion == "V1",
-            cancellationToken);
+            cancellationToken));
         if (connection is null) return null;
 
         var credential = await db.PlatformCredentials.AsNoTracking()

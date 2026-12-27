@@ -21,9 +21,9 @@ public sealed class PttAvmAuthenticationHandler(
     public async Task<PttAvmCredentialLoad> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
+        var connection = TenantGate.AsTheWriteFoundIt(db, await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM" && x.ApiVersion == "V1",
-            cancellationToken);
+            cancellationToken));
         if (connection is null) return PttAvmCredentialLoad.Missing;
 
         var credential = await db.PlatformCredentials.AsNoTracking()

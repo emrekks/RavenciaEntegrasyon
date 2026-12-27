@@ -34,6 +34,8 @@ public sealed class TenantGateArchitectureTests
             var ask = handler.Code.IndexOf("TenantGate.EnsureOpenAsync(", load.Index, StringComparison.Ordinal);
             var firstQuery = handler.Code.IndexOf("PlatformCredentials", load.Index, StringComparison.Ordinal);
             Assert.True(ask > 0 && ask < firstQuery, $"{handler.File}: LoadAsync must call TenantGate.EnsureOpenAsync before it reads the credential, or a closed tenant's requests go out.");
+            Assert.True(handler.Code.IndexOf("TenantGate.AsTheWriteFoundIt(db, await db.PlatformConnections", load.Index, StringComparison.Ordinal) > ask,
+                $"{handler.File}: LoadAsync must pass the store through TenantGate.AsTheWriteFoundIt, or a write under way at a closing is recorded as refused though the marketplace took it.");
         });
     }
 

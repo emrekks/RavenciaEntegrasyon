@@ -20,7 +20,7 @@ public sealed class TrendyolAuthenticationHandler(AppDbContext db, IDataProtecti
     public async Task<TrendyolRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL" && x.ApiVersion == "V2", cancellationToken);
+        var connection = TenantGate.AsTheWriteFoundIt(db, await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL" && x.ApiVersion == "V2", cancellationToken));
         var credential = await db.PlatformCredentials.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.RevokedAt == null).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         if (connection is null)
         {

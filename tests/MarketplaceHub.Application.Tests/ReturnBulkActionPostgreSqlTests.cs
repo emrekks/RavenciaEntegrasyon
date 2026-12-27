@@ -434,6 +434,32 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // The tenant closed after the job began: its store is passive, which the instant decision refuses. The return stays open and goes after the reopening.
+    [PostgreSqlFact]
+    public async Task A_return_the_closing_of_the_tenant_held_back_is_not_told_as_failed()
+    {
+        var seed = await SeedAsync("rb-closed");
+        var port = new Port(seed.ExternalLineIds);
+        try
+        {
+            var queued = Assert.Single((await StartAsync(seed, Approve)).Queued);
+            await using var db = fixture.CreateContext();
+            Assert.True(await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(seed.TenantId, Guid.CreateVersion7(), "rb-closed", CancellationToken.None));
+            await Assert.ThrowsAsync<TenantClosedException>(() => RunJobAsync(seed, port, queued.JobId));
+            Assert.Empty(port.Commands);
+            Assert.True(BackgroundRunItemStatuses.IsOpen((await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId)).Status));
+
+            await db.Tenants.Where(x => x.Id == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, RecordStatus.Active));
+            await db.PlatformConnections.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ConnectionStatus.Active));
+            Assert.Equal(JobExecutionResult.Success(), await RunJobAsync(seed, port, queued.JobId));
+            Assert.Single(port.Commands);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // M4: a return whose claim and decisions were deleted (a reset) is told as unknown, never as "not sent".
     [PostgreSqlFact]
     public async Task A_return_deleted_before_its_job_ran_is_told_as_unknown()

@@ -72,6 +72,10 @@ public static class JobTypeRegistry
 
     public static bool IsDestructive(string jobType) => DestructiveJobTypes.Contains(jobType);
 
+    // What the closing of a tenant may cut in the middle and run again after the reopening: a read. A write may have left, and a confirmed
+    // reset must not delete later what it was not confirmed for; both run to their end.
+    public static bool IsStoppedByClosing(string jobType) => !IsShutdownProtected(jobType) && !IsDestructive(jobType);
+
     public static bool IsOrderReadSync(string jobType) => OrderReadSyncJobTypes.Contains(jobType);
     public static bool IsProductCatalogSync(string jobType) => ProductCatalogSyncJobTypes.Contains(jobType);
     public static bool IsOrderInvoiceReconciliation(string jobType) => OrderInvoiceReconciliationJobTypes.Contains(jobType);

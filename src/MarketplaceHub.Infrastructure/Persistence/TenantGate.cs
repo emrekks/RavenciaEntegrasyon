@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -49,12 +50,22 @@ public static class TenantGate
 
     // Asked once, right before a write records that it is sent; from there to the disposal the write runs to its end whatever is closed
     // meanwhile: the request leaves, the marketplace's state is read back and its answer is recorded. So a record of a send always has a
-    // request behind it, and an answer is never lost to a refused read-back. It holds for this context, which the adapters of the scope share.
+    // request behind it, and an answer is never lost to a refused read-back (AsTheWriteFoundIt). It holds for this context, which the adapters of the scope share.
     public static async Task<IDisposable> BeginWriteAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
         await EnsureOpenAsync(db, tenantId, cancellationToken);
         db.WritesUnderWay++;
         return new WriteUnderWay(db);
+    }
+
+    // The connection a client of the scope just loaded, untracked. A closing makes the stores passive in the same transaction, and every client
+    // refuses a passive store under a code of its own; within a write that is under way it gets the store as the write found it. A store
+    // somebody made passive by hand carries no such status and is refused as before.
+    [return: NotNullIfNotNull(nameof(connection))]
+    public static PlatformConnection? AsTheWriteFoundIt(AppDbContext db, PlatformConnection? connection)
+    {
+        if (db.WritesUnderWay > 0 && connection?.StatusBeforeTenantClose is { } before) connection.Status = before;
+        return connection;
     }
 
     private sealed class WriteUnderWay(AppDbContext db) : IDisposable

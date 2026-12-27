@@ -57,6 +57,8 @@ public sealed class ReturnBulkActionJobHandler(IServiceScopeFactory scopes, Time
                     return JobExecutionResult.Retry("RETURN_BULK_NO_DECISION", "İade kararı kaydı bulunamadı; yeniden okunacak.", TimeSpan.FromSeconds(30));
                 if (answer.Error.Code == "CONCURRENCY_CONFLICT")
                     return JobExecutionResult.Retry(answer.Error.Code, "İade bu sırada başka bir işlemle güncellendi; yeniden denenecek.", TimeSpan.FromSeconds(30));
+                // A closing of the tenant makes the store passive, which the instant decision refuses like any passive store: no outcome of this return.
+                await TenantGate.EnsureOpenAsync(db, request.TenantId, cancellationToken);
                 return await ApplyAsync(db, item, new(ReturnBulkStep.Failed, answer.Error.Code, answer.Error.Message), answer.Error.Message, cancellationToken);
             }
             return await ApplyAsync(db, item, verdict, answer.Error?.Message, cancellationToken);

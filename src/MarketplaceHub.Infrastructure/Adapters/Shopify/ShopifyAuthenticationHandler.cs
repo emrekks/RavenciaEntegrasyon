@@ -27,11 +27,11 @@ public sealed class ShopifyAuthenticationHandler(
     {
         await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         TokenRequestFailure = null;
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
+        var connection = TenantGate.AsTheWriteFoundIt(db, await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             // The API version comes from the server's settings; the version stored on the connection is the one it
             // was last verified with, so raising the setting does not cut every connection off.
             x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "SHOPIFY",
-            cancellationToken);
+            cancellationToken));
         var credential = await db.PlatformCredentials.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.RevokedAt == null)
             .OrderByDescending(x => x.CreatedAt)
