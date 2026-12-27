@@ -54,7 +54,7 @@ function Line({ notification, unread, title, name, text, platformCode, expanded,
   return <article className={`rv-notification-history-item ${unread ? 'is-unread' : 'is-read'}${expanded ? ' is-expanded' : ''}`}>
     <Tile notification={notification} platformCode={platformCode} />
     <button type="button" className="rv-notification-open" aria-expanded={expanded} onClick={onToggle}>
-      <span className="sr-only">{kindNames[bellKind(notification)]}{unread ? ', okunmamış' : ''}: </span>
+      <span className="sr-only">{kindNames[bellKind(notification)]}{unread ? ', Okunmamış' : ''}: </span>
       <strong className="rv-notification-title">{title}</strong>
       <span className="rv-notification-text">{text}</span>
     </button>

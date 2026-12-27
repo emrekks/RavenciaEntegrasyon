@@ -236,7 +236,7 @@ describe('the bell on its history', () => {
     expect(titles()).toEqual(['Yeni Sipariş', 'Hata', 'Uyarı', 'Bilgi', 'Bilgi 2'])
     expect(new Set(Array.from(host!.querySelectorAll('.rv-notification-history-item.is-unread')).map(item => item.className)).size).toBe(1)
     expect(Array.from(host!.querySelectorAll('.rv-notification-kind')).map(badge => badge.className.split('is-')[1])).toEqual(['order', 'problem', 'problem', 'info', 'info'])
-    expect(host!.querySelectorAll('.rv-notification-open')[1].textContent).toContain('Sorun, okunmamış: Hata')
+    expect(host!.querySelectorAll('.rv-notification-open')[1].textContent).toContain('Sorun, Okunmamış: Hata')
     click(tab('Sorunlar'))
     expect(titles()).toEqual(['Hata', 'Uyarı'])
   })

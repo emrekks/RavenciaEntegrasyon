@@ -162,7 +162,7 @@
   .rv-notification-history-heading { gap: 0; padding: 0 4px 0 14px; }
   .rv-notification-switch { height: 44px; padding: 0 4px; font-size: 12.5px; }
   .rv-notification-mark-all, .rv-notification-clear, .rv-notification-mark { width: 44px; height: 44px; }
-  .rv-notification-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 8px 8px; }
+  .rv-notification-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 8px 8px; padding: 4px; }
   .rv-notification-filters > button { position: relative; flex-direction: column; gap: 3px; height: 50px; padding: 0; font-size: 12px; line-height: 1.2; }
   .rv-notification-filters > button > b { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 17px; height: 16px; padding: 0 4px; font-size: 10.5px; }
   .rv-notification-history-item { grid-template-columns: 36px minmax(0, 1fr) auto 44px; column-gap: 10px; padding: 8px 4px 8px 14px; --rv-row-line: 44px; }
