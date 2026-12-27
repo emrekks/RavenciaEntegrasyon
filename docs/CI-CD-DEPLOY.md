@@ -1257,7 +1257,8 @@ depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlü
 **Proje.** Sahip işi claude.ai/code → Projects altındaki "Ravencia" projesine yazar. Projeye iki depo (bu depo ve `emrekks/ravencia-ozel`)
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
-dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md` ve `KARARLAR.md` için verir).
+dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
+altındaki sorgu dosyaları için verir).
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
 yalnız onu `main`'den indirip çalıştıran satırlar durur:
