@@ -136,7 +136,7 @@ start_memory() {
   find_clone
   if [[ -z "$clone" ]]; then clone_once; [[ -z "$clone" ]] || fresh=1; fi
   if [[ -z "$clone" ]] || ! is_private_origin || [[ ! -r "$clone/DURUM.md" ]] || ! read_state; then
-    echo "Private memory ($repository) could not be read: no usable clone. Try the gh command in CLAUDE.md \"Memory\"; if that fails too, say so in the first answer."
+    echo "Private memory ($repository) could not be read: no usable clone. Try the gh command in CLAUDE.md \"Memory\"; if that fails too, say so in the first answer. What must be connected: CLAUDE.md \"Start of a session\"."
     return 0
   fi
   if ((!fresh)); then

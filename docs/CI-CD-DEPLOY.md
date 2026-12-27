@@ -1254,6 +1254,21 @@ depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlü
 4. Yayın komutundan sonra sahibine üç şey yazılır: canlı sürüm (`live:` satırı), canlı denetimin sonucu, ekranda bakacağı tek yer.
 5. Özel depodaki durum dosyası güncellenir, yeni karar karar dosyasına yazılır, ikisi de itilir.
 
+**Yeni oturum.** İş "Ravencia" projesinden yönetilir; hangi oturum olursa olsun önce neyin bağlı olduğuna bakar, sonra öğrendiğini ötekilerin
+okuduğu yere yazar.
+
+| Oturum | Bağlı olması gereken | İlk adım |
+| --- | --- | --- |
+| Sahibin bilgisayarı | `gh auth status` `emrekks` hesabını gösterir; `gh repo view emrekks/ravencia-ozel` yanıt verir | `.claude/worktrees/` altında çalışma kopyası, `link-web-deps.sh`; hafıza kancası `DURUM.md`'yi oturuma vermiş olmalı |
+| Proje iş parçacığı | Projeye iki depo ve "Ravencia" bulut ortamı | `cloud-session-start.sh`, sonra özel depodan `DURUM.md` ve `KARARLAR.md` |
+| Zamanlanmış görev | Projenin içinde kurulmuş olması | Talimatı özel depodaki `sabah-denetimi.md` |
+
+Biri eksikse oturum ilk yanıtında hangisi olduğunu ve sahibin atacağı tek adımı söyler (kendi terminalinde `gh auth login`, ya da proje
+ayarlarında depoyu bağlamak); jeton ya da şifre istemez, yazmaz. Bilginin gideceği yer: sahibin kararı `KARARLAR.md`'ye; canlıda ne olduğu,
+açık iş ve sahipten beklenen `DURUM.md`'ye; her oturumu bağlayan kural `CLAUDE.md`'ye ya da bu kılavuza (yayınla); projeye ait iş, sahibin
+projeye yazacağı tek cümle olarak kendisine ve açık satır olarak `DURUM.md`'ye. Yalnız bir konuşmada ya da tek oturumun yerel notunda kalan
+bilgi öteki oturumlar için yoktur.
+
 **Proje.** Sahip işi claude.ai/code → Projects altındaki "Ravencia" projesine yazar. Projeye iki depo (bu depo ve `emrekks/ravencia-ozel`)
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
