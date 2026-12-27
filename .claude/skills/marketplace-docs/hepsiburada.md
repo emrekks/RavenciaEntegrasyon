@@ -248,7 +248,9 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   Hepsiburada order's and package's İndirim is 0. Live read-only SQL, 26 Dec 2026: on all 89 lines carrying it
   `merchantUnitPrice = unitPrice + hbDiscount` and `merchantUnitPrice + merchantDiscount` is a whole-lira list price; on all 81
   orders with one and a `Payment` record the payment equals the sum of `unitPrice` (none equals that minus the discount).
-  `HepsiburadaSellerDiscountPostgreSqlTests` pins it for packages read apart.
+  `HepsiburadaSellerDiscountPostgreSqlTests` pins it for packages read apart. Again on 27 Dec 2026: on all 103 orders without a cancellation (89 with
+  such a discount) the unit prices are the order's amount, and on all 96 with a `Payment` record, 18 of them with a return or a claim, the payment. The 7 cancelled lines kept
+  their price and discount. No stored line has more than one unit, so a price a unit of several is not measured.
 - Hepsiburada's own campaign discount: the line's `hbDiscount.unitPrice.amount`. Hepsiburada credits it as a `CampaignDiscount` record grossed up from the product's VAT to 20 %
   (100 at 10 % -> 109.09; `CampaignDiscountRefund` gives it back on a return). The order's and package's
   `totalPrice` is the price paid, without it. Since 6 Nov 2026 it is the line's `PlatformDiscount` and counts in the

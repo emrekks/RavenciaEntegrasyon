@@ -183,6 +183,8 @@ UTC, ISO with Z.
   columns blank. The decimal format is not stated by Shopify, and no real export file was checked. The panel takes only
   digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`. The
   file's amounts are written once, on import; every later API read writes its own, a real 0 included.
+- `originalUnitPriceSet` is the price before discounts: on the 3 discounted packages prices x units are the gross, not the amount paid. All 25 stored cancelled
+  lines have it at 0 (live read-only SQL, 27 Dec 2026); why is not known, so such a price says nothing of what was paid.
 - Order amounts (`currentTotalPriceSet`, `currentTotalDiscountsSet`, `totalDiscountsSet`, `totalRefundedSet`): one that came without
   a readable `amount` refuses the order (`ORDER_TOTAL_UNREADABLE`, `ORDER_DISCOUNT_UNREADABLE` or `ORDER_REFUND_UNREADABLE` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
   never 0; a line without a readable `originalUnitPriceSet` is left out and counted on its package

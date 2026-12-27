@@ -9,10 +9,10 @@ public sealed class InvoiceRemovedUnitsPolicyTests
 {
     private static readonly Guid[] Ids = [.. Enumerable.Range(1, 14).Select(number => new Guid(number, 0, 0, new byte[8]))];
 
-    private static readonly InvoiceTotalsReading Plain = new(false, false, false);
+    private static readonly InvoiceTotalsReading Plain = new(false, false, false, true);
 
-    // plain: the line itself says it was sold without a discount.
-    private static InvoiceRemovalLine Line(int id, decimal price, decimal ordered = 1, decimal cancelled = 0, decimal returned = 0, bool plain = false) => new(Ids[id], price, ordered, cancelled, returned, plain);
+    // plain: the line itself says it was sold without a discount. The price is the one before the discount unless a test says otherwise.
+    private static InvoiceRemovalLine Line(int id, decimal price, decimal ordered = 1, decimal cancelled = 0, decimal returned = 0, bool plain = false) => new(Ids[id], price, ordered, cancelled, returned, InvoicePriceBasis.BeforeDiscount, plain);
     private static InvoiceRemovedPart Returned(int id) => new(Ids[id], InvoiceRemovalKind.Returned);
     private static InvoiceRemovedPart Cancelled(int id) => new(Ids[id], InvoiceRemovalKind.Cancelled);
     private static InvoiceOrderTotals Totals(decimal gross, decimal discount = 0) => new(gross, discount, gross - discount);
@@ -128,7 +128,7 @@ public sealed class InvoiceRemovedUnitsPolicyTests
         Assert.Equal(Totals(200, 15), Amount([Line(0, 100, 3, 1, 1)], [Returned(0)], Totals(200, 15)));
         // Without a discount in the total the other one can still have had one; unless its line says it had none.
         Assert.Null(Amount(lines, [Returned(1)], Totals(150)));
-        Assert.Equal(Totals(150), Amount([lines[0], lines[1] with { SoldWithoutDiscount = true }, lines[2]], [Returned(1)], Totals(150)));
+        Assert.Equal(Totals(150), Amount([lines[0], lines[1] with { PaidAtItsPrice = true }, lines[2]], [Returned(1)], Totals(150)));
     }
 
     [Fact]
@@ -156,6 +156,42 @@ public sealed class InvoiceRemovedUnitsPolicyTests
         Assert.Null(Amount(lines, [Returned(1)], new(160, 10, 160)));
         Assert.Null(Amount(lines, [Returned(1)], new(0, 0, 0)));
         Assert.False(CanInclude(Returned(1), lines, Totals(129.90m)));
+    }
+
+    // Review of 27 Dec 2026: 3 x 66.67 paid and a cancelled 100 add up to the 300 the kept ones cost before their discount.
+    [Fact]
+    public void Prices_are_only_compared_with_a_total_of_their_kind()
+    {
+        static InvoiceRemovalLine As(InvoicePriceBasis basis, InvoiceRemovalLine line) => line with { Basis = basis };
+        InvoiceRemovalLine[] Lines(InvoicePriceBasis kept, InvoicePriceBasis gone) => [As(kept, Line(0, 66.67m, 3)), As(gone, Line(1, 100, cancelled: 1, plain: true))];
+        var (before, after) = (InvoicePriceBasis.BeforeDiscount, InvoicePriceBasis.AfterDiscount);
+        Assert.Null(Amount(Lines(after, after), [Cancelled(1)], Totals(300, 100)));
+        // Without a discount anywhere both kinds are the same amount.
+        Assert.Equal(Totals(300.01m), Amount(Lines(after, after), [Cancelled(1)], Totals(200.01m)));
+        Assert.Equal(Totals(300.01m), Amount(Lines(before, before), [Cancelled(1)], Totals(200.01m)));
+        foreach (var other in new[] { InvoicePriceBasis.Unknown, InvoicePriceBasis.HidesDiscount, before })
+        {
+            Assert.Null(Amount(Lines(after, other), [Cancelled(1)], Totals(200.01m)));
+            Assert.Null(Amount(Lines(other, after), [Cancelled(1)], Totals(200.01m)));
+        }
+        Assert.True(new InvoiceRemovedUnitsPolicy(Lines(before, InvoicePriceBasis.HidesDiscount), Totals(200.01m), Totals(200.01m), false, Plain).DiscountKnown);
+        Assert.False(new InvoiceRemovedUnitsPolicy(Lines(after, before), Totals(200.01m), Totals(200.01m), false, Plain).TotalsExplained);
+        // A gift need not say what kind of price it is.
+        Assert.Equal(Totals(200), Amount([Line(0, 100), Line(1, 100, returned: 1), As(InvoicePriceBasis.Unknown, Line(2, 0))], [Returned(1)], Totals(200)));
+    }
+
+    // Where a cancelled line can come back with its discount or its price set to 0, nothing tells what was paid for the unit.
+    [Fact]
+    public void A_cancelled_unit_is_refused_where_its_line_may_have_been_emptied()
+    {
+        var emptied = Plain with { CancelledLinesStay = false };
+        InvoiceRemovalLine[] lines = [Line(0, 100), Line(1, 60, 2, 1, 1, true), Line(2, 0, cancelled: 1, plain: true), Line(3, 40, returned: 1, plain: true)];
+        Assert.Null(Amount(lines, [Cancelled(1)], Totals(260), reading: emptied));
+        Assert.Null(Amount(lines, [Cancelled(2)], Totals(260), reading: emptied));
+        Assert.Null(Amount(lines, InvoiceRemovedUnitsPolicy.Parts(lines).ToArray(), Totals(260), reading: emptied));
+        Assert.Equal(Totals(140), Amount(lines, [Returned(3)], Totals(100), reading: emptied));
+        Assert.Null(Amount(lines, [Returned(1)], Totals(100), reading: emptied));
+        Assert.Equal(Totals(160), Amount(lines, [Returned(1)], Totals(100)));
     }
 
     [Fact]

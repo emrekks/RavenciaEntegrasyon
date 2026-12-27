@@ -641,6 +641,11 @@ purpose (`TurkeyTime.cs`).
   2 Dec 2026 every stored line still carries both names. The order mapper and reports read the v2 names
   (`TrendyolJsonMapper.Orders.cs`, `ReportsService.cs`); return amounts (`ReturnMarketplaceAmounts`) read the old name
   first and fall back to the v2 one.
+- The stored unit price is the one after the seller's and Trendyol's discount: `lineUnitPrice` (`price` on older lines) on all 3678 stored lines;
+  no line has `lineItemPrice` at its top level. Live read-only SQL, 27 Dec 2026, packages without a cancellation, return or claim: on all 1917 discounted
+  ones the prices x units are the package's net (1915 exactly, 2 with a line of several units one kuruş off) and on none its gross; on the 401
+  without a discount they are both. Where the whole set differed, 27 packages, one of the order's lines had no package allocation; with it all 27 match.
+- A cancelled line keeps its price and its discount (same check): on all 101 cancelled packages, 78 of them discounted, its lines are the package's net.
 
 ## Micro export flags (16 Nov 2026)
 - The order package carries `micro` (true for a micro-export order; independent of `countryCode`) and `3pByTrendyol`

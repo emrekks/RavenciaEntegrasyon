@@ -3,9 +3,15 @@ namespace MarketplaceHub.Domain;
 /// <summary>Which units of a line left the sale: cancelled ones or returned ones.</summary>
 public enum InvoiceRemovalKind { Cancelled, Returned }
 
+/// <summary>
+/// What a line's stored unit price is: before the seller's discount (it adds up to a total's gross) or after it (to the amount paid).
+/// HidesDiscount: the line names a discount neither its price nor the totals show.
+/// </summary>
+public enum InvoicePriceBasis { Unknown, HidesDiscount, BeforeDiscount, AfterDiscount }
+
 /// <summary>An order line with its cancelled and returned units, as the question "faturaya dahil edilsin mi?" sees it.</summary>
-/// <param name="SoldWithoutDiscount">The line itself, as the marketplace sent it, says it carried no discount; false when that is not known.</param>
-public sealed record InvoiceRemovalLine(Guid OrderLineId, decimal UnitPrice, decimal Ordered, decimal Cancelled, decimal Returned, bool SoldWithoutDiscount = false)
+/// <param name="PaidAtItsPrice">The line itself, as the marketplace sent it, says the customer paid its stored price for a unit; false when that is not known.</param>
+public sealed record InvoiceRemovalLine(Guid OrderLineId, decimal UnitPrice, decimal Ordered, decimal Cancelled, decimal Returned, InvoicePriceBasis Basis = InvoicePriceBasis.Unknown, bool PaidAtItsPrice = false)
 {
     public decimal CancelledUnits => Math.Clamp(Cancelled, 0m, Math.Max(0m, Ordered));
     public decimal ReturnedUnits => Math.Clamp(Returned, 0m, Math.Max(0m, Ordered) - CancelledUnits);
@@ -19,8 +25,10 @@ public readonly record struct InvoiceRemovedPart(Guid OrderLineId, InvoiceRemova
 /// What a marketplace's totals say of the units that left the sale, as its order mapper builds them. TotalsLeaveCancelledOut: a
 /// cancelled unit's price and its discount are in no total while another unit is still sold, so a total never speaks for one.
 /// SharesCancelledDiscount, SharesReturnedDiscount: with such units in the order the discount in the totals is a calculated share.
+/// CancelledLinesStay: a cancelled line is known to keep the price and the discount it was sold with. Where it can come back with either
+/// set to 0, neither the line nor a total made of it says what the customer paid for the unit, and the unit is refused.
 /// </summary>
-public sealed record InvoiceTotalsReading(bool TotalsLeaveCancelledOut, bool SharesCancelledDiscount, bool SharesReturnedDiscount);
+public sealed record InvoiceTotalsReading(bool TotalsLeaveCancelledOut, bool SharesCancelledDiscount, bool SharesReturnedDiscount, bool CancelledLinesStay);
 
 /// <summary>
 /// The totals of a sale invoice that holds removed units the owner chose to include (owner, 27 Dec 2026: "ürün dahil edilsin mi
@@ -30,11 +38,14 @@ public sealed record InvoiceTotalsReading(bool TotalsLeaveCancelledOut, bool Sha
 /// own) are used as they are, but only when no other choice of units adds up to the same amount: then it is certain which units
 /// the total, and a discount in it, is of.</item>
 /// <item>Otherwise the chosen units' prices are the amount, while no discount is known anywhere, every total is the lines' own prices
-/// for some of the units, and each included unit is known to have been sold without a discount: its own line says so, or a total
+/// for some of the units, and each included unit is known to have been paid at its price: its own line says so, or a total
 /// without a discount can only be right with that unit in it. A discount that left the totals with its unit is seen by neither, so
 /// a unit nothing is known of is refused.</item>
 /// <item>Otherwise there is no exact amount and the choice is refused.</item>
 /// </list>
+/// Prices are only compared with a total of their own kind (InvoicePriceBasis): before the discount with the gross, after it with the
+/// amount paid. Lines of two kinds, or of an unknown one, are refused. Prices after the discount beside a total that states one are
+/// refused as well: the invoice itself adds its lines up to the gross (InvoiceAmounts.TryCalculatePackage), which they do not make.
 /// Nothing included is not asked here: that is InvoiceSaleReturnPolicy, unchanged. One object an order: what its totals can be made
 /// of is worked out once.
 /// </summary>
@@ -48,6 +59,7 @@ public sealed class InvoiceRemovedUnitsPolicy
     private readonly IReadOnlyList<InvoiceRemovedPart> parts;
     private readonly InvoiceTotalsReading reading;
     private readonly bool discountElsewhere;
+    private readonly InvoicePriceBasis basis;
     private readonly Total? own;
     private readonly Total? order;
 
@@ -61,18 +73,23 @@ public sealed class InvoiceRemovedUnitsPolicy
     {
         (this.lines, this.reading, this.discountElsewhere) = (lines, reading, discountElsewhere);
         parts = Parts(lines);
+        // A 0 TL gift adds nothing up, so it need not say what kind of price it is.
+        var bases = lines.Where(line => line.UnitPrice != 0).Select(line => line.Basis).Distinct().ToList();
+        basis = lines.Any(line => line.Basis == InvoicePriceBasis.HidesDiscount) ? InvoicePriceBasis.HidesDiscount : bases.Count == 1 ? bases[0] : InvoicePriceBasis.Unknown;
         var priced = PricedChoices();
         own = Read(totals, priced);
         order = Read(orderTotals, priced);
-        DiscountKnown = discountElsewhere || own?.Amounts.DiscountAmount > 0 || order?.Amounts.DiscountAmount > 0;
+        DiscountKnown = discountElsewhere || basis == InvoicePriceBasis.HidesDiscount || own?.Amounts.DiscountAmount > 0 || order?.Amounts.DiscountAmount > 0;
         // An order total that does not add up holds an amount nobody explained; one that was never read says nothing.
-        TotalsExplained = own?.Choices.Count > 0 && (order is null ? orderTotals.PayableAmount <= 0 : order.Choices.Count > 0);
+        TotalsExplained = PricesAddUp && own?.Choices.Count > 0 && (order is null ? orderTotals.PayableAmount <= 0 : order.Choices.Count > 0);
     }
 
     public bool DiscountKnown { get; }
 
     /// <summary>The totals are the lines' own prices for some of the units.</summary>
     public bool TotalsExplained { get; }
+
+    private bool PricesAddUp => basis is InvoicePriceBasis.BeforeDiscount or InvoicePriceBasis.AfterDiscount;
 
     /// <summary>The parts asked about, in the lines' order; empty unless some unit of the order is still sold.</summary>
     public static IReadOnlyList<InvoiceRemovedPart> Parts(IReadOnlyCollection<InvoiceRemovalLine> lines) =>
@@ -82,16 +99,17 @@ public sealed class InvoiceRemovedUnitsPolicy
     /// <returns>The invoice's totals with these units included; null when they cannot be known exactly.</returns>
     public InvoiceOrderTotals? Totals(IReadOnlyCollection<InvoiceRemovedPart> included)
     {
-        var target = Gross(included);
-        if (target <= 0 || own is null) return null;
+        var target = PriceOf(included);
+        if (target <= 0 || own is null || !PricesAddUp || basis == InvoicePriceBasis.AfterDiscount && DiscountKnown) return null;
+        if (!reading.CancelledLinesStay && included.Any(part => part.Kind == InvoiceRemovalKind.Cancelled)) return null;
         foreach (var candidate in new[] { own, order })
         {
             // The order's totals speak for more units than its packages': they cannot hold less discount than those.
-            if (candidate is null || Math.Abs(candidate.Amounts.GrossAmount - target) > Tolerance || candidate.Amounts.DiscountAmount + Tolerance < own.Amounts.DiscountAmount) continue;
+            if (candidate is null || Math.Abs(OfItsKind(candidate.Amounts) - target) > Tolerance || candidate.Amounts.DiscountAmount + Tolerance < own.Amounts.DiscountAmount) continue;
             if (Uncertain(candidate.Amounts, included) || candidate.Choices.Count == 0 || !candidate.Choices.All(choice => SameUnits(choice, included))) continue;
             return candidate.Amounts;
         }
-        return !DiscountKnown && TotalsExplained && included.All(SoldAtItsPrice) ? new(target, 0m, target) : null;
+        return !DiscountKnown && TotalsExplained && included.All(PaidAtItsPrice) ? new(target, 0m, target) : null;
     }
 
     /// <summary>Some choice holding this part has an exact amount, the current one with it added tried first; that choice, or null.</summary>
@@ -107,11 +125,16 @@ public sealed class InvoiceRemovedUnitsPolicy
         ? parts.Any(part => part.Kind == InvoiceRemovalKind.Cancelled ? reading.SharesCancelledDiscount : reading.SharesReturnedDiscount)
         : discountElsewhere && included.Any(part => part.Kind == InvoiceRemovalKind.Cancelled);
 
-    private bool SoldAtItsPrice(InvoiceRemovedPart part) => lines.First(line => line.OrderLineId == part.OrderLineId) is { } line && (line.UnitPrice == 0 || line.SoldWithoutDiscount)
-        || new[] { own, order }.Any(total => total is { Amounts.DiscountAmount: 0m, Choices.Count: > 0 } && total.Choices.All(choice => choice.Contains(part)));
+    // Where a cancellation can set a line's discount to 0, a line with cancelled units says nothing of its returned ones, and a total made of it neither.
+    private bool PaidAtItsPrice(InvoiceRemovedPart part) => lines.First(line => line.OrderLineId == part.OrderLineId) is { } line
+        && (line.UnitPrice == 0 || (reading.CancelledLinesStay || line.CancelledUnits == 0)
+            && (line.PaidAtItsPrice || new[] { own, order }.Any(total => total is { Amounts.DiscountAmount: 0m, Choices.Count: > 0 } && total.Choices.All(choice => choice.Contains(part)))));
 
-    private Total? Read(InvoiceOrderTotals totals, IReadOnlyList<(IReadOnlyCollection<InvoiceRemovedPart> Choice, decimal Gross)> priced) =>
-        Normal(totals) is not { } amounts ? null : new(amounts, [.. priced.Where(item => Math.Abs(item.Gross - amounts.GrossAmount) <= Tolerance).Select(item => item.Choice)]);
+    // The total the lines' prices add up to.
+    private decimal OfItsKind(InvoiceOrderTotals amounts) => basis == InvoicePriceBasis.AfterDiscount ? amounts.PayableAmount : amounts.GrossAmount;
+
+    private Total? Read(InvoiceOrderTotals totals, IReadOnlyList<(IReadOnlyCollection<InvoiceRemovedPart> Choice, decimal Price)> priced) =>
+        Normal(totals) is not { } amounts ? null : new(amounts, [.. priced.Where(item => Math.Abs(item.Price - OfItsKind(amounts)) <= Tolerance).Select(item => item.Choice)]);
 
     // Gross, discount and payable that fit each other; null when they do not say what the units cost.
     private static InvoiceOrderTotals? Normal(InvoiceOrderTotals totals)
@@ -125,12 +148,12 @@ public sealed class InvoiceRemovedUnitsPolicy
     }
 
     // Every choice of units a total can hold, with its price.
-    private List<(IReadOnlyCollection<InvoiceRemovedPart> Choice, decimal Gross)> PricedChoices()
+    private List<(IReadOnlyCollection<InvoiceRemovedPart> Choice, decimal Price)> PricedChoices()
     {
         InvoiceRemovedPart[] held = [.. parts.Where(part => part.Kind == InvoiceRemovalKind.Returned || !reading.TotalsLeaveCancelledOut)];
         IEnumerable<int> masks = held.Length <= MaximumCombinedParts ? Enumerable.Range(0, 1 << held.Length) : [];
         IEnumerable<InvoiceRemovedPart[]> choices = held.Length > MaximumCombinedParts ? [[], held] : masks.Select(mask => held.Where((_, index) => (mask & 1 << index) != 0).ToArray());
-        return [.. choices.Select(choice => ((IReadOnlyCollection<InvoiceRemovedPart>)choice, Gross(choice)))];
+        return [.. choices.Select(choice => ((IReadOnlyCollection<InvoiceRemovedPart>)choice, PriceOf(choice)))];
     }
 
     private static decimal Quantity(InvoiceRemovalLine line, IReadOnlyCollection<InvoiceRemovedPart> included) =>
@@ -138,7 +161,7 @@ public sealed class InvoiceRemovedUnitsPolicy
         + (line.CancelledUnits > 0 && included.Contains(new(line.OrderLineId, InvoiceRemovalKind.Cancelled)) ? line.CancelledUnits : 0m)
         + (line.ReturnedUnits > 0 && included.Contains(new(line.OrderLineId, InvoiceRemovalKind.Returned)) ? line.ReturnedUnits : 0m);
 
-    private decimal Gross(IReadOnlyCollection<InvoiceRemovedPart> included) => lines.Sum(line => MoneyRounding.Round(Math.Max(0m, Quantity(line, included)) * line.UnitPrice));
+    private decimal PriceOf(IReadOnlyCollection<InvoiceRemovedPart> included) => lines.Sum(line => MoneyRounding.Round(Math.Max(0m, Quantity(line, included)) * line.UnitPrice));
 
     // The same units on the invoice; a 0 TL gift carries no amount, so it does not tell two choices apart.
     private bool SameUnits(IReadOnlyCollection<InvoiceRemovedPart> one, IReadOnlyCollection<InvoiceRemovedPart> other) =>

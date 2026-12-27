@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -849,7 +850,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         OrderedQuantity = quantity,
         UnitPrice = unitPrice,
         VatRate = 20m,
-        SourceSnapshotJson = """{"vatRate":20}""",
+        SourceSnapshotJson = JsonSerializer.Serialize(new { vatRate = 20, lineGrossAmount = unitPrice }),
         RawStatus = "Delivered"
     };
 

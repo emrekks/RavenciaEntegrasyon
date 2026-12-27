@@ -175,7 +175,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         UnitPrice = unitPrice,
         VatRate = 20m,
         // The marketplace reported the rate (owner rule 7, 5 Nov 2026: a line without a reported rate is unknown).
-        SourceSnapshotJson = """{"vatRate":20}""",
+        SourceSnapshotJson = GrossPrice(unitPrice, ",\"vatRate\":20"),
         RawStatus = "Delivered"
     };
 

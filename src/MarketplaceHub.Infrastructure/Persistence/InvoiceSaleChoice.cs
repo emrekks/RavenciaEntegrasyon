@@ -41,7 +41,11 @@ internal sealed record InvoiceSaleChoice(InvoiceSaleBasis? Basis, IReadOnlyList<
         var byId = sourceLines.ToDictionary(line => line.Id);
         var platform = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId)
             .Select(connection => connection.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        lines = [.. lines.Select(line => line with { SoldWithoutDiscount = OrderLineDiscountEvidence.SoldWithoutDiscount(platform, byId[line.OrderLineId].SourceSnapshotJson) })];
+        lines = [.. lines.Select(line =>
+        {
+            var (basis, paid) = OrderLineDiscountEvidence.Read(platform, byId[line.OrderLineId].SourceSnapshotJson, line.UnitPrice);
+            return line with { Basis = basis, PaidAtItsPrice = paid };
+        })];
         var policy = new InvoiceRemovedUnitsPolicy(lines, totals, new(order.GrossAmount, order.DiscountAmount, order.NetAmount), await CancelledPackageDiscountAsync(db, order, cancellationToken),
             OrderLineDiscountEvidence.Reading(platform));
         var removal = lines.ToDictionary(line => line.OrderLineId);

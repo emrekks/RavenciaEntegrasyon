@@ -252,6 +252,8 @@ them per connection, and a STAGE connection is read every 10 min at most.
   and the funder is named only inside the free text. The mapper takes `discountAmount` as the order's discount
   (`PazaramaOrderMapper.cs:100`), never as PlatformDiscount; nothing is parsed from the text. Owner asked 7 Nov 2026
   ("Api yollamıyor mu?"): the API sends the amount only in that text, no structured funder field.
+- Not known: whether `salePrice` is before or after a `discountAmount` that is not 0, and what a cancelled line's becomes (live, 27 Dec 2026: 0 on all 24
+  lines, none of them cancelled). The mapper takes it as before.
 - Due date: the lines' `estimatedShippingDate` (the earliest) fills ShipmentDueAt (5/5 orders in 60 days).
 - Returns page sort (11 Nov 2026): `ReturnClaim.RequestedAt` is the claim request date the İadeler page sorts by (default "En Yeni İade Talebi"); a claim without it lists last, never guessed. Pazarama: getRefund `refundDate` (Istanbul, `PazaramaReturnMapper.Instant`).
 

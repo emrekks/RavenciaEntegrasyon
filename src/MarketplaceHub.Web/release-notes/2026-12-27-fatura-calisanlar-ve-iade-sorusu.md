@@ -14,5 +14,6 @@ Fatura kestiğinde ya da yeniden gönderdiğinde üst çubuktaki Çalışanlar'd
 
 Faturası kesilmemiş bir siparişte ürünün bir kısmı iade ya da iptal edildiyse Fatura Oluşturma Önizlemesi her ürün için sorar. Çıkar seçili gelir; dokunmazsan fatura eskisi gibi kesilir. Dahil Et seçersen tutar yeniden hesaplanır ve onaydan önce ekranda görünür.
 
-- Ürünün indirimsiz satıldığı pazaryeri verisinden doğrulanamıyorsa Dahil Et kapalıdır; nedeni altında yazar.
+- Müşterinin o ürüne ne ödediği pazaryeri verisinden kesin bilinmiyorsa Dahil Et kapalıdır; nedeni altında yazar.
+- N11, Pazarama, PTT AVM ve Shopify'da iptal edilen ürün dahil edilemez; Trendyol'da siparişte indirim varsa kapalıdır.
 - Dahil ettiğin iade için fatura kesildikten sonra İade Belgesi Gerekli uyarısı açılır.

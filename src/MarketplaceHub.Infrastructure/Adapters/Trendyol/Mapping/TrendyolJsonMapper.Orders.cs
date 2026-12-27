@@ -44,7 +44,7 @@ public static partial class TrendyolJsonMapper
                                 throw new JsonException("Order line has no line ID.");
                             if (!TryDecimal(line, out var quantity, "quantity") || quantity <= 0)
                                 throw new JsonException($"Order line {externalLineId} has no valid positive quantity.");
-                            if (!TryDecimal(line, out var unitPrice, "lineItemPrice", "lineUnitPrice", "lineGrossAmount", "price", "amount") || unitPrice < 0)
+                            if (!TryDecimal(line, out var unitPrice, TrendyolUnitPrice.Fields) || unitPrice < 0)
                                 throw new JsonException($"Order line {externalLineId} has no valid unit price.");
                             // vatBaseAmount is an amount, not a rate. A line without vatRate is kept (G30); its rate is taken
                             // from the package's other lines when they agree, otherwise it is reported below.

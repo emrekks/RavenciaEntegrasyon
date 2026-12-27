@@ -239,6 +239,9 @@ PTTAVM_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORD
   indirim bilgisi") apart (`pttavm-api-son.md:1632-1634`, 1848-1850); the mapper reads only `IndirimToplam`
   (`PttAvmOrderMapper.cs:71`). Live, the 3 lines of 60 days have both at 0, so the split was never seen on a real
   discount: not read yet. No list price field, only the amounts with and without VAT.
+- Coupon: `couponAmount` ("Kupon tutar bilgisi", `pttavm-api-son.md:1635`) is documented on the line; no stored line has it (live, 27 Dec 2026, 4 lines) and the
+  mapper does not read it, so whether `KdvDahilToplamTutar` is before or after it is not known. A line with one other than 0 closes "Dahil Et"
+  (`OrderLineDiscountEvidence`). The one cancelled line has `IndirimToplam` 0; whether PTT AVM sets it to 0 on a cancellation is not known.
 - No shipment due date in the order API (the field table near `pttavm-api-son.md:1600-1660` has IslemTarihi only):
   ShipmentDueAt stays empty (0/2 orders), so the reports cannot measure late shipping on PTT AVM and say so.
 - Returns page sort (11 Nov 2026): `ReturnClaim.RequestedAt` is the claim request date the İadeler page sorts by (default "En Yeni İade Talebi"); a claim without it lists last, never guessed. PTT AVM has no claim (a return is an order line in iade status), so RequestedAt stays empty and its returns list last.

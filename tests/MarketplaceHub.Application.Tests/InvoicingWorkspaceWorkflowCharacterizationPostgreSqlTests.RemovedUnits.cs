@@ -23,6 +23,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         return world;
     }
 
+    // A Trendyol line that only says its price before the discount, so a discounted total can be made of its lines.
+    private static string GrossPrice(decimal price, string more = "") => $"{{\"lineGrossAmount\":{price.ToString(System.Globalization.CultureInfo.InvariantCulture)}{more}}}";
+
     private static void GiveBack(OrderLine line, decimal units) => line.ReturnedQuantity = line.DeliveredQuantity = line.ShippedQuantity = units;
 
     private static InvoiceRemovedUnitChoice Include(InvoiceWorkspacePreviewItem row, string kind) => Assert.Single(InvoiceRemovedUnitChoicePolicy.Choices(
@@ -173,7 +176,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     {
         var world = RemovedWorld("removed-changed");
         world.Lines[1].OrderedQuantity = 2m;
-        world.Lines[1].UnitPrice = 30m;
+        (world.Lines[1].UnitPrice, world.Lines[1].SourceSnapshotJson) = (30m, GrossPrice(30m, ",\"vatRate\":20"));
         world.Lines[1].ShippedQuantity = world.Lines[1].DeliveredQuantity = 2m;
         await WithWorldAsync(world, async () =>
         {
@@ -236,7 +239,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     public async Task AnIncludedProductWithoutAVatRateKeepsTheQuestion(int discount)
     {
         var world = RemovedWorld($"removed-vat-{discount}", discount);
-        foreach (var line in world.Lines.Skip(1)) (line.VatRate, line.SourceSnapshotJson) = (0m, "{}");
+        foreach (var line in world.Lines.Skip(1)) (line.VatRate, line.SourceSnapshotJson) = (0m, GrossPrice(line.UnitPrice));
         await WithWorldAsync(world, async () =>
         {
             var asked = await RowAsync(world);
@@ -256,7 +259,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
 
         // A product that is sold for certain has none: as before, the order is stopped and nothing is asked.
         var sold = RemovedWorld($"removed-vat-sold-{discount}", discount);
-        (sold.Lines[0].VatRate, sold.Lines[0].SourceSnapshotJson) = (0m, "{}");
+        (sold.Lines[0].VatRate, sold.Lines[0].SourceSnapshotJson) = (0m, GrossPrice(sold.Lines[0].UnitPrice));
         await WithWorldAsync(sold, async () => Assert.Equal((false, null), (await RowAsync(sold) is var row ? (row.CanConfirm, row.RemovedUnits) : default)));
     }
 
