@@ -55,7 +55,8 @@ internal static class SaveHookPolicies
     [
         new(SaveHooks.ChangeDetection, SaveHookFailure.Throws, Tracker, "Entity Framework's own change detection, once; a failure (a key conflict) fails the save as it did inside the first guard."),
         new(SaveHooks.AppendOnlyGuard, SaveHookFailure.Rejects, Memory, "Throws before any step has added or changed anything.", "SaveHookTracePostgreSqlTests.AFailedWrite_RunsTheFailureSteps_AndAThrowingGuardRunsNone"),
-        new(SaveHooks.TenantWriteGuard, SaveHookFailure.Rejects, Memory, "Throws for another tenant's row, or one moved to another tenant, once Database:TenantWriteGuard says enforce; until then it only counts and a failure of its own is counted too.",
+        new(SaveHooks.TenantWriteGuard, SaveHookFailure.Rejects, Memory,
+             "Throws for another tenant's row, or one moved to another tenant, once Database:TenantWriteGuard says enforce; until then it only counts and a failure of its own is counted too.",
              "TenantIsolationChecksPostgreSqlTests.Enforced_a_save_of_another_tenants_row_or_a_moved_row_is_refused_before_anything_is_written"),
         new(SaveHooks.IntegrationJobMetadataCheck, SaveHookFailure.Rejects, Memory, "Throws for a job built without IntegrationJobFactory.New; nothing is filled in.",
              "SaveHookTracePostgreSqlTests.AJobBuiltByHand_IsRefusedBeforeAnyStepHasRun_AndTheFactorysJobIsNot"),
