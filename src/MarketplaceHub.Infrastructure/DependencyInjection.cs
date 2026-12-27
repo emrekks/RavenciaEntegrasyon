@@ -51,7 +51,11 @@ public static class DependencyInjection
     private static void AddTenantQueryScope(IServiceCollection services, IConfiguration configuration)
     {
         var enforced = configuration.GetValue(TenantQueryFilter.SwitchKey, TenantQueryFilter.EnforcedByDefault);
-        services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>()));
+        // F5: the write guard and the scope requirement, both counting only until their switch says "enforce".
+        services.AddSingleton(provider => new TenantIsolationChecks(TenantIsolationChecks.Enforces(configuration[TenantIsolationChecks.WriteGuardKey]),
+            TenantIsolationChecks.Enforces(configuration[TenantIsolationChecks.ScopeRequiredKey]), provider.GetService<Microsoft.Extensions.Logging.ILogger<TenantIsolationChecks>>()));
+        services.AddHostedService<TenantIsolationChecksReport>();
+        services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>(), provider.GetRequiredService<TenantIsolationChecks>()));
         services.AddHostedService(provider => new TenantQueryFilterStartup(enforced, provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantQueryFilterStartup>>()));
     }
 

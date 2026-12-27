@@ -1,0 +1,183 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using static MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecks;
+
+namespace MarketplaceHub.Application.Tests;
+
+// ARC-011 F5: the tenant write guard and the scope requirement (TenantIsolationChecks) against PostgreSQL. Counting only, a save and a
+// query do exactly what they did and the path is named; enforced, the save or the query is refused before it reaches the database.
+[Collection("postgres-integration")]
+public sealed class TenantIsolationChecksPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Self = nameof(TenantIsolationChecksPostgreSqlTests);
+
+    private static AppDbContext Context(TenantIsolationChecks checks, Guid? tenant)
+    {
+        var scope = new TenantQueryScope(enforced: true, checks: checks);
+        if (tenant is { } id) scope.Use(id);
+        return TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, TimeProvider.System, scope);
+    }
+
+    private static Tenant NewTenant() => new()
+    {
+        Id = Guid.CreateVersion7(),
+        Code = $"checks-{Guid.NewGuid():N}",
+        DisplayName = "checks",
+        Status = RecordStatus.Active,
+        Timezone = "Europe/Istanbul",
+        CreatedAt = DateTimeOffset.UtcNow,
+        UpdatedAt = DateTimeOffset.UtcNow,
+        Version = 1
+    };
+
+    private static OperationalIssue Issue(Guid? tenant) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenant,
+        DedupeKey = $"checks-{Guid.NewGuid():N}",
+        Code = "TENANT_CHECKS_TEST",
+        Summary = "x",
+        Status = IssueStatus.Open,
+        FirstSeenAt = DateTimeOffset.UtcNow,
+        LastSeenAt = DateTimeOffset.UtcNow,
+        OccurrenceCount = 1
+    };
+
+    private async Task<(Guid A, Guid B)> TwoTenantsAsync()
+    {
+        var (a, b) = (NewTenant(), NewTenant());
+        await using var db = fixture.CreateContext();
+        db.Tenants.AddRange(a, b);
+        await db.SaveChangesAsync();
+        return (a.Id, b.Id);
+    }
+
+    [PostgreSqlFact]
+    public async Task Counting_only_every_save_goes_through_and_the_foreign_and_moved_rows_are_named()
+    {
+        var (a, b) = await TwoTenantsAsync();
+        var checks = new TenantIsolationChecks(enforceWrites: false, enforceScope: false);
+        await using var db = Context(checks, a);
+        var (own, foreign, installation) = (Issue(a), Issue(b), Issue(null));
+        db.OperationalIssues.AddRange(own, installation);
+        await db.SaveChangesAsync();
+        Assert.Empty(checks.Entries);
+
+        db.OperationalIssues.Add(foreign);
+        await db.SaveChangesAsync();
+        own.TenantId = b;
+        await db.SaveChangesAsync();
+
+        var path = $"OperationalIssue@{Self}.{nameof(Counting_only_every_save_goes_through_and_the_foreign_and_moved_rows_are_named)}";
+        Assert.Equal([new Entry(Finding.ForeignRow, path, 1), new Entry(Finding.MovedRow, path, 1)], checks.Entries.OrderBy(x => x.Finding));
+        Assert.Equal(4, checks.RowsChecked);
+        await using var read = fixture.CreateContext();
+        Assert.Equal(2, await read.OperationalIssues.CountAsync(x => x.TenantId == b && (x.Id == own.Id || x.Id == foreign.Id)));
+    }
+
+    [PostgreSqlFact]
+    public async Task Enforced_a_save_of_another_tenants_row_or_a_moved_row_is_refused_before_anything_is_written()
+    {
+        var (a, b) = await TwoTenantsAsync();
+        var checks = new TenantIsolationChecks(enforceWrites: true, enforceScope: false);
+        var own = Issue(a);
+        await using (var db = Context(checks, a))
+        {
+            db.OperationalIssues.Add(own);
+            await db.SaveChangesAsync();
+            var foreign = Issue(b);
+            db.OperationalIssues.AddRange(Issue(a), foreign);
+            var refused = await Assert.ThrowsAsync<TenantWriteRefusedException>(() => db.SaveChangesAsync());
+            Assert.StartsWith("TENANT_WRITE_REFUSED", refused.Message);
+        }
+        await using (var db = Context(checks, a))
+        {
+            (await db.OperationalIssues.SingleAsync(x => x.Id == own.Id)).TenantId = b;
+            await Assert.ThrowsAsync<TenantWriteRefusedException>(() => db.SaveChangesAsync());
+        }
+        // A scope that serves every tenant writes any tenant's row, but moves none.
+        await using (var db = Context(checks, null))
+        {
+            db.OperationalIssues.Add(Issue(b));
+            await db.SaveChangesAsync();
+            (await db.OperationalIssues.SingleAsync(x => x.Id == own.Id)).TenantId = b;
+            await Assert.ThrowsAsync<TenantWriteRefusedException>(() => db.SaveChangesAsync());
+        }
+        await using var read = fixture.CreateContext();
+        Assert.Equal((1, 1), (await read.OperationalIssues.CountAsync(x => x.TenantId == a), await read.OperationalIssues.CountAsync(x => x.TenantId == b)));
+    }
+
+    [PostgreSqlFact]
+    public async Task Counting_only_a_query_without_a_tenant_runs_and_is_named_each_time_it_runs()
+    {
+        var (a, _) = await TwoTenantsAsync();
+        var checks = new TenantIsolationChecks(enforceWrites: false, enforceScope: false);
+        await using (var scoped = Context(checks, a)) await scoped.Products.CountAsync();
+        Assert.Empty(checks.Entries);
+        Assert.True(checks.ScopedReads >= 1);
+
+        await using var db = Context(checks, null);
+        // The same shape three times: compiled once, counted three times.
+        await db.Products.Where(x => x.Id == a).ToListAsync();
+        var once = Assert.Single(checks.Entries).Count;
+        for (var i = 0; i < 2; i++) await db.Products.Where(x => x.Id == a).ToListAsync();
+        await db.Products.Where(x => x.Id == a).ExecuteUpdateAsync(x => x.SetProperty(p => p.Title, "none"));
+        // Not tenant rows, and a registered read of every tenant: neither is an unscoped query.
+        await db.Tenants.CountAsync(x => x.Id == a);
+        await db.IntegrationJobs.AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").AnyAsync(x => x.TenantId == a);
+
+        Assert.Equal([new Entry(Finding.UnscopedQuery, $"{Self}.{nameof(Counting_only_a_query_without_a_tenant_runs_and_is_named_each_time_it_runs)}", 4 * once)], checks.Entries);
+        Assert.Equal(0, checks.Failures);
+    }
+
+    [PostgreSqlFact]
+    public async Task Enforced_a_query_without_a_tenant_or_a_registered_path_is_refused()
+    {
+        var (a, _) = await TwoTenantsAsync();
+        var checks = new TenantIsolationChecks(enforceWrites: false, enforceScope: true);
+        await using var db = Context(checks, null);
+        var refused = await Record.ExceptionAsync(() => db.Products.CountAsync());
+        Assert.Contains("TENANT_SCOPE_MISSING", (refused?.InnerException ?? refused)?.Message);
+        await db.IntegrationJobs.AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").AnyAsync(x => x.TenantId == a);
+        await using var scoped = Context(checks, a);
+        await scoped.Products.CountAsync();
+    }
+
+    // Every API test host refuses such a save, so a new endpoint that makes one fails its own test.
+    [PostgreSqlFact]
+    public void The_api_test_hosts_enforce_the_write_guard()
+    {
+        using var host = new ApiTestHost(PostgreSqlTenantIsolationFixture.ConnectionString());
+        var checks = host.Services.GetRequiredService<TenantIsolationChecks>();
+        Assert.Equal((true, false), (checks.EnforcesWrites, checks.EnforcesScope));
+        Assert.Same(checks, host.Services.CreateScope().ServiceProvider.GetRequiredService<TenantQueryScope>().Checks);
+    }
+
+    [Theory]
+    [InlineData("enforce", true)]
+    [InlineData(" ENFORCE ", true)]
+    [InlineData("shadow", false)]
+    [InlineData("true", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Only_the_word_enforce_refuses(string? value, bool enforces) => Assert.Equal(enforces, Enforces(value));
+
+    [Fact]
+    public void A_registered_write_path_says_why()
+    {
+        Assert.All(RegisteredWritePaths, path =>
+        {
+            var parts = path.Key.Split('@', '.');
+            Assert.NotNull(typeof(AppDbContext).Assembly.GetReferencedAssemblies().Append(typeof(Tenant).Assembly.GetName()).Select(System.Reflection.Assembly.Load).SelectMany(x => x.GetTypes()).FirstOrDefault(x => x.Name == parts[0]));
+            var type = Assert.Single(typeof(MarketplaceHub.Api.Security.AuthEndpoints).Assembly.GetTypes(), x => x.Name == parts[1]);
+            Assert.Contains(type.GetMethods((System.Reflection.BindingFlags)60), x => x.Name == parts[2]);
+            Assert.True(path.Value.Length > 30, path.Key);
+        });
+        // The report line is written without a finding too.
+        _ = new TenantIsolationChecksReport(new TenantIsolationChecks(false, false), NullLogger<TenantIsolationChecksReport>.Instance, TimeProvider.System);
+    }
+}

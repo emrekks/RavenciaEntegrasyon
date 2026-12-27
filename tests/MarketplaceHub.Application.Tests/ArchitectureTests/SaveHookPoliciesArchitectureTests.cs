@@ -17,6 +17,7 @@ public sealed class SaveHookPoliciesArchitectureTests
     [
         ("ChangeDetection", SaveHookFailure.Throws),
         ("AppendOnlyGuard", SaveHookFailure.Rejects),
+        ("TenantWriteGuard", SaveHookFailure.Rejects),
         ("IntegrationJobMetadataCheck", SaveHookFailure.Rejects),
         ("OrderBuyerTypeCheck", SaveHookFailure.Rejects),
         ("OrderCustomerSearchNameCheck", SaveHookFailure.Rejects),
