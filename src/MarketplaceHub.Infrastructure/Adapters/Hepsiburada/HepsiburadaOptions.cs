@@ -20,6 +20,10 @@ public sealed class HepsiburadaOptions
     // Muhasebe (finance) services; production is the SIT host without "-sit", as the finance guide says.
     public Uri StageFinanceBaseAddress { get; init; } = new("https://mpfinance-external-sit.hepsiburada.com/");
     public Uri ProductionFinanceBaseAddress { get; init; } = new("https://mpfinance-external.hepsiburada.com/");
+    // The product update quota (100 a minute per IP, HepsiburadaRateLimitHandler): "shadow" only counts the requests, "enforce"
+    // also holds back what is over it. Anything else counts only.
+    public string ProductUpdateQuota { get; init; } = "shadow";
+    internal static bool EnforcesProductUpdateQuota(string? value) => string.Equals(value?.Trim(), "enforce", StringComparison.OrdinalIgnoreCase);
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
     public int PageSize { get; init; } = 10;
     // The most listings a request of the unfiltered listing walk may ask for (1..100). What it asks is the size proven on

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
@@ -11,10 +12,16 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 // Y3: the catalog (mpop) quota is documented per IP ("180 istek/1 dakika" for each IP, Katalog Ürün Giriş Önemli
 // Bilgiler), not per merchant. Every Hepsiburada account the panel serves leaves through the same egress IP (one
 // server), so they share one catalog bucket. The other buckets stay per account.
+//
+// Product updates (mpop ticket-api, upload and status) have a tighter documented quota of their own, also per IP ("100 istek/1
+// dakika", Ürün Güncelleme Önemli Bilgiler). They take a token of the shared product-update bucket besides the catalog one, the
+// tighter bucket last so nothing holds a request back between that token and the send. Hepsiburada:ProductUpdateQuota says
+// whether the bucket only counts its requests (shadow, the default) or also holds back what is over the quota (enforce).
 public sealed class HepsiburadaRateLimitHandler(
     TimeProvider timeProvider,
     ISharedRateLimiter? sharedLimiter = null,
-    ILogger<HepsiburadaRateLimitHandler>? logger = null) : DelegatingHandler
+    ILogger<HepsiburadaRateLimitHandler>? logger = null,
+    IOptions<HepsiburadaOptions>? options = null) : DelegatingHandler
 {
     // Invoked once the request has its quota token, right before it is sent; the caller starts the request
     // timeout there, so time spent waiting for the quota is not counted as a timeout.
@@ -22,46 +29,77 @@ public sealed class HepsiburadaRateLimitHandler(
 
     internal const string CatalogBucket = "catalog";
     internal const string EgressScope = "egress";
+    internal const string ProductUpdateBucket = "product-update";
     private const int CatalogLimitPerMinute = 180;
+    private const int ProductUpdateLimitPerMinute = 100;
+    // Counting only: a bucket no real traffic can empty, so every request is written to the usage table and none waits.
+    private static readonly (double Capacity, double TokensPerSecond) CountOnly = (1_000_000, 1_000_000);
 
     // D17: when the shared limiter cannot be reached, a catalog call does not go out unthrottled. This process spaces
     // its catalog calls to a third of the per-IP quota, so the API and the workers together stay under it.
     internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromMinutes(1) / (CatalogLimitPerMinute / 3);
     private static readonly Lock FallbackLock = new();
     private static DateTimeOffset nextFallbackCatalogSlot = DateTimeOffset.MinValue;
+    internal static readonly TimeSpan ProductUpdateFallbackSpacing = TimeSpan.FromMinutes(1) / (ProductUpdateLimitPerMinute / 3);
+    private static DateTimeOffset nextFallbackProductUpdateSlot = DateTimeOffset.MinValue;
+
+    private readonly bool enforceProductUpdateQuota = HepsiburadaOptions.EnforcesProductUpdateQuota(options?.Value.ProductUpdateQuota);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (sharedLimiter is not null && BucketFor(request.RequestUri) is { } bucket)
         {
-            var limited = false;
-            try
+            // Other buckets: a missing limiter must not stop marketplace traffic; Hepsiburada answers 429 when the
+            // quota is really exceeded and the adapter maps that to a retry. The per-IP buckets are spaced instead.
+            if (!await TakeTokenAsync(sharedLimiter, request, bucket.Name, bucket.LimitPerMinute, cancellationToken) && bucket.Name == CatalogBucket)
+                await WaitFallbackAsync(TakeFallbackCatalogSlot(timeProvider.GetUtcNow()), cancellationToken);
+            if (IsProductUpdate(request.RequestUri))
             {
-                await SharedRateLimits.WaitAsync(sharedLimiter, QuotaKey(request, bucket.Name), SharedRateLimits.ForWindow(bucket.LimitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken);
-                limited = true;
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // Other buckets: a missing limiter must not stop marketplace traffic; Hepsiburada answers 429 when the
-                // quota is really exceeded and the adapter maps that to a retry. The catalog bucket waits below.
-                logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket.Name);
-            }
-            if (!limited && bucket.Name == CatalogBucket)
-            {
-                var wait = TakeFallbackCatalogSlot(timeProvider.GetUtcNow());
-                if (wait > TimeSpan.Zero)
-                {
-                    // Queue phase 0: the in-process catalog spacing counts as a token wait of the running job.
-                    var waitStarted = timeProvider.GetTimestamp();
-                    try { await Task.Delay(wait, timeProvider, cancellationToken); }
-                    finally { Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(waitStarted)); }
-                }
+                if (!enforceProductUpdateQuota) await CountProductUpdateAsync(sharedLimiter, request, cancellationToken);
+                else if (!await TakeTokenAsync(sharedLimiter, request, ProductUpdateBucket, ProductUpdateLimitPerMinute, cancellationToken))
+                    await WaitFallbackAsync(TakeFallbackProductUpdateSlot(timeProvider.GetUtcNow()), cancellationToken);
             }
         }
         // The circuit's half-open probe is claimed only now that the token is held (G11).
         if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
         return await base.SendAsync(request, cancellationToken);
+    }
+
+    // True when the token was taken, false when the shared limiter could not be reached.
+    private async Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket);
+            return false;
+        }
+    }
+
+    // Shadow: the request is counted (and its bucket recorded for the quota card) and goes on at once, whatever the answer.
+    private async Task CountProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var key = QuotaKey(request, ProductUpdateBucket);
+        Jobs.JobQuotaScope.Current?.Record(key);
+        try { await limiter.TryTakeAsync(key, CountOnly.Capacity, CountOnly.TokensPerSecond, cancellationToken); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger?.LogWarning(exception, "Hepsiburada product update request could not be counted");
+        }
+    }
+
+    // Queue phase 0: the in-process spacing counts as a token wait of the running job.
+    private async Task WaitFallbackAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        if (wait <= TimeSpan.Zero) return;
+        var waitStarted = timeProvider.GetTimestamp();
+        try { await Task.Delay(wait, timeProvider, cancellationToken); }
+        finally { Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(waitStarted)); }
     }
 
     // How long this call waits for its place in the in-process catalog spacing (one call per CatalogFallbackSpacing).
@@ -74,6 +112,20 @@ public sealed class HepsiburadaRateLimitHandler(
             return slot - now;
         }
     }
+
+    internal static TimeSpan TakeFallbackProductUpdateSlot(DateTimeOffset now)
+    {
+        lock (FallbackLock)
+        {
+            var slot = nextFallbackProductUpdateSlot > now ? nextFallbackProductUpdateSlot : now;
+            nextFallbackProductUpdateSlot = slot + ProductUpdateFallbackSpacing;
+            return slot - now;
+        }
+    }
+
+    // A product update call (upload or status) on the catalog host.
+    internal static bool IsProductUpdate(Uri? uri) =>
+        uri is not null && uri.Host.StartsWith("mpop", StringComparison.OrdinalIgnoreCase) && HepsiburadaHttpClient.IsProductUpdatePath(uri.AbsolutePath);
 
     internal static (string Name, int LimitPerMinute)? BucketFor(Uri? uri)
     {
@@ -95,15 +147,16 @@ public sealed class HepsiburadaRateLimitHandler(
     {
         "oms" => 600,
         CatalogBucket => CatalogLimitPerMinute,
+        ProductUpdateBucket => ProductUpdateLimitPerMinute,
         "listing" => 100,
         "asktoseller" => 60,
         "finance" => 60,
         _ => null
     };
 
-    // The catalog bucket is one per egress IP (shared by every account); the others are one per account.
+    // The catalog and product update buckets are one per egress IP (shared by every account); the others are one per account.
     internal static string QuotaKey(HttpRequestMessage request, string bucket) =>
-        bucket == CatalogBucket ? $"hepsiburada:{EgressScope}:{bucket}" : $"hepsiburada:{AccountKey(request)}:{bucket}";
+        bucket is CatalogBucket or ProductUpdateBucket ? $"hepsiburada:{EgressScope}:{bucket}" : $"hepsiburada:{AccountKey(request)}:{bucket}";
 
     private static string AccountKey(HttpRequestMessage request)
     {
