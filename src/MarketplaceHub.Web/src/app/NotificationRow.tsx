@@ -54,8 +54,8 @@ type LineProps = {
 function pressesRow(event: MouseEvent<HTMLElement>) {
   const control = (event.target as Element).closest('button, a')
   if (control) return control.classList.contains('rv-notification-open')
-  const selection = window.getSelection()
-  return !selection || selection.isCollapsed || !event.currentTarget.contains(selection.anchorNode)
+  // A press clears whatever was selected before it, so a selection here was made by this very drag.
+  return window.getSelection()?.isCollapsed ?? true
 }
 
 function Line({ notification, unread, title, name, text, platformCode, expanded, onToggle, onToggleRead, children }: LineProps) {
