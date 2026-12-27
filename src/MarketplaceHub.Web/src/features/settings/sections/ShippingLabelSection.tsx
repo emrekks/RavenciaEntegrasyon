@@ -404,10 +404,15 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
 }
 
 
-// What the designer fills its label with: one realistic order, so a block shows the height a real one needs.
+// What the designer fills its label with: one made-up order (never a real customer's data) as long as a real one, so a block shows
+// the height it needs.
 // The designer's paper: its size and the barcode sizes the whole layout shares (the same as the printed label's).
 function designerPaperStyle(layout: ShippingLabelBlock[], size: { width: number; height: number }) {
   const placed = layout.map((block, index) => ({ ...block, position: block.position ?? defaultShippingLabelBlockPosition(block.kind, index) }))
   return { width: `${size.width}mm`, height: `${size.height}mm`, ...shippingLabelBarcodeVars(placed, size, field => shippingPreviewValues[field]) }
 }
-const shippingPreviewValues: ShippingLabelValues = { trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '#11700000009', customerName: 'Fehime Mat', address: 'Gümüşsuyu Mah. Selime Hatun Cami Sok. No:3 D:5\nFındıklı / Beyoğlu / İstanbul', cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '403. Cad. No:24/2\nKarşıyaka / İzmir', customerEmail: 'musteri@example.com' }
+const shippingPreviewValues: ShippingLabelValues = {
+  trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '#11700000009',
+  customerName: 'Örnek Müşteri', address: 'Örnek Mah. Uzun Deneme Cad. Test Sok. No:1 D:2\nÖrnek Semt / Örnek İlçe / İstanbul',
+  cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '403. Cad. No:24/2\nKarşıyaka / İzmir', customerEmail: 'musteri@example.com'
+}

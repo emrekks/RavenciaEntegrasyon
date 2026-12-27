@@ -55,7 +55,7 @@ function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null,
 export const orders = [
   order({
     id: 'o-1001', platformCode: 'TRENDYOL', orderNumber: '10400000011', status: 'NEW', orderedAt: '2026-10-20 08:47', dueAt: '2026-10-21 23:59',
-    customer: 'Rüştü Zengin', phone: '+90 532 418 26 90', shipTo: address('Rüştü Zengin', 'Caferağa Mah. Moda Cad. No: 41 D: 6', 'Caferağa', 'Kadıköy', 'İstanbul', '34710'),
+    customer: 'Rüştü Örnek', phone: '+90 532 418 26 90', shipTo: address('Rüştü Örnek', 'Caferağa Mah. Moda Cad. No: 41 D: 6', 'Caferağa', 'Kadıköy', 'İstanbul', '34710'),
     lines: [
       line('o-1001-l1', { sku: 'RVK-TRK-2241-EKR-M', barcode: '8684471220419', title: 'Kadın Oversize Triko Kazak', price: 649.9, model: 'RVK-TRK-2241', options: 'Renk: Ekru | Beden: M', image: photo }),
       line('o-1001-l2', { sku: 'RVK-JN-1180-AMV-38', barcode: '8684471219987', title: 'Yüksek Bel Mom Jean', price: 799.9, model: 'RVK-JN-1180', options: 'Renk: Açık Mavi | Beden: 38' }),
@@ -66,7 +66,7 @@ export const orders = [
   }),
   order({
     id: 'o-1002', platformCode: 'HEPSIBURADA', orderNumber: '4290000001', status: 'NEW', orderedAt: '2026-10-19 21:15', dueAt: '2026-10-20 18:00',
-    customer: 'Ayşenaz Akman', shipTo: address('Ayşenaz Akman', 'Kızılırmak Mah. 1443. Cad. No: 25 D: 12', 'Kızılırmak', 'Çankaya', 'Ankara', '06510'),
+    customer: 'Ayşen Örnekçi', shipTo: address('Ayşen Örnekçi', 'Kızılırmak Mah. 1443. Cad. No: 25 D: 12', 'Kızılırmak', 'Çankaya', 'Ankara', '06510'),
     lines: [line('o-1002-l1', { sku: 'RVE-GML-0932-LCV-L', barcode: '0RVE09320L', title: 'Erkek Slim Fit Keten Gömlek', qty: 2, price: 459.9, raw: 'Open', model: 'RVE-GML-0932', options: 'Renk: Lacivert | Beden: L' })],
     invoiceStatus: 'FATURA_BEKLIYOR', discount: 50,
     // The longest buyer tag: it wraps inside the narrow Alıcı column (18 Dec 2026).
