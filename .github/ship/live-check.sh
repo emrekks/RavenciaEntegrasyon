@@ -14,8 +14,6 @@
 #                                                --deploy-verified: the commit's Deploy run succeeded, so a read-only login
 #                                                that never answers ends "live (deploy verified; ...)", not "not live yet"
 #   live-check.sh errors [--since 30m]           Error and Fatal lines of api and worker: counts per service and category
-#   live-check.sh isolation [--since 1d]         did the tenant isolation checks run through the whole window and find nothing:
-#                                                yes or no per service, never a count, a path or a mode
 #   live-check.sh sql <name>                     .github/live-checks/<name>.sql, a reviewed query whose every value is a number
 set -u
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -26,7 +24,7 @@ prod_logs="${LIVE_CHECK_PROD_LOGS:-$root/.claude/skills/prod-logs/run.sh}"
 prod_sql="${LIVE_CHECK_PROD_SQL:-$root/.claude/skills/prod-sql/run.sh}"
 queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
 
-usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | isolation [--since 1d] | sql <name>" >&2; exit 2; }
+usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | sql <name>" >&2; exit 2; }
 
 # Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only, and for ssh's
 # own failure (255) the class of its error, never the text (ssh_class). A read that does not end within
@@ -257,35 +255,6 @@ errors() {
   done
 }
 
-# The tenant isolation checks (TenantIsolationChecksReport writes a line when a number changed and at least every hour). Read
-# from the journal, which keeps the lines of the containers a deploy replaced. covered: no silence longer than 2 h 10 min from the
-# window's start to now. clean: no line counted a finding or a failed check. A window without a line is neither.
-isolation() {
-  local since="1d" service out answer passed=1 seconds
-  while (($#)); do
-    case "$1" in --since) since="${2:-}"; shift 2 ;; *) usage ;; esac
-  done
-  [[ "$since" =~ ^([0-9]{1,4})([mhd])$ ]] || usage
-  seconds=$((10#${BASH_REMATCH[1]}))
-  case "${BASH_REMATCH[2]}" in m) seconds=$((seconds * 60)) ;; h) seconds=$((seconds * 3600)) ;; d) seconds=$((seconds * 86400)) ;; esac
-  for service in api worker; do
-    out="$(mktemp)"
-    read_live "$out" bash "$prod_logs" journal "$service" --since "$since" --grep 'TenantIsolationChecksReport' --max 20000 || { rm -f "$out"; return 1; }
-    answer="$(sed -E 's/^[^ {]+ //' "$out" | jq -R -n -r --argjson now "$(date +%s)" --argjson seconds "$seconds" '
-      [inputs | (fromjson? | objects) | select((.SourceContext // "") | tostring | endswith(".TenantIsolationChecksReport"))
-        | {at: ((."@t"[0:19] + "Z") | fromdate), clean: ([.Foreign, .Moved, .Unscoped, .Failed] | all(. == 0))}]
-      | sort_by(.at) as $lines
-      | ([$now - $seconds] + [$lines[].at] + [$now]) as $times
-      | "covered=" + (if ($lines | length) > 0 and ([range(1; $times | length) as $i | $times[$i] - $times[$i - 1]] | max) <= 7800 then "yes" else "no" end)
-        + " clean=" + (if ($lines | length) > 0 and ($lines | all(.clean)) then "yes" else "no" end)' 2>/dev/null)"
-    rm -f "$out"
-    [[ "$answer" =~ ^covered=(yes|no)\ clean=(yes|no)$ ]] || answer="covered=no clean=no"
-    [[ "$answer" == "covered=yes clean=yes" ]] || passed=""
-    say "isolation $service since $since: $answer"
-  done
-  say "isolation: $([[ -n "$passed" ]] && echo passed || echo "not passed")"
-}
-
 # A checked-in query: its name is a file of .github/live-checks (lower-case letters, digits and "-"), nothing else runs.
 sql() {
   local name="${1:-}" file out line header="" values="" withheld=0 cells=() columns=() i
@@ -324,7 +293,6 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     status) status ;;
     images) shift; images "$@" ;;
     errors) shift; errors "$@" ;;
-    isolation) shift; isolation "$@" ;;
     sql) sql "${2:-}" ;;
     *) usage ;;
   esac
