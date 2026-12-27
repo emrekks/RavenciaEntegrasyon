@@ -34,8 +34,8 @@ public sealed class HepsiburadaRateLimitHandler(
     private const int ProductUpdateLimitPerMinute = 100;
     // Enforced, an update takes its own token first and then waits for the catalog's, one at a time in each process: a request
     // that holds a token and still waits is sent in a later minute than its token's. So at most one per process does, and the
-    // bucket keeps a request free for each of them (two workers, and two API copies while a deploy hands over).
-    internal const int ProductUpdateEnforcedPerMinute = ProductUpdateLimitPerMinute - 4;
+    // bucket keeps a request free for each of them (at most four workers, and two API copies while a deploy hands over).
+    internal const int ProductUpdateEnforcedPerMinute = ProductUpdateLimitPerMinute - 6;
     private static readonly SemaphoreSlim ProductUpdateGate = new(1, 1);
     // A count that takes longer than this is given up: counting never holds a request back.
     private static readonly TimeSpan CountTimeout = TimeSpan.FromSeconds(2);
