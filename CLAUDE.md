@@ -8,11 +8,32 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Web: `src/MarketplaceHub.Web`, React 19, TypeScript, Vite, TanStack Query, vitest.
 - Live: Hostinger KVM 4 (address never in this public repository, it is in the private `emrekks/ravencia-ozel`: `.claude/scripts/live-host.sh`), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
 
+## Memory (private `emrekks/ravencia-ozel`)
+- Before any work read its `DURUM.md` (what is live, open work, what waits for the owner) and `KARARLAR.md` (the owner's decisions): the clone
+  next to this one, pulled first, else `gh api repos/emrekks/ravencia-ozel/contents/DURUM.md -H "Accept: application/vnd.github.raw"`.
+  Where they contradict this file, this file wins. If they cannot be read, say so in the first answer; never guess what they hold.
+- When a job ends, update `DURUM.md`: delete what is no longer true, touch no other job's row. A new decision of the owner goes into
+  `KARARLAR.md` the same day, with the date and his words. Then `git pull --rebase` and a plain push to that repository's `main`.
+- Nothing from that repository goes into this public one: no code, doc, commit, branch name, release note or workflow log.
+
+## Working with the owner
+- Decide small ambiguities yourself and say what you chose; product rules, permissions and data moves are his. When he says he is away, ask
+  nothing: take the safe option and keep the rest for his return.
+- Before asking, look for his answer in `KARARLAR.md`. Then ask with an option card: one short question, 2-4 options, your
+  recommendation first, what each one changes.
+- An answer that can be read two ways, or that contradicts an earlier decision, is not a decision: ask again.
+- Write to him as one shop owner to another: "sen", screen names, one concrete example with numbers; no ids, file names, English or
+  internal terms.
+- A status document opens with what is solved and what remains, one label per row (Çözüldü / Kısmen / Yolda / Kaldı); restructure the
+  top, never append sections.
+
 ## Inspect before deciding (owner, 16 Dec 2026)
 - Never state how the panel behaves today, choose a design or brief an agent from a skim or from memory. First read the
   code path to its end and try it on live, read-only: open, hover, click, tick, measure; never Kaydet or Gönder.
 - What was not checked is reported as not checked, never as a fact. Check every path, name and number before giving it to
   the owner: a command he runs, a trend (same time window, not a running average), a cause.
+- Documents, ledgers and agent reports are claims, not facts: a second reader tries to refute them first, and what was not opened
+  stays "undecided".
 - After a UI change measure its neighbours too (the other columns, the same cell at other widths, the header above it),
   not only the part that changed, and each change on live by itself.
 
@@ -42,6 +63,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   `gh workflow run ci.yml --ref codex/<topic>`.
 
 ## Shipping (`/ship`)
+- A change to invoices, marketplace writes, the database (migrations, live data) or background jobs is reviewed before it ships by a
+  separate agent that did not write it (`migration-reviewer` for a migration): give it the diff and the rule it must keep, not your
+  conclusion; fix what it proves, then ship.
 - Ship a finished change yourself; do not wait for the user to type `/ship`. One path: commit on a `codex/<topic>`
   branch, then dispatch GitHub's `ship.yml` with `gh workflow run ship.yml --ref main -f topic=<topic>`, or let
   `ship.sh` do it (`bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>`, from your worktree, in
@@ -63,6 +87,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   the ship reports it live once caddy runs the sha.
 - Batch small UI requests that arrive close together into one ship instead of one ship each (separate ships that queue
   together still go as one train).
+- The owner's same-day requests ship ahead of background and refactoring work.
+- After a ship report three things: the `live:` line's sha, what the live check answered, and the one place on screen the owner should look at.
 - A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`: one to
   three short Turkish lines for the owner and, required for a note dated 26 Dec 2026 or later, `Kategori`, `Tür`, `Başlık` and `Ayrıntı`; rules in its
   README.md); the "Sürüm Notları" window shows every note in full; the "Yeni Sürüm Hazır" line only offers Yenile.
@@ -81,13 +107,16 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   that builds or tests: without it Node is 22 and every PostgreSQL test is skipped. Its output says what is ready and what failed.
 - Work in the session's own clone, on `codex/<topic>` (Validate runs only there): no worktree, no `link-web-deps.sh`. With
   `MARKETPLACEHUB_TEST_CONNECTION` set always pass `--filter` to `dotnet test`; `test-pg.sh` is for local machines (it would pick PostgreSQL 16).
+- Commit and push `codex/<topic>` after every finished part and before every long wait: an idle machine is taken back and unpushed work is
+  lost. A newer push cancels the older Validate. Never write `[skip ci]`: a commit that carries it cannot be validated for `main`.
 - Hooks do not format there: run `dotnet format` on the changed C# files and `npx eslint` on the changed web files before the commit.
 - The ship command below runs the static checks (`ready.sh --ship`, about 10 seconds) before the push. The wide run is no duty before a ship: it costs every ship
   more time than it saves; run it once, instead of hand-picked tests, for a change to entities, migrations, goldens or behaviour you are unsure of.
 - The owner's request in the chat is the go-ahead: ship the finished, committed change yourself with the computer off, with one command:
   `bash .claude/scripts/cloud-ship.sh <topic>` (push, Ship run, its result, live check; exit 0 only on `live:`). Cut off: the same command or
   `--follow <run id>` goes on, never a second dispatch. Then report. Never push `main`, never run `ship.sh`.
-- Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money.
+- Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money. Invoices
+  and the price/stock switches are never yours, asked or not ("Live server").
 - The machine's tools and caches come from `.claude/scripts/cloud-setup.sh` on `main` (the environment's setup box only downloads and runs it).
 - No ssh, `/prod-sql` or `/prod-logs`: live is read through `live-check.yml`. The repository and its run logs are public, so no
   customer data, server address or secret goes into code, commits, branch names or logs.
@@ -95,6 +124,12 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 ## Live server
 - Read-only, always: SQL inside `BEGIN READ ONLY … ROLLBACK` (`/prod-sql`), `docker inspect` and `docker logs`.
   Never restart, edit or write anything on the server.
+- Never issue, send or cancel an invoice and never enable automatic issuing: each one goes out only after the owner approves it in the
+  panel.
+- Never flip the automatic price/stock switches or any other live write switch yourself; read the live value before you say it is on or
+  off.
+- A live check never sends to a marketplace or changes a price, stock or tag; what only a real write can prove is reported as "not yet
+  seen on live".
 - Container state, the running sha and logs: `/prod-logs` (`status`, `logs <service> --since --grep`, `errors`)
   instead of hand-written ssh commands.
 - A fix is not fixed until it is checked on live. Numbers shown to the user (reports, costs) are compared with
@@ -131,6 +166,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Npgsql `timestamptz` accepts offset 0 only: `.ToUniversalTime()` before saving or querying.
 - Hepsiburada writes Istanbul local times; its query times are Istanbul local too (`HepsiburadaJsonMapper.QueryTime`).
 - Never infer a marketplace state from a missing field (no invoice link is not "not invoiced"); unknown stays unknown.
+- Never say a marketplace refused or deleted something on the strength of one interim status; read the final one.
 - Trendyol cross-border storefront orders (SA, AZ, BG, RO, GR, AE) ship to Trendyol's Istanbul export depot; they
   count in their storefront's country, not in Istanbul.
 - A product model (`catalog.product_models`) is BRAND + MODEL CODE: the same code under another brand is another model.
@@ -154,5 +190,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   - No dead gaps: cards take their content height; a page grid gives the leftover height to the list.
   - Summary cards go six in a row only where every text fits on one line, else three by two.
   - Windows are wide enough for their content; nothing inside wraps needlessly.
+- Never join UI text with " · ": use a badge, a second muted line, label: value or a comma.
+- The order, return, invoice and product tables scroll sideways: do not squeeze their columns, no sticky columns. Check phone layouts at
+  402x874; a phone request leaves desktop unchanged.
+- Show a draft before a big screen change; a design `KARARLAR.md` lists as locked is not reopened.
 - Dead CSS: remove only the dead selector from a list or `:not()`, never the whole rule, and compare computed styles on
   live before and after the ship.
