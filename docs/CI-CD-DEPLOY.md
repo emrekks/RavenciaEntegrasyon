@@ -657,7 +657,7 @@ yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yold
 ## Hepsiburada ürün güncelleme kotası
 
 Anahtar `Hepsiburada:ProductUpdateQuota`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA`: `shadow` (varsayılan) dakikada 100
-istek sınırını yalnız sayar, `enforce` sınırı aşan ürün güncelleme isteğini bekletir. Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp
+istek sınırını yalnız sayar, `enforce` sınırı aşan ürün güncelleme isteğini bekletir (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp
 yeniden deploy (uygulama açılırken okunur); geri almak: satırı silip yeniden deploy.
 
 ## Kiracı filtresi gölgesi

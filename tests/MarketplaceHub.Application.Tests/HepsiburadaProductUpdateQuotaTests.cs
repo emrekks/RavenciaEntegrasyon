@@ -39,6 +39,22 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         Assert.InRange(MostInAMinute(remote.SentAt), 1, 100);
     });
 
+    // Updates parked behind their own bucket must not come out on top of a full minute of catalog calls.
+    [Fact]
+    public void EnforcedUpdatesAndCatalogCallsTogetherStayUnderTheCatalogQuota() => Pumped((pump, clock) =>
+    {
+        var limiter = new Buckets(clock);
+        using var remote = new Remote(clock);
+        using var client = Client(limiter, clock, remote, "enforce");
+        var sends = Enumerable.Range(0, 80).Select(_ => SendAsync(client, Upload, "store-1")).ToList();
+        clock.Schedule(Start + TimeSpan.FromSeconds(40), () => sends.AddRange(Enumerable.Range(0, 400).Select(_ => SendAsync(client, Import, "store-2"))));
+
+        RunUntil(pump, clock, () => sends.Count == 480 && sends.All(send => send.IsCompleted), TimeSpan.FromMinutes(10));
+
+        Assert.Equal(480, remote.SentAt.Count);
+        Assert.InRange(MostInAMinute(remote.SentAt), 101, 180);
+    });
+
     [Fact]
     public void ShadowHoldsNoUpdateBackAndCountsEachOne() => Pumped((pump, clock) =>
     {
@@ -78,11 +94,21 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         Assert.Single(remote.SentAt);
     }
 
+    [Fact]
+    public async Task ACountThatHangsIsGivenUpAndTheUpdateGoesOut()
+    {
+        using var remote = new Remote(TimeProvider.System);
+        using var client = Client(new UpdateBucketHangs(), TimeProvider.System, remote, "shadow");
+        await SendAsync(client, Upload, "store-1").WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Single(remote.SentAt);
+    }
+
     // Without the shared limiter each process spaces its updates, so the API and the two workers together stay under the quota.
     [Fact]
     public void WithoutTheSharedLimiterThreeProcessesStayUnderTheQuota()
     {
-        Assert.True(3 * (TimeSpan.FromMinutes(1) / HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing) <= 100);
+        // The most sends a minute can hold at that spacing, both ends counted, for each of the three.
+        Assert.True(3 * (1 + (int)((TimeSpan.FromMinutes(1) - TimeSpan.FromTicks(1)) / HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing)) <= 100);
         var now = new DateTimeOffset(3000, 1, 1, 0, 0, 0, TimeSpan.Zero);
         Assert.Equal(TimeSpan.Zero, HepsiburadaRateLimitHandler.TakeFallbackProductUpdateSlot(now));
         Assert.Equal(HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing, HepsiburadaRateLimitHandler.TakeFallbackProductUpdateSlot(now));
@@ -163,6 +189,15 @@ public sealed class HepsiburadaProductUpdateQuotaTests
     {
         public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken) =>
             key == UpdateKey ? throw new InvalidOperationException("database down") : ValueTask.FromResult(TimeSpan.Zero);
+    }
+
+    private sealed class UpdateBucketHangs : ISharedRateLimiter
+    {
+        public async ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            if (key == UpdateKey) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return TimeSpan.Zero;
+        }
     }
 
     private sealed class Remote(TimeProvider clock) : HttpMessageHandler
