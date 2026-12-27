@@ -14,6 +14,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   Where they contradict this file, this file wins. If they cannot be read, say so in the first answer; never guess what they hold.
 - When a job ends, update `DURUM.md`: delete what is no longer true, touch no other job's row. A new decision of the owner goes into
   `KARARLAR.md` the same day, with the date and his words. Then `git pull --rebase` and a plain push to that repository's `main`.
+- Hooks do the reading and pushing (`.claude/scripts/memory-sync.sh`): session start pulls the clone (on the owner's PC `.local-docs/ravencia-ozel` in
+  the main checkout) and prints `DURUM.md`; the end of each turn commits and pushes those two files, so locally just edit them there. A project
+  thread runs no hooks: read and push by hand.
 - Nothing from that repository goes into this public one: no code, doc, commit, branch name, release note or workflow log.
 
 ## Working with the owner

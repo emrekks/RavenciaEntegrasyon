@@ -1348,7 +1348,10 @@ birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sun
 
 **Özel depo.** `emrekks/ravencia-ozel` projenin hafızasıdır: `DURUM.md` (canlıda ne var, açık işler, sahipten beklenenler, tarihli
 bakılacaklar), `KARARLAR.md` (sahibin kararları), `planlar/`, `pazaryeri-belgeleri/` (pazaryerlerinin resmî API belgeleri),
-`canli-sorgular/` ve `canli-oku.sh`.
+`canli-sorgular/` ve `canli-oku.sh`. Bu deponun iki kancası onu kendiliğinden eşitler (`.claude/scripts/memory-sync.sh`): oturum açılırken klon
+çekilir ve `DURUM.md` oturuma verilir; her yanıtın sonunda `DURUM.md` ile `KARARLAR.md` değiştiyse yalnız bu ikisi commit'lenir, klon `main`
+dalındaysa itilir (itilemeyen commit sonraki açılışta bildirilir). Klon bulutta bu deponun yanında, sahibin bilgisayarında ana kopyadaki
+`.local-docs/ravencia-ozel` klasöründedir. Proje iş parçacıkları kanca çalıştırmaz, proje talimatına uyar. Test: `tests/ops/test-memory-sync.sh`.
 
 **Canlıyı okumak.** ssh'ı olmayan oturum gerçek değerleri özel deponun kökünden okur:
 
