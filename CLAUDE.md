@@ -18,6 +18,10 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   the main checkout) and prints `DURUM.md`; the end of each turn commits and pushes those two files, so locally just edit them there. A project
   thread runs no hooks: read and push by hand.
 - Nothing from that repository goes into this public one: no code, doc, commit, branch name, release note or workflow log.
+- The owner writes his work into the Claude project "Ravencia" (owner, 27 Dec 2026); a session on his PC is for steps that write to the server,
+  for looking at the live panel in a browser, and for reading and merging a project thread's pull request. A project thread pushes to that
+  repository's `main` only `DURUM.md`, `KARARLAR.md` and `canli-sorgular/`; any other file there is a draft pull request.
+- A plan he told the project to carry out without asking runs in the plan's own order and gates; the stops he set for it are in `KARARLAR.md`.
 
 ## Working with the owner
 - Decide small ambiguities yourself and say what you chose; product rules, permissions and data moves are his. When he says he is away, ask

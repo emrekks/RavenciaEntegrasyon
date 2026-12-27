@@ -1258,7 +1258,9 @@ depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlü
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
 dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
-altındaki sorgu dosyaları için verir).
+altındaki sorgu dosyaları için verir). O deponun başka bir dosyasını (örneğin `planlar/` altındaki bir ölçüm kaydını) taslak PR olarak açar;
+PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
+"sormadan yürüt" diye verdiğinde iş parçacığı planın kendi sırasını ve kapılarını izler; duracağı yerler `KARARLAR.md`'dedir.
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
 yalnız onu `main`'den indirip çalıştıran satırlar durur:
@@ -1361,6 +1363,7 @@ bash canli-oku.sh sql canli-sorgular/<dosya>.sql              # commit'lenip mai
 bash canli-oku.sh logs <api|worker|caddy|postgres> [--since 2h] [--grep DESEN]     # konteynerin açılışından beri
 bash canli-oku.sh journal <api|worker|caddy|postgres> [--since 24h] [--grep DESEN]  # yayından öncesi de
 bash canli-oku.sh kolonlar <şema.tablo>                       # tablonun gerçek kolon adları
+bash canli-oku.sh sunucu                                      # disk, bellek, zamanlayıcılar, sunucu denetimi, yedek setleri
 bash canli-oku.sh izle <çalışma no>                           # yarıda kesilen beklemeyi sürdür
 ```
 
@@ -1373,14 +1376,16 @@ değiştirir. SQL yalnız özel deponun `main`'indeki `canli-sorgular/` dosyası
 işi bir kez yeni bir makineye devreder. Müşteri verisi taşıyan sonuç bu depoya, bir commit'e, dal adına ya da herkese açık bir günlüğe
 kopyalanmaz. `Live check` ayrıdır: onu yayın kullanır ve yalnız sayım yazar.
 
-**Sabah denetimi.** "Ravencia Sabah Denetimi" adlı zamanlanmış bulut görevi her gün 09:00'da (İstanbul) koşar; sahip onu
-claude.ai/code/routines'ten yönetir, duraklatır ya da siler. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
+**Sabah denetimi.** "Ravencia Sabah Denetimi (Proje)" adlı zamanlanmış görev her gün 09:00'da (İstanbul) projenin içinde, bir iş parçacığı
+olarak ve projenin model ayarıyla koşar; sahip onu projenin Zamanlanmış görevler görünümünden yönetir. Proje duraklatılır ya da arşivlenirse
+görev de durur. Proje dışında kurulmuş bir görev projeye taşınamaz: görev projenin içinden istenerek kurulur. Talimatı özel depoda
+`sabah-denetimi.md` dosyasında durur; talimat değişince o dosya da aynı işte güncellenir. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
 `canli-sorgular/` altındaki `sabah-isler` ve `sabah-sorunlar` dosyaları), api ile worker'ın son 24 saatteki hata satırları (`journal`
 ile: `logs` yayında yenilenen konteynerin yalnız açılışından sonrasını gösterir) ve `DURUM.md`'deki tarihli bakılacaklar. Sayıları
 `DURUM.md`'deki dünkü sayılarla karşılaştırır; yalnız kötüleşeni, hata satırını ve çalışmayan okumayı bakılacak şey sayar ve yalnız o
 zaman telefona bildirim ister. Sonucu `DURUM.md`'ye yazar, hiçbir şey yayınlamaz.
 
-**Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları; canlı panele tarayıcıda bakmak (girişi
+**Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları (yük testi, kurtarma denemesi dahil); canlı panele tarayıcıda bakmak (girişi
 sahip yapar, şifreyi ve kodu hiçbir oturum yazmaz); pazaryerlerinin satıcı panelleri; GitHub'da gizli değer eklemek ya da yenilemek.
 
 **Ücret.** Bu düzen ek ücret istemez: herkese açık deponun Actions kullanımı ücretsizdir, özel depo yalnız bu kısa okumaları koşar.
