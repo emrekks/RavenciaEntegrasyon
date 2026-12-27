@@ -52,7 +52,7 @@ internal sealed partial class CatalogImportService
                 await UpdateProductSyncProgressAsync(tenantId, doneJob, report.Totals.Products, report.Totals.Products, 100, apply ? "Yapı panele çekildi" : "Önizleme hazır", cancellationToken);
             return true;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not (OperationCanceledException or TenantClosedException))
         {
             db.ChangeTracker.Clear();
             var failed = await db.CatalogStructureRuns.SingleAsync(x => x.TenantId == tenantId && x.Id == runId, CancellationToken.None);

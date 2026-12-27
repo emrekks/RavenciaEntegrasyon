@@ -102,6 +102,8 @@ internal sealed class ActionJobService(
         // call runs, so a failed read can no longer leave a request that was never sent as an unclear effect.
         var storeFrontCode = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => x.StoreFrontCode).SingleOrDefaultAsync(cancellationToken);
         effect = effectGuard.New(tenantId, MarketplaceJobTypes.ShipmentAction, job.EffectIdempotencyKey, connectionId, package.Id, effectAction, expectedValue);
+        // With its read-back: a refusal the marketplace gave is reported, not taken for the closing of the tenant.
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();
@@ -331,6 +333,7 @@ internal sealed class ActionJobService(
         }
         // The claim and action are recorded as the instant return decision does, so the sweep can verify an unclear outcome.
         var effect = effectGuard.New(tenantId, MarketplaceJobTypes.ReturnAction, decision.IdempotencyKey, connectionId, claim.Id, $"RETURN_{decision.Action}");
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();

@@ -58,7 +58,8 @@ internal sealed class ExternalEffectGuard(AppDbContext db, TimeProvider timeProv
     public async Task<ExternalEffectSend<T>> SendAsync<T>(IReadOnlyList<ExternalEffectRecord> effects, Func<Task<AdapterResult<T>>> send, CancellationToken cancellationToken, bool saveBeforeSend = true)
     {
         // Asked before the record is saved: a closed tenant's write leaves no open record of a request that never left.
-        await TenantGate.EnsureOpenAsync(db, effects[0].TenantId, cancellationToken);
+        // Past this line the write is under way: a closing during it no longer stops it halfway.
+        using var write = await TenantGate.BeginWriteAsync(db, effects[0].TenantId, cancellationToken);
         foreach (var effect in effects)
             if (db.Entry(effect).State == EntityState.Detached) db.ExternalEffectRecords.Add(effect);
         if (saveBeforeSend) await db.SaveChangesAsync(cancellationToken);

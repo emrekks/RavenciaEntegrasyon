@@ -22,6 +22,7 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
         await BuildDeliveryPayload(run, cancellationToken);
         await AdoptDeliveryIdentity(run, cancellationToken);
         await CheckDeliveryEnvironments(run, cancellationToken);
+        using var write = await TenantGate.BeginWriteAsync(db, run.TenantId, cancellationToken);
         await StartDeliveryRecord(run, cancellationToken);
         await CheckInvoiceStillDeliverable(run, cancellationToken);
         var result = await SendDeliveryLink(run, cancellationToken);
@@ -365,7 +366,6 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
         state.InvoiceLink = link.AbsoluteUri;
         var stateIsNew = db.Entry(state).State == EntityState.Added;
         var (statusBefore, errorBefore) = (state.Status, state.ErrorCode);
-        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         AppendDeliveryHistory(state, "STARTED", null, null, now);
         await db.SaveChangesAsync(cancellationToken);
         run.State = state;

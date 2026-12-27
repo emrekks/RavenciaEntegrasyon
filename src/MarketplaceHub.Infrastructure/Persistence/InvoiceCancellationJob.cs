@@ -50,6 +50,7 @@ internal sealed class InvoiceCancellationJob(AppDbContext db, IInvoiceProviderPo
         // change saved since then fails the fence's save on the invoice's version.
         if (await InvoiceCancellationRequests.RefusalAsync(db, invoice, correlationId, cancellationToken) is { } refusal)
             return Rejected(InvoiceCancellationOutcomePolicy.RequestNotStandingCode, refusal);
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         await InvoiceRunFences.FenceCancellationRequestAsync(db, invoice, correlationId, timeProvider.GetUtcNow(), cancellationToken);
         var result = await provider.CancelAsync(Context(tenantId, connectionId, correlationId, $"cancel:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, "OPERATOR_CONFIRMED"), cancellationToken);
         if (result.IsSuccess)

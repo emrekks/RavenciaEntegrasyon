@@ -31,6 +31,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     internal AppDbContext Beside(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) =>
         _tenantQueryScope is { } scope ? new(options, timeProvider, scope) : new(options, timeProvider);
 
+    // Writes to a marketplace or the invoice provider that began before a closing of their tenant (TenantGate.BeginWriteAsync).
+    internal int WritesUnderWay { get; set; }
+
     // Whether this context's model carries the tenant filter (Database:TenantFilter:Enforce); part of EF's model cache key.
     internal bool TenantFilterEnforced => _tenantQueryScope?.Enforced == true;
 

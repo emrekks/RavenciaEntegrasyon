@@ -24,6 +24,7 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (await StopBeforeTheReadAsync(run, cancellationToken) is { Stops: true } stoppedBeforeTheRead) return stoppedBeforeTheRead.Answer;
         if (await PrecheckMarketplaceAsync(run, cancellationToken) is { Stops: true } settledByThePrecheck) return settledByThePrecheck.Answer;
         var (payloadJsonValue, deliveryRequestHash) = await BuildDeliveryRequestAsync(run, cancellationToken);
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         if (await MarkDeliveryStartedAsync(run, cancellationToken) is { Stops: true } alreadyConfirmed) return alreadyConfirmed.Answer;
         var sent = await SendDeliveryAsync(run, payloadJsonValue, deliveryRequestHash, cancellationToken);
         if (sent.Stops) return sent.Answer;
@@ -256,7 +257,6 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
     private async Task<StageOutcome<bool>> MarkDeliveryStartedAsync(ManualDeliveryRun run, CancellationToken cancellationToken)
     {
         var (tenantId, document, package, state, documentHash) = (run.TenantId, run.Document, run.Package, run.State, run.DocumentHash);
-        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         if (state is null)
         {
             state = new ManualOrderInvoiceDeliveryState

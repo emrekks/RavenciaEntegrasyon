@@ -62,6 +62,8 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         await CheckIssuePolicies(run, cancellationToken);
         await CheckReplacedDrafts(run, cancellationToken);
         await SettleIssueDate(run, cancellationToken);
+        // Before the STARTED attempt: an invoice of a closed tenant is not left "outcome unknown" by a request that never left.
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         await StartAttempt(run, cancellationToken);
         var result = await SendToProvider(run, cancellationToken);
         return await RecordAnswer(run, result, cancellationToken);
@@ -405,8 +407,6 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             Package = fiscalDeliveryPackage,
             Lines = lines.Select(x => new { x.LineSequence, x.DescriptionSnapshot, x.SkuSnapshot, x.UnitSnapshot, x.Quantity, x.UnitPrice, x.DiscountAmount, x.VatRate, x.VatAmount, x.LineTotal })
         });
-        // Asked before the STARTED attempt: an invoice of a closed tenant is not left "outcome unknown" by a request that never left.
-        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         var hash = InvoiceJobReadRules.Hash(canonical); var started = timeProvider.GetUtcNow();
         var attempt = new InvoiceSubmissionAttempt
         {

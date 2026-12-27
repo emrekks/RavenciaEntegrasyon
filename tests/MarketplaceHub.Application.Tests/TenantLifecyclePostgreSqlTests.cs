@@ -109,23 +109,28 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
         var passive = JobExecutionResult.Blocked("CONNECTION_INACTIVE", "test");
         try
         {
-            var (blocked, retried, unclear, done, ofB) = (await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(b));
+            var (blocked, switchedOff, refused, retried, unclear, done, ofB) = (await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(a), await AddJobAsync(b));
             var runs = new Dictionary<Guid, LeasedJob>();
-            foreach (var id in new[] { blocked, retried, unclear, done, ofB }) runs[id] = await LeaseAsync(id) ?? throw new InvalidOperationException("A job was not leased.");
+            foreach (var id in new[] { blocked, switchedOff, refused, retried, unclear, done, ofB }) runs[id] = await LeaseAsync(id) ?? throw new InvalidOperationException("A job was not leased.");
             await CloseAsync(a.TenantId);
             Task<bool> EndAsync(Guid id, JobExecutionResult result) => WithLeasesAsync(leases => leases.CompleteAsync(id, runs[id].LeaseToken, result, CancellationToken.None));
 
             Assert.True(await EndAsync(blocked, passive));
+            Assert.True(await EndAsync(switchedOff, JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", "test")));
+            Assert.True(await EndAsync(refused, JobExecutionResult.Blocked("REMOTE_REFUSED", "test")));
             Assert.True(await EndAsync(retried, JobExecutionResult.Retry("REMOTE_5XX", "test")));
             Assert.True(await EndAsync(unclear, JobExecutionResult.ManualReview("OUTCOME_UNKNOWN", "test")));
             Assert.True(await EndAsync(done, JobExecutionResult.Success()));
             Assert.True(await EndAsync(ofB, passive));
 
-            foreach (var id in new[] { blocked, retried })
+            foreach (var id in new[] { blocked, switchedOff })
             {
                 var job = await JobAsync(id);
                 Assert.Equal((JobStatus.RetryScheduled, TenantGate.ClosedCode, 0), (job.Status, job.LastErrorCode, job.AttemptCount));
             }
+            // What the marketplace answered stands: put back, a refused request would go out again after the reopening.
+            Assert.Equal((JobStatus.Blocked, "REMOTE_REFUSED"), ((await JobAsync(refused)).Status, (await JobAsync(refused)).LastErrorCode));
+            Assert.Equal((JobStatus.RetryScheduled, "REMOTE_5XX", 1), ((await JobAsync(retried)).Status, (await JobAsync(retried)).LastErrorCode, (await JobAsync(retried)).AttemptCount));
             // What the run did, or may have done, stands; an open tenant's job ends as before.
             Assert.Equal((JobStatus.ManualReview, JobStatus.Succeeded, JobStatus.Blocked), ((await JobAsync(unclear)).Status, (await JobAsync(done)).Status, (await JobAsync(ofB)).Status));
         }

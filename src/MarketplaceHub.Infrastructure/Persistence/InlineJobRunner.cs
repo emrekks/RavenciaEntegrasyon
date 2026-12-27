@@ -54,6 +54,13 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
             await CompleteQuietlyAsync(leased, JobExecutionResult.Deferred("INLINE_BUDGET_EXHAUSTED", "İstek süre sınırında tamamlanamadı; işlem sıraya geri alındı ve kısa süre içinde yeniden çalışacak.", TimeSpan.FromSeconds(5)));
             throw;
         }
+        catch (TenantClosedException)
+        {
+            // Closed while the step ran: the job waits for the reopening, without what the stopped step left unsaved.
+            db.ChangeTracker.Clear();
+            await CompleteQuietlyAsync(leased, JobExecutionResult.Deferred(TenantGate.ClosedCode, TenantGate.ClosedSummary, TimeSpan.FromMinutes(1)));
+            throw;
+        }
         catch (Exception)
         {
             await CompleteQuietlyAsync(leased, JobExecutionResult.Retry(FaultCode, FaultSummary));

@@ -180,6 +180,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             IsExchangeInvoiceResend = true
         };
         AdapterResult<InvoiceDeliveryResult> result;
+        using var write = await TenantGate.BeginWriteAsync(db, tenantId, cancellationToken);
         try
         {
             result = await marketplace.DeliverAsync(context, new(package.ExternalPackageId, "LINK", payload, InvoiceJobReadRules.Hash($"exchange-resend:{claim.Id:N}:{invoice.Id:N}:{package.Id:N}"), order?.StoreFrontCode), cancellationToken);
@@ -188,7 +189,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         {
             throw;
         }
-        catch (Exception exception) when (exception is not (JobProcessingException or TenantClosedException))
+        catch (Exception exception) when (exception is not JobProcessingException)
         {
             var message = $"Değişim için fatura Hepsiburada'ya yeniden gönderilirken sonuç alınamadı; otomatik tekrar gönderilmedi ({facts}).";
             await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.FailedCode, message, timeProvider.GetUtcNow(), CancellationToken.None);

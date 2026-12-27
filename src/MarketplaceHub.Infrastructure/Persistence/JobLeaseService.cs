@@ -568,10 +568,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
-        // The tenant was closed while the run was on: what it could not do (its stores are passive now, a request was refused) is no outcome
-        // of the job. It waits for the reopening instead of ending blocked or spending its try. An outcome of its own stands: done, given up,
-        // or left for review because a request that may have been applied got no answer.
-        if ((result.Kind == JobCompletionKind.Retry || (result.Kind == JobCompletionKind.Blocked && !CancelsWhenSuperseded(result.ErrorCode)))
+        // The tenant was closed while the run was on: what the closing kept it from doing (TenantGate.IsStopOfClosing) is no outcome of the
+        // job. It waits for the reopening instead of ending blocked or spending its try. Every other result stands, a refusal of the
+        // marketplace above all: put back, the refused request would go out again after the reopening.
+        if (result.Kind is JobCompletionKind.Retry or JobCompletionKind.Blocked && TenantGate.IsStopOfClosing(result.ErrorCode)
+            && !MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsDestructive(job.JobType)
             && await TenantGate.IsClosedAsync(db, job.TenantId, cancellationToken))
             return await PutBackAsync(job, TenantGate.ClosedCode, TenantGate.ClosedSummary, now, cancellationToken);
         result = await MaskedAsync(job, result, cancellationToken);
@@ -846,8 +847,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
             // Skipped on MaximumSkippedReaps passes in a row, it is retired as dead after the pass's commit (RetireUnreapableAsync).
             // A run its tenant's closing stopped (HeartbeatAsync marked it), or one that died while its tenant is closed, goes back without
-            // spending its attempt, however often it happens: nothing leases it before the tenant opens again.
-            var tenantClosed = attempt is { CompletedAt: null } && (attempt.ErrorCode == TenantGate.ClosedCode || closedTenants.Contains(job.TenantId));
+            // spending its attempt: nothing leases it before the tenant opens again. A write that died is given back only where a second run
+            // cannot send twice (ShutdownHandover's types); any other one counts as run, as for an open tenant.
+            var tenantClosed = attempt is { CompletedAt: null } && (attempt.ErrorCode == TenantGate.ClosedCode || closedTenants.Contains(job.TenantId)
+                && (!MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsShutdownProtected(job.JobType) || MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)));
             try
             {
                 if (freeHandover || tenantClosed)
