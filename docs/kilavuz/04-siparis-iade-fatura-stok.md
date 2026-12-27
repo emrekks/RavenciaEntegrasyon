@@ -851,9 +851,9 @@ Hareketleri (3.14).
 
 **Otomatik fiyat/stok yazması** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa
-hiç girmez ve Bekleyen Stok ve Fiyat Gönderimi çalışmaz (`StockProjectionOutbox.cs` › `StockProjectionOutbox`). Bekleyen Stok ve Fiyat Gönderimi ilk kez gidecek fiyatı göndermez (2.5; PttAVM hariç). Her gece ayrıca Stok ve Fiyat Kontrolü (gece turu) çalışır
+hiç girmez ve Bekleyen Stok ve Fiyat Gönderimi çalışmaz (`StockProjectionOutbox.cs` › `StockProjectionOutbox`). Bekleyen Stok ve Fiyat Gönderimi ilk kez gidecek fiyatı da gönderir (2.5). Her gece ayrıca Stok ve Fiyat Kontrolü (gece turu) çalışır
 (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5; `FullStockReconcileContracts.cs` › `DefaultTime`); gece
-çalışması da ilk kez gidecek fiyatı göndermez.
+çalışması da ilk kez gidecek fiyatı gönderir; yalnız fiyat koruması aşılırsa fiyatları tutup sahibe sorar.
 Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Üründen elle başlatılan gönderim (Platformlarda Güncelle)
 bu politikalara bakmaz; yalnız genel dış yazma anahtarı karar verir (`InventoryService.cs` › `EnqueueProductPriceInventorySyncAsync`).
 

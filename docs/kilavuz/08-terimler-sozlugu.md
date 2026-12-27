@@ -22,7 +22,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Seyrekleşme** / **Seyrek Sıklık** | Sessizken aralığın büyümesi ve üst sınırı | "uyku modu", "durdurma" |
 | İmleç | Bir okumanın kaldığı yer | "cursor" (ekranda "İmleç Durumu") |
 | **Kontrol** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Güncel Sipariş Kontrolü" / "Geniş Sipariş Kontrolü" (Orta kademe 3 Ara 2026'da kalktı), ürettiği işin adı "Sipariş Kontrolü" (eski "Uzlaştırma" ve "Mutabakat" adları kalktı). | Hakedişle karıştırmak |
-| **Bekleyen Stok ve Fiyat Gönderimi** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı göndermez (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
+| **Bekleyen Stok ve Fiyat Gönderimi** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı da gönderir (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
 | **Stok ve Fiyat Kontrolü (gece turu)** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Bekleyen Stok ve Fiyat Gönderimi ile karıştırmak |
 | **Sipariş Geçmişi Taraması** | Kaçan siparişleri arayan okuma | "recovery" |
 | Webhook (anlık bildirim) | Pazaryerinin panele anında attığı bildirim; doğruluk kaynağı yine okumadır | "anlık senkron"; zildeki bildirimle karıştırmak |

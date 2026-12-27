@@ -42,10 +42,10 @@
 +          "UserDefined": true,
 +          "Version": 1
 =8  Tables[IntegrationJob].Rows[0].AvailableAt
-~          "AvailableAt": "T+00:00:05",
+~          "AvailableAt": "T+00:00:04",
 =3  Tables[IntegrationJob].Rows[0].CorrelationId
 ~          "CorrelationId": "rjg-automatic",
-~          "CreatedAt": "T+00:00:05",
+~          "CreatedAt": "T+00:00:04",
 ~          "EffectIdempotencyKey": "price-inventory:connection:revision:<sha256>",
 =1  Tables[IntegrationJob].Rows[0].Id
 ~          "Id": "id1",
@@ -54,71 +54,24 @@
 ~          "MaxAttempts": 10,
 =3  Tables[IntegrationJob].Rows[0].PayloadJson.JobId
 ~            "JobId": "id1",
-=2  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
-~            "PayloadHash": "3D71687AE514EB62E488D1F24C48311C3DD321F829C9D312F88B8DFCC48FB30D",
-=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
-~                  "quantity": 5
--                  "salePrice": 120.00,
--                  "listPrice": 150.00
-=3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
-~                  "quantity": 5
--                  "salePrice": 120.00,
--                  "listPrice": 150.00
-=19  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceOmitted
-~                "PriceOmitted": true,
-=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHeld
-~                "PriceHeld": true,
-=17  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceOmitted
-~                "PriceOmitted": true,
-=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHeld
-~                "PriceHeld": true,
-=6  Tables[IntegrationJob].Rows[0].PayloadJson.ProductId
+=64  Tables[IntegrationJob].Rows[0].PayloadJson.ProductId
 ~            "ProductId": null,
 ~            "Manual": false,
 ~            "Automatic": true,
 ~            "Trigger": "RECONCILE",
-=1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
-~            "HoldStock": false,
-+            "HoldFirstPrices": true
-=2  Tables[IntegrationJob].Rows[0].Priority
+=4  Tables[IntegrationJob].Rows[0].Priority
 ~          "Priority": 2,
 =11  Tables[IntegrationJob].Rows[0].Status
 ~          "Status": "Pending",
-=92  Tables[PanelNotification].Table
-+      "Table": "PanelNotification",
-+      "Rows": [
-+        {
-+          "ActionLabel": "Bağlantıya Git",
-+          "Category": "JOB",
-+          "ClientKey": "job-alert:fullstock:connection:first-price:<held-set>",
-+          "Count": 1,
-+          "CreatedAt": "T+00:00:03",
-+          "DismissedAt": null,
-+          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
-+          "Id": "id2",
-+          "Message": "<message:job-alert:fullstock:connection:first-price:<held-set>#2>",
-+          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#2>\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#1>\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
-+          "PlatformCode": "TRENDYOL",
-+          "ReadAt": null,
-+          "Severity": "WARNING",
-+          "StoreName": "TRENDYOL",
-+          "TenantId": "tenant",
-+          "Title": "<message:job-alert:fullstock:connection:first-price:<held-set>#1>",
-+          "UpdatedAt": "T+00:00:03",
-+          "UserId": null
-+        }
-+      ]
-+    },
-+    {
-=37  Tables[Product].Rows[0].FamilyId
-~          "FamilyId": "id3",
+=129  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id2",
 =27  Tables[ProductModel].Rows[0].Id
-~          "Id": "id3",
+~          "Id": "id2",
 =69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,
 =2  Tables[SyncCursor].Rows[0].Id
-~          "Id": "id4",
-~          "LastAttemptAt": "T+00:01:07",
+~          "Id": "id3",
+~          "LastAttemptAt": "T+00:01:06",
 =3  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": null,
 ~          "LastErrorAt": null,
@@ -127,7 +80,7 @@
 ~          "LastRequestCount": 0,
 ~          "LastRetryCount": 0,
 =2  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:01:08",
+~          "LastSuccessAt": "T+00:01:07",
 =2  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "STOCK_RECONCILIATION",
 =1  Tables[SyncCursor].Rows[0].Version

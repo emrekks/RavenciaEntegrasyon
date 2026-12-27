@@ -141,7 +141,6 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
             // Imported, never sent: its price is a first-ever price.
             new Item("T1", "TP-H", "8690000000080") { Options = "Renk=Mavi|Beden=XL" }
         ]);
-        await w.BuildAsync("hold-first-prices", _ => new() { Automatic = true, HoldFirstPrices = true });
         await w.BuildAsync("hold-price", _ => new() { Automatic = true, HoldPrice = true });
         await w.BuildAsync("hold-stock", _ => new() { Automatic = true, HoldStock = true });
         await w.BuildAsync("automatic", _ => new() { Automatic = true });
@@ -532,7 +531,6 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
                 draft?.PttAvmMixedPrices,
                 composer.InvalidOffers,
                 composer.ListingPendingSkus,
-                FirstPricesHeld = composer.FirstPricesHeld.Select(id => Run.Known.TryGetValue(id, out var name) ? name : id.ToString()).Order(StringComparer.Ordinal).ToList(),
                 Statements = trace.Statements,
                 ClockReads = Clock.Reads - reads
             });

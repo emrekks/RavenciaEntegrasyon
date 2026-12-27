@@ -67,11 +67,7 @@ internal static class StockResendKnownValues
                 x.ObservedRunId
             })
             .ToListAsync(cancellationToken);
-        var observedRuns = states.Select(x => x.ObservedRunId).OfType<Guid>().Distinct().ToArray();
-        var readBegan = observedRuns.Length == 0 ? [] : await (from run in db.FullStockReconcileRuns.AsNoTracking()
-                                                               join read in db.MarketplaceComparisonRuns.AsNoTracking() on new { run.TenantId, Id = run.ReadComparisonRunId } equals new { read.TenantId, Id = (Guid?)read.Id }
-                                                               where run.TenantId == tenantId && observedRuns.Contains(run.Id)
-                                                               select new { run.Id, At = read.StartedAt ?? read.CreatedAt }).ToDictionaryAsync(x => x.Id, x => x.At, cancellationToken);
+        var readBegan = await ReadBeganAsync(db, tenantId, states.Select(x => x.ObservedRunId), cancellationToken);
         foreach (var state in states)
         {
             // CONFIRMED: the marketplace confirmed a send of the value; OBSERVED: a read saw it. NONE, UNKNOWN, AMBIGUOUS and
@@ -101,6 +97,16 @@ internal static class StockResendKnownValues
         }
         return new(ids.Where(id => stock.ContainsKey(id) || price.ContainsKey(id))
             .ToDictionary(id => id, id => new Values(stock.GetValueOrDefault(id), price.GetValueOrDefault(id))));
+    }
+
+    // When the read of each deep run (offer_write_states.ObservedRunId) began; none for a run the retention removed.
+    internal static async Task<Dictionary<Guid, DateTimeOffset>> ReadBeganAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid?> observedRunIds, CancellationToken cancellationToken)
+    {
+        var runs = observedRunIds.OfType<Guid>().Distinct().ToArray();
+        return runs.Length == 0 ? [] : await (from run in db.FullStockReconcileRuns.AsNoTracking()
+                                              join read in db.MarketplaceComparisonRuns.AsNoTracking() on new { run.TenantId, Id = run.ReadComparisonRunId } equals new { read.TenantId, Id = (Guid?)read.Id }
+                                              where run.TenantId == tenantId && runs.Contains(run.Id)
+                                              select new { run.Id, At = read.StartedAt ?? read.CreatedAt }).ToDictionaryAsync(x => x.Id, x => x.At, cancellationToken);
     }
 
     private static string? Seen(string state) => state switch

@@ -85,7 +85,6 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections",
 +        "SELECT integration.sync_cursors",
@@ -97,7 +96,7 @@
 +      ],
 +      "ClockReads": 1
 +    },
-@ 3-226 "automatic"→"automatic-named"  Steps[1]
+@ 3-225 "automatic"→"automatic-named"  Steps[1]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"L\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
 =16
@@ -165,8 +164,8 @@
 ~            "variant-PP-3S",
 ~            "variant-PP-3M"
 -            "variant-PP-1L"
-=18
-@ 227-469 "named"→"named-none"  Steps[2]
+=17
+@ 226-467 "named"→"named-none"  Steps[2]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"L\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
 =116
@@ -212,15 +211,15 @@
 -          ]
 -        }
 -      ],
-=15
-@ 470-714 "automatic-named-none"→"manual"  Steps[3]
-=243
+=14
+@ 468-711 "automatic-named-none"→"manual"  Steps[3]
+=242
 ~      "ClockReads": 0
 =1
 +    {
 +      "Edit": "partial-proven"
 +    },
-@ 3-226 "automatic"→"automatic-after-trial"  Steps[5]
+@ 3-225 "automatic"→"automatic-after-trial"  Steps[5]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"PQ-ONE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Siyah\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-TWO\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mavi\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":5.00}]},{\"barcode\":\"PQ-THREE\",\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Ye\\u015Fil\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5}]},{\"barcode\":\"PQ-FOUR\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Sar\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]},{\"barcode\":\"PQ-FIVE\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"Mor\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
 =76
@@ -268,12 +267,12 @@
 ~      "PttAvmMixedPrices": [
 +        "PQ-TWO"
 +      ],
-=14
+=13
 +    {
 +      "Edit": "partial-unsafe"
 +    },
-@ 715-959 "manual"→"automatic-unsafe"  Steps[7]
-=244
+@ 712-955 "manual"→"automatic-unsafe"  Steps[7]
+=243
 ~    }
 +  ],
 +  "Tables": [
@@ -306,33 +305,33 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 1439-1464 "1L"→"1M"  Tables[ChannelOffer].Rows[1]
+@ 1433-1458 "1L"→"1M"  Tables[ChannelOffer].Rows[1]
 =26
-@ 1465-1490 "1M"→"1S"  Tables[ChannelOffer].Rows[2]
+@ 1459-1484 "1M"→"1S"  Tables[ChannelOffer].Rows[2]
 =11
 ~          "LastStockProjectionVersion": 1,
 =14
-@ 1465-1490 "1M"→"2M"  Tables[ChannelOffer].Rows[3]
+@ 1459-1484 "1M"→"2M"  Tables[ChannelOffer].Rows[3]
 =10
 ~          "LastSentSalePrice": 125.0000,
 =7
 ~          "SalePrice": 125.0000,
 =7
-@ 1491-1516 "1S"→"2S"  Tables[ChannelOffer].Rows[4]
+@ 1485-1510 "1S"→"2S"  Tables[ChannelOffer].Rows[4]
 =26
-@ 1465-1490 "1M"→"3M"  Tables[ChannelOffer].Rows[5]
+@ 1459-1484 "1M"→"3M"  Tables[ChannelOffer].Rows[5]
 =26
-@ 1543-1568 "2S"→"3S"  Tables[ChannelOffer].Rows[6]
+@ 1537-1562 "2S"→"3S"  Tables[ChannelOffer].Rows[6]
 =26
-@ 1569-1594 "3M"→"4M"  Tables[ChannelOffer].Rows[7]
+@ 1563-1588 "3M"→"4M"  Tables[ChannelOffer].Rows[7]
 =10
 ~          "LastSentSalePrice": 99.0000,
 =15
-@ 1595-1620 "3S"→"4S"  Tables[ChannelOffer].Rows[8]
+@ 1589-1614 "3S"→"4S"  Tables[ChannelOffer].Rows[8]
 =26
-@ 1647-1672 "4S"→"5M"  Tables[ChannelOffer].Rows[9]
+@ 1641-1666 "4S"→"5M"  Tables[ChannelOffer].Rows[9]
 =26
-@ 1673-1698 "5M"→"5S"  Tables[ChannelOffer].Rows[10]
+@ 1667-1692 "5M"→"5S"  Tables[ChannelOffer].Rows[10]
 =25
 ~        }
 +      ]
@@ -354,25 +353,25 @@
 +          "VariantId": "variant-PP-1L",
 +          "Version": 1
 +        },
-@ 1730-1743 "1L"→"1M"  Tables[InventoryItem].Rows[1]
+@ 1724-1737 "1L"→"1M"  Tables[InventoryItem].Rows[1]
 =14
-@ 1744-1757 "1M"→"1S"  Tables[InventoryItem].Rows[2]
+@ 1738-1751 "1M"→"1S"  Tables[InventoryItem].Rows[2]
 =14
-@ 1758-1771 "1S"→"2M"  Tables[InventoryItem].Rows[3]
+@ 1752-1765 "1S"→"2M"  Tables[InventoryItem].Rows[3]
 =14
-@ 1772-1785 "2M"→"2S"  Tables[InventoryItem].Rows[4]
+@ 1766-1779 "2M"→"2S"  Tables[InventoryItem].Rows[4]
 =14
-@ 1786-1799 "2S"→"3M"  Tables[InventoryItem].Rows[5]
+@ 1780-1793 "2S"→"3M"  Tables[InventoryItem].Rows[5]
 =14
-@ 1800-1813 "3M"→"3S"  Tables[InventoryItem].Rows[6]
+@ 1794-1807 "3M"→"3S"  Tables[InventoryItem].Rows[6]
 =14
-@ 1814-1827 "3S"→"4M"  Tables[InventoryItem].Rows[7]
+@ 1808-1821 "3S"→"4M"  Tables[InventoryItem].Rows[7]
 =14
-@ 1828-1841 "4M"→"4S"  Tables[InventoryItem].Rows[8]
+@ 1822-1835 "4M"→"4S"  Tables[InventoryItem].Rows[8]
 =14
-@ 1842-1855 "4S"→"5M"  Tables[InventoryItem].Rows[9]
+@ 1836-1849 "4S"→"5M"  Tables[InventoryItem].Rows[9]
 =14
-@ 1856-1869 "5M"→"5S"  Tables[InventoryItem].Rows[10]
+@ 1850-1863 "5M"→"5S"  Tables[InventoryItem].Rows[10]
 =13
 ~        }
 +      ]
@@ -397,28 +396,28 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1889-1905 "FIVE"→"FOUR"  Tables[MarketplaceProductLink].Rows[1]
+@ 1883-1899 "FIVE"→"FOUR"  Tables[MarketplaceProductLink].Rows[1]
 =4
 ~          "ExternalId": "ptt-Q4",
 ~          "Id": "product-link-Q4",
 =6
 ~          "ProductId": "card-Q4",
 =4
-@ 1906-1922 "FOUR"→"ONE"  Tables[MarketplaceProductLink].Rows[2]
+@ 1900-1916 "FOUR"→"ONE"  Tables[MarketplaceProductLink].Rows[2]
 =4
 ~          "ExternalId": "ptt-Q1",
 ~          "Id": "product-link-Q1",
 =6
 ~          "ProductId": "card-Q1",
 =4
-@ 1923-1939 "ONE"→"THREE"  Tables[MarketplaceProductLink].Rows[3]
+@ 1917-1933 "ONE"→"THREE"  Tables[MarketplaceProductLink].Rows[3]
 =4
 ~          "ExternalId": "ptt-Q3",
 ~          "Id": "product-link-Q3",
 =6
 ~          "ProductId": "card-Q3",
 =4
-@ 1940-1956 "THREE"→"TWO"  Tables[MarketplaceProductLink].Rows[4]
+@ 1934-1950 "THREE"→"TWO"  Tables[MarketplaceProductLink].Rows[4]
 =4
 ~          "ExternalId": "ptt-Q2",
 ~          "Id": "product-link-Q2",
@@ -454,7 +453,7 @@
 +          "VariantId": "variant-PP-1L",
 +          "Version": 1
 +        },
-@ 1979-2001 "PP1L"→"PP1M"  Tables[MarketplaceVariantLink].Rows[1]
+@ 1973-1995 "PP1L"→"PP1M"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "PP-1M",
 =4
@@ -462,7 +461,7 @@
 =9
 ~          "VariantId": "variant-PP-1M",
 =2
-@ 2002-2024 "PP1M"→"PP1S"  Tables[MarketplaceVariantLink].Rows[2]
+@ 1996-2018 "PP1M"→"PP1S"  Tables[MarketplaceVariantLink].Rows[2]
 =5
 ~          "ExternalSku": "PP-1S",
 =4
@@ -470,7 +469,7 @@
 =9
 ~          "VariantId": "variant-PP-1S",
 =2
-@ 2025-2047 "PP1S"→"PP2M"  Tables[MarketplaceVariantLink].Rows[3]
+@ 2019-2041 "PP1S"→"PP2M"  Tables[MarketplaceVariantLink].Rows[3]
 =5
 ~          "ExternalSku": "PP-2M",
 =4
@@ -478,7 +477,7 @@
 =9
 ~          "VariantId": "variant-PP-2M",
 =2
-@ 2048-2070 "PP2M"→"PP2S"  Tables[MarketplaceVariantLink].Rows[4]
+@ 2042-2064 "PP2M"→"PP2S"  Tables[MarketplaceVariantLink].Rows[4]
 =5
 ~          "ExternalSku": "PP-2S",
 =4
@@ -486,7 +485,7 @@
 =9
 ~          "VariantId": "variant-PP-2S",
 =2
-@ 2071-2093 "PP2S"→"PP3M"  Tables[MarketplaceVariantLink].Rows[5]
+@ 2065-2087 "PP2S"→"PP3M"  Tables[MarketplaceVariantLink].Rows[5]
 =5
 ~          "ExternalSku": "PP-3M",
 =4
@@ -494,7 +493,7 @@
 =9
 ~          "VariantId": "variant-PP-3M",
 =2
-@ 2094-2116 "PP3M"→"PP3S"  Tables[MarketplaceVariantLink].Rows[6]
+@ 2088-2110 "PP3M"→"PP3S"  Tables[MarketplaceVariantLink].Rows[6]
 =5
 ~          "ExternalSku": "PP-3S",
 =4
@@ -502,7 +501,7 @@
 =9
 ~          "VariantId": "variant-PP-3S",
 =2
-@ 2117-2139 "PP3S"→"PP4M"  Tables[MarketplaceVariantLink].Rows[7]
+@ 2111-2133 "PP3S"→"PP4M"  Tables[MarketplaceVariantLink].Rows[7]
 =5
 ~          "ExternalSku": "PP-4M",
 =4
@@ -510,7 +509,7 @@
 =9
 ~          "VariantId": "variant-PP-4M",
 =2
-@ 2140-2162 "PP4M"→"PP4S"  Tables[MarketplaceVariantLink].Rows[8]
+@ 2134-2156 "PP4M"→"PP4S"  Tables[MarketplaceVariantLink].Rows[8]
 =5
 ~          "ExternalSku": "PP-4S",
 =4
@@ -518,7 +517,7 @@
 =9
 ~          "VariantId": "variant-PP-4S",
 =2
-@ 2163-2185 "PP4S"→"PP5M"  Tables[MarketplaceVariantLink].Rows[9]
+@ 2157-2179 "PP4S"→"PP5M"  Tables[MarketplaceVariantLink].Rows[9]
 =5
 ~          "ExternalSku": "PP-5M",
 =4
@@ -526,7 +525,7 @@
 =9
 ~          "VariantId": "variant-PP-5M",
 =2
-@ 2186-2208 "PP5M"→"PP5S"  Tables[MarketplaceVariantLink].Rows[10]
+@ 2180-2202 "PP5M"→"PP5S"  Tables[MarketplaceVariantLink].Rows[10]
 =5
 ~          "ExternalSku": "PP-5S",
 =4
@@ -589,25 +588,25 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 2262-2285 "id1"→"id2"  Tables[Product].Rows[1]
+@ 2256-2279 "id1"→"id2"  Tables[Product].Rows[1]
 =11
 ~          "Id": "card-Q2",
 =3
 ~          "Title": "Kart Q2",
 =8
-@ 2286-2309 "id2"→"id3"  Tables[Product].Rows[2]
+@ 2280-2303 "id2"→"id3"  Tables[Product].Rows[2]
 =11
 ~          "Id": "card-Q3",
 =3
 ~          "Title": "Kart Q3",
 =8
-@ 2310-2333 "id3"→"id4"  Tables[Product].Rows[3]
+@ 2304-2327 "id3"→"id4"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card-Q4",
 =3
 ~          "Title": "Kart Q4",
 =8
-@ 2334-2357 "id4"→"id5"  Tables[Product].Rows[4]
+@ 2328-2351 "id4"→"id5"  Tables[Product].Rows[4]
 =11
 ~          "Id": "card-Q5",
 =3
@@ -618,7 +617,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 2261-2382 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 2255-2376 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -712,7 +711,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2497-2519 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
+@ 2491-2513 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PP-1M",
 =2
@@ -722,7 +721,7 @@
 ~          "SkuNormalized": "PP-1M",
 ~          "SortOrder": 2,
 =7
-@ 2520-2542 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
+@ 2514-2536 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PP-1S",
 =2
@@ -732,7 +731,7 @@
 ~          "SkuNormalized": "PP-1S",
 ~          "SortOrder": 1,
 =7
-@ 2543-2565 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
+@ 2537-2559 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-PP-2M",
 =1
@@ -743,7 +742,7 @@
 ~          "SkuNormalized": "PP-2M",
 ~          "SortOrder": 5,
 =7
-@ 2566-2588 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
+@ 2560-2582 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-PP-2S",
 =2
@@ -753,7 +752,7 @@
 ~          "SkuNormalized": "PP-2S",
 ~          "SortOrder": 4,
 =7
-@ 2589-2611 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
+@ 2583-2605 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-PP-3M",
 =1
@@ -764,7 +763,7 @@
 ~          "SkuNormalized": "PP-3M",
 ~          "SortOrder": 7,
 =7
-@ 2612-2634 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
+@ 2606-2628 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-PP-3S",
 =2
@@ -774,7 +773,7 @@
 ~          "SkuNormalized": "PP-3S",
 ~          "SortOrder": 6,
 =7
-@ 2635-2657 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
+@ 2629-2651 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-PP-4M",
 =1
@@ -785,7 +784,7 @@
 ~          "SkuNormalized": "PP-4M",
 ~          "SortOrder": 9,
 =7
-@ 2658-2680 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
+@ 2652-2674 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant-PP-4S",
 =2
@@ -795,7 +794,7 @@
 ~          "SkuNormalized": "PP-4S",
 ~          "SortOrder": 8,
 =7
-@ 2681-2703 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
+@ 2675-2697 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
 =8
 ~          "Id": "variant-PP-5M",
 =1
@@ -806,7 +805,7 @@
 ~          "SkuNormalized": "PP-5M",
 ~          "SortOrder": 11,
 =7
-@ 2704-2726 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
+@ 2698-2720 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
 =8
 ~          "Id": "variant-PP-5S",
 =2

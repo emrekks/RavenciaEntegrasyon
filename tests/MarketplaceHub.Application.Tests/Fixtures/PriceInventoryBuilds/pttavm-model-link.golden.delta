@@ -41,7 +41,6 @@
 +      "PttAvmMixedPrices": null,
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
-+      "FirstPricesHeld": [],
 +      "Statements": [
 +        "SELECT integration.platform_connections",
 +        "SELECT integration.sync_cursors",
@@ -56,7 +55,7 @@
 +      ],
 +      "ClockReads": 1
 +    },
-@ 3-90 "automatic"→"manual-product"  Steps[1]
+@ 3-89 "automatic"→"manual-product"  Steps[1]
 =4
 ~      "Payload": "{\"items\":[{\"barcode\":\"PT-FAM\",\"priceWithVat\":120.00,\"vatRate\":20.0000,\"variants\":[{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"K\\u0131rm\\u0131z\\u0131\"},{\"definition\":\"Beden\",\"value\":\"S\"}],\"quantity\":5,\"price\":0.00},{\"attributes\":[{\"definition\":\"Renk\",\"value\":\"K\\u0131rm\\u0131z\\u0131\"},{\"definition\":\"Beden\",\"value\":\"M\"}],\"quantity\":5,\"price\":0.00}]}]}",
 =40
@@ -80,7 +79,7 @@
 -          "SafetyStock": 0.0000,
 -          "PriceHeld": false,
 -          "StockHeld": false
-=12
+=11
 +        "SELECT catalog.product_variants",
 +        "SELECT catalog.product_variants",
 =9
@@ -117,9 +116,9 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 166-191 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
+@ 164-189 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
 =26
-@ 192-217 "1S"→"2S"  Tables[ChannelOffer].Rows[2]
+@ 190-215 "1S"→"2S"  Tables[ChannelOffer].Rows[2]
 =25
 ~        }
 +      ]
@@ -141,9 +140,9 @@
 +          "VariantId": "variant-PM-1M",
 +          "Version": 1
 +        },
-@ 249-262 "1M"→"1S"  Tables[InventoryItem].Rows[1]
+@ 247-260 "1M"→"1S"  Tables[InventoryItem].Rows[1]
 =14
-@ 263-276 "1S"→"2S"  Tables[InventoryItem].Rows[2]
+@ 261-274 "1S"→"2S"  Tables[InventoryItem].Rows[2]
 =13
 ~        }
 +      ]
@@ -212,7 +211,7 @@
 +          "VariantId": "variant-PM-1M",
 +          "Version": 1
 +        },
-@ 334-356 "PM1M"→"PM1S"  Tables[MarketplaceVariantLink].Rows[1]
+@ 332-354 "PM1M"→"PM1S"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "PM-1S",
 =4
@@ -220,7 +219,7 @@
 =9
 ~          "VariantId": "variant-PM-1S",
 =2
-@ 357-379 "PM1S"→"PM2S"  Tables[MarketplaceVariantLink].Rows[2]
+@ 355-377 "PM1S"→"PM2S"  Tables[MarketplaceVariantLink].Rows[2]
 =5
 ~          "ExternalSku": "PM-2S",
 =4
@@ -283,7 +282,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 433-456  Tables[Product].Rows[1]
+@ 431-454  Tables[Product].Rows[1]
 =7
 ~          "DeliveryDays": null,
 =2
@@ -298,7 +297,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 432-481 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 430-479 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -353,7 +352,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 533-555 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
+@ 531-553 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PM-1S",
 =2
@@ -363,7 +362,7 @@
 ~          "SkuNormalized": "PM-1S",
 ~          "SortOrder": 1,
 =7
-@ 556-578 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
+@ 554-576 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PM-2S",
 =1

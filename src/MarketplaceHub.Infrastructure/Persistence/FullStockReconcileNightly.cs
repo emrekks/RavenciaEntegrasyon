@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   owner's gate); a read that fails, is cut, runs past its deadline or matches too little makes the run send in full
 //   (FallbackReason) as a FULL run would.
 // PLAN (same round, one save): the difference set (NightlyDiffPolicy) goes through the normal plan (PlanAsync(only: …)), so
-//   every composer exclusion, PTT AVM's whole products, the nightly first-price hold and price guard apply unchanged; the
+//   every composer exclusion, PTT AVM's whole products, the scheduled run's price guard apply unchanged; the
 //   lines (full_stock_reconcile_lines) and the read's counts are written with the plan. SHADOW sends the full plan as a FULL
 //   run does (byte for byte) and only counts what DIFF would send; neither sends a variant two nights in a row did
 //   not list (owner, 25 Dec 2026: FullStockReconcileNotListed; PTT AVM's products still go whole); DIFF sends its difference set (nothing when empty).
@@ -246,7 +246,7 @@ internal static class FullStockReconcileNightly
         run.UnitCount = units.Count;
         run.ZeroCount += plan.Zero;
         run.NeverSentCount += plan.NeverSent;
-        if (held.Count > 0) FullStockReconcileRuns.AddHeld(run, held, heldReason ?? FullStockReconcilePolicy.FirstPriceHeld);
+        if (held.Count > 0) FullStockReconcileRuns.AddHeld(run, held, heldReason ?? FullStockReconcilePolicy.GuardHeld);
     }
 
     // ---- PLAN ----
@@ -405,11 +405,11 @@ internal static class FullStockReconcileNightly
     {
         var rows = await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.RunId == comparisonId && x.VariantId != null && x.Outcome != MarketplaceComparisonOutcomes.Unmatched)
-            .Select(x => new { VariantId = x.VariantId!.Value, x.Outcome, x.Cells, x.Note })
+            .Select(x => new { VariantId = x.VariantId!.Value, x.Outcome, x.Cells, x.Note, x.ExternalCode })
             .ToListAsync(cancellationToken);
         var kept = await MarketplaceComparisonSameLedger.EntriesAsync(db, tenantId, comparisonId, cancellationToken);
-        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note))
-            .Concat(kept.Select(entry => new NightlyReadRow(entry.VariantId, MarketplaceComparisonOutcomes.Same, Cells(entry.Cells), null))).ToList();
+        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note, row.ExternalCode))
+            .Concat(kept.Select(entry => new NightlyReadRow(entry.VariantId, MarketplaceComparisonOutcomes.Same, Cells(entry.Cells), null, entry.ExternalCode))).ToList();
     }
 
     private static IReadOnlyList<NightlyReadCell> Cells(string? json)
@@ -629,7 +629,7 @@ internal static class FullStockReconcileNightly
                     || line.ProjectionVersionAtRead is { } projectionAtRead && projections.TryGetValue(line.VariantId, out var projectionNow) && projectionNow != projectionAtRead;
                 var notPlanned = !planned.Contains(line.VariantId) || excluded.Contains(line.VariantId);
                 var facts = new NightlyVerifyFacts(log?.Result, log?.ErrorCode, notPlanned, log is null && unsent.Contains(line.VariantId) && !notPlanned, false,
-                    held.Contains(line.VariantId) ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null, refused.ContainsKey(line.VariantId), proofFound, verifyFields,
+                    held.Contains(line.VariantId) ? run.PriceHeldReason ?? FullStockReconcilePolicy.GuardHeld : null, refused.ContainsKey(line.VariantId), proofFound, verifyFields,
                     panelMoved, activity.Contains(line.VariantId), final,
                     ExcludedNote: notPlanned ? (planned.Contains(line.VariantId) ? "Gönderim anında partiden çıktı." : "Bu çalışmanın gönderim planında yoktu.") : null,
                     NotListed: proofRow?.Outcome == MarketplaceComparisonOutcomes.Missing);
@@ -646,7 +646,7 @@ internal static class FullStockReconcileNightly
                 line.SentQuantity = log?.NewQuantity;
                 line.SentSalePrice = log?.NewSalePrice;
                 line.SentListPrice = log?.NewListPrice;
-                line.PriceHeldReason = held.Contains(line.VariantId) ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null;
+                line.PriceHeldReason = held.Contains(line.VariantId) ? run.PriceHeldReason ?? FullStockReconcilePolicy.GuardHeld : null;
                 line.UpdatedAt = now;
             }
         }

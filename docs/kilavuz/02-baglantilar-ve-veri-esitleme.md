@@ -455,8 +455,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - (canlı, 2 Ara 2026) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri açık; ana anahtar açık.
 - Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
   Açılışta pazaryerinin onayladığı fiyat kaydı silinir (`AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`), bu yüzden zamanlanmış
-  Stok ve Fiyat Kontrolü açılıştan sonra hiç gitmemiş fiyatı, kapalıyken değişmiş olsun olmasın, ilk kez gidecek fiyat sayar: kendiliğinden göndermez,
-  onayı bekler (stok yalnız gider; PttAVM'de ürün dışarıda kalır). Fiyat bir kez gidince olağan kural ve fiyat koruması işler
+  Stok ve Fiyat Kontrolü açılıştan sonra hiç gitmemiş fiyatı, kapalıyken değişmiş olsun olmasın, ilk kez gidecek fiyat sayar ve pazaryerindekinden
+  farklıysa stokla birlikte gönderir; karşılaştıracağı onaylı fiyat olmadığı için fiyat koruması ona bakmaz. Fiyat bir kez gidince koruma işler
   (`FullStockReconcileRuns.cs` › `ScheduledPriceHolds`). Ana anahtar kapatılınca otomatik gönderim de kapanır
   (Shopify hariç); ana anahtarı açmak onu açmaz.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
@@ -487,8 +487,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   gönderdi, hepsi "ürün bulunamadı" ile döndü (24'ü sahibin Trendyol'dan kaldırdığı MZ048, 7'si arşivde); bu satırların hiçbiri artık gitmez.
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
-  pazaryerinin **geçerli fiyatı** da gider. İstisna: **Bekleyen Stok ve Fiyat Gönderimi** ve gece **Stok ve Fiyat
-  Kontrolü** (gece turu) ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda; Bekleyen gönderimde PttAVM hariç). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
+  pazaryerinin **geçerli fiyatı** da gider; ilk kez gidecek fiyat da (pazaryerinin o kod için hiç onaylamadığı fiyat) onay beklemeden gider
+  (sahip kararı, 28 Ara 2026: panel fiyatları ve stokları esastır). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
   fiyatı; kayıtlı panel fiyatı yoksa (18 Kas'ta canlıdaki 3.721 bedenin hepsi) teklifin kayıtlı fiyatı. Fiyat, Trendyol'un
   son onayladığı değerle aynı olsa da gider (pazaryerinde elle değiştirilmiş olabilir; panel kaynaktır). Geçerli fiyat
   boş, 0 ya da liste < satış ise fiyat gitmez: Trendyol, Hepsiburada, Shopify, N11 ve Pazarama'da stok tek başına gider
@@ -563,34 +563,30 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
-  Pazaryerinden okuma yapmaz, yalnız panelin gönderim imlerine bakar. **İlk kez gidecek fiyatı göndermez**: pazaryerinin o
-  kod için hiç onaylamadığı fiyat tutulur, stok tek başına gider (gece çalışmasıyla aynı kural ve aynı fonksiyon:
-  `FullStockReconcileRuns.cs` › `FirstEverPrice`; yalnız fiyat taşıyacak satıra uygulanır, Pazarama'da elindeki fiyattan farklıysa).
-  **İstisna PttAVM** (sahip, 3 Ara 2026): PttAVM fiyatsız stok almadığı ve stok güvenliği önce geldiği için Bekleyenler gönderimi
-  PttAVM'de fiyat tutmaz; ürün bütünüyle, fiyatıyla gider (gece çalışmasının PttAVM kuralı değişmedi). Tutulan fiyatlar
-  zilde bağlantı başına tek bildirimle görünür ("N teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden
-  gönderilmez, …"; bildirim nasıl gideceğini de yazar: ürünün panelde fiyatı değişince ya da mağazanın hepsini gönderen Tam Gönderim'le; aynı küme bir daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
-  bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
-  (`PriceStockService.cs` › `ReconcileStock`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`).
-  **Panelden yayınlanan ürünün fiyatı ilk kez gidecek fiyat sayılmaz** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
+  Pazaryerinden okuma yapmaz, yalnız panelin gönderim imlerine bakar. İlk kez gidecek fiyatı da gönderir
+  (sahip kararı, 28 Ara 2026); boş, 0 ya da kurala uymayan fiyat yine gitmez, stok tek başına gider
+  (`PriceStockService.cs` › `ReconcileStock`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`). **Pazarama**: hiç gitmemiş bir fiyatı son
+  derin okuma (en çok 26 saat önce) Pazarama'da aynı görmüşse istek atılmaz, fiyat gönderilmiş sayılır; Pazarama eşit fiyat yüzünden bütün
+  isteği reddeder. Okuma başladıktan sonra o teklifin fiyatı gönderildiyse (ya da cevabı o sırada bekleniyorduysa) veya barkodu değiştiyse okuma sayılmaz ve fiyat gider (`TrendyolWriteComposers.cs` › `PazaramaObservedPricesAsync`).
+  **Panelden yayınlanan ürünün fiyatı bir daha gönderilmez** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
   içinde alır; pazaryeri varyantı kabul edip yayına alınca o istekteki satış ve liste fiyatı (PttAVM'de stok hariç, ötekilerde
   stok da) gönderilmiş sayılır, stok yine bir kez olağan yolla gider (`JobProcessing/CreatedOfferPrices.cs`,
-  `OfferWriteCreated.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
+  `OfferWriteCreated.cs`). Yazılmayan durumlar, fiyat sonraki otomatik gönderimle gider: reddedilen ya da sonucu bilinmeyen varyant, mağazada
   zaten bulunan barkod, yayından sonra fiyatı panelde değişen varyant, yayından sonra fiyatı gönderilmiş teklif. Pazarama toplu
   sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır. Hepsiburada aralık dışı ya
   da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ürün doğrulama taraması ilanı aynı fiyatla
   gösterince yazılır; varyant o taramadan önce yayında sayılmış olsa da (takip numarasıyla ya da beş dakikalık bakım geçişiyle) böyledir. Taramada
   fiyat 0, başka ya da boşsa yazılmaz, sonraki tarama yeniden bakar. Ürün aktarımı hiçbir fiyatı gönderilmiş saymaz (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
   ailesinin yanıtıdır: tek satırlık sonuç bütün renk ve bedenler için sayılır. Teklifin kaydı ile yazma modelinin satırı birlikte
-  yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat tutulmaya devam eder.
+  yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat sonraki otomatik gönderimle gider.
 - **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
   tekliflerinin stoğunu, imlerine bakmadan, geçerli fiyatla birlikte gönderir; turlar hâlinde (her tur bir
   `STOCK_RECONCILIATION` işi, İşlem Takibi'nde "Stok ve Fiyat Kontrolü Turu") normal fiyat-stok gönderim hattından
   geçer. Veri Eşitleme › Stok ve Fiyat Kontrolü (gece turu) satırından elle başlatılır ya da her gece zamanlanır (İstanbul
   saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify). Zamanlanmış
-  çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
-  ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
-  **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
+  çalışma ilk kez gidecek fiyatı da gönderir; fiyat koruması (50 değişiklik ya da %30; yalnız pazaryerinin daha önce onayladığı fiyatın
+  değişimine bakar) aşılırsa bütün fiyatları tutup sahibe sorar (PttAVM'de fiyatı değişen ürün dışarıda kalır). Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
+  **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `ScheduledPriceHolds`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
 - **Pazaryerinde bulunamayan seçenek** (sahip, 25 Ara 2026): gece turu önce pazaryerinin listesini okuyorsa (**Gölge** ve **Yalnız Farkı
   Gönder**), art arda iki güvenilir gece okumasında görülmeyen bağlı seçenek bulunamadı sayılır. İlk gece bilinmiyor sayılır ve gönderilir;
   ikinci geceden başlayarak stok ve fiyat gitmez, zil haber verir. İki okuma arasında en az 12 saat olmalıdır; aradaki bir gece seçeneği
@@ -654,8 +650,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını
   aşan tur gönderimsiz biter ve ilk duruşta zil ile telefon bir kez haber verir. Kayıt kaç teklifte fark bulunduğunu, tavanı ve yolu yazar: fark
-  gerçekse **Şimdi Çalıştır** ile **Yalnız Farkı Gönder** başlatılır (elle başlatılan çalışmada fark sınırı yoktur; ilk kez gidecek fiyat
-  ve fiyat koruması yine onay bekler). Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
+  gerçekse **Şimdi Çalıştır** ile **Yalnız Farkı Gönder** başlatılır (elle başlatılan çalışmada fark sınırı yoktur; fiyat koruması
+  yine onay bekler). Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
   kapatır. 24 saat içinde yeniden açılırsa kayıt açılır, zil çalmaz (`ReconcileCaps.cs` › `JudgeAsync`; `OperationalIssueSync.cs` ›
   `SyncReconcileCapsAsync`; `OperationalIssueAlerts.cs` › `Cooldown`). Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
   kompakt kayıtta tutar (defter, `catalog.marketplace_comparison_same_pages`); ikinci ilan, Pazaryerinde Yok, sayımlar, farkların
@@ -942,10 +938,10 @@ izlemediği satır bırakan çıkış commit mesajında `Shadow-code-growth: <ai
 - **F4, model tek karar kaynağı (sahip kararı 20 Aralık 2026: "Panel, pazaryerinde zaten onaylı ya da yolda olan stok/fiyatı yeniden göndermesin mi?" "Evet, göndermesin"):**
   - Otomatik yapımlarda (anlık gönderim ve 15 dakikalık "Bekleyen Stok ve Fiyat Gönderimi") karar modelindir (`OfferWriteDecision.Choose`, `ChooseLine`). Modelin "gönderilmeli" dediği şerit, eski yol "gönderilmiş say" dese bile gider (onayı bilinmeyen değer, `UNKNOWN`/`AMBIGUOUS`, onaylı sayılmaz; yolda başka değer varken aynı değer de gider). İşaretleri güncel olan teklif de, şeridi böyle şüpheliyse ve yolda işi yoksa sorulur ve gider (`OfferWriteModelDecider.InDoubt`); sınır: aynı değeri son 24 saatte şüphesi yüzünden 3 kez yeniden gönderilmiş şerit (`MaxUncertainRetries`; yalnız modelin o şeridi şüphesi yüzünden gönderdiği ve aynı değeri taşıyan gönderimler sayılır, işin kaydındaki seçimden okunur (`OfferModelChoice.DoubtStock`/`DoubtPrice`): `UNKNOWN` biten de, uygulanıp eski bir işin hiç sonuç bildirmemesi yüzünden `AMBIGUOUS` kalan da. Olağan gönderimler hiç sayılmaz: gün içinde değişen değer, bir fiyat değişikliğiyle satırda giden aynı stok, sahibin başlattığı gönderim. Değer değişince sayaç sıfırlanır. Sınırı dolan şerit, öteki şerit henüz sınır içindeyken de yeniden gönderilmez) bir daha yalnız şüphesi yüzünden gönderilmez, gece okuması pazaryerinin değerini okuyup gerçek farkı gönderir (pazaryerinin hiç cevap vermediği bir değer her 15 dakikada sorulmaz). Sınır gölgenin kendi bağlantısı ve zaman aşımıyla okunur; okunamazsa o yapımda şüphe yüzünden hiçbir şey gönderilmez (eski karar).
   - İstisnalar (şüpheli değer yine de gitmez): Pazarama'da işaretleri güncel teklifin satırı stok taşımaz (stok yalnız işaret değiştiğinde gider, fiyat Pazarama'nın tuttuğuyla aynıysa işaret ilerler); Hepsiburada'nın ve n11'in kendi deposundan gönderilen ilanlarda stok hiç gitmez, fiyat yalnız fiyat işareti değiştiğinde gider. Eski yolun göndereceği ama modelin "gerek yok" dediği şerit, nedeni kabul edilmişse gitmez.
-  - Kararın eski yoldan ayrıldığı her teklif işin yüküne yazılır (`PriceInventoryJobPayload.ModelChoices`); SUBMIT anındaki yeniden yapım bu seçimleri aynen uygular (`OfferWriteModelDecider.Replay`), öteki teklifler eski yolla kurulur. Yalnız model satırına göre tutulan ilk fiyatlar da işe yazılır (`ModelFirstPriceHolds`): yeniden yapım model satırı okumadığı için aynı fiyatları onlardan tutar. Böylece yalnız karar yüzünden istek değişmez ve iş `PRICE_INVENTORY_SUPERSEDED` ile durmaz (20 Aralık incelemesi); değer değiştiyse eskisi gibi durur.
+  - Kararın eski yoldan ayrıldığı her teklif işin yüküne yazılır (`PriceInventoryJobPayload.ModelChoices`); SUBMIT anındaki yeniden yapım bu seçimleri aynen uygular (`OfferWriteModelDecider.Replay`), öteki teklifler eski yolla kurulur. Böylece yalnız karar yüzünden istek değişmez ve iş `PRICE_INVENTORY_SUPERSEDED` ile durmaz (20 Aralık incelemesi); değer değiştiyse eskisi gibi durur.
   - Kabul anahtarı boşken iki neden de kabul edilir (`OfferWriteModel.AcceptByDefault`): `IN_FLIGHT_CARRIES_VALUE` (aynı değer hâlâ süren bir işte yolda) ve yalnız FİYATTA `VALUE_ALREADY_CONFIRMED`. Stokta pazaryerinin onayladığı değer yeniden gönderilir (14 Aralık incelemesi M2: onaylı stok bizim son gönderimimizdir, pazaryerinin bugünkü değeri değil; pazaryerinin kendi iptali gibi değişiklikler ona yansımaz). `NONE` yazılan platformda hiçbir neden kabul edilmez: yalnız atlama kapanır (sunucu adımı); şüpheli şeridin gönderilmesi ve okuyucuların modelden okuması sürer. Okuyucuları ve model kararını birlikte eski yola döndüren anahtar aynadır (`MARKETPLACEHUB_OFFER_WRITE_MIRROR=false`): ayna kapalıyken model satırları güncel tutulmaz, hiçbir platform modelden karar vermez ve her okuyucu `LastSent*` okur.
   - Her zaman gidenler: sahibin başlattığı gönderimler ("Stok ve Fiyatı Gönder", panelden gönderim, Tam Stok Uzlaştırma ve gece/saatlik uzlaştırmanın farkları: bunlar zorla yeniden gönderimdir, karar sorulmaz), fiyatın ilk olay gönderimi (K1: ilk fiyat ya da tutulan fiyat için hiçbir neden kabul edilmez), değeri değişmiş her şerit, model satırı okunamayan teklif (eski karar).
-  - "Gönderildi" bilgisini okuyanlar model satırından okur (`OfferConfirmed.cs`; satırı olmayan teklifte ya da okuma başarısızsa `LastSent*`): gönderim günlüğünün önceki değerleri, gece planının önceki fiyatı ve ilk fiyat kuralı, gönderim anı fiyat koruması (`ScheduledViolationsAsync`), kabul engeli (`Barred`), saatlik turun "yolda" kuralı (K3: yolda iş varsa şimdi gönderilmiş sayılır), karşılaştırma notu ve Stoğu Yeniden Gönder ekranı. Zaman artık onayın kaydedildiği andır (yoklama; gönderme anından birkaç saniye sonra). Saatlik turda "yolda" kaydı yalnız işi hâlâ bekleyen, çalışan ya da yeniden denenecek olan gönderimde geçerlidir (`FullStockReconcileHourly.LastSendAt`); bitmiş bir işin kalan kaydı değişkeni bekletmez. İlk fiyat kuralı (`FirstPriceHeld`, kabul engeli) ve PTT AVM'nin "fiyat onaylı" kuralı iki kaydı birlikte sorar: fiyat ancak model satırı ve `LastSent*` ikisi de onaylıyorsa onaylı sayılır (B kararının başlangıcı `LastSent*`'ı temizler, modele yazımı kaçsa bile).
+  - "Gönderildi" bilgisini okuyanlar model satırından okur (`OfferConfirmed.cs`; satırı olmayan teklifte ya da okuma başarısızsa `LastSent*`): gönderim günlüğünün önceki değerleri, gece planının önceki fiyatı, gönderim anı fiyat koruması (`ScheduledViolationsAsync`), kabul engeli (`Barred`), saatlik turun "yolda" kuralı (K3: yolda iş varsa şimdi gönderilmiş sayılır), karşılaştırma notu ve Stoğu Yeniden Gönder ekranı. Zaman artık onayın kaydedildiği andır (yoklama; gönderme anından birkaç saniye sonra). Saatlik turda "yolda" kaydı yalnız işi hâlâ bekleyen, çalışan ya da yeniden denenecek olan gönderimde geçerlidir (`FullStockReconcileHourly.LastSendAt`); bitmiş bir işin kalan kaydı değişkeni bekletmez. İlk fiyatın kabul engeli (`Barred`) ve PTT AVM'nin "fiyat onaylı" kuralı iki kaydı birlikte sorar: fiyat ancak model satırı ve `LastSent*` ikisi de onaylıyorsa onaylı sayılır (B kararının başlangıcı `LastSent*`'ı temizler, modele yazımı kaçsa bile).
   - Canlıda doğrulama yalnız worker günlüğünün satırlarıyla yapılır (ölçüm tablosu ARC-001 çıkışıyla kalktı): "Offer write model decisions" satırında modelin verdiği, eski yola düşen
     ("fell back to legacy"; F4'te yalnız model satırı okunamayan ya da kabul edilmeyen nedenle ayrışan teklif), kodsuz, okuma hatası ve "left out by an accepted reason" sayıları; "Offer write shadow" ve
     "Offer write shadow mirror" satırlarında hata ve bütçe aşımı 0. Gönderim tarafı `price_stock_send_log`'un günlük gönderim sayısıdır; bir işin modelden ayrılan seçimleri işin yükündedir (`ModelChoices`).

@@ -567,11 +567,12 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(1, await check.MarketplaceComparisonRuns.CountAsync(x => x.ReconcileRunId == runId));
     }
 
-    // A DIFF run's Eksikleri Gönder keeps its held prices (the nightly rule), as a scheduled run's does.
+    // A DIFF run's Eksikleri Gönder keeps the prices its guard held, as a scheduled run's does.
     [PostgreSqlFact]
     public async Task Diff_SendMissing_KeepsTheHeldPrices()
     {
         var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 300m, ["B-S"] = 500m });
         var script = new Scripted { RefuseAll = true };
         var port = script.Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);

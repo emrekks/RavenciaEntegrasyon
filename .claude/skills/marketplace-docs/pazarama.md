@@ -172,6 +172,10 @@ Turkey time without offset; finance dates sent in Turkey time with milliseconds.
   önceki değerleriyle aynı olamaz") of a whole request or of one barcode in the batch result counts as already held,
   not failed (`PazaramaHttpClient.PushAsync`, `PazaramaBatchMapper.Merge`; scan finding O2, 23 Nov 2026; whether
   Pazarama also answers it per barcode is not documented, the panel accepts both).
+  A first-ever price (no mark, nothing confirmed) is compared with the one the last deep read of Stok ve Fiyat Kontrolü saw
+  on Pazarama (`offer_write_states.ObservedSale/List`, at most 26 hours old, no price
+  sent since the read began, the same barcode): equal, its mark moves
+  without a request; different or not known, it goes (`PriceInventoryComposer.PazaramaObservedPricesAsync`, 28 Dec 2026).
 - One refused barcode refuses the whole price or stock request, and the answer does not name it in a field the panel reads.
   A gathered send (`PriceSendGathering`, off by default) is split in halves to find it. A list of several lines of which
   Pazarama took none counts as a refusal of the request, not of its lines: they go again one by one (`PazaramaPriceStockPush`).

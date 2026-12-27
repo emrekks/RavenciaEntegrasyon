@@ -77,7 +77,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     private async Task<PriceInventoryDraft> RetryDraftAsync(Seed seed)
     {
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         return build.Value!;
     }
@@ -86,7 +86,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     private const string SameRead = """{"salePrice":500,"listPrice":{"value":600}}""";
 
     // Every marketplace: the values the accepted create carried are the offer's last sent ones, the price mark is the current one
-    // and the stock mark is left due. The retry pass then sends the stock and holds no price. Both with and without the model.
+    // and the stock mark is left due. The retry pass then sends the stock; before the record the price goes too, as one never sent. Both with and without the model.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]
     [InlineData("HEPSIBURADA")]
@@ -94,11 +94,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     [InlineData("PAZARAMA")]
     [InlineData("PTTAVM")]
     [InlineData("SHOPIFY")]
-    public async Task AnAcceptedCreate_RecordsItsPriceAsSent_AndTheRetryPassHoldsNothing(string platform)
+    public async Task AnAcceptedCreate_RecordsItsPriceAsSent_AndTheRetryPassSendsTheStock(string platform)
     {
         var seed = await SeedAsync(platform);
         await PublishCardAAsync(seed, platform);
-        if (platform != "PTTAVM") Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
 
         Assert.Equal(2, await RecordAsync(seed));
         // PTT AVM's stock per size is not known from the payload (MergeVariants).
@@ -123,7 +123,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(0, await RecordAsync(seed));
     }
 
-    // The offer's model row, seeded before the approval with nothing confirmed: the first-price rule reads it too.
+    // The offer's model row, seeded before the approval with nothing confirmed: the record reaches it too, an older version's stored hold with it.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]
     [InlineData("PAZARAMA")]
@@ -142,7 +142,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             }
             await db.SaveChangesAsync();
         }
-        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
 
         Assert.Equal(2, await RecordAsync(seed));
         await using (var db = fixture.CreateContext())
@@ -174,10 +174,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await PublishCardAAsync(seed, "PAZARAMA", JobVariantResultPolicy.Pending, MissingReason("PAZARAMA"));
         Assert.Equal(expected, await RecordAsync(seed, read));
         Assert.Equal(expected == 0, (await OfferAsync(seed, "A-M")).LastSentSalePrice is null);
-        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.Equal(expected == 0, line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.Equal(expected != 0, line.PriceOmitted));
     }
 
-    // Refused, unknown, already in the store, or not a create of this publication: nothing is recorded and the price stays held.
+    // Refused, unknown, already in the store, or not a create of this publication: nothing is recorded and the price goes with the next automatic send.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", JobVariantResultPolicy.Rejected, "Geçersiz fiyat", CreateHash)]
     [InlineData("TRENDYOL", JobVariantResultPolicy.Pending, "Aynı barkodlu bir ürününüz bulunduğundan yeni ürün oluşturulamaz.", CreateHash)]
@@ -193,17 +193,17 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var offer = await OfferAsync(seed, "A-M");
         Assert.Null(offer.LastSentSalePrice);
         Assert.Null(offer.LastPriceHash);
-        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
     }
 
-    // A price the panel changed after the create was never sent: it stays held, so the record lets nothing new go by itself.
+    // A price the panel changed after the create was never sent: it is not recorded and goes with the next automatic send.
     [PostgreSqlFact]
-    public async Task APriceChangedSinceTheCreate_IsNotRecorded_AndStaysHeld()
+    public async Task APriceChangedSinceTheCreate_IsNotRecorded_AndGoes()
     {
         var seed = await SeedAsync("TRENDYOL");
         await PublishCardAAsync(seed, "TRENDYOL", payloadSale: 450m);
         Assert.Equal(0, await RecordAsync(seed));
-        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
     }
 
     // A newer send is never overwritten: a price already confirmed stays, and a price sent since the create, even without an
@@ -342,11 +342,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(recorded ? 500m : null, (await OfferAsync(seed, "A-M")).LastSentSalePrice);
         // A link that no longer waited for its listing, of the same create, is recorded by the same rule.
         Assert.Equal(recorded ? 500m : null, (await OfferAsync(seed, "A-S")).LastSentSalePrice);
-        Assert.Equal(!recorded, (await RetryDraftAsync(seed)).Lines.Single(x => x.VariantId == seed.Variants["A-M"]).PriceHeld);
+        // Recorded or not, the panel's price goes with the next automatic send.
+        var line = (await RetryDraftAsync(seed)).Lines.Single(x => x.VariantId == seed.Variants["A-M"]);
+        Assert.Equal((false, false, 500m), (line.PriceOmitted, line.PriceHeld, line.SalePrice));
     }
 
     // The offer's record and its model row stand or fall together: a model that cannot be written leaves neither, the approval's
-    // transaction goes on, and the price stays held.
+    // transaction goes on, and the price goes as one never sent.
     [PostgreSqlFact]
     public async Task AModelRowThatCannotBeWritten_LeavesNothingRecorded_AndTheApprovalStands()
     {
@@ -371,7 +373,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var offer = await OfferAsync(seed, "A-M");
         Assert.Null(offer.LastSentSalePrice);
         Assert.Null(offer.LastPriceHash);
-        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
     }
 
     // n11 end to end: the task answers the stock codes accepted, the create queues its approval check, and the check that reads them

@@ -1,19 +1,19 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: pttavm-empty-stores.golden.json
-=21  Steps[0].Statements[1]
+=20  Steps[0].Statements[1]
 ~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
 +        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
 =2  Steps[0].ClockReads
 ~      "ClockReads": 0
 =9  Steps[2].Error.Message
 ~        "Message": "MAIN stok kaydı olmayan 1 aktif teklif fiyat-stok gönderimine alınmadı: TE-B. Bu varyantlar için stok kaydı oluşturun.",
-=13  Steps[2].Statements[1]
+=12  Steps[2].Statements[1]
 ~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
 +        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
 =2  Steps[2].ClockReads
 ~      "ClockReads": 0
 =9  Steps[4].Error.Message
 ~        "Message": "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.",
-=13  Steps[4].Statements[1]
+=12  Steps[4].Statements[1]
 ~        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
 +        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
 =2  Steps[4].ClockReads

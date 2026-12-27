@@ -78,7 +78,7 @@ const catalogue: Record<string, JobPresentation> = {
     'price',
     PANEL,
     'Bekleyen Stok ve Fiyat Gönderimi',
-    'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'
+    'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır. Pazaryerinden okuma yapılmaz.'
   ),
   RETURN_SYNC: returnSync, HEPSIBURADA_RETURN_SYNC: returnSync,
   RETURN_STATUS_SYNC: job('Açık İade Takibi', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),

@@ -229,36 +229,22 @@ describe('full stock flow row state', () => {
     // A recovery that completed while the first run still misses offers (live, 2 Dec 2026) still asks for attention.
     expect(fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', missing: 494, recoveryRunId: null, priceMode: 'STOCK', priceHeld: 0, priceHeldReason: null, paceHalved: false } }, now)).toMatchObject({ label: 'Eksik Bitti', issue: true })
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
-    expect(fullStockFlow(
-      { ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } },
-      now
-    )).toMatchObject({
-      label: 'Fiyat Onayı Bekliyor',
-      waiting: false,
-      issue: true,
-      ownerWaits: true,
-      detail: '209 teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderildi.'
-    })
+    // A run of before 28 Dec 2026 that held first-ever prices: they go by themselves since, nothing waits for the owner.
+    expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Güncel', issue: false })
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', issue: true, ownerWaits: true })
     // PttAVM takes no stock without its price: a held product was not sent at all.
     expect(fullStockFlow(
-      { ...base, platformCode: 'PTTAVM', run: { ...done, priceHeld: 12, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } },
+      { ...base, platformCode: 'PTTAVM', run: { ...done, priceHeld: 12, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } },
       now
     )).toMatchObject({
       label: 'Fiyat Onayı Bekliyor',
-      detail: '12 teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, bu ürünler gönderilmedi.'
+      detail: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; 12 teklif onay bekliyor, bu ürünler gönderilmedi.'
     })
   })
 
   // Coordinator, 6 Dec 2026: a run that cannot go on until the owner approves or decides asks for attention (Dikkat
   // İsteyenler, tab badges, Dikkat chip) and says what he must do; one with nothing to do yet only waits.
   const owner = (flow: ReturnType<typeof fullStockFlow>) => ({ issue: flow.issue, waiting: flow.waiting, ownerWaits: flow.ownerWaits === true, glyph: fullStockFlowGlyph(flow) })
-  it('lists held first prices as waiting for the owner, with how to send them', () => {
-    const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
-    const flow = fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)
-    expect(owner(flow)).toEqual({ issue: true, waiting: false, ownerWaits: true, glyph: { state: 'partial', label: 'Kararınızı bekliyor' } })
-    expect(flow.ownerAction).toBe('Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise mağazanın bütün stok ve fiyatlarını gönderir.')
-  })
   it('lists prices held by the price guard as waiting for the owner', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
     expect(owner(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now))).toMatchObject({ issue: true, waiting: false, ownerWaits: true })

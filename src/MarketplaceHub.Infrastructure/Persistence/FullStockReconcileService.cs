@@ -407,13 +407,12 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<FullStockReconcileMissingPreview>.Ok(new(preview, run.PriceMode, scheduled, held, unsent.Refused, unsent.Refusals));
     }
 
-    // Of a scheduled run with prices: the missing offers whose price was held in it or would go for the first time.
+    // Of a scheduled run with prices: the missing offers whose price its guard held (a first-ever price an older run held goes).
     private static HashSet<Guid> KeptHeld(FullStockReconcileRun run, FullStockReconcileRuns.Plan plan)
     {
+        if (run.PriceHeldReason != FullStockReconcilePolicy.GuardHeld) return [];
         var planned = plan.Lines.Select(line => line.VariantId).ToHashSet();
-        var held = FullStockReconcileRuns.HeldPrices(run).Where(planned.Contains).ToHashSet();
-        held.UnionWith(plan.Lines.Where(line => line.SalePrice is not null && line.PreviousSalePrice is null).Select(line => line.VariantId));
-        return held;
+        return FullStockReconcileRuns.HeldPrices(run).Where(planned.Contains).ToHashSet();
     }
 
     public async Task<ServiceResult<FullStockReconcileRunView>> SendMissingAsync(Guid tenantId, Guid? actorUserId, Guid runId, FullStockReconcileMissingCommand command, string correlationId, CancellationToken cancellationToken)
@@ -443,7 +442,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var recovery = FullStockReconcileRuns.NewRun(tenantId, run.ConnectionId, plan, keepHeld ? FullStockReconcilePolicy.ScheduledTrigger
             : FullStockReconcilePolicy.ManualTrigger, actorUserId, $"{FullStockReconcilePolicy.MissingRequestPrefix}{run.Id:N}", run.BatchSize, now,
             run.PriceMode,
-            heldPrices: held, heldReason: held is { Count: > 0 } ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null);
+            heldPrices: held, heldReason: held is { Count: > 0 } ? FullStockReconcilePolicy.GuardHeld : null);
         db.FullStockReconcileRuns.Add(recovery);
         run.RecoveryRunId = recovery.Id; run.UpdatedAt = now; run.BumpVersion();
         await FullStockReconcileRuns.QueueRoundAsync(db, recovery, correlationId, now, now, null, cancellationToken);

@@ -229,7 +229,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(offers, offer => Assert.Equal(("ACTIVE", true, 450m, PriceInventoryComposer.CurrentPriceHash(platform, offer), null), (offer.Status, offer.FollowsPanelPrice, offer.SalePrice, offer.LastPriceHash, offer.LastSentCode)));
         Assert.Equal(Owner, (await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId && x.Action == PanelPriceOffers.AuditAction)).ActorUserId);
         Assert.Equal(0, await db.IntegrationJobs.CountAsync(x => x.TenantId == store.TenantId && x.JobType != MarketplaceJobTypes.ListingLookup));
-        var build = await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.ConnectionId, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        var build = await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
 
         await db.InventoryItems.Where(x => x.VariantId == store.Id("M")).ExecuteUpdateAsync(set => set.SetProperty(x => x.Available, 4m).SetProperty(x => x.OnHand, 4m).SetProperty(x => x.ProjectionVersion, x => x.ProjectionVersion + 1));

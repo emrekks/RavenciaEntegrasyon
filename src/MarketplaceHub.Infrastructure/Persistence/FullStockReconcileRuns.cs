@@ -204,7 +204,8 @@ internal static class FullStockReconcileRuns
             var confirmed = model.TryGetValue(line.OfferId, out var row) ? OfferConfirmed.Model(row)
                 : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
-                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice, confirmed.SaleAt(line.Barcode));
+                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice,
+                OfferConfirmed.ConfirmedPriceAt(row, offer.LastSentCode, offer.LastSentSalePrice, null, line.Barcode).Sale);
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -288,18 +289,14 @@ internal static class FullStockReconcileRuns
     internal static IReadOnlyList<Guid> HeldPrices(FullStockReconcileRun run) =>
         run.PriceHeldJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.PriceHeldJson) ?? [];
 
-    // The owner's nightly rule (2 Dec 2026): a scheduled run never sends a first-ever price by itself. Variants whose price the
-    // marketplace never confirmed go stock only; when the known changes trip the guard, every price is held and every stock
-    // goes. PTT AVM takes no stock without its price, so its rule is unchanged there.
     // The price the marketplace confirmed for the offer: its last sent values while they name the same code (the send log's
     // "previous" rule, PriceStockSendLogPolicy.Row); another code's price says nothing of this one. Null: not known.
     internal static decimal? ConfirmedPrice(string? lastSentCode, decimal? lastSentSalePrice, string barcode) =>
         lastSentCode is not null && string.Equals(lastSentCode, barcode, StringComparison.Ordinal) ? lastSentSalePrice : null;
 
-    // The one "first-ever price" rule (owner, 2 Dec 2026): a priced line whose price the marketplace never confirmed for the
-    // code it goes by. The nightly plan (PlannedLine.PreviousSalePrice, ScheduledPriceHolds), its send-time check
-    // (ScheduledViolationsAsync) and "Bekleyen Stok ve Fiyat Gönderimi" (PriceInventoryComposer holdFirstPrices) all ask this; each
-    // asks it only of a line that carries a price (Pazarama: one that differs from the price Pazarama holds).
+    // A first-ever price: one the marketplace never confirmed for the code the line goes by. Every automatic send carries it as any
+    // other price (owner, 28 Dec 2026: the panel's prices and stock are the source); the offer write model asks this, since a price
+    // nothing confirmed can never be left out as already confirmed (OfferWriteModelDecider.Barred).
     internal static bool FirstEverPrice(string? lastSentCode, decimal? lastSentSalePrice, string code) =>
         ConfirmedPrice(lastSentCode, lastSentSalePrice, code) is null;
 
@@ -313,25 +310,25 @@ internal static class FullStockReconcileRuns
         return units.Where(unit => unit.Any(bad.Contains)).SelectMany(unit => unit).Distinct().ToList();
     }
 
+    // The scheduled run's price guard: while the known price changes stay within the bound nothing is held, a first-ever price (no
+    // price to compare it with) included; when they trip it, every price is held and every stock goes (PTT AVM: the products with a
+    // changed price stay out).
     internal static (IReadOnlyCollection<Guid> Held, string? Reason, bool GuardTripped) ScheduledPriceHolds(Plan plan, string platformCode, IConfiguration configuration)
     {
         var maxShare = ScheduledPriceChangeMaxShare(configuration);
         var tripped = FullStockReconcilePolicy.PriceGuardTrips(plan.PriceChanges, plan.PriceChangeLargestShare, ScheduledPriceChangeLimit(configuration), maxShare);
+        if (!tripped) return ([], null, false);
         if (IsPttAvm(platformCode))
         {
-            // Per product: one that holds a first-ever price, a change beyond the share or, when the count trips, any change.
-            var bad = plan.Lines.Where(line => line.SalePrice is not null && (line.PreviousSalePrice is null || line.PriceChangeShare > maxShare || tripped && line.PriceChange is not null)).Select(line => line.VariantId);
-            var held = WholeUnits(bad, plan.Units);
-            return (held, held.Count == 0 ? null : tripped ? FullStockReconcilePolicy.GuardHeld : FullStockReconcilePolicy.FirstPriceHeld, tripped);
+            // Per product: one that holds a changed price.
+            var held = WholeUnits(plan.Lines.Where(line => line.PriceChange is not null).Select(line => line.VariantId), plan.Units);
+            return (held, FullStockReconcilePolicy.GuardHeld, true);
         }
-        if (tripped)
-            return (plan.Lines.Where(line => line.SalePrice is not null).Select(line => line.VariantId).Distinct().ToList(), FullStockReconcilePolicy.GuardHeld, true);
-        var firstEver = plan.Lines.Where(line => line.SalePrice is not null && line.PreviousSalePrice is null).Select(line => line.VariantId).Distinct().ToList();
-        return (firstEver, firstEver.Count > 0 ? FullStockReconcilePolicy.FirstPriceHeld : null, false);
+        return (plan.Lines.Where(line => line.SalePrice is not null).Select(line => line.VariantId).Distinct().ToList(), FullStockReconcilePolicy.GuardHeld, true);
     }
 
     // At send time (a scheduled run): the batch's priced lines checked again against the confirmed prices, so a price edited
-    // while the run goes cannot slip past the bound: a first-ever price or a change beyond the share, and every change when the
+    // while the run goes cannot slip past the bound: a change beyond the share, and every change when the
     // batch holds more than the limit. Returns the variants whose price must be held (PTT AVM: whose product stays out).
     // The list price goes by the same rule where the marketplace takes one (Trendyol, n11, Pazarama, Shopify; Hepsiburada
     // takes none and PTT AVM writes its one price as both).
@@ -340,23 +337,21 @@ internal static class FullStockReconcileRuns
         var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not (PlatformCodes.Hepsiburada or PlatformCodes.PttAvm);
         var priced = lines.Where(line => !line.PriceOmitted).ToList();
         var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
-        // F4: the confirmed prices are the offers' model rows (OfferConfirmed), LastSent* only for an offer without one.
+        // F4: the confirmed prices are the offers' model rows, LastSent* where a row knows none at the code (OfferConfirmed.ConfirmedPriceAt).
         var legacy = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.LastSentCode, x.LastSentSalePrice, x.LastSentListPrice }).ToDictionaryAsync(x => x.Id, cancellationToken);
         var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offerIds, cancellationToken);
-        var confirmed = legacy.Values.ToDictionary(x => x.Id, x => model.TryGetValue(x.Id, out var row) ? OfferConfirmed.Model(row)
-            : OfferConfirmed.Legacy(x.LastSentCode, null, x.LastSentSalePrice, x.LastSentListPrice, null));
         var maxShare = (decimal)ScheduledPriceChangeMaxShare(configuration);
         var bad = new HashSet<Guid>();
         var changed = new List<Guid>();
         foreach (var line in priced)
         {
-            var offer = confirmed.GetValueOrDefault(line.OfferId);
-            if (offer?.SaleAt(line.Barcode) is not { } before) { bad.Add(line.VariantId); continue; }
-            var previousList = offer.ListAt(line.Barcode);
-            if (takesListPrice && previousList is null) { bad.Add(line.VariantId); continue; }
+            // A first-ever price has nothing to be compared with and goes; so does a list price beside a confirmed sale price.
+            if (!legacy.TryGetValue(line.OfferId, out var offer)) continue;
+            var (previousSale, previousList) = OfferConfirmed.ConfirmedPriceAt(model.GetValueOrDefault(line.OfferId), offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, line.Barcode);
+            if (previousSale is not { } before) continue;
             var saleChanged = before != line.SalePrice;
-            var listChanged = takesListPrice && previousList != line.ListPrice;
+            var listChanged = takesListPrice && previousList is not null && previousList != line.ListPrice;
             if (!saleChanged && !listChanged) continue;
             changed.Add(line.VariantId);
             if (saleChanged && (before <= 0 || Math.Abs(line.SalePrice - before) / before > maxShare)) bad.Add(line.VariantId);
@@ -835,8 +830,7 @@ internal static class FullStockReconcileRuns
         return true;
     }
 
-    // The scheduled price rules of a plan (the nightly rule of 2 Dec 2026): what it holds and why, with the guard's notice
-    // once per held set and PTT AVM's notice for the products it leaves out. The first-ever prices only show on the flow row.
+    // The scheduled price rules of a plan (ScheduledPriceHolds): what it holds and why, with the guard's notice once per held set.
     internal static async Task<(IReadOnlyCollection<Guid> Held, string? Reason)> ScheduledHoldsAsync(AppDbContext db, Guid tenantId,
         PlatformConnection connection, Plan plan, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -844,10 +838,6 @@ internal static class FullStockReconcileRuns
         if (tripped)
             await NotifyAsync(db, tenantId, connection.Id, connection, FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
                 FullStockReconcilePolicy.PriceGuardMessage(plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
-        // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
-        else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
-            await NotifyAsync(db, tenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-                FullStockReconcilePolicy.PttHeldMessage(held.Count), now, cancellationToken);
         return (held, heldReason);
     }
 

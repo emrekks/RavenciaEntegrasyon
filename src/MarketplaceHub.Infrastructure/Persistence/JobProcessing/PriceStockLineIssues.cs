@@ -12,7 +12,7 @@ internal static class PriceStockLineIssues
     private static string ConnectionPrefix(Guid connectionId) => $"price-inventory:{connectionId}:";
 
     // The refusals of the lines this answer took: every field of such a line was sent, or equals what the marketplace holds.
-    // A line with a held part (a refused or first price kept back) says nothing of that part, so its records stay. A refusal
+    // A line with a held part (a refused or guarded price kept back) says nothing of that part, so its records stay. A refusal
     // seen after this request went out is a newer send's and stays too. Saved by the caller.
     public static async Task CloseRefusalsAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, IEnumerable<PriceInventoryPushLine> takenLines, DateTimeOffset? sentAt, CancellationToken cancellationToken)
     {

@@ -400,8 +400,7 @@ internal sealed partial class CatalogImportService
     }
 
     // newLink: PTT AVM's mapping made the variant's link in this run. Its offer takes the model's status and is not marked as sent,
-    // however equal the values are: PTT AVM never confirmed a price for the code, and one such variant would keep its whole
-    // product out of the nightly run (FullStockReconcileRuns.FirstEverPrice). The usual pass sends the product whole instead.
+    // however equal the values are: PTT AVM never confirmed a price for the code. The usual pass sends the product whole with its panel price.
     // Price version 2 keeps it so: the mark is only for version 1, the untouched copy of the marketplace's price.
     private async Task SeedChannelOfferAsync(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken,
         string source = PlatformCodes.N11, PttAvmProductMapping.NewLink? newLink = null)

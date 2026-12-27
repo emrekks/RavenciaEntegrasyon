@@ -8,10 +8,9 @@ using Npgsql;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The values an accepted product create carried, confirmed on the offers' model rows (CreatedOfferPrices), in the approval's own
-// transaction beside LastSent*: a row the seeder made before the approval holds no price, and the first-price rule reads the row
-// (PriceInventoryComposer.FirstPriceHeld). An offer without a row gets none here: its first fold starts it from LastSent*.
+// transaction beside LastSent*: a row the seeder made before the approval holds no price, and the sends compare with the row. An offer without a row gets none here: its first fold starts it from LastSent*.
 // The caller holds the savepoint both records share: false means the model could not take them (a store fault, the mirror's time
-// budget, a row other writers kept moving) and the caller rolls both back, so the price stays held and the approval's save stands.
+// budget, a row other writers kept moving) and the caller rolls both back, so the price goes with the next send and the approval's save stands.
 internal static class OfferWriteCreated
 {
     // Quantity: null when a later stock send already recorded its own.
