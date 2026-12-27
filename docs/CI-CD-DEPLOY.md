@@ -1260,11 +1260,35 @@ depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlü
 4. Yayın komutundan sonra sahibine üç şey yazılır: canlı sürüm (`live:` satırı), canlı denetimin sonucu, ekranda bakacağı tek yer.
 5. Özel depodaki durum dosyası güncellenir, yeni karar karar dosyasına yazılır, ikisi de itilir.
 
+**Yeni oturum.** İş "Ravencia" projesinden yönetilir; hangi oturum olursa olsun önce neyin bağlı olduğuna bakar, sonra öğrendiğini ötekilerin
+okuduğu yere yazar.
+
+| Oturum | Bağlı olması gereken | İlk adım |
+| --- | --- | --- |
+| Sahibin bilgisayarı | `gh auth status` `emrekks` hesabını gösterir; `gh repo view emrekks/ravencia-ozel` yanıt verir | `.claude/worktrees/` altında çalışma kopyası, `link-web-deps.sh`; hafıza kancası `DURUM.md`'yi oturuma vermiş olmalı |
+| Proje iş parçacığı | Projeye iki depo ve "Ravencia" bulut ortamı | `cloud-session-start.sh`, sonra özel depodan `DURUM.md` ve `KARARLAR.md` |
+| Zamanlanmış görev | Projenin içinde kurulmuş olması | Talimatı özel depodaki `sabah-denetimi.md` |
+
+Biri eksikse oturum ilk yanıtında hangisi olduğunu ve sahibin atacağı tek adımı söyler (kendi terminalinde `gh auth login`, ya da proje
+ayarlarında depoyu bağlamak); jeton ya da şifre istemez, yazmaz. Bilginin gideceği yer: sahibin kararı `KARARLAR.md`'ye; canlıda ne olduğu,
+açık iş ve sahipten beklenen `DURUM.md`'ye; her oturumu bağlayan kural `CLAUDE.md`'ye ya da bu kılavuza (yayınla); projeye ait iş, sahibin
+projeye yazacağı tek cümle olarak kendisine ve açık satır olarak `DURUM.md`'ye. Yalnız bir konuşmada ya da tek oturumun yerel notunda kalan
+bilgi öteki oturumlar için yoktur.
+
+**Birlikte çalışma.** Proje iş parçacıkları ile sahibin bilgisayarındaki oturumlar aynı anda çalışır, birbirinin işini bozmaz. İşe başlamadan
+`DURUM.md`'deki "Süren işler" okunur: işi ya da dosyalarını başka bir oturum tutuyorsa iş başlatılmaz, sahibine söylenir. Başlayan oturum kendi
+satırını (iş, `codex/<konu>`, nerede çalıştığı) ekler ve iter. Bir iş tek dal ve tek oturumdur: başkasının dalı sürdürülmez, rebase edilmez,
+yayınlanmaz. Kod `main`'e yalnız yayın kuyruğundan girer; kuyruk ötekinin yayınladığını birleştirip doğrular. Özel depoda herkes yalnız kendi
+satırını değiştirir ve her itmeden önce `git pull --rebase` yapar. Kuralları `main`'den eski olan kopya işten önce güncellenir; açılış kancası
+bunu bildirir.
+
 **Proje.** Sahip işi claude.ai/code → Projects altındaki "Ravencia" projesine yazar. Projeye iki depo (bu depo ve `emrekks/ravencia-ozel`)
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
 dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
-altındaki sorgu dosyaları için verir).
+altındaki sorgu dosyaları için verir). O deponun başka bir dosyasını (örneğin `planlar/` altındaki bir ölçüm kaydını) taslak PR olarak açar;
+PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
+"sormadan yürüt" diye verdiğinde iş parçacığı planın kendi sırasını ve kapılarını izler; duracağı yerler `KARARLAR.md`'dedir.
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
 yalnız onu `main`'den indirip çalıştıran satırlar durur:
@@ -1355,7 +1379,7 @@ birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sun
 **Özel depo.** `emrekks/ravencia-ozel` projenin hafızasıdır: `DURUM.md` (canlıda ne var, açık işler, sahipten beklenenler, tarihli
 bakılacaklar), `KARARLAR.md` (sahibin kararları), `planlar/`, `pazaryeri-belgeleri/` (pazaryerlerinin resmî API belgeleri),
 `canli-sorgular/` ve `canli-oku.sh`. Bu deponun iki kancası onu kendiliğinden eşitler (`.claude/scripts/memory-sync.sh`): oturum açılırken klon
-çekilir ve `DURUM.md` oturuma verilir; her yanıtın sonunda `DURUM.md` ile `KARARLAR.md` değiştiyse yalnız bu ikisi commit'lenir, klon `main`
+çekilir ve `DURUM.md` oturuma verilir, bulut dışında bu deponun kopyasındaki kurallar `main`'den eskiyse bu da yazılır; her yanıtın sonunda `DURUM.md` ile `KARARLAR.md` değiştiyse yalnız bu ikisi commit'lenir, klon `main`
 dalındaysa itilir (itilemeyen commit sonraki açılışta bildirilir). Klon bulutta bu deponun yanında, sahibin bilgisayarında ana kopyadaki
 `.local-docs/ravencia-ozel` klasöründedir. Proje iş parçacıkları kanca çalıştırmaz, proje talimatına uyar. Test: `tests/ops/test-memory-sync.sh`.
 
@@ -1367,6 +1391,7 @@ bash canli-oku.sh sql canli-sorgular/<dosya>.sql              # commit'lenip mai
 bash canli-oku.sh logs <api|worker|caddy|postgres> [--since 2h] [--grep DESEN]     # konteynerin açılışından beri
 bash canli-oku.sh journal <api|worker|caddy|postgres> [--since 24h] [--grep DESEN]  # yayından öncesi de
 bash canli-oku.sh kolonlar <şema.tablo>                       # tablonun gerçek kolon adları
+bash canli-oku.sh sunucu                                      # disk, bellek, zamanlayıcılar, sunucu denetimi, yedek setleri
 bash canli-oku.sh izle <çalışma no>                           # yarıda kesilen beklemeyi sürdür
 ```
 
@@ -1379,14 +1404,16 @@ değiştirir. SQL yalnız özel deponun `main`'indeki `canli-sorgular/` dosyası
 işi bir kez yeni bir makineye devreder. Müşteri verisi taşıyan sonuç bu depoya, bir commit'e, dal adına ya da herkese açık bir günlüğe
 kopyalanmaz. `Live check` ayrıdır: onu yayın kullanır ve yalnız sayım yazar.
 
-**Sabah denetimi.** "Ravencia Sabah Denetimi" adlı zamanlanmış bulut görevi her gün 09:00'da (İstanbul) koşar; sahip onu
-claude.ai/code/routines'ten yönetir, duraklatır ya da siler. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
+**Sabah denetimi.** "Ravencia Sabah Denetimi (Proje)" adlı zamanlanmış görev her gün 09:00'da (İstanbul) projenin içinde, bir iş parçacığı
+olarak ve projenin model ayarıyla koşar; sahip onu projenin Zamanlanmış görevler görünümünden yönetir. Proje duraklatılır ya da arşivlenirse
+görev de durur. Proje dışında kurulmuş bir görev projeye taşınamaz: görev projenin içinden istenerek kurulur. Talimatı özel depoda
+`sabah-denetimi.md` dosyasında durur; talimat değişince o dosya da aynı işte güncellenir. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
 `canli-sorgular/` altındaki `sabah-isler` ve `sabah-sorunlar` dosyaları), api ile worker'ın son 24 saatteki hata satırları (`journal`
 ile: `logs` yayında yenilenen konteynerin yalnız açılışından sonrasını gösterir) ve `DURUM.md`'deki tarihli bakılacaklar. Sayıları
 `DURUM.md`'deki dünkü sayılarla karşılaştırır; yalnız kötüleşeni, hata satırını ve çalışmayan okumayı bakılacak şey sayar ve yalnız o
 zaman telefona bildirim ister. Sonucu `DURUM.md`'ye yazar, hiçbir şey yayınlamaz.
 
-**Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları; canlı panele tarayıcıda bakmak (girişi
+**Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları (yük testi, kurtarma denemesi dahil); canlı panele tarayıcıda bakmak (girişi
 sahip yapar, şifreyi ve kodu hiçbir oturum yazmaz); pazaryerlerinin satıcı panelleri; GitHub'da gizli değer eklemek ya da yenilemek.
 
 **Ücret.** Bu düzen ek ücret istemez: herkese açık deponun Actions kullanımı ücretsizdir, özel depo yalnız bu kısa okumaları koşar.
