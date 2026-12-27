@@ -1293,8 +1293,9 @@ bunu bildirir.
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
 dalını iter; o deponun `main`'ine yalnız sahibin onayıyla yazar (proje talimatı bu onayı `DURUM.md`, `KARARLAR.md` ve `canli-sorgular/`
-altındaki sorgu dosyaları için verir). O deponun başka bir dosyasını (örneğin `planlar/` altındaki bir ölçüm kaydını) taslak PR olarak açar;
-PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
+altındaki sorgu dosyaları için verir). `planlar/` altındaki değişikliği önce onu yazmayan ayrı bir ajana inceletir: ajan onaylarsa `main`'e iter, itirazı varsa PR açar ve nedenini
+sahibe söyler (plan işin kapılarını belirler; yazanın kendi kapısını tek başına değiştirmemesi içindir). O deponun başka bir dosyasını taslak
+PR olarak açar; PR'ı sahip ya da sahibin bilgisayarındaki oturum, farkı okuyup sayıları kendi okumasıyla karşılaştırdıktan sonra birleştirir. Sahip bir planı
 "sormadan yürüt" diye verdiğinde iş parçacığı planın kendi sırasını ve kapılarını izler; duracağı yerler `KARARLAR.md`'dedir.
 
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
