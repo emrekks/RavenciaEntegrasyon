@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the model (OfferWriteModel.DecidesFromModel), each offer's lanes are read once per build, the build's desired values folded in,
 // and OfferWriteDecision answers (F4: the model's due lanes go, a lane left out where the reason is accepted, legacy where the model
 // has no row, never a send for an offer without a code). What the build does with the answer afterwards (the price riding along, a
-// refused price, held and first prices, settling) is the same shared code for every answer.
+// refused price, held prices, settling) is the same shared code for every answer.
 // - Trendyol decides each field (TrendyolFields); the other builds decide a line as a whole (LineDue).
 // - An offer the no-code rule or an accepted reason left out is never settled (HoldsBack): its marks stay due.
 // - Review of 20 Dec 2026: every choice that differs from legacy is handed to the composer (PriceInventoryComposer.modelChoices) and

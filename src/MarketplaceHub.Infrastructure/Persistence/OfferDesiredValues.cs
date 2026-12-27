@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The values a price/stock send of an offer carries now, per platform: the one source of the desired values (offer write
 // model, plan of 5 Dec 2026, phase F0). PriceInventoryComposer takes its quantities and prices from here, so the model's
-// desired value and the request can never part; what the composer adds on top (marks, holds, first prices, the loop
+// desired value and the request can never part; what the composer adds on top (marks, holds, the loop
 // shield, settle without a request) is its decision, not the value.
 // - Quantity: the MAIN location's available stock less the offer's safety stock, never below 0, whole units, with the
 //   platform's cap (Trendyol 20,000, n11 999,999, PTT AVM's maximum).

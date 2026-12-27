@@ -8,8 +8,8 @@ namespace MarketplaceHub.Application.Tests;
 // Offer write model F4b, review of 20 Dec 2026, through the real composer (Trendyol):
 // - a lane AMBIGUOUS behind an older send that never reported (OverlapPending) goes again within the retry bound and waits past
 //   it: every send of the offer in the last day counts, whatever its answer, so such a lane is not sent every round;
-// - a first price held by the model row alone (the model knows no confirmed price, LastSent* does) travels with the job
-//   (ModelFirstPriceHolds) and the SUBMIT rebuild, which reads no model row, holds it the same.
+// - a first price by the model row alone (the model knows no confirmed price, LastSent* does) goes, and the SUBMIT rebuild, which reads
+//   no model row, is the same request.
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
     // Sends of the seed's offer, the oldest first, a second apart and all within the last day, each by its own job. doubt: the job's
@@ -82,10 +82,10 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     }
 
     // The model row knows no confirmed price (its baseline was written, LastSent* was not cleared, or the other way round) while
-    // LastSent* confirms 120 for the barcode: the 15-minute pass holds the price as a first price by the model alone. The job carries
-    // that hold; the replayed rebuild is the queued request, one without the hold sends the price and is another request.
+    // LastSent* confirms 120 for the barcode: a first price by the model alone goes with the stock, and the SUBMIT rebuild, which reads
+    // no model row, is the queued request.
     [PostgreSqlFact]
-    public async Task AFirstPriceHeldByTheModelAloneIsHeldTheSameInTheSubmitRebuild()
+    public async Task AFirstPriceByTheModelAlone_GoesTheSameInTheSubmitRebuild()
     {
         var seed = await SeedAsync(available: 5m);
         await ConfirmModelAsync(seed);
@@ -97,27 +97,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             await db.InventoryItems.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Available, 6m).SetProperty(x => x.OnHand, 6m).SetProperty(x => x.ProjectionVersion, 4L));
         }
 
-        ServiceResult<PriceInventoryDraft> decided;
-        using (PostgreSqlTenantIsolationFixture.UseService(Accepting(Both)))
-        {
-            await using var db = fixture.CreateContext();
-            decided = await new PriceInventoryComposer(db, new OfferWriteObservations()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
-        }
-        var queued = decided.Value!;
+        var queued = (await BuildWithAsync(seed, Both)).Draft.Value!;
         var line = Assert.Single(queued.Lines);
-        Assert.Equal((6m, true), (line.Quantity, line.PriceOmitted));
-        Assert.Equal(seed.OfferId, Assert.Single(queued.ModelFirstPriceHolds!));
+        Assert.Equal((6m, false, false), (line.Quantity, line.PriceOmitted, line.PriceHeld));
 
-        async Task<ServiceResult<PriceInventoryDraft>> Rebuild(IReadOnlyList<Guid>? holds)
-        {
-            using var scope = PostgreSqlTenantIsolationFixture.UseService(Accepting(Both));
-            await using var db = fixture.CreateContext();
-            return await new PriceInventoryComposer(db, new OfferWriteObservations().ForRebuild()).BuildAsync(seed.TenantId, seed.ConnectionId,
-                new() { Automatic = true, HoldFirstPrices = true, ReplayModelChoices = queued.ModelChoices ?? [], ReplayModelFirstPriceHolds = holds }, CancellationToken.None);
-        }
-        Assert.Equal(queued.PayloadHash, (await Rebuild(queued.ModelFirstPriceHolds)).Value!.PayloadHash);
-        var withoutHold = await Rebuild(null);
-        Assert.NotEqual(queued.PayloadHash, withoutHold.Value!.PayloadHash);
-        Assert.False(Assert.Single(withoutHold.Value.Lines).PriceOmitted);
+        using var scope = PostgreSqlTenantIsolationFixture.UseService(Accepting(Both));
+        await using var after = fixture.CreateContext();
+        var rebuilt = await new PriceInventoryComposer(after, new OfferWriteObservations().ForRebuild()).BuildAsync(seed.TenantId, seed.ConnectionId,
+            new() { Automatic = true, ReplayModelChoices = queued.ModelChoices ?? [] }, CancellationToken.None);
+        Assert.Equal(queued.PayloadHash, rebuilt.Value!.PayloadHash);
     }
 }

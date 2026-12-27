@@ -148,6 +148,6 @@ internal sealed partial class OfferWriteModel
     internal void CountCreatedFailure(Exception exception)
     {
         Interlocked.Increment(ref mirrorFailures);
-        logger?.LogWarning(exception, "Offer write model: the prices of an accepted product create could not be confirmed on the model rows; nothing of them is recorded and they stay held as first prices");
+        logger?.LogWarning(exception, "Offer write model: the prices of an accepted product create could not be confirmed on the model rows; nothing of them is recorded and they go with the next automatic send");
     }
 }

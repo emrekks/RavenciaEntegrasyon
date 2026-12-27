@@ -359,11 +359,11 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   modelin bağı olmayan varyantları aranır ve bulunan Ürün Eşleme'nin kuralıyla bağlanır (`LostLinkLookupService.cs` › `RequestMatchAsync`,
   `ModelMatchJob.cs` › `RunAsync`; aynı iş türü). Bağlı ve koparılmış varyanta, taslak ya da satışa kapalı karta, gönderimi süren varyanta
   dokunulmaz; panelde ürün, stok ve fiyat yazılmaz, pazaryerine bir şey gönderilmez, Sorunlar'a kayıt açılmaz.
-  Gönderim teklif satırından başlar: N11, Pazarama ve PttAVM'de eşleme teklifi de açar (N11 ve Pazarama'da 15 dakikalık geçiş farklı stoğu gönderir, ilk fiyatı tutar;
+  Gönderim teklif satırından başlar: N11, Pazarama ve PttAVM'de eşleme teklifi de açar (N11 ve Pazarama'da 15 dakikalık geçiş stoğu ve fiyatı gönderir;
   PttAVM'de ürün fiyatıyla bütün gider); Trendyol, Hepsiburada ve Shopify'da bu düğme, bağla aynı işlemde, yalnız bağladığı varyantlar için
   Eksik Teklifleri Aç'ın yaptığını yapar (sahip kararı, 25 Ara 2026; `PanelPriceOffers.cs` › `OpenAsync`): teklif panel fiyatıyla açılır ve "gönderilmiş" sayılır, var olan teklife dokunulmaz.
-  Böyle açılan teklifi 15 dakikalık geçiş göndermez; Stok ve Fiyat Kontrolü açıksa farklı stoğu değişiklik beklemeden gönderir (saatlik tur pazaryerindeki stok panelden yüksekse ilk
-  güvenilir okumada, gece turu iki yönde), yani panelde stoğu 0 olan beden orada da 0 olur. Fiyatı kontroller tutar; panel fiyatı ilk anlık stok ya da fiyat değişikliğiyle (bir sipariş dahil) gider.
+  Böyle açılan teklifi 15 dakikalık geçiş göndermez; Stok ve Fiyat Kontrolü açıksa farklı stoğu ve fiyatı değişiklik beklemeden gönderir (saatlik tur pazaryerindeki stok panelden yüksekse ilk
+  güvenilir okumada, gece turu iki yönde), yani panelde stoğu 0 olan beden orada da 0 olur.
   Panel fiyatı ya da KDV'si eksikse bağ kalır, sonuç varyantı ve nedenini yazar (`UnmatchedVariants.cs` › `Summary`).
   Düğme arşivdeki, kapalı, onaydaki ya da taslak ilanı bağlamaz ve nedenini yazar; arşivdekileri Ürün Eşleme'de Arşiv Ürünlerini Dahil Et ile bağlarsın (N11 ve Pazarama'da
   onaydaki ilan bağlanır). Yalnız PttAVM'de satışa kapalı ürün bağlanır, teklifi kapalı açılır (`PlatformProfile.cs` › `TakesArchived`). Kodu birebir tutan ilan önce işlenir (`ModelMatchJob.cs` › `OwnCodesFirst`).
@@ -825,8 +825,8 @@ karşılığı yok · Çakışma.
 - **Yeni bağın teklifi modelinin durumunu alır:** modelin PttAVM'deki öteki teklifleri etkinse ürün PttAVM'de satışa kapalı olsa da
   etkin açılır (PttAVM kapalı ürüne de fiyat ve stok alır), hepsi duraklatılmışsa duraklatılmış açılır. Modelin orada başka teklifi
   yoksa PttAVM'nin durumu geçerlidir: kapalı ürünün teklifi duraklatılmış açılır ve kendiliğinden gönderilmez (özet bunları ayrıca sayar).
-- **Yeni bağ bir kez mutlaka gönderilir:** fiyatı ve stoğu PttAVM ile aynı olsa da gönderilmiş sayılmaz, çünkü PttAVM'nin hiç
-  onaylamadığı fiyat gece kontrolünde bütün ürünü bekletir. İlk fiyat ve stok olağan gönderimle ("Bekleyen Stok ve Fiyat Gönderimi")
+- **Yeni bağ bir kez mutlaka gönderilir:** fiyatı ve stoğu PttAVM ile aynı olsa da gönderilmiş sayılmaz; böylece PttAVM'nin
+  onayladığı bir fiyat kaydı oluşur. İlk fiyat ve stok olağan gönderimle ("Bekleyen Stok ve Fiyat Gönderimi")
   gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.
 - **Yalnız Eşleme Özeti** (Gelişmiş Seçenekler; Ürün Eşleme'de, seçilenler arasında PttAVM varsa; pencere **işaretli** açılır):
   PttAVM'yi okur, bağ, teklif ve uyarı yazmaz. Düğme işaretliyken **Özeti Al**, değilken **Eşlemeyi Başlat** yazar. PttAVM ile
@@ -949,7 +949,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   `PRODUCT_TRANSFER_ELEVATED_REQUIRED`, pencerede bu kutular kilitli). Maliyet, Desi, Ürün Adı, Açıklama, Barkod, Model Kodu
   ve KDV Operasyon rolüne açık kalır. **Dışa aktarma** maliyet taşıdığı için Salt Okunur role kapalıdır (SEC-009).
 - **Fiyat koruması** (gece kontrolünün sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
-  %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: anlık gönderim ilk fiyatı gönderir, K1)
+  %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: karşılaştırılacak eski fiyat yoktur, otomatik gönderim ilk fiyatı da gönderir)
   önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
   `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya yazılır ve gönderilir.
   Koruma tek istek başına ve yalnız fiyatlara bakar: dosyayı parçalara bölmek onu aşar, stok değişikliği hiç ölçülmez;

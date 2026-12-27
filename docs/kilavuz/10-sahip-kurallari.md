@@ -11,10 +11,9 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoiceJobCommands.cs` › `RetryDeliveryAction`).
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
    gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Zamanlanmış iki akış (Bekleyen Stok ve
-   Fiyat Gönderimi ile Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı tutar, stok tek başına gider. PttAVM stoğu fiyatsız almadığı
-   için orada iki akış ayrılır: Bekleyen Stok ve Fiyat Gönderimi fiyatı tutmaz, ürün fiyatıyla birlikte gider; zamanlanmış gece turu ise ilk
-   fiyatı bekleyen ürünü bütün varyantlarıyla dışarıda bırakır, stoğu da gitmez (2.5;
-   `FullStockReconcileContracts.cs` › `FirstPriceHeld`; `PriceStockService.cs` › `NotifyFirstPricesHeldAsync`).
+   Fiyat Gönderimi ile Stok ve Fiyat Kontrolü) ilk kez gidecek fiyatı da onay beklemeden gönderir (sahip, 28 Ara 2026; bütün
+   pazaryerlerinde): panel fiyatları ve stokları esastır. Değişmeyen sınırlar: saatlik turun fark tavanı, fiyat koruması (50 değişiklik ya da
+   %30) ve Özel Fiyat kuralı; boş, 0 ya da kurala uymayan fiyat gitmez (2.5; `FullStockReconcileRuns.cs` › `ScheduledPriceHolds`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, eşitleme kuralları, depo tanımları
    ile fatura kuralları **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).

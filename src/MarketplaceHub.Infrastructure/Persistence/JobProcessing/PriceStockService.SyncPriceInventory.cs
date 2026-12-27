@@ -168,7 +168,7 @@ internal sealed partial class PriceStockService
             ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
             : await RebuildAsync(jobComposer, tenantId, connectionId, payload, resend, cancellationToken);
         // A scheduled full reconciliation batch checks its prices again at the moment it is sent: a price edited since the
-        // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
+        // round that goes beyond the bound is held (PTT AVM: its product stays out).
         if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
         {
             var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, current.Value.Lines, configuration, cancellationToken, connection.PlatformCode);

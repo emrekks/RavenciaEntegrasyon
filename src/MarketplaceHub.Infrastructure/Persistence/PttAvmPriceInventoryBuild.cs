@@ -53,7 +53,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             if (product.Flow == BuildFlow.Skip) continue;
             if (items.Count >= PttAvmPriceInventoryRules.MaxItemsPerRequest) break;
         }
-        observations?.Decided(lines, [], composer.firstPricesHeld);
+        observations?.Decided(lines, []);
         if (items.Count == 0) return NoChanges(missingInventory);
         var payload = PttAvmPriceInventoryRules.Payload(items);
         return ServiceResult<PriceInventoryDraft>

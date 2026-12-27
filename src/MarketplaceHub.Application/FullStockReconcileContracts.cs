@@ -240,13 +240,10 @@ public static class FullStockReconcilePolicy
     // A run keeps the mode it was started with (2 Dec 2026): runs before that day are stock only to their end.
     public const string StockOnlyMode = "STOCK";
     public const string StockPriceMode = "STOCK_PRICE";
-    // Why a run holds prices: a scheduled run never sends a first-ever price by itself (FIRST_PRICE); when the guard trips it
-    // sends every stock and holds every price (PRICE_GUARD).
+    // Why a run holds prices: when the guard trips it sends every stock and holds every price (PRICE_GUARD). FIRST_PRICE stands only
+    // on runs before 28 Dec 2026, which held a first-ever price; one goes as any other price since.
     public const string FirstPriceHeld = "FIRST_PRICE";
     public const string GuardHeld = "PRICE_GUARD";
-    // PTT AVM: products held out of a scheduled run (a first-ever price or one beyond the bound); one notice per held set.
-    public static string PttHeldKey(Guid connectionId, IEnumerable<Guid> variantIds) => HeldSetKey(connectionId, "ptt-held", variantIds);
-
     // A held-price notice once per unchanged held set (a changed set notifies again), not once per night.
     public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<Guid> variantIds)
     {
@@ -254,8 +251,6 @@ public static class FullStockReconcilePolicy
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(joined)))[..16];
         return $"{NoticeKeyPrefix}{connectionId:N}:{kind}:{hash}";
     }
-    public static string PttHeldMessage(int variants) =>
-        $"{Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi; onaylamak için özeti görüp elle başlatın.";
     // Variants two trusted nights in a row did not list (owner, 25 Dec 2026): one notice per set (HeldSetKey with this kind).
     public const string NotListedKeyKind = "not-listed";
     public const string NotListedTitle = "Pazaryerinde Bulunamayan Seçenekler";
@@ -264,11 +259,6 @@ public static class FullStockReconcilePolicy
         $"{store} mağazasında, pazaryerinin listesinde iki gece üst üste bulunamayan {Tr(count)} seçenek var; "
         + (withheld ? "gece kontrolü bunlara stok ve fiyat göndermiyor. " : "PttAVM ürünü bütün aldığı için gönderim sürüyor. ")
         + "Hangileri olduğunu Stok ve Fiyat Kontrolü penceresinde görebilir, ürünlere pazaryerinin kendi panelinde bakabilirsiniz.";
-    // First-ever prices held by "Bekleyen Stok ve Fiyat Gönderimi": one notice per unchanged held set (HeldSetKey with this kind).
-    public const string FirstPriceKeyKind = "first-price";
-    public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
-    public static string RetryFirstPriceMessage(int count) =>
-        $"{Tr(count)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderilir. Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise yalnız bunları değil, mağazanın bütün stok ve fiyatlarını gönderir.";
     public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
     public static string PriceGuardMessage(int changes, double largestShare) =>
         $"Bu gecenin planında {Tr(changes)} teklifin fiyatı beklenenden fazla değiştiği için (en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}) onayınız gerekiyor; zamanlanmış çalışma yalnız stokları gönderiyor, fiyatlar için özeti görüp elle başlatabilirsiniz.";

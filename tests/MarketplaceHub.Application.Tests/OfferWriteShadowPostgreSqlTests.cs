@@ -79,7 +79,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         var desired = OfferDesiredValues.Standard("TRENDYOL", offer, variant, cards, inventory, null);
         observations.Desired(offer, Barcode, desired, inventory.ProjectionVersion, PriceInventoryComposer.StandardPriceHash(offer));
         if (decide is not null) decide(observations, offer);
-        else observations.Decided([], [], []);
+        else observations.Decided([], []);
         return observations;
     }
 
@@ -232,7 +232,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastStockProjectionVersion, 5L));
         OfferWriteObservations Settled(OfferWriteObservations observations, ChannelOffer offer)
         {
-            observations.Decided([], [offer.Id], []);
+            observations.Decided([], [offer.Id]);
             return observations;
         }
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) => Settled(observations, offer)));

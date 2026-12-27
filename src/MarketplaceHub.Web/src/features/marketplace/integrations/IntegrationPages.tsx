@@ -484,7 +484,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
     RETURN_LIFECYCLE: 'Açık iadelerin kargo, teslim alma, inceleme ve sonuçlanma adımlarını takip eder.',
     RETURN_RECONCILE_SHORT: 'Yakın zamanda değişen iadeleri sık kontrol edip geciken durumları yakalar.',
     RETURN_RECONCILE_DAILY: 'Uzun süre değişmeyen veya eksik kalan iade kayıtlarını günde bir yeniden doğrular.',
-    STOCK_RECONCILE_SHORT: 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatları 15 dakikada bir yeniden gönderir; ilk kez gidecek fiyatı göndermez. Yalnız otomatik fiyat-stok yazması açıkken çalışır.',
+    STOCK_RECONCILE_SHORT: 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatları 15 dakikada bir yeniden gönderir. Yalnız otomatik fiyat-stok yazması açıkken çalışır.',
     LISTING_VERIFY: 'Her gece 03:00–06:00 arasında mağazadaki ürünleri okuyup paneldeki varyantların pazaryerinde durup durmadığını kontrol eder; ürün, fiyat ve stok değiştirmez.',
      PRICE_WRITE: `Paneldeki fiyat değişikliklerini ${externalWriteTo} gönderir. Kapalıysa fiyat güncellemesi gitmez.`,
      STOCK_WRITE: `Paneldeki stok değişikliklerini ${externalWriteTo} gönderir. Kapalıysa stok güncellemesi gitmez.`,

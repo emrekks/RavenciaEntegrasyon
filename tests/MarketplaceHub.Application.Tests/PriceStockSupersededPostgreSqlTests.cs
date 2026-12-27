@@ -941,7 +941,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
     private async Task<string> CatchUpKeyAsync(Seed seed)
     {
         await using var db = fixture.CreateContext(new FrozenClock(seed.Run.Clock.GetUtcNow()));
-        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         return PriceInventoryOutboxPolicy.DedupKey(seed.Run.Connection.Id, draft.Value!.Lines);
     }

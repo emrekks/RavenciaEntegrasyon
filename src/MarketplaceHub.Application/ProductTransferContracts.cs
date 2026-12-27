@@ -206,8 +206,8 @@ public static class ProductTransferPriceGuard
         || (command.ProductChanges ?? []).Any(change => change.Brand is not null);
 
     // Pairs: one per changed store offer or panel price, with the old and new sale and list prices. A price that had no
-    // value (or zero) before has no share and counts only towards the number: an apply is an event send, and the owner's
-    // rule K1 (5 Dec 2026) keeps event sends sending a first price; only the nightly and 15-minute runs hold it.
+    // value (or zero) before has no share and counts only towards the number: every automatic send carries a first price
+    // (owner, K1 of 5 Dec 2026 and 28 Dec 2026).
     public static (int Changes, double LargestShare, bool Trips) Evaluate(IEnumerable<(decimal? OldSale, decimal NewSale, decimal? OldList, decimal NewList)> changed)
     {
         var count = 0;

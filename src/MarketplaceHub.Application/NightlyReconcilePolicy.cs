@@ -46,7 +46,7 @@ public static class NightlyReconcileOutcomes
     // night and nothing said so), on a difference the read could see (its stock read). Not counted: a line not proven, a skipped
     // listing, Trendyol's refused price (stock alone goes, by the owner's rule), a held price that is all that differs, a
     // listing the read did not list or could not read, a stock the marketplace keeps (Hepsiburada's depot) or one of several
-    // Shopify locations (their stock was not read). A PTT AVM product goes whole, so a held first price keeps its stock back
+    // Shopify locations (their stock was not read). A PTT AVM product goes whole, so a held price keeps its stock back
     // too: when the stock also differs, its line is NOT_SENT_EXCLUDED and counts.
     public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend, NotSentExcluded];
 
@@ -235,7 +235,7 @@ public sealed record NightlyVerifyFacts(
     bool MissingSend,
     // The read found the difference on a listing the send skips.
     bool SkippedBySend,
-    // The run held the variant's price (FIRST_PRICE or PRICE_GUARD); null: not held.
+    // The run held the variant's price (PRICE_GUARD; FIRST_PRICE on runs before 28 Dec 2026); null: not held.
     string? PriceHeldReason,
     // Trendyol refused this price before; the stock went alone.
     bool TrendyolPriceRefused,
