@@ -14,13 +14,21 @@ public static partial class CatalogEndpoints
     private const long MaxUploadBytes = ProductMediaWriteService.MaxUploadBytes;
     private static readonly string[] PublicProductMediaMethods = [HttpMethods.Get, HttpMethods.Head];
 
+    // The picture is read in a scope of its own tenant: a person signed into another workspace opens it as a marketplace does.
+    private static async Task<CatalogLookupQueryService.PublicMediaFile?> FindPublicMediaAsync(Guid assetId, HttpContext http, CatalogLookupQueryService lookups)
+    {
+        if (await lookups.PublicProductMediaTenantAsync(assetId, http.RequestAborted) is not { } tenant) return null;
+        await using var scope = http.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(tenant);
+        return await scope.ServiceProvider.GetRequiredService<CatalogLookupQueryService>().FindPublicProductMediaAsync(tenant, assetId, http.RequestAborted);
+    }
+
     // One answer for every public picture address. requiredExtension: the type a typed address names (jpg/png); the
     // bare address takes either. The rest is the bare address's check (FindPublicProductMediaAsync: an active picture of
     // a card a marketplace was given), so a typed address never serves more than the bare one. HEAD gets GET's headers
     // without the body (the file result leaves the body out for HEAD).
     private static async Task<IResult> PublicProductMediaAsync(Guid assetId, string? requiredExtension, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage)
     {
-        var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
+        var asset = await FindPublicMediaAsync(assetId, http, lookups);
         if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
         // The type is read as the composer names it (PublicProductMediaAddress.Extension), so the address it builds is the one served.
         if (requiredExtension is not null && !string.Equals(PublicProductMediaAddress.Extension(asset.MimeType), requiredExtension, StringComparison.Ordinal)) return Results.NotFound();
@@ -42,7 +50,7 @@ public static partial class CatalogEndpoints
     // Hepsiburada composer stops on such a picture). Its own tag (sha-m1800v{render version}), cached like the original.
     private static async Task<IResult> PublicMarketplaceJpegAsync(Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions)
     {
-        var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
+        var asset = await FindPublicMediaAsync(assetId, http, lookups);
         if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
         var entityTag = $"\"{asset.Sha256}-{ProductMediaRenditions.MarketplaceCopyName}\"";
         if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);

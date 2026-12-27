@@ -32,11 +32,13 @@ public static partial class InvoicingEndpoints
         return await PdfFileAsync(storage, tenant.TenantId, row.RelativePath, row.MimeType, row.OriginalNameSafe ?? $"invoice-{id:N}.pdf", http);
     }
 
-    private static async Task<IResult> OpenPublicManualOrderInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, ManualOrderInvoiceDocumentService documents, IPrivateFileStorage storage)
+    private static async Task<IResult> OpenPublicManualOrderInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, IServiceScopeFactory scopes, IPrivateFileStorage storage)
     {
         if (!ManualOrderInvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var documentId)) return Results.NotFound();
         var expectedPath = $"/api/v1/public/manual-invoice-documents/{token}/content";
-        var row = await documents.FindPublicPdfAsync(tenantId, documentId, http.RequestAborted);
+        // In a scope of the link's own tenant (as OpenPublicInvoiceDocumentAsync).
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var row = await scope.ServiceProvider.GetRequiredService<ManualOrderInvoiceDocumentService>().FindPublicPdfAsync(tenantId, documentId, http.RequestAborted);
         if (row is null || !Uri.TryCreate(row.DocumentUrl, UriKind.Absolute, out var storedUri)
             || !string.Equals(storedUri.AbsolutePath, expectedPath, StringComparison.Ordinal)
             || !string.IsNullOrEmpty(storedUri.Query)

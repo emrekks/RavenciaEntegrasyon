@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -32,6 +33,18 @@ public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? requ
         if (tenantId is { } current && current != tenant)
             throw new InvalidOperationException("This DI scope already serves another tenant; a job's scope is opened for its own tenant only (ARC-011).");
         tenantId = tenant;
+    }
+}
+
+public static class TenantScopes
+{
+    // A new DI scope that serves this tenant from its first query on. For work whose tenant is not the caller's: an address that names
+    // its tenant itself is opened by whoever holds it, also by a person signed into another workspace, whose request scope hides the rows.
+    public static AsyncServiceScope CreateTenantScope(this IServiceScopeFactory scopes, Guid tenant)
+    {
+        var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantQueryScope>().Use(tenant);
+        return scope;
     }
 }
 
@@ -101,6 +114,7 @@ public static class TenantQueryFilter
         ["BootstrapState@OffsiteBackupSettingsService.HostTenantAsync"] = "The tenant the server was bootstrapped with, whose settings the installation's backup uses, whichever tenant asks.",
         ["IntegrationJob@JobLeaseService.TryLeaseAsync"] = "The lease takes the next runnable job of any tenant (the worker's lanes; its SQL locks the row, so no filter may wrap it); an inline run names its own job.",
         ["IntegrationJob@OrderReadStalls.ActivationImportsAsync"] = "The activation imports of the connections JudgeAsync listed, of every tenant when the health probe asks for the installation.",
+        ["PlatformConnection@WebhookRouteLookup.ActiveRouteTenantAsync"] = "A webhook address (public id and route token) names its tenant before any is known.",
         ["PlatformConnection@OrderReadStalls.JudgeAsync"] = "The order read health probe judges every tenant's connections when it is asked for the whole installation (no tenant given).",
         ["PushDevice@PushDeviceStore.RegisterAsync"] = "A phone has one owner: registering it takes it from whichever user and workspace had it.",
         ["TenantInvitation@WorkspaceInvitationEndpoints.ListAsync"] = "A person's own invitations come from other workspaces than the one signed into (filtered by the person).",

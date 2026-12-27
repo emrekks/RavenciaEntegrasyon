@@ -23,10 +23,14 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
 
     private WebApplicationFactory<SessionAuthMiddleware> Host() => fixture.Host!.WithWebHostBuilder(builder => builder.UseSetting("Marketplace:PublicBaseUrl", PublicBaseUrl));
 
-    [PostgreSqlFact]
-    public async Task AnAlreadyDeliveredPanelLinkStillServesThePdf()
+    // A buyer opens it without signing in; so does a person of the panel who is signed into another workspace than the link's.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAlreadyDeliveredPanelLinkStillServesThePdf(bool signedIntoAnotherWorkspace)
     {
         using var host = Host();
+        var tenantId = signedIntoAnotherWorkspace ? Guid.CreateVersion7() : fixture.TenantId;
         var pdf = Encoding.ASCII.GetBytes("%PDF-1.4\n% OLD PANEL LINK\n%%EOF\n");
         string panelLink, providerRowToken;
         await using (var scope = host.Services.CreateAsyncScope())
@@ -35,7 +39,7 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
             var files = scope.ServiceProvider.GetRequiredService<IPrivateFileStorage>();
             var protection = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
             var now = DateTimeOffset.UtcNow;
-            var tenantId = fixture.TenantId;
+            if (signedIntoAnotherWorkspace) db.Tenants.Add(new Tenant { Id = tenantId, Code = $"link-{Guid.NewGuid():N}", DisplayName = "Link", CreatedAt = now, UpdatedAt = now });
             var marketplace = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "PTTAVM", Environment = "PRODUCTION", DisplayName = $"ptt {fixture.Run}", ExternalStoreId = $"pub-ptt-{fixture.Run}", Status = "ACTIVE", ApiVersion = "V1" };
             var provider = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = "PRODUCTION", DisplayName = $"efaturam {fixture.Run}", ExternalStoreId = $"pub-ef-{fixture.Run}", Status = "ACTIVE", ApiVersion = "1.0.0" };
             var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = marketplace.Id, ExternalOrderId = $"pub-{fixture.Run}", OrderNumber = $"pub-{fixture.Run}", Currency = "TRY", GrossAmount = 120m, NetAmount = 120m, OrderedAt = now.AddDays(-3), LastRemoteModifiedAt = now.AddDays(-3), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
@@ -61,10 +65,15 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
             await db.SaveChangesAsync();
         }
 
-        using var anonymous = host.CreateClient();
+        using var opener = host.CreateClient();
+        if (signedIntoAnotherWorkspace)
+        {
+            using var signIn = await opener.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", await fixture.Host!.CsrfAsync(opener), new { email = fixture.Email(MembershipRole.Owner), password = ApiEndToEndFixture.Password }));
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        }
         foreach (var link in new[] { panelLink, InvoiceDocumentLink.PdfAlias(panelLink) })
         {
-            using var response = await anonymous.GetAsync(new Uri(link).PathAndQuery);
+            using var response = await opener.GetAsync(new Uri(link).PathAndQuery);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(pdf, await response.Content.ReadAsByteArrayAsync());
         }
@@ -73,13 +82,13 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
         {
             await using (var scope = host.Services.CreateAsyncScope())
                 Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().PlatformConnections
-                    .Where(x => x.TenantId == fixture.TenantId && x.PlatformCode == platform && x.ExternalStoreId.StartsWith("pub-"))
+                    .Where(x => x.TenantId == tenantId && x.PlatformCode == platform && x.ExternalStoreId.StartsWith("pub-"))
                     .ExecuteUpdateAsync(x => x.SetProperty(connection => connection.Status, status)));
-            using var response = await anonymous.GetAsync(new Uri(InvoiceDocumentLink.PdfAlias(panelLink)).PathAndQuery);
+            using var response = await opener.GetAsync(new Uri(InvoiceDocumentLink.PdfAlias(panelLink)).PathAndQuery);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(pdf, await response.Content.ReadAsByteArrayAsync());
         }
-        using var notPanel = await anonymous.GetAsync(new Uri(providerRowToken).PathAndQuery);
+        using var notPanel = await opener.GetAsync(new Uri(providerRowToken).PathAndQuery);
         Assert.Equal(HttpStatusCode.NotFound, notPanel.StatusCode);
     }
 }

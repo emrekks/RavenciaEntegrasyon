@@ -26,7 +26,7 @@ public sealed class WebhookRouteGate(WebhookRouteLookup routes, IMemoryCache cac
         var tokenHash = hasher.Hash(routeToken);
         var key = (nameof(WebhookRouteGate), connectionPublicId, tokenHash);
         if (cache.TryGetValue(key, out _)) return true;
-        var known = await routes.IsActiveRouteAsync(connectionPublicId, tokenHash, cancellationToken);
+        var known = await routes.ActiveRouteTenantAsync(connectionPublicId, tokenHash, cancellationToken) is not null;
         if (known) cache.Set(key, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = KnownFor, Size = 1 });
         return known;
     }

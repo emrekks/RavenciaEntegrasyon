@@ -231,11 +231,14 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
     // The receiving connection an address names: by its own public id, else the one a definition moved to it (in any
     // state) carries in its address. One lookup.
     private Task<PlatformConnection?> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken) =>
-        db.PlatformConnections.AcrossTenants("PlatformConnection@MarketplaceWebhookService.ReceivingConnectionAsync").AsNoTracking()
+        Receiving(db, db.PlatformConnections.AcrossTenants("PlatformConnection@MarketplaceWebhookService.ReceivingConnectionAsync"), connectionPublicId).FirstOrDefaultAsync(cancellationToken);
+
+    // The connections an address may name, the one of its own public id first (also WebhookRouteLookup's, which asks for the tenant only).
+    internal static IQueryable<PlatformConnection> Receiving(AppDbContext db, IQueryable<PlatformConnection> connections, Guid connectionPublicId) =>
+        connections.AsNoTracking()
             .Where(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status)
                 && (x.PublicId == connectionPublicId || db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)))
-            .OrderBy(x => x.PublicId == connectionPublicId ? 0 : 1).ThenBy(x => x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+            .OrderBy(x => x.PublicId == connectionPublicId ? 0 : 1).ThenBy(x => x.Id);
 
     // A known address with a token no definition has: logged by the endpoint; recorded only as a bounded signal (B14B-W01).
     internal const string RouteTokenMismatchCode = "WEBHOOK_ROUTE_TOKEN_MISMATCH";
@@ -412,5 +415,5 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
 
     private static bool IsDuplicateCandidate(DbUpdateException exception) => exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
     private bool SafeVerify(string token, string hash) { try { return tokenHasher.Verify(token, hash); } catch (FormatException) { return false; } }
-    private static ServiceResult<bool> NotFound() => ServiceResult<bool>.Fail("WEBHOOK_ROUTE_NOT_FOUND", "Webhook route bulunamadı.", 404);
+    internal static ServiceResult<bool> NotFound() => ServiceResult<bool>.Fail("WEBHOOK_ROUTE_NOT_FOUND", "Webhook route bulunamadı.", 404);
 }

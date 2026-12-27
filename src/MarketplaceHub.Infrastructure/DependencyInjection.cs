@@ -311,7 +311,8 @@ public static class DependencyInjection
         services.AddScoped<IManualResendService, ManualResendService>();
         services.AddScoped<IMarketplaceQuestionService, MarketplaceQuestionService>();
         services.AddSingleton<WebhookWrongTokenSignal>();
-        services.AddScoped<IMarketplaceWebhookService, MarketplaceWebhookService>();
+        services.AddScoped<MarketplaceWebhookService>();
+        services.AddScoped<IMarketplaceWebhookService, TenantScopedWebhookService>();
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.QuestionSyncJobHandler>();
         services.AddScoped<ITrendyolFinancePort>(provider => provider.GetRequiredService<TrendyolHttpClient>());
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.TrendyolFinanceSyncJobHandler>();

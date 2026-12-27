@@ -19,13 +19,19 @@ public sealed class CatalogLookupQueryService(AppDbContext db)
     public Task<ModelCodeUniquenessPolicy.Holder?> ModelCodeHolderAsync(Guid tenantId, Guid? brandId, string modelCode, CancellationToken cancellationToken) =>
         ModelCodeOwnership.FindAsync(db, tenantId, brandId, [modelCode], cancellationToken);
 
-    // The public address (no sign-in, so no tenant of the caller): only an active picture of a card that is not archived and
+    // The tenant of the picture a public address names, null for an unknown one. The address carries no tenant, and whoever opens it may
+    // be signed into another workspace: the picture is then read in a scope of its own tenant (FindPublicProductMediaAsync).
+    public Task<Guid?> PublicProductMediaTenantAsync(Guid assetId, CancellationToken cancellationToken) =>
+        db.FileAssets.AcrossTenants("FileAsset@CatalogLookupQueryService.PublicProductMediaTenantAsync").AsNoTracking()
+            .Where(x => x.Id == assetId && x.Classification == "PRODUCT_MEDIA").Select(x => (Guid?)x.TenantId).SingleOrDefaultAsync(cancellationToken);
+
+    // The public address (no sign-in): only an active picture of a card that is not archived and
     // that a marketplace was given (G11): its listing profile is LIVE, or it is linked to a marketplace listing.
-    public Task<PublicMediaFile?> FindPublicProductMediaAsync(Guid assetId, CancellationToken cancellationToken) =>
+    public Task<PublicMediaFile?> FindPublicProductMediaAsync(Guid tenantId, Guid assetId, CancellationToken cancellationToken) =>
         (from media in db.ProductMedia.AsNoTracking()
          join product in EffectiveCatalog.Products(db) on new { media.TenantId, media.ProductId } equals new { product.TenantId, ProductId = product.Id }
          join file in db.FileAssets.AsNoTracking() on new { media.TenantId, FileAssetId = media.FileAssetId } equals new { file.TenantId, FileAssetId = file.Id }
-         where media.FileAssetId == assetId && media.Status == "ACTIVE" && product.Status != ProductStatus.Archived
+         where media.TenantId == tenantId && media.FileAssetId == assetId && media.Status == "ACTIVE" && product.Status != ProductStatus.Archived
              && file.Classification == "PRODUCT_MEDIA" && file.Status == "ACTIVE" && file.ArchivedAt == null
              // G11: only images a marketplace was given. This address goes out only in publication
              // payloads (ProductPublicationComposer and the platform composers), and the submit and

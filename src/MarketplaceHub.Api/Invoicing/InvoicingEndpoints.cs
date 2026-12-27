@@ -23,13 +23,16 @@ public static partial class InvoicingEndpoints
     {
         // The same document-bound link with a .pdf file name, for marketplaces (n11) that only accept
         // invoice links ending in a document extension. The stored link stays the /content form.
-        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents)
+        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, IServiceScopeFactory scopes) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, scopes)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, IServiceScopeFactory scopes) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, scopes)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, IServiceScopeFactory scopes)
         {
             if (!InvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var invoiceId, out var documentId)) return Results.NotFound();
+            // Read in a scope of the link's own tenant: a person signed into another workspace opens it as the buyer does.
+            await using var scope = scopes.CreateTenantScope(tenantId);
+            var documents = scope.ServiceProvider.GetRequiredService<InvoiceDocumentReadService>();
             var expectedPath = $"/api/v1/public/invoice-documents/{token}/content";
             var permanentUrl = await documents.PermanentUrlAsync(tenantId, invoiceId, documentId, http.RequestAborted);
             if (!Uri.TryCreate(permanentUrl, UriKind.Absolute, out var uri) || uri.AbsolutePath != expectedPath) return Results.NotFound();
