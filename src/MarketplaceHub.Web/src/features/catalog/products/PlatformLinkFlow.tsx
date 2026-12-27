@@ -22,13 +22,13 @@ import { dropLinkWait, endLinkSearch, keepLinkWait, leftLinkSearch, startLinkSea
 // A publication there carries the whole model, a cut variant with it (owner's warning before cutting).
 const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
 
-// What a new link sends by itself. On N11 and Pazarama the 15-minute pass sends the stock and holds a first price (HoldFirstPrices), PttAVM
-// takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers): the next
-// change sends it, and Stok ve Fiyat Kontrolü sends a differing stock before that (never a first price: ScheduledPriceHolds).
+// What a new link sends by itself. On N11, Pazarama and PttAVM the 15-minute pass sends the stock and the price (PttAVM: the
+// whole product); elsewhere the offer opens as already sent (PanelPriceOffers): the next change sends it, and Stok ve Fiyat
+// Kontrolü sends a differing stock or price before that.
 const zeroToo = 'Panelde stoğu 0 olan pazaryerinde de 0 olur.'
-const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider. ${zeroToo}`
-const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
-const countedAsSent = ` ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo} Fiyat, sonraki stok ya da fiyat değişikliğinde gider.`
+const bothGo = `. Paneldeki stok ve fiyat kendiliğinden gider. ${zeroToo}`
+const afterMatch: Record<string, string> = { N11: bothGo, PAZARAMA: bothGo, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
+const countedAsSent = ` ve gönderime girer. Stok ve fiyat, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo}`
 
 // The lost-links list of what an earlier Eşleştirmeyi Dene cut (PriceStockMonitorService.UnlinkedByLookupFilter).
 const cutByLookup = 'UNLINKED_BY_LOOKUP'

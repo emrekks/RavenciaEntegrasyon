@@ -51,7 +51,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
             var judged = StandardLine(context, row);
             if (judged.Flow == BuildFlow.Stop) return judged.Result!;
         }
-        observations?.Decided(lines, settled.Select(x => x.OfferId), composer.firstPricesHeld);
+        observations?.Decided(lines, settled.Select(x => x.OfferId));
         if (!force) await composer.SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         // Dirty filtering must happen before the provider batch limit. A large
@@ -189,7 +189,6 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
         if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) return BuildStep.Skip;
         var barcode = row.Barcode.Trim();
-        var firstPriceHeld = composer.FirstPriceHeld(row.Offer, barcode, model);
         var quantityOmitted = false;
         var priceOmitted = false;
         var priceRefused = false;
@@ -237,15 +236,11 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         else priceOmitted = !priceKnown;
         // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
         // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
-        if (firstPriceHeld && !priceOmitted) composer.firstPricesHeld.Add(row.Variant.Id);
-        var priceHeld = (holdPrice || composer.heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
+        var priceHeld = (holdPrice || composer.heldPrices.Contains(row.Variant.Id)) && !priceOmitted || priceRefused;
         var stockHeld = holdStock && !quantityOmitted;
         if (priceHeld) priceOmitted = true;
         if (stockHeld) quantityOmitted = true;
         if (priceOmitted && quantityOmitted) return BuildStep.Skip;
-        // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
-        // settled, so the price mark keeps saying the price did not go.
-        if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) return BuildStep.Skip;
         lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
             row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
             quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,

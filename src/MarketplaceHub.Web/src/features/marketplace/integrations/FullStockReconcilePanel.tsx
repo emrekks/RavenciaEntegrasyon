@@ -114,7 +114,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
       </div>
       {subDaily(frequency) && <p className="fsr-muted">{`${clockText(hour)} turu ayrıca okunamayan teklifleri gönderir ve günlük özeti çıkarır.`}</p>}
       {gate && (mode !== 'FULL' || storedMode !== 'FULL') && !(mode === 'DIFF' && storedMode === 'DIFF') &&<Suspense fallback={null}><GateNote gate={gate} platformCode={item.platformCode} /></Suspense>}
-      <p className="sync-policy-modal-cadence" title="Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir."><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong></p>
+      <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong></p>
       {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken kontrol başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
     </form>
     {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}
@@ -142,7 +142,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
     {run.paceHalved && <p className="fsr-note" role="note"><RrIcon name="info" />Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.</p>}
     {run.priceMode === 'STOCK' && (run.status === 'RUNNING' || run.status === 'PAUSED') && <p className="fsr-muted">Bu çalışma yalnız stok gönderir; başlatıldığı biçimde biter.</p>}
-    {(run.priceHeld ?? 0) > 0 && <p className="fsr-muted" title={run.priceHeldReason === 'PRICE_GUARD' ? undefined : 'Pazaryerinin bu kod için hiç onaylamadığı fiyatlar: gece çalışması fiyatlarını bekletti, stoklarını gönderdi. Elle başlatırsanız fiyatları da gider.'}>{run.priceHeldReason === 'PRICE_GUARD' ? 'Fiyat değişikliği beklenenden fazla olduğu için bu çalışma stokları gönderdi, fiyatları bekletti.' : `Fiyat Onay Bekliyor: ${run.priceHeld.toLocaleString('tr-TR')} teklif`}</p>}
+    {(run.priceHeld ?? 0) > 0 && run.priceHeldReason === 'PRICE_GUARD' && <p className="fsr-muted">Fiyat değişikliği beklenenden fazla olduğu için bu çalışma stokları gönderdi, fiyatları bekletti.</p>}
     {(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <p className="fsr-note" role="note"><RrIcon name="alert" />{`${run.missing.toLocaleString('tr-TR')} teklif başarıyla gönderilemedi; Eksikleri Gönder yalnız hâlâ eksik olanları gönderir.`}</p>}
     {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir kontrol başlatın.</p>}
     {confirmResume && <Suspense fallback={null}><ResumeDialog run={run} busy={busy} onClose={() => setConfirmResume(false)} onResume={onResume} /></Suspense>}

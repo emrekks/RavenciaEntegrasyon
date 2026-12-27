@@ -24,8 +24,6 @@ internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJso
     public IReadOnlyList<string>? PttAvmMixedPrices { get; init; }
     // Offer write model F4: the offers whose send the model decided otherwise than legacy (PriceInventoryJobPayload.ModelChoices); null when none.
     public IReadOnlyList<OfferModelChoice>? ModelChoices { get; init; }
-    // F4b: the offers whose first price was held by the model row alone (PriceInventoryJobPayload.ModelFirstPriceHolds); null when none.
-    public IReadOnlyList<Guid>? ModelFirstPriceHolds { get; init; }
 }
 
 // IssueVariantId: several offers left out for one shared reason keep one issue, on this variant (null: the offer's own).
@@ -53,11 +51,6 @@ internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, st
 // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
 // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
 // PriceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
-// HoldFirstPrices: "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
-// offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.FirstEverPrice) goes stock only.
-// PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
-// products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is
-// skipped and not settled, so it is not sent again every pass (the loop shield).
 // PttAvmPartialAllowed: handed on to the PTT AVM build's partial-variant send (BuildPttAvmAsync, PttAvmPartialVariantPolicy).
 // ResendFulfilledPrice: a nightly DIFF run's batch (K-1) sends the price alone of a listing Hepsiburada fulfils; it counts
 // only for a resend (ResendVariantIds) with ResendPrice.
@@ -75,13 +68,10 @@ internal sealed record PriceInventoryBuildOptions
     public bool ResendPrice { get; init; }
     public IReadOnlyCollection<Guid>? PriceHeldVariantIds { get; init; }
     public IReadOnlyCollection<string>? PttAvmPartialAllowed { get; init; }
-    public bool HoldFirstPrices { get; init; }
     public bool ResendFulfilledPrice { get; init; }
     // Offer write model F4: the SUBMIT rebuild of an automatic job replays the model's choices the job was queued with
     // (OfferWriteModelDecider.Replay); every other offer is built as legacy builds it.
     public IReadOnlyList<OfferModelChoice>? ReplayModelChoices { get; init; }
-    // F4b: with ReplayModelChoices, the first prices the job held by the model row alone.
-    public IReadOnlyList<Guid>? ReplayModelFirstPriceHolds { get; init; }
     // A "Satışa Aç" opening's own send (PriceInventoryJobPayload.SaleOpening): an archived listing is not held (ListingSendHold).
     public bool SaleOpening { get; init; }
 }
@@ -104,14 +94,10 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, PriceInventoryBuildOptions options, CancellationToken cancellationToken)
     {
         var (automatic, holdPrice, holdStock) = (options.Automatic, options.HoldPrice, options.HoldStock);
-        holdFirstPrices = options.HoldFirstPrices && automatic && options.ResendVariantIds is null;
         resendFulfilledPrice = options.ResendFulfilledPrice && options.ResendVariantIds is not null && options.ResendPrice;
-        firstPricesHeld.Clear();
         modelChoices.Clear();
-        modelFirstPriceHolds.Clear();
         // A replay (an automatic job's SUBMIT rebuild, even with no recorded choice: every offer is then legacy's, as it was decided).
         ReplayChoices = options.ReplayModelChoices is { } replay ? replay.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Last()) : null;
-        ReplayFirstPriceHolds = ReplayChoices is null ? null : (options.ReplayModelFirstPriceHolds ?? []).ToHashSet();
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.Id == connectionId)
@@ -132,40 +118,17 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             options.PttAvmPartialAllowed);
         InvalidOffers = invalid;
         var built = WithInvalidOffers(result, invalid);
-        if (!built.Succeeded || modelChoices.Count == 0 && modelFirstPriceHolds.Count == 0) return built;
-        return ServiceResult<PriceInventoryDraft>.Ok(built.Value! with { ModelChoices = modelChoices.Count > 0 ? [.. modelChoices.Values] : null, ModelFirstPriceHolds = modelFirstPriceHolds.Count > 0 ? [.. modelFirstPriceHolds] : null });
+        if (!built.Succeeded || modelChoices.Count == 0) return built;
+        return ServiceResult<PriceInventoryDraft>.Ok(built.Value! with { ModelChoices = [.. modelChoices.Values] });
     }
 
     internal HashSet<Guid> heldPrices = [];
-    // Offer write model F4: the model's choices (and first price holds) of this build that differ from legacy, and those a SUBMIT rebuild replays.
+    // Offer write model F4: the model's choices of this build that differ from legacy, and those a SUBMIT rebuild replays.
     internal readonly Dictionary<Guid, OfferModelChoice> modelChoices = [];
     internal IReadOnlyDictionary<Guid, OfferModelChoice>? ReplayChoices { get; private set; }
-    internal readonly HashSet<Guid> modelFirstPriceHolds = [];
-    internal IReadOnlySet<Guid>? ReplayFirstPriceHolds { get; private set; }
     internal TimeProvider Clock => timeProvider ?? TimeProvider.System;
     internal bool PriceHeldFor(Guid variantId) => heldPrices.Contains(variantId);
-    private bool holdFirstPrices;
     internal bool resendFulfilledPrice;
-    internal readonly HashSet<Guid> firstPricesHeld = [];
-
-    // Whether the retry pass holds this offer's price: the nightly run's own first-ever rule (FullStockReconcileRuns.
-    // FirstEverPrice), applied only where the line would carry a price, as the nightly plan does.
-    // F4: a first price by either record (the model row's confirmed price, or LastSent*, which decision B's baseline clears).
-    // F4b: a price held by the model row alone is recorded (modelFirstPriceHolds) and travels with the job; a SUBMIT rebuild, which reads
-    // no model row, holds exactly those (ReplayFirstPriceHolds), so the decision and the rebuild hold the same prices.
-    internal bool FirstPriceHeld(ChannelOffer offer, string code, OfferWriteModelDecider? model = null)
-    {
-        if (!holdFirstPrices) return false;
-        if (FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code)) return true;
-        if (ReplayFirstPriceHolds is { } replayed) return replayed.Contains(offer.Id);
-        if (model is null || model.ConfirmedSaleAt(offer, code) is not null) return false;
-        modelFirstPriceHolds.Add(offer.Id);
-        return true;
-    }
-
-    // The variants whose first-ever price the last retry build held, the lines it skipped by the loop shield too (one
-    // notice per unchanged set, PriceStockService.ReconcileStock).
-    public IReadOnlyCollection<Guid> FirstPricesHeld => firstPricesHeld;
 
     // The offers the last automatic build left out, also when it had nothing else to send.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; private set; } = [];
@@ -433,22 +396,11 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 continue;
             }
             if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, row.Inventory.ProjectionVersion)); continue; }
-            // The retry pass holds a first-ever price (n11 takes the stock alone); with the stock already sent, or a depot SKU
-            // whose stock n11 keeps, nothing goes and nothing is settled (the loop shield).
-            if (priceKnown && FirstPriceHeld(row.Offer, row.StockCode.Trim(), model))
-            {
-                firstPricesHeld.Add(row.Variant.Id);
-                if (depot || row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
-                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
-                    row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock,
-                    PriceHeld: true));
-                continue;
-            }
             lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
                 PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
         }
-        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
+        observations?.Decided(lines, settled.Select(x => x.OfferId));
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         lines = lines.Take(N11PriceInventoryRules.MaxSkusPerRequest).ToList();
@@ -490,6 +442,9 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             .Where(row => row.Inventory is not null && (force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion
                 || row.Offer.LastPriceHash != PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(row.Offer).ListPrice, PazaramaPrices(row.Offer).SalePrice, row.Offer.PriceVersion)))
             .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
+        // A resend is told by its own read (or the owner) that the price goes; a due send asks what the last deep read saw.
+        var observed = force ? [] : await PazaramaObservedPricesAsync(tenantId, rows.Where(row => row.Inventory is not null && row.Offer.LastPriceHash is null && row.Offer.LastSentSalePrice is null)
+            .Select(row => (row.Offer.Id, row.Barcode.Trim())).ToList(), cancellationToken);
         var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.Pazarama, rows.Select(row => (row.Offer, row.Inventory)), null, this, cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
@@ -530,14 +485,10 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             // holds, as far as the panel knows it (O2, scan of 23 Nov 2026: a new price version alone, such as a VAT rate
             // saved on a VAT-inclusive offer, sent the same price again). Known only while the stored price stayed the same
             // since the mark: a different price in between may have reached Pazarama by a send whose result is still out.
-            var held = PazaramaHeldPrice(row.Offer, barcode, storedList, storedSale, histories.GetValueOrDefault(row.Offer.Id) ?? []);
+            var held = PazaramaHeldPrice(row.Offer, barcode, storedList, storedSale, histories.GetValueOrDefault(row.Offer.Id) ?? [])
+                ?? (observed.TryGetValue(row.Offer.Id, out var seen) ? seen : null);
             var differs = held is not { } value || salePrice != value.Sale || listPrice != value.List;
-            // The retry pass holds a first-ever price: the stock request goes alone; with the stock already sent nothing goes
-            // and nothing is settled (the loop shield).
-            var firstPriceHeld = priceKnown && differs && FirstPriceHeld(row.Offer, barcode, model);
-            if (firstPriceHeld) firstPricesHeld.Add(row.Variant.Id);
-            if (firstPriceHeld && !stockChanged) continue;
-            var sendsPrice = priceKnown && differs && !firstPriceHeld;
+            var sendsPrice = priceKnown && differs;
             if (!sendsPrice && !stockChanged)
             {
                 // A new price version whose price Pazarama already holds: its mark moves on without a request, so it is not
@@ -548,10 +499,9 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             }
             lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock,
-                PriceHeld: firstPriceHeld,
                 PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null), sendsPrice, stockChanged));
         }
-        observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId), firstPricesHeld);
+        observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId));
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         // A barcode may be linked to two variants only by mistake; one request must not carry it twice.
@@ -786,6 +736,36 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                           select new { history.OfferId, history.PriceVersion, history.ListPrice, history.SalePrice })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(row => row.OfferId).ToDictionary(group => group.Key, group => group.Select(row => new PriceHistoryVersion(row.PriceVersion, row.ListPrice, row.SalePrice)).ToList());
+    }
+
+    // A price that would go for the first time (no mark, nothing confirmed): the one the last deep read of Stok ve Fiyat Kontrolü saw
+    // on Pazarama, which is what Pazarama holds. Pazarama refuses a whole request over one equal price without naming it, so a batch of
+    // first prices it already shows would be searched line by line for nothing. Not known when the read is older than a day's turn, a price
+    // was sent, or a send of one still open, since it began (that send may have reached Pazarama whatever its answer), its run is gone, or the offer goes to another
+    // barcode than the model's row names (what was seen at the old address says nothing of the new one).
+    private static readonly TimeSpan PazaramaObservedFor = TimeSpan.FromHours(26);
+
+    private async Task<Dictionary<Guid, (decimal List, decimal Sale)?>> PazaramaObservedPricesAsync(Guid tenantId, IReadOnlyCollection<(Guid OfferId, string Barcode)> offers, CancellationToken cancellationToken)
+    {
+        if (offers.Count == 0) return [];
+        var offerIds = offers.Select(x => x.OfferId).Distinct().ToArray();
+        var since = (Clock.GetUtcNow() - PazaramaObservedFor).ToUniversalTime();
+        var rows = await db.OfferWriteStates.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && offerIds.Contains(x.OfferId) && x.ObservedAt >= since && x.ObservedSale > 0 && x.ObservedList > 0)
+            .Select(x => new { x.OfferId, x.Code, x.ObservedRunId, x.ObservedSale, x.ObservedList }).ToListAsync(cancellationToken);
+        var addresses = offers.ToHashSet();
+        var readBegan = await StockResendKnownValues.ReadBeganAsync(db, tenantId, rows.Select(x => x.ObservedRunId), cancellationToken);
+        rows.RemoveAll(x => x.Code is null || !addresses.Contains((x.OfferId, x.Code)) || x.ObservedRunId is not { } run || !readBegan.ContainsKey(run));
+        if (rows.Count == 0) return [];
+        // A result comes hours after its send at most (four on Pazarama): a day back finds every send still open when the read began.
+        var from = rows.Min(x => readBegan[x.ObservedRunId!.Value]).ToUniversalTime().AddDays(-1);
+        var seen = rows.Select(x => x.OfferId).ToArray();
+        var sent = (await db.PriceStockSendLogs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && seen.Contains(x.OfferId) && x.NewSalePrice != null && x.CreatedAt >= from)
+                .Select(x => new { x.OfferId, x.CompletedAt }).ToListAsync(cancellationToken))
+            .GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Max(x => x.CompletedAt ?? DateTimeOffset.MaxValue));
+        return rows.Where(x => !sent.TryGetValue(x.OfferId, out var at) || at < readBegan[x.ObservedRunId!.Value])
+            .ToDictionary(x => x.OfferId, x => ((decimal, decimal)?)(PazaramaPriceInventoryRules.Price(x.ObservedList!.Value), PazaramaPriceInventoryRules.Price(x.ObservedSale!.Value)));
     }
 
     internal static (decimal ListPrice, decimal SalePrice) PazaramaPrices(ChannelOffer offer) => PazaramaPrices(offer.ListPrice, offer.SalePrice, offer);

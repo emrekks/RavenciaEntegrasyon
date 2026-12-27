@@ -21,7 +21,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     // there with the same made-up list. One change since (V8a-2, 23 Dec 2026): the different row no longer carries "Fiyat-stok
     // gönderimi yolda" for the check's own job; with that note put back the trace is the old one to the byte.
     // Another (owner, 25 Dec 2026): B-S, which the list does not hold, is written as a first miss; with the old kind put back too it is.
-    private const string TraceAtTenBefore = "D820E19A89B0BF7AFEA15639645E09C8 B40FB1956959B6C95CDD0B7E52F9CBC0";
+    // Another (owner, 28 Dec 2026): the queued request carries the first-ever prices; with the prices taken out it is the old one.
+    private const string TraceAtTenBefore = "2A257FC62BE87E9114D88A71944EAC81 C8A9A84D85F94E433B1B012EB3966C75";
 
     private sealed record ListingPagesTrace(string Requests, string Result);
 

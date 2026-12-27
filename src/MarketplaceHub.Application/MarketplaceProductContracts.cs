@@ -405,7 +405,7 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // A full reconciliation batch (2 Dec 2026): the resent stock carries the price as a due stock send would. A batch queued
     // before has none and stays stock only.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ResendPrice = false,
-    // Of such a batch, the variants whose price is held (their stock-only line): a first-ever price in a scheduled run.
+    // Of such a batch, the variants whose price is held (their stock-only line): the price guard of a scheduled run.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? PriceHeldVariantIds = null,
     // A scheduled full reconciliation batch: its prices are checked again against the confirmed ones when it is sent.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool GuardPrices = false,
@@ -421,9 +421,6 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // The variants that check held at the send (FS-4): the run counts them held, never missing, skipped or excluded. PTT AVM
     // leaves their products out of the request; elsewhere they go with their stock alone.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null,
-    // A batch of "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4): every rebuild of it holds first-ever prices as the
-    // pass did, so the request it checks at SUBMIT is the same one. A payload queued before has none (false).
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HoldFirstPrices = false,
     // PTT AVM (3 Dec 2026): the products the read before the send sent whole, and why (shown only; the send is unchanged).
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PttAvmReadFallback>? PttAvmReadFallbacks = null,
     // A batch of a nightly DIFF run (owner decision K-1, 2 Dec 2026): a listing whose stock Hepsiburada keeps goes with its
@@ -438,9 +435,6 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // replays exactly these choices (PriceInventoryBuildOptions.ReplayModelChoices), so the request it checks is the queued one.
     // Null on every other job and on jobs queued before.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OfferModelChoice>? ModelChoices = null,
-    // F4b (review of 20 Dec 2026): the offers whose first price the build held only because the model row knows no confirmed price
-    // (LastSent* does): the SUBMIT rebuild, which reads no model row, holds them the same. Null on every other job.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ModelFirstPriceHolds = null,
     // The price and stock a "Satışa Aç" owes before it unarchives the listing (SaleStatusJobService.QueueDueStockAsync, owner, 21 Dec
     // 2026): the archive hold (ListingSendHold, PlatformProfile.SaleReasonsNotSent) is the very thing the owner opens, so it does not
     // hold this send; a refusal, a not-found or a missing link still do. False on every other job.

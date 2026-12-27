@@ -81,7 +81,7 @@ internal sealed class PriceSendGathering(
         await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, carried, now, cancellationToken);
         var id = Guid.CreateVersion7();
         var payload = new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, Automatic: true, Trigger: turn.Trigger,
-            ModelChoices: draft.ModelChoices, ModelFirstPriceHolds: draft.ModelFirstPriceHolds, GatheredVariantIds: carried, GatheredChangedAt: changedAt);
+            ModelChoices: draft.ModelChoices, GatheredVariantIds: carried, GatheredChangedAt: changedAt);
         var delay = await writeSwitches.ExternalWriteDelaySecondsAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken);
         JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, JsonSerializer.Serialize(payload), $"{KeyPrefix(connectionId)}{id:N}", turn.CorrelationId, now.AddSeconds(delay))
         {
@@ -125,8 +125,7 @@ internal sealed class PriceSendGathering(
         var payload = queued with
         {
             GatheredVariantIds = kept,
-            ModelChoices = [.. (queued.ModelChoices ?? []).Where(choice => !movedOffers.Contains(choice.OfferId)), .. fresh?.ModelChoices ?? []],
-            ModelFirstPriceHolds = [.. (queued.ModelFirstPriceHolds ?? []).Where(offerId => !movedOffers.Contains(offerId)), .. fresh?.ModelFirstPriceHolds ?? []]
+            ModelChoices = [.. (queued.ModelChoices ?? []).Where(choice => !movedOffers.Contains(choice.OfferId)), .. fresh?.ModelChoices ?? []]
         };
         var build = await rebuild(payload);
         if (!build.Succeeded) return null;

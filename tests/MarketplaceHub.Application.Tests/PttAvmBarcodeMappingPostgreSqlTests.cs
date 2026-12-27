@@ -239,7 +239,7 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(ListingSaleState.OffSale, (await LinksAsync(store))[store.Indigo.Id].SaleState);
         await using var db = fixture.CreateContext();
         Assert.Equal(expected, await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id && x.VariantId == store.Indigo.Id).Select(x => x.Status).SingleAsync());
-        var draft = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         if (expected == "ACTIVE") Assert.Contains(store.Indigo.Id, draft.Value!.Lines.Select(line => line.VariantId));
         else Assert.False(draft.Succeeded);
     }
@@ -264,12 +264,12 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
 
         await using var db = fixture.CreateContext();
         // "Bekleyen Stok ve Fiyat Gönderimi" (ReconcileStock): the product whole.
-        var build = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, PttAvmPartialAllowed = [], HoldFirstPrices = true }, CancellationToken.None);
+        var build = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, build.Value!.Lines.Select(line => line.VariantId).ToHashSet());
         async Task<IReadOnlyCollection<Guid>> HeldAtNightAsync() => FullStockReconcileRuns.ScheduledPriceHolds(
             await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None), PlatformCodes.PttAvm, new ConfigurationBuilder().Build()).Held;
-        Assert.Equal(2, (await HeldAtNightAsync()).Count);
+        Assert.Empty(await HeldAtNightAsync());
 
         foreach (var offer in await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id).ToListAsync())
             PriceInventorySendPolicy.RecordSent(offer, build.Value.Lines.Single(line => line.OfferId == offer.Id), fixture.Now);

@@ -154,9 +154,8 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
-  // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
-  // the owner starts a run by hand (no bell; the row says how many wait). Both wait for him, so both ask for attention
-  // on the connection's own screens (coordinator, 6 Dec 2026); the bell stays silent.
+  // A scheduled run whose price guard tripped holds every price: it waits for the owner, so it asks for attention on the
+  // connection's own screens (coordinator, 6 Dec 2026).
   // PTT AVM takes no stock without its price: there a held product was not sent at all.
   const ptt = item.platformCode === 'PTTAVM'
   const held = run?.trigger === 'SCHEDULED' ? run.priceHeld ?? 0 : 0
@@ -170,17 +169,6 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
       lastSuccessAt,
       detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.'
     }
-  if (
-    held > 0 && run?.priceHeldReason === 'FIRST_PRICE'
-  ) return {
-    ...base,
-    label: 'Fiyat Onayı Bekliyor',
-    glyph: 'partial',
-    issue: true,
-    ownerWaits: true,
-    ownerAction: 'Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise mağazanın bütün stok ve fiyatlarını gönderir.',
-    detail: `${count(held)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, ${ptt ? 'bu ürünler gönderilmedi' : 'stoklar gönderildi'}.`
-  }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.
   const nightlyLine = run?.nightly?.phase === 'DONE' ? run.nightly.line ?? null : null
@@ -327,7 +315,7 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
     { label: 'Kapanmadı', value: maybe(nightly.problemCount ?? nightly.openDiff), tone: (nightly.problemCount ?? nightly.openDiff ?? 0) > 0 ? 'warn' : undefined },
     { label: 'Okunamadı (Giden / Gidemeyen)', value: `${maybe(less(nightly.unreadableSent, notListed - withheld))} / ${maybe(less(nightly.unreadableNotSendable, withheld))}` },
     ...(notListed > 0 ? [{ label: 'Pazaryerinde Bulunamayan', value: count(notListed), tone: 'warn' as const }] : []),
-    // Of the prices the run held (first-ever or the guard), those the read found different on the marketplace (§4.3 PRICE_HELD_*).
+    // Of the prices the run held (the price guard), those the read found different on the marketplace (§4.3 PRICE_HELD_*).
     { label: 'Fiyatı Farklı Olup Tutulan', value: maybe(nightly.heldPriceDiff) },
     { label: 'Kanıtlanamadı', value: maybe(nightly.notProven), tone: (nightly.notProven ?? 0) > 0 ? 'warn' : undefined },
     // SHADOW's gate figure (A3): planned offers DIFF would leave out, and of them those the full send changed (must be 0).

@@ -15,6 +15,7 @@ internal static class PriceInventorySucceededHolder
     public static async Task<bool> StillStandsAsync(AppDbContext db, IntegrationJob job, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken, DateTimeOffset? automaticNow = null)
     {
         if (job.Status != JobStatus.Succeeded || lines.Count == 0) return true;
+        if (await LeftAPriceUnsentAsync(db, job, lines, cancellationToken)) return false;
         var wentAt = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == job.TenantId && x.JobId == job.Id)
             .MinAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) ?? job.CreatedAt;
         var variantIds = lines.Select(line => line.VariantId).Distinct().ToArray();
@@ -31,6 +32,19 @@ internal static class PriceInventorySucceededHolder
                 .ToListAsync(cancellationToken))
             .Select(x => new PriceInventoryOutboxPolicy.OwnUnsentRow(x.OfferId, x.Barcode, QuantityUnsent: true, PriceUnsent: x.ErrorCode == PriceStockService.NotSentRowCode));
         return PriceInventoryOutboxPolicy.SucceededSendStillStands(wentAt, rows, lines, ownUnsent, job.CompletedAt, automaticNow);
+    }
+
+    // Whether the job left out a price the new lines carry and no send ever carried (PriceInventoryOutboxPolicy.LeftAPriceUnsent).
+    private static async Task<bool> LeftAPriceUnsentAsync(AppDbContext db, IntegrationJob job, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
+    {
+        var held = LinesOf(job.PayloadJson);
+        if (!PriceInventoryOutboxPolicy.LeftAPriceUnsent(held, [], lines)) return false;
+        var offerIds = lines.Where(line => !line.PriceOmitted).Select(line => line.OfferId).Distinct().ToArray();
+        var sent = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == job.TenantId && offerIds.Contains(x.OfferId) && x.NewSalePrice != null)
+            .Select(x => new PriceInventoryOutboxPolicy.SentPriceRow(x.OfferId, x.Barcode, x.NewSalePrice!.Value, x.NewListPrice))
+            .Distinct().ToListAsync(cancellationToken);
+        return PriceInventoryOutboxPolicy.LeftAPriceUnsent(held, sent, lines);
     }
 
     // The lines of a price/stock job payload (none when it cannot be read: the job then stands as before).

@@ -2,7 +2,7 @@
 =3  Runs[1. batch-0].Step
 ~      "Step": "1. batch-0",
 =13  Runs[1. batch-0].Calls[0]
-~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
+~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5}]}\""
 =3  Runs[1. batch-0].Saves[1]
 ~        "no-transaction: Modified IntegrationJob x1",
 +        "no-transaction: Added ExternalEffectRecord x1, Modified IntegrationJob x1",
@@ -12,33 +12,25 @@
 ~      "Step": "2. batch-1",
 =22  Runs[3. batch-2].Step
 ~      "Step": "3. batch-2",
-=33  Tables[ChannelOffer].Rows[0].LastPriceHash
-~          "LastPriceHash": null,
-=2  Tables[ChannelOffer].Rows[0].LastSentListPrice
-~          "LastSentListPrice": null,
-=1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
-~          "LastSentSalePrice": null,
-=85  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=64  Tables[ChannelOffer].Rows[1].LastSentSalePrice
+~          "LastSentSalePrice": 60.0000,
+=59  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:05",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:03",
 =6  Tables[ExternalEffectRecord].Rows[0].SentAt
 ~          "SentAt": "T+00:00:05",
 =35  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
-~            "PayloadHash": "D416121DCDBE29360D6009C14CA332A9FB69FC221BCCCF8F1CEFE3CDC4F278B0",
-=4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
+~            "PayloadHash": "067804CC34438A94ED485BEB230332A3079761FE32DD93178B4DC02A7974E161",
+=10  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
 ~                  "quantity": 5
--                  "salePrice": 120.00,
 -                  "listPrice": 150.00
-=3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
-+                  "quantity": 5,
-=21  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceOmitted
-~                "PriceOmitted": true,
-=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[0].PriceHeld
-~                "PriceHeld": true,
-=16  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
+=38  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
 ~                "QuantityOmitted": false,
-=12  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
+~                "PriceOmitted": true,
+=1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].PriceHeld
+~                "PriceHeld": true,
+=9  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
 ~            "Trigger": "FULL_RECONCILE",
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
 ~            "HoldStock": false,
@@ -48,21 +40,17 @@
 +            ],
 +            "ResendPrice": true,
 +            "PriceHeldVariantIds": [
-+              "variant-PS-1"
++              "variant-PS-2"
 +            ],
 +            "GuardPrices": true,
 +            "GuardHeldVariantIds": [
-+              "variant-PS-1"
++              "variant-PS-2"
 +            ]
 =136  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:15",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:06",
-=6  Tables[PriceStockSendLog].Rows[0].NewListPrice
-~          "NewListPrice": null,
-=1  Tables[PriceStockSendLog].Rows[0].NewSalePrice
-~          "NewSalePrice": null,
-=2  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
+=11  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
 ~          "PreviousListPrice": null,
 ~          "PreviousQuantity": null,
 ~          "PreviousSalePrice": null,
@@ -72,12 +60,14 @@
 ~          "CompletedAt": "T+00:01:15",
 =1  Tables[PriceStockSendLog].Rows[1].CreatedAt
 ~          "CreatedAt": "T+00:00:06",
-=7  Tables[PriceStockSendLog].Rows[1].NewQuantity
+=6  Tables[PriceStockSendLog].Rows[1].NewListPrice
+~          "NewListPrice": null,
 ~          "NewQuantity": 5.0000,
-=3  Tables[PriceStockSendLog].Rows[1].PreviousListPrice
+~          "NewSalePrice": null,
+=2  Tables[PriceStockSendLog].Rows[1].PreviousListPrice
 ~          "PreviousListPrice": 150.0000,
 =1  Tables[PriceStockSendLog].Rows[1].PreviousSalePrice
-~          "PreviousSalePrice": 119.0000,
+~          "PreviousSalePrice": 60.0000,
 =3  Tables[PriceStockSendLog].Rows[1].Trigger
 ~          "Trigger": "FULL_RECONCILE",
 =119  Tables[SyncCursor].Rows[0].LastAttemptAt

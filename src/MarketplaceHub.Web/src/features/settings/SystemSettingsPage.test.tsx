@@ -497,7 +497,7 @@ describe('SystemSettingsPage', () => {
     await renderPage('/settings?tab=designer')
     const address = container.querySelector('.shipping-designer-paper .lbl-body[data-block-id="address"]')!
     const parts = Array.from(address.children).map(child => child.classList.contains('lbl-field') ? Array.from(child.children).map(part => `${part.className}:${part.textContent}`) : `${child.className}:${child.textContent}`)
-    expect(parts).toEqual(['lbl-title:Teslimat Adresi', ['lbl-caption:Alıcı Adı', 'lbl-value:Fehime Mat'], 'lbl-value lbl-lines:Gümüşsuyu Mah. Selime Hatun Cami Sok. No:3 D:5Fındıklı / Beyoğlu / İstanbul'])
+    expect(parts).toEqual(['lbl-title:Teslimat Adresi', ['lbl-caption:Alıcı Adı', 'lbl-value:Örnek Müşteri'], 'lbl-value lbl-lines:Örnek Mah. Uzun Deneme Cad. Test Sok. No:1 D:2Örnek Semt / Örnek İlçe / İstanbul'])
   })
 
   it('label designer: Tab selects a block, the arrow keys move it 1% (Shift 5%), the drag handles stay out of the Tab order', async () => {

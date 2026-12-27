@@ -15,8 +15,8 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // The safety net for splitting PriceStockService.SyncPriceInventoryOnce (10 Dec 2026), the one method that writes prices and
 // stock to the marketplaces (the SUBMIT phase sends the request, the POLL phase reads its answer line by line and moves the
 // offers' marks). Invented stores (two to four offers on one marketplace) are sent step by step through the job processor with
-// a scripted marketplace (never a real one): stock only, price only, both, nothing changed, first prices (held on a scheduled
-// send, sent by an event send), the scheduled price guard, the write switches, refusals, partial failures, unclear and
+// a scripted marketplace (never a real one): stock only, price only, both, nothing changed, first prices (sent by
+// every automatic send), the scheduled price guard, the write switches, refusals, partial failures, unclear and
 // rate-limited answers, a repeat request, a price a line refused, offers changed while a batch was polled, a row changed by
 // another writer, Özel Fiyat and panel prices, Hepsiburada's listing waits and depot listings, PTT AVM and Pazarama. Every step
 // pins the result, every marketplace call (with its idempotency key and body), what each SaveChanges held and whether it ran in
@@ -38,7 +38,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     private static readonly string[] ScenarioNames =
     [
         "trendyol-stock-only", "trendyol-price-only", "trendyol-stock-and-price", "trendyol-no-change", "trendyol-superseded-before-submit",
-        "trendyol-resend-rebuilt", "trendyol-resend-waits-for-orders", "trendyol-first-price-event-send", "trendyol-first-price-held", "trendyol-resend-guard", "trendyol-write-gates",
+        "trendyol-resend-rebuilt", "trendyol-resend-waits-for-orders", "trendyol-first-price-event-send", "trendyol-resend-guard", "trendyol-write-gates",
         "trendyol-partial-failure", "trendyol-all-rejected", "trendyol-price-refused", "trendyol-transient-error", "trendyol-push-refusals",
         "trendyol-repeat-request", "trendyol-poll-outcomes", "trendyol-poll-superseded", "trendyol-poll-version-conflict", "trendyol-unknown-code-twice",
         "trendyol-price-sources", "trendyol-early-exits", "trendyol-full-batch-withdrawn",
@@ -209,8 +209,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-superseded-before-submit" => SupersededBeforeSubmit(scenario),
         "trendyol-resend-rebuilt" => ResendRebuilt(scenario),
         "trendyol-resend-waits-for-orders" => ResendWaitsForOrders(scenario),
-        "trendyol-first-price-event-send" => FirstPrice(scenario, hold: false),
-        "trendyol-first-price-held" => FirstPrice(scenario, hold: true),
+        "trendyol-first-price-event-send" => FirstPrice(scenario),
         "trendyol-resend-guard" => ResendGuard(scenario),
         "trendyol-write-gates" => WriteGates(scenario),
         "trendyol-partial-failure" => PollRefusals(scenario, both: false),
@@ -271,7 +270,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
 
     private static Spec PriceDue(Spec spec) => Confirmed(spec) with { PriceMark = "OLD-PRICE-MARK", SentSale = spec.Sale - 20, SentList = spec.List - 20 };
 
-    private static PriceInventoryBuildOptions Automatic(bool holdFirstPrices = false) => new() { Automatic = true, HoldFirstPrices = holdFirstPrices };
+    private static PriceInventoryBuildOptions Automatic() => new() { Automatic = true };
 
     // ---- scenarios ----
 
@@ -356,19 +355,19 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         return w;
     }
 
-    // K1: an event send carries a first-ever price; a scheduled retry (HoldFirstPrices) holds it and sends the stock alone.
-    private async Task<World> FirstPrice(string scenario, bool hold)
+    // K1: a due send carries a first-ever price as any other.
+    private async Task<World> FirstPrice(string scenario)
     {
         var w = await World.CreateAsync(fixture, scenario, "TRENDYOL", [V1(), PriceDue(V2())], Stock, Price);
-        var job = await w.QueueAsync(Automatic(hold), trigger: hold ? PriceStockSendTriggers.Reconcile : PriceStockSendTriggers.StockChange);
+        var job = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.StockChange);
         await w.ChainAsync("send", job, Script(poll: n => n == 1 ? InProgress() : Completed(Ok("869200000001"), Ok("869200000002"))));
         return w;
     }
 
-    // A scheduled batch checks its prices again when it is sent: the first-ever price is held (and the job's payload saved) before the request goes.
+    // A scheduled batch checks its prices again when it is sent: a known price changed beyond the bound is held (and the job's payload saved) before the request goes, the first-ever price beside it goes.
     private async Task<World> ResendGuard(string scenario)
     {
-        var w = await World.CreateAsync(fixture, scenario, "TRENDYOL", [V1(), Confirmed(V2()) with { SentSale = 119m }], Stock, Price);
+        var w = await World.CreateAsync(fixture, scenario, "TRENDYOL", [V1(), Confirmed(V2()) with { SentSale = 60m }], Stock, Price);
         var variants = w.Variants.ToArray();
         var job = await w.QueueAsync(new() { Automatic = true, ResendVariantIds = variants, ResendPrice = true }, trigger: PriceStockSendTriggers.FullReconcile, edit: payload => payload with { GuardPrices = true });
         await w.ChainAsync("batch", job, Script(poll: n => n == 1 ? InProgress() : Completed(Ok("869200000001"), Ok("869200000002"))));
@@ -823,7 +822,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             Assert.True(draft.Succeeded, draft.Error?.Code);
             var payload = new PriceInventoryJobPayload(jobId, ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, VariantId: build.VariantId, ProductId: build.ProductId,
                 Manual: !build.Automatic, Automatic: build.Automatic, Trigger: trigger, HoldPrice: build.HoldPrice, HoldStock: build.HoldStock, ResendVariantIds: build.ResendVariantIds?.ToList(), ResendRideAlong: build.ResendRideAlong,
-                ResendPrice: build.ResendPrice, PriceHeldVariantIds: build.PriceHeldVariantIds?.ToList(), PttAvmPartial: draft.Value.PttAvmPartial, PttAvmPartialAllowed: build.PttAvmPartialAllowed?.ToList(), HoldFirstPrices: build.HoldFirstPrices, ResendFulfilledPrice: build.ResendFulfilledPrice);
+                ResendPrice: build.ResendPrice, PriceHeldVariantIds: build.PriceHeldVariantIds?.ToList(), PttAvmPartial: draft.Value.PttAvmPartial, PttAvmPartialAllowed: build.PttAvmPartialAllowed?.ToList(), ResendFulfilledPrice: build.ResendFulfilledPrice);
             payload = edit?.Invoke(payload) ?? payload;
             var json = JsonSerializer.Serialize(payload);
             db.IntegrationJobs.Add(new IntegrationJob

@@ -80,9 +80,9 @@ internal sealed class OfferWriteObservations
         batches[^1].Items[offer.Id] = new(offer, code, desired, projectionVersion, legacyPriceHash);
     }
 
-    // The build's decision: its lines (before the batch limit: a line cut by it goes with the next pass), what it settled
-    // without a request, and the first prices it held.
-    public void Decided(IEnumerable<PriceInventoryPushLine> lines, IEnumerable<Guid> settledOfferIds, IReadOnlyCollection<Guid> firstPricesHeld)
+    // The build's decision: its lines (before the batch limit: a line cut by it goes with the next pass) and what it settled
+    // without a request.
+    public void Decided(IEnumerable<PriceInventoryPushLine> lines, IEnumerable<Guid> settledOfferIds)
     {
         if (batches.Count == 0) return;
         var items = batches[^1].Items;
@@ -92,10 +92,7 @@ internal sealed class OfferWriteObservations
         {
             if (!items.TryGetValue(line.OfferId, out var item)) continue;
             item.Outcome = LegacyOutcome.Line;
-            if (line.PriceHeld) item.PriceHoldReason = firstPricesHeld.Contains(line.VariantId) ? OfferHoldReasons.FirstPrice : OfferHoldReasons.OwnerHold;
+            if (line.PriceHeld) item.PriceHoldReason = OfferHoldReasons.OwnerHold;
         }
-        // A first price held on a line the loop shield skipped is held all the same.
-        foreach (var item in items.Values.Where(item => item.Outcome == LegacyOutcome.NoLine && firstPricesHeld.Contains(item.VariantId)))
-            item.PriceHoldReason = OfferHoldReasons.FirstPrice;
     }
 }

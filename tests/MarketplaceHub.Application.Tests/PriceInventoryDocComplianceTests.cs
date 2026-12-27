@@ -318,6 +318,26 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.False(Stands(line with { QuantityOmitted = true }, Row(quantity: false)));
     }
 
+    // 28 Dec 2026: a job that succeeded with the stock alone, its first-ever price held, does not stand for the same values with the price;
+    // once a send carried that price, taken or refused, it does (no loop on a price the marketplace refuses).
+    [Fact]
+    public void LeftAPriceUnsent_UntilASendCarriedThatPrice()
+    {
+        var line = Line(quantity: 4);
+        var held = line with { PriceOmitted = true, PriceHeld = true };
+        bool Left(PriceInventoryPushLine job, PriceInventoryPushLine now, params PriceInventoryOutboxPolicy.SentPriceRow[] sent) => PriceInventoryOutboxPolicy.LeftAPriceUnsent([job], sent, [now]);
+
+        Assert.True(Left(held, line));
+        Assert.False(Left(line, line));
+        Assert.False(Left(held, held));
+        Assert.False(Left(held, line, new PriceInventoryOutboxPolicy.SentPriceRow(line.OfferId, Barcode, line.SalePrice, line.ListPrice)));
+        Assert.False(Left(held, line, new PriceInventoryOutboxPolicy.SentPriceRow(line.OfferId, Barcode, line.SalePrice, null)));
+        // Another price, code or offer says nothing of this one.
+        Assert.True(Left(held, line, new PriceInventoryOutboxPolicy.SentPriceRow(line.OfferId, Barcode, line.SalePrice + 1, line.ListPrice)));
+        Assert.True(Left(held, line, new PriceInventoryOutboxPolicy.SentPriceRow(line.OfferId, "8680000000009", line.SalePrice, line.ListPrice)));
+        Assert.True(Left(held, line, new PriceInventoryOutboxPolicy.SentPriceRow(Guid.NewGuid(), Barcode, line.SalePrice, line.ListPrice)));
+    }
+
     // 8 Dec 2026: a succeeded send cut off part-way (PRICE_INVENTORY_LINES_NOT_SENT) does not stand for the part it never sent:
     // a line not sent at all, or a line whose stock was not sent after its price was written. It still stands for the rest.
     [Fact]

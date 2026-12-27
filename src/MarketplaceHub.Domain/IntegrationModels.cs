@@ -187,8 +187,8 @@ public sealed class FullStockReconcileRun : IConcurrencyVersioned
     // The mode the run was started with, kept to its end (2 Dec 2026): STOCK (stock only, every run before that day) or
     // STOCK_PRICE (stock with the price in force).
     public string PriceMode { get; set; } = "STOCK";
-    // Variants whose price this run holds back (stock-only lines): never confirmed on the marketplace in a scheduled run,
-    // or all of them when the nightly price guard tripped. PriceHeldReason says which (FIRST_PRICE, PRICE_GUARD).
+    // Variants whose price this run holds back (stock-only lines): all of them when the scheduled price guard tripped (PRICE_GUARD);
+    // on runs before 28 Dec 2026 also those never confirmed on the marketplace (FIRST_PRICE).
     public string? PriceHeldJson { get; set; }
     public int PriceHeldCount { get; set; }
     public string? PriceHeldReason { get; set; }

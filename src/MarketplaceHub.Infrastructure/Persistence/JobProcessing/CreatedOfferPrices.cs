@@ -10,11 +10,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The price a product create carried, recorded as sent (owner question of 22 Dec 2026). Every marketplace takes the price in the
 // create request itself, but only the price/stock pipeline recorded what was sent: a variant the panel had just published still
-// read as "price never sent", so the retry pass and the nightly run held its price as a first-ever one and asked the owner to
-// approve a price he had approved by publishing (live: Pazarama 105, Hepsiburada 253, Trendyol 77 offers).
+// read as "price never sent", so the next automatic send would carry the same price again (Pazarama refuses an equal price).
 // When the marketplace answers such a variant live, the values of that very create job are written where every send writes them:
 // channel_offers.LastSent* with the price mark, and the offer's model row (OfferWriteCreated.RecordAsync).
-// Recorded only when all of it is known, else nothing is and the price stays held as before:
+// Recorded only when all of it is known, else nothing is and the price goes with the next automatic send:
 // - the create job of exactly this publication (its payload hash) carried a price for the variant, and the marketplace accepted it:
 //   the job's answer named the variant accepted, or (Pazarama: a finished batch names no accepted code) the approval read itself
 //   shows the marketplace holding that price. A refused or already existing barcode is never recorded;
@@ -25,8 +24,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   (PttAvmProductPayloadRules.FamilyResultLines), and names none of them; the approval read then lists the variant itself;
 // - a read that shows a price shows this one;
 // - no price of the offer was recorded, marked or sent since: a newer send is never overwritten;
-// - the price in force is still the one the create carried. A price changed in the panel meanwhile was never sent: it stays held as
-//   a first price until the owner sends it, so this record never lets a price go by itself that did not go before.
+// - the price in force is still the one the create carried. A price changed in the panel meanwhile was never sent and is due.
 // The stock mark is left alone: the stock still goes once by the normal rule.
 internal static class CreatedOfferPrices
 {
@@ -102,8 +100,8 @@ internal static class CreatedOfferPrices
         var reads = approved.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var marketplace = MarketplaceDisplayNames.Of(platformCode, platformCode);
 
-        // The offer's own record and its model row stand or fall together: the first-price rule asks both, so one without the other
-        // would leave a price that reads as sent and is held all the same, with nothing left to complete it.
+        // The offer's own record and its model row stand or fall together: the write decision asks both, so one without the other
+        // would leave a price that reads as sent in one record and as never sent in the other, with nothing left to complete it.
         var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("CreatedOfferPrices records inside the approval's transaction.");
         await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
         var recorded = new List<OfferWriteCreated.CreatedSend>();
