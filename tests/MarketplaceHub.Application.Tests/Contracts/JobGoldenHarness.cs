@@ -195,7 +195,9 @@ internal static partial class JobGolden
     // once a read wrote them, so every golden made before keeps its rows (CardAttributeReadsPostgreSqlTests pins what they hold).
     private static readonly HashSet<string> ShownWhenSet = new(StringComparer.Ordinal)
     {
-        "ChannelListingProfile.RemoteAttributesJson", "ChannelListingProfile.RemoteAttributesReadAt"
+        "ChannelListingProfile.RemoteAttributesJson", "ChannelListingProfile.RemoteAttributesReadAt",
+        // What a store was before its tenant was closed (TenantLifecycleService): empty for every store of an open tenant.
+        "PlatformConnection.StatusBeforeTenantClose"
     };
 
     private static string SortKey(string text, IReadOnlyDictionary<Guid, string> known) =>
