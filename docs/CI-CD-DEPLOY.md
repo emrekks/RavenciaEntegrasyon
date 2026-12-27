@@ -1355,7 +1355,8 @@ bakılacaklar), `KARARLAR.md` (sahibin kararları), `planlar/`, `pazaryeri-belge
 ```bash
 bash canli-oku.sh status                                      # konteynerlerin durumu
 bash canli-oku.sh sql canli-sorgular/<dosya>.sql              # commit'lenip main'e itilmiş sorgu
-bash canli-oku.sh logs <api|worker|caddy|postgres> [--since 2h] [--grep DESEN]
+bash canli-oku.sh logs <api|worker|caddy|postgres> [--since 2h] [--grep DESEN]     # konteynerin açılışından beri
+bash canli-oku.sh journal <api|worker|caddy|postgres> [--since 24h] [--grep DESEN]  # yayından öncesi de
 bash canli-oku.sh kolonlar <şema.tablo>                       # tablonun gerçek kolon adları
 bash canli-oku.sh izle <çalışma no>                           # yarıda kesilen beklemeyi sürdür
 ```
@@ -1371,8 +1372,10 @@ kopyalanmaz. `Live check` ayrıdır: onu yayın kullanır ve yalnız sayım yaza
 
 **Sabah denetimi.** "Ravencia Sabah Denetimi" adlı zamanlanmış bulut görevi her gün 09:00'da (İstanbul) koşar; sahip onu
 claude.ai/code/routines'ten yönetir, duraklatır ya da siler. Yalnız okur: konteynerlerin durumu, iki sayım sorgusu (özel depoda
-`canli-sorgular/` altındaki `sabah-isler` ve `sabah-sorunlar` dosyaları), api ile worker'ın son 24 saatteki hata satırları ve
-`DURUM.md`'deki tarihli bakılacaklar. Sonucu `DURUM.md`'ye yazar, hiçbir şey yayınlamaz.
+`canli-sorgular/` altındaki `sabah-isler` ve `sabah-sorunlar` dosyaları), api ile worker'ın son 24 saatteki hata satırları (`journal`
+ile: `logs` yayında yenilenen konteynerin yalnız açılışından sonrasını gösterir) ve `DURUM.md`'deki tarihli bakılacaklar. Sayıları
+`DURUM.md`'deki dünkü sayılarla karşılaştırır; yalnız kötüleşeni, hata satırını ve çalışmayan okumayı bakılacak şey sayar ve yalnız o
+zaman telefona bildirim ister. Sonucu `DURUM.md`'ye yazar, hiçbir şey yayınlamaz.
 
 **Sahibin bilgisayarı ya da kendisi gereken işler.** Sunucuya bir şey yazan yönetim adımları; canlı panele tarayıcıda bakmak (girişi
 sahip yapar, şifreyi ve kodu hiçbir oturum yazmaz); pazaryerlerinin satıcı panelleri; GitHub'da gizli değer eklemek ya da yenilemek.
