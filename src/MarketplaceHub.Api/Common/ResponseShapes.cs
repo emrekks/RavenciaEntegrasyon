@@ -36,7 +36,7 @@ public sealed record SignInSessionView(Guid Id, string State, DateTimeOffset Iss
 /// <summary>GET /catalog/model-codes/holder.</summary>
 public sealed record ModelCodeHolderView(bool Taken, Guid? ProductId, string? ProductTitle, string? Message);
 
-/// <summary>POST /notifications/read and /notifications/dismiss: { updated }.</summary>
+/// <summary>POST /notifications/read, /notifications/unread and /notifications/dismiss: { updated }.</summary>
 public sealed record NotificationsUpdatedView(int Updated);
 
 /// <summary>GET and PUT of /settings/shipping-label, /settings/appearance and /settings/platform-update: the stored JSON object (null when none is saved) and its version.</summary>

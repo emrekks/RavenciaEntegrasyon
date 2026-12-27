@@ -6,6 +6,10 @@ describe('notificationHistoryPlacement', () => {
     expect(notificationHistoryPlacement({ right: 1200, bottom: 50 }, 1300)).toEqual({ top: 60, left: 800, width: 400 })
   })
 
+  it('is as wide as its owner asks: the bell takes 500 px', () => {
+    expect(notificationHistoryPlacement({ right: 1200, bottom: 50 }, 1300, 500)).toEqual({ top: 60, left: 700, width: 500 })
+  })
+
   it('stays 16 px inside a narrow window', () => {
     expect(notificationHistoryPlacement({ right: 100, bottom: 40 }, 375)).toEqual({ top: 50, left: 16, width: 343 })
   })

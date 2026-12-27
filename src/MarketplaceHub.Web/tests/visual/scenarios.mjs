@@ -242,12 +242,12 @@ export const scenarios = [
       act: async page => {
         if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
         await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
-        await page.locator('.rv-notification-history-item', { hasText: 'Sipariş İptal Edildi' }).locator('.rv-notification-more').click()
+        await page.locator('.rv-notification-history-item', { hasText: 'Sipariş İptal Edildi' }).locator('.rv-notification-open').click()
         await page.locator('.rv-stock-returns').first().waitFor()
       },
     },
   ]),
-  // A refusal report in the bell (13 Dec 2026): every row's toggle sits clear of the row's text, hint and opened list, at the panel's 310 px and the phone sheet.
+  // A refusal report in the bell (13 Dec 2026): every row's toggle sits clear of the row's text, hint and opened list, in the bell's row and the phone sheet.
   {
     name: 'bell-refusal-report', path: '/dashboard', widths: [375, 1280],
     act: async page => {
@@ -258,7 +258,7 @@ export const scenarios = [
       await page.evaluate(([k, v]) => { localStorage.setItem(k, v); window.dispatchEvent(new StorageEvent('storage', { key: k })) }, ['ravencia.notification-history@t1:u1', JSON.stringify(seed)])
       await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
       const item = page.locator('.rv-notification-history-item', { hasText: 'Ürün Güncellenemedi' })
-      await item.locator('.rv-notification-more').click()
+      await item.locator('.rv-notification-open').click()
       for (const open of [false, true]) {
         if (open) for (const toggle of await page.locator('.rv-toast-row-more').all()) await toggle.click()
         const clash = await page.evaluate(() => [...document.querySelectorAll('.rv-toast-row')].flatMap(row => {

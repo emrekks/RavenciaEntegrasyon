@@ -311,9 +311,9 @@ async function orderCardsStep() {
     await context.close()
   }
 }
-// The bell's cards on phones: the footer is one line (action link left, the mark-read control right on the same line), also when the
-// action label is long (the link's text then ends in an ellipsis; the control never drops to a second line), at 320, 375 and 430 px,
-// in both themes.
+// The bell on phones, at 320, 375 and 430 px, in both themes: the four tabs show their whole word beside a count that covers nothing,
+// every row's round button and tab is a 44 px target inside the sheet, and an open row's footer is one line (action link, then Kaldır),
+// also when the action label is long (the link's text then ends in an ellipsis; Kaldır never drops to a second line).
 async function bellFooterStep() {
   for (const theme of ['light', 'dark']) for (const width of [320, 375, 430]) {
     const context = await browser.newContext({ viewport: { width, height: 812 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', hasTouch: true, isMobile: true, colorScheme: theme })
@@ -328,6 +328,7 @@ async function bellFooterStep() {
       await settle(page)
       if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) { await page.locator('.rv-topbar-theme').click(); await page.locator(`html[data-theme="${theme}"]`).waitFor() }
       await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
+      await page.locator('.rv-notification-open').first().click({ timeout: 10000 })
       await page.locator('.rv-notification-foot').first().waitFor({ timeout: 10000 })
       await settle(page)
       const measure = longLabel => page.evaluate(long => {
@@ -336,24 +337,36 @@ async function bellFooterStep() {
         for (const foot of document.querySelectorAll('.rv-notification-foot')) {
           const go = foot.querySelector('.rv-notification-go')
           if (long && go) go.querySelector('span').textContent = 'Siparişlere Git ve Tüm Ayrıntıları İncele'
-          const mark = foot.querySelector('.rv-notification-mark-read')
-          const more = foot.querySelector('.rv-notification-more')
+          const remove = foot.querySelector('.rv-notification-remove')
           const box = foot.getBoundingClientRect()
-          const items = [go, more, mark].filter(Boolean)
-          if (!items.length) continue
+          const items = [go, remove].filter(Boolean)
+          if (!go || !remove) continue
           cards += 1
           const tallest = Math.max(...items.map(item => item.getBoundingClientRect().height))
-          if (box.height > tallest + 1) problems.push(`footer wraps (${Math.round(box.height)} px for ${Math.round(tallest)} px controls)`)
-          for (const item of items) { const rect = item.getBoundingClientRect(); if (rect.right > box.right + 0.5 || rect.left < box.left - 0.5) problems.push(`${item.className.split(' ')[0]} leaves the footer`) }
-          if (mark) {
-            const rect = mark.getBoundingClientRect()
-            if (Math.abs(rect.right - box.right) > 1) problems.push('mark-read is not at the right end')
-            for (const item of [go, more].filter(Boolean)) if (Math.abs((item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2) - (rect.top + rect.height / 2)) > 1) problems.push(`mark-read is not on the line of ${item.className.split(' ')[0]}`)
-            if (rect.width < 43.5) problems.push('mark-read is under 44 px')
+          const style = getComputedStyle(foot)
+          const inner = foot.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+          if (inner > tallest + 1) problems.push(`footer wraps (${Math.round(inner)} px for ${Math.round(tallest)} px controls)`)
+          for (const item of items) {
+            const rect = item.getBoundingClientRect()
+            if (rect.right > box.right + 0.5 || rect.left < box.left - 0.5) problems.push(`${item.className.split(' ')[0]} leaves the footer`)
+            if (rect.height < 43.5) problems.push(`${item.className.split(' ')[0]} is under 44 px`)
           }
-          if (go) { const label = go.querySelector('span'); if (long && label.scrollWidth <= label.clientWidth && width <= 375) problems.push('long label neither fits nor is cut') }
-          const card = foot.closest('.rv-notification-history-item')
-          if (card) { const cardBox = card.getBoundingClientRect(); const copyBottom = foot.getBoundingClientRect().bottom; if (cardBox.bottom - copyBottom > 16) problems.push(`gap under the footer (${Math.round(cardBox.bottom - copyBottom)} px)`) }
+          const label = go.querySelector('span')
+          if (long && label.scrollWidth <= label.clientWidth && width <= 375) problems.push('long label neither fits nor is cut')
+          const cardBox = foot.closest('.rv-notification-history-item').getBoundingClientRect()
+          if (cardBox.bottom - box.bottom > 16) problems.push(`gap under the footer (${Math.round(cardBox.bottom - box.bottom)} px)`)
+        }
+        const sheet = document.querySelector('.rv-notification-history').getBoundingClientRect()
+        const list = document.querySelector('.rv-notification-timeline')
+        if (list.scrollWidth > list.clientWidth) problems.push('the list scrolls sideways')
+        for (const target of document.querySelectorAll('.rv-notification-mark, .rv-notification-filters > button, .rv-notification-history-heading > button')) {
+          const rect = target.getBoundingClientRect()
+          if (rect.height < 43.5 || rect.left < sheet.left || rect.right > sheet.right) problems.push(`${target.className || target.textContent} is under 44 px or outside the sheet`)
+        }
+        for (const tab of document.querySelectorAll('.rv-notification-filters > button')) {
+          const [box, word, count] = [tab, tab.querySelector('span'), tab.querySelector('b')].map(part => part?.getBoundingClientRect())
+          if (word.left < box.left || word.right > box.right) problems.push(`tab word cut: ${tab.textContent}`)
+          if (count && count.bottom > word.top && count.top < word.bottom && count.right > word.left && count.left < word.right) problems.push(`tab count covers its word: ${tab.textContent}`)
         }
         return { problems, cards }
       }, longLabel)

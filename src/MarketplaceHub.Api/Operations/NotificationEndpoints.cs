@@ -8,7 +8,7 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Operations;
 
 // The notification center (İşlem Takibi › Bildirimler). The bell sends every notification it shows (POST), marks them
-// read and removes them from itself (dismiss); the center lists them for a week: a person's own notifications and the
+// read or unread and removes them from itself (dismiss); the center lists them for a week: a person's own notifications and the
 // tenant's shared notices. Reads are open to every signed-in role, writes to every role that works in the panel.
 public static class NotificationEndpoints
 {
@@ -74,6 +74,11 @@ public static class NotificationEndpoints
                 ? Results.Ok(new { updated = await service.MarkReadAsync(tenant.TenantId, tenant.UserId, selection, http.RequestAborted) })
                 : Unauthorized(http))
                 .Idempotent("marks the selection read").Produces<NotificationsUpdatedView>();
+        api.MapPost("/unread", async (HttpContext http, IPanelNotificationService service, PanelNotificationSelection selection) =>
+            Tenant(http) is { } tenant
+                ? Results.Ok(new { updated = await service.MarkUnreadAsync(tenant.TenantId, tenant.UserId, selection, http.RequestAborted) })
+                : Unauthorized(http))
+                .Idempotent("marks the selection unread").Produces<NotificationsUpdatedView>();
         api.MapPost("/dismiss", async (HttpContext http, IPanelNotificationService service, PanelNotificationSelection selection) =>
             Tenant(http) is { } tenant
                 ? Results.Ok(new { updated = await service.DismissAsync(tenant.TenantId, tenant.UserId, selection, http.RequestAborted) })

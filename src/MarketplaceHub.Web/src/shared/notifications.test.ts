@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendNotification, inferNotificationTarget, readNotificationHistory, sentenceTitle, settledSendJobs, shouldRecordNotification } from './notifications'
+import { appendNotification, capNotificationHistory, inferNotificationTarget, readNotificationHistory, sentenceTitle, settledSendJobs, shouldRecordNotification, type AppNotification } from './notifications'
 import { scopedStorageKey } from './storage-scope'
 
 describe('saved notification targets', () => {
@@ -69,6 +69,25 @@ describe('notification kind of a count', () => {
     expect(normalizeNotificationKind('3 siparişin faturası işlendi: 3 başarılı, 0 başarısız.', 'success')).toBe('success')
     expect(normalizeNotificationKind('3 siparişin faturası işlendi: 2 başarılı, 1 başarısız.', 'success')).toBe('error')
     expect(normalizeNotificationKind('10 başarısız kayıt var.', 'success')).toBe('error')
+  })
+
+  it('does not read a sentence about seen failures as a failure (27 Dec 2026: stored under Sorunlar)', async () => {
+    const { normalizeNotificationKind } = await import('./notifications')
+    expect(normalizeNotificationKind('Görüldü Olarak İşaretlendi: 3 iş görüldü olarak işaretlendi. İş değişmez ve listede kalır; hata sayımından çıkar.', 'success')).toBe('success')
+    expect(normalizeNotificationKind('Görüldü Olarak İşaretlendi: 30 hata görüldü olarak işaretlendi. İşler değişmez ve listede kalır.', 'success')).toBe('success')
+    expect(normalizeNotificationKind('İşaret Kaldırıldı: 1 iş: görüldü işareti kaldırıldı, hata yeniden sayılır.', 'info')).toBe('info')
+    expect(normalizeNotificationKind('İşaretlenecek Hata Yok: Bu filtrelerde görülmemiş hata kalmadı.', 'info')).toBe('info')
+    expect(normalizeNotificationKind('Hatalar görüldü olarak işaretlenemedi: hata oluştu.', 'success')).toBe('error')
+  })
+})
+
+describe('the history limit', () => {
+  it('is 20 of each type, so neither twenty orders nor twenty finished pieces of work push a problem out', () => {
+    const entry = (id: string, kind: AppNotification['kind'], read: boolean) => ({ id, message: id, kind, createdAt: '2026-12-27T09:00:00.000Z', read })
+    const many = (prefix: string, kind: AppNotification['kind']) => Array.from({ length: 25 }, (_, index) => entry(`${prefix}${index}`, kind, false))
+    const kept = capNotificationHistory([...many('new-orders:', 'info'), ...many('done-', 'success'), entry('problem', 'error', true), entry('job-alert:1', 'error', true)])
+    expect(kept.map(({ id }) => id).slice(-2)).toEqual(['problem', 'job-alert:1'])
+    expect(kept).toHaveLength(42)
   })
 })
 

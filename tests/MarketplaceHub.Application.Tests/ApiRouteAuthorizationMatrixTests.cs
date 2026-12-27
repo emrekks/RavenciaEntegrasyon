@@ -288,6 +288,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/notifications/push/device/remove SignedIn",
         "PUT    /api/v1/notifications/push/kinds SignedIn",
         "POST   /api/v1/notifications/read Working",
+        "POST   /api/v1/notifications/unread Working",
         "GET    /api/v1/notifications/summary SignedIn",
         "GET    /api/v1/price-stock-send-log SignedIn",
         "GET    /api/v1/price-stock-send-log/counts SignedIn",

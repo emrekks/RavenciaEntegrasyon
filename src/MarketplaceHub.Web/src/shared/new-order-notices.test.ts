@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearNotificationHistory, markNotificationRead, readNotificationHistory, syncNewOrderNotices, type NewOrderNoticeRow } from './notifications'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bellKind } from './notification-kind'
+import { clearNotificationHistory, markNotificationRead, markNotificationsUnread, readNotificationHistory, removeNotifications, syncNewOrderNotices, type NewOrderNoticeRow } from './notifications'
 import { startNotificationCenterSink } from './notification-center'
 import { presentNotification } from './notification-describe'
 
@@ -104,6 +105,67 @@ describe('new orders in the bell', () => {
   })
 })
 
+// Owner, 27 Dec 2026: an unread mark and a Geri Al hold against the server reads that follow them.
+describe('unread again and Geri Al against the server reads', () => {
+  const readAt = '2026-11-27T09:05:00Z'
+  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-11-27T10:00:00Z') }); localStorage.setItem('ravencia.notification-history.center@', '1') })
+  afterEach(() => { vi.useRealTimers(); localStorage.clear() })
+
+  it('keeps an entry unread while an answer may still carry the old read mark, then follows a read elsewhere', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('ağ')).mockResolvedValue({})
+    const stop = startNotificationCenterSink(send)
+    syncNewOrderNotices([{ ...many, readAt }])
+    expect(orders()[0].read).toBe(true)
+    markNotificationsUnread([many.clientKey])
+    // The request failed; the poll still brings the old mark.
+    await vi.advanceTimersByTimeAsync(700)
+    syncNewOrderNotices([{ ...many, readAt }])
+    expect(orders()[0].read).toBe(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(send.mock.calls.map(call => call[0])).toEqual(['/notifications/unread', '/notifications/unread'])
+    // The server took it: an answer that left before may still arrive.
+    syncNewOrderNotices([{ ...many, readAt }])
+    expect(orders()[0].read).toBe(false)
+    syncNewOrderNotices([many])
+    // Read on another device later on: read here too.
+    await vi.advanceTimersByTimeAsync(120_000)
+    syncNewOrderNotices([{ ...many, readAt: '2026-11-27T10:02:00Z' }])
+    expect(orders()[0].read).toBe(true)
+    stop()
+  })
+
+  it('sends only the last of a read and an unread, and at once when the page goes away', async () => {
+    const send = vi.fn().mockResolvedValue({})
+    const stop = startNotificationCenterSink(send)
+    syncNewOrderNotices([many, single])
+    markNotificationRead(many.clientKey)
+    markNotificationsUnread([many.clientKey])
+    markNotificationRead(single.clientKey)
+    window.dispatchEvent(new Event('pagehide'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls).toEqual([['/notifications/read', { clientKeys: [single.clientKey] }], ['/notifications/unread', { clientKeys: [many.clientKey] }]])
+    stop()
+  })
+
+  it('does not bring a removed entry back at the next read, nor drop one that Geri Al put back', () => {
+    syncNewOrderNotices([many, single])
+    const removal = removeNotifications([many.clientKey])!
+    expect(syncNewOrderNotices([many, single])).toBe(false)
+    expect(orders().map(({ id }) => id)).toEqual([single.clientKey])
+    removal.undo()
+    expect(orders().map(({ id }) => id)).toEqual([single.clientKey, many.clientKey])
+    expect(syncNewOrderNotices([many, single])).toBe(false)
+    expect(orders()).toHaveLength(2)
+    // Undone is undone: the time running out afterwards tells the server nothing.
+    const send = vi.fn().mockResolvedValue({})
+    const stop = startNotificationCenterSink(send)
+    removal.commit()
+    vi.advanceTimersByTime(5000)
+    expect(send).not.toHaveBeenCalled()
+    stop()
+  })
+})
+
 // Queue phase 1A: the job alerts come on the same list (key "job-alert:"), read as errors or warnings and lead to the job.
 describe('job alerts in the bell', () => {
   afterEach(() => localStorage.clear())
@@ -120,6 +182,11 @@ describe('job alerts in the bell', () => {
     })
   }
   const alerts = () => readNotificationHistory().filter(item => item.id.startsWith('job-alert:'))
+
+  it('reads finished work as the success the server calls it, not as a warning', () => {
+    syncNewOrderNotices([{ ...dead, clientKey: 'job-alert:fullstock:0123:done', severity: 'SUCCESS', title: 'Stok ve Fiyat Kontrolü Tamamlandı', message: 'Stok ve fiyat kontrolü bitti: 3 uygulandı, 0 reddedildi.' }])
+    expect(alerts().map(item => [item.kind, bellKind(item)])).toEqual([['success', 'INFO']])
+  })
 
   it('adds a dead job as an error and a review as a warning, once, leading to the job', () => {
     expect(syncNewOrderNotices([dead, { ...dead, clientKey: 'job-alert:20261127:fedcba9876543210', severity: 'WARNING', title: 'İş İnceleme Bekliyor', createdAt: '2026-11-27T11:05:00Z' }])).toBe(true)

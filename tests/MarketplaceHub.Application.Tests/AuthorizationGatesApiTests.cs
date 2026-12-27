@@ -279,8 +279,11 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
                 foreach (var other in Working.SkipWhile(item => item != role).Skip(1))
                     Assert.Equal((false, false, before[other]), await ViewAsync(clients[other].Client));
             }
-            // Dismissing is per person too.
+            // Taking the read mark back and dismissing are per person too.
             var (operations, operationsCsrf) = clients[MembershipRole.Operations];
+            using (var unread = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/unread", operationsCsrf, new { clientKeys = new[] { key } })))
+                Assert.Equal(1, (await unread.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32());
+            Assert.Equal((false, false, before[MembershipRole.Operations]), await ViewAsync(operations));
             using (var dismissed = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/dismiss", operationsCsrf, new { clientKeys = new[] { key } })))
                 Assert.Equal(1, (await dismissed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32());
             Assert.True((await ViewAsync(operations)).Dismissed);

@@ -120,6 +120,8 @@ public interface IPanelNotificationService
     // Marks this person's view only: a shared notice (UserId null) gets the mark in the person's own row
     // (PanelNotificationUserState, B14B-I04 review); nobody clears another person's bell or counter.
     Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
+    // Takes this person's read mark back ("Okunmadı Yap"). A mark the server set on a shared notice for the whole tenant stays.
+    Task<int> MarkUnreadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
     // Removes them from the bell only: the center keeps listing them until the retention removes them.
     Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
     // The tenant's new-order notifications (NewOrderNoticePolicy) and job alerts (JobFailureAlertPolicy) within the
