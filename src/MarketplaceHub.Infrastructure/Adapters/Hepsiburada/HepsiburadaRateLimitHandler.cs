@@ -103,19 +103,8 @@ public sealed class HepsiburadaRateLimitHandler(
     }
 
     // True when the token was taken, false when the shared limiter could not be reached.
-    private async Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken);
-            return true;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket);
-            return false;
-        }
-    }
+    private Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken) =>
+        ReachedAsync(bucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken), cancellationToken);
 
     // Shadow: the request is counted (and its bucket recorded for the quota card) and goes on at once, whatever the answer.
     private async Task CountProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
@@ -124,10 +113,21 @@ public sealed class HepsiburadaRateLimitHandler(
         Jobs.JobQuotaScope.Current?.Record(key);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(CountTimeout);
-        try { await limiter.TryTakeAsync(key, CountOnly.Capacity, CountOnly.TokensPerSecond, timeout.Token); }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        await ReachedAsync(ProductUpdateBucket, async () => await limiter.TryTakeAsync(key, CountOnly.Capacity, CountOnly.TokensPerSecond, timeout.Token), cancellationToken);
+    }
+
+    // Whether the shared limiter answered; the caller's own cancellation goes on up.
+    private async Task<bool> ReachedAsync(string bucket, Func<Task> ask, CancellationToken cancellationToken)
+    {
+        try
         {
-            logger?.LogWarning(exception, "Hepsiburada product update request could not be counted");
+            await ask();
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket);
+            return false;
         }
     }
 
