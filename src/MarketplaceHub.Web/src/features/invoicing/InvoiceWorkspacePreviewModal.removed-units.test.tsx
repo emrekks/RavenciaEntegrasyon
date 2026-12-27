@@ -38,6 +38,8 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { InvoiceWorkspacePreviewModal } from './InvoiceWorkspacePreviewModal'
+// The question's own chunk, here before the first test: on a busy machine its first load outlasts one settle.
+import './InvoiceRemovedUnitsQuestion'
 import type { NotificationContext } from '../../shared/notifications'
 import { settleWhileBusy } from '../../test/render'
 import { takeStartedRun } from '../../shared/background-runs'

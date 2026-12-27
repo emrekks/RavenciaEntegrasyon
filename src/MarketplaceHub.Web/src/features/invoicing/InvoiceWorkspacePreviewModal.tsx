@@ -155,6 +155,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       vatRateChoices: item.vatRateConflicts?.map(conflict => vatRateChoice(conflict, conflict.chosenRate!)),
       removedUnitChoices: item.removedUnits ? includedChoices(item.removedUnits) : undefined })), includeInternetSalesInfo })
     const labels = new Map(eligible.map(item => [item.packageId, `#${item.orderNumber}`]))
+    const labelOf = (item: { packageId: string }) => labels.get(item.packageId) ?? '#?'
     const previewsByPackage = new Map(eligible.map(item => [item.packageId, item]))
     // Each result names its order and marketplace; a completed one opens its invoice, a refused one its order.
     const resultContext = (result: ConfirmResult['items'][number], title: string): NotificationContext => {
@@ -176,25 +177,25 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
         // The server follows the queued invoices as one run and tells their end in the bell (InvoiceRunPolicy): what this window says of
         // them stays on screen only. Without a run (it could not be noted) the notices are kept here as before.
         const runId = response.runId
-        const followed = (result: ConfirmResult['items'][number]): Pick<NotificationContext, 'toastOnly'> => runId && result.jobId ? { toastOnly: true } : {}
+        const followed = (result: ConfirmResult['items'][number], title: string): NotificationContext => ({ ...resultContext(result, title), toastOnly: runId && result.jobId ? true : undefined })
         // Cut and still on its way: the end comes later, as a toast here too.
         const tellIssued = (label: string, result: ConfirmResult['items'][number]) => {
           if (runId) rememberStartedRun(runId)
           onNotice(issuedText(label), 'info', resultContext({ ...result, status: issuedStatus }, 'Fatura Kesildi, İletiliyor'))
         }
-        const tellCut = (text: string, result: ConfirmResult['items'][number]) => onNotice(text, 'success', { ...resultContext({ ...result, status: 'COMPLETED' }, 'Fatura Kesildi'), ...followed(result) })
+        const tellCut = (text: string, result: ConfirmResult['items'][number]) => onNotice(text, 'success', followed({ ...result, status: 'COMPLETED' }, 'Fatura Kesildi'))
         const tellUndelivered = (label: string, result: ConfirmResult['items'][number], reason?: string) =>
-          onNotice(undeliveredText(label, reason), 'error', { ...resultContext({ ...result, status: deliveryFailedStatus }, 'Fatura İletilemedi'), ...followed(result) })
+          onNotice(undeliveredText(label, reason), 'error', followed({ ...result, status: deliveryFailedStatus }, 'Fatura İletilemedi'))
         readRunsSoon()
         // The server finishes at most five invoices while the window waits; the rest are queued as jobs and finish in
         // the background (the lists refresh as they complete), so they get one line instead of one notice each. An invoice
         // that left already is never told as queued (openInvoiceNotices).
-        const notFinal = openInvoiceNotices(response.items, result => labels.get(result.packageId) ?? '#?')
+        const notFinal = openInvoiceNotices(response.items, labelOf)
         const told = new Set(notFinal.flatMap(notice => notice.items))
         const undeliveredNow: Array<{ label: string; reason?: string }> = []
         for (const result of response.items) {
           if (told.has(result)) continue
-          const label = labels.get(result.packageId) ?? '#?'
+          const label = labelOf(result)
           if (notCreatedStatuses.includes(result.status)) { onNotice(notCreatedText(label, confirmResultReason(result)), 'error', resultContext(result, 'Fatura Kesilemedi')) }
           else if (result.status === deliveryFailedStatus) {
             // Cut at the provider, not delivered: never "oluşturulamadı"; the bell keeps the follow-up (InvoiceProblemNoticePolicy).
@@ -206,10 +207,10 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           else onNotice(`${label} nolu siparişin faturası: ${result.message}`, response.items.length === 1 ? 'pending' : 'info', resultContext(result, 'Fatura İşleniyor'))
         }
         for (const notice of notFinal)
-          onNotice(notice.text, notice.followed && response.items.length === 1 ? 'pending' : 'info', { ...(notice.items.length === 1 ? { ...resultContext(notice.items[0], notice.title), ...followed(notice.items[0]) } : { title: notice.title, operation: 'Fatura kesme' }), record: notice.record })
+          onNotice(notice.text, notice.followed && response.items.length === 1 ? 'pending' : 'info', { ...(notice.items.length === 1 ? followed(notice.items[0], notice.title) : { title: notice.title, operation: 'Fatura kesme' }), record: notice.record })
         // E-Faturam's state was not recognised: told as unknown, neither cut nor refused, and kept in the bell's history.
         const tellUnknown = (item: BulkInvoiceFollow, result: BulkInvoiceRead, original: ConfirmResult['items'][number]) =>
-          onNotice(invoiceSentence(item.label, result.reason ?? ''), 'info', { ...resultContext({ ...original, status: 'UNKNOWN_RESULT' }, statusUnrecognisedTitle), record: true, ...followed(original) })
+          onNotice(invoiceSentence(item.label, result.reason ?? ''), 'info', { ...followed({ ...original, status: 'UNKNOWN_RESULT' }, statusUnrecognisedTitle), record: true })
         // How an invoice followed after the answer ended, for a single one and one of a bulk alike.
         const tellFollowed = (item: BulkInvoiceFollow, result: BulkInvoiceRead, original: ConfirmResult['items'][number]) => {
           const ended = { ...original, message: result.reason ?? '' }
@@ -217,12 +218,12 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           else if (result.state === 'issued') tellIssued(item.label, original)
           else if (result.state === 'undelivered') tellUndelivered(item.label, ended, result.reason)
           else if (result.state === 'unknown') tellUnknown(item, result, original)
-          else onNotice(notCreatedText(item.label, result.reason), 'error', { ...resultContext({ ...ended, status: 'FAILED' }, 'Fatura Kesilemedi'), ...followed(original) })
+          else onNotice(notCreatedText(item.label, result.reason), 'error', followed({ ...ended, status: 'FAILED' }, 'Fatura Kesilemedi'))
         }
         // One order still going: the pending notice is read again until the invoice ends, then turns into its result.
         const single = response.items.length === 1 && !isSettled(response.items[0]) ? response.items[0] : null
         if (single && (single.invoiceId || single.jobId)) {
-          const label = labels.get(single.packageId) ?? '#?'
+          const label = labelOf(single)
           void followPendingInvoices([{ packageId: single.packageId, label, invoiceId: single.invoiceId, jobId: single.jobId }], readInvoiceFollow, (item, result) => {
             tellFollowed(item, result, single)
           }).then(unfinished => {
@@ -231,9 +232,9 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
         }
         if (response.items.length > 1) {
           const open = response.items.filter(result => !isSettled(result))
-          const failures = response.items.filter(result => notCreatedStatuses.includes(result.status)).map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
+          const failures = response.items.filter(result => notCreatedStatuses.includes(result.status)).map(result => ({ label: labelOf(result), reason: confirmResultReason(result) }))
           const unknown: Array<{ label: string; reason?: string }> = response.items.filter(statusUnrecognised)
-            .map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
+            .map(result => ({ label: labelOf(result), reason: confirmResultReason(result) }))
           const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number, undelivered: ReadonlyArray<{ label: string; reason?: string }>) => {
             const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending, undelivered, unknown)
             onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme', ...(runId ? { toastOnly: true } : {}) })
@@ -246,7 +247,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
             const bad: Array<{ label: string; reason?: string }> = [...failures]
             const undelivered: Array<{ label: string; reason?: string }> = [...undeliveredNow]
             let left = open.length
-            const follow: BulkInvoiceFollow[] = open.map(result => ({ packageId: result.packageId, label: labels.get(result.packageId) ?? '#?', invoiceId: result.invoiceId, jobId: result.jobId }))
+            const follow: BulkInvoiceFollow[] = open.map(result => ({ packageId: result.packageId, label: labelOf(result), invoiceId: result.invoiceId, jobId: result.jobId }))
             void followPendingInvoices(follow, readInvoiceFollow, (item, result) => {
               const original = open.find(entry => entry.packageId === item.packageId)
               if (!original) return
@@ -266,14 +267,14 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
         const failure = notificationError(reason, 'Bilinmeyen hata')
         const single = eligible.length === 1 ? eligible[0] : null
         if (isFinishedEarlier(reason)) {
-          const subject = single ? `${labels.get(single.packageId)} nolu siparişin fatura isteği` : 'Fatura isteği'
+          const subject = single ? `${labelOf(single)} nolu siparişin fatura isteği` : 'Fatura isteği'
           onNotice(`${subject} tamamlandı ama yanıtı saklanmadı; sonucu Faturalar sayfasında görün.`, 'info', {
             title: 'Fatura İsteği Tamamlandı', operation: 'Fatura kesme', record: true, code: failure.code, platformCode: single?.platformCode,
           })
           return
         }
         const open = confirmOutcomeUnknown(reason)
-        const what = single ? `${labels.get(single.packageId)} nolu siparişin faturası` : 'Faturalar'
+        const what = single ? `${labelOf(single)} nolu siparişin faturası` : 'Faturalar'
         onNotice(open ? `${what} kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.` : `${what} oluşturulamadı: ${failure.message}`, open ? 'info' : 'error',
           { title: open ? 'Fatura Sonucu Henüz Bilinmiyor' : single ? 'Fatura Kesilemedi' : 'Faturalar Kesilemedi', operation: 'Fatura kesme', record: open || undefined, code: failure.code, platformCode: single?.platformCode, subject: single ? { kind: 'order', id: single.orderNumber, label: `#${single.orderNumber}`, href: notificationLinks.order(single.orderNumber) } : undefined })
       })
