@@ -235,7 +235,13 @@ function AppearanceSettingsForm({ appearance, section, onStatus }: { appearance:
   }
   const themePalette = (theme: typeof selectableThemes[number]) => theme.id === activeSelectableTheme.id ? palette : theme.profile?.palette ?? (picked.light === lightThemeId ? appearance.draft.colors.light : defaultLightPalette)
 
-  const preview = <div className="ss-pv" style={previewStyle}><small>Önizleme</small><div className="ss-pv-card"><strong>Ravencia MarketplaceHub</strong><p>Bu ayar sipariş, iade, ürün ve diğer çalışma ekranlarındaki metinleri etkiler.</p><div className="ss-pv-line"><span>#1972215187 Fehime Mat</span><span>16.10.2026 18:36</span></div><div className="ss-pv-row"><span className="ss-pv-btn">Kaydet</span><span className="ss-pv-btn2">Vazgeç</span><span className="ss-pv-tag is-sel">Seçili</span><span className="ss-pv-tag is-ok">Teslim Edildi</span><span className="ss-pv-tag is-warn">Gecikiyor</span><span className="ss-pv-tag is-bad">Hata</span></div></div></div>
+  const preview = <div className="ss-pv" style={previewStyle}><small>Önizleme</small>
+    <div className="ss-pv-card"><strong>Ravencia MarketplaceHub</strong><p>Bu ayar sipariş, iade, ürün ve diğer çalışma ekranlarındaki metinleri etkiler.</p>
+      <div className="ss-pv-line"><span>#1000000001 Örnek Müşteri</span><span>16.10.2026 18:36</span></div>
+      <div className="ss-pv-row"><span className="ss-pv-btn">Kaydet</span><span className="ss-pv-btn2">Vazgeç</span>
+        <span className="ss-pv-tag is-sel">Seçili</span><span className="ss-pv-tag is-ok">Teslim Edildi</span><span className="ss-pv-tag is-warn">Gecikiyor</span><span className="ss-pv-tag is-bad">Hata</span></div>
+    </div>
+  </div>
   const bar = saveDenied ? null : <SettingsBar title="Görünüm Ayarlarını Uygula" dirty={dirty} copy={appearance.conflict ? 'Ayar başka bir oturumda değişti, taslağınız korunuyor' : dirty ? 'Önizlemedesiniz, kaydedilmemiş değişiklikler var' : undefined}>{appearance.conflict
     // Newer settings were saved elsewhere while this draft held edits: the draft stays until one of these is chosen.
     ? <><button type="button" className="ss-btn" onClick={appearance.acceptServer} disabled={busy}>Güncel Ayarı Yükle</button><button type="button" className="ss-btn is-primary" onClick={() => void save(true)} disabled={busy}><SettingsIcon name="save" />{busy ? 'Kaydediliyor…' : 'Benimkiyle Üzerine Yaz'}</button></>
