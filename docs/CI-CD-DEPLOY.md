@@ -1241,6 +1241,19 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, commit'ler ve tek komutla
 (`.claude/scripts/cloud-ship.sh`) yayınlar. Kurallar: `CLAUDE.md` "Cloud sessions".
 
+**Bir işin sırası.** Kurallar bu depoda, hafıza (bugünkü durum ve sahibin kararları) özel depo `emrekks/ravencia-ozel` içindedir; özel
+depodaki hiçbir şey bu depoya, commit'e, dal adına ya da iş akışı günlüğüne girmez.
+
+1. Oturum önce özel depodaki durum ve karar dosyalarını okur (`CLAUDE.md` "Memory"); okuyamazsa bunu ilk yanıtında söyler.
+2. `codex/<konu>` dalında çalışır, biten her parçadan sonra ve uzun beklemelerden önce commit'leyip iter: boşta kalan makine geri alınır,
+   itilmemiş iş kaybolur. Yarım kalan iş yeni bir oturumda `git fetch origin codex/<konu>:codex/<konu>` ve `git switch codex/<konu>` ile sürer. Yeni itme
+   aynı dalın süren Validate'ini iptal eder. Commit mesajına `[skip ci]` yazılmaz: GitHub o commit için Validate başlatmaz, yayın onu
+   doğrulayamaz.
+3. Fatura, pazaryerine yazma, veritabanı (migration, canlı veri) ya da arka plan işi değiştiyse, kodu yazmamış ayrı bir ajan yayından önce
+   inceler (migration için `migration-reviewer`); kanıtlanan bulgular düzeltilir.
+4. Yayın komutundan sonra sahibine üç şey yazılır: canlı sürüm (`live:` satırı), canlı denetimin sonucu, ekranda bakacağı tek yer.
+5. Özel depodaki durum dosyası güncellenir, yeni karar karar dosyasına yazılır, ikisi de itilir.
+
 **Makine.** Ortamın kurulum betiği depodadır: `.claude/scripts/cloud-setup.sh`. claude.ai/code'daki ortamın **Setup script** kutusunda
 yalnız onu `main`'den indirip çalıştıran satırlar durur:
 
