@@ -126,7 +126,8 @@ public static class NightlyReadKinds
 public sealed record NightlyReadCell(string Field, string Outcome, decimal? Panel, decimal? Marketplace, string? Note);
 
 // A comparison row of a variant: its outcome and its cells (none for a row-level result such as PTT AVM's values-only one).
-public sealed record NightlyReadRow(Guid VariantId, string Outcome, IReadOnlyList<NightlyReadCell> Cells, string? Note);
+// ExternalCode: the listing's own code, as the read gave it.
+public sealed record NightlyReadRow(Guid VariantId, string Outcome, IReadOnlyList<NightlyReadCell> Cells, string? Note, string? ExternalCode = null);
 
 // What the policy decided for one variant.
 public sealed record NightlyDiffChoice(Guid VariantId, string Kind, string? DiffFields, string? Note)

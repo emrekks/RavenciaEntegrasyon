@@ -67,7 +67,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     }
 
     // One build's observation of the offer as the composer makes it, with the pipeline's decision.
-    private async Task<OfferWriteObservations> ObserveAsync(Seeded seed, bool decision, Action<OfferWriteObservations, ChannelOffer>? decide = null)
+    private async Task<OfferWriteObservations> ObserveAsync(Seeded seed, bool decision, Action<OfferWriteObservations, ChannelOffer>? decide = null, string code = Barcode)
     {
         await using var db = fixture.CreateContext();
         var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == seed.OfferId);
@@ -77,7 +77,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         var observations = new OfferWriteObservations();
         observations.Begin(seed.TenantId, seed.ConnectionId, "TRENDYOL", decision);
         var desired = OfferDesiredValues.Standard("TRENDYOL", offer, variant, cards, inventory, null);
-        observations.Desired(offer, Barcode, desired, inventory.ProjectionVersion, PriceInventoryComposer.StandardPriceHash(offer));
+        observations.Desired(offer, code, desired, inventory.ProjectionVersion, PriceInventoryComposer.StandardPriceHash(offer));
         if (decide is not null) decide(observations, offer);
         else observations.Decided([], []);
         return observations;
@@ -507,15 +507,27 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         Assert.Equal(110m, (await StateAsync(seed)).ObservedSale);
 
-        await using (var db = fixture.CreateContext())
-        {
-            await db.ProductVariants.Where(x => x.Id == seed.VariantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Barcode, "8690000009999"));
-            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.VariantId == seed.VariantId)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "8690000009999").SetProperty(x => x.ExternalBarcode, "8690000009999"));
-        }
-        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false, code: "8690000009999"));
         var moved = await StateAsync(seed);
         Assert.Equal(("8690000009999", null, null, null), (moved.Code, moved.ObservedSale, moved.ObservedAt, moved.ObservedRunId));
+    }
+
+    // Pazarama's read also matches a listing by stock code: only one carrying the offer's own barcode is what the offer shows.
+    [PostgreSqlTheory]
+    [InlineData("8690000009999", false)]
+    [InlineData(null, false)]
+    [InlineData(Barcode, true)]
+    public async Task APazaramaReadOfAnotherBarcodesListingIsNotRecorded(string? readCode, bool recorded)
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await using (var db = fixture.CreateContext())
+        {
+            await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, "PAZARAMA"));
+            await Shadow.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(),
+                [new(seed.VariantId, MarketplaceComparisonOutcomes.Different, [new NightlyReadCell(MarketplaceComparisonFields.SalePrice, "DIFFERENT", 120m, 110m, null)], null, readCode)], fixture.Now, CancellationToken.None);
+        }
+        Assert.Equal(recorded ? 110m : null, (await StateAsync(seed)).ObservedSale);
     }
 
     // A decision build seen again with nothing changed writes nothing (the row's version stays) and never the offer; with no

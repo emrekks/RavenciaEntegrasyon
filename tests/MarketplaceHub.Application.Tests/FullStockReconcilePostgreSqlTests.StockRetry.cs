@@ -223,17 +223,19 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     // Pazarama refuses a whole request over one price equal to its own: a first-ever price the last deep read already saw there is
-    // settled without a request; one it saw different goes, and so does any price when that read is old, a price was sent since it began, or
-    // it saw another barcode's listing.
+    // settled without a request; one it saw different goes, and so does any price when that read is old, a price was sent since it began
+    // (or its answer was still out then), or it saw another barcode's listing. sentAt, answeredAt: minutes from the read's end; it took 20.
     [PostgreSqlTheory]
     [InlineData(500, 600, 2, false, false)]
     [InlineData(500, 600, 2, false, true, true)]
+    [InlineData(500, 600, 2, true, true, false, -120)]
+    [InlineData(500, 600, 2, true, false, false, -120, -60)]
     [InlineData(480, 600, 2, false, true)]
     [InlineData(500, 650, 2, false, true)]
     [InlineData(500, 600, 30, false, true)]
     [InlineData(500, 600, 2, true, true)]
     [InlineData(null, null, 2, false, true)]
-    public async Task RetryPass_AFirstPricePazaramaAlreadyShows_IsSettledWithoutARequest(int? sale, int? list, int hoursAgo, bool sentSince, bool goes, bool seenAtAnotherBarcode = false)
+    public async Task RetryPass_AFirstPricePazaramaAlreadyShows_IsSettledWithoutARequest(int? sale, int? list, int hoursAgo, bool sentSince, bool goes, bool seenAtAnotherBarcode = false, int sentAt = -10, int? answeredAt = null)
     {
         var seed = await SeedAsync("PAZARAMA");
         var (tenantId, bs) = (seed.Run.Tenant.Id, seed.Variants["B-S"]);
@@ -274,7 +276,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             UpdatedAt = now
         });
         if (sentSince)
-            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = target.ConnectionId, PlatformCode = "PAZARAMA", JobId = Guid.CreateVersion7(), VariantId = bs, OfferId = target.Id, Barcode = barcode, NewSalePrice = 490m, NewListPrice = 600m, Currency = "TRY", Trigger = "test", Result = PriceStockSendResults.Unknown, CreatedAt = seenAt.AddMinutes(-10) });
+            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = target.ConnectionId, PlatformCode = "PAZARAMA", JobId = Guid.CreateVersion7(), VariantId = bs, OfferId = target.Id, Barcode = barcode, NewSalePrice = 490m, NewListPrice = 600m, Currency = "TRY", Trigger = "test", Result = PriceStockSendResults.Unknown, CreatedAt = seenAt.AddMinutes(sentAt), CompletedAt = answeredAt is { } minutes ? seenAt.AddMinutes(minutes) : null });
         await db.SaveChangesAsync();
 
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None);
@@ -350,10 +352,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(2, (await JobsAsync()).Count);
     }
 
-    // Review of 28 Dec 2026: a price the panel knows the marketplace holds is guarded also when the offer's model row names none at the code
-    // (the writes were opened again, or the price was read from the marketplace, without a code); one nothing knows goes unguarded.
+    // Review of 28 Dec 2026: a price confirmed at the code is guarded also when the offer's model row names none there. One only read from
+    // the marketplace (no code) was never confirmed: the first price goes, and trips nobody else's.
     [PostgreSqlTheory]
-    [InlineData(false, true, 100, true)]
+    [InlineData(false, true, 100, false)]
     [InlineData(true, true, 100, true)]
     [InlineData(true, true, 490, false)]
     [InlineData(true, false, 100, false)]
@@ -372,6 +374,6 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, [line], new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), CancellationToken.None, "N11");
         Assert.Equal(held, bad.Contains(am));
         var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == offer.ConnectionId), CancellationToken.None);
-        Assert.Equal(known ? 500m : (decimal?)null, plan.Lines.Single(x => x.VariantId == am).PreviousSalePrice);
+        Assert.Equal(withCode && known ? 500m : (decimal?)null, plan.Lines.Single(x => x.VariantId == am).PreviousSalePrice);
     }
 }

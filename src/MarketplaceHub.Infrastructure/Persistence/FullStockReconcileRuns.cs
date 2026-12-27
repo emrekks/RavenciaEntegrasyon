@@ -205,7 +205,7 @@ internal static class FullStockReconcileRuns
                 : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
                 line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice,
-                OfferConfirmed.KnownPriceAt(row, offer.LastSentCode, offer.LastSentSalePrice, null, line.Barcode).Sale);
+                OfferConfirmed.ConfirmedPriceAt(row, offer.LastSentCode, offer.LastSentSalePrice, null, line.Barcode).Sale);
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -337,7 +337,7 @@ internal static class FullStockReconcileRuns
         var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not (PlatformCodes.Hepsiburada or PlatformCodes.PttAvm);
         var priced = lines.Where(line => !line.PriceOmitted).ToList();
         var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
-        // F4: the confirmed prices are the offers' model rows, LastSent* where a row knows none at the code (OfferConfirmed.KnownPriceAt).
+        // F4: the confirmed prices are the offers' model rows, LastSent* where a row knows none at the code (OfferConfirmed.ConfirmedPriceAt).
         var legacy = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.LastSentCode, x.LastSentSalePrice, x.LastSentListPrice }).ToDictionaryAsync(x => x.Id, cancellationToken);
         var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offerIds, cancellationToken);
@@ -348,7 +348,7 @@ internal static class FullStockReconcileRuns
         {
             // A first-ever price has nothing to be compared with and goes; so does a list price beside a confirmed sale price.
             if (!legacy.TryGetValue(line.OfferId, out var offer)) continue;
-            var (previousSale, previousList) = OfferConfirmed.KnownPriceAt(model.GetValueOrDefault(line.OfferId), offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, line.Barcode);
+            var (previousSale, previousList) = OfferConfirmed.ConfirmedPriceAt(model.GetValueOrDefault(line.OfferId), offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, line.Barcode);
             if (previousSale is not { } before) continue;
             var saleChanged = before != line.SalePrice;
             var listChanged = takesListPrice && previousList is not null && previousList != line.ListPrice;

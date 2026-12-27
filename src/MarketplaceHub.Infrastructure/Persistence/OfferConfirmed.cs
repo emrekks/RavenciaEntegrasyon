@@ -24,12 +24,13 @@ internal sealed record OfferConfirmed(string? StockCode, decimal? Quantity, stri
     public decimal? SaleAt(string code) => Same(PriceCode, code) ? SalePrice : null;
     public decimal? ListAt(string code) => Same(PriceCode, code) ? ListPrice : null;
 
-    // The price the panel knows the marketplace holds at this code, for the price guard of the scheduled sends: the model's, else the
-    // offer's LastSent*. A price known without a code (read from the marketplace) counts: a changed address clears both.
-    public static (decimal? Sale, decimal? List) KnownPriceAt(OfferWriteState? row, string? lastSentCode, decimal? lastSentSale, decimal? lastSentList, string code)
+    // The price the marketplace confirmed at this code, for the price guard of the scheduled sends: the model's, else the offer's
+    // LastSent*. A price known without a code (read from the marketplace, never sent) is no confirmation: the first one still goes
+    // (owner, 28 Dec 2026) and is not compared.
+    public static (decimal? Sale, decimal? List) ConfirmedPriceAt(OfferWriteState? row, string? lastSentCode, decimal? lastSentSale, decimal? lastSentList, string code)
     {
-        if (row?.PriceConfirmedSale is { } sale && (row.PriceConfirmedCode is null || Same(row.PriceConfirmedCode, code))) return (sale, row.PriceConfirmedList);
-        return lastSentCode is null || Same(lastSentCode, code) ? (lastSentSale, lastSentList) : (null, null);
+        if (row?.PriceConfirmedSale is { } sale && Same(row.PriceConfirmedCode, code)) return (sale, row.PriceConfirmedList);
+        return Same(lastSentCode, code) ? (lastSentSale, lastSentList) : (null, null);
     }
 
     private static bool Same(string? confirmedCode, string code) => confirmedCode is not null && string.Equals(confirmedCode, code, StringComparison.Ordinal);

@@ -405,11 +405,11 @@ internal static class FullStockReconcileNightly
     {
         var rows = await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.RunId == comparisonId && x.VariantId != null && x.Outcome != MarketplaceComparisonOutcomes.Unmatched)
-            .Select(x => new { VariantId = x.VariantId!.Value, x.Outcome, x.Cells, x.Note })
+            .Select(x => new { VariantId = x.VariantId!.Value, x.Outcome, x.Cells, x.Note, x.ExternalCode })
             .ToListAsync(cancellationToken);
         var kept = await MarketplaceComparisonSameLedger.EntriesAsync(db, tenantId, comparisonId, cancellationToken);
-        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note))
-            .Concat(kept.Select(entry => new NightlyReadRow(entry.VariantId, MarketplaceComparisonOutcomes.Same, Cells(entry.Cells), null))).ToList();
+        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note, row.ExternalCode))
+            .Concat(kept.Select(entry => new NightlyReadRow(entry.VariantId, MarketplaceComparisonOutcomes.Same, Cells(entry.Cells), null, entry.ExternalCode))).ToList();
     }
 
     private static IReadOnlyList<NightlyReadCell> Cells(string? json)

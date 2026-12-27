@@ -221,9 +221,10 @@ internal sealed partial class OfferWriteModel
         return RunAsync(db, "nightly observation", async (connection, token) =>
         {
             static decimal? Seen(NightlyReadRow row, string field) => row.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace;
-            // A variant with several listings is what its compared one shows, never a second listing.
+            // A variant with several listings is what its compared one shows, never a second listing. Pazarama's read also matches a listing
+            // by stock code: what it shows is the offer's only when it carries the offer's barcode (its first price is settled by it).
             var seen = rows.GroupBy(row => row.VariantId).Select(group => group.OrderBy(row => row.Outcome == MarketplaceComparisonOutcomes.SecondListing).First())
-                .Select(row => (row.VariantId, Stock: Seen(row, MarketplaceComparisonFields.Stock), Sale: Seen(row, MarketplaceComparisonFields.SalePrice), List: Seen(row, MarketplaceComparisonFields.ListPrice)))
+                .Select(row => (row.VariantId, Stock: Seen(row, MarketplaceComparisonFields.Stock), Sale: Seen(row, MarketplaceComparisonFields.SalePrice), List: Seen(row, MarketplaceComparisonFields.ListPrice), Code: row.ExternalCode?.Trim()))
                 .Where(row => row.Stock is not null || row.Sale is not null || row.List is not null)
                 .ToList();
             foreach (var chunk in seen.Chunk(Chunk))
@@ -233,8 +234,9 @@ internal sealed partial class OfferWriteModel
                         UPDATE inventory.offer_write_states s SET
                           "ObservedStock" = r.stock, "ObservedSale" = r.sale, "ObservedList" = r.list, "ObservedAt" = @at, "ObservedRunId" = @run,
                           "Version" = s."Version" + 1, "UpdatedAt" = now()
-                        FROM unnest(@variants, @stocks, @sales, @lists) AS r(variant, stock, sale, list)
+                        FROM unnest(@variants, @stocks, @sales, @lists, @codes) AS r(variant, stock, sale, list, code)
                         WHERE s."TenantId" = @t AND s."ConnectionId" = @c AND s."VariantId" = r.variant
+                          AND (s."PlatformCode" IS DISTINCT FROM 'PAZARAMA' OR upper(r.code) = upper(s."Code"))
                         """, connection, transaction);
                     update.Parameters.AddWithValue("t", tenantId);
                     update.Parameters.AddWithValue("c", connectionId);
@@ -244,6 +246,7 @@ internal sealed partial class OfferWriteModel
                     update.Parameters.Add(new NpgsqlParameter("stocks", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.Stock).ToArray() });
                     update.Parameters.Add(new NpgsqlParameter("sales", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.Sale).ToArray() });
                     update.Parameters.Add(new NpgsqlParameter("lists", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.List).ToArray() });
+                    update.Parameters.Add(new NpgsqlParameter("codes", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = chunk.Select(x => x.Code).ToArray() });
                     await update.ExecuteNonQueryAsync(token);
                     if (readStartedAt is { } started && reads is not null)
                         await VerifyAmbiguousAsync(connection, transaction, tenantId, connectionId, runId, reads, chunk.Select(x => x.VariantId).ToArray(), started, at, token);
