@@ -978,6 +978,12 @@ _Son doğrulama: 21 Aralık 2026 (F2 kod varsayılanıyla açıldı)._
 - Süreç başına 5 dakikada bir (değişiklik yoksa saatte bir) "Tenant isolation checks since start: …" satırı yazılır: kipler, denetlenen satır, bulgular ve en sık 60 yolun adı. Satırda kimlik, değer ya da sorgu metni yoktur.
 - `new AppDbContext(...)` ile açılan bağlam kapsam taşımaz, bu denetimlere ve filtreye girmez; izinli yerler gerekçeleriyle `AppDbContextConstructionArchitectureTests` içindedir. İkinci bir bağlam gereken yer `AppDbContext.Beside` kullanır.
 
+**Kapalı çalışma alanı.** Kapatma tek işlemdir (`TenantLifecycleService.cs` › `CloseAsync`); panelde düğmesi yoktur, onu çağıran bir yol da yoktur. Kapatınca çalışma alanının durumu `DISABLED` olur, etkin mağazaları ve E-Faturam bağlantısı **Pasif**'e geçer (önceki durumları `StatusBeforeTenantClose` sütununda saklanır, zaten pasif olana dokunulmaz), oturumları kapanır ve denetim kaydına `TENANT_CLOSED` yazılır. Pazaryerine hiçbir çağrı gitmez: webhook'lar kayıtlı kalır, gelen bildirimler pasif bağlantıdaki gibi yanıtlanır ama işlenmez.
+- **Ana kilit** (`TenantGate.cs` › `EnsureOpenAsync`): pazaryerine ya da E-Faturam'a giden her istek, okuma da yazma da, önce bağlantının kimliğini yükler; yedi kimlik yükleyicisinin hepsi en başta çalışma alanının açık olduğuna bakar. Bağlantı satırı etkin kalmış olsa bile istek çıkmaz. Kimliği başka yoldan okuyan yeni bir kod `TenantGateArchitectureTests` ile düşer.
+- **İşler:** kuyruktaki işi kiralanmaz ve bekleyen sayılmaz. O sırada çalışan iş ya bir sonraki isteğinde ya da bir sonraki yaşam sinyalinde durur; ikisinde de deneme hakkı harcanmadan kuyruğa döner ve orada bekler (`JobLeaseService.cs` › `ReapExpiredAsync`, `LeasedJobRunner.cs`).
+- **Döngüler:** zamanlayıcı, stok ve fiyat kontrolü, webhook bakımı, fatura taraması, sorun ve bekleme alarmları kapalı çalışma alanını atlar (`OfOpenTenants`): yeni iş açılmaz, bekleyen işi için zil çalmaz.
+- **Açık ekrandan gelen istek** pazaryerine gidecekse 403 `TENANT_CLOSED` alır.
+
 **Kör noktalar ("0 fark" bunlar için kanıt DEĞİLDİR).**
 - `TenantId` geçen her koşul süzgeç sayılır, koşulun türüne bakılmaz: `x.TenantId != t` ya da `a || x.TenantId == t` gibi bir koşul gerçekte süzmediği hâlde "süzülmüş" sayılır.
 - Gezinti özellikleri, `Include`, `SelectMany` ve projeksiyon alt sorgularındaki kiracılı varlıklar kök sayılmaz; yalnız `DbSet` kökleri ve onların zincirleri görülür.

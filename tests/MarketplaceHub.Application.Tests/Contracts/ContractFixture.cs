@@ -32,6 +32,10 @@ internal static class ContractFixture
         "RawJson", "SourceSnapshotJson", "RawPayloadJson", "RawXml", "RawPayload", "SourcePayloadJson"
     };
 
+    // Columns only a closed tenant fills. A golden names one when it has a value, so the first scenario that writes it still shows it; empty in
+    // every other row, it is not a line in each of the several hundred goldens that dump a connection.
+    private static readonly string[] ShownOnlyWhenSet = [nameof(MarketplaceHub.Domain.PlatformConnection.StatusBeforeTenantClose)];
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -115,6 +119,8 @@ internal static class ContractFixture
         switch (node)
         {
             case JsonObject obj:
+                foreach (var column in ShownOnlyWhenSet)
+                    if (obj.TryGetPropertyValue(column, out var stored) && stored is null) obj.Remove(column);
                 foreach (var key in obj.Select(pair => pair.Key).ToList())
                     obj[key] = Normalize(obj[key]?.DeepClone(), key);
                 return obj;

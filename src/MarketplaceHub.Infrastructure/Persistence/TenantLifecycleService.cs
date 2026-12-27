@@ -12,8 +12,8 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions
-    // ended (their phones go with the next push pass, PushDeviceStore.RemoveOfEndedSessionsAsync). No call to a marketplace: the webhooks stay registered and their deliveries are answered, not processed, as for
-    // any passive store. Jobs are not touched: queued ones wait, a running one loses its lease at its next heartbeat.
+    // ended (their phones go with the next push pass, PushDeviceStore.RemoveOfEndedSessionsAsync). No call to a marketplace: the webhooks stay
+    // registered and their deliveries are answered, not processed, as for any passive store. Jobs are not touched: queued ones wait, a running one loses its lease at its next heartbeat.
     // False: there is no such tenant, or it is closed already.
     public async Task<bool> CloseAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
@@ -23,11 +23,17 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
             .ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Status, RecordStatus.Disabled).SetProperty(tenant => tenant.ClosedAt, now)
                 .SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
         if (closed == 0) return false;
-        await db.PlatformConnections
-            .Where(connection => connection.TenantId == tenantId && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified))
-            .ExecuteUpdateAsync(set => set.SetProperty(connection => connection.StatusBeforeTenantClose, connection => connection.Status)
-                .SetProperty(connection => connection.Status, ConnectionStatus.Disabled).SetProperty(connection => connection.DisabledAt, now)
-                .SetProperty(connection => connection.Version, connection => connection.Version + 1), cancellationToken);
+        // Locked, so a test or a passivation of the same store that runs now waits instead of failing the closing; saved below by the tracker,
+        // whose hooks tell the screens.
+        var stores = await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} ORDER BY \"Id\" FOR UPDATE")
+            .ToListAsync(cancellationToken);
+        foreach (var store in stores.Where(store => store.Status is ConnectionStatus.Active or ConnectionStatus.Verified))
+        {
+            store.StatusBeforeTenantClose = store.Status;
+            store.Status = ConnectionStatus.Disabled;
+            store.DisabledAt = now;
+            store.BumpVersion();
+        }
         await db.UserSessions.Where(session => session.TenantId == tenantId && session.State != SessionState.Revoked)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
         db.AuditLogs.Add(new AuditLog

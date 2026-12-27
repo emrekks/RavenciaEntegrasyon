@@ -50,6 +50,8 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
             var tenantBJob = Job(hbB, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-3));
             var tenantBLate = Job(hbB, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-1));
             var tenantCJob = Job(hbC, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-1));
+            // The model writes these columns; at this migration they do not exist yet, so they are here for the seeding only.
+            await using (var db = TestDb.New(options)) await db.Database.ExecuteSqlRawAsync(LaterColumns("ADD COLUMN", " timestamptz", " varchar(24)"));
             await using (var seed = TestDb.New(options))
             {
                 seed.Tenants.AddRange(Tenant(tenantA, now), Tenant(tenantB, now), Tenant(tenantC, now));
@@ -63,6 +65,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
                     Mark(hbB, "products", upTo.AddHours(-2), now, owner));
                 await seed.SaveChangesAsync();
             }
+            await using (var db = TestDb.New(options)) await db.Database.ExecuteSqlRawAsync(LaterColumns("DROP COLUMN", "", ""));
 
             await using (var db = TestDb.New(options)) await db.Database.MigrateAsync();
             var expected = new[] { covered.Id, coveredDead.Id, coveredReview.Id, sharedType.Id, tyPrice.Id, tenantBJob.Id }.Order().ToArray();
@@ -105,6 +108,9 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
             await Execute(admin.ConnectionString, $"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)");
         }
     }
+
+    private static string LaterColumns(string action, string time, string text) =>
+        $"ALTER TABLE iam.tenants {action} \"ClosedAt\"{time}; ALTER TABLE integration.platform_connections {action} \"StatusBeforeTenantClose\"{text};";
 
     private static async Task Execute(string connectionString, string sql)
     {
