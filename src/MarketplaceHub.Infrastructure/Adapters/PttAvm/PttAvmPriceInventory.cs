@@ -306,6 +306,10 @@ public static class PttAvmPriceInventoryRules
     // answer's text as its Status, so the same words name it there (PttAvmNoChangeMeasure).
     internal static bool SaysNoChange(string? text) => text is not null && PttAvmOrderMapper.Fold(text).Contains("degisiklik tespit edilemedi", StringComparison.Ordinal);
 
+    // The warning the document announces for a locked product ("Kilitli ürünler güncellenemezken … bir uyarı mesajı sağlanacaktır"), read from
+    // the text of an accepted line. Its exact words and the status it comes with are not documented and not seen yet.
+    internal static bool SaysLocked(string? text) => text is not null && PttAvmOrderMapper.Fold(text).Contains("kilit", StringComparison.Ordinal);
+
     // GetProductsTrackingResultResult {Status, Progress, ProductsSubTrackingResult{ProductBasedInfos{ProductBasedInfo*}}}.
     // Waiting/InProgress anywhere is IN_PROGRESS; otherwise every barcode is final and the operation is COMPLETED,
     // a line succeeding when PTT AVM completed it without a failure reason, or found nothing to change.

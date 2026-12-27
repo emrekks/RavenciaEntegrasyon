@@ -628,7 +628,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   başladıktan sonra bu yanıt olmadan kabul edilen gönderiminkidir; okuma da gönderim de yoksa son onaylanan değerdir. Yanıtı gelmeden yenisiyle
   değişen gönderim (Yeni Sürüm Geldi) PttAVM değeri aldıysa kanıttır, "değişiklik yok" dediyse değildir; yanıtı saklanmamış eski satırdan sonra
   PttAVM'deki değer bilinmez, satır Doğrulanmadı sayılmaz. Arada PttAVM siparişi, iptali ya da iadesiyle değişmiş stok farklı sayılmaz
-  (`PttAvmUnprovenAnswers.cs` › `NotesAsync`). Doğrulanmadı, "alındı, doğrulanmadı" demektir: gönderim kayıtlarının özetinde ve işin ayrıntısında
+  (`PttAvmUnprovenAnswers.cs` › `NotesAsync`). İki yanıt daha Doğrulanmadı görünür: PttAVM aynı fiyatı daha önce kabul etmiş ama ondan sonraki okuma
+  başka fiyat göstermişse yeniden "güncellendi" demesi (`PttAvmUnprovenAnswers.cs` › `ShownOtherwiseAsync`; ilk kez gönderilen fiyat böyle sayılmaz)
+  ve yanıtın ürünün kilitli olduğunu söylemesi (`PttAvmPriceInventory.cs` › `SaysLocked`). Satır PttAVM'nin kendi sözünü de yazar. Doğrulanmadı, "alındı, doğrulanmadı" demektir: gönderim kayıtlarının özetinde ve işin ayrıntısında
   ne başarılı ne sorunlu sayılır, kendi sayısı ve süzgeci vardır (`PriceStockSendLogContracts.cs` › `Unconfirmed`); Gidenler ve Değişenler'de Kabul
   Edilen'e girer. Sorun kaydı açılmaz; farkı okuyan gece açar.
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya

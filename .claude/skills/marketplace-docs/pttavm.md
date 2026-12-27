@@ -206,7 +206,11 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
     it without this answer, or with neither from the last confirmed one, the send log row carries `PTTAVM_NO_CHANGE_UNPROVEN` with PTT AVM's text and is shown as "Doğrulanmadı" (`PttAvmUnprovenAnswers.cs`).
     A SUPERSEDED row keeps the answer as `PTTAVM_SUPERSEDED_TAKEN` or `PTTAVM_SUPERSEDED_NO_CHANGE`; without either the value is unknown.
   - The one documented reason a listed product keeps its price is a lock: "Kilitli ürünler güncellenemezken … bir uyarı mesajı sağlanacaktır"
-    (`pttavm-api-son.md`, Fiyat Stok Güncelle, rules). Nothing the panel reads says whether a product is locked.
+    (`pttavm-api-son.md`, Fiyat Stok Güncelle, rules). No field the panel reads says whether a product is locked; an accepted line whose text
+    speaks of a lock ("kilit", `SaysLocked`) is noted as unproven. The warning's exact words and status: unknown, not seen yet.
+  - "Updated" proves the price no more than "no change" does (live 26-27 Dec 2026: 36 variants of one model answered as updated at 825, read
+    40 minutes later still at 799; its stock did change). A price already taken before and read otherwise since gets the same note with
+    PTT AVM's text, so the reason, if PTT AVM gives one, is on the send log row (`ShownOtherwiseAsync`).
   - Measured, one Information line per job that got it, in the worker log:
     `PTTAVM_NO_CHANGE_MEASURE ConnectionId: …, JobId: …, Lines: …, PriceChanged: …, StockChanged: …, NeverConfirmed: …`.
     `Lines`: price/stock lines (variants) answered so. `PriceChanged`/`StockChanged`: of those, the value sent differed

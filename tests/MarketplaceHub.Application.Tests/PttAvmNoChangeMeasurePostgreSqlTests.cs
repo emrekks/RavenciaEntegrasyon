@@ -34,6 +34,8 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         public bool Superseded { get; init; }
         // Its panel stock moves after the send, before PTT AVM's answer is read.
         public bool Moved { get; init; }
+        // Answered with the status of an updated product, whatever the text says.
+        public bool Taken { get; init; }
         // PTT AVM's own order of the product, hours ago.
         public int? Ordered { get; init; }
     }
@@ -170,7 +172,7 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
     private static RemoteOperationStatus Tracked(string operationId, IEnumerable<Item> items) =>
         PttAvmPriceInventoryRules.Tracking(operationId, XElement.Parse($"""
             <GetProductsTrackingResultResult><Status>COMPLETED</Status><ProductBasedInfos>{string.Concat(items.Select(item => $"""
-                <ProductBasedInfo><Message>{item.Answer}</Message><Status>{(item.Answer == Updated ? "COMPLETED" : "CANCELLED")}</Status><Barcode>{item.Code}</Barcode><ProductId>1523</ProductId></ProductBasedInfo>
+                <ProductBasedInfo><Message>{item.Answer}</Message><Status>{(item.Taken || item.Answer == Updated ? "COMPLETED" : "CANCELLED")}</Status><Barcode>{item.Code}</Barcode><ProductId>1523</ProductId></ProductBasedInfo>
                 """))}</ProductBasedInfos></GetProductsTrackingResultResult>
             """))!;
 
@@ -257,6 +259,40 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         // No resend and no failure of it: the marks and the confirmed values move, no record opens, and the next automatic build has nothing to send.
         Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == sent.TenantId));
         Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync(), offer => Assert.Equal((4m, 120m, 2L), (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastStockProjectionVersion)));
+        var next = await new PriceInventoryComposer(db).BuildAsync(sent.TenantId, sent.ConnectionId, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
+        Assert.True(!next.Succeeded || next.Value!.Lines.Count == 0);
+    }
+
+    // Live 27 Dec 2026 (MZ015U): "updated" every night to a price read back otherwise every night. Such an answer proves the price no more than
+    // the ones before it, and PTT AVM's own words are kept; a price sent for the first time since the read is taken at its word.
+    [PostgreSqlFact]
+    public async Task APriceTakenBeforeAndShownOtherwiseSince_IsNotShownAsProven()
+    {
+        const string Locked = "Ürün kilitli olduğu için fiyatı güncellenmedi.";
+        var sent = await SendAsync("repeated",
+            new("NC-SHOWNOTHER", 120m, 4m, Updated) { Read = (100m, 4m), Earlier = [(48, 120m, 4m, null)] },
+            new("NC-SHOWNSAME", 120m, 4m, Updated) { Read = (120m, 4m), Earlier = [(48, 120m, 4m, null)] },
+            // Raised now: the read before it shows what it replaces.
+            new("NC-RAISED", 100m, 4m, Updated) { Read = (100m, 4m) },
+            // Raised after the read, sent again before the next one.
+            new("NC-RAISEDTWICE", 120m, 4m, Updated) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, null)] },
+            // The answer before was not proven either.
+            new("NC-SHOWNAGAIN", 120m, 4m, Updated) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, PriceStockSendResults.UnprovenNoChange)] },
+            new("NC-NOTREAD", 120m, 4m, Updated),
+            // Only the price is judged so: a stock read otherwise may have been sold since.
+            new("NC-STOCKOTHER", 120m, 4m, Updated) { Read = (120m, 5m), Earlier = [(48, 120m, 4m, null)] },
+            new("NC-LOCKED", 100m, 4m, Locked) { Taken = true });
+
+        Assert.True(sent.Result.Succeeded, sent.Result.ErrorSummary);
+        await using var db = fixture.CreateContext();
+        var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId).ToDictionaryAsync(x => x.Barcode);
+        Assert.All(rows.Values, row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
+        Assert.Equal(["NC-LOCKED", "NC-SHOWNAGAIN", "NC-SHOWNOTHER"], rows.Values.Where(row => row.ErrorCode == PriceStockSendResults.UnprovenNoChange).Select(row => row.Barcode).Order(StringComparer.Ordinal));
+        Assert.All(rows.Values.Where(row => row.ErrorCode is null), row => Assert.Null(row.ErrorMessage));
+        Assert.Equal($"PttAVM bu fiyatı daha önce de kabul etti ama göstermedi, gönderilen değer doğrulanmadı. Fiyat: gönderilen 120,00 TL, PttAVM'den son okunan 100,00 TL. PttAVM yanıtı: {Updated}", rows["NC-SHOWNOTHER"].ErrorMessage);
+        Assert.Equal($"PttAVM ürünün kilitli olduğunu bildirdi, gönderilen değer doğrulanmadı. PttAVM yanıtı: {Locked}", rows["NC-LOCKED"].ErrorMessage);
+        // Received like any accepted answer: no resend, no record.
+        Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == sent.TenantId));
         var next = await new PriceInventoryComposer(db).BuildAsync(sent.TenantId, sent.ConnectionId, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
         Assert.True(!next.Succeeded || next.Value!.Lines.Count == 0);
     }

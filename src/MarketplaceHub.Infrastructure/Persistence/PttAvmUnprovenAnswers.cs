@@ -17,6 +17,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // answer was kept says that PTT AVM may hold its value: what it holds is not known then, so no note and no older value in its place.
 // Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
 // had counted it down (or up) itself.
+// The same note, with its own opening, for two answers that are not "no change" (27 Dec 2026):
+//   - a price PTT AVM had taken before and showed otherwise when it was read since: taking it once more proves nothing either (live: "updated"
+//     every night to 825, read at 799 every night). A first send of a price is not one: there the older read only shows what it replaces.
+//   - an answer that speaks of a lock, the one documented reason a product is not updated (PttAvmPriceInventoryRules.SaysLocked).
 internal static class PttAvmUnprovenAnswers
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
@@ -35,9 +39,13 @@ internal static class PttAvmUnprovenAnswers
         IReadOnlyDictionary<Guid, ChannelOffer> offers, IReadOnlyDictionary<string, RemoteOperationLine> answers, CancellationToken cancellationToken)
     {
         var notes = new Dictionary<Guid, string>();
-        var unchanged = lines.Where(line => offers.ContainsKey(line.OfferId) && Answer(line) is { Succeeded: true } answer && PttAvmPriceInventoryRules.SaysNoChange(answer.Status)).ToList();
-        if (unchanged.Count == 0) return notes;
-        var ids = unchanged.Select(line => line.OfferId).Distinct().ToArray();
+        var accepted = lines.Where(line => offers.ContainsKey(line.OfferId) && Answer(line) is { Succeeded: true }).ToList();
+        var unchanged = accepted.Where(line => PttAvmPriceInventoryRules.SaysNoChange(Answer(line)!.Status)).ToList();
+        var repeated = await ShownOtherwiseAsync(db, tenantId, connectionId, [.. accepted.Except(unchanged).Where(line => PriceTakenBefore(line, offers[line.OfferId]))], cancellationToken);
+        foreach (var line in accepted.Except(unchanged).Where(line => PttAvmPriceInventoryRules.SaysLocked(Answer(line)!.Status)))
+            notes[line.OfferId] = $"PttAVM ürünün kilitli olduğunu bildirdi, gönderilen değer doğrulanmadı. PttAVM yanıtı: {Answer(line)!.Status}";
+        if (unchanged.Count + repeated.Count == 0) return notes;
+        var ids = unchanged.Concat(repeated).Select(line => line.OfferId).Distinct().ToArray();
         // The read's own start where its run is still kept, else when it was stored.
         var reads = await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.OfferId) && x.ObservedAt != null)
             .Select(x => new
@@ -65,8 +73,9 @@ internal static class PttAvmUnprovenAnswers
 
         var stockDiffers = new List<(PriceInventoryPushLine Line, Known? From)>();
         var parts = new Dictionary<Guid, List<string>>();
-        foreach (var line in unchanged)
+        foreach (var line in unchanged.Concat(repeated))
         {
+            var again = repeated.Contains(line);
             var offer = offers[line.OfferId];
             var read = reads.GetValueOrDefault(line.OfferId);
             var send = sends.GetValueOrDefault(line.OfferId);
@@ -79,9 +88,9 @@ internal static class PttAvmUnprovenAnswers
                 var differs = known is { Unanswered: true } ? false
                     : known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, known.Value, line.SalePrice)
                     : unproven?.NewSalePrice == line.SalePrice || confirmedHere && offer.LastSentSalePrice is { } last && !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, last, line.SalePrice);
-                if (differs) Add(line, Words("Fiyat", line.SalePrice.ToString("N2", Turkish) + " TL", known is null ? null : known.Value.ToString("N2", Turkish) + " TL", known?.Read == true));
+                if (differs && (!again || known is { Read: true })) Add(line, Words("Fiyat", line.SalePrice.ToString("N2", Turkish) + " TL", known is null ? null : known.Value.ToString("N2", Turkish) + " TL", known?.Read == true));
             }
-            if (!line.QuantityOmitted)
+            if (!line.QuantityOmitted && !again)
             {
                 var known = Newest(read?.ObservedStock is { } stock ? new(stock, read.At, true) : null,
                     send?.Stock is { } quantity && string.Equals(quantity.Barcode, line.Barcode, StringComparison.Ordinal) ? new(quantity.Value, quantity.CreatedAt, false, Unanswered(quantity.Result, quantity.ErrorCode)) : null);
@@ -97,8 +106,8 @@ internal static class PttAvmUnprovenAnswers
             foreach (var (line, from) in group.Where(x => !moved.Contains(x.Line.VariantId)))
                 Add(line, Words("Stok", line.Quantity.ToString("0.##", Turkish), from?.Value.ToString("0.##", Turkish), from?.Read == true));
         }
-        foreach (var line in unchanged.Where(line => parts.ContainsKey(line.OfferId)))
-            notes[line.OfferId] = $"PttAVM değişiklik bulmadığını bildirdi, gönderilen değer doğrulanmadı. {string.Join(" ", parts[line.OfferId])} PttAVM yanıtı: {Answer(line)!.Status}";
+        foreach (var line in unchanged.Concat(repeated).Where(line => parts.ContainsKey(line.OfferId)))
+            notes[line.OfferId] = $"{(repeated.Contains(line) ? "PttAVM bu fiyatı daha önce de kabul etti ama göstermedi" : "PttAVM değişiklik bulmadığını bildirdi")}, gönderilen değer doğrulanmadı. {string.Join(" ", parts[line.OfferId])} PttAVM yanıtı: {Answer(line)!.Status}";
         return notes;
 
         RemoteOperationLine? Answer(PriceInventoryPushLine line) => answers.GetValueOrDefault(line.ExternalVariantId ?? line.Barcode);
@@ -107,6 +116,21 @@ internal static class PttAvmUnprovenAnswers
             if (!parts.TryGetValue(line.OfferId, out var list)) parts[line.OfferId] = list = [];
             list.Add(words);
         }
+    }
+
+    // The line carries the price PTT AVM last took for the same code.
+    private static bool PriceTakenBefore(PriceInventoryPushLine line, ChannelOffer offer) =>
+        !line.PriceOmitted && string.Equals(offer.LastSentCode, line.Barcode, StringComparison.Ordinal) && offer.LastSentSalePrice is { } last
+        && NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, last, line.SalePrice);
+
+    // Of those, the few whose last read price is another one: a night sends every offer again, so only these are looked at further.
+    private static async Task<HashSet<PriceInventoryPushLine>> ShownOtherwiseAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0) return [];
+        var ids = lines.Select(line => line.OfferId).Distinct().ToArray();
+        var shown = await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.OfferId) && x.ObservedAt != null && x.ObservedSale != null)
+            .Select(x => new { x.OfferId, Sale = x.ObservedSale!.Value }).ToDictionaryAsync(x => x.OfferId, x => x.Sale, cancellationToken);
+        return [.. lines.Where(line => shown.TryGetValue(line.OfferId, out var sale) && !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, sale, line.SalePrice))];
     }
 
     private static bool Unanswered(string result, string? code) => result == PriceStockSendResults.Superseded && code != PriceStockSendResults.SupersededTaken;
