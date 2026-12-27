@@ -39,7 +39,7 @@ cat > "$work/prod-logs" <<'EOF'
 echo "prod-logs $*" >> "$FAKE_LIVE/calls.log"
 # hang-once: this call never answers (a stalled ssh session), the next one does.
 if [[ -f "$FAKE_LIVE/hang-once" ]]; then rm -f "$FAKE_LIVE/hang-once"; sleep 300; fi
-name="$1"; [[ "$1" == logs ]] && name="logs-$2"
+name="$1"; [[ "$1" == logs || "$1" == journal ]] && name="$1-$2"
 cat "$FAKE_LIVE/$name" 2>/dev/null
 echo "ssh: Ayşe Yılmaz +90 532 123 45 67" >&2
 exit "$(cat "$FAKE_LIVE/exit" 2>/dev/null || echo 0)"
@@ -207,6 +207,33 @@ out="$(live errors)"
 assert_not_contains "$out" "errors api count=" "a service without errors beside one with errors has no count= line"
 assert_eq 2 "$(grep -c '^errors worker count=1 ' <<<"$out")" "and the other service's errors are still counted"
 
+# --- isolation -------------------------------------------------------------------------------------------------------------
+# Only yes and no: the counts and the paths stay on the server.
+report_line() { # <seconds ago> <foreign> <unscoped>
+  printf '{"@t":"%s.1234567Z","@m":"Tenant isolation checks since start: ... Ayşe Yılmaz","Rows":98431,"Foreign":%s,"Moved":0,"Unscoped":%s,"Failed":0,"List":"UnscopedQuery GET /api/secret-path 77","SourceContext":"MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecksReport"}\n' \
+    "$(date -u -d "@$(($(date +%s) - $1))" +%Y-%m-%dT%H:%M:%S)" "$2" "$3"
+}
+hourly() { local ago; for ago in 21000 17400 13800 10200 6600 3000; do report_line "$ago" 0 0; done; }
+hourly > "$fake/journal-api"
+hourly > "$fake/journal-worker"
+: > "$fake/calls.log"
+out="$(live isolation --since 6h)"
+assert_eq $'isolation api since 6h: covered=yes clean=yes\nisolation worker since 6h: covered=yes clean=yes\nisolation: passed' "$out" "a clean window covered to its end passes"
+assert_contains "$(cat "$fake/calls.log")" "prod-logs journal api --since 6h --grep TenantIsolationChecksReport --max 20000" "read from the journal, which outlives a deploy"
+report_line 2000 0 77 >> "$fake/journal-worker"
+out="$(live isolation --since 6h)"
+assert_contains "$out" "isolation worker since 6h: covered=yes clean=no" "one finding is not clean"
+assert_contains "$out" "isolation: not passed" "and does not pass"
+assert_not_contains "$out" "77" "the count is not printed"
+assert_not_contains "$out" "secret-path" "nor the path"
+never_printed "$out" "isolation prints yes and no only"
+hourly > "$fake/journal-worker"
+assert_contains "$(live isolation --since 1d)" "isolation api since 1d: covered=no clean=yes" "a window longer than the lines is not covered"
+: > "$fake/journal-worker"
+assert_contains "$(live isolation --since 6h)" "isolation worker since 6h: covered=no clean=no" "no line at all is no pass"
+printf '%s\n' '{"SourceContext":"MarketplaceHub.Infrastructure.Persistence.TenantIsolationChecksReport"}' > "$fake/journal-worker"
+assert_contains "$(live isolation --since 6h)" "isolation: not passed" "a line that cannot be read is no pass"
+
 # --- sql -------------------------------------------------------------------------------------------------------------------
 cat > "$fake/sql-jobs-by-status" <<'EOF'
 BEGIN
@@ -359,9 +386,9 @@ PY
 # shellcheck disable=SC2016 # a sed pattern, not an expansion
 script_verbs="$(sed -n '/^if \[\[ "${BASH_SOURCE\[0\]}" == "$0" \]\]; then/,/^fi/p' "$check" | grep -oE '^ +[a-z]+\)' | tr -d ' )' | sort | tr '\n' ' ')"
 files="$(find "$repository_root/.github/live-checks" -name '*.sql' -printf '%f\n' | sed 's/\.sql$//' | sort | tr '\n' ' ')"
-assert_eq "presets errors images sql status" "$(grep '^presets' <<<"$allow")" "live-check.yml offers the four presets"
-assert_eq "action errors images sql status" "$(grep '^action' <<<"$allow")" "the composite action runs the same four"
-assert_eq "errors images sql status " "$script_verbs" "and live-check.sh has no other"
+assert_eq "presets errors images isolation sql status" "$(grep '^presets' <<<"$allow")" "live-check.yml offers the five presets"
+assert_eq "action errors images isolation sql status" "$(grep '^action' <<<"$allow")" "the composite action runs the same five"
+assert_eq "errors images isolation sql status " "$script_verbs" "and live-check.sh has no other"
 assert_eq "queries ${files% }" "$(grep '^queries' <<<"$allow")" "the dispatch offers exactly the checked-in queries"
 assert_eq "direct " "$(grep '^direct' <<<"$allow")" "no workflow step reads the server but through live-check.sh"
 assert_eq "runs 2" "$(grep '^runs' <<<"$allow")" "(the run: blocks were found)"

@@ -4,10 +4,10 @@ description: >-
   so only states, image tags, counts and error categories are printed, never a log line or a row value.
 inputs:
   preset:
-    description: "status | images | errors | sql"
+    description: "status | images | errors | isolation | sql"
     required: true
   since:
-    description: "errors: the window, e.g. 30m, 2h or 1d"
+    description: "errors, isolation: the window, e.g. 30m, 2h or 1d"
     default: 30m
   query:
     description: "sql: the name of a checked-in count query in .github/live-checks"
@@ -85,8 +85,9 @@ runs:
             else bash "$SCRIPT" images; fi
             ;;
           errors) bash "$SCRIPT" errors --since "$SINCE" ;;
+          isolation) bash "$SCRIPT" isolation --since "$SINCE" ;;
           sql) bash "$SCRIPT" sql "$QUERY" ;;
-          *) echo "live check refused: unknown preset (status, images, errors or sql)"; exit 2 ;;
+          *) echo "live check refused: unknown preset (status, images, errors, isolation or sql)"; exit 2 ;;
         esac
 
     - name: Forget the key
