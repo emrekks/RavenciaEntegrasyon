@@ -158,12 +158,13 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 WHERE {sharedParkOn}
                   AND park."ParkedUntil" > {now}
                   AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED')),
-            -- One candidate owner per tenant, or per tenant and connection with connection fairness.
+            -- One candidate owner per tenant, or per tenant and connection with connection fairness. A closed tenant (TenantGate) has none.
             queued_tenants AS (
                 SELECT DISTINCT queued."TenantId", CASE WHEN {fair} THEN queued."ConnectionId" END AS "ConnectionId"
                 FROM integration.jobs queued
                 WHERE queued."Status" IN ('PENDING', 'RETRY_SCHEDULED')
-                  AND queued."AvailableAt" <= {now}),
+                  AND queued."AvailableAt" <= {now}
+                  AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = queued."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})),
             picks AS (
                 SELECT tenant_pick.*
                 FROM queued_tenants
@@ -495,8 +496,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
         JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
         job.AvailableAt = now;
-        job.LastErrorCode = "WORKER_SHUTDOWN";
-        job.LastErrorSummary = "Sunucu yeniden başlatıldı; işlem sıraya geri alındı ve kendiliğinden devam edecek.";
+        (job.LastErrorCode, job.LastErrorSummary) = await TenantGate.IsClosedAsync(db, tenantId, cancellationToken)
+            ? (TenantGate.ClosedCode, TenantGate.ClosedSummary)
+            : ("WORKER_SHUTDOWN", "Sunucu yeniden başlatıldı; işlem sıraya geri alındı ve kendiliğinden devam edecek.");
         job.LeaseTokenHash = null;
         job.LeaseExpiresAt = null;
         job.HeartbeatAt = null;
@@ -731,7 +733,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // Queue phase 4: a run marked for shutdown hand-over keeps its cut lease whatever the caller does: the renewal is not
         // applied. It still answers true (the lease is this run's and still valid): false would make the worker cancel a write
         // that may be in flight, which the hand-over exists to avoid.
-        if (HandedOver(await AttemptOf(db, tenantId, jobId, job.AttemptCount).AsNoTracking().SingleOrDefaultAsync(cancellationToken))) return true;
+        var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
+        if (HandedOver(attempt)) return true;
+        // The tenant was closed (TenantGate): the run loses its lease here, so the worker cancels it, and the mark lets the reaper put
+        // the job back without spending its attempt. The lease keeps its end: until then what was in flight can still answer.
+        if (await TenantGate.IsClosedAsync(db, tenantId, cancellationToken))
+        {
+            if (attempt is { CompletedAt: null }) { attempt.ErrorCode = TenantGate.ClosedCode; attempt.ErrorSummary = TenantGate.ClosedSummary; }
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
         job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension);
         try
         {

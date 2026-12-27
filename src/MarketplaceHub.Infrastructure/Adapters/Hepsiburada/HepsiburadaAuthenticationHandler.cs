@@ -22,6 +22,7 @@ public sealed class HepsiburadaAuthenticationHandler(
 
     public async Task<HepsiburadaRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "HEPSIBURADA" && x.ApiVersion == "V1.0",
             cancellationToken);

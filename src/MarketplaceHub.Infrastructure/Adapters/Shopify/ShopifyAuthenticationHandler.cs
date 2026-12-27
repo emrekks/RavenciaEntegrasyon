@@ -25,6 +25,7 @@ public sealed class ShopifyAuthenticationHandler(
 
     public async Task<ShopifyRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, string apiVersion, CancellationToken cancellationToken)
     {
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         TokenRequestFailure = null;
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             // The API version comes from the server's settings; the version stored on the connection is the one it

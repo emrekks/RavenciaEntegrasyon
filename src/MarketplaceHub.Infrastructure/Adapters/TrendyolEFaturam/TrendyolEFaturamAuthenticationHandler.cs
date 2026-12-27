@@ -17,6 +17,7 @@ public sealed class TrendyolEFaturamAuthenticationHandler(AppDbContext db, IData
 
     public async Task<TrendyolEFaturamRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
+        await TenantGate.EnsureOpenAsync(db, tenantId, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(
             x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL_EFATURAM" && x.ApiVersion == "1.0.0",
             cancellationToken);

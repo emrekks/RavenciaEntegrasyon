@@ -195,6 +195,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
             LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS job_group(job_type, lock_group)
               ON job_group.job_type = job."JobType"
             WHERE ({tenantId}::uuid IS NULL OR job."TenantId" = {tenantId}::uuid)
+              AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = job."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})
               AND job."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND job."AvailableAt" <= {now} AND job."AttemptCount" < job."MaxAttempts"
               AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = job."ConnectionId" AND busy.lock_group = coalesce(job."LockGroup", job_group.lock_group))
               AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff

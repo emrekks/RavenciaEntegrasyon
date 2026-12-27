@@ -222,7 +222,9 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                       SELECT 1 FROM integration.connection_backoffs backoff
                       WHERE backoff."ConnectionId" = job."ConnectionId"
                         AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group)
-                        AND backoff."Until" > {now})),
+                        AND backoff."Until" > {now})
+                  -- a closed tenant's jobs are never leased (TenantGate)
+                  AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = job."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})),
             -- Each connection and lock group with a job queued ahead that the lease could take now (JobDeferral: runnable and
             -- not backed off, an ahead type in the priority range, not held by the per-store cap), read once. MATERIALIZED and
             -- an uncorrelated IN below: a CTE referenced once is otherwise inlined and recomputed for every runnable row.
@@ -310,6 +312,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
               AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = job."ConnectionId" AND busy.lock_group = coalesce(job."LockGroup", job_group.lock_group))
               AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff
                   WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > {now})
+              AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = job."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})
             """).ToListAsync(cancellationToken);
         return rows.Count == 0 ? null : rows[0].OldestAvailableAt;
     }
