@@ -178,6 +178,47 @@ public sealed class TenantLifecyclePostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(Guid.Empty, a); }
     }
 
+    // Closed between the record and the request: the request goes and its answer is kept, with the reads that belong to it.
+    [PostgreSqlFact]
+    public async Task A_write_under_way_runs_to_its_end_and_the_next_one_is_refused()
+    {
+        var a = await SeedAsync("tl-under-way", "N11");
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var guard = new ExternalEffectGuard(db, TimeProvider.System);
+            var authentication = new N11AuthenticationHandler(db, new EphemeralDataProtectionProvider(), NullLogger<N11AuthenticationHandler>.Instance);
+            var sent = await guard.SendAsync(guard.New(a.TenantId, "TL_TEST", "tl-2", a.ConnectionId), async () =>
+            {
+                await CloseAsync(a.TenantId);
+                await authentication.LoadAsync(a.TenantId, a.ConnectionId, CancellationToken.None);
+                return AdapterResult<int>.Success(1);
+            }, CancellationToken.None);
+            Assert.True(sent.Accepted);
+            await Assert.ThrowsAsync<TenantClosedException>(() => authentication.LoadAsync(a.TenantId, a.ConnectionId, CancellationToken.None));
+            await Assert.ThrowsAsync<TenantClosedException>(() => guard.SendAsync(guard.New(a.TenantId, "TL_TEST", "tl-3", a.ConnectionId), () => Task.FromResult(AdapterResult<int>.Success(1)), CancellationToken.None));
+        }
+        finally { await CleanupAsync(Guid.Empty, a); }
+    }
+
+    // A send whose second run could send twice keeps the rule of an open tenant when its process dies: its try is spent.
+    [PostgreSqlFact]
+    public async Task A_dead_send_that_may_have_left_is_not_given_a_free_run_by_the_closing()
+    {
+        var a = await SeedAsync("tl-dead-a") with { JobType = MarketplaceJobTypes.PriceInventorySync };
+        try
+        {
+            var id = await AddJobAsync(a);
+            _ = await LeaseAsync(id) ?? throw new InvalidOperationException("The job was not leased.");
+            await CloseAsync(a.TenantId);
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LeaseExpiresAt\" = now() - interval '1 minute', \"MaxAttempts\" = \"AttemptCount\" WHERE \"Id\" = {id}");
+            await WithLeasesAsync(leases => leases.ReapExpiredAsync(CancellationToken.None));
+            var job = await JobAsync(id);
+            Assert.Equal((JobStatus.Dead, "LEASE_EXPIRED"), (job.Status, job.LastErrorCode));
+        }
+        finally { await CleanupAsync(Guid.Empty, a); }
+    }
+
     // The worker hands a run the main lock stopped back itself (LeasedJobRunner): the same end, at once.
     [PostgreSqlFact]
     public async Task A_run_handed_back_for_a_closed_tenant_says_so_and_keeps_its_try()
