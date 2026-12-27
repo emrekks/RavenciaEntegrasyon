@@ -45,7 +45,9 @@
 .rv-notification-group + .rv-notification-history-item, .rv-notification-group + .rv-notification-orders { border-top: 0; }
 @media (hover: hover) { .rv-notification-history-item:not(.is-expanded):hover { background: var(--rv-hover, var(--rv-color-surface-raised)); } }
 .rv-notification-tile { position: relative; width: 36px; height: 36px; }
-.rv-notification-icon { display: grid; width: 36px; height: 36px; place-items: center; overflow: hidden; color: var(--rv-color-muted); background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 7px; }
+.rv-notification-icon { display: grid; width: 36px; height: 36px; place-items: center; overflow: hidden; border-radius: 7px; }
+/* A notice of the panel itself, without a marketplace, is as much a coloured tile as a logo (owner, 27 Dec 2026). */
+.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; color: #fff; background: var(--rv-color-primary); }
 /* The marketplace's logo fills its tile (the logo files carry their own background). */
 .rv-notification-logo { display: block; width: 36px; height: 36px; padding: 0; object-fit: cover; background: transparent; border: 0; }
 /* E-Faturam's mark is a wordmark on a transparent file: it keeps a light tile so it stays legible. */
@@ -64,7 +66,6 @@
 .rv-notification-count { flex: none; padding: 0 5px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 14%, transparent); border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; }
 /* Two lines at most (owner, 27 Dec 2026); the open row says all of it. */
 .rv-notification-text { display: -webkit-box; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; line-height: 18px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.rv-notification-platform { font-weight: 500; }
 /* An open row says all of it; its logo, time and button stay on its first lines, where they were. */
 .is-expanded > :is(.rv-notification-tile, .rv-notification-mark) { align-self: start; margin-top: calc((var(--rv-row-line) - 36px) / 2); }
 .is-expanded > .rv-notification-open { align-self: start; margin-top: calc((var(--rv-row-line) - 44px) / 2); }
