@@ -2,7 +2,8 @@ Kategori: Genel
 Tür: İyileştirme
 Başlık: Bildirimler Daha Rahat Okunuyor
 
-Uzun bildirimler artık iki satır gösteriliyor; sipariş satırında pazaryeri ve numara açıkça yazıyor.
+Uzun bildirimler artık iki satır gösteriliyor.
+Yeni sipariş satırında pazaryeri ve sipariş numarası açıkça yazıyor.
 İade kabulü Siparişler'den Bilgiler'e geçti.
 
 Ayrıntı:

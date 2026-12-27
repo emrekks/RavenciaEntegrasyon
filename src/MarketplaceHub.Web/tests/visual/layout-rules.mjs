@@ -69,8 +69,9 @@ export const selectors = {
   labels: 'button, a.rr-btn, [role="tab"]',
   /** K6 (b): buttons that are cards (several text lines by design). .pbulk-item: an item of the Ürünler Toplu İşlemler panel, the
    *  locked draft E "Mega Menü" (owner, 18 Dec 2026, bulk-actions.ts): its name over its description, which takes two lines in the
-   *  narrower columns of a 1262 px or smaller list (checked 19 Dec 2026 with the products-head-bulk layout scenario). */
-  labelExempt: '.rr-metrics, .invoice-reference-metrics, td, .invoice-reference-row, .pbulk-item',
+   *  narrower columns of a 1262 px or smaller list (checked 19 Dec 2026 with the products-head-bulk layout scenario).
+   *  .rv-notification-open: a row of the bell, whose sentence takes two lines and all of them once open (owner, 27 Dec 2026). */
+  labelExempt: '.rr-metrics, .invoice-reference-metrics, td, .invoice-reference-row, .pbulk-item, .rv-notification-open',
   /** K9: summary card strips. */
   strips: '.rr-metrics, .invoice-reference-metrics, .reports-kpis',
   /** K11: tables drawn with divs: the head's children line up with every row's children. */
