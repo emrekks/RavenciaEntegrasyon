@@ -1599,7 +1599,10 @@ denetler.
 - `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
   ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
+- `isolation` (`since`, bir gün için `1d`): kiracı yalıtımı denetimlerinin (`TenantIsolationChecksReport`) satırlarını journal'dan okur,
+  api ve worker için yalnız `covered=yes|no` (pencerede 2 saat 10 dakikadan uzun sessizlik yok) ve `clean=yes|no` (hiçbir satırda bulgu ya
+  da başarısız denetim yok), sonda `passed` ya da `not passed` yazar. Sayı, yol adı ve mod yazılmaz.
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-product-update-gate`, `jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
