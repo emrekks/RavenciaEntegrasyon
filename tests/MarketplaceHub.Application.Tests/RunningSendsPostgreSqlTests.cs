@@ -87,7 +87,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
         IReadOnlyList<RunningSendView> sends;
         await using (var db = fixture.CreateContext())
             // This browser was answered with the automatic stock job (its send reused it) and an ended one, and names one of nobody's.
-            sends = await new BackgroundRunService(db).RunningSendsAsync(tenantId, [keys["ty-automatic-stock"], keys["ty-ended"], Guid.NewGuid()], CancellationToken.None);
+            sends = await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(tenantId, [keys["ty-automatic-stock"], keys["ty-ended"], Guid.NewGuid()], CancellationToken.None);
 
         string Key(string name) => $"{keys[name]:N}";
         Assert.Equal([
@@ -131,7 +131,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
             await db.SaveChangesAsync();
         }
         await using (var read = fixture.CreateContext())
-            Assert.Equal(["Toplu İade Kabulü"], (await new BackgroundRunService(read).ActiveAsync(seeded.Tenant.Id, CancellationToken.None)).Select(run => run.Title));
+            Assert.Equal(["Toplu İade Kabulü"], (await new BackgroundRunService(read, TimeProvider.System).ActiveAsync(seeded.Tenant.Id, CancellationToken.None)).Select(run => run.Title));
     }
 
     [PostgreSqlFact]
@@ -139,7 +139,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
-        Assert.Empty(await new BackgroundRunService(db).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
+        Assert.Empty(await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
     }
 
     private async Task<Guid> VariantOfAsync(Guid tenantId, Guid cardId)

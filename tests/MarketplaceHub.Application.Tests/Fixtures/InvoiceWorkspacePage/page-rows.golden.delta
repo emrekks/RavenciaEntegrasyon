@@ -504,7 +504,7 @@
 ~        "ExternalPackageNumber": "wf-page-line-returned-package",
 =3
 ~        "SaleReturnScope": "PARTIAL",
-~        "SaleReturnNote": "İade edilen ürünler faturaya girmez: İade edilen ürün (1 adet).",
+~        "SaleReturnNote": "İade edilen ürünler, fatura önizlemesinde dahil etmezsen faturaya girmez: İade edilen ürün (1 adet).",
 =6
 ~        "ReturnChip": "KISMI_IPTAL",
 =32

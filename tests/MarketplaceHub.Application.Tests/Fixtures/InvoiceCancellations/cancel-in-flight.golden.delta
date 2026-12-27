@@ -249,7 +249,7 @@
 ~          "InvoiceNumber": "DAP2030000000001",
 =8  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-g1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:10:11",
 =1  Tables[Invoice].Rows[0].Version
 ~          "Version": 4
@@ -261,7 +261,7 @@
 ~          "InvoiceNumber": "DAP2030000000002",
 =8  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-g2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:10:18",
@@ -277,7 +277,7 @@
 ~          "InvoiceType": "EARSIVFATURA",
 =6  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-g3",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:10:25",
 =1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3

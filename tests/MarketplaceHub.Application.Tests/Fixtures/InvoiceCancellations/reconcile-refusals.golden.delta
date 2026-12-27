@@ -48,9 +48,9 @@
 ~          "InvoiceNumber": "DAP2030000000002",
 =8  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-f2",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Submitted",
-=34  Tables[Invoice].Rows[1].Status
+=35  Tables[Invoice].Rows[1].Status
 ~          "Status": "Submitted",
 =15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": null,
@@ -62,6 +62,6 @@
 ~          "InvoiceType": "EARSIVFATURA",
 =6  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-f3",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "UnknownResult",
 =322

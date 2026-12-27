@@ -295,6 +295,44 @@ public sealed class InvoicingDeepAuditTests
         Assert.False(service.TokenSeen.IsCancellationRequested);
     }
 
+    // Çalışanlar (owner, 27 Dec 2026): the queued invoices are noted before the first one runs and settled after the last; the answer
+    // names the run. When it could not be noted the invoices are issued all the same and the answer names none.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workspace_confirm_is_followed_as_one_run_and_issues_without_it(bool noted)
+    {
+        using var client = new CancellationTokenSource();
+        var time = new ManualTime();
+        var runs = new RecordingRuns(noted ? Guid.NewGuid() : null);
+        var http = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddSingleton<IHostApplicationLifetime>(new Lifetime())
+                .AddSingleton<TimeProvider>(time)
+                .AddSingleton<IInvoiceRunService>(runs)
+                .AddSingleton<ITenantContextAccessor>(new TenantAccessor(new(Guid.NewGuid(), Guid.NewGuid(), "OWNER")))
+                .BuildServiceProvider()
+        };
+        http.Request.Headers["Idempotency-Key"] = "confirm-2";
+
+        var result = await InvoicingEndpoints.ConfirmWorkspaceAsync(new([], true), http, new SlowConfirmService(time, client), new CompletingRunner("COMPLETED"));
+
+        var answer = Assert.IsType<Ok<InvoiceWorkspaceConfirmResult>>(result).Value!;
+        Assert.All(answer.Items, item => Assert.Equal("COMPLETED", item.Status));
+        Assert.Equal(runs.RunId, answer.RunId);
+        Assert.Equal(noted ? ["start 2", "settle"] : ["start 2"], runs.Calls);
+    }
+
+    private sealed class RecordingRuns(Guid? runId) : IInvoiceRunService
+    {
+        public Guid? RunId => runId;
+        public List<string> Calls { get; } = [];
+        public Task<Guid?> StartAsync(Guid tenantId, Guid userId, IReadOnlyList<InvoiceRunStart> invoices) { Calls.Add($"start {invoices.Count}"); return Task.FromResult(runId); }
+        public Task SettleAsync(Guid tenantId, Guid settled) { Calls.Add("settle"); return Task.CompletedTask; }
+        public Task SettleInvoiceAsync(Guid tenantId, string jobPayloadJson) => throw new NotSupportedException();
+    }
+
     // K2-6: the statement is the box the owner ticks. A request without it (no body, or not confirmed) states nothing.
     [Theory]
     [InlineData(null)]

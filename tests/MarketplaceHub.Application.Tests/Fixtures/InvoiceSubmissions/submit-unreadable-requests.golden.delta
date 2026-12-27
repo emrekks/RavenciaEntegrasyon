@@ -99,7 +99,7 @@
 ~          "IssuedAt": null,
 =5  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-g1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",

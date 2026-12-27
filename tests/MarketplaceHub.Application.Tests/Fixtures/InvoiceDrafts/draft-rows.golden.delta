@@ -55,10 +55,10 @@
 +        "TransactionLeftOpen": false,
 +        "TrackedAfter": 6,
 +        "Statements": [
-+          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
++          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 +          "-- BEGIN ReadCommitted",
 +          "7A5989203D46 SELECT 1 AS \"Value\" FROM sales.orders WHERE \"TenantId\" = @p0 AND \"Id\" = @p1 FOR UPDATE",
-+          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
++          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 +          "9B50D5B5018A SELECT EXISTS ( SELECT 1 FROM billing.manual_order_invoice_documents AS m WHERE @p0 AND m.",
 +          "15F57DBDC753 SELECT count(*)::int FROM billing.invoices AS i WHERE @p0 AND i.\"TenantId\" = @p1 AND i.\"Or",
 +          "8836AA857AD0 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
@@ -73,14 +73,14 @@
 +          "2CC5DD278200 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
 +          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
-+          "74C00257896D SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
++          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 +          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 +          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul",
 +          "1CD6B93186FD SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE @p0 AND o.\"TenantId\"",
-+          "CFAF5F8D1EF2 INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
++          "C1C77B3DF661 INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
 +          "-- COMMIT",
-+          "25A3554FEB6A SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
++          "4581FCAE8158 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 +          "02B7B01F4003 SELECT o.\"OrderNumber\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" ",
 +          "0CE640D3B9CB SELECT s.\"MarketplaceInvoiceNumber\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"Ten",
 +          "07033963535F SELECT i.\"Id\", i.\"LineSequence\", i.\"DescriptionSnapshot\", i.\"SkuSnapshot\", i.\"UnitSnapshot",
@@ -100,7 +100,7 @@
 =2
 -          "-- BEGIN ReadCommitted",
 -          "7A5989203D46 SELECT 1 AS \"Value\" FROM sales.orders WHERE \"TenantId\" = @p0 AND \"Id\" = @p1 FOR UPDATE",
--          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
+-          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 -          "9B50D5B5018A SELECT EXISTS ( SELECT 1 FROM billing.manual_order_invoice_documents AS m WHERE @p0 AND m.",
 -          "15F57DBDC753 SELECT count(*)::int FROM billing.invoices AS i WHERE @p0 AND i.\"TenantId\" = @p1 AND i.\"Or",
 -          "8836AA857AD0 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
@@ -115,12 +115,12 @@
 -          "2CC5DD278200 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
 -          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
--          "74C00257896D SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
+-          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 -          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 -          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 -          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul",
 -          "1CD6B93186FD SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE @p0 AND o.\"TenantId\"",
--          "CFAF5F8D1EF2 INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
+-          "C1C77B3DF661 INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
 -          "-- COMMIT",
 =13
 ~      }
@@ -217,7 +217,7 @@
 ~          "Text": "Sipariş bulunamadı.",
 =4
 ~        "Statements": [
-+          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
++          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 +          "-- BEGIN ReadCommitted",
 +          "7A5989203D46 SELECT 1 AS \"Value\" FROM sales.orders WHERE \"TenantId\" = @p0 AND \"Id\" = @p1 FOR UPDATE"
 +        ]
@@ -229,7 +229,7 @@
 ~          "Text": "Bu sipariş için manuel fatura belgesi zaten kayıtlı. İkinci mali fatura oluşturulamaz; mevcut belgeyi platforma iletin.",
 =7
 ~          "7A5989203D46 SELECT 1 AS \"Value\" FROM sales.orders WHERE \"TenantId\" = @p0 AND \"Id\" = @p1 FOR UPDATE",
-+          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
++          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 +          "9B50D5B5018A SELECT EXISTS ( SELECT 1 FROM billing.manual_order_invoice_documents AS m WHERE @p0 AND m."
 =10
 +  {
@@ -418,8 +418,8 @@
 -        "TransactionLeftOpen": false,
 -        "TrackedAfter": 0,
 -        "Statements": [
--          "002970188BC3 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
--          "25A3554FEB6A SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
+-          "F7450062D25E SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
+-          "4581FCAE8158 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 -          "02B7B01F4003 SELECT o.\"OrderNumber\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" ",
 -          "0CE640D3B9CB SELECT s.\"MarketplaceInvoiceNumber\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"Ten",
 -          "07033963535F SELECT i.\"Id\", i.\"LineSequence\", i.\"DescriptionSnapshot\", i.\"SkuSnapshot\", i.\"UnitSnapshot",
@@ -790,7 +790,7 @@
 =1
 +          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 =3
-~          "5BDDDC1EF248 INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
+~          "DBA106B669FD INSERT INTO billing.invoices (\"Id\", \"CreatedAt\", \"Currency\", \"DeliveryRetryAttempts\", \"Del",
 =20
 ~          "IdempotencyKey": "golden-draft-132",
 ~          "OrderId": "6f1e0000-0000-7000-8000-013200000006",
@@ -837,7 +837,7 @@
 ~          "Text": "Tüm ürünler iade edildi, fatura kesilmez.",
 =22
 ~          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
-+          "74C00257896D SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
++          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 +          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
 +          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
@@ -903,7 +903,9 @@
 =2
 ~              "VatAmount": 10.0000,
 ~              "LineTotal": 60.0000
-=66
+=42
++          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
+=24
 ~          "IdempotencyKey": "golden-draft-135",
 ~          "OrderId": "6f1e0000-0000-7000-8000-013500000006",
 =2
@@ -942,21 +944,22 @@
 ~          "Text": "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor: iptal ya da iade edilen ürünler sipariş tutarından çıkarılmalı, ancak sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura kesilmedi; tutarı pazaryeri panelinde kontrol edip faturayı E-Faturam portalında düzenleyin ya da pazaryeri tutarı güncelleyince yeniden deneyin.",
 =28
 ~          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
++          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
 +          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 +          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
 =10
-@ 2676-2724 "partly-returned-with-an-unexplained-discount"→"vat-rate-unknown"  [vat-rate-unknown]
+@ 2287-2333 "fully-returned-unacknowledged"→"vat-rate-unknown"  [vat-rate-unknown]
 =5
 ~          "Refused": "ORDER_LINE_VAT_RATE_UNKNOWN",
 =1
 ~          "Text": "Trendyol siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.",
 =25
--          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
--          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
+~          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
+~          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
--          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
-=12
-@ 2505-2675 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
+-          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
+=10
+@ 2505-2676 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013800000006",
 ~          "OrderNumber": "wf-draft-138-order",
@@ -969,7 +972,7 @@
 -          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
-=24
+=25
 ~          "IdempotencyKey": "golden-draft-138",
 ~          "OrderId": "6f1e0000-0000-7000-8000-013800000006",
 =2
@@ -987,13 +990,14 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-138-package",
 =12
-@ 2725-2769 "vat-rate-unknown"→"one-line-cancelled-with-an-unexplained-discount"  [one-line-cancelled-with-an-unexplained-discount]
-=5
-~          "Refused": "INVOICE_DISCOUNT_NOT_ALLOCATABLE",
-=1
-~          "Text": "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor: iptal ya da iade edilen ürünler sipariş tutarından çıkarılmalı, ancak sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura kesilmedi; tutarı pazaryeri panelinde kontrol edip faturayı E-Faturam portalında düzenleyin ya da pazaryeri tutarı güncelleyince yeniden deneyin.",
-=37
-@ 2937-2981 "one-line-cancelled-with-an-unexplained-discount"→"totals-not-read"  [totals-not-read]
+@ 2677-2726 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
+=33
+-          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
+-          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
+-          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
+-          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
+=13
+@ 2727-2771 "vat-rate-unknown"→"totals-not-read"  [totals-not-read]
 =5
 ~          "Refused": "VALIDATION_FAILED",
 =1
@@ -1004,7 +1008,7 @@
 +            ]
 +          }
 =36
-@ 2982-3030 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
+@ 2986-3034 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
 =7
 ~          "Text": "Paket kalemleri (100.00), brüt tutar (120.00), indirim (0.00) ve ödenecek tutar (120.00) birbiriyle uyuşmuyor.",
 =2
@@ -1051,7 +1055,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-142-package",
 =12
-@ 2937-2981 "one-line-cancelled-with-an-unexplained-discount"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
+@ 2727-2771 "vat-rate-unknown"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
 =5
 ~          "Refused": "INVOICE_ALREADY_EXISTS",
 ~          "Http": 409,
@@ -1063,7 +1067,7 @@
 +          "1CD6B93186FD SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE @p0 AND o.\"TenantId\"",
 +          "-- SAVE FAILS"
 =10
-@ 3247-3293 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
+@ 3251-3297 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
 =5
 ~          "Thrown": "DbUpdateException",
 ~          "Text": "Simulated concurrent fiscal write."
@@ -1072,7 +1076,7 @@
 =2
 ~        "TrackedAfter": 6,
 =35
-@ 3247-3293 "concurrent-sale-invoice"→"key-taken-by-another-order"  [key-taken-by-another-order]
+@ 3251-3297 "concurrent-sale-invoice"→"key-taken-by-another-order"  [key-taken-by-another-order]
 =5
 ~          "Refused": "IDEMPOTENCY_KEY_REUSED",
 =1

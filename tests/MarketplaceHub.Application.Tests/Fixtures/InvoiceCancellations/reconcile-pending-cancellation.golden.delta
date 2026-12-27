@@ -266,7 +266,7 @@
 ~          "InvoiceNumber": "DAP2030999999995",
 =8  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-r5",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:22",
 =1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
@@ -278,7 +278,7 @@
 ~          "InvoiceNumber": "DAP2030000000001",
 =8  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-r1",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
@@ -294,7 +294,7 @@
 ~          "LastErrorCode": "REMOTE_STATUS_300",
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-r2",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "CancellationRejected",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:13",
@@ -308,7 +308,7 @@
 ~          "LastErrorCode": "GOLDEN_STATUS_UNREADABLE",
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-r3",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "CancellationPending",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:16",
@@ -322,7 +322,7 @@
 ~          "LastErrorCode": "REMOTE_STATUS_MAPPING_REQUIRED",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-r4",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:19",

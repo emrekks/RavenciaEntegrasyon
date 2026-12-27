@@ -10,7 +10,7 @@ using DraftLines = (
     System.Collections.Generic.List<MarketplaceHub.Domain.OrderLine> OrderLines,
     System.Collections.Generic.Dictionary<System.Guid, decimal>? PackageQuantities,
     System.Collections.Generic.List<MarketplaceHub.Domain.OrderLine> AllOrderLines,
-    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> ReturnedUnits,
+    MarketplaceHub.Infrastructure.Persistence.InvoiceSaleChoice Choice,
     bool NoInvoiceDueAcknowledged,
     System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> VatRates,
     string? VatRateChoicesJson);
@@ -81,7 +81,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
 
         var sale = await LoadDraftLinesAsync(tenantId, command, order, wholeSale, orderConnection.PlatformCode, activePackagesForOrder, cancellationToken);
         if (!sale.Succeeded) return Relay(sale);
-        var (orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates, vatRateChoicesJson) = sale.Value;
+        var (orderLines, packageQuantities, allOrderLines, choice, noInvoiceDueAcknowledged, vatRates, vatRateChoicesJson) = sale.Value;
         var now = timeProvider.GetUtcNow(); var invoice = new Invoice
         {
             Id = Guid.CreateVersion7(),
@@ -103,11 +103,12 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             Status = InvoiceStatus.Draft,
             NoInvoiceDueAcknowledgedAt = noInvoiceDueAcknowledged ? now : null,
             VatRateChoicesJson = vatRateChoicesJson,
+            RemovedUnitChoicesJson = InvoiceRemovedUnitChoicePolicy.Write(choice.Asked),
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
         };
-        var calculated = await DraftAmountsAsync(tenantId, command, order, wholeSale, activePackagesForOrder, orderLines, packageQuantities, allOrderLines, returnedUnits, vatRates, cancellationToken);
+        var calculated = await DraftAmountsAsync(tenantId, command, orderLines, packageQuantities, choice, vatRates, cancellationToken);
         if (!calculated.Succeeded) return Relay(calculated);
         var amounts = calculated.Value;
         var lines = InvoiceLineArrangement.Computed(amounts!.Lines, allOrderLines).Select((line, index) => new InvoiceLine
@@ -294,9 +295,10 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             if (!InvoiceLineResolver.TryResolveWholeOrderInvoiceLines(orderLines, allocations, activePackagesForOrder.Select(item => item.Id).ToArray(), out orderLines, out var allocationError))
                 return ServiceResult<DraftLines>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
         }
-        var allOrderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).ToListAsync(cancellationToken);
-        // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice. An order whose every unit came back gets
-        // none; a partly returned one is invoiced for the units kept (InvoiceSaleReturns).
+        // In id order like orderLines: the discount's remainder and the rounding kuruş go by a line's place (InvoiceAmounts.TryCalculatePackage).
+        var allOrderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        // Owner's rule of 6 Nov 2026: returned units stay off a sale invoice. An order whose every unit came back gets
+        // none; a partly returned one is invoiced for the units kept (InvoiceSaleReturns) and those he includes (27 Dec 2026).
         // Owner's rule of 1 Dec 2026: such an order is drafted only with his "Yine de Kes" on the request
         // (AcknowledgeNoInvoiceDue), and then for the whole sale; the acknowledgement stays on the invoice.
         IReadOnlyDictionary<Guid, decimal> returnedUnits = new Dictionary<Guid, decimal>();
@@ -311,8 +313,18 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
                 returnedUnits = new Dictionary<Guid, decimal>();
             }
         }
-        var invoicedLines = orderLines.Where(line => line.OrderedQuantity - line.CancelledQuantity - returnedUnits.GetValueOrDefault(line.Id) > 0
-            || packageQuantities is not null).ToList();
+        var resolvedTotals = InvoiceAmounts.ResolveOrderTotals(
+            order.NetAmount,
+            order.GrossAmount,
+            order.DiscountAmount,
+            activePackagesForOrder.Select(item => new InvoicePackageTotalSource(item.NetAmount, item.GrossAmount, item.DiscountAmount)).ToArray());
+        // Owner, 1 Dec 2026: cancelled units are left out of the amount too; the whole sale of a cancelled order and an adjustment
+        // keep the totals as they are.
+        var choice = wholeSale || command.OriginalInvoiceId is not null ? InvoiceSaleChoice.Whole(orderLines, resolvedTotals)
+            : await InvoiceSaleChoice.ResolveAsync(db, order, allOrderLines, orderLines, returnedUnits, resolvedTotals, command.RemovedUnitChoices, ask: !noInvoiceDueAcknowledged, cancellationToken);
+        if (!InvoiceRemovedUnitChoicePolicy.Takes(command.RemovedUnitChoices, choice.Asked))
+            return InvoicingResults.Refuse<DraftLines>(InvoicePreIssueCheck.Changed(InvoiceRemovedUnitChoicePolicy.ChangedDetail));
+        var invoicedLines = packageQuantities is not null ? orderLines : choice.Refusal is null ? choice.Basis!.KeptLines : new InvoiceSaleBasis(orderLines, returnedUnits, resolvedTotals).KeptLines;
         // A line the marketplace reported no VAT rate for takes its product card's rate; with neither, nothing is issued. One it
         // reported another rate for than the panel holds takes the owner's pick on the request, and nothing is issued without it.
         var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, orderPlatform, order.ConnectionId, invoicedLines, cancellationToken, command.VatRateChoices);
@@ -320,28 +332,16 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             return InvoicingResults.Refuse<DraftLines>(lineVatRates.Refusal(orderPlatform)!);
         if (!lineVatRates.Takes(command.VatRateChoices))
             return InvoicingResults.Refuse<DraftLines>(InvoiceIssuePolicy.LineVatRateConflictFor(orderPlatform));
-        return ServiceResult<DraftLines>.Ok((orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates, InvoiceVatRateConflictPolicy.Write(lineVatRates.Conflicts)));
+        return ServiceResult<DraftLines>.Ok((orderLines, packageQuantities, allOrderLines, choice, noInvoiceDueAcknowledged, vatRates, InvoiceVatRateConflictPolicy.Write(lineVatRates.Conflicts)));
     }
 
     // The totals the invoice carries and its lines calculated against them; a total that cannot be verified refuses the draft.
-    private async Task<ServiceResult<InvoicePackageCalculation>> DraftAmountsAsync(Guid tenantId, CreateInvoiceCommand command, Order order, bool wholeSale,
-        List<ShipmentPackage> activePackagesForOrder, List<OrderLine> orderLines, Dictionary<Guid, decimal>? packageQuantities, List<OrderLine> allOrderLines,
-        IReadOnlyDictionary<Guid, decimal> returnedUnits, IReadOnlyDictionary<Guid, decimal> vatRates, CancellationToken cancellationToken)
+    private async Task<ServiceResult<InvoicePackageCalculation>> DraftAmountsAsync(Guid tenantId, CreateInvoiceCommand command, List<OrderLine> orderLines,
+        Dictionary<Guid, decimal>? packageQuantities, InvoiceSaleChoice choice, IReadOnlyDictionary<Guid, decimal> vatRates, CancellationToken cancellationToken)
     {
-        var activePackages = activePackagesForOrder;
-        var resolvedTotals = InvoiceAmounts.ResolveOrderTotals(
-            order.NetAmount,
-            order.GrossAmount,
-            order.DiscountAmount,
-            activePackages.Select(item => new InvoicePackageTotalSource(item.NetAmount, item.GrossAmount, item.DiscountAmount)).ToArray());
-        // Owner, 1 Dec 2026: cancelled units are left out of the amount (InvoiceSaleReturns.WithoutCancelled); the whole sale
-        // of a cancelled order and an adjustment keep the totals as they are.
         // Never a guessed amount (review 1 Dec 2026): removed units and a discount no line explains refuse the draft.
-        if (!wholeSale && command.OriginalInvoiceId is null && InvoiceSaleReturns.CancelledAmbiguous(allOrderLines, resolvedTotals))
-            return InvoicingResults.Refuse<InvoicePackageCalculation>(InvoiceIssuePolicy.DiscountNotAllocatable);
-        var orderTotals = wholeSale || command.OriginalInvoiceId is not null ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(allOrderLines, resolvedTotals);
-        if (command.OriginalInvoiceId is null && InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(orderLines, returnedUnits), orderTotals))
-            return InvoicingResults.Refuse<InvoicePackageCalculation>(InvoiceIssuePolicy.DiscountNotAllocatable);
+        if (choice.Refusal is { } unclear) return InvoicingResults.Refuse<InvoicePackageCalculation>(unclear);
+        var orderTotals = choice.Basis!.Totals;
         var remotePayable = orderTotals.PayableAmount;
         var packageGrossAmount = orderTotals.GrossAmount;
         var packageDiscountAmount = orderTotals.DiscountAmount;
@@ -364,7 +364,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         IReadOnlyList<InvoicePackageLineSource> sourceLines;
         if (packageQuantities is null)
         {
-            var plan = InvoiceSaleReturns.Plan(orderLines, returnedUnits, line => vatRates[line.Id], new(packageGrossAmount, packageDiscountAmount, remotePayable));
+            var plan = InvoiceSaleReturns.Plan(choice.Basis.ActiveLines, choice.Basis.Returned, line => vatRates[line.Id], new(packageGrossAmount, packageDiscountAmount, remotePayable));
             sourceLines = plan.Lines;
             (packageGrossAmount, packageDiscountAmount, remotePayable) = (plan.Totals.GrossAmount, plan.Totals.DiscountAmount, plan.Totals.PayableAmount);
         }

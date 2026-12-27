@@ -147,11 +147,11 @@ export function saleReturnTitle(scope: SaleReturnScope) {
   return scope === 'FULL' ? 'Fatura Kesilmez' : 'Kısmi İade'
 }
 
-/** A line's returned units, which a sale invoice not issued yet leaves out; null when none came back. */
+/** A line's returned units, which a sale invoice not issued yet leaves out unless he includes them in the preview; null when none came back. */
 export function returnedLineText(line: { quantity: number; returnedQuantity?: number }) {
   const returned = line.returnedQuantity ?? 0
   if (returned <= 0) return null
-  return returned >= line.quantity ? 'Tümü iade edildi, faturaya girmez' : `${returned} adet iade edildi, faturaya ${line.quantity - returned} adet girer`
+  return returned >= line.quantity ? 'Tümü iade edildi; dahil etmezsen faturaya girmez' : `${returned} adet iade edildi; dahil etmezsen faturaya ${line.quantity - returned} adet girer`
 }
 
 /**

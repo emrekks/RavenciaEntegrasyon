@@ -57,7 +57,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-j1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
@@ -71,7 +71,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-j2",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
 =1  Tables[Invoice].Rows[1].Version
 ~          "Version": 1

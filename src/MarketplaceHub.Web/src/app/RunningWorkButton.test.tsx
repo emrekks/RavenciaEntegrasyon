@@ -6,6 +6,7 @@ import { queryKeys } from '../shared/api/query-keys'
 import { RunningWorkButton } from './RunningWorkButton'
 import { NotificationPanel } from './NotificationPanel'
 import { startedSendsEvent } from '../shared/started-sends'
+import { startedRunsEvent } from '../shared/background-runs'
 
 // node:fs without @types/node, as bottom-nav.test.tsx does.
 const nodeFs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
@@ -67,6 +68,45 @@ describe('the Çalışanlar button', () => {
     render({ items: [], totalCount: 0 })
     expect(trigger().classList.contains('is-running')).toBe(false)
     expect(host!.querySelector('.rv-topbar-running-count')).toBeNull()
+  })
+
+  // Owner, 27 Dec 2026: an invoice being issued is listed like any other background work.
+  const invoiceRun = { ...run, id: 'i1', kind: 'INVOICE_ISSUE', title: 'Fatura Kesiliyor', total: 1, succeeded: 0, failed: 0, unknown: 0, running: 1, queued: 0, platformCodes: ['HEPSIBURADA'], label: 'TEST-1', step: 'AWAITING_PROVIDER' }
+  const cards = async () => {
+    act(() => trigger().click())
+    await vi.waitFor(() => { if (!document.querySelector('.rv-work-card')) throw new Error('not loaded yet') })
+    return Array.from(document.querySelectorAll<HTMLElement>('.rv-work-card'))
+  }
+
+  it('shows one invoice with its order, marketplace and step, and leads to it', async () => {
+    const onNavigate = vi.fn()
+    render([invoiceRun, { ...invoiceRun, id: 'i2', step: 'ISSUING' }, { ...invoiceRun, id: 'i3', kind: 'INVOICE_DELIVERY', title: 'Fatura İletiliyor', step: 'DELIVERING' }, { ...invoiceRun, id: 'i4', step: null }], onNavigate)
+    const shown = await cards()
+    expect(shown.map(card => [card.querySelector('strong')?.textContent, card.querySelector('.rv-work-state')?.textContent])).toEqual([
+      ['Fatura Kesiliyor', 'E-Faturam Onayı Bekleniyor'], ['Fatura Kesiliyor', 'Kesiliyor'], ['Fatura İletiliyor', 'Pazaryerine İletiliyor'], ['Fatura Kesiliyor', 'Tamamlanıyor']])
+    expect(shown[0].querySelector('.rv-work-counts')?.textContent).toBe('#TEST-1, Hepsiburada')
+    expect(shown[0].querySelector('progress')).toBeNull()
+    act(() => shown[0].querySelector<HTMLButtonElement>('.rv-work-go')!.click())
+    expect(onNavigate).toHaveBeenCalledWith('/invoices?tab=ALL&q=TEST-1')
+  })
+
+  it('counts a bulk of invoices and opens on them', async () => {
+    const bulk = { ...invoiceRun, title: '4 Fatura Kesiliyor', total: 4, succeeded: 1, failed: 1, unknown: 1, label: null, step: null, platformCodes: ['HEPSIBURADA', 'N11'] }
+    render([bulk], vi.fn(), client => client.setQueryData(queryKeys.backgroundRuns('detail', 'i1'), { run: bulk, items: [
+      { id: 'a', subjectId: 's', label: 'TEST-1', platformCode: 'N11', status: 'FAILED', message: 'Fatura kesilmedi.', jobId: null, completedAt: now }] }))
+    const [card] = await cards()
+    expect(Array.from(card.querySelectorAll('.rv-work-counts')).map(line => line.textContent)).toEqual(['3 / 4 fatura sonuçlandı, 1 tamamlanamadı, 1 sonucu bilinmiyor', 'Hepsiburada, N11'])
+    const more = card.querySelector<HTMLButtonElement>('.rv-work-more')!
+    expect(more.textContent).toBe('Ayrıntı')
+    act(() => more.click())
+    expect(card.querySelector('.rv-work-items')?.textContent).toBe('#TEST-1TamamlanamadıFatura kesilmedi.')
+  })
+
+  it('reads the runs again when a screen says it started one', () => {
+    let spy: ReturnType<typeof vi.spyOn> | undefined
+    render([], vi.fn(), client => { spy = vi.spyOn(client, 'invalidateQueries') })
+    act(() => { window.dispatchEvent(new Event(startedRunsEvent)) })
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.backgroundRuns(), exact: true })
   })
 
   it('opens a popover with the runs, closes on Escape and on a press outside', async () => {

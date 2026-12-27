@@ -3,6 +3,7 @@ import { useToastStack } from './components/toast-stack-context'
 import { followJobOutcomes, outcomeTarget, type FollowOptions, type FollowedJob, type JobOutcomeFeedback } from './job-outcome'
 import { appendNotification, settledSendJobs, type NotificationContext, type NotificationInput } from './notifications'
 import { rememberStartedSends } from './started-sends'
+import { readRunsSoon } from './background-runs'
 
 /** How a followed result is shown: a toast in the shell's column (no owner, so it outlives the screen) and its notification. */
 export function jobOutcomeToast(feedback: JobOutcomeFeedback, interim: boolean) {
@@ -66,6 +67,14 @@ export function isRunningNote(feedback: JobOutcomeFeedback, interim: boolean) {
   return interim && !feedback.settled && feedback.kind === 'info'
 }
 
+/**
+ * An invoice's submission or delivery the owner started: the server follows it as a run (InvoiceRunPolicy), so Çalışanlar lists it
+ * and the bell gets the server's one notice; what the followed job says stays on screen.
+ */
+export const invoiceRunFollow = { listedInCalisanlar: true, invoiceRun: true } as const
+
+const noOptions = {}
+
 /** Lists the followed sends in Çalışanlar at once: its count goes up as the send starts (shared/started-sends.ts). */
 export function listInCalisanlar(jobs: readonly FollowedJob[]) {
   rememberStartedSends(jobs.map(job => job.jobId))
@@ -76,17 +85,18 @@ export function listInCalisanlar(jobs: readonly FollowedJob[]) {
  * real result: the screen first says the transfer started, this then says aktarıldı / aktarılamadı with the reason, or
  * that it is still running. The result goes to the notification center too, so it reaches the owner after leaving.
  */
-export function useJobOutcomeNotice() {
+export function useJobOutcomeNotice(defaults: FollowOptions & { listedInCalisanlar?: boolean; invoiceRun?: boolean } = noOptions) {
   const stack = useToastStack()
-  return useMemo(() => (jobs: readonly FollowedJob[], context: NotificationContext = {}, options: FollowOptions & { listedInCalisanlar?: boolean } = {}) => {
+  return useMemo(() => (jobs: readonly FollowedJob[], context: NotificationContext = {}, options: typeof defaults = defaults) => {
     if (!jobs.length) return
     // Çalışanlar lists them while they run, an automatic job a send got back too (shared/started-sends.ts).
     listInCalisanlar(jobs)
+    if (options.invoiceRun) readRunsSoon()
     void followJobOutcomes(jobs, outcomeTarget(jobs), (feedback, interim) => {
       // A send Çalışanlar lists says nothing while it runs (isRunningNote); an invoice job still does.
       if (options.listedInCalisanlar && isRunningNote(feedback, interim)) return
-      appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))
+      appendNotification({ ...jobOutcomeNotification(feedback, interim, jobs, context), toastOnly: options.invoiceRun })
       stack.show(jobOutcomeToast(feedback, interim))
     }, options)
-  }, [stack])
+  }, [stack, defaults])
 }

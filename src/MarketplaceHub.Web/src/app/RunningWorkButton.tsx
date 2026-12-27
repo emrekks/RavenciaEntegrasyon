@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBoundary } from '../shared/components/ErrorBoundary'
 import { lazyPage } from '../shared/lazy-page'
 import { UiIcon } from '../shared/components/UiIcon'
-import { backgroundRunsQuery, runningRuns, runningSendList, runningSendsQuery } from '../shared/background-runs'
+import { backgroundRunsQuery, runningRuns, runningSendList, runningSendsQuery, startedRunsEvent } from '../shared/background-runs'
 import { useDismissable } from '../shared/hooks/useDismissable'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
@@ -42,11 +42,13 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
     if (!open) for (const queryKey of [backgroundRunsQuery.queryKey, runningSendsQuery.queryKey]) void client.refetchQueries({ queryKey, exact: true, stale: true })
     setOpen(!open)
   }
-  // A screen started a send and follows it: read the sends at once, so the count shows it.
+  // A screen started a send and follows it: read the sends at once, so the count shows it. The same for a run of invoices.
   useEffect(() => {
     const read = () => void client.invalidateQueries({ queryKey: runningSendsQuery.queryKey, exact: true })
+    const readRuns = () => void client.invalidateQueries({ queryKey: backgroundRunsQuery.queryKey, exact: true })
     window.addEventListener(startedSendsEvent, read)
-    return () => window.removeEventListener(startedSendsEvent, read)
+    window.addEventListener(startedRunsEvent, readRuns)
+    return () => { window.removeEventListener(startedSendsEvent, read); window.removeEventListener(startedRunsEvent, readRuns) }
   }, [client])
   useDismissable(open, [wrapRef, popoverRef], () => setOpen(false))
   // Placed under the button before the browser paints (a phone's sheet is placed by CSS, like the bell's).

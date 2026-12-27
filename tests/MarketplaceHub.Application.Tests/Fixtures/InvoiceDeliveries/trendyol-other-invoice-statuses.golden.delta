@@ -83,7 +83,7 @@
 ~          "IdempotencyKey": "golden:i1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-i1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Ready",
 =15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-i2",
@@ -91,7 +91,7 @@
 ~          "IdempotencyKey": "golden:i2",
 =10  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-i2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "UnknownResult",
 =15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-i3",
@@ -99,7 +99,7 @@
 ~          "IdempotencyKey": "golden:i3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-i3",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:06",
 =1  Tables[Invoice].Rows[2].Version
 ~          "Version": 2
@@ -130,6 +130,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "ManualReview",
 +          "TaxExclusiveTotal": 100.0000,
@@ -185,7 +186,7 @@
 +          "Status": "CONFIRMED",
 +          "TenantId": "tenant"
 +        },
-@ 380-396 "02"→"06"  Tables[MarketplaceDelivery].Rows[1]
+@ 384-400 "02"→"06"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 =1

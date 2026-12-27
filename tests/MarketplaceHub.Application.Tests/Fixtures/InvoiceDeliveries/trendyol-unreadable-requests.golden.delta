@@ -78,7 +78,7 @@
 ~          "IdempotencyKey": "golden:q1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-q1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
 =1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
@@ -88,7 +88,7 @@
 ~          "IdempotencyKey": "golden:q2",
 =10  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-q2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
 =15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-q3",
@@ -96,7 +96,7 @@
 ~          "IdempotencyKey": "golden:q3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-q3",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "MarketplacePending",
 =16  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-q1",

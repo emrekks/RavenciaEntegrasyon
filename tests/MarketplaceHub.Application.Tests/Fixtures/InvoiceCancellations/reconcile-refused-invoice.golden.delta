@@ -200,6 +200,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Accepted",
 +          "TaxExclusiveTotal": 100.0000,
@@ -209,67 +210,67 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 410-444 "t1"→"t2"  Tables[Invoice].Rows[1]
+@ 410-445 "t1"→"t2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
 ~          "LastErrorCode": "MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS",
-=10
+=11
 ~          "Status": "ManualReview",
 =3
 ~          "UpdatedAt": "T+00:00:06",
 =3
-@ 445-479 "t2"→"t3"  Tables[Invoice].Rows[2]
+@ 446-481 "t2"→"t3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:09",
 =3
-@ 410-444 "t1"→"t4"  Tables[Invoice].Rows[3]
+@ 410-445 "t1"→"t4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:13",
 =3
-@ 480-514 "t3"→"t5"  Tables[Invoice].Rows[4]
+@ 482-517 "t3"→"t5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
 =3
 ~          "LastErrorCode": "REMOTE_REJECTED_NOW_ACCEPTED",
-=9
+=10
 ~          "SequencePurpose": "REPLACED",
 =4
 ~          "UpdatedAt": "T+00:00:16",
 =3
-@ 550-584 "t5"→"t6"  Tables[Invoice].Rows[5]
+@ 554-589 "t5"→"t6"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:19",
 =3
-@ 585-619 "t6"→"t7"  Tables[Invoice].Rows[6]
+@ 590-625 "t6"→"t7"  Tables[Invoice].Rows[6]
 =12
 ~          "InvoiceNumber": "DAP2030000000007",
 =3
 ~          "LastErrorCode": "REMOTE_STATUS_301",
-=10
+=11
 ~          "Status": "Rejected",
 =3
 ~          "UpdatedAt": "T+00:00:22",
 =3
-@ 515-549 "t4"→"t8"  Tables[Invoice].Rows[7]
+@ 518-553 "t4"→"t8"  Tables[Invoice].Rows[7]
 =12
 ~          "InvoiceNumber": "DAP2030000000008",
-=13
+=14
 ~          "SequencePurpose": "REPLACED",
 ~          "Status": "Cancelled",
 =3
 ~          "UpdatedAt": "T+00:00:26",
 =3
-@ 515-549 "t4"→"t9"  Tables[Invoice].Rows[8]
+@ 518-553 "t4"→"t9"  Tables[Invoice].Rows[8]
 =12
 ~          "InvoiceNumber": "DAP2030000000009",
-=14
+=15
 ~          "Status": "Submitted",
 =3
 ~          "UpdatedAt": "T+00:00:29",
@@ -291,21 +292,21 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 730-740 "t1"→"t2"  Tables[InvoiceDocument].Rows[1]
+@ 739-749 "t1"→"t2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 741-751 "t2"→"t3"  Tables[InvoiceDocument].Rows[2]
+@ 750-760 "t2"→"t3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 752-762 "t3"→"t4"  Tables[InvoiceDocument].Rows[3]
+@ 761-771 "t3"→"t4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 763-773 "t4"→"t5"  Tables[InvoiceDocument].Rows[4]
+@ 772-782 "t4"→"t5"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 774-784 "t5"→"t6"  Tables[InvoiceDocument].Rows[5]
+@ 783-793 "t5"→"t6"  Tables[InvoiceDocument].Rows[5]
 =11
-@ 785-795 "t6"→"t7"  Tables[InvoiceDocument].Rows[6]
+@ 794-804 "t6"→"t7"  Tables[InvoiceDocument].Rows[6]
 =11
-@ 796-806 "t7"→"t8"  Tables[InvoiceDocument].Rows[7]
+@ 805-815 "t7"→"t8"  Tables[InvoiceDocument].Rows[7]
 =11
-@ 807-817 "t8"→"t9"  Tables[InvoiceDocument].Rows[8]
+@ 816-826 "t8"→"t9"  Tables[InvoiceDocument].Rows[8]
 =10
 ~        }
 +      ]
@@ -368,7 +369,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 871-888 "t2"→"t4"  Tables[ManualOrderInvoiceDocument].Rows[1]
+@ 880-897 "t2"→"t4"  Tables[ManualOrderInvoiceDocument].Rows[1]
 =13
 ~          "Status": "REMOVED",
 =3
@@ -406,7 +407,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 912-939 "id3"→"id4"  Tables[Order].Rows[1]
+@ 921-948 "id3"→"id4"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "t2",
 =1
@@ -414,7 +415,7 @@
 =4
 ~          "OrderNumber": "t2",
 =8
-@ 940-967 "id4"→"id5"  Tables[Order].Rows[2]
+@ 949-976 "id4"→"id5"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "t3",
 =1
@@ -422,7 +423,7 @@
 =4
 ~          "OrderNumber": "t3",
 =8
-@ 968-995 "id5"→"id6"  Tables[Order].Rows[3]
+@ 977-1004 "id5"→"id6"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "t4",
 =1
@@ -430,7 +431,7 @@
 =4
 ~          "OrderNumber": "t4",
 =8
-@ 996-1023 "id6"→"id7"  Tables[Order].Rows[4]
+@ 1005-1032 "id6"→"id7"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "t5",
 =1
@@ -438,7 +439,7 @@
 =4
 ~          "OrderNumber": "t5",
 =8
-@ 1024-1051 "id7"→"id8"  Tables[Order].Rows[5]
+@ 1033-1060 "id7"→"id8"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "t6",
 =1
@@ -446,7 +447,7 @@
 =4
 ~          "OrderNumber": "t6",
 =8
-@ 1052-1079 "id8"→"id9"  Tables[Order].Rows[6]
+@ 1061-1088 "id8"→"id9"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "t7",
 =1
@@ -454,7 +455,7 @@
 =4
 ~          "OrderNumber": "t7",
 =8
-@ 1080-1107 "id9"→"id10"  Tables[Order].Rows[7]
+@ 1089-1116 "id9"→"id10"  Tables[Order].Rows[7]
 =12
 ~          "ExternalOrderId": "t8",
 =1
@@ -462,7 +463,7 @@
 =4
 ~          "OrderNumber": "t8",
 =8
-@ 1108-1135 "id10"→"id11"  Tables[Order].Rows[8]
+@ 1117-1144 "id10"→"id11"  Tables[Order].Rows[8]
 =12
 ~          "ExternalOrderId": "t9",
 =1
@@ -496,17 +497,17 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 1169-1188 "t2"→"t3"  Tables[PanelNotification].Rows[1]
+@ 1178-1197 "t2"→"t3"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id13",
 =11
-@ 1189-1208 "t3"→"t5"  Tables[PanelNotification].Rows[2]
+@ 1198-1217 "t3"→"t5"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id14",
 ~          "Message": "Trendyol siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: E-Faturam daha önce reddettiği bu faturayı şimdi geçerli gösteriyor; sipariş için iki geçerli fatura olabilir. E-Faturam portalında kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-t5:review-required:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 E-Faturam\\u0027da kesildi ve incelemenizi bekliyor. Neden: E-Faturam daha \\u00F6nce reddetti\\u011Fi bu faturay\\u0131 \\u015Fimdi ge\\u00E7erli g\\u00F6steriyor; sipari\\u015F i\\u00E7in iki ge\\u00E7erli fatura olabilir. E-Faturam portal\\u0131nda kontrol edin. Faturalar sayfas\\u0131nda inceleyin; yeni fatura kesilmez.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130nceleme Gerekiyor\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=t5\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-t5\",\"label\":\"#t5\",\"href\":\"/invoices?tab=ALL\\u0026q=t5\"},\"groupKey\":\"invoice-problem:invoice-t5:review-required:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"REMOTE_REJECTED_NOW_ACCEPTED\"}",
 =9
-@ 1209-1228 "t5"→"t6"  Tables[PanelNotification].Rows[3]
+@ 1218-1237 "t5"→"t6"  Tables[PanelNotification].Rows[3]
 =8
 ~          "Id": "id15",
 =10
@@ -534,7 +535,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1254-1271 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1263-1280 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -580,23 +581,23 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1295-1324 "t1"→"t2"  Tables[ShipmentPackage].Rows[1]
+@ 1304-1333 "t1"→"t2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 1325-1354 "t2"→"t3"  Tables[ShipmentPackage].Rows[2]
+@ 1334-1363 "t2"→"t3"  Tables[ShipmentPackage].Rows[2]
 =11
 ~          "ManualInvoiceStatus": "UPLOADED",
 =18
-@ 1325-1354 "t2"→"t4"  Tables[ShipmentPackage].Rows[3]
+@ 1334-1363 "t2"→"t4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1385-1414 "t4"→"t5"  Tables[ShipmentPackage].Rows[4]
+@ 1394-1423 "t4"→"t5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1415-1444 "t5"→"t6"  Tables[ShipmentPackage].Rows[5]
+@ 1424-1453 "t5"→"t6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1445-1474 "t6"→"t7"  Tables[ShipmentPackage].Rows[6]
+@ 1454-1483 "t6"→"t7"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1475-1504 "t7"→"t8"  Tables[ShipmentPackage].Rows[7]
+@ 1484-1513 "t7"→"t8"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1505-1534 "t8"→"t9"  Tables[ShipmentPackage].Rows[8]
+@ 1514-1543 "t8"→"t9"  Tables[ShipmentPackage].Rows[8]
 =29
 ~        }
 +      ]

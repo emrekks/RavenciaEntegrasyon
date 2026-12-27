@@ -139,7 +139,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-b1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:07",
@@ -153,7 +153,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-b2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:11",
@@ -169,7 +169,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-b3",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:15",
@@ -202,6 +202,7 @@
 -          "PackageId": null,
 -          "PayableTotal": 120.0000,
 -          "ProviderConnectionId": "provider-connection",
+-          "RemovedUnitChoicesJson": null,
 -          "SequencePurpose": "SALE",
 -          "Status": "ManualReview",
 -          "TaxExclusiveTotal": 100.0000,

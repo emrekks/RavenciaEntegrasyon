@@ -6,7 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The top bar's Çalışanlar: the tenant's running background runs with their counts, read from their items (no counter is
 // stored, so two jobs closing items at once never race on one). A run that ended is not listed: its end notice tells it. Read only.
-internal sealed partial class BackgroundRunService(AppDbContext db) : IBackgroundRunService
+internal sealed partial class BackgroundRunService(AppDbContext db, TimeProvider timeProvider) : IBackgroundRunService
 {
     private const int MaximumListed = 20;
 
@@ -18,18 +18,30 @@ internal sealed partial class BackgroundRunService(AppDbContext db) : IBackgroun
         if (runs.Count == 0) return [];
         var runIds = runs.Select(x => x.Id).ToArray();
         var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && runIds.Contains(x.RunId))
-            .Select(x => new { x.RunId, x.Status, x.PlatformCode }).ToListAsync(cancellationToken);
+            .Select(x => new { x.Id, x.RunId, x.SubjectId, x.Label, x.Status, x.PlatformCode }).ToListAsync(cancellationToken);
         var byRun = items.ToLookup(x => x.RunId);
+        var singles = await SingleInvoicesAsync(tenantId, runs, cancellationToken);
         return [.. runs.Select(run =>
         {
             var own = byRun[run.Id].ToList();
-            return View(run, own.Select(x => x.Status).ToList(), own.Select(x => x.PlatformCode));
+            var view = View(run, own.Select(x => x.Status).ToList(), own.Select(x => x.PlatformCode));
+            return singles.TryGetValue(run.Id, out var single) ? view with { Label = single.Label, Step = single.Step } : view;
         })];
+    }
+
+    // A run of one invoice names its order and the step it stands at, read from the invoice itself.
+    private async Task<Dictionary<Guid, (string Label, string? Step)>> SingleInvoicesAsync(Guid tenantId, IReadOnlyList<BackgroundRun> runs, CancellationToken cancellationToken)
+    {
+        var ids = runs.Where(run => run.Total == 1 && InvoiceRunPolicy.IsKind(run.Kind)).Select(run => run.Id).ToArray();
+        if (ids.Length == 0) return [];
+        var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.RunId)).ToListAsync(cancellationToken);
+        var states = await InvoiceRuns.StatesAsync(db, tenantId, items, timeProvider.GetUtcNow(), cancellationToken);
+        return items.ToDictionary(item => item.RunId, item => (item.Label, InvoiceRunPolicy.StepCode(states[item.Id])));
     }
 
     public async Task<IReadOnlyList<Guid>> OpenSubjectsAsync(Guid tenantId, CancellationToken cancellationToken) =>
         await db.Set<BackgroundRunItem>().AsNoTracking()
-            .Where(x => x.TenantId == tenantId && (x.Status == BackgroundRunItemStatuses.Queued || x.Status == BackgroundRunItemStatuses.Running))
+            .Where(x => x.TenantId == tenantId && x.SubjectType == ReturnBulkActionPolicy.SubjectType && (x.Status == BackgroundRunItemStatuses.Queued || x.Status == BackgroundRunItemStatuses.Running))
             .Select(x => x.SubjectId).Distinct().ToListAsync(cancellationToken);
 
     public async Task<BackgroundRunDetailView?> DetailAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)

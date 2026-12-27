@@ -174,7 +174,7 @@
 ~          "IdempotencyKey": "golden:v1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-v1",
-=20  Tables[Invoice].Rows[1].EttnUuid
+=21  Tables[Invoice].Rows[1].EttnUuid
 ~          "EttnUuid": "uuid-v2",
 =1  Tables[Invoice].Rows[1].Id
 ~          "Id": "invoice-v2",
@@ -183,7 +183,7 @@
 ~          "IssuedAt": "T+00:00:14",
 =5  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-v2",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:18",
 =10  Tables[Invoice].Rows[2].EttnUuid
 ~          "EttnUuid": null,
@@ -197,7 +197,7 @@
 ~          "LastErrorCode": "GOLDEN_OPEN",
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-v4",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:39",
@@ -210,7 +210,7 @@
 ~          "LastErrorCode": "GOLDEN_OPEN",
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-v3",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:29",
@@ -225,7 +225,7 @@
 ~          "LastErrorCode": "GOLDEN_REFUSED",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-v5",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "Rejected",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:49",
@@ -257,6 +257,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Submitting",
 +          "TaxExclusiveTotal": 100.0000,

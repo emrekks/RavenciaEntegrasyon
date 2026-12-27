@@ -239,6 +239,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Submitted",
 +          "TaxExclusiveTotal": 100.0000,
@@ -248,7 +249,7 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 3
 +        },
-@ 464-498 "\"uuid-m7\""→"null"  Tables[Invoice].Rows[1]
+@ 464-499 "\"uuid-m7\""→"null"  Tables[Invoice].Rows[1]
 =9
 ~          "Id": "invoice-m1",
 ~          "IdempotencyKey": "golden:m1",
@@ -259,41 +260,41 @@
 ~          "LastErrorCode": "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN",
 =4
 ~          "OrderId": "order-m1",
-=5
+=6
 ~          "Status": "UnknownResult",
 =3
 ~          "UpdatedAt": "T+00:00:07",
 =3
-@ 499-533 "m1"→"m2"  Tables[Invoice].Rows[2]
+@ 500-535 "m1"→"m2"  Tables[Invoice].Rows[2]
 =15
 ~          "IssuedAt": "T+00:00:14",
 ~          "LastErrorCode": "INVOICE_SUBMISSION_CANCELLED",
-=14
+=15
 ~          "UpdatedAt": "T+00:00:17",
 =3
-@ 534-568 "m2"→"m3"  Tables[Invoice].Rows[3]
+@ 536-571 "m2"→"m3"  Tables[Invoice].Rows[3]
 =15
 ~          "IssuedAt": "T+00:00:23",
-=15
+=16
 ~          "UpdatedAt": "T+00:00:26",
 =3
-@ 569-603 "m3"→"m4"  Tables[Invoice].Rows[4]
+@ 572-607 "m3"→"m4"  Tables[Invoice].Rows[4]
 =15
 ~          "IssuedAt": "T+00:00:32",
 ~          "LastErrorCode": "INVOICE_SUBMISSION_OUTCOME_UNKNOWN",
-=14
+=15
 ~          "UpdatedAt": "T+00:00:37",
 =3
-@ 604-638 "m4"→"m5"  Tables[Invoice].Rows[5]
+@ 608-643 "m4"→"m5"  Tables[Invoice].Rows[5]
 =15
 ~          "IssuedAt": null,
-=15
+=16
 ~          "UpdatedAt": "T+00:00:40",
 =1
 ~          "Version": 2
 =1
-@ 639-673 "m5"→"m6"  Tables[Invoice].Rows[6]
-=31
+@ 644-679 "m5"→"m6"  Tables[Invoice].Rows[6]
+=32
 ~          "UpdatedAt": "T+00:00:43",
 =2
 ~        }
@@ -318,17 +319,17 @@
 +          "VatAmount": 20.0000,
 +          "VatRate": 20.0000
 +        },
-@ 714-729 "m1"→"m2"  Tables[InvoiceLine].Rows[1]
+@ 721-736 "m1"→"m2"  Tables[InvoiceLine].Rows[1]
 =16
-@ 730-745 "m2"→"m3"  Tables[InvoiceLine].Rows[2]
+@ 737-752 "m2"→"m3"  Tables[InvoiceLine].Rows[2]
 =16
-@ 746-761 "m3"→"m4"  Tables[InvoiceLine].Rows[3]
+@ 753-768 "m3"→"m4"  Tables[InvoiceLine].Rows[3]
 =16
-@ 762-777 "m4"→"m5"  Tables[InvoiceLine].Rows[4]
+@ 769-784 "m4"→"m5"  Tables[InvoiceLine].Rows[4]
 =16
-@ 778-793 "m5"→"m6"  Tables[InvoiceLine].Rows[5]
+@ 785-800 "m5"→"m6"  Tables[InvoiceLine].Rows[5]
 =16
-@ 794-809 "m6"→"m7"  Tables[InvoiceLine].Rows[6]
+@ 801-816 "m6"→"m7"  Tables[InvoiceLine].Rows[6]
 =15
 ~        }
 +      ]
@@ -345,27 +346,27 @@
 +          "Role": "RECEIVER",
 +          "TenantId": "tenant"
 +        },
-@ 831-839 "m1"→"m2"  Tables[InvoicePartySnapshot].Rows[1]
+@ 838-846 "m1"→"m2"  Tables[InvoicePartySnapshot].Rows[1]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtMiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tMiIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 840-848 "m2"→"m3"  Tables[InvoicePartySnapshot].Rows[2]
+@ 847-855 "m2"→"m3"  Tables[InvoicePartySnapshot].Rows[2]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtMyIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tMyIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 849-857 "m3"→"m4"  Tables[InvoicePartySnapshot].Rows[3]
+@ 856-864 "m3"→"m4"  Tables[InvoicePartySnapshot].Rows[3]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtNCIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tNCIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 858-866 "m4"→"m5"  Tables[InvoicePartySnapshot].Rows[4]
+@ 865-873 "m4"→"m5"  Tables[InvoicePartySnapshot].Rows[4]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtNSIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tNSIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 867-875 "m5"→"m6"  Tables[InvoicePartySnapshot].Rows[5]
+@ 874-882 "m5"→"m6"  Tables[InvoicePartySnapshot].Rows[5]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtNiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tNiIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 876-884 "m6"→"m7"  Tables[InvoicePartySnapshot].Rows[6]
+@ 883-891 "m6"→"m7"  Tables[InvoicePartySnapshot].Rows[6]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJtNyIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1tNyIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =2
@@ -436,7 +437,7 @@
 +          "StartedAt": "T+00:00:15",
 +          "TenantId": "tenant"
 +        },
-@ 946-959 "17"→"26"  Tables[InvoiceSubmissionAttempt].Rows[3]
+@ 953-966 "17"→"26"  Tables[InvoiceSubmissionAttempt].Rows[3]
 =5
 ~          "ExternalReference": "uuid-m3",
 ~          "Id": "id9",
@@ -458,7 +459,7 @@
 +          "StartedAt": "T+00:00:33",
 +          "TenantId": "tenant"
 +        },
-@ 974-987 "37"→"43"  Tables[InvoiceSubmissionAttempt].Rows[5]
+@ 981-994 "37"→"43"  Tables[InvoiceSubmissionAttempt].Rows[5]
 =5
 ~          "ExternalReference": null,
 ~          "Id": "attempt-m6-1",
@@ -466,7 +467,7 @@
 =3
 ~          "StartedAt": "T-02:00:00",
 =2
-@ 918-931 "\"T-02:59:55\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[6]
+@ 925-938 "\"T-02:59:55\""→"null"  Tables[InvoiceSubmissionAttempt].Rows[6]
 =4
 ~          "ErrorCode": null,
 ~          "ExternalReference": "ettn-7",
@@ -488,7 +489,7 @@
 +          "StartedAt": "T-02:00:00",
 +          "TenantId": "tenant"
 +        },
-@ 1016-1029 "T-01:59:55"→"T+00:00:40"  Tables[InvoiceSubmissionAttempt].Rows[8]
+@ 1023-1036 "T-01:59:55"→"T+00:00:40"  Tables[InvoiceSubmissionAttempt].Rows[8]
 =4
 ~          "ErrorCode": "INVOICE_SUBMISSION_OUTCOME_UNKNOWN",
 ~          "ExternalReference": "ettn-5",
@@ -570,7 +571,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1081-1117 "id12"→"id13"  Tables[Order].Rows[1]
+@ 1088-1124 "id12"→"id13"  Tables[Order].Rows[1]
 =14
 ~          "ExternalOrderId": "m2",
 =1
@@ -578,7 +579,7 @@
 =8
 ~          "OrderNumber": "m2",
 =11
-@ 1118-1154 "id13"→"id14"  Tables[Order].Rows[2]
+@ 1125-1161 "id13"→"id14"  Tables[Order].Rows[2]
 =14
 ~          "ExternalOrderId": "m3",
 =1
@@ -586,7 +587,7 @@
 =8
 ~          "OrderNumber": "m3",
 =11
-@ 1155-1191 "id14"→"id15"  Tables[Order].Rows[3]
+@ 1162-1198 "id14"→"id15"  Tables[Order].Rows[3]
 =14
 ~          "ExternalOrderId": "m4",
 =1
@@ -594,7 +595,7 @@
 =8
 ~          "OrderNumber": "m4",
 =11
-@ 1192-1228 "id15"→"id16"  Tables[Order].Rows[4]
+@ 1199-1235 "id15"→"id16"  Tables[Order].Rows[4]
 =14
 ~          "ExternalOrderId": "m5",
 =1
@@ -602,7 +603,7 @@
 =8
 ~          "OrderNumber": "m5",
 =11
-@ 1229-1265 "id16"→"id17"  Tables[Order].Rows[5]
+@ 1236-1272 "id16"→"id17"  Tables[Order].Rows[5]
 =14
 ~          "ExternalOrderId": "m6",
 =1
@@ -610,7 +611,7 @@
 =8
 ~          "OrderNumber": "m6",
 =11
-@ 1266-1302 "id17"→"id18"  Tables[Order].Rows[6]
+@ 1273-1309 "id17"→"id18"  Tables[Order].Rows[6]
 =14
 ~          "ExternalOrderId": "m7",
 =1
@@ -649,17 +650,17 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 1345-1369 "m1"→"m2"  Tables[OrderLine].Rows[1]
+@ 1352-1376 "m1"→"m2"  Tables[OrderLine].Rows[1]
 =25
-@ 1370-1394 "m2"→"m3"  Tables[OrderLine].Rows[2]
+@ 1377-1401 "m2"→"m3"  Tables[OrderLine].Rows[2]
 =25
-@ 1395-1419 "m3"→"m4"  Tables[OrderLine].Rows[3]
+@ 1402-1426 "m3"→"m4"  Tables[OrderLine].Rows[3]
 =25
-@ 1420-1444 "m4"→"m5"  Tables[OrderLine].Rows[4]
+@ 1427-1451 "m4"→"m5"  Tables[OrderLine].Rows[4]
 =25
-@ 1445-1469 "m5"→"m6"  Tables[OrderLine].Rows[5]
+@ 1452-1476 "m5"→"m6"  Tables[OrderLine].Rows[5]
 =25
-@ 1470-1494 "m6"→"m7"  Tables[OrderLine].Rows[6]
+@ 1477-1501 "m6"→"m7"  Tables[OrderLine].Rows[6]
 =24
 ~        }
 +      ]
@@ -685,7 +686,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1525-1542 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1532-1549 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -731,25 +732,25 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 1566-1595 "m1"→"m2"  Tables[ShipmentPackage].Rows[1]
+@ 1573-1602 "m1"→"m2"  Tables[ShipmentPackage].Rows[1]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:12",
 =13
 ~          "UpdatedAt": "T+00:00:12",
 =2
-@ 1596-1625 "m2"→"m3"  Tables[ShipmentPackage].Rows[2]
+@ 1603-1632 "m2"→"m3"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:21",
 =13
 ~          "UpdatedAt": "T+00:00:21",
 =2
-@ 1626-1655 "m3"→"m4"  Tables[ShipmentPackage].Rows[3]
+@ 1633-1662 "m3"→"m4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:30",
 =13
 ~          "UpdatedAt": "T+00:00:30",
 =2
-@ 1656-1685 "m4"→"m5"  Tables[ShipmentPackage].Rows[4]
+@ 1663-1692 "m4"→"m5"  Tables[ShipmentPackage].Rows[4]
 =13
 ~          "MarketplaceInvoiceObservedAt": null,
 ~          "MarketplaceInvoiceRawStatus": null,
@@ -759,9 +760,9 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1686-1715 "m5"→"m6"  Tables[ShipmentPackage].Rows[5]
+@ 1693-1722 "m5"→"m6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1656-1685 "m4"→"m7"  Tables[ShipmentPackage].Rows[6]
+@ 1663-1692 "m4"→"m7"  Tables[ShipmentPackage].Rows[6]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:46",
 =13

@@ -102,6 +102,7 @@
           "PackageId": null,
           "PayableTotal": 120.0000,
           "ProviderConnectionId": "provider-connection",
+          "RemovedUnitChoicesJson": null,
           "SequencePurpose": "SALE",
           "Status": "Submitted",
           "TaxExclusiveTotal": 100.0000,

@@ -176,7 +176,8 @@ internal static class InvoiceAdjustmentTracking
         var what = sale.CancelledUnits > 0
             ? $"{sale.Titles.Count} ürün iptal ya da iade edildi ({sale.CancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)"
             : $"{sale.Titles.Count} ürünün iadesi kabul edildi";
-        var summary = $"{orderNumber} siparişinde fatura kesildikten sonra {what}"
+        // Units the owner knowingly included came back before the invoice (InvoiceRemovedUnitChoicePolicy): the note does not say "after".
+        var summary = $"{orderNumber} siparişinde {(invoice.RemovedUnitChoicesJson is null ? "fatura kesildikten sonra " : string.Empty)}{what}"
             + (sale.Titles.Count > 0 ? $" ({string.Join(", ", sale.Titles.Take(5))}{(sale.Titles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
             + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status switch { InvoiceStatus.ManualReview => "incelemede", InvoiceStatus.Completed => DeliveredWords, _ => DeliveryGoesOnWords })}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
         // An open note that differs only in whether the marketplace has the link yet gets the current words; it is the same situation,

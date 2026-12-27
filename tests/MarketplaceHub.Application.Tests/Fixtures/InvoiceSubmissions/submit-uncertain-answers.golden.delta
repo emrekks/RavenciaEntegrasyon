@@ -151,7 +151,7 @@
 ~          "LastErrorCode": "EFATURAM_SUBMIT_ANSWER_UNREADABLE",
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-l2",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:19",
@@ -167,7 +167,7 @@
 ~          "LastErrorCode": "EFATURAM_SUBMIT_ANSWER_UNREADABLE",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-l4",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:40",
@@ -183,7 +183,7 @@
 ~          "LastErrorCode": "EFATURAM_SUBMIT_ANSWER_UNREADABLE",
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-l1",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:08",
@@ -198,7 +198,7 @@
 ~          "LastErrorCode": "GOLDEN_CONFLICT",
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-l5",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:51",
@@ -213,7 +213,7 @@
 ~          "LastErrorCode": "EFATURAM_SUBMIT_ANSWER_UNREADABLE",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-l3",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:30",

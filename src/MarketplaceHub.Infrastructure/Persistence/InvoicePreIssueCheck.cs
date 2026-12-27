@@ -72,23 +72,24 @@ internal static class InvoicePreIssueCheck
         // Returns that came after the approval change the lines and the amount: the issue stops and asks the owner
         // again (owner's rule of 5 Nov 2026), the remainder is never issued on its own.
         var returned = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
-        var units = InvoiceSaleReturns.Units(activeLines, returned);
-        if (InvoiceSaleReturnPolicy.Classify(units) == InvoiceSaleReturnScope.Full)
+        if (InvoiceSaleReturnPolicy.Classify(InvoiceSaleReturns.Units(activeLines, returned)) == InvoiceSaleReturnScope.Full)
         {
             // Every unit came back: issued only with the owner's "Yine de Kes" recorded on the invoice (owner, 1 Dec 2026), and
             // then for the whole sale it was drafted for. No automatic path ever records it.
             if (invoice.NoInvoiceDueAcknowledgedAt is null) return InvoiceIssuePolicy.OrderFullyReturned;
             returned = new Dictionary<Guid, decimal>();
-            units = InvoiceSaleReturns.Units(activeLines, returned);
         }
-        // Cancelled units are left out of the amount (owner, 1 Dec 2026), as the draft did (InvoiceSaleReturns.WithoutCancelled);
-        // never with a guessed share of a discount (review 1 Dec 2026).
+        // Returned and cancelled units are left out of the amount, but for those the owner included in this invoice, as the draft did
+        // (InvoiceSaleChoice); never with a guessed share of a discount (review 1 Dec 2026).
         var resolved = InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
             packages.Select(x => new InvoicePackageTotalSource(x.NetAmount, x.GrossAmount, x.DiscountAmount)).ToArray());
-        if (InvoiceSaleReturns.CancelledAmbiguous(orderLines, resolved)) return InvoiceIssuePolicy.DiscountNotAllocatable;
-        var totals = InvoiceSaleReturns.WithoutCancelled(orderLines, resolved);
-        if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returned), totals)) return InvoiceIssuePolicy.DiscountNotAllocatable;
-        return await CompareAsync(db, invoice, order, platformCode, activeLines, returned, totals, cancellationToken);
+        if (!await InvoiceSaleChoice.KeptChoicesStandAsync(db, invoice, cancellationToken)) return Changed(InvoiceRemovedUnitChoicePolicy.ChangedDetail);
+        var included = InvoiceRemovedUnitChoicePolicy.Read(invoice.RemovedUnitChoicesJson);
+        var choice = await InvoiceSaleChoice.ResolveAsync(db, order, orderLines, activeLines, returned, resolved, included, ask: included is { Count: > 0 }, cancellationToken);
+        if (choice.Refusal is { } unclear) return unclear;
+        // Included units whose amount can no longer be known at all are not left out on their own.
+        if (!InvoiceRemovedUnitChoicePolicy.Takes(included, choice.Asked)) return InvoiceIssuePolicy.DiscountNotAllocatable;
+        return await CompareAsync(db, invoice, order, platformCode, choice.Basis!.ActiveLines, choice.Basis.Returned, choice.Basis.Totals, cancellationToken);
     }
 
     /// <summary>
@@ -183,7 +184,7 @@ internal static class InvoicePreIssueCheck
         return null;
     }
 
-    private static InvoiceIssueRefusal Changed(string detail) => new(InvoiceIssuePolicy.PreIssueChangedCode,
+    internal static InvoiceIssueRefusal Changed(string detail) => new(InvoiceIssuePolicy.PreIssueChangedCode,
         $"Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş: {detail} Fatura kesilmedi ve yeniden onayınızı bekliyor; güncel önizlemeyi açıp kontrol edin.");
 
     private static InvoiceIssueRefusal Uncertain(string detail) => new(InvoiceIssuePolicy.PreIssueReceiverUncertainCode, $"{detail} {InvoiceIssuePolicy.PreIssueUncertainWayOut}");

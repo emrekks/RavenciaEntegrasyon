@@ -2,7 +2,8 @@ namespace MarketplaceHub.Application;
 
 // Background runs (BackgroundRun): work the owner started that goes on in the background, told by two notices only, the
 // start (the browser, when the request is accepted) and the end (the server, "background-run:{id}"). The bell's Çalışanlar
-// tab lists the running ones. The bulk return decision is the first kind (owner, 17 Dec 2026).
+// tab lists the running ones. The bulk return decision is the first kind (owner, 17 Dec 2026); the invoices the owner confirms
+// are the others (InvoiceRunPolicy).
 public static class BackgroundRunKinds
 {
     public const string ReturnBulkApprove = "RETURN_BULK_APPROVE";
@@ -44,8 +45,9 @@ public static class BackgroundRunPolicy
     public const int NoticeNamedItems = 50;
 }
 
+// Label and Step: the order number and the step code (InvoiceRunPolicy.StepCode) of a run of one invoice, null otherwise.
 public sealed record BackgroundRunView(Guid Id, string Kind, string Title, string Status, int Total, int Succeeded, int Failed, int Unknown, int Running, int Queued,
-    DateTimeOffset StartedAt, IReadOnlyList<string> PlatformCodes, DateTimeOffset? CompletedAt);
+    DateTimeOffset StartedAt, IReadOnlyList<string> PlatformCodes, DateTimeOffset? CompletedAt, string? Label = null, string? Step = null);
 
 public sealed record BackgroundRunItemView(Guid Id, Guid SubjectId, string Label, string? PlatformCode, string Status, string? Message, Guid? JobId, DateTimeOffset? CompletedAt);
 

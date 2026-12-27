@@ -100,7 +100,7 @@
 ~          "IdempotencyKey": "golden:c1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-c1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplacePending",
 =15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-c2",
@@ -108,7 +108,7 @@
 ~          "IdempotencyKey": "golden:c2",
 =10  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-c2",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:16",
 =1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
@@ -118,7 +118,7 @@
 ~          "IdempotencyKey": "golden:c3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-c3",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "MarketplacePending",
 =16  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-c1",

@@ -426,14 +426,16 @@ public sealed record RemoteCancelledOrderLine(string OrderNumber, string? LineIt
 // (InvoiceNoInvoiceDuePolicy). Without it an order whose every unit was returned (INVOICE_ORDER_FULLY_RETURNED)
 // or cancelled (INVOICE_ORDER_FULLY_CANCELLED) is refused; with it the whole original sale is invoiced.
 // VatRateChoices: the rates the owner picked for the lines whose reported VAT rate is not the panel's (InvoiceVatRateConflictPolicy).
+// RemovedUnitChoices: the returned or cancelled units he includes (InvoiceRemovedUnitChoicePolicy); left out of a preview, the ones
+// kept on the order's unsent invoice count.
 public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false, bool AcknowledgeNoInvoiceDue = false,
-    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null, IReadOnlyList<InvoiceRemovedUnitChoice>? RemovedUnitChoices = null);
 public sealed record InvoiceWorkspacePreviewRequest(IReadOnlyList<InvoiceWorkspacePreviewTarget> Items, bool IncludeInternetSalesInfo = false);
 public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false,
-    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null, IReadOnlyList<InvoiceRemovedUnitChoice>? RemovedUnitChoices = null);
 public sealed record InvoiceWorkspacePreviewConfirmRequest(IReadOnlyList<InvoiceWorkspacePreviewConfirmation> Items, bool IncludeInternetSalesInfo = false);
 public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest, bool AcknowledgeNoInvoiceDue = false,
-    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null, IReadOnlyList<InvoiceRemovedUnitChoice>? RemovedUnitChoices = null);
 // The invoice draft's line as E-Faturam receives it (TrendyolEFaturamInvoicePayload.Figures): InvoiceUnitPrice the VAT-exclusive
 // unit price before the discount, LineExtensionAmount quantity times it, TaxableAmount after the discount (the VAT base).
 // UnitPrice stays the order's VAT-inclusive price.
@@ -504,10 +506,14 @@ public sealed record InvoiceWorkspacePreviewItem(
     bool NoInvoiceDueForGood = false,
     // "KDV Oranı Uyuşmuyor": the lines whose rate the owner is asked, each with his pick once the request carried one that
     // stands; null when there are none. While one is open CanConfirm is false and Lines, Totals carry no draft.
-    IReadOnlyList<InvoiceVatRateConflict>? VatRateConflicts = null);
+    IReadOnlyList<InvoiceVatRateConflict>? VatRateConflicts = null,
+    // "İade edilen ürün faturaya dahil edilsin mi?": the returned and cancelled units of a partly returned or cancelled order, each
+    // left out unless Included; null when nothing is asked. Lines and Totals carry no draft while the choice has no exact amount.
+    IReadOnlyList<InvoiceRemovedUnits>? RemovedUnits = null);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
-public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
+// RunId: the background run that follows the queued invoices and tells their end in the bell (InvoiceRunPolicy); null when there is none.
+public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items, Guid? RunId = null);
 // ErrorCode: the invoice's error code beside Message, read through the panel's reasons table (invoice-failure-reasons.ts).
 public sealed record InvoiceWorkspaceConfirmItemResult(Guid PackageId, Guid? InvoiceId, Guid? JobId, string Status, string Action, string Message, string? ErrorCode = null);
 public sealed record InvoiceListView(Guid Id, string OrderNumber, string InvoiceType, string Status, string Currency, decimal PayableTotal, string? InvoiceNumber, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, long Version);

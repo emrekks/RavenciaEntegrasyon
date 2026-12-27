@@ -143,6 +143,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,
@@ -168,7 +169,7 @@
 ~          "LastErrorCode": "INVOICE_PROVIDER_IDENTITY_TAKEN",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-q3",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:35",
 =1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
@@ -181,7 +182,7 @@
 ~          "LastErrorCode": "INVOICE_PROVIDER_IDENTITY_TAKEN",
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-q1",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
 =1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
@@ -194,7 +195,7 @@
 ~          "LastErrorCode": "INVOICE_PROVIDER_IDENTITY_TAKEN",
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-q2",
-=9  Tables[Invoice].Rows[3].UpdatedAt
+=10  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:22",
 =1  Tables[Invoice].Rows[3].Version
 ~          "Version": 3
@@ -207,7 +208,7 @@
 ~          "LastErrorCode": "INVOICE_PROVIDER_IDENTITY_TAKEN",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-q5",
-=6  Tables[Invoice].Rows[4].TaxExclusiveTotal
+=7  Tables[Invoice].Rows[4].TaxExclusiveTotal
 ~          "TaxExclusiveTotal": 100.0000,
 ~          "TaxTotal": 20.0000,
 =1  Tables[Invoice].Rows[4].UpdatedAt
@@ -222,7 +223,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[5].OrderId
 ~          "OrderId": "order-q4",
-=5  Tables[Invoice].Rows[5].Status
+=6  Tables[Invoice].Rows[5].Status
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[5].UpdatedAt
 ~          "UpdatedAt": "T+00:00:40",

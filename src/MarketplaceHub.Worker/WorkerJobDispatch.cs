@@ -34,7 +34,10 @@ internal static class WorkerJobDispatch
             case JobRoute.Marketplace:
                 return await services.GetRequiredService<IMarketplaceJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken, job.Id);
             case JobRoute.Invoicing:
-                return await services.GetRequiredService<IInvoicingJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
+                var invoiced = await services.GetRequiredService<IInvoicingJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
+                // An invoice delivered by this job leaves Çalışanlar and is told at once; any other end waits for the sweep.
+                if (invoiced.Succeeded && services.GetService<IInvoiceRunService>() is { } runs) await runs.SettleInvoiceAsync(job.TenantId, job.PayloadJson);
+                return invoiced;
             default:
                 return JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {job.JobType}");
         }

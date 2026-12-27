@@ -41,7 +41,7 @@
 ~          "LastErrorCode": "EXTERNAL_WRITES_DISABLED",
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-o1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:06",

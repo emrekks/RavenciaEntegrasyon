@@ -155,6 +155,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         if (preview.NoInvoiceDueAcknowledged) invoice.NoInvoiceDueAcknowledgedAt ??= timeProvider.GetUtcNow();
         // The VAT rates picked in this confirmation replace the earlier ones, for the last check before issuing.
         invoice.VatRateChoicesJson = InvoiceVatRateConflictPolicy.Write(preview.VatRateConflicts);
+        // So do the returned or cancelled units he included; the draft's lines were compared with them above.
+        invoice.RemovedUnitChoicesJson = InvoiceRemovedUnitChoicePolicy.Write(preview.RemovedUnits);
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -179,7 +181,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
         var created = await drafts.CreateDraftAsync(tenantId,
             new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged,
-                InvoiceVatRateConflictPolicy.Choices(preview.VatRateConflicts)),
+                InvoiceVatRateConflictPolicy.Choices(preview.VatRateConflicts), InvoiceRemovedUnitChoicePolicy.Choices(preview.RemovedUnits)),
             orderDraftKey, cancellationToken);
         if (!created.Succeeded)
         {

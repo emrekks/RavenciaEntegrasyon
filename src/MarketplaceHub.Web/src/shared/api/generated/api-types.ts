@@ -359,6 +359,8 @@ export type BackgroundRunView = {
   startedAt: string
   platformCodes: string[]
   completedAt?: null | string
+  label?: null | string
+  step?: null | string
 }
 
 export type BrandListShrinkView = {
@@ -827,6 +829,7 @@ export type CreateInvoiceCommand = {
   includeInternetSalesInfo?: boolean
   acknowledgeNoInvoiceDue?: boolean
   vatRateChoices?: null | InvoiceVatRateChoice[]
+  removedUnitChoices?: null | InvoiceRemovedUnitChoice[]
 }
 
 export type CreateOrderPackageResult = {
@@ -1466,6 +1469,27 @@ export type InvoiceRecipientSummaryView = {
   fromIssuedInvoice: boolean
 }
 
+export type InvoiceRemovedUnitChoice = {
+  orderLineId: string
+  kind: string
+  orderedQuantity: number | string
+  cancelledQuantity: number | string
+  returnedQuantity: number | string
+}
+
+export type InvoiceRemovedUnits = {
+  orderLineId: string
+  kind: string
+  description: string
+  sku?: null | string
+  orderedQuantity: number
+  cancelledQuantity: number
+  returnedQuantity: number
+  included: boolean
+  canInclude: boolean
+  reason?: null | string
+}
+
 export type InvoiceReplacedView = {
   replaced: boolean
 }
@@ -1542,6 +1566,7 @@ export type InvoiceWorkspaceConfirmItemResult = {
 
 export type InvoiceWorkspaceConfirmResult = {
   items: InvoiceWorkspaceConfirmItemResult[]
+  runId?: null | string
 }
 
 export type InvoiceWorkspaceItemView = {
@@ -1669,6 +1694,7 @@ export type InvoiceWorkspacePreviewConfirmation = {
   previewDigest: string
   acknowledgeNoInvoiceDue?: boolean
   vatRateChoices?: null | InvoiceVatRateChoice[]
+  removedUnitChoices?: null | InvoiceRemovedUnitChoice[]
 }
 
 export type InvoiceWorkspacePreviewConfirmRequest = {
@@ -1731,6 +1757,7 @@ export type InvoiceWorkspacePreviewItem = {
   providerName?: null | string
   noInvoiceDueForGood: boolean
   vatRateConflicts?: null | InvoiceVatRateConflict[]
+  removedUnits?: null | InvoiceRemovedUnits[]
 }
 
 export type InvoiceWorkspacePreviewLine = {
@@ -1766,6 +1793,7 @@ export type InvoiceWorkspacePreviewTarget = {
   providerConnectionId: string
   acknowledgeNoInvoiceDue?: boolean
   vatRateChoices?: null | InvoiceVatRateChoice[]
+  removedUnitChoices?: null | InvoiceRemovedUnitChoice[]
 }
 
 export type InvoiceWorkspacePreviewTax = {

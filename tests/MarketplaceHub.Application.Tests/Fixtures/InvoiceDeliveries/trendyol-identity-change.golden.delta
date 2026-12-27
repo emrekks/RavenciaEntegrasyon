@@ -75,7 +75,7 @@
 ~          "LastErrorCode": "DELIVERY_RETRY_PAYLOAD_CHANGED",
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-i1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
@@ -87,7 +87,7 @@
 ~          "IdempotencyKey": "golden:i2",
 =10  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-i2",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:15",
 =1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
@@ -97,7 +97,7 @@
 ~          "IdempotencyKey": "golden:i3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-i3",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:27",
 =1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
@@ -133,7 +133,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 316-332 "08"→"20"  Tables[MarketplaceDelivery].Rows[1]
+@ 319-335 "08"→"20"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 ~          "ExternalReference": "PKG-i3",
@@ -159,7 +159,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 350-366 "10"→"22"  Tables[MarketplaceDelivery].Rows[3]
+@ 353-369 "10"→"22"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 ~          "ExternalReference": "PKG-i3",

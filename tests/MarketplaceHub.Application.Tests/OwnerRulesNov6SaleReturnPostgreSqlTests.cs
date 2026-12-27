@@ -174,7 +174,10 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var service = NewBillingService(db);
             var previewed = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
-            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, previewed.Error?.Code);
+            // Nothing to approve and no amount shown as it stands. Since 27 Dec 2026 it is a row and no refusal: including the returned unit
+            // can open it (InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests.RemovedUnits).
+            var asked = Assert.Single(previewed.Value!);
+            Assert.Equal((false, 0m, 0), (asked.CanConfirm, asked.PayableTotal, asked.Lines.Count));
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-partial-discount", CancellationToken.None);
             Assert.Equal((InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, 422), (draft.Error?.Code, draft.Error?.Status));
@@ -203,8 +206,9 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         {
             await using var db = fixture.CreateContext();
             var service = NewBillingService(db);
-            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
-                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Error?.Code);
+            var asked = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Value!);
+            Assert.Equal((false, 0m, 0), (asked.CanConfirm, asked.PayableTotal, asked.Lines.Count));
             Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-pcan-discount", CancellationToken.None)).Error?.Code);
             // Fatura Bekleyen says why before anyone tries, and no record was created for it.
@@ -250,7 +254,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var item = Assert.Single(uninvoiced.Items);
             Assert.True(item.CanCreateInvoice);
             Assert.Equal("PARTIAL", item.SaleReturnScope);
-            Assert.Equal("İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).", item.SaleReturnNote);
+            Assert.Equal("İade edilen ürünler, fatura önizlemesinde dahil etmezsen faturaya girmez: Kısmi iade ürünü (1 adet).", item.SaleReturnNote);
             Assert.Equal([1m, 0m], item.Lines!.OrderByDescending(line => line.UnitPrice).Select(line => line.ReturnedQuantity));
             // The amount column shows what the invoice will carry: the kept units' total, not the order's 250.
             Assert.Equal(150m, item.Amount);

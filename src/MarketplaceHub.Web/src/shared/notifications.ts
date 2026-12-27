@@ -88,6 +88,8 @@ export type NotificationContext = {
   groupMessage?: string
   /** Kept in the history even when the wording policy would leave it a toast (a connection test, for example). */
   record?: boolean
+  /** Shown on screen only, never kept in the history: the server's own notice tells the same result there. */
+  toastOnly?: boolean
   /** The button of the notification; by default the subject's page, else a page derived from the message. */
   target?: NotificationTarget | null
   /** Every record a batch touched (the detail lists up to ten, with their result). */
@@ -571,7 +573,7 @@ function normalizeInput(input: string | NotificationInput, kind: AppNotification
 export function appendNotification(input: string | NotificationInput, kind: AppNotification['kind'] = 'info', target?: NotificationTarget | null, details?: NotificationDetail[]) {
   const value = normalizeInput(input, kind, target, details)
   const message = value.message.trim()
-  if (!message) return null
+  if (!message || value.toastOnly) return null
   const title = value.title?.trim() || undefined
   const normalizedKind = normalizeNotificationKind(`${title ? `${title}: ` : ''}${message}`, value.kind ?? 'info')
   // An explicit kind from a producer that knows the outcome wins over the wording, except an error stays an error.

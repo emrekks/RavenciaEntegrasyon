@@ -108,10 +108,11 @@
 +      "InvoiceTypeCode": "SATIS",
 +      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
 +      "NoInvoiceDueForGood": false,
-+      "VatRateConflicts": null
++      "VatRateConflicts": null,
++      "RemovedUnits": null
 +    }
 +  },
-@ 2-112 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
+@ 2-113 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000200000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000200000007",
@@ -183,8 +184,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=8
-@ 2-112 "individual-earchive"→"partial-return"  [partial-return]
+=9
+@ 2-113 "individual-earchive"→"partial-return"  [partial-return]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000300000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000300000007",
@@ -233,8 +234,23 @@
 ~        "TaxInclusiveAmount": 60.00,
 ~        "PayableAmount": 60.00,
 ~        "AmountInWords": "YALNIZ: ALTMIŞ TÜRK LİRASI"
-=15
-@ 2-112 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
+=13
+~      "RemovedUnits": [
++        {
++          "OrderLineId": "6f1e0000-0000-7000-8000-000300000020",
++          "Kind": "RETURNED",
++          "Description": "İade edilen ürün",
++          "Sku": "GOLD-3-0",
++          "OrderedQuantity": 1.0000,
++          "CancelledQuantity": 0.0000,
++          "ReturnedQuantity": 1.0000,
++          "Included": false,
++          "CanInclude": true,
++          "Reason": null
++        }
++      ]
+=2
+@ 2-113 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000400000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000400000007",
@@ -252,8 +268,8 @@
 ~      "NoInvoiceDue": "CANCELLED",
 ~      "NoInvoiceDueAcknowledged": true,
 ~      "NoInvoiceDueMayBeTemporary": true,
-=54
-@ 2-112 "individual-earchive"→"multi-package"  [multi-package]
+=55
+@ 2-113 "individual-earchive"→"multi-package"  [multi-package]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000500000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000500000007",
@@ -291,7 +307,7 @@
 +        "wf-golden-5-second"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-5-package",
-=62
+=63
 +  {
 +    "Scenario": "existing-accepted",
 +    "Row": {
@@ -312,7 +328,7 @@
 +      "DiscountTotal": 0,
 +      "TaxTotal": 20.00,
 +      "PayableTotal": 120.0000,
-@ 373-388 "4"→"6"  [existing-accepted].Row.Lines
+@ 389-404 "4"→"6"  [existing-accepted].Row.Lines
 =11
 ~          "InvoiceUnitPrice": null,
 ~          "LineExtensionAmount": null,
@@ -348,10 +364,11 @@
 +      "InvoiceTypeCode": "SATIS",
 +      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
 +      "NoInvoiceDueForGood": false,
-+      "VatRateConflicts": null
++      "VatRateConflicts": null,
++      "RemovedUnits": null
 +    }
 +  },
-@ 2-112 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
+@ 2-113 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000700000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000700000007",
@@ -382,8 +399,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=8
-@ 2-112 "individual-earchive"→"vat-unknown"  [vat-unknown]
+=9
+@ 2-113 "individual-earchive"→"vat-unknown"  [vat-unknown]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000800000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000800000007",
@@ -399,8 +416,8 @@
 ~        "wf-golden-8-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-8-package",
-=62
-@ 765-875 "vat-unknown"→"manual-document"  [manual-document]
+=63
+@ 785-896 "vat-unknown"→"manual-document"  [manual-document]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000900000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000900000007",
@@ -417,7 +434,7 @@
 ~        "wf-golden-9-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-9-package",
-=61
+=62
 ~  }
 +]
 +

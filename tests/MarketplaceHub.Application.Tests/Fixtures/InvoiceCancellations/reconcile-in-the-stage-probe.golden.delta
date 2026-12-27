@@ -108,7 +108,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-k2",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Submitted",
 =15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-k3",
@@ -120,7 +120,7 @@
 ~          "LastErrorCode": "REMOTE_STATUS_300",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-k3",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "Rejected",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:05",
@@ -136,7 +136,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-k4",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "Accepted",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:08",
@@ -152,7 +152,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-k1",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "Submitted",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",

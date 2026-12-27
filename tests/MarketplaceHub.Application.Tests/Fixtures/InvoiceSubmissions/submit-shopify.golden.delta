@@ -109,7 +109,7 @@
 ~          "IssuedAt": "T+00:00:06",
 =5  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-s1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
 =1  Tables[Invoice].Rows[0].Version
 +          "Version": 4
@@ -140,6 +140,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Submitted",
 +          "TaxExclusiveTotal": 100.0000,
@@ -225,14 +226,14 @@
 +          "Currency": "TRY",
 +          "CustomerSearchName": "Golden Buyer",
 +          "CustomerSearchStamp": "id6",
-@ 381-385  Tables[Order].Rows[1].CustomerSnapshotJson
+@ 383-387  Tables[Order].Rows[1].CustomerSnapshotJson
 =5
 +          "DerivedStatus": "DELIVERED",
 +          "DiscountAmount": 0.0000,
 +          "ExternalOrderId": "s2",
 +          "GrossAmount": 120.0000,
 +          "Id": "order-s2",
-@ 391-395  Tables[Order].Rows[1].InvoiceAddressSnapshotJson
+@ 393-397  Tables[Order].Rows[1].InvoiceAddressSnapshotJson
 =5
 +          "LabelPrintedAt": null,
 +          "LastRemoteModifiedAt": "T-3.00:00:00",

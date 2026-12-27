@@ -3,7 +3,7 @@ import { returnedLineText, saleReturnTitle, workspaceInvoiceStatusFilterLabel } 
 import { invoiceGlyphKind, invoiceStatusProgress } from '../../shared/ui/invoice-state-glyph'
 import { fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, invoiceStatusLabel } from '../../shared/status-labels'
 
-// Owner's rule of 6 Nov 2026: returned units never go on a sale invoice not issued yet.
+// Owner's rules of 6 Nov and 27 Dec 2026: returned units stay off a sale invoice not issued yet unless he includes them in the preview.
 describe('returns before an order is invoiced', () => {
   it('names an order returned in full as one that gets no invoice', () => {
     expect(invoiceStatusLabel(fullyReturnedNoInvoiceStatus)).toBe('İade Edildi, Fatura Kesilmez')
@@ -22,7 +22,7 @@ describe('returns before an order is invoiced', () => {
   it('tells which units of a line the invoice leaves out', () => {
     expect(returnedLineText({ quantity: 3 })).toBeNull()
     expect(returnedLineText({ quantity: 3, returnedQuantity: 0 })).toBeNull()
-    expect(returnedLineText({ quantity: 3, returnedQuantity: 1 })).toBe('1 adet iade edildi, faturaya 2 adet girer')
-    expect(returnedLineText({ quantity: 2, returnedQuantity: 2 })).toBe('Tümü iade edildi, faturaya girmez')
+    expect(returnedLineText({ quantity: 3, returnedQuantity: 1 })).toBe('1 adet iade edildi; dahil etmezsen faturaya 2 adet girer')
+    expect(returnedLineText({ quantity: 2, returnedQuantity: 2 })).toBe('Tümü iade edildi; dahil etmezsen faturaya girmez')
   })
 })

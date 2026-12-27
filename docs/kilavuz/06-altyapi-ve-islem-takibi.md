@@ -791,10 +791,19 @@ _Son doğrulama: 9 Aralık 2026._
     kuralıyla gider, daha eskisi hiç gitmez. Kullanılamayan anahtar en çok 15 dakikada bir uyarı yazar.
     Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
 - **Çalışanlar** (üst çubukta zilin yanında, Sürüm Notları'nın sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
-  kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
+  kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı ve sahibin onayladığı faturalar (arka plan işlemi) ile kişinin panelden başlattığı
   pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).
   Biten iş listeden ve sayaçtan hemen kalkar, açık kartı da kapanır; liste boşsa "Çalışan İşlem Yok" yazar. Sonuç zile düşer:
   - Toplu iade kararı: sunucunun tek bitiş bildirimi (`background-run:`; başlık, kaç iadenin sonuçlandığı, hatalar, iadeler).
+  - Fatura (sahip kararı, 27 Ara 2026; `InvoiceRunContracts.cs` › `InvoiceRunPolicy`; `InvoiceRuns.cs` › `SettleAsync`): "Onayla ve Faturayı Kes" (tek ya da toplu) ile Tekrar Dene ve
+    Tekrar Gönder, onaydan zincirin sonuna kadar tek satırdır. Tek faturada başlık "Fatura Kesiliyor" (yalnız iletimse "Fatura İletiliyor"), sipariş numarası, pazaryeri
+    ve adım yazar: Kesiliyor, E-Faturam Onayı Bekleniyor, Pazaryerine İletiliyor. Topluda "4 Fatura Kesiliyor" ve kaçının sonuçlandığı yazar; kart açılınca faturalar görünür.
+    Nerede olduğu faturanın kaydından okunur, bir işin cevabından değil: sekme kapansa, sunucu yeniden başlasa ya da iletim saatlerce yeniden denense de satır sürer.
+    Pazaryerine iletilen fatura işi biter bitmez, diğer sonlar 2 dk'lık süpürmede kapanır. Hiçbir satır sonsuza kadar açık kalmaz: 3 günün sonunda, kesilmemiş ve bekleyen
+    işi olmayan faturada 2 saat hareketsizlikten sonra "sonucu bilinmiyor" diye kapanır. Kayıt yazılamazsa fatura yine kesilir, yalnız satırı olmaz.
+    Bitişi zile sunucu yazar, tek bildirimle: "Fatura kesildi ve Hepsiburada'ya iletildi."; topluda sayılarla (kaçı iletildi, kaçı iletilemedi, kesilmedi ya da belirsiz).
+    Başlatan ekranın "Fatura Kesildi" yazısı ekranda görünür, zile ayrıca yazılmaz. Tek faturanın sorunu fatura sorun bildiriminde (4.4) söylendiyse ikinci kez yazılmaz;
+    sonucu bilinmeyen fatura "kesildi" diye anlatılmaz.
   - Pazaryeri gönderimi: önce gönderimi başlatan ekranın sonucu (tarayıcı işi izler, sonucu bildirim kutusuna yazar ve
     anlattığı işleri bildirimde `settledJobIds` olarak adlandırır). Hiçbir tarayıcı anlatmadıysa (sekme ya da pencere kapandı,
     sayfa yenilendi, gönderim tarayıcının 30 dakikalık takibinden uzun sürdü) sunucu anlatır: gönderimin son işi kuyruğa
@@ -804,7 +813,7 @@ _Son doğrulama: 9 Aralık 2026._
     Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer; işi biten ama sonucu bilinmeyen gönderim
     "gönderildi ama sonucu bilinmiyor" diye bilgi olarak düşer, tamamlandı demez. Yeni bir güncellemenin yerini aldığı gönderim
     anlatılmaz (yenisi anlatır); otomatik gönderimler (gece, sipariş stoku, fiyat değişikliği) hiç anlatılmaz.
-  (`RunningWorkButton.tsx`, `RunningWorkList.tsx`; `BackgroundRunService.cs` › `ActiveAsync`; `RunningSendNoticeText.cs` ›
+  (`RunningWorkButton.tsx`, `RunningWorkList.tsx`; `InvoiceRunService.cs` › `StartAsync`; `BackgroundRunService.cs` › `ActiveAsync`; `RunningSendNoticeText.cs` ›
   `RunningSendNoticePolicy`; `RunningSendNotices.cs` › `RaiseAsync`, Worker'ın 2 dk'lık etki süpürmesiyle; `notifications.ts` ›
   `settledSendJobs`.)
 

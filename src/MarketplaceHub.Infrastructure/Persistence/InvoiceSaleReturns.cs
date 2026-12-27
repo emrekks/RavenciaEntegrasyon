@@ -121,7 +121,10 @@ internal static class InvoiceSaleReturns
     /// The lines of the whole original sale of a fully cancelled order the owner invoices anyway (owner, 1 Dec 2026, with
     /// the acknowledgement): every line at its ordered quantity, as if nothing had been cancelled. Read-only copies.
     /// </summary>
-    public static IReadOnlyList<OrderLine> WholeSaleLines(IEnumerable<OrderLine> lines) => lines.Where(line => line.OrderedQuantity > 0).Select(line => new OrderLine
+    public static IReadOnlyList<OrderLine> WholeSaleLines(IEnumerable<OrderLine> lines) => lines.Where(line => line.OrderedQuantity > 0).Select(WithNothingCancelled).ToList();
+
+    /// <summary>A read-only copy of the line at its ordered quantity.</summary>
+    public static OrderLine WithNothingCancelled(OrderLine line) => new()
     {
         Id = line.Id,
         TenantId = line.TenantId,
@@ -144,7 +147,7 @@ internal static class InvoiceSaleReturns
         DesiSnapshot = line.DesiSnapshot,
         RawStatus = line.RawStatus,
         Version = line.Version
-    }).ToList();
+    };
 
     /// <summary>The cancelled units cannot leave these totals without a guess (InvoiceSaleReturnPolicy.IsAmbiguous).</summary>
     public static bool CancelledAmbiguous(IEnumerable<OrderLine> lines, InvoiceOrderTotals totals) =>

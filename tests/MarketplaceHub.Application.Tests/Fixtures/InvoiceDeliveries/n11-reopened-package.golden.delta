@@ -130,6 +130,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,
@@ -139,37 +140,37 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 3
 +        },
-@ 202-236 "o1"→"o2"  Tables[Invoice].Rows[1]
+@ 202-237 "o1"→"o2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
 ~          "LastErrorCode": "PLATFORM_INVOICE_ALREADY_PRESENT",
-=10
+=11
 ~          "Status": "ManualReview",
 =3
 ~          "UpdatedAt": "T+00:00:15",
 =1
 ~          "Version": 2
 =1
-@ 237-271 "o2"→"o3"  Tables[Invoice].Rows[2]
+@ 238-273 "o2"→"o3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:19",
 =3
-@ 272-306 "o3"→"o4"  Tables[Invoice].Rows[3]
+@ 274-309 "o3"→"o4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:23",
 =3
-@ 202-236 "o1"→"o5"  Tables[Invoice].Rows[4]
+@ 202-237 "o1"→"o5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:34",
 =3
-@ 202-236 "03"→"2.00"  Tables[Invoice].Rows[5]
+@ 202-237 "03"→"2.00"  Tables[Invoice].Rows[5]
 =8
 ~          "ExternalReference": "remote-cancelled-o1",
 ~          "Id": "cancelled-invoice-o1",
@@ -180,7 +181,7 @@
 ~          "IssuedAt": "T-2.00:00:00",
 =4
 ~          "OrderFiscalGuarded": false,
-=5
+=6
 ~          "SequencePurpose": "REPLACED",
 ~          "Status": "Cancelled",
 =3
@@ -188,12 +189,12 @@
 =1
 ~          "Version": 1
 =1
-@ 377-411 "o1"→"o3"  Tables[Invoice].Rows[6]
+@ 382-417 "o1"→"o3"  Tables[Invoice].Rows[6]
+=36
+@ 418-453 "o3"→"o4"  Tables[Invoice].Rows[7]
+=36
+@ 454-489 "o4"→"o5"  Tables[Invoice].Rows[8]
 =35
-@ 412-446 "o3"→"o4"  Tables[Invoice].Rows[7]
-=35
-@ 447-481 "o4"→"o5"  Tables[Invoice].Rows[8]
-=34
 ~        }
 +      ]
 +    },
@@ -211,13 +212,13 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 522-532 "o1"→"o2"  Tables[InvoiceDocument].Rows[1]
+@ 531-541 "o1"→"o2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 533-543 "o2"→"o3"  Tables[InvoiceDocument].Rows[2]
+@ 542-552 "o2"→"o3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 544-554 "o3"→"o4"  Tables[InvoiceDocument].Rows[3]
+@ 553-563 "o3"→"o4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 555-565 "o4"→"o5"  Tables[InvoiceDocument].Rows[4]
+@ 564-574 "o4"→"o5"  Tables[InvoiceDocument].Rows[4]
 =11
 +        {
 +          "CreatedAt": "T+00:00:01",
@@ -230,19 +231,19 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 577-587 "01"→"13"  Tables[InvoiceDocument].Rows[6]
+@ 586-596 "01"→"13"  Tables[InvoiceDocument].Rows[6]
 =4
 ~          "FileAssetId": "asset-o2",
 ~          "Id": "id3",
 ~          "InvoiceId": "invoice-o2",
 =4
-@ 588-598 "13"→"17"  Tables[InvoiceDocument].Rows[7]
+@ 597-607 "13"→"17"  Tables[InvoiceDocument].Rows[7]
 =4
 ~          "FileAssetId": "asset-o3",
 ~          "Id": "id4",
 ~          "InvoiceId": "invoice-o3",
 =4
-@ 599-609 "17"→"21"  Tables[InvoiceDocument].Rows[8]
+@ 608-618 "17"→"21"  Tables[InvoiceDocument].Rows[8]
 =4
 ~          "FileAssetId": "asset-o4",
 ~          "Id": "id5",
@@ -318,7 +319,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 674-690 "04"→"28"  Tables[MarketplaceDelivery].Rows[1]
+@ 683-699 "04"→"28"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-o5:package-o5",
 =1
@@ -344,7 +345,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 708-724 "06"→"30"  Tables[MarketplaceDelivery].Rows[3]
+@ 717-733 "06"→"30"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-o5:package-o5",
 ~          "ExternalReference": "PKG-o5",
@@ -353,7 +354,7 @@
 ~          "InvoiceId": "invoice-o5",
 ~          "PackageId": "package-o5",
 =4
-@ 708-724 "2"→"3"  Tables[MarketplaceDelivery].Rows[4]
+@ 717-733 "2"→"3"  Tables[MarketplaceDelivery].Rows[4]
 =2
 ~          "CompletedAt": "T+00:00:10",
 =1
@@ -363,7 +364,7 @@
 =4
 ~          "Status": "CONFIRMED",
 =2
-@ 742-758 "10"→"33"  Tables[MarketplaceDelivery].Rows[5]
+@ 751-767 "10"→"33"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-o5:package-o5",
 ~          "ExternalReference": "PKG-o5",
@@ -397,11 +398,11 @@
 +          "UpdatedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 781-799 "o1"→"o3"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 790-808 "o1"→"o3"  Tables[MarketplaceDeliveryState].Rows[1]
 =19
-@ 800-818 "o3"→"o4"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 809-827 "o3"→"o4"  Tables[MarketplaceDeliveryState].Rows[2]
 =19
-@ 819-837 "o4"→"o5"  Tables[MarketplaceDeliveryState].Rows[3]
+@ 828-846 "o4"→"o5"  Tables[MarketplaceDeliveryState].Rows[3]
 =19
 +        {
 +          "AttemptNumber": 3,
@@ -422,7 +423,7 @@
 +          "UpdatedAt": "T+00:00:10",
 +          "Version": 4
 +        },
-@ 857-875 "10"→"33"  Tables[MarketplaceDeliveryState].Rows[5]
+@ 866-884 "10"→"33"  Tables[MarketplaceDeliveryState].Rows[5]
 =4
 ~          "CreatedAt": "T+00:00:28",
 =2
@@ -467,7 +468,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 900-927 "id14"→"id15"  Tables[Order].Rows[1]
+@ 909-936 "id14"→"id15"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "o2",
 =1
@@ -475,7 +476,7 @@
 =4
 ~          "OrderNumber": "o2",
 =8
-@ 928-955 "id15"→"id16"  Tables[Order].Rows[2]
+@ 937-964 "id15"→"id16"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "o3",
 =1
@@ -483,7 +484,7 @@
 =4
 ~          "OrderNumber": "o3",
 =8
-@ 956-983 "id16"→"id17"  Tables[Order].Rows[3]
+@ 965-992 "id16"→"id17"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "o4",
 =1
@@ -491,7 +492,7 @@
 =4
 ~          "OrderNumber": "o4",
 =8
-@ 984-1011 "id17"→"id18"  Tables[Order].Rows[4]
+@ 993-1020 "id17"→"id18"  Tables[Order].Rows[4]
 =10
 ~          "DerivedStatus": "PARTIALLY_RETURNED",
 =1
@@ -527,11 +528,11 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 1045-1064 "o2"→"o3"  Tables[PanelNotification].Rows[1]
+@ 1054-1073 "o2"→"o3"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id20",
 =11
-@ 1065-1084 "o3"→"o4"  Tables[PanelNotification].Rows[2]
+@ 1074-1093 "o3"→"o4"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id21",
 =10
@@ -559,7 +560,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1110-1127 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1119-1136 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "N11",
 =1
@@ -605,18 +606,18 @@
 +          "UpdatedAt": "T+00:00:09",
 +          "Version": 2
 +        },
-@ 1151-1180 "o1"→"o2"  Tables[ShipmentPackage].Rows[1]
+@ 1160-1189 "o1"→"o2"  Tables[ShipmentPackage].Rows[1]
 =11
 ~          "ManualInvoiceStatus": "PENDING",
 =15
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1181-1210 "o2"→"o3"  Tables[ShipmentPackage].Rows[2]
+@ 1190-1219 "o2"→"o3"  Tables[ShipmentPackage].Rows[2]
 =11
 ~          "ManualInvoiceStatus": null,
 =18
-@ 1181-1210 "o2"→"o4"  Tables[ShipmentPackage].Rows[3]
+@ 1190-1219 "o2"→"o4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:23",
 ~          "MarketplaceInvoiceRawStatus": "Invoiced",
@@ -624,7 +625,7 @@
 ~          "UpdatedAt": "T+00:00:23",
 ~          "Version": 2
 =1
-@ 1211-1240 "o3"→"o5"  Tables[ShipmentPackage].Rows[4]
+@ 1220-1249 "o3"→"o5"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000005",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:32",

@@ -583,6 +583,27 @@ satıra bildirdiği oran siparişte kayıtlı orandan ya da ürün modelinin KDV
 - **Her yolda aynı**: tek ve toplu kesim, yeniden gönderim, taslak denetimi ve son kontrol (`ORDER_LINE_VAT_RATE_CONFLICT`). Toplu kesimde yalnız uyuşmayan sipariş
   dışarıda kalır. Tek istisna: siparişe değil tek pakete bağlı eski faturanın son kontrolü oranlara bakmaz. Uyuşmazlık onaydan sonra çıkarsa E-Faturam'a bir şey gönderilmez, fatura bu nedenle bekler; önizlemesi açılıp oran seçilince sürer.
 
+**Faturadan önce iade ya da iptal edilen ürün sorulur** (sahip kararı, 27 Ara 2026; `InvoiceSaleChoice.cs` › `InvoiceSaleChoice`): kısmen iade ya da iptal
+edilmiş, faturası kesilmemiş siparişte bu adetler varsayılan olarak faturaya girmez; "Fatura Oluşturma Önizlemesi" (tek ve toplu) satır başına
+"İade edilen ürün faturaya dahil edilsin mi?" ya da "İptal edilen ürün…" diye sorar. **Çıkar** seçili gelir; dokunulmadan onaylanırsa fatura bugünkü gibidir.
+
+- **Dahil Et** satırları, KDV'yi ve toplamı sunucuda yeniden hesaplatır; onay düğmesi yeni tutar ekrana gelince açılır. Fatura başka bir nedenle
+  zaten kesilemiyorsa soru çıkmaz, o neden yazar.
+- **Tutar tahmin edilmez** (`InvoiceRemovedUnitsPolicy.cs` › `InvoiceRemovedUnitsPolicy`). Siparişin tutarı seçilen adetlerin satış fiyatları toplamına eşitse o tutar
+  olduğu gibi kullanılır. Siparişte indirim varsa ayrıca aynı toplamı veren başka bir seçim olmamalıdır. Eşit değilse yalnız hiçbir yerde indirim yokken (sipariş, paketler,
+  iptal edilen paketler) ve sipariş tutarı ürün fiyatlarından oluşuyorsa seçilen adetlerin fiyatları toplanır. İkisi de değilse
+  **Dahil Et** kapalıdır ve nedeni altında yazar. İndirimin hangi ürüne ait olduğu bilinmeyen siparişte çıkarılanların hepsi dahil edilince fatura sipariş
+  tutarıyla kesilebilir; bir kısmı dahil edilirse önizleme bunu söyler ve onay verilmez.
+- **Seçimin ömrü** (`InvoiceRemovedUnits.cs` › `InvoiceRemovedUnitChoicePolicy`): seçim, satırın sipariş, iptal ve iade adetleriyle birlikte faturada saklanır
+  (`billing.invoices.RemovedUnitChoicesJson`) ve yalnız bu adetler aynı kaldıkça geçerlidir. Taslak denetimi, yeniden gönderim ve kesimden önceki son kontrol aynı
+  kurala bakar; adet değiştiyse E-Faturam'a bir şey gönderilmez ve yeniden sorulur.
+- **Dahil edilen ürün için** fatura kesildikten sonraki ilk fatura taramasında "İade Belgesi Gerekli" açılır (gider pusulası veya iade faturası gerekir); fatura
+  geçerli kalır ve pazaryerine iletilir. Önizleme bunu bir satırla söyler.
+- Sorulmaz: tamamı iade ya da iptal edilen sipariş (kendi uyarısı ve "Yine de Kes"), açık talepteki adet (faturadadır), değişim (iade sayılmaz), kesilmiş fatura.
+
+**Kesilen faturanın izlenmesi** (sahip kararı, 27 Ara 2026; `InvoiceRunContracts.cs` › `InvoiceRunPolicy`): onaydan ve yeniden gönderimden sonra fatura üst çubuktaki
+**Çalışanlar**'da görünür, bitince zile sunucunun tek bildirimi düşer (6.10).
+
 **Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer
 (sahip kararı, 17 Kas 2026):
 
@@ -704,11 +725,11 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 - **İade faturası panelde kesilmez** (6 Kas kuralı): asıl faturaya bağlı istek reddedilir — "Panel iade ya da düzeltme faturası kesmez (sahip kararı, 6 Kasım 2026)…"
   (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoiceDraftService.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
   `SATIS`.
-- **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura yalnız müşteride kalan adetler için
+- **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura, önizlemede **Dahil Et** seçilmedikçe, yalnız müşteride kalan adetler için
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
 - **Faturalanmış siparişte iade** (`InvoiceReturnAdjustmentPolicy.cs` › `InvoiceReturnAdjustmentPolicy`): **kısmi iade** — fatura yerinde kalır, iletim
   sürer, ayrıca "İade Belgesi Gerekli" işi açılır; **tam iade** — fatura "Fatura Düzeltme Gerekli" olur ve iletim durur.
-  Ölçü faturanın tuttuğu adettir: fatura kesilmeden önce iade ya da iptal edilen adet faturada yoktur, sayılmaz (2 adetten 1'i iade edilip kalan 1'e kesilen
+  Ölçü faturanın tuttuğu adettir: fatura kesilmeden önce iade ya da iptal edilen adet, önizlemede dahil edilmediyse, faturada yoktur, sayılmaz (2 adetten 1'i iade edilip kalan 1'e kesilen
   fatura geçerlidir; o 1 de iade edilirse tam iadedir) (`InvoiceReturnAdjustmentPolicy.cs` › `RemovedUnits`).
   Pazaryeri sonradan "fatura yok" derse kısmi iadede link yeniden gönderilir, "İade Belgesi Gerekli" kalır. Tamamen iade ya da
   iptal edilmiş siparişte ve E-Faturam'ın ya da alıcının reddettiği faturada link yeniden gönderilmez; fatura neyi beklediğini göstermeye

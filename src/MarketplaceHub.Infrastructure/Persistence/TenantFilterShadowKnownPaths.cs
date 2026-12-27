@@ -33,6 +33,7 @@ internal static class TenantFilterShadowKnownPaths
         ["AuditLog@AuthEndpoints.ChangePasswordAsync"] = (BeforeTenant, "The session's own second-factor record, by the session id: written before a workspace was chosen or under the one it had then."),
         ["AuditLog@AuthEndpoints.MfaChallengeAsync"] = (BeforeTenant, "The session's own second-factor record, by the session id, while the session has no workspace yet."),
         ["AuditLog@SignInDeviceHistory.IsNewDeviceAsync"] = (BeforeTenant, "A user's own sign-in history across workspaces (filtered by the user, not by a tenant)."),
+        ["BackgroundRun@BackgroundRunSweep.SettleInvoiceRunsAsync"] = (AllTenants, "The background run sweep settles the invoice runs of every tenant."),
         ["BackgroundRun@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends and removes the runs of every tenant."),
         ["BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
         ["BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync"] = (AllTenants, "The background run sweep settles the unknown items of every tenant."),

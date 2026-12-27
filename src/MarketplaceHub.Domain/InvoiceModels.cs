@@ -131,6 +131,9 @@ public sealed class Invoice : IConcurrencyVersioned
     // The VAT rates the owner picked for lines whose reported rate is not the panel's, each with the rates it was picked between
     // (InvoiceVatRateConflictPolicy, 26 Dec 2026). The last check before issuing takes one only while the rates are still those.
     public string? VatRateChoicesJson { get; set; }
+    // The returned or cancelled units the owner chose to put on this invoice, each with the line's units it was chosen on
+    // (InvoiceRemovedUnitChoicePolicy, 27 Dec 2026); null when they are left out. Once those units are others it is not issued.
+    public string? RemovedUnitChoicesJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;

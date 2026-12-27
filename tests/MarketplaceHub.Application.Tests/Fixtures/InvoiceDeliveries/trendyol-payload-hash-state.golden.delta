@@ -77,7 +77,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-h1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:25",
@@ -91,7 +91,7 @@
 ~          "LastErrorCode": "DELIVERY_RETRY_PAYLOAD_CHANGED",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-h2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:29",
@@ -127,7 +127,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 279-295 "03"→"10"  Tables[MarketplaceDelivery].Rows[1]
+@ 281-297 "03"→"10"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-h2:package-h2",
 =1
@@ -153,7 +153,7 @@
 +          "Status": "RETRYABLE_FAILURE",
 +          "TenantId": "tenant"
 +        },
-@ 313-329 "05"→"12"  Tables[MarketplaceDelivery].Rows[3]
+@ 315-331 "05"→"12"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-h2:package-h2",
 =1
@@ -162,7 +162,7 @@
 ~          "InvoiceId": "invoice-h2",
 ~          "PackageId": "package-h2",
 =4
-@ 279-295  Tables[MarketplaceDelivery].Rows[4]
+@ 281-297  Tables[MarketplaceDelivery].Rows[4]
 =1
 ~          "AttemptNumber": 3,
 =2

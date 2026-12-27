@@ -437,6 +437,6 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         var returned = lines.Where(line => line.ReturnedQuantity > 0)
             .Select(line => string.Create(CultureInfo.GetCultureInfo("tr-TR"), $"{line.Description} ({line.ReturnedQuantity:0.##} adet)"))
             .ToList();
-        return ("PARTIAL", $"İade edilen ürünler faturaya girmez: {string.Join(", ", returned)}.");
+        return ("PARTIAL", $"İade edilen ürünler, fatura önizlemesinde dahil etmezsen faturaya girmez: {string.Join(", ", returned)}.");
     }
 }

@@ -1,4 +1,4 @@
-/* "KDV Oranı Uyuşmuyor" in the invoice preview: per line the product, then one 36 px option per rate; they wrap on a phone. */
+/* "KDV Oranı Uyuşmuyor" and "İade edilen ürün faturaya dahil edilsin mi?" in the invoice preview: per line the product, then one 36 px option per answer; they wrap on a phone. */
 @layer features {
   .invoice-vat-conflict { display: grid; gap: 12px; padding: 12px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; font-size: 13px; line-height: 1.45; }
   .invoice-vat-conflict > strong { font-weight: 600; }
@@ -9,4 +9,5 @@
   .invoice-vat-conflict-rates > label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; cursor: pointer; }
   .invoice-vat-conflict-rates > label:has(> input:checked) { border-color: var(--rv-color-primary); }
   .invoice-vat-conflict-rates > label > input[type="radio"] { flex: none; margin: 0; }
+  .invoice-vat-conflict-rates > label:has(> input:disabled) { color: var(--rv-color-muted); background: none; border-style: dashed; cursor: not-allowed; }
 }

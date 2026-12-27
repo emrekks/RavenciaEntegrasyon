@@ -79,7 +79,7 @@
 ~          "IdempotencyKey": "golden:z1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-z1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplacePending",
 =15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-z2",
@@ -87,7 +87,7 @@
 ~          "IdempotencyKey": "golden:z2",
 =10  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-z2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
 =15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-z3",
@@ -95,7 +95,7 @@
 ~          "IdempotencyKey": "golden:z3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-z3",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "MarketplacePending",
 =16  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-z1",
@@ -141,7 +141,7 @@
 ~          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 319-335 "09"→"15"  Tables[MarketplaceDelivery].Rows[2]
+@ 322-338 "09"→"15"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-z3:package-z3",
 =1
@@ -167,7 +167,7 @@
 +          "Status": "UNKNOWN",
 +          "TenantId": "tenant"
 +        },
-@ 353-369 "05"→"11"  Tables[MarketplaceDelivery].Rows[4]
+@ 356-372 "05"→"11"  Tables[MarketplaceDelivery].Rows[4]
 =6
 ~          "ErrorCode": "DELIVERY_RESULT_UNKNOWN",
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
@@ -218,7 +218,7 @@
 ~          "UpdatedAt": "T+00:00:05",
 ~          "Version": 3
 +        },
-@ 409-427 "03"→"09"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 412-430 "03"→"09"  Tables[MarketplaceDeliveryState].Rows[1]
 =6
 ~          "ErrorCode": "DELIVERY_RESULT_UNKNOWN",
 ~          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",

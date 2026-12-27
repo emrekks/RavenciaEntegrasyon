@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The background runs (BackgroundRun, BackgroundRunItem) of ops: a bulk return decision and its returns. Read as
+// The background runs (BackgroundRun, BackgroundRunItem) of ops: a bulk return decision and its returns, the invoices the owner confirmed. Read as
 // db.Set<BackgroundRun>() and db.Set<BackgroundRunItem>() (AppDbContext keeps no property of its own for them).
 internal static class BackgroundRunModelConfiguration
 {

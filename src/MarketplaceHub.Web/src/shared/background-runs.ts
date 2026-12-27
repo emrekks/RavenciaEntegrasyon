@@ -14,6 +14,18 @@ export { backgroundRunPrefix }
 export type BackgroundRun = ApiAnswer<'getNotificationsBackgroundRuns'>[number]
 export type BackgroundRunDetail = ApiAnswer<'getNotificationsBackgroundRunsById'>
 
+/** Fired when a screen started a run: the Çalışanlar button reads the runs again. */
+export const startedRunsEvent = 'ravencia:runs-started'
+/**
+ * An invoice press is answered only after its first invoices ran, while its row exists as soon as they are queued: the runs are read
+ * a moment after the press, and once more. Called with the answer it is the same.
+ */
+export function readRunsSoon() {
+  for (const delay of [1_500, 6_000]) window.setTimeout(() => window.dispatchEvent(new Event(startedRunsEvent)), delay)
+}
+
+/** A run of invoices (InvoiceRunPolicy): the owner's confirmation or resend, followed to the marketplace. */
+export const isInvoiceRun = (run: Pick<BackgroundRun, 'kind'>) => run.kind === 'INVOICE_ISSUE' || run.kind === 'INVOICE_DELIVERY'
 
 export const backgroundRunsQuery = {
   queryKey: queryKeys.backgroundRuns(),

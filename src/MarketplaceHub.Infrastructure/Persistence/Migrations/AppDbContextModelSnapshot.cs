@@ -2810,6 +2810,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProviderConnectionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RemovedUnitChoicesJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("SequencePurpose")
                         .IsRequired()
                         .HasMaxLength(64)

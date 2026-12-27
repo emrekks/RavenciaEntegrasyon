@@ -19,7 +19,7 @@ import { invoicePreviewNotice } from './invoice-preview-notice'
 import { Busy, CardBackgroundIcon, CargoProviderIcon, cargoFilterOptions, CountUp, ErrorBox, InvoiceStatusBadge, Pager, pagerSummary, StickyActionBar, TitleHint, useBackTarget, useDockHost, UiIcon, DialogSurface } from '../../shared/components'
 import { buyerRejectedInvoiceStatus, invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
 import { appendNotification, notificationLinks, notificationPlatformName, type NotificationContext } from '../../shared/notifications'
-import { useJobOutcomeNotice } from '../../shared/job-outcome-notice'
+import { invoiceRunFollow, useJobOutcomeNotice } from '../../shared/job-outcome-notice'
 import { NoticeToast } from '../../shared/components/NoticeToast'
 import { SearchInput } from '../../shared/components/SearchInput'
 import { resolveInvoiceTab } from '../../shared/dashboard-operational-links'
@@ -175,7 +175,7 @@ export function InvoicesPage() {
   })
   const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }))
   // "Tekrar Gönder" of an issued invoice: its document fetch (when missing) and its delivery; no new invoice.
-  const followJobs = useJobOutcomeNotice()
+  const followJobs = useJobOutcomeNotice(invoiceRunFollow)
   const deliveryRetry = useMutation({
     mutationFn: async (item: InvoiceWorkspace) => {
       if (!item.invoiceId) throw new Error('Siparişte kesilmiş fatura bulunamadı.')
@@ -580,7 +580,8 @@ export function InvoiceDetailPage() {
       // A send is followed to its result (gönderildi / gönderilemedi with the reason); the page's own status follows too.
       const jobId = (value as { jobId?: string } | null)?.jobId
       const what = variables.action === 'SUBMIT' ? 'fatura kesimi' : variables.action === 'CANCEL' ? 'fatura iptali' : 'fatura iletimi'
-      if (jobId && variables.action !== 'VALIDATE') followJobs([{ jobId, platformName: variables.action === 'SUBMIT' || variables.action === 'CANCEL' ? platformDisplayNames.TRENDYOL_EFATURAM : 'Pazaryeri', what }], { operation: what, subject: { kind: 'invoice', id: variables.invoice.id, label: variables.invoice.invoiceNumber ?? `#${variables.invoice.orderNumber} faturası` } })
+      if (jobId && variables.action !== 'VALIDATE') followJobs([{ jobId, platformName: variables.action === 'SUBMIT' || variables.action === 'CANCEL' ? platformDisplayNames.TRENDYOL_EFATURAM : 'Pazaryeri', what }], { operation: what, subject: { kind: 'invoice', id: variables.invoice.id, label: variables.invoice.invoiceNumber ?? `#${variables.invoice.orderNumber} faturası` } },
+        ['SUBMIT', 'DELIVER', 'RETRY_DELIVERY'].includes(variables.action) ? invoiceRunFollow : undefined)
     },
     onError: error => setNotice(error instanceof Error ? error.message : 'İşlem başarısız.', 'error')
   })

@@ -15,7 +15,7 @@
 ~          "IdempotencyKey": "golden:p1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-p1",
-=22  Tables[InvoiceDocument].Rows[0].FileAssetId
+=23  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-p1",
 ~          "Id": "pdf-p1",
 ~          "InvoiceId": "invoice-p1",
@@ -82,7 +82,7 @@
 +          "VatRate": 0.0000,
 +          "Version": 1
 +        },
-@ 271-295  Tables[OrderLine].Rows[1]
+@ 272-296  Tables[OrderLine].Rows[1]
 =4
 ~          "CancelledQuantity": 1.0000,
 =2
@@ -91,7 +91,7 @@
 =6
 ~          "Sku": "SKU-L2",
 =9
-@ 296-320 "L2"→"L3"  Tables[OrderLine].Rows[2]
+@ 297-321 "L2"→"L3"  Tables[OrderLine].Rows[2]
 =8
 ~          "Id": "id9",
 =1

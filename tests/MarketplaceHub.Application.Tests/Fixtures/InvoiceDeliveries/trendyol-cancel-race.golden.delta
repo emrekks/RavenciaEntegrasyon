@@ -108,6 +108,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "CancellationPending",
 +          "TaxExclusiveTotal": 100.0000,
@@ -117,20 +118,20 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 165-199 "g1"→"g2"  Tables[Invoice].Rows[1]
+@ 165-200 "g1"→"g2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
-=14
+=15
 ~          "Status": "Cancelled",
 =7
-@ 165-199 "g1"→"g3"  Tables[Invoice].Rows[2]
+@ 165-200 "g1"→"g3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
-=22
-@ 200-234 "g2"→"g4"  Tables[Invoice].Rows[3]
+=23
+@ 201-236 "g2"→"g4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
-=21
+=22
 ~        }
 +      ]
 +    },
@@ -148,11 +149,11 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 310-320 "g1"→"g2"  Tables[InvoiceDocument].Rows[1]
+@ 314-324 "g1"→"g2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 321-331 "g2"→"g3"  Tables[InvoiceDocument].Rows[2]
+@ 325-335 "g2"→"g3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 332-342 "g3"→"g4"  Tables[InvoiceDocument].Rows[3]
+@ 336-346 "g3"→"g4"  Tables[InvoiceDocument].Rows[3]
 =10
 ~        }
 +      ]
@@ -214,7 +215,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 396-412 "03"→"08"  Tables[MarketplaceDelivery].Rows[1]
+@ 400-416 "03"→"08"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-g2:package-g2",
 =1
@@ -223,7 +224,7 @@
 ~          "InvoiceId": "invoice-g2",
 ~          "PackageId": "package-g2",
 =4
-@ 413-429 "08"→"15"  Tables[MarketplaceDelivery].Rows[2]
+@ 417-433 "08"→"15"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-g3:package-g3",
 =1
@@ -232,7 +233,7 @@
 ~          "InvoiceId": "invoice-g3",
 ~          "PackageId": "package-g3",
 =4
-@ 430-446 "15"→"21"  Tables[MarketplaceDelivery].Rows[3]
+@ 434-450 "15"→"21"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-g4:package-g4",
 =1
@@ -275,7 +276,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 481-497 "10"→"17"  Tables[MarketplaceDelivery].Rows[6]
+@ 485-501 "10"→"17"  Tables[MarketplaceDelivery].Rows[6]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-g3:package-g3",
 ~          "ExternalReference": "PKG-g3",
@@ -284,7 +285,7 @@
 ~          "InvoiceId": "invoice-g3",
 ~          "PackageId": "package-g3",
 =4
-@ 464-480 "04"→"23"  Tables[MarketplaceDelivery].Rows[7]
+@ 468-484 "04"→"23"  Tables[MarketplaceDelivery].Rows[7]
 =6
 ~          "ErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
 ~          "ExternalIdempotencyKey": "delivery:invoice-g4:package-g4",
@@ -335,7 +336,7 @@
 +          "UpdatedAt": "T+00:00:04",
 +          "Version": 3
 +        },
-@ 554-572 "04"→"23"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 558-576 "04"→"23"  Tables[MarketplaceDeliveryState].Rows[1]
 =4
 ~          "CreatedAt": "T+00:00:21",
 =1
@@ -448,7 +449,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 665-692 "id15"→"id16"  Tables[Order].Rows[1]
+@ 669-696 "id15"→"id16"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "g2",
 =1
@@ -456,7 +457,7 @@
 =4
 ~          "OrderNumber": "g2",
 =8
-@ 693-720 "id16"→"id17"  Tables[Order].Rows[2]
+@ 697-724 "id16"→"id17"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "g3",
 =1
@@ -464,7 +465,7 @@
 =4
 ~          "OrderNumber": "g3",
 =8
-@ 721-748 "id17"→"id18"  Tables[Order].Rows[3]
+@ 725-752 "id17"→"id18"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "g4",
 =1
@@ -496,7 +497,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 782-799 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 786-803 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -542,19 +543,19 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 823-852 "g1"→"g2"  Tables[ShipmentPackage].Rows[1]
+@ 827-856 "g1"→"g2"  Tables[ShipmentPackage].Rows[1]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
 =13
 ~          "UpdatedAt": "T+00:00:07",
 =2
-@ 853-882 "g2"→"g3"  Tables[ShipmentPackage].Rows[2]
+@ 857-886 "g2"→"g3"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
 =13
 ~          "UpdatedAt": "T+00:00:14",
 =2
-@ 883-912 "g3"→"g4"  Tables[ShipmentPackage].Rows[3]
+@ 887-916 "g3"→"g4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:20",
 =13

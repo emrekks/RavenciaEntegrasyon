@@ -86,15 +86,15 @@
 +          "SizeBytes": 10,
 +          "Status": "ACTIVE",
 +          "TenantId": "tenant"
-=37  Tables[Invoice].Rows[0].UpdatedAt
+=38  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
 =1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
-=28  Tables[Invoice].Rows[1].Status
+=29  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
 =23  Tables[Invoice].Rows[2].LastErrorCode
 ~          "LastErrorCode": "REMOTE_INVOICE_NUMBER_MISMATCH",
-=10  Tables[Invoice].Rows[2].Status
+=11  Tables[Invoice].Rows[2].Status
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 +          "UpdatedAt": "T+00:00:09",
@@ -127,6 +127,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "MarketplacePending",
 +          "TaxExclusiveTotal": 100.0000,
@@ -160,6 +161,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,
@@ -170,7 +172,7 @@
 +          "Version": 2
 =38  Tables[InvoiceDocument].Rows[2]
 +        },
-@ 388-398 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
+@ 393-403 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
 =11
 +        {
 +          "CreatedAt": "T+00:00:00",
@@ -236,7 +238,7 @@
 +          "Status": "UNKNOWN",
 +          "TenantId": "tenant"
 +        },
-@ 463-479 "02"→"16"  Tables[MarketplaceDelivery].Rows[3]
+@ 468-484 "02"→"16"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-a5:package-a5",
 ~          "ExternalReference": "PKG-a5",
@@ -340,7 +342,7 @@
 ~          "OrderNumber": "7003",
 =7  Tables[Order].Rows[2]
 +        },
-@ 692-719 "id7"→"id8"  Tables[Order].Rows[3]
+@ 697-724 "id7"→"id8"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "7004",
 =1
@@ -407,7 +409,7 @@
 ~          "PlatformCode": "SHOPIFY",
 =100  Tables[ShipmentPackage].Rows[2]
 +        },
-@ 907-936 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 912-941 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =30
 +        {
 +          "CargoBarcode": null,

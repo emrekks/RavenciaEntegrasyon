@@ -132,6 +132,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,
@@ -141,28 +142,28 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 5
 +        },
-@ 212-246 "m1"→"m2"  Tables[Invoice].Rows[1]
+@ 212-247 "m1"→"m2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:42",
 =3
-@ 247-281 "m2"→"m3"  Tables[Invoice].Rows[2]
+@ 248-283 "m2"→"m3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =10
 ~          "PackageId": "package-m3",
-=7
+=8
 ~          "UpdatedAt": "T+00:00:53",
 =1
 ~          "Version": 3
 =1
-@ 247-281 "m2"→"m4"  Tables[Invoice].Rows[3]
+@ 248-283 "m2"→"m4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =3
 ~          "LastErrorCode": "TRENDYOL_INVOICE_LINK_BODY_INVALID",
-=10
+=11
 ~          "Status": "MarketplaceFailed",
 =3
 ~          "UpdatedAt": "T+00:01:10",
@@ -185,11 +186,11 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 357-367 "m1"→"m2"  Tables[InvoiceDocument].Rows[1]
+@ 361-371 "m1"→"m2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 368-378 "m2"→"m3"  Tables[InvoiceDocument].Rows[2]
+@ 372-382 "m2"→"m3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 379-389 "m3"→"m4"  Tables[InvoiceDocument].Rows[3]
+@ 383-393 "m3"→"m4"  Tables[InvoiceDocument].Rows[3]
 =10
 ~        }
 +      ]
@@ -251,7 +252,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 443-459 "03"→"14"  Tables[MarketplaceDelivery].Rows[1]
+@ 447-463 "03"→"14"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m1:package-m1",
 =1
@@ -260,7 +261,7 @@
 =1
 ~          "PackageId": "package-m1",
 =4
-@ 460-476 "14"→"25"  Tables[MarketplaceDelivery].Rows[2]
+@ 464-480 "14"→"25"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
 =1
@@ -269,7 +270,7 @@
 ~          "InvoiceId": "invoice-m2",
 ~          "PackageId": "package-m2",
 =4
-@ 477-493 "25"→"35"  Tables[MarketplaceDelivery].Rows[3]
+@ 481-497 "25"→"35"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2-2",
 =1
@@ -278,7 +279,7 @@
 =1
 ~          "PackageId": "package-m2-2",
 =4
-@ 494-510 "35"→"46"  Tables[MarketplaceDelivery].Rows[4]
+@ 498-514 "35"→"46"  Tables[MarketplaceDelivery].Rows[4]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
 =1
@@ -287,7 +288,7 @@
 ~          "InvoiceId": "invoice-m3",
 ~          "PackageId": "package-m3",
 =4
-@ 511-527 "46"→"57"  Tables[MarketplaceDelivery].Rows[5]
+@ 515-531 "46"→"57"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m4:package-m4",
 =1
@@ -296,7 +297,7 @@
 ~          "InvoiceId": "invoice-m4",
 ~          "PackageId": "package-m4",
 =4
-@ 528-544 "00:57"→"01:07"  Tables[MarketplaceDelivery].Rows[6]
+@ 532-548 "00:57"→"01:07"  Tables[MarketplaceDelivery].Rows[6]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m4:package-m4-2",
 =1
@@ -322,7 +323,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 562-578 "05"→"16"  Tables[MarketplaceDelivery].Rows[8]
+@ 566-582 "05"→"16"  Tables[MarketplaceDelivery].Rows[8]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m1:package-m1",
 ~          "ExternalReference": "PKG-m1",
@@ -331,7 +332,7 @@
 =1
 ~          "PackageId": "package-m1",
 =4
-@ 579-595 "16"→"27"  Tables[MarketplaceDelivery].Rows[9]
+@ 583-599 "16"→"27"  Tables[MarketplaceDelivery].Rows[9]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
 ~          "ExternalReference": "PKG-m2",
@@ -340,7 +341,7 @@
 ~          "InvoiceId": "invoice-m2",
 ~          "PackageId": "package-m2",
 =4
-@ 596-612 "27"→"37"  Tables[MarketplaceDelivery].Rows[10]
+@ 600-616 "27"→"37"  Tables[MarketplaceDelivery].Rows[10]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2-2",
 ~          "ExternalReference": "PKG-m2-2",
@@ -349,7 +350,7 @@
 =1
 ~          "PackageId": "package-m2-2",
 =4
-@ 613-629 "37"→"48"  Tables[MarketplaceDelivery].Rows[11]
+@ 617-633 "37"→"48"  Tables[MarketplaceDelivery].Rows[11]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
 ~          "ExternalReference": "PKG-m3",
@@ -358,7 +359,7 @@
 ~          "InvoiceId": "invoice-m3",
 ~          "PackageId": "package-m3",
 =4
-@ 630-646 "48"→"59"  Tables[MarketplaceDelivery].Rows[12]
+@ 634-650 "48"→"59"  Tables[MarketplaceDelivery].Rows[12]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m4:package-m4",
 ~          "ExternalReference": "PKG-m4",
@@ -401,7 +402,7 @@
 +          "Status": "CONFIRMED",
 +          "TenantId": "tenant"
 +        },
-@ 681-697 "09"→"20"  Tables[MarketplaceDelivery].Rows[15]
+@ 685-701 "09"→"20"  Tables[MarketplaceDelivery].Rows[15]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m1:package-m1",
 ~          "ExternalReference": "PKG-m1",
@@ -410,7 +411,7 @@
 =1
 ~          "PackageId": "package-m1",
 =4
-@ 698-714 "20"→"31"  Tables[MarketplaceDelivery].Rows[16]
+@ 702-718 "20"→"31"  Tables[MarketplaceDelivery].Rows[16]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2",
 ~          "ExternalReference": "PKG-m2",
@@ -419,7 +420,7 @@
 ~          "InvoiceId": "invoice-m2",
 ~          "PackageId": "package-m2",
 =4
-@ 715-731 "31"→"41"  Tables[MarketplaceDelivery].Rows[17]
+@ 719-735 "31"→"41"  Tables[MarketplaceDelivery].Rows[17]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m2:package-m2-2",
 ~          "ExternalReference": "PKG-m2-2",
@@ -428,7 +429,7 @@
 =1
 ~          "PackageId": "package-m2-2",
 =4
-@ 732-748 "41"→"52"  Tables[MarketplaceDelivery].Rows[18]
+@ 736-752 "41"→"52"  Tables[MarketplaceDelivery].Rows[18]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
 ~          "ExternalReference": "PKG-m3",
@@ -437,7 +438,7 @@
 ~          "InvoiceId": "invoice-m3",
 ~          "PackageId": "package-m3",
 =4
-@ 749-765 "00:52"→"01:03"  Tables[MarketplaceDelivery].Rows[19]
+@ 753-769 "00:52"→"01:03"  Tables[MarketplaceDelivery].Rows[19]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m4:package-m4",
 ~          "ExternalReference": "PKG-m4",
@@ -490,7 +491,7 @@
 +          "UpdatedAt": "T+00:00:09",
 +          "Version": 4
 +        },
-@ 807-825 "09"→"20"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 811-829 "09"→"20"  Tables[MarketplaceDeliveryState].Rows[2]
 =4
 ~          "CreatedAt": "T+00:00:14",
 =2
@@ -500,7 +501,7 @@
 =2
 ~          "PackageId": "package-m1",
 =6
-@ 826-844 "20"→"31"  Tables[MarketplaceDeliveryState].Rows[3]
+@ 830-848 "20"→"31"  Tables[MarketplaceDeliveryState].Rows[3]
 =4
 ~          "CreatedAt": "T+00:00:25",
 =2
@@ -511,7 +512,7 @@
 ~          "InvoiceLink": "https://efaturam.example.test/documents/m2/invoice",
 ~          "PackageId": "package-m2",
 =6
-@ 845-863 "31"→"41"  Tables[MarketplaceDeliveryState].Rows[4]
+@ 849-867 "31"→"41"  Tables[MarketplaceDeliveryState].Rows[4]
 =4
 ~          "CreatedAt": "T+00:00:35",
 =2
@@ -521,7 +522,7 @@
 =2
 ~          "PackageId": "package-m2-2",
 =6
-@ 864-882 "41"→"52"  Tables[MarketplaceDeliveryState].Rows[5]
+@ 868-886 "41"→"52"  Tables[MarketplaceDeliveryState].Rows[5]
 =4
 ~          "CreatedAt": "T+00:00:46",
 =2
@@ -532,7 +533,7 @@
 ~          "InvoiceLink": "https://efaturam.example.test/documents/m3/invoice",
 ~          "PackageId": "package-m3",
 =6
-@ 883-901 "00:52"→"01:03"  Tables[MarketplaceDeliveryState].Rows[6]
+@ 887-905 "00:52"→"01:03"  Tables[MarketplaceDeliveryState].Rows[6]
 =4
 ~          "CreatedAt": "T+00:00:57",
 =2
@@ -577,7 +578,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 926-953 "id28"→"id29"  Tables[Order].Rows[1]
+@ 930-957 "id28"→"id29"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "m2",
 =1
@@ -585,7 +586,7 @@
 =4
 ~          "OrderNumber": "m2",
 =8
-@ 954-981 "id29"→"id30"  Tables[Order].Rows[2]
+@ 958-985 "id29"→"id30"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "m3",
 =1
@@ -593,7 +594,7 @@
 =4
 ~          "OrderNumber": "m3",
 =8
-@ 982-1009 "id30"→"id31"  Tables[Order].Rows[3]
+@ 986-1013 "id30"→"id31"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "m4",
 =1
@@ -650,7 +651,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1068-1085 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1072-1089 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -696,7 +697,7 @@
 +          "UpdatedAt": "T+00:00:19",
 +          "Version": 3
 +        },
-@ 1109-1138  Tables[ShipmentPackage].Rows[1]
+@ 1113-1142  Tables[ShipmentPackage].Rows[1]
 =8
 ~          "ExternalPackageId": "PKG-m1-2",
 =1
@@ -706,28 +707,28 @@
 =13
 ~          "UpdatedAt": "T+00:00:08",
 =2
-@ 1109-1138 "m1"→"m2"  Tables[ShipmentPackage].Rows[2]
+@ 1113-1142 "m1"→"m2"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:30",
 =13
 ~          "UpdatedAt": "T+00:00:30",
 =2
-@ 1139-1168 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
+@ 1143-1172 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:40",
 =13
 ~          "UpdatedAt": "T+00:00:40",
 =2
-@ 1169-1198 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
+@ 1173-1202 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:51",
 =13
 ~          "UpdatedAt": "T+00:00:51",
 =2
-@ 1199-1228 "m2"→"m3"  Tables[ShipmentPackage].Rows[5]
+@ 1203-1232 "m2"→"m3"  Tables[ShipmentPackage].Rows[5]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -739,14 +740,14 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1229-1258 "m3"→"m4"  Tables[ShipmentPackage].Rows[6]
+@ 1233-1262 "m3"→"m4"  Tables[ShipmentPackage].Rows[6]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000004",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:02",
 =13
 ~          "UpdatedAt": "T+00:01:02",
 =2
-@ 1259-1288 "m3"→"m4"  Tables[ShipmentPackage].Rows[7]
+@ 1263-1292 "m3"→"m4"  Tables[ShipmentPackage].Rows[7]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:06",
 ~          "MarketplaceInvoiceRawStatus": "NotInvoiced",

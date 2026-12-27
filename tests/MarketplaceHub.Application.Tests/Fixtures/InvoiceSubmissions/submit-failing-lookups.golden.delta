@@ -151,7 +151,7 @@
 ~          "LastErrorCode": "GOLDEN_OPEN",
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-u3",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:28",
@@ -167,7 +167,7 @@
 ~          "LastErrorCode": "GOLDEN_OPEN",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-u5",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:50",
@@ -182,7 +182,7 @@
 ~          "IssuedAt": "T+00:00:04",
 =5  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-u1",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:08",
 =10  Tables[Invoice].Rows[3].EttnUuid
 ~          "EttnUuid": "uuid-u4",
@@ -195,7 +195,7 @@
 ~          "IssuedAt": "T+00:00:35",
 =5  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-u4",
-=9  Tables[Invoice].Rows[3].UpdatedAt
+=10  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:39",
 =11  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": null,
@@ -208,7 +208,7 @@
 ~          "LastErrorCode": "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-u2",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:18",

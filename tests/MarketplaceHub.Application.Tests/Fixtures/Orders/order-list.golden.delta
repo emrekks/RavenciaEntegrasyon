@@ -2373,7 +2373,7 @@
 +      "ORDER BY s.\"StatusOccurredAt\" DESC"
 +    ],
 +    [
-+      "SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNextAt\", i.\"DiscountTotal\", i.\"DueAt\", i.\"EttnUuid\", i.\"ExternalReference\", i.\"IdempotencyKey\", i.\"IncludeInternetSalesInfo\", i.\"InvoiceNumber\", i.\"InvoicePolicyId\", i.\"InvoiceType\", i.\"IssuedAt\", i.\"LastErrorCode\", i.\"LegalEntityProfileId\", i.\"NoInvoiceDueAcknowledgedAt\", i.\"Note\", i.\"OrderFiscalGuarded\", i.\"OrderId\", i.\"OriginalInvoiceId\", i.\"PackageId\", i.\"PayableTotal\", i.\"ProviderConnectionId\", i.\"SequencePurpose\", i.\"Status\", i.\"TaxExclusiveTotal\", i.\"TaxTotal\", i.\"TenantId\", i.\"UpdatedAt\", i.\"VatRateChoicesJson\", i.\"Version\"",
++      "SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNextAt\", i.\"DiscountTotal\", i.\"DueAt\", i.\"EttnUuid\", i.\"ExternalReference\", i.\"IdempotencyKey\", i.\"IncludeInternetSalesInfo\", i.\"InvoiceNumber\", i.\"InvoicePolicyId\", i.\"InvoiceType\", i.\"IssuedAt\", i.\"LastErrorCode\", i.\"LegalEntityProfileId\", i.\"NoInvoiceDueAcknowledgedAt\", i.\"Note\", i.\"OrderFiscalGuarded\", i.\"OrderId\", i.\"OriginalInvoiceId\", i.\"PackageId\", i.\"PayableTotal\", i.\"ProviderConnectionId\", i.\"RemovedUnitChoicesJson\", i.\"SequencePurpose\", i.\"Status\", i.\"TaxExclusiveTotal\", i.\"TaxTotal\", i.\"TenantId\", i.\"UpdatedAt\", i.\"VatRateChoicesJson\", i.\"Version\"",
 +      "FROM billing.invoices AS i",
 +      "WHERE @p0 AND i.\"TenantId\" = @p1 AND i.\"OrderId\" = ANY (@p2) AND EXISTS (",
 +      "    SELECT 1",

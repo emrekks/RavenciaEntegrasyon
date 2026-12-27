@@ -137,6 +137,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,
@@ -146,34 +147,34 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 1
 +        },
-@ 327-361 "y1"→"y2"  Tables[Invoice].Rows[1]
+@ 327-362 "y1"→"y2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
-=14
+=15
 ~          "Status": "Cancelled",
 =7
-@ 327-361 "y1"→"y3"  Tables[Invoice].Rows[2]
+@ 327-362 "y1"→"y3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
-=22
-@ 397-431 "y3"→"y4"  Tables[Invoice].Rows[3]
+=23
+@ 399-434 "y3"→"y4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
-=14
+=15
 ~          "Status": "MarketplacePending",
 =7
-@ 397-431 "y3"→"y5"  Tables[Invoice].Rows[4]
+@ 399-434 "y3"→"y5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
-=22
-@ 467-501 "y5"→"y6"  Tables[Invoice].Rows[5]
+=23
+@ 471-506 "y5"→"y6"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
-=22
-@ 502-536 "y6"→"y7"  Tables[Invoice].Rows[6]
+=23
+@ 507-542 "y6"→"y7"  Tables[Invoice].Rows[6]
 =12
 ~          "InvoiceNumber": "DAP2030000000007",
-=21
+=22
 ~        }
 +      ]
 +    },
@@ -191,15 +192,15 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 577-587 "y1"→"y2"  Tables[InvoiceDocument].Rows[1]
+@ 584-594 "y1"→"y2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 588-598 "y2"→"y3"  Tables[InvoiceDocument].Rows[2]
+@ 595-605 "y2"→"y3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 599-609 "y3"→"y4"  Tables[InvoiceDocument].Rows[3]
+@ 606-616 "y3"→"y4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 610-620 "y4"→"y6"  Tables[InvoiceDocument].Rows[4]
+@ 617-627 "y4"→"y6"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 621-631 "y6"→"y7"  Tables[InvoiceDocument].Rows[5]
+@ 628-638 "y6"→"y7"  Tables[InvoiceDocument].Rows[5]
 =10
 ~        }
 +      ]
@@ -263,7 +264,7 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 685-703 "y1:package-y1"→"y2:package-y2"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 692-710 "y1:package-y1"→"y2:package-y2"  Tables[MarketplaceDeliveryState].Rows[1]
 =8
 ~          "ExternalReference": "PKG-y2",
 ~          "Id": "state-y2",
@@ -271,7 +272,7 @@
 ~          "InvoiceLink": null,
 ~          "PackageId": "package-y2",
 =6
-@ 704-722 "y2:package-y2"→"y3:package-y3"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 711-729 "y2:package-y2"→"y3:package-y3"  Tables[MarketplaceDeliveryState].Rows[2]
 =8
 ~          "ExternalReference": "PKG-y3",
 ~          "Id": "state-y3",
@@ -279,7 +280,7 @@
 =1
 ~          "PackageId": "package-y3",
 =6
-@ 723-741 "y3:package-y3"→"y4:package-y4"  Tables[MarketplaceDeliveryState].Rows[3]
+@ 730-748 "y3:package-y3"→"y4:package-y4"  Tables[MarketplaceDeliveryState].Rows[3]
 =8
 ~          "ExternalReference": "PKG-y4",
 ~          "Id": "state-y4",
@@ -289,7 +290,7 @@
 =1
 ~          "Status": "UNKNOWN",
 =4
-@ 723-741 "y3:package-y3"→"y5:package-y5"  Tables[MarketplaceDeliveryState].Rows[4]
+@ 730-748 "y3:package-y3"→"y5:package-y5"  Tables[MarketplaceDeliveryState].Rows[4]
 =8
 ~          "ExternalReference": "PKG-y5",
 ~          "Id": "state-y5",
@@ -297,7 +298,7 @@
 ~          "InvoiceLink": "https://efaturam.example.test/documents/y5/invoice",
 ~          "PackageId": "package-y5",
 =6
-@ 761-779 "y5:package-y5"→"y7:package-y7"  Tables[MarketplaceDeliveryState].Rows[5]
+@ 768-786 "y5:package-y5"→"y7:package-y7"  Tables[MarketplaceDeliveryState].Rows[5]
 =8
 ~          "ExternalReference": "PKG-y7",
 ~          "Id": "state-y7",
@@ -369,7 +370,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 834-861 "id2"→"id3"  Tables[Order].Rows[1]
+@ 841-868 "id2"→"id3"  Tables[Order].Rows[1]
 =10
 ~          "DerivedStatus": "DELIVERED",
 =1
@@ -379,7 +380,7 @@
 =4
 ~          "OrderNumber": "y1",
 =8
-@ 862-889 "id3"→"id4"  Tables[Order].Rows[2]
+@ 869-896 "id3"→"id4"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "y2",
 =1
@@ -387,7 +388,7 @@
 =4
 ~          "OrderNumber": "y2",
 =8
-@ 890-917 "id4"→"id5"  Tables[Order].Rows[3]
+@ 897-924 "id4"→"id5"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "y4",
 =1
@@ -395,7 +396,7 @@
 =4
 ~          "OrderNumber": "y4",
 =8
-@ 918-945 "id5"→"id6"  Tables[Order].Rows[4]
+@ 925-952 "id5"→"id6"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "y5",
 =1
@@ -403,7 +404,7 @@
 =4
 ~          "OrderNumber": "y5",
 =8
-@ 946-973 "id6"→"id7"  Tables[Order].Rows[5]
+@ 953-980 "id6"→"id7"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "y6",
 =1
@@ -411,7 +412,7 @@
 =4
 ~          "OrderNumber": "y6",
 =8
-@ 974-1001 "id7"→"id8"  Tables[Order].Rows[6]
+@ 981-1008 "id7"→"id8"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "y7",
 =1
@@ -443,7 +444,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1035-1052 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1042-1059 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "HEPSIBURADA",
 =1
@@ -495,31 +496,31 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 1076-1111 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
+@ 1083-1118 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
 =15
 ~          "OrderId": "order-y1",
 =12
 ~          "ResolvedWith": "REFUND",
 =7
-@ 1112-1147 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
+@ 1119-1154 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
 =28
 ~          "ResolvedWith": null,
 =7
-@ 1148-1183 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
+@ 1155-1190 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
 =28
 ~          "ResolvedWith": "CHANGE",
 =7
-@ 1184-1219 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
+@ 1191-1226 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
 =36
-@ 1220-1255 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
+@ 1227-1262 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
 =36
-@ 1256-1291 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
+@ 1263-1298 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
 =36
-@ 1292-1327 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
+@ 1299-1334 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
 =36
-@ 1328-1363 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
+@ 1335-1370 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
 =36
-@ 1364-1399 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
+@ 1371-1406 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
 =35
 ~        }
 +      ]
@@ -557,19 +558,19 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1441-1470 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
+@ 1448-1477 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
 =16
 ~          "MarketplaceInvoiceStatus": "Unknown",
 =13
-@ 1471-1500 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
+@ 1478-1507 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1501-1530 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
+@ 1508-1537 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1531-1560 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
+@ 1538-1567 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1561-1590 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
+@ 1568-1597 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1441-1470 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
+@ 1448-1477 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
 =29
 ~        }
 +      ]

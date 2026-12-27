@@ -214,6 +214,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "MarketplacePending",
 +          "TaxExclusiveTotal": 100.0000,
@@ -223,84 +224,84 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 4
 +        },
-@ 478-512 "k1"→"k10"  Tables[Invoice].Rows[1]
+@ 478-513 "k1"→"k10"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000010",
-=14
+=15
 ~          "Status": "Completed",
 =3
 ~          "UpdatedAt": "T+00:01:33",
 =1
 ~          "Version": 3
 =1
-@ 513-547 "k10"→"k11"  Tables[Invoice].Rows[2]
+@ 514-549 "k10"→"k11"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000011",
-=18
+=19
 ~          "UpdatedAt": "T+00:01:39",
 =3
-@ 548-582 "k11"→"k2"  Tables[Invoice].Rows[3]
+@ 550-585 "k11"→"k2"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
-=18
+=19
 ~          "UpdatedAt": "T+00:00:26",
 =1
 ~          "Version": 4
 =1
-@ 548-582 "k11"→"k3"  Tables[Invoice].Rows[4]
+@ 550-585 "k11"→"k3"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
-=14
+=15
 ~          "Status": "MarketplacePending",
 =3
 ~          "UpdatedAt": "T+00:00:36",
 =3
-@ 618-652 "k3"→"k4"  Tables[Invoice].Rows[5]
+@ 622-657 "k3"→"k4"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =3
 ~          "LastErrorCode": "REMOTE_REJECTED",
-=10
+=11
 ~          "Status": "MarketplaceFailed",
 =3
 ~          "UpdatedAt": "T+00:00:46",
 =3
-@ 653-687 "k4"→"k5"  Tables[Invoice].Rows[6]
+@ 658-693 "k4"→"k5"  Tables[Invoice].Rows[6]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
 =3
 ~          "LastErrorCode": "DELIVERY_PROOF_MISSING",
-=10
+=11
 ~          "Status": "ManualReview",
 =3
 ~          "UpdatedAt": "T+00:00:55",
 =3
-@ 688-722 "k5"→"k6"  Tables[Invoice].Rows[7]
+@ 694-729 "k5"→"k6"  Tables[Invoice].Rows[7]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
 =3
 ~          "LastErrorCode": "REMOTE_INVOICE_NUMBER_MISMATCH",
-=14
+=15
 ~          "UpdatedAt": "T+00:01:05",
 =3
-@ 653-687 "k4"→"k7"  Tables[Invoice].Rows[8]
+@ 658-693 "k4"→"k7"  Tables[Invoice].Rows[8]
 =12
 ~          "InvoiceNumber": "DAP2030000000007",
 =3
 ~          "LastErrorCode": "REMOTE_NOTINVOICED",
-=14
+=15
 ~          "UpdatedAt": "T+00:01:16",
 =3
-@ 618-652 "k3"→"k8"  Tables[Invoice].Rows[9]
+@ 622-657 "k3"→"k8"  Tables[Invoice].Rows[9]
 =12
 ~          "InvoiceNumber": "DAP2030000000008",
-=18
+=19
 ~          "UpdatedAt": "T+00:01:26",
 =3
-@ 793-827 "k8"→"k9"  Tables[Invoice].Rows[10]
+@ 802-837 "k8"→"k9"  Tables[Invoice].Rows[10]
 =12
 ~          "InvoiceNumber": "DAP2030000000009",
-=18
+=19
 ~          "UpdatedAt": "T-02:00:00",
 =1
 ~          "Version": 1
@@ -321,25 +322,25 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 868-878 "k1"→"k10"  Tables[InvoiceDocument].Rows[1]
+@ 879-889 "k1"→"k10"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 879-889 "k10"→"k11"  Tables[InvoiceDocument].Rows[2]
+@ 890-900 "k10"→"k11"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 890-900 "k11"→"k2"  Tables[InvoiceDocument].Rows[3]
+@ 901-911 "k11"→"k2"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 901-911 "k2"→"k3"  Tables[InvoiceDocument].Rows[4]
+@ 912-922 "k2"→"k3"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 912-922 "k3"→"k4"  Tables[InvoiceDocument].Rows[5]
+@ 923-933 "k3"→"k4"  Tables[InvoiceDocument].Rows[5]
 =11
-@ 923-933 "k4"→"k5"  Tables[InvoiceDocument].Rows[6]
+@ 934-944 "k4"→"k5"  Tables[InvoiceDocument].Rows[6]
 =11
-@ 934-944 "k5"→"k6"  Tables[InvoiceDocument].Rows[7]
+@ 945-955 "k5"→"k6"  Tables[InvoiceDocument].Rows[7]
 =11
-@ 945-955 "k6"→"k7"  Tables[InvoiceDocument].Rows[8]
+@ 956-966 "k6"→"k7"  Tables[InvoiceDocument].Rows[8]
 =11
-@ 956-966 "k7"→"k8"  Tables[InvoiceDocument].Rows[9]
+@ 967-977 "k7"→"k8"  Tables[InvoiceDocument].Rows[9]
 =11
-@ 967-977 "k8"→"k9"  Tables[InvoiceDocument].Rows[10]
+@ 978-988 "k8"→"k9"  Tables[InvoiceDocument].Rows[10]
 =10
 ~        }
 +      ]
@@ -401,7 +402,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 1031-1047 "03"→"15"  Tables[MarketplaceDelivery].Rows[1]
+@ 1042-1058 "03"→"15"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k2:package-k2",
 =1
@@ -410,7 +411,7 @@
 ~          "InvoiceId": "invoice-k2",
 ~          "PackageId": "package-k2",
 =4
-@ 1048-1064 "15"→"30"  Tables[MarketplaceDelivery].Rows[2]
+@ 1059-1075 "15"→"30"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k3:package-k3",
 =1
@@ -419,7 +420,7 @@
 ~          "InvoiceId": "invoice-k3",
 ~          "PackageId": "package-k3",
 =4
-@ 1065-1081 "30"→"40"  Tables[MarketplaceDelivery].Rows[3]
+@ 1076-1092 "30"→"40"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k4:package-k4",
 =1
@@ -428,7 +429,7 @@
 ~          "InvoiceId": "invoice-k4",
 ~          "PackageId": "package-k4",
 =4
-@ 1082-1098 "40"→"50"  Tables[MarketplaceDelivery].Rows[4]
+@ 1093-1109 "40"→"50"  Tables[MarketplaceDelivery].Rows[4]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k5:package-k5",
 =1
@@ -437,7 +438,7 @@
 ~          "InvoiceId": "invoice-k5",
 ~          "PackageId": "package-k5",
 =4
-@ 1099-1115 "00:50"→"01:00"  Tables[MarketplaceDelivery].Rows[5]
+@ 1110-1126 "00:50"→"01:00"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k6:package-k6",
 =1
@@ -446,7 +447,7 @@
 ~          "InvoiceId": "invoice-k6",
 ~          "PackageId": "package-k6",
 =4
-@ 1099-1115 "00:50"→"01:10"  Tables[MarketplaceDelivery].Rows[6]
+@ 1110-1126 "00:50"→"01:10"  Tables[MarketplaceDelivery].Rows[6]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k7:package-k7",
 =1
@@ -455,7 +456,7 @@
 ~          "InvoiceId": "invoice-k7",
 ~          "PackageId": "package-k7",
 =4
-@ 1133-1149 "10"→"20"  Tables[MarketplaceDelivery].Rows[7]
+@ 1144-1160 "10"→"20"  Tables[MarketplaceDelivery].Rows[7]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k8:package-k8",
 =1
@@ -481,7 +482,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 1167-1183 "05"→"17"  Tables[MarketplaceDelivery].Rows[9]
+@ 1178-1194 "05"→"17"  Tables[MarketplaceDelivery].Rows[9]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k2:package-k2",
 ~          "ExternalReference": "PKG-k2",
@@ -490,7 +491,7 @@
 ~          "InvoiceId": "invoice-k2",
 ~          "PackageId": "package-k2",
 =4
-@ 1184-1200 "17"→"32"  Tables[MarketplaceDelivery].Rows[10]
+@ 1195-1211 "17"→"32"  Tables[MarketplaceDelivery].Rows[10]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k3:package-k3",
 ~          "ExternalReference": "PKG-k3",
@@ -499,7 +500,7 @@
 ~          "InvoiceId": "invoice-k3",
 ~          "PackageId": "package-k3",
 =4
-@ 1201-1217 "32"→"42"  Tables[MarketplaceDelivery].Rows[11]
+@ 1212-1228 "32"→"42"  Tables[MarketplaceDelivery].Rows[11]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k4:package-k4",
 ~          "ExternalReference": "PKG-k4",
@@ -508,7 +509,7 @@
 ~          "InvoiceId": "invoice-k4",
 ~          "PackageId": "package-k4",
 =4
-@ 1218-1234 "42"→"52"  Tables[MarketplaceDelivery].Rows[12]
+@ 1229-1245 "42"→"52"  Tables[MarketplaceDelivery].Rows[12]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k5:package-k5",
 ~          "ExternalReference": "PKG-k5",
@@ -517,7 +518,7 @@
 ~          "InvoiceId": "invoice-k5",
 ~          "PackageId": "package-k5",
 =4
-@ 1235-1251 "00:52"→"01:02"  Tables[MarketplaceDelivery].Rows[13]
+@ 1246-1262 "00:52"→"01:02"  Tables[MarketplaceDelivery].Rows[13]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k6:package-k6",
 ~          "ExternalReference": "PKG-k6",
@@ -526,7 +527,7 @@
 ~          "InvoiceId": "invoice-k6",
 ~          "PackageId": "package-k6",
 =4
-@ 1252-1268 "02"→"12"  Tables[MarketplaceDelivery].Rows[14]
+@ 1263-1279 "02"→"12"  Tables[MarketplaceDelivery].Rows[14]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k7:package-k7",
 ~          "ExternalReference": "PKG-k7",
@@ -535,7 +536,7 @@
 ~          "InvoiceId": "invoice-k7",
 ~          "PackageId": "package-k7",
 =4
-@ 1269-1285 "12"→"22"  Tables[MarketplaceDelivery].Rows[15]
+@ 1280-1296 "12"→"22"  Tables[MarketplaceDelivery].Rows[15]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k8:package-k8",
 ~          "ExternalReference": "PKG-k8",
@@ -561,7 +562,7 @@
 +          "Status": "CONFIRMED",
 +          "TenantId": "tenant"
 +        },
-@ 1303-1319 "32"→"38"  Tables[MarketplaceDelivery].Rows[17]
+@ 1314-1330 "32"→"38"  Tables[MarketplaceDelivery].Rows[17]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k11:package-k11",
 ~          "ExternalReference": "PKG-k11",
@@ -570,7 +571,7 @@
 ~          "InvoiceId": "invoice-k11",
 ~          "PackageId": "package-k11",
 =4
-@ 1167-1183 "2"→"3"  Tables[MarketplaceDelivery].Rows[18]
+@ 1178-1194 "2"→"3"  Tables[MarketplaceDelivery].Rows[18]
 =2
 ~          "CompletedAt": "T+00:00:08",
 =1
@@ -595,7 +596,7 @@
 +          "Status": "CONFIRMATION_RETRYABLE",
 +          "TenantId": "tenant"
 +        },
-@ 1354-1370 "20"→"35"  Tables[MarketplaceDelivery].Rows[20]
+@ 1365-1381 "20"→"35"  Tables[MarketplaceDelivery].Rows[20]
 =6
 ~          "ErrorCode": null,
 ~          "ExternalIdempotencyKey": "delivery:invoice-k3:package-k3",
@@ -605,7 +606,7 @@
 ~          "InvoiceId": "invoice-k3",
 ~          "PackageId": "package-k3",
 =4
-@ 1218-1234 "2"→"3"  Tables[MarketplaceDelivery].Rows[21]
+@ 1229-1245 "2"→"3"  Tables[MarketplaceDelivery].Rows[21]
 =2
 ~          "CompletedAt": "T+00:00:45",
 =1
@@ -615,7 +616,7 @@
 =7
 ~          "Status": "FAILED",
 =2
-@ 1235-1251 "2"→"3"  Tables[MarketplaceDelivery].Rows[22]
+@ 1246-1262 "2"→"3"  Tables[MarketplaceDelivery].Rows[22]
 =2
 ~          "CompletedAt": "T+00:00:56",
 =1
@@ -625,7 +626,7 @@
 =7
 ~          "Status": "UNKNOWN",
 =2
-@ 1405-1421 "00:56"→"01:06"  Tables[MarketplaceDelivery].Rows[23]
+@ 1416-1432 "00:56"→"01:06"  Tables[MarketplaceDelivery].Rows[23]
 =6
 ~          "ErrorCode": "REMOTE_INVOICE_NUMBER_MISMATCH",
 ~          "ExternalIdempotencyKey": "delivery:invoice-k6:package-k6",
@@ -635,7 +636,7 @@
 ~          "InvoiceId": "invoice-k6",
 ~          "PackageId": "package-k6",
 =4
-@ 1388-1404 "00:45"→"01:15"  Tables[MarketplaceDelivery].Rows[24]
+@ 1399-1415 "00:45"→"01:15"  Tables[MarketplaceDelivery].Rows[24]
 =6
 ~          "ErrorCode": "REMOTE_NOTINVOICED",
 ~          "ExternalIdempotencyKey": "delivery:invoice-k7:package-k7",
@@ -645,7 +646,7 @@
 ~          "InvoiceId": "invoice-k7",
 ~          "PackageId": "package-k7",
 =4
-@ 1286-1302 "2"→"3"  Tables[MarketplaceDelivery].Rows[25]
+@ 1297-1313 "2"→"3"  Tables[MarketplaceDelivery].Rows[25]
 =2
 ~          "CompletedAt": "T+00:01:25",
 =1
@@ -713,7 +714,7 @@
 +          "UpdatedAt": "T+00:01:32",
 +          "Version": 2
 +        },
-@ 1514-1532 "32"→"38"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 1525-1543 "32"→"38"  Tables[MarketplaceDeliveryState].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k11:package-k11",
 ~          "ExternalReference": "PKG-k11",
@@ -741,7 +742,7 @@
 +          "UpdatedAt": "T+00:00:45",
 +          "Version": 4
 +        },
-@ 1552-1570 "00:45"→"01:15"  Tables[MarketplaceDeliveryState].Rows[4]
+@ 1563-1581 "00:45"→"01:15"  Tables[MarketplaceDeliveryState].Rows[4]
 =4
 ~          "CreatedAt": "T+00:01:10",
 =1
@@ -810,7 +811,7 @@
 +          "UpdatedAt": "T+00:00:56",
 +          "Version": 4
 +        },
-@ 1628-1646 "00:50"→"01:00"  Tables[MarketplaceDeliveryState].Rows[8]
+@ 1639-1657 "00:50"→"01:00"  Tables[MarketplaceDeliveryState].Rows[8]
 =6
 ~          "ErrorCode": "REMOTE_INVOICE_NUMBER_MISMATCH",
 ~          "ExternalIdempotencyKey": "delivery:invoice-k6:package-k6",
@@ -822,7 +823,7 @@
 =3
 ~          "UpdatedAt": "T+00:01:06",
 =2
-@ 1609-1627 "00:30"→"01:20"  Tables[MarketplaceDeliveryState].Rows[9]
+@ 1620-1638 "00:30"→"01:20"  Tables[MarketplaceDeliveryState].Rows[9]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-k8:package-k8",
 ~          "ExternalReference": "PKG-k8",
@@ -885,7 +886,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1709-1736 "id36"→"id37"  Tables[Order].Rows[1]
+@ 1720-1747 "id36"→"id37"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "k10",
 =1
@@ -893,7 +894,7 @@
 =4
 ~          "OrderNumber": "k10",
 =8
-@ 1737-1764 "id37"→"id38"  Tables[Order].Rows[2]
+@ 1748-1775 "id37"→"id38"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "k11",
 =1
@@ -901,7 +902,7 @@
 =4
 ~          "OrderNumber": "k11",
 =8
-@ 1765-1792 "id38"→"id39"  Tables[Order].Rows[3]
+@ 1776-1803 "id38"→"id39"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "k2",
 =1
@@ -909,7 +910,7 @@
 =4
 ~          "OrderNumber": "k2",
 =8
-@ 1793-1820 "id39"→"id40"  Tables[Order].Rows[4]
+@ 1804-1831 "id39"→"id40"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "k3",
 =1
@@ -917,7 +918,7 @@
 =4
 ~          "OrderNumber": "k3",
 =8
-@ 1821-1848 "id40"→"id41"  Tables[Order].Rows[5]
+@ 1832-1859 "id40"→"id41"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "k4",
 =1
@@ -925,7 +926,7 @@
 =4
 ~          "OrderNumber": "k4",
 =8
-@ 1849-1876 "id41"→"id42"  Tables[Order].Rows[6]
+@ 1860-1887 "id41"→"id42"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "k5",
 =1
@@ -933,7 +934,7 @@
 =4
 ~          "OrderNumber": "k5",
 =8
-@ 1877-1904 "id42"→"id43"  Tables[Order].Rows[7]
+@ 1888-1915 "id42"→"id43"  Tables[Order].Rows[7]
 =12
 ~          "ExternalOrderId": "k6",
 =1
@@ -941,7 +942,7 @@
 =4
 ~          "OrderNumber": "k6",
 =8
-@ 1905-1932 "id43"→"id44"  Tables[Order].Rows[8]
+@ 1916-1943 "id43"→"id44"  Tables[Order].Rows[8]
 =12
 ~          "ExternalOrderId": "k7",
 =1
@@ -949,7 +950,7 @@
 =4
 ~          "OrderNumber": "k7",
 =8
-@ 1933-1960 "id44"→"id45"  Tables[Order].Rows[9]
+@ 1944-1971 "id44"→"id45"  Tables[Order].Rows[9]
 =12
 ~          "ExternalOrderId": "k8",
 =1
@@ -957,7 +958,7 @@
 =4
 ~          "OrderNumber": "k8",
 =8
-@ 1961-1988 "id45"→"id46"  Tables[Order].Rows[10]
+@ 1972-1999 "id45"→"id46"  Tables[Order].Rows[10]
 =12
 ~          "ExternalOrderId": "k9",
 =1
@@ -991,7 +992,7 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 2022-2041 "k4:delivery-failed"→"k5:review-required"  Tables[PanelNotification].Rows[1]
+@ 2033-2052 "k4:delivery-failed"→"k5:review-required"  Tables[PanelNotification].Rows[1]
 =7
 ~          "Href": "/invoices?tab=ALL&q=k5",
 ~          "Id": "id48",
@@ -1002,13 +1003,13 @@
 =2
 ~          "Title": "Fatura İnceleme Gerekiyor",
 =3
-@ 2042-2061 "k5"→"k6"  Tables[PanelNotification].Rows[2]
+@ 2053-2072 "k5"→"k6"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id49",
 ~          "Message": "Trendyol siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu faturayla eşleştirilemeyen bir fatura görünüyor. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-k6:review-required:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 E-Faturam\\u0027da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu faturayla e\\u015Fle\\u015Ftirilemeyen bir fatura g\\u00F6r\\u00FCn\\u00FCyor. Pazaryeri panelinde kontrol edin. Faturalar sayfas\\u0131nda inceleyin; yeni fatura kesilmez.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130nceleme Gerekiyor\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=k6\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-k6\",\"label\":\"#k6\",\"href\":\"/invoices?tab=ALL\\u0026q=k6\"},\"groupKey\":\"invoice-problem:invoice-k6:review-required:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"REMOTE_INVOICE_NUMBER_MISMATCH\"}",
 =9
-@ 2022-2041 "k4"→"k7"  Tables[PanelNotification].Rows[3]
+@ 2033-2052 "k4"→"k7"  Tables[PanelNotification].Rows[3]
 =8
 ~          "Id": "id50",
 ~          "Message": "Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Fatura işlemi tamamlanamadı (REMOTE_NOTINVOICED). Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez.",
@@ -1038,7 +1039,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 2107-2124 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 2118-2135 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -1084,7 +1085,7 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 2148-2177 "k1"→"k10"  Tables[ShipmentPackage].Rows[1]
+@ 2159-2188 "k1"→"k10"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000010",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:31",
@@ -1095,14 +1096,14 @@
 =9
 ~          "UpdatedAt": "T+00:01:31",
 =2
-@ 2178-2207 "k10"→"k11"  Tables[ShipmentPackage].Rows[2]
+@ 2189-2218 "k10"→"k11"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000011",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:37",
 =13
 ~          "UpdatedAt": "T+00:01:37",
 =2
-@ 2208-2237 "k11"→"k2"  Tables[ShipmentPackage].Rows[3]
+@ 2219-2248 "k11"→"k2"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:24",
@@ -1110,43 +1111,43 @@
 ~          "UpdatedAt": "T+00:00:24",
 ~          "Version": 3
 =1
-@ 2148-2177 "k1"→"k3"  Tables[ShipmentPackage].Rows[4]
+@ 2159-2188 "k1"→"k3"  Tables[ShipmentPackage].Rows[4]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:29",
 =13
 ~          "UpdatedAt": "T+00:00:29",
 =2
-@ 2268-2297 "k3"→"k4"  Tables[ShipmentPackage].Rows[5]
+@ 2279-2308 "k3"→"k4"  Tables[ShipmentPackage].Rows[5]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:39",
 =13
 ~          "UpdatedAt": "T+00:00:39",
 =2
-@ 2298-2327 "k4"→"k5"  Tables[ShipmentPackage].Rows[6]
+@ 2309-2338 "k4"→"k5"  Tables[ShipmentPackage].Rows[6]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:49",
 =13
 ~          "UpdatedAt": "T+00:00:49",
 =2
-@ 2328-2357 "k5"→"k6"  Tables[ShipmentPackage].Rows[7]
+@ 2339-2368 "k5"→"k6"  Tables[ShipmentPackage].Rows[7]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:59",
 =13
 ~          "UpdatedAt": "T+00:00:59",
 =2
-@ 2358-2387 "k6"→"k7"  Tables[ShipmentPackage].Rows[8]
+@ 2369-2398 "k6"→"k7"  Tables[ShipmentPackage].Rows[8]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:09",
 =13
 ~          "UpdatedAt": "T+00:01:09",
 =2
-@ 2388-2417 "k7"→"k8"  Tables[ShipmentPackage].Rows[9]
+@ 2399-2428 "k7"→"k8"  Tables[ShipmentPackage].Rows[9]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:19",
 =13
 ~          "UpdatedAt": "T+00:01:19",
 =2
-@ 2418-2447 "k8"→"k9"  Tables[ShipmentPackage].Rows[10]
+@ 2429-2458 "k8"→"k9"  Tables[ShipmentPackage].Rows[10]
 =13
 ~          "MarketplaceInvoiceObservedAt": null,
 ~          "MarketplaceInvoiceRawStatus": null,

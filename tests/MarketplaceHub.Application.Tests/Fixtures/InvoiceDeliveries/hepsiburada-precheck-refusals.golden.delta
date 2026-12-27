@@ -84,6 +84,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "ManualReview",
 +          "TaxExclusiveTotal": 100.0000,
@@ -93,12 +94,12 @@
 +          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 83-117 "c1"→"c2"  Tables[Invoice].Rows[1]
+@ 83-118 "c1"→"c2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
 ~          "LastErrorCode": "MARKETPLACE_INVOICE_PRECHECK_FAILED",
-=10
+=11
 ~          "Status": "MarketplacePending",
 =3
 ~          "UpdatedAt": "T+00:00:05",
@@ -120,7 +121,7 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 158-168 "c1"→"c2"  Tables[InvoiceDocument].Rows[1]
+@ 160-170 "c1"→"c2"  Tables[InvoiceDocument].Rows[1]
 =10
 ~        }
 +      ]
@@ -193,7 +194,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 222-249 "id1"→"id2"  Tables[Order].Rows[1]
+@ 224-251 "id1"→"id2"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "c2",
 =1
@@ -250,7 +251,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 308-325 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 310-327 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "HEPSIBURADA",
 =1
@@ -296,7 +297,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 349-378 "c1"→"c2"  Tables[ShipmentPackage].Rows[1]
+@ 351-380 "c1"→"c2"  Tables[ShipmentPackage].Rows[1]
 =29
 ~        }
 +      ]

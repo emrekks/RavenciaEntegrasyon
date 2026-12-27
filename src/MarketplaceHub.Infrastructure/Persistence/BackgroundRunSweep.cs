@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     rows (BackgroundRuns.VerdictAsync over every attempt key): an attempt that was sent counts as sent whatever became of the
 //     job; no decision row means nothing left the panel;
 //   - a running run without an open item is ended (its notice written);
-//   - an item told as unknown whose decision has settled since is updated, and its run's notice with it (no new notice).
+//   - an item told as unknown whose decision has settled since is updated, and its run's notice with it (no new notice);
+//   - the running invoice runs are settled from their invoices (InvoiceRuns): the end of every invoice no request or job settled.
 public static class BackgroundRunSweep
 {
     private const int MaximumPerPass = 200;
@@ -21,7 +22,7 @@ public static class BackgroundRunSweep
         var now = timeProvider.GetUtcNow();
         var changed = await CloseOrphansAsync(db, now, cancellationToken);
         var openItems = db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.SweepAsync");
-        var running = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running
+        var running = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running && !InvoiceRunPolicy.Kinds.Contains(x.Kind)
                 && !openItems.Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
             .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
@@ -32,6 +33,23 @@ public static class BackgroundRunSweep
         var cutoff = now - BackgroundRunPolicy.Retention;
         await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").Where(x => x.Status == BackgroundRunStatuses.Completed && x.CompletedAt < cutoff)
             .OrderBy(x => x.CompletedAt).Take(MaximumPerPass).ExecuteDeleteAsync(cancellationToken);
+        // Last, so a fault there never keeps the returns' steps above from running.
+        return changed + await SettleInvoiceRunsAsync(db, now, cancellationToken);
+    }
+
+    // The oldest first: no run is passed over for ever, and each closes at InvoiceRunPolicy.MaximumAge at the latest.
+    private static async Task<int> SettleInvoiceRunsAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var runs = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SettleInvoiceRunsAsync").AsNoTracking()
+            .Where(x => x.Status == BackgroundRunStatuses.Running && InvoiceRunPolicy.Kinds.Contains(x.Kind))
+            .OrderBy(x => x.CreatedAt).Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
+        var changed = 0;
+        foreach (var run in runs)
+        {
+            db.ChangeTracker.Clear();
+            if (await InvoiceRuns.SettleAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
+        }
+        db.ChangeTracker.Clear();
         return changed;
     }
 
@@ -39,7 +57,7 @@ public static class BackgroundRunSweep
     {
         var openJobs = db.IntegrationJobs.AcrossTenants("IntegrationJob@BackgroundRunSweep.CloseOrphansAsync");
         var orphans = await db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync")
-            .Where(item => (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)
+            .Where(item => item.SubjectType == ReturnBulkActionPolicy.SubjectType && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)
                 && !openJobs.Any(job => job.TenantId == item.TenantId && job.Id == item.JobId
                     && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)))
             .OrderBy(item => item.CreatedAt).Take(MaximumPerPass).ToListAsync(cancellationToken);
@@ -87,7 +105,8 @@ public static class BackgroundRunSweep
     private static async Task<int> RefreshUnknownAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now - RefreshUnknownFor;
-        var unknown = (await db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync").Where(item => item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since
+        var unknown = (await db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync")
+            .Where(item => item.SubjectType == ReturnBulkActionPolicy.SubjectType && item.Status == BackgroundRunItemStatuses.Unknown && item.CompletedAt >= since
                 && item.ErrorCode != BackgroundRuns.ClaimGone.Code)
             .OrderBy(item => item.CheckedAt ?? item.CompletedAt).Take(MaximumPerPass).ToListAsync(cancellationToken))
             .Where(item => item.CheckedAt is null || now - item.CheckedAt >= RecheckAfter(now - item.CompletedAt!.Value)).ToList();

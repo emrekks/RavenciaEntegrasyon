@@ -321,6 +321,7 @@ public static class DependencyInjection
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.ReturnBulkActionJobHandler>();
         services.AddScoped<IReturnBulkActionService, ReturnBulkActionService>();
         services.AddScoped<IBackgroundRunService, BackgroundRunService>();
+        services.AddSingleton<IInvoiceRunService, InvoiceRunService>();
         services.AddScoped<IMarketplaceJobProcessor, MarketplaceJobProcessor>();
     }
 

@@ -47,7 +47,7 @@
 ~          "IdempotencyKey": "golden:v1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-v1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:09",
 =2  Tables[Invoice].Rows[0]
 +        },
@@ -77,6 +77,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Completed",
 +          "TaxExclusiveTotal": 100.0000,

@@ -183,6 +183,8 @@ internal sealed class InvoiceLineResolver(AppDbContext db, TimeProvider timeProv
         if (invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null && invoice.NoInvoiceDueAcknowledgedAt is null
             && await InvoicePreIssueCheck.IsFullyReturnedAsync(db, tenantId, invoice.OrderId, cancellationToken))
             return InvoiceIssuePolicy.OrderFullyReturned;
+        // Returned or cancelled units the owner included count only while they are the units he was asked about (27 Dec 2026).
+        if (!await InvoiceSaleChoice.KeptChoicesStandAsync(db, invoice, cancellationToken)) return InvoicePreIssueCheck.Changed(InvoiceRemovedUnitChoicePolicy.ChangedDetail);
         var recipient = await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,
             new AdapterContext(tenantId, invoice.ProviderConnectionId, "invoice-submit-gate", $"invoice-submit-gate:{invoice.Id:N}", timeProvider.GetUtcNow().AddMinutes(1)),
             platformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, fresh: false, cancellationToken);

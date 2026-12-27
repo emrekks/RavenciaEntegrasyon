@@ -183,7 +183,7 @@
 ~          "IssuedAt": "T+00:00:05",
 =5  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-t1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:09",
 =10  Tables[Invoice].Rows[1].EttnUuid
 ~          "EttnUuid": "uuid-t2",
@@ -194,7 +194,7 @@
 ~          "IssuedAt": "T+00:00:16",
 =5  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-t2",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:20",
 =10  Tables[Invoice].Rows[2].EttnUuid
 ~          "EttnUuid": "uuid-t4",
@@ -207,7 +207,7 @@
 ~          "IssuedAt": "T+00:00:34",
 =5  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-t4",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:43",
 =1  Tables[Invoice].Rows[2].Version
 ~          "Version": 4
@@ -219,7 +219,7 @@
 ~          "IssuedAt": null,
 =5  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-t3",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
@@ -236,7 +236,7 @@
 ~          "LastErrorCode": "INVOICE_SUBMISSION_OUTCOME_UNKNOWN",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-t5",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "UnknownResult",
 =6  Tables[Invoice].Rows[4]
 +        },
@@ -266,6 +266,7 @@
 +          "PackageId": null,
 +          "PayableTotal": 120.0000,
 +          "ProviderConnectionId": "provider-connection",
++          "RemovedUnitChoicesJson": null,
 +          "SequencePurpose": "SALE",
 +          "Status": "Submitting",
 +          "TaxExclusiveTotal": 100.0000,
@@ -482,14 +483,14 @@
 +          "Currency": "TRY",
 +          "CustomerSearchName": "Golden Buyer",
 +          "CustomerSearchStamp": "id15",
-@ 1048-1052  Tables[Order].Rows[5].CustomerSnapshotJson
+@ 1054-1058  Tables[Order].Rows[5].CustomerSnapshotJson
 =5
 +          "DerivedStatus": "DELIVERED",
 +          "DiscountAmount": 0.0000,
 +          "ExternalOrderId": "t6",
 +          "GrossAmount": 120.0000,
 +          "Id": "order-t6",
-@ 1058-1062  Tables[Order].Rows[5].InvoiceAddressSnapshotJson
+@ 1064-1068  Tables[Order].Rows[5].InvoiceAddressSnapshotJson
 =5
 +          "LabelPrintedAt": null,
 +          "LastRemoteModifiedAt": "T-3.00:00:00",

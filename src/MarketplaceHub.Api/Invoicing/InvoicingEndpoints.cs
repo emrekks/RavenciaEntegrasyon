@@ -181,7 +181,7 @@ public static partial class InvoicingEndpoints
         api.MapPost("/invoices/{id:guid}/submit-jobs",
             async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
                 await EnqueueProtected(id, command, http, documents,
-                    (tenant, version, key) => service.EnqueueSubmitAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted),
+                    (tenant, version, key) => FollowedAsync(http, id, false, service.EnqueueSubmitAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted)),
                     requireSensitiveConfirmation: false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/invoices/{id:guid}/stage-capability-probe-jobs",
@@ -200,13 +200,13 @@ public static partial class InvoicingEndpoints
         api.MapPost("/invoices/{id:guid}/marketplace-delivery-jobs",
             async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
                 await EnqueueProtected(id, command, http, documents,
-                    (tenant, _, key) => service.EnqueueDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
+                    (tenant, _, key) => FollowedAsync(http, id, true, service.EnqueueDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted)), false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // "Tekrar Dene": the document fetch (when missing) and the delivery of the invoice already issued; no new invoice.
         api.MapPost("/invoices/{id:guid}/delivery-retry-jobs",
             async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
                 await EnqueueProtected(id, command, http, documents,
-                    (tenant, _, key) => service.RetryDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
+                    (tenant, _, key) => FollowedAsync(http, id, true, service.RetryDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted)), false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // Operator-only: removes (Trendyol) or confirms the removal of (Hepsiburada) the link a cancelled invoice left on one package.
         // It takes an explicit confirmation (no password: a signed-in session with the role is enough) and runs under the
@@ -261,6 +261,11 @@ public static partial class InvoicingEndpoints
             return Problem(http, new("INLINE_BUDGET_EXHAUSTED", "Sunucu yeniden başlatılırken işlem yarıda kaldı; sonucu iş listesinden kontrol edin.", 503));
         }
         if (!result.Succeeded) return Problem(http, result.Error!);
+        // Followed in Çalışanlar from here to the end of the last one, and told once in the bell. It never holds up the issuing.
+        var runs = http.RequestServices.GetService<IInvoiceRunService>();
+        var runId = runs is null ? null : await runs.StartAsync(tenant.TenantId, tenant.UserId, [.. result.Value!.Items
+            .Where(item => item.Status == "QUEUED" && item.JobId is not null && item.InvoiceId is not null)
+            .Select(item => new InvoiceRunStart(item.InvoiceId!.Value, item.JobId!.Value, item.Action == "DELIVERY_ONLY"))]);
         using var budget = new InlineExecutionBudget(lifetime, http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System);
         // These are immediate writes: the first queued jobs run now and are answered with their real outcome;
         // the rest stay QUEUED with their job ids for the worker.
@@ -271,10 +276,20 @@ public static partial class InvoicingEndpoints
                 var outcome = await inline.RunAsync(tenant.TenantId, item.InvoiceId!.Value, item.JobId!.Value, budget.Deadline, cancellationToken);
                 return item with { Status = outcome.Status == "IN_PROGRESS" ? "QUEUED" : outcome.Status, Message = outcome.Message, ErrorCode = outcome.ErrorCode };
             });
-        return Results.Ok(new InvoiceWorkspaceConfirmResult(items));
+        if (runId is { } run) await runs!.SettleAsync(tenant.TenantId, run);
+        return Results.Ok(new InvoiceWorkspaceConfirmResult(items, runId));
     }
 
     internal sealed record InvoiceWorkspaceManualStatusCommand(IReadOnlyList<Guid> PackageIds, string Status);
+
+    // The owner's resend of one invoice is followed in Çalışanlar like a confirmed one (InvoiceRunPolicy).
+    private static async Task<ServiceResult<Guid>> FollowedAsync(HttpContext http, Guid invoiceId, bool deliveryOnly, Task<ServiceResult<Guid>> enqueue)
+    {
+        var result = await enqueue;
+        if (result.Succeeded && Tenant(http) is { } tenant && http.RequestServices.GetService<IInvoiceRunService>() is { } runs)
+            await runs.StartAsync(tenant.TenantId, tenant.UserId, [new(invoiceId, result.Value, deliveryOnly)]);
+        return result;
+    }
 
     private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, InvoiceDocumentReadService documents, Func<Guid, long,
         string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)

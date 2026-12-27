@@ -47,7 +47,7 @@
 ~          "IdempotencyKey": "golden:y1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-y1",
-=9  Tables[Invoice].Rows[0].UpdatedAt
+=10  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:47",
 =1  Tables[Invoice].Rows[0].Version
 ~          "Version": 4

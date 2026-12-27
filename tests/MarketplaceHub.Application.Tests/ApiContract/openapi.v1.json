@@ -31518,6 +31518,18 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "step": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -33633,6 +33645,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/InvoiceVatRateChoice"
+            }
+          },
+          "removedUnitChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceRemovedUnitChoice"
             }
           }
         }
@@ -36743,6 +36764,106 @@
           }
         }
       },
+      "InvoiceRemovedUnitChoice": {
+        "required": [
+          "orderLineId",
+          "kind",
+          "orderedQuantity",
+          "cancelledQuantity",
+          "returnedQuantity"
+        ],
+        "type": "object",
+        "properties": {
+          "orderLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "orderedQuantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cancelledQuantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "returnedQuantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "InvoiceRemovedUnits": {
+        "required": [
+          "orderLineId",
+          "kind",
+          "description",
+          "orderedQuantity",
+          "cancelledQuantity",
+          "returnedQuantity",
+          "included",
+          "canInclude"
+        ],
+        "type": "object",
+        "properties": {
+          "orderLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "sku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "orderedQuantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "cancelledQuantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "returnedQuantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "included": {
+            "type": "boolean",
+            "default": false
+          },
+          "canInclude": {
+            "type": "boolean",
+            "default": false
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "InvoiceReplacedView": {
         "required": [
           "replaced"
@@ -37066,6 +37187,13 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceWorkspaceConfirmItemResult"
             }
+          },
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -37743,6 +37871,15 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceVatRateChoice"
             }
+          },
+          "removedUnitChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceRemovedUnitChoice"
+            }
           }
         }
       },
@@ -38067,6 +38204,15 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceVatRateConflict"
             }
+          },
+          "removedUnits": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceRemovedUnits"
+            }
           }
         }
       },
@@ -38218,6 +38364,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/InvoiceVatRateChoice"
+            }
+          },
+          "removedUnitChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceRemovedUnitChoice"
             }
           }
         }

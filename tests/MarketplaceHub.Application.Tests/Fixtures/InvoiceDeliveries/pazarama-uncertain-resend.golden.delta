@@ -70,7 +70,7 @@
 ~          "LastErrorCode": "PAZARAMA_INVOICE_REFUSED",
 =4  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-u3",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:20:39",
@@ -87,7 +87,7 @@
 ~          "InvoiceNumber": "DAP2030000000004",
 =8  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-u4",
-=9  Tables[Invoice].Rows[1].UpdatedAt
+=10  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:20:50",
 =1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
@@ -102,7 +102,7 @@
 ~          "InvoiceNumber": "DAP2030000000001",
 =8  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-u1",
-=5  Tables[Invoice].Rows[2].Status
+=6  Tables[Invoice].Rows[2].Status
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:20:20",
@@ -121,7 +121,7 @@
 ~          "LastErrorCode": null,
 =4  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-u2",
-=5  Tables[Invoice].Rows[3].Status
+=6  Tables[Invoice].Rows[3].Status
 ~          "Status": "Completed",
 =5  Tables[Invoice].Rows[3].Version
 ~          "Version": 4

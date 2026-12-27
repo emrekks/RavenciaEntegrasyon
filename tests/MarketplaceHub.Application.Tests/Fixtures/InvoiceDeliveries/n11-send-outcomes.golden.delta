@@ -137,7 +137,7 @@
 ~          "IdempotencyKey": "golden:s1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-s1",
-=5  Tables[Invoice].Rows[0].Status
+=6  Tables[Invoice].Rows[0].Status
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:18",
@@ -149,7 +149,7 @@
 ~          "LastErrorCode": "N11_INVOICE_REFUSED",
 =4  Tables[Invoice].Rows[1].OrderId
 ~          "OrderId": "order-s2",
-=5  Tables[Invoice].Rows[1].Status
+=6  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:26",
@@ -161,7 +161,7 @@
 ~          "IdempotencyKey": "golden:s3",
 =10  Tables[Invoice].Rows[2].OrderId
 ~          "OrderId": "order-s3",
-=9  Tables[Invoice].Rows[2].UpdatedAt
+=10  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:37",
 =11  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": "remote-s4",
@@ -169,7 +169,7 @@
 ~          "IdempotencyKey": "golden:s4",
 =10  Tables[Invoice].Rows[3].OrderId
 ~          "OrderId": "order-s4",
-=9  Tables[Invoice].Rows[3].UpdatedAt
+=10  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:52",
 =1  Tables[Invoice].Rows[3].Version
 ~          "Version": 4
@@ -181,7 +181,7 @@
 ~          "LastErrorCode": "MARKETPLACE_INVOICE_PRECHECK_FAILED",
 =4  Tables[Invoice].Rows[4].OrderId
 ~          "OrderId": "order-s5",
-=5  Tables[Invoice].Rows[4].Status
+=6  Tables[Invoice].Rows[4].Status
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:56",
@@ -272,7 +272,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 606-622 "23"→"31"  Tables[MarketplaceDelivery].Rows[2]
+@ 611-627 "23"→"31"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s3:package-s3",
 =1
@@ -376,7 +376,7 @@
 +          "Status": "CONFIRMATION_RETRYABLE",
 +          "TenantId": "tenant"
 +        },
-@ 589-605  Tables[MarketplaceDelivery].Rows[10]
+@ 594-610  Tables[MarketplaceDelivery].Rows[10]
 =1
 ~          "AttemptNumber": 3,
 =2
@@ -402,7 +402,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 742-758 "3"→"4"  Tables[MarketplaceDelivery].Rows[12]
+@ 747-763 "3"→"4"  Tables[MarketplaceDelivery].Rows[12]
 =2
 ~          "CompletedAt": "T+00:00:51",
 =1

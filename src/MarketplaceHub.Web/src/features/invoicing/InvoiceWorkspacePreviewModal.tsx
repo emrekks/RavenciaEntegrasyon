@@ -15,6 +15,8 @@ import { noInvoiceDueAcknowledgedText, pendingNoInvoiceDue } from './invoice-no-
 import { InvoiceDraftDocument, type DraftInternetSale, type DraftLine, type DraftTotals } from './InvoiceDraftDocument'
 import type { InvoiceRecipient } from './invoice-recipient'
 import { vatRateChoice, type VatRateChoice, type VatRateConflict } from './invoice-vat-conflict'
+import { includedChoices, type PreviewReturnedLine, type RemovedUnitChoice, type RemovedUnits } from './invoice-removed-units'
+import { readRunsSoon, rememberStartedRun } from '../../shared/background-runs'
 
 export type InvoicePreviewTarget = { orderId: string; packageId: string; providerConnectionId: string }
 type PreviewLine = DraftLine
@@ -43,11 +45,12 @@ type PreviewItem = {
   noInvoiceDueForGood?: boolean | null
   // "KDV Oranı Uyuşmuyor" (owner, 26 Dec 2026): the lines whose rate he is asked; not confirmable while one has no pick.
   vatRateConflicts?: VatRateConflict[] | null
+  // The returned or cancelled units he is asked about (owner, 27 Dec 2026); null when nothing is asked.
+  removedUnits?: RemovedUnits[] | null
 }
 // The states of an invoice E-Faturam really issued; any other record may be a draft, a refusal or an unknown result.
 const issuedInvoiceStatuses: ReadonlySet<string> = new Set(['ACCEPTED', 'MARKETPLACEPENDING', 'MARKETPLACEFAILED', 'COMPLETED', 'CANCELLATIONPENDING', 'CANCELLATIONREJECTED', 'ADJUSTMENTREQUIRED'])
-type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
-type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
+type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }>; runId?: string | null }
 
 // One status read of an invoice (or of the queued job that makes it): read-only, never a submission.
 async function readInvoiceFollow(item: BulkInvoiceFollow): Promise<BulkInvoiceRead> {
@@ -89,6 +92,8 @@ const notCreatedText = (label: string, reason?: string) => `${label} nolu sipari
 const NoInvoiceDueWarningModal = lazy(() => import('./InvoiceNoInvoiceDueWarning').then(module => ({ default: module.NoInvoiceDueWarningModal })))
 // "KDV Oranı Uyuşmuyor" (owner, 26 Dec 2026): loaded only when a preview asks about a rate.
 const InvoiceVatRateConflicts = lazy(() => import('./InvoiceVatRateConflicts'))
+// "İade edilen ürün faturaya dahil edilsin mi?" (owner, 27 Dec 2026): loaded only when a preview asks it.
+const InvoiceRemovedUnitsQuestion = lazy(() => import('./InvoiceRemovedUnitsQuestion'))
 
 function actionLabel(action: string | null) {
   return action === 'DELIVERY_ONLY' ? 'Yalnız Platforma İletim'
@@ -111,14 +116,17 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const [answered, setAnswered] = useState(false)
   // The VAT rates picked per order; the preview is worked out again with them, its rows staying on screen meanwhile.
   const [vatRates, setVatRates] = useState<Record<string, VatRateChoice[]>>({})
+  // The returned or cancelled units included per order; none until he answers, so the server's own default holds.
+  const [removedUnits, setRemovedUnits] = useState<Record<string, RemovedUnitChoice[]>>({})
   const keepRows = useRef(false)
   const [attempt, setAttempt] = useState(0)
   const previewAgain = () => { keepRows.current = true; setAttempt(count => count + 1) }
   const targetPayload = useMemo(() => JSON.stringify(targets.map(target => ({
     ...target,
     ...(acknowledged.includes(target.orderId) ? { acknowledgeNoInvoiceDue: true } : {}),
-    vatRateChoices: vatRates[target.orderId]
-  }))), [targets, acknowledged, vatRates])
+    vatRateChoices: vatRates[target.orderId],
+    removedUnitChoices: removedUnits[target.orderId]
+  }))), [targets, acknowledged, vatRates, removedUnits])
   const previews = useMemo(() => allPreviews.filter(item => !skipped.includes(item.orderId)), [allPreviews, skipped])
   const pendingWarning = answered || loading ? [] : pendingNoInvoiceDue(allPreviews)
   // What the approval acts on, and whether it only delivers invoices already issued: the button and the texts then say so.
@@ -144,7 +152,8 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   // The write goes out immediately: the dialog closes right away and the outcome arrives as a notification.
   function confirm() {
     const body = JSON.stringify({ items: eligible.map(item => ({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: item.providerConnectionId, previewDigest: item.previewDigest, ...(item.noInvoiceDueAcknowledged ? { acknowledgeNoInvoiceDue: true } : {}),
-      vatRateChoices: item.vatRateConflicts?.map(conflict => vatRateChoice(conflict, conflict.chosenRate!)) })), includeInternetSalesInfo })
+      vatRateChoices: item.vatRateConflicts?.map(conflict => vatRateChoice(conflict, conflict.chosenRate!)),
+      removedUnitChoices: item.removedUnits ? includedChoices(item.removedUnits) : undefined })), includeInternetSalesInfo })
     const labels = new Map(eligible.map(item => [item.packageId, `#${item.orderNumber}`]))
     const previewsByPackage = new Map(eligible.map(item => [item.packageId, item]))
     // Each result names its order and marketplace; a completed one opens its invoice, a refused one its order.
@@ -158,12 +167,25 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       const failed = notCreatedStatuses.includes(result.status) || result.status === deliveryFailedStatus
       return { title, operation: 'Fatura kesme', platformCode: preview?.platformCode, subject, code: issued ? undefined : result.errorCode ?? (result.status === 'QUEUED' ? undefined : result.status), jobId: result.jobId ?? undefined, groupKey: failed ? `invoice-failed:${result.status}:${result.errorCode ?? result.message}` : undefined, groupMessage: result.status === deliveryFailedStatus ? '{count} siparişin faturası kesildi ama pazaryerine iletilemedi.' : '{count} siparişin faturası kesilemedi.' }
     }
+    readRunsSoon()
     onClose()
     onNotice(`${eligible.length === 1 ? `#${eligible[0].orderNumber} nolu` : eligible.length} siparişin faturası ${deliveryOnly ? '' : 'oluşturuluyor ve '}pazaryerine iletiliyor…`, 'pending')
     void hubApi<ApiAnswer<'postInvoiceWorkspaceConfirm'>>('/invoice-workspace/confirm', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-workspace-confirm') }, body })
       .then(response => {
         let succeeded = 0
-
+        // The server follows the queued invoices as one run and tells their end in the bell (InvoiceRunPolicy): what this window says of
+        // them stays on screen only. Without a run (it could not be noted) the notices are kept here as before.
+        const runId = response.runId
+        const followed = (result: ConfirmResult['items'][number]): Pick<NotificationContext, 'toastOnly'> => runId && result.jobId ? { toastOnly: true } : {}
+        // Cut and still on its way: the end comes later, as a toast here too.
+        const tellIssued = (label: string, result: ConfirmResult['items'][number]) => {
+          if (runId) rememberStartedRun(runId)
+          onNotice(issuedText(label), 'info', resultContext({ ...result, status: issuedStatus }, 'Fatura Kesildi, İletiliyor'))
+        }
+        const tellCut = (text: string, result: ConfirmResult['items'][number]) => onNotice(text, 'success', { ...resultContext({ ...result, status: 'COMPLETED' }, 'Fatura Kesildi'), ...followed(result) })
+        const tellUndelivered = (label: string, result: ConfirmResult['items'][number], reason?: string) =>
+          onNotice(undeliveredText(label, reason), 'error', { ...resultContext({ ...result, status: deliveryFailedStatus }, 'Fatura İletilemedi'), ...followed(result) })
+        readRunsSoon()
         // The server finishes at most five invoices while the window waits; the rest are queued as jobs and finish in
         // the background (the lists refresh as they complete), so they get one line instead of one notice each. An invoice
         // that left already is never told as queued (openInvoiceNotices).
@@ -177,27 +199,32 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           else if (result.status === deliveryFailedStatus) {
             // Cut at the provider, not delivered: never "oluşturulamadı"; the bell keeps the follow-up (InvoiceProblemNoticePolicy).
             undeliveredNow.push({ label, reason: confirmResultReason(result) })
-            onNotice(undeliveredText(label, confirmResultReason(result)), 'error', resultContext(result, 'Fatura İletilemedi'))
+            tellUndelivered(label, result, confirmResultReason(result))
           }
-          else if (result.status === issuedStatus) { succeeded++; onNotice(issuedText(label), 'info', resultContext(result, 'Fatura Kesildi, İletiliyor')) }
-          else if (result.status === 'COMPLETED') { succeeded++; onNotice(invoiceSentence(label, result.message), 'success', resultContext(result, 'Fatura Kesildi')) }
+          else if (result.status === issuedStatus) { succeeded++; tellIssued(label, result) }
+          else if (result.status === 'COMPLETED') { succeeded++; tellCut(invoiceSentence(label, result.message), result) }
           else onNotice(`${label} nolu siparişin faturası: ${result.message}`, response.items.length === 1 ? 'pending' : 'info', resultContext(result, 'Fatura İşleniyor'))
         }
         for (const notice of notFinal)
           onNotice(notice.text, notice.followed && response.items.length === 1 ? 'pending' : 'info', { ...(notice.items.length === 1 ? resultContext(notice.items[0], notice.title) : { title: notice.title, operation: 'Fatura kesme' }), record: notice.record })
         // E-Faturam's state was not recognised: told as unknown, neither cut nor refused, and kept in the bell's history.
         const tellUnknown = (item: BulkInvoiceFollow, result: BulkInvoiceRead, original: ConfirmResult['items'][number]) =>
-          onNotice(invoiceSentence(item.label, result.reason ?? ''), 'info', { ...resultContext({ ...original, status: 'UNKNOWN_RESULT' }, statusUnrecognisedTitle), record: true })
+          onNotice(invoiceSentence(item.label, result.reason ?? ''), 'info', { ...resultContext({ ...original, status: 'UNKNOWN_RESULT' }, statusUnrecognisedTitle), record: true, ...followed(original) })
+        // How an invoice followed after the answer ended, for a single one and one of a bulk alike.
+        const tellFollowed = (item: BulkInvoiceFollow, result: BulkInvoiceRead, original: ConfirmResult['items'][number]) => {
+          const ended = { ...original, message: result.reason ?? '' }
+          if (result.state === 'done') tellCut(`${item.label} nolu siparişin faturası kesildi.`, original)
+          else if (result.state === 'issued') tellIssued(item.label, original)
+          else if (result.state === 'undelivered') tellUndelivered(item.label, ended, result.reason)
+          else if (result.state === 'unknown') tellUnknown(item, result, original)
+          else onNotice(notCreatedText(item.label, result.reason), 'error', { ...resultContext({ ...ended, status: 'FAILED' }, 'Fatura Kesilemedi'), ...followed(original) })
+        }
         // One order still going: the pending notice is read again until the invoice ends, then turns into its result.
         const single = response.items.length === 1 && !isSettled(response.items[0]) ? response.items[0] : null
         if (single && (single.invoiceId || single.jobId)) {
           const label = labels.get(single.packageId) ?? '#?'
           void followPendingInvoices([{ packageId: single.packageId, label, invoiceId: single.invoiceId, jobId: single.jobId }], readInvoiceFollow, (item, result) => {
-            if (result.state === 'done') onNotice(`${item.label} nolu siparişin faturası kesildi.`, 'success', resultContext({ ...single, status: 'COMPLETED' }, 'Fatura Kesildi'))
-            else if (result.state === 'issued') onNotice(issuedText(item.label), 'info', resultContext({ ...single, status: issuedStatus }, 'Fatura Kesildi, İletiliyor'))
-            else if (result.state === 'undelivered') onNotice(undeliveredText(item.label, result.reason), 'error', resultContext({ ...single, status: deliveryFailedStatus, message: result.reason ?? '' }, 'Fatura İletilemedi'))
-            else if (result.state === 'unknown') tellUnknown(item, result, single)
-            else onNotice(notCreatedText(item.label, result.reason), 'error', resultContext({ ...single, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi'))
+            tellFollowed(item, result, single)
           }).then(unfinished => {
             if (unfinished.length) onNotice(`${label} nolu siparişin faturasının sonucu henüz bilinmiyor; Faturalar sayfasından kontrol edin.`, 'info', { title: 'Fatura Sonucu Bekleniyor', operation: 'Fatura kesme' })
           }).finally(onComplete)
@@ -209,7 +236,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
             .map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
           const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number, undelivered: ReadonlyArray<{ label: string; reason?: string }>) => {
             const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending, undelivered, unknown)
-            onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme' })
+            onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme', ...(runId ? { toastOnly: true } : {}) })
           }
           say(succeeded, failures, open.length, undeliveredNow)
           // The ones still going are read until they end (status reads only; nothing is submitted again) and the same notice
@@ -224,11 +251,9 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
               const original = open.find(entry => entry.packageId === item.packageId)
               if (!original) return
               left--
-              if (result.state === 'done') { ok++; onNotice(`${item.label} nolu siparişin faturası kesildi.`, 'success', resultContext({ ...original, status: 'COMPLETED' }, 'Fatura Kesildi')) }
-              else if (result.state === 'issued') { ok++; onNotice(issuedText(item.label), 'info', resultContext({ ...original, status: issuedStatus }, 'Fatura Kesildi, İletiliyor')) }
-              else if (result.state === 'undelivered') { undelivered.push({ label: item.label, reason: result.reason }); onNotice(undeliveredText(item.label, result.reason), 'error', resultContext({ ...original, status: deliveryFailedStatus, message: result.reason ?? '' }, 'Fatura İletilemedi')) }
-              else if (result.state === 'unknown') { unknown.push({ label: item.label, reason: result.reason }); tellUnknown(item, result, original) }
-              else { bad.push({ label: item.label, reason: result.reason }); onNotice(notCreatedText(item.label, result.reason), 'error', resultContext({ ...original, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi')) }
+              if (result.state === 'done' || result.state === 'issued') ok++
+              else (result.state === 'undelivered' ? undelivered : result.state === 'unknown' ? unknown : bad).push({ label: item.label, reason: result.reason })
+              tellFollowed(item, result, original)
               if (left > 0) onNotice(bulkInvoiceNotice(response.items.length, ok, bad, left, undelivered, unknown).text, 'pending', { title: 'Toplu Fatura Gönderiliyor' })
               else say(ok, bad, 0, undelivered)
             }).then(unfinished => {
@@ -276,10 +301,13 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
                 <InvoiceVatRateConflicts conflicts={item.vatRateConflicts} picks={vatRates[item.orderId]} loading={loading} failed={Boolean(error)}
                   onPick={picks => { previewAgain(); setVatRates({ ...vatRates, [item.orderId]: picks }) }} />
               </Suspense> : null}
-              {item.lines.length > 0 && item.totals && !(error && item.vatRateConflicts) ? <InvoiceDraftDocument item={item} />
-                : item.existingInvoiceId && !item.vatRateConflicts && <p className="invoice-detail-muted">
+              {item.removedUnits || item.returnedLines?.length ? <Suspense fallback={null}>
+                <InvoiceRemovedUnitsQuestion rows={item.removedUnits} returned={item.returnedLines} choices={removedUnits[item.orderId]} loading={loading} failed={Boolean(error)}
+                  onAnswer={choices => { previewAgain(); setRemovedUnits({ ...removedUnits, [item.orderId]: choices }) }} />
+              </Suspense> : null}
+              {item.lines.length > 0 && item.totals && !(error && (item.vatRateConflicts || item.removedUnits)) ? <InvoiceDraftDocument item={item} />
+                : item.existingInvoiceId && !item.vatRateConflicts && !item.removedUnits && <p className="invoice-detail-muted">
                 {issuedInvoiceStatuses.has(item.existingInvoiceStatus ?? '') ? 'Bu siparişin faturası daha önce kesildi' : 'Bu siparişte bir fatura kaydı var'}; alıcısı ve tutarları fatura kaydındadır, burada yeniden hesaplanmaz.</p>}
-              {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description}: {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
               {item.noInvoiceDueAcknowledged && <p className="invoice-workspace-preview-blocked" role="status">{noInvoiceDueAcknowledgedText}</p>}
               {item.blockedReason && <p className="invoice-workspace-preview-blocked" role="status">{item.blockedReason}</p>}
             </article>
