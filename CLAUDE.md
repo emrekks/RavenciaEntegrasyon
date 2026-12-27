@@ -21,6 +21,12 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Pass on what the other sessions must know, to the place they read, in the same turn: his decision into `KARARLAR.md`; what is live, open or
   waits for him into `DURUM.md`; a rule for every session into this file or the guide, shipped; a job for the project as the sentence he
   writes there plus its open row in `DURUM.md`. Nothing that matters stays only in a chat or in one session's local notes.
+- Project threads and sessions on his PC work at the same time and must not undo each other (owner, 27 Dec 2026). Before starting a job read
+  "Süren işler" in `DURUM.md`: if another session holds the job or its files, do not start it, tell the owner. When you start, add your row
+  (the job, `codex/<topic>`, where it runs) and push it; one job is one branch in one session: never continue, rebase or ship another
+  session's branch. Code reaches `main` only through the ship queue, which merges and validates what the other one shipped. In the private
+  repository change only your own rows and `git pull --rebase` before every push. A checkout whose rules are older than `main`'s is brought up to
+  date before work (the start hook says so).
 
 ## Memory (private `emrekks/ravencia-ozel`)
 - Before any work read its `DURUM.md` (what is live, open work, what waits for the owner) and `KARARLAR.md` (the owner's decisions): the clone

@@ -1269,6 +1269,13 @@ açık iş ve sahipten beklenen `DURUM.md`'ye; her oturumu bağlayan kural `CLAU
 projeye yazacağı tek cümle olarak kendisine ve açık satır olarak `DURUM.md`'ye. Yalnız bir konuşmada ya da tek oturumun yerel notunda kalan
 bilgi öteki oturumlar için yoktur.
 
+**Birlikte çalışma.** Proje iş parçacıkları ile sahibin bilgisayarındaki oturumlar aynı anda çalışır, birbirinin işini bozmaz. İşe başlamadan
+`DURUM.md`'deki "Süren işler" okunur: işi ya da dosyalarını başka bir oturum tutuyorsa iş başlatılmaz, sahibine söylenir. Başlayan oturum kendi
+satırını (iş, `codex/<konu>`, nerede çalıştığı) ekler ve iter. Bir iş tek dal ve tek oturumdur: başkasının dalı sürdürülmez, rebase edilmez,
+yayınlanmaz. Kod `main`'e yalnız yayın kuyruğundan girer; kuyruk ötekinin yayınladığını birleştirip doğrular. Özel depoda herkes yalnız kendi
+satırını değiştirir ve her itmeden önce `git pull --rebase` yapar. Kuralları `main`'den eski olan kopya işten önce güncellenir; açılış kancası
+bunu bildirir.
+
 **Proje.** Sahip işi claude.ai/code → Projects altındaki "Ravencia" projesine yazar. Projeye iki depo (bu depo ve `emrekks/ravencia-ozel`)
 ve "Ravencia" bulut ortamı bağlıdır; proje talimatı `CLAUDE.md`'yi ve özel depoyu gösterir. İş parçacığı `codex/<konu>` dalını iter ve
 yayını kendisi başlatır. İstediği onay proje konuşmasında değil, o iş parçacığının kendi konuşmasında yanıtlanır. Özel depoya kendi
@@ -1366,7 +1373,7 @@ birleştirir) itme reddedilir ve gereken `git pull` yazılır. Oturum canlı sun
 **Özel depo.** `emrekks/ravencia-ozel` projenin hafızasıdır: `DURUM.md` (canlıda ne var, açık işler, sahipten beklenenler, tarihli
 bakılacaklar), `KARARLAR.md` (sahibin kararları), `planlar/`, `pazaryeri-belgeleri/` (pazaryerlerinin resmî API belgeleri),
 `canli-sorgular/` ve `canli-oku.sh`. Bu deponun iki kancası onu kendiliğinden eşitler (`.claude/scripts/memory-sync.sh`): oturum açılırken klon
-çekilir ve `DURUM.md` oturuma verilir; her yanıtın sonunda `DURUM.md` ile `KARARLAR.md` değiştiyse yalnız bu ikisi commit'lenir, klon `main`
+çekilir ve `DURUM.md` oturuma verilir, bulut dışında bu deponun kopyasındaki kurallar `main`'den eskiyse bu da yazılır; her yanıtın sonunda `DURUM.md` ile `KARARLAR.md` değiştiyse yalnız bu ikisi commit'lenir, klon `main`
 dalındaysa itilir (itilemeyen commit sonraki açılışta bildirilir). Klon bulutta bu deponun yanında, sahibin bilgisayarında ana kopyadaki
 `.local-docs/ravencia-ozel` klasöründedir. Proje iş parçacıkları kanca çalıştırmaz, proje talimatına uyar. Test: `tests/ops/test-memory-sync.sh`.
 

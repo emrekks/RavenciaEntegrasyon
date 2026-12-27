@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # .claude/scripts/memory-sync.sh, the SessionStart and Stop hooks that read and push the private memory repository: start prints
 # DURUM.md and where the decisions are, or says that nothing could be read; push commits and pushes KARARLAR.md and DURUM.md and
-# nothing else, leaves without a network call when there is nothing to do, and never works in another repository's clone. The
+# nothing else; start also warns when this checkout's rules are older than main's; push leaves without a network call when there is nothing to do, and never works in another repository's clone. The
 # "private repository" is a bare throwaway one in a temporary folder and gh is a stub: no network, no real clone.
 set -Eeuo pipefail
 
@@ -185,6 +185,66 @@ for i in $(seq 1 40); do echo "$i $wide"; done >"$work/long/DURUM.md"
 run start RAVENCIA_OZEL_DIR="$work/long"
 assert_contains "$out" "of 40 lines shown" "and before 10,000 characters"
 if ((${#out} < 10000)); then pass "the whole output fits a hook's limit"; else fail "the output has ${#out} characters"; fi
+
+# The rules of this checkout against main's. The public repository gets an origin, and the session's checkout is $public.
+git init -q --bare "$work/public.git"
+git clone -q "$work/public.git" "$work/writer" 2>/dev/null
+mkdir -p "$work/writer/.claude/scripts"
+printf 'rules 1\n' >"$work/writer/CLAUDE.md"
+printf '{}\n' >"$work/writer/.claude/settings.json"
+printf 'x\n' >"$work/writer/.claude/scripts/memory-sync.sh"
+printf 'code 1\n' >"$work/writer/code.txt"
+publish() { git -C "$work/writer" add -A && git -C "$work/writer" commit -qm "$1" && git -C "$work/writer" push -q origin main; }
+publish rules
+public="$work/public"
+git clone -q "$work/public.git" "$public"
+git -C "$public" checkout -q --detach
+git -C "$public" worktree add -q "$work/session" -b session 2>/dev/null
+start_in() { local dir="$1"; shift; run start RAVENCIA_OZEL_DIR="$clone" CLAUDE_PROJECT_DIR="$dir" "$@"; }
+warning="its rules and hooks are older than main's"
+
+start_in "$public"
+assert_not_contains "$out" "$warning" "an up-to-date checkout: no warning"
+printf 'code 2\n' >"$work/writer/code.txt"
+publish code
+start_in "$public"
+assert_not_contains "$out" "$warning" "behind, with the same rules: no warning"
+printf 'rules 2\n' >"$work/writer/CLAUDE.md"
+publish "rules 2"
+before="$(head_of "$public")"
+start_in "$public" CLAUDE_CODE_REMOTE=true
+assert_not_contains "$out" "$warning" "a cloud session: no warning"
+assert_eq "0" "$(grep -c -- "-C $public " "$CALLS" || true)" "and this repository is not even asked"
+start_in "$public"
+assert_eq "0" "$status" "older rules: exit 0"
+assert_eq "This checkout is 2 commit(s) behind origin/main and $warning: before working read the current rules with: git show origin/main:CLAUDE.md" \
+  "$(head -n 1 <<<"$out")" "older rules are the first line, with the count"
+assert_contains "$(sed -n 2p <<<"$out")" "/public\" checkout --detach origin/main" "the second names the main checkout and the command"
+assert_contains "$out" "--- DURUM.md ---" "DURUM.md still follows"
+assert_eq "$before" "$(head_of "$public")" "the hook itself moves nothing"
+start_in "$work/session"
+assert_contains "$out" "This checkout is 2 commit(s) behind" "a worktree without commits of its own is told too"
+assert_contains "$out" "/public\" checkout --detach" "with the main checkout's path, not its own"
+start_in "$public" RAVENCIA_OZEL_DIR="$work/none"
+assert_contains "$out" "$warning" "the warning comes without a private clone too"
+assert_contains "$out" "could not be read" "next to the line about the memory"
+run push RAVENCIA_OZEL_DIR="$clone" CLAUDE_PROJECT_DIR="$public"
+assert_eq "|0" "$out|$(network)" "push neither warns nor fetches"
+long_state="$work/long/DURUM.md"
+for i in $(seq 1 40); do echo "$i $wide"; done >"$long_state"
+start_in "$public" RAVENCIA_OZEL_DIR="$work/long"
+if [[ "$out" == *"$warning"* && ${#out} -lt 10000 ]]; then pass "warning and a long DURUM.md fit a hook's limit"; else fail "the output has ${#out} characters"; fi
+printf 'own rules\n' >"$work/session/CLAUDE.md"
+git -C "$work/session" commit -qam own
+start_in "$work/session"
+assert_not_contains "$out" "$warning" "a branch with its own rules commit: no warning"
+printf 'rules 3\n' >"$work/writer/CLAUDE.md"
+publish "rules 3"
+mv "$work/public.git" "$work/public-away.git"
+start_in "$public"
+assert_eq "0" "$status" "this repository's origin does not answer: exit 0"
+assert_not_contains "$out" "$warning" "and no warning"
+assert_contains "$out" "--- DURUM.md ---" "DURUM.md is printed all the same"
 
 # A clone of another repository is never read or written.
 git -C "$clone" remote set-url origin "$work/other.git"
