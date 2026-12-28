@@ -45,6 +45,15 @@ export function credentialHelp(item: Connection) {
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
     : 'API bilgileri bekleniyor.'
 }
+function shopifyTestHelp(item: Connection) {
+  if (item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE') return 'Shopify uygulamasında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir.'
+    + ' Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açıp uygulamayı mağazada onayladıktan sonra Bağlantıyı Test Et’e basın; bağlantı uygulama tokenıyla açıldıysa önce yeni tokenı kaydedin.'
+  if (item.lastErrorCode === 'SHOPIFY_SHOP_NOT_PERMITTED') return 'Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalı.'
+  if (item.lastErrorCode === 'SHOPIFY_APP_NOT_FOUND') return 'Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard’daki uygulamanın Settings ekranından Client ID ve Client Secret değerlerini yeniden kopyalayıp kaydedin.'
+  return item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY'
+    ? 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
+    : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
+}
 export function connectionTestHelp(item: Connection) {
   if (
     item.platformCode === 'HEPSIBURADA' && (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED')
@@ -83,18 +92,6 @@ export function connectionTestHelp(item: Connection) {
   if (
     item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_ACCESS_TOKEN_REJECTED'
   ) return 'Giriş başarılı; sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API’sinde geçersiz veya süresi dolmuş olarak reddetti.'
-  if (
-    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE'
-  ) return 'Shopify uygulamasında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir.'
-    + ' Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açıp uygulamayı mağazada onayladıktan sonra Bağlantıyı Test Et’e basın; bağlantı uygulama tokenıyla açıldıysa önce yeni tokenı kaydedin.'
-  if (
-    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_SHOP_NOT_PERMITTED'
-  ) return 'Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalı.'
-  if (
-    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_APP_NOT_FOUND'
-  ) return 'Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard’daki uygulamanın Settings ekranından Client ID ve Client Secret değerlerini yeniden kopyalayıp kaydedin.'
-  if (item.platformCode === 'SHOPIFY') return item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY'
-    ? 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
-    : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
+  if (item.platformCode === 'SHOPIFY') return shopifyTestHelp(item)
   return item.lastErrorCode ?? 'Hata kaydı yok'
 }
