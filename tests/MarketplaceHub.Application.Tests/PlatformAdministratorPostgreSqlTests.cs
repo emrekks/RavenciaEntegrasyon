@@ -71,7 +71,7 @@ public sealed class PlatformAdministratorPostgreSqlTests(ApiEndToEndFixture fixt
 
     // An owner of the same workspace could otherwise sign in as the administrator with the one-time password this gives.
     [PostgreSqlFact]
-    public async Task AnotherOwnerDoesNotResetTheAdministratorsPasswordOrSecondFactor()
+    public async Task AnotherOwnerNeitherResetsNorDisablesTheAdministrator()
     {
         var userId = await UserIdAsync(MembershipRole.Operations);
         await InScope(async db => { db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = userId, CreatedAt = DateTimeOffset.UtcNow }); await db.SaveChangesAsync(); });
@@ -85,6 +85,8 @@ public sealed class PlatformAdministratorPostgreSqlTests(ApiEndToEndFixture fixt
                     Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
                     Assert.Equal("USER_IS_PLATFORM_ADMINISTRATOR", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
                 }
+            using (var refused = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Users}/{userId}/status", csrf, new { active = false, password = ApiEndToEndFixture.Password })))
+                Assert.Equal("USER_IS_PLATFORM_ADMINISTRATOR", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
             await InScope(db => db.PlatformAdministrators.Where(row => row.UserId == userId).ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedAt, DateTimeOffset.UtcNow)));
             using var allowed = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"{Users}/{userId}/password-reset", csrf, new { password = ApiEndToEndFixture.Password }));
             Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
@@ -108,7 +110,7 @@ public sealed class PlatformAdministratorPostgreSqlTests(ApiEndToEndFixture fixt
                 await using var db = TestDb.New(options);
                 var all = db.Database.GetMigrations().ToList();
                 var added = all.FindIndex(name => name.EndsWith("_AddPlatformAdministrators", StringComparison.Ordinal));
-                await db.GetService<IMigrator>().MigrateAsync(existing ? all[added - 1] : all[added]);
+                await db.GetService<IMigrator>().MigrateAsync(existing ? all[added - 1] : null);
                 Guid owner;
                 if (existing)
                 {

@@ -377,8 +377,8 @@ _Son doğrulama: 9 Aralık 2026._
   iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Oturum kapatan her işlemin onay penceresi, o
   oturumlardan kayıtlı telefonlara bildirim de gitmeyeceğini söyler (7.1). Her değişiklik çağıranın parolasını (ve
   doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
-  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz, kurulumun yöneticisinin
-  parolası ve iki adımlı doğrulaması buradan sıfırlanamaz (409 `USER_IS_PLATFORM_ADMINISTRATOR`; sunucudaki `identity` komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2)
+  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz, kurulumun yöneticisi
+  buradan pasife alınamaz, parolası ve iki adımlı doğrulaması sıfırlanamaz (409 `USER_IS_PLATFORM_ADMINISTRATOR`; sunucudaki `identity` komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2)
   (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur
   (`BootstrapService.cs` › `ForcePasswordChange`).
 - **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,

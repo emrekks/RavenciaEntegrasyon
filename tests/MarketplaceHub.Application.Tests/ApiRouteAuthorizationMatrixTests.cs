@@ -471,7 +471,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         ["Operations"] = ["ADMINISTRATOR", "OPERATIONS", "OWNER"],
         ["Accounting"] = ["ACCOUNTING", "ADMINISTRATOR", "OWNER"],
         ["Elevated"] = ["ADMINISTRATOR", "OWNER"],
-        ["Owner"] = ["OWNER"]
+        ["Owner"] = ["OWNER"],
+        ["Platform"] = []
     };
 
     private sealed record Route(string Method, string Pattern, string Gate);

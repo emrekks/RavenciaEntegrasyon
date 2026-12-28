@@ -128,6 +128,7 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
     [InlineData("ADMINISTRATOR", ApiGate.Elevated, 200)]
     [InlineData("ACCOUNTING", ApiGate.Operations, 403)]
     [InlineData("READONLY", ApiGate.SignedIn, 200)]
+    [InlineData("OWNER", ApiGate.Platform, 403)]
     public async Task TheRoleGateAppliesTheDeclaredGate(string role, ApiGate gate, int status)
     {
         var context = new Microsoft.AspNetCore.Http.DefaultHttpContext

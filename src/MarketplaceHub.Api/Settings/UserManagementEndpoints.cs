@@ -238,7 +238,7 @@ public static class UserManagementEndpoints
 
     private static async Task<IResult> ChangeStatusAsync(Guid id, StatusRequest request, HttpContext http, AppDbContext db,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
-        UserChangeRefusalLog refusals)
+        UserChangeRefusalLog refusals, TenantSecurityPolicy securityPolicy)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
@@ -246,6 +246,9 @@ public static class UserManagementEndpoints
         if (await RefuseAsync(refusals, http, tenant, membership, action, time) is { } refused) return refused;
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
+        // Without a working membership the account that manages every workspace could not sign in at all, and nobody but that other owner could undo it.
+        if (!request.Active && await securityPolicy.IsPlatformAdministratorAsync(membership.UserId, http.RequestAborted))
+            return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; buradan pasife alınamaz.");
         var ownerChange = UserManagementPolicy.TakesAwayAnOwner(action, membership.Role, null);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
@@ -266,13 +269,15 @@ public static class UserManagementEndpoints
 
     private static async Task<IResult> ResetPasswordAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
-        UserChangeRefusalLog refusals)
+        UserChangeRefusalLog refusals, TenantSecurityPolicy securityPolicy)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
         if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.ResetPassword, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; parolası buradan sıfırlanamaz.");
-        if (await PlatformAccountAsync(membership, db, http)) return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; parolası buradan sıfırlanamaz.");
+        // The account that manages every workspace is not recovered from inside one: another owner here who reset its password or second factor
+        // could sign in as it. The server's own command does it (identity reset-password, reset-mfa).
+        if (await securityPolicy.IsPlatformAdministratorAsync(membership.UserId, http.RequestAborted)) return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; parolası buradan sıfırlanamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var user = await users.FindByIdAsync(membership.UserId.ToString());
         if (user is null) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
@@ -298,13 +303,13 @@ public static class UserManagementEndpoints
 
     private static async Task<IResult> ResetMfaAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
-        UserChangeRefusalLog refusals)
+        UserChangeRefusalLog refusals, TenantSecurityPolicy securityPolicy)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
         if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.ResetMfa, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; iki adımlı doğrulaması buradan sıfırlanamaz.");
-        if (await PlatformAccountAsync(membership, db, http)) return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; iki adımlı doğrulaması buradan sıfırlanamaz.");
+        if (await securityPolicy.IsPlatformAdministratorAsync(membership.UserId, http.RequestAborted)) return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; iki adımlı doğrulaması buradan sıfırlanamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
@@ -385,11 +390,6 @@ public static class UserManagementEndpoints
     private static async Task<bool> IsLastActiveOwnerAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
         !await db.TenantMemberships.AnyAsync(x => x.TenantId == membership.TenantId && x.UserId != membership.UserId && x.Role == MembershipRole.Owner && x.Status == RecordStatus.Active
             && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), http.RequestAborted);
-
-    // The account that manages every workspace (Admin Paneli) is not recovered from inside one: another owner of that workspace who
-    // reset its password or second factor could sign in as it. The server's own command does it (identity reset-password, reset-mfa).
-    private static Task<bool> PlatformAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
-        db.PlatformAdministrators.AnyAsync(x => x.UserId == membership.UserId && x.RevokedAt == null, http.RequestAborted);
 
     private static Task<bool> SharedAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
         db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.SharedAccountAsync").AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
