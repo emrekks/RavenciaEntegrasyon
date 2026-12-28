@@ -144,7 +144,7 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var held = await db.ProductVariants.Where(row => row.ProductId == active).Select(row => row.Sku).SingleAsync();
         var store = await db.PlatformConnections.Where(row => row.TenantId == fixture.TenantId && row.Status == "DRAFT").Select(row => row.Id).SingleAsync();
-        Task AskAsync(Guid run) => ProductImportLimit.RefuseAsync(db, fixture.TenantId, store, run, DateTimeOffset.UtcNow, CancellationToken.None);
+        Task AskAsync(Guid run) => ProductImportLimit.RefuseAsync(db, fixture.TenantId, store, run, CancellationToken.None);
 
         await AskAsync(await StageAsync(("main:1", "YENI-S"), ("main:1", held), ("main:1", "YENI-L")));
         var over = await StageAsync(("main:1", held), ("main:2", "YENI-2S"), ("main:2", "YENI-2M"));
