@@ -207,8 +207,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
     denetim `MANUAL_RESEND_MARKED_SHIPPED` / `MANUAL_RESEND_SHIP_MARK_REMOVED`).
   Satır ikisine de giriyorsa önce değişimin işareti sunulur (`OrderReferenceRow.tsx` › `manualShipEntry`).
 - **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
-- **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify ve Trendyol'da
-  "Fatura Oluştur" yoktur: faturaları panelde kesilmez, yüklenir; Faturalar'daki kuralla aynı, `invoice-creation-availability.ts` ›
+- **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da
+  "Fatura Oluştur" yoktur, Trendyol'da ancak bağlantının **Trendyol Siparişine Panelden Fatura** ayarı açıksa vardır: yoksa faturaları
+  panelde kesilmez, yüklenir; Faturalar'daki kuralla aynı, `invoice-creation-availability.ts` ›
   `isInvoiceCreationActionVisible`. Shopify'da "Fatura Durumunu Değiştir" de vardır); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
   detayını (`/invoices/{id}`) açar; e-Arşiv iptali orada istenir (4.4). Panelde kesilmemiş faturada (`invoiceId` yok) pasiftir
   ve ipucu bunu söyler (`OrderReferenceRow.tsx` › `invoiceItems`).

@@ -1297,7 +1297,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         var seed = NewSeed($"b14a07-{platformCode.ToLowerInvariant()}");
         seed.Marketplace.PlatformCode = platformCode;
         // A Shopify connection invoices only once the seller turned its switch on.
-        seed.Marketplace.SettingsJson = """{"InvoiceCreationEnabled":true}""";
+        seed.Marketplace.SettingsJson = """{"InvoiceCreationEnabled":true,"PanelInvoices":true}""";
         seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         seed.Order.GrossAmount = 0m;
         seed.Order.NetAmount = 0m;
@@ -1410,7 +1410,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         seed.Marketplace.Environment = "STAGE";
         seed.Provider.Environment = "STAGE";
         // A test environment meets the write switches like a live one (owner decision, 10 Dec 2026): both connections have theirs on.
-        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = "{\"ExternalWritesEnabled\":true}";
+        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = """{"ExternalWritesEnabled":true,"PanelInvoices":true}""";
         var secondOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-confirm-second");
         var secondPackage = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, secondOrder.Id, "audit-confirm-second-package");
         var credential = new PlatformCredential
@@ -2206,7 +2206,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         DisplayName = $"{platformCode} denetim testi",
         ExternalStoreId = storeId,
         Status = "ACTIVE",
-        ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
+        ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1",
+        SettingsJson = platformCode == "TRENDYOL" ? """{"PanelInvoices":true}""" : "{}"
     };
 
     private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new Order

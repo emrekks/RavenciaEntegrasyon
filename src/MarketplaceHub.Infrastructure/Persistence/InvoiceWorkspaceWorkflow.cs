@@ -528,8 +528,9 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             .FirstOrDefaultAsync(cancellationToken);
         var creationSwitchOff = TakesNewApproval(existing)
             && !MarketplaceInvoiceCreationPolicy.IsEnabled(marketplace.PlatformCode, marketplace.SettingsJson); // a resend is a submission too (the switch, §4.4)
+        var panelInvoicesOff = existing is null && MarketplaceInvoiceCreationPolicy.PanelInvoices(marketplace.PlatformCode, marketplace.SettingsJson) == false;
         var canCreate = !remoteInvoicePresent && !manuallyUploaded && !legacyInvoiceConflict && manualDocument is null && deliveryBlockedReason is null
-            && !creationSwitchOff && InvoiceDeliveryEnvironmentPolicy.IsCompatible(provider.Environment, marketplace.Environment);
+            && !creationSwitchOff && !panelInvoicesOff && InvoiceDeliveryEnvironmentPolicy.IsCompatible(provider.Environment, marketplace.Environment);
         string? blockedReason = canCreate ? null
             : remoteInvoicePresent ? "Pazaryeri siparişinde fatura bulundu veya işleniyor. Yeni mali fatura kesimi kapatıldı; önce platformdaki belgeyi eşitleyin."
             : manuallyUploaded ? "Sipariş fatura yüklendi olarak işaretlenmiş. Yeni mali fatura kesimi kapatıldı; önce fatura durumunu değiştirin."
@@ -537,6 +538,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             : manualDocument is not null ? "Siparişe manuel fatura belgesi eklendi. İkinci mali fatura kesilmedi; aynı belgeyi platforma iletin veya yeni sürümle değiştirin."
             : deliveryBlockedReason is not null ? deliveryBlockedReason
             : creationSwitchOff ? MarketplaceInvoiceCreationPolicy.DisabledMessage
+            : panelInvoicesOff ? MarketplaceInvoiceCreationPolicy.PanelInvoicesOffMessage
             : InvoiceDeliveryEnvironmentPolicy.DescribeMismatch(provider.Environment, marketplace.Environment);
         if (existing is null && InvoiceIssuePolicy.Refusal(invoiceType, order.Currency, MicroExportRule.Classify(marketplace.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson), recipient) is { } issueRefusal)
         {

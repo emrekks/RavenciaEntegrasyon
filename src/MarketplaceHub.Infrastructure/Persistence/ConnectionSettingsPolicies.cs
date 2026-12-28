@@ -8,9 +8,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class ConnectionSettingsChangePolicy
 {
     // The environment and store are no setting at all: they cannot be changed (MarketplaceConnectionService.ScopeImmutable).
-    public static bool TouchesProtectedSettings(UpdateConnectionCommand command, bool currentExternalWrites, bool currentInvoiceCreation) =>
+    public static bool TouchesProtectedSettings(UpdateConnectionCommand command, bool currentExternalWrites, bool currentInvoiceCreation, bool currentPanelInvoices) =>
         command.ExternalWritesEnabled is { } writes && writes != currentExternalWrites
-        || command.InvoiceCreationEnabled is { } invoices && invoices != currentInvoiceCreation;
+        || command.InvoiceCreationEnabled is { } invoices && invoices != currentInvoiceCreation
+        || command.PanelInvoices is { } panel && panel != currentPanelInvoices;
 }
 
 internal static class ConnectionActivationPolicy

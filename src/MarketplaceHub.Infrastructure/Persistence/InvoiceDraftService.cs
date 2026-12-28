@@ -35,7 +35,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
     // request's own key and the order's one-invoice guard under the order lock; the order, its package, connections and live
     // packages; the recipient and the gates of a new invoice; the lines, returned units and VAT rates; the amounts; then the
     // invoice, its lines and the frozen receiver are saved.
-    public async Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken)
+    public async Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken, bool redraft = false)
     {
         // An adjustment would still be sent as a full SATIS e-Archive outside the order's one-invoice guard,
         // so a second fiscal invoice for the same goods could reach the tax authority. Refused until a real
@@ -71,7 +71,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         var subject = await LoadDraftSubjectAsync(tenantId, command, cancellationToken);
         if (!subject.Succeeded) return Relay(subject);
         var (order, selectedPackage, wholeSale, provider, orderConnection, activePackagesForOrder) = subject.Value;
-        var issue = await DraftInvoiceTypeAsync(tenantId, command, order, selectedPackage, provider, orderConnection, activePackagesForOrder, cancellationToken);
+        var issue = await DraftInvoiceTypeAsync(tenantId, command, order, selectedPackage, provider, orderConnection, activePackagesForOrder, redraft, cancellationToken);
         if (!issue.Succeeded) return Relay(issue);
         var invoiceType = issue.Value!;
         var profile = await lineResolver.ProviderManagedProfile(tenantId, provider.Id, cancellationToken);
@@ -236,7 +236,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
     // The invoice type the recipient gets, and what else closes a new invoice: the issue policy, the e-Archive delivery
     // package, a package of another connection, an invoice the marketplace already holds, the connection's switch.
     private async Task<ServiceResult<string>> DraftInvoiceTypeAsync(Guid tenantId, CreateInvoiceCommand command, Order order, ShipmentPackage? selectedPackage,
-        PlatformConnection provider, PlatformConnection orderConnection, List<ShipmentPackage> activePackagesForOrder, CancellationToken cancellationToken)
+        PlatformConnection provider, PlatformConnection orderConnection, List<ShipmentPackage> activePackagesForOrder, bool redraft, CancellationToken cancellationToken)
     {
         var orderPlatform = orderConnection.PlatformCode;
         var recipient = await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,
@@ -266,6 +266,9 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             return ServiceResult<string>.Fail("MARKETPLACE_INVOICE_ALREADY_PRESENT", "Sipariş fatura yüklendi olarak işaretlenmiş. Yeni mali fatura kesimi kapatıldı; önce fatura durumunu değiştirin.", 409);
         if (ActiveIntegrationScope.IsMarketplace(orderPlatform) && !MarketplaceInvoiceCreationPolicy.IsEnabled(orderPlatform, orderConnection.SettingsJson))
             return ServiceResult<string>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
+        // redraft: a refused draft set aside and drafted again in one approval is a retry of an invoice that exists, not a new one.
+        if (command.OriginalInvoiceId is null && !redraft && MarketplaceInvoiceCreationPolicy.PanelInvoices(orderPlatform, orderConnection.SettingsJson) == false)
+            return ServiceResult<string>.Fail(MarketplaceInvoiceCreationPolicy.PanelInvoicesOffCode, MarketplaceInvoiceCreationPolicy.PanelInvoicesOffMessage, 422);
         return ServiceResult<string>.Ok(invoiceType);
     }
 

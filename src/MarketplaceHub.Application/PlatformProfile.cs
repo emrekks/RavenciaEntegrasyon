@@ -206,6 +206,12 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme takes the barcode first and a stock code that is a model code (Shopify, whose products name no model).</summary>
     public bool MapsByBarcodeFirst { get; init; }
 
+    /// <summary>
+    /// Whether a new sale invoice of an order also needs the connection's own "Panelden Fatura" setting, off until the seller turns it on:
+    /// the marketplace may issue its sellers' invoices itself (Trendyol; MarketplaceInvoiceCreationPolicy.PanelInvoices).
+    /// </summary>
+    public bool PanelInvoicesByChoice { get; init; }
+
     /// <summary>How "Eşleştirmeyi Dene" asks for one unmatched panel model without reading the catalog (ModelListingReader).</summary>
     public required ModelLookupProfile ModelLookup { get; init; }
 
@@ -219,7 +225,7 @@ public sealed record PlatformProfile
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
             SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
-            SendsOnlyConfirmedLinks = true,
+            SendsOnlyConfirmedLinks = true, PanelInvoicesByChoice = true,
             ModelLookup = new() { ModelCode = ProductLookupSlot.Model, RetriesModelInUpperCase = true, BarcodesPerRead = SaleStatusPlatforms.TrendyolReadBatch },
             Questions = new()
             {

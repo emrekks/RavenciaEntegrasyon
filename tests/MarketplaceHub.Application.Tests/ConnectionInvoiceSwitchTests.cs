@@ -58,10 +58,11 @@ public sealed class PostgreSqlConnectionInvoiceSwitchTests(PostgreSqlTenantIsola
         var hepsiburada = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "HEPSIBURADA", Environment = "PRODUCTION", DisplayName = "Hepsiburada", ExternalStoreId = $"hb-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = """{"ExternalWritesEnabled":false}""", Version = 1 };
         var shopify = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "SHOPIFY", Environment = "PRODUCTION", DisplayName = "Shopify", ExternalStoreId = $"shop{Guid.NewGuid():N}"[..20], Status = "ACTIVE", ApiVersion = "2026-10", SettingsJson = """{"ExternalWritesEnabled":false,"InvoiceCreationEnabled":false}""", Version = 1 };
         var n11 = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "N11", ExternalStoreId = $"n11-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = """{"ExternalWritesEnabled":false,"InvoiceCreationEnabled":false,"N11ShipmentTemplate":"Aras","N11PreparingDay":1}""", Version = 1 };
+        var trendyol = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"{Random.Shared.Next(100000, 999999)}", Status = "ACTIVE", ApiVersion = "V2", SettingsJson = """{"UserAgentIdentity":"1 - Firma","ExternalWritesEnabled":false,"InvoiceCreationEnabled":true}""", Version = 1 };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
-            seed.PlatformConnections.AddRange(hepsiburada, shopify, n11);
+            seed.PlatformConnections.AddRange(hepsiburada, shopify, n11, trendyol);
             await seed.SaveChangesAsync();
         }
 
@@ -111,6 +112,17 @@ public sealed class PostgreSqlConnectionInvoiceSwitchTests(PostgreSqlTenantIsola
             var n11Off = await service.UpdateAsync(tenant.Id, n11.Id, n11Renamed.Value.Version, new UpdateConnectionCommand("N11 Mağaza", InvoiceCreationEnabled: false), CancellationToken.None);
             Assert.True(n11Off.Succeeded, n11Off.Error?.Message);
             Assert.False(n11Off.Value!.InvoiceCreationEnabled);
+
+            // Trendyol's own setting: off until it is set, kept by a save that does not name it, refused on any other marketplace.
+            var trendyolView = (await service.GetAsync(tenant.Id, trendyol.Id, CancellationToken.None)).Value!;
+            Assert.Equal((true, (bool?)false), (trendyolView.InvoiceCreationEnabled, trendyolView.PanelInvoices));
+            var trendyolOn = await service.UpdateAsync(tenant.Id, trendyol.Id, trendyol.Version, new UpdateConnectionCommand("Trendyol", PanelInvoices: true), CancellationToken.None);
+            Assert.True(trendyolOn.Value!.PanelInvoices);
+            var trendyolRenamed = await service.UpdateAsync(tenant.Id, trendyol.Id, trendyolOn.Value.Version, new UpdateConnectionCommand("Trendyol Mağaza"), CancellationToken.None);
+            Assert.Equal((true, (bool?)true), (trendyolRenamed.Value!.InvoiceCreationEnabled, trendyolRenamed.Value.PanelInvoices));
+            Assert.Null(n11Off.Value.PanelInvoices);
+            Assert.False((await service.UpdateAsync(tenant.Id, n11.Id, n11Off.Value.Version, new UpdateConnectionCommand("N11", PanelInvoices: true), CancellationToken.None)).Succeeded);
+            Assert.Equal(403, (await service.UpdateAsync(tenant.Id, trendyol.Id, trendyolRenamed.Value.Version, new UpdateConnectionCommand("Trendyol", PanelInvoices: false), CancellationToken.None, elevated: false)).Error!.Status);
         }
         finally
         {

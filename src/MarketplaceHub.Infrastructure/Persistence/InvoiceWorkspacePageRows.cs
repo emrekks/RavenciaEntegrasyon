@@ -322,6 +322,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             candidate.Connection.PlatformCode,
             candidate.Connection.DisplayName,
             candidate.InvoiceCreationEnabled,
+            candidate.Connection.PanelInvoices,
             issue == default ? null : issue.Code,
             issue == default ? null : issue.Summary,
             candidate.Connection.Environment,

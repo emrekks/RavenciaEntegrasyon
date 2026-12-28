@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ConnectionSettingsChangePolicyTests
 {
     private static bool Touches(UpdateConnectionCommand command) =>
-        ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites: false, currentInvoiceCreation: true);
+        ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites: false, currentInvoiceCreation: true, currentPanelInvoices: false);
 
     [Fact]
     public void ANameEditIsNotAProtectedChange()
@@ -38,6 +38,8 @@ public sealed class ConnectionSettingsChangePolicyTests
     {
         Assert.True(Touches(new UpdateConnectionCommand("Ad", ExternalWritesEnabled: true)));
         Assert.True(Touches(new UpdateConnectionCommand("Ad", InvoiceCreationEnabled: false)));
+        Assert.True(Touches(new UpdateConnectionCommand("Ad", PanelInvoices: true)));
+        Assert.False(Touches(new UpdateConnectionCommand("Ad", PanelInvoices: false)));
     }
 
     [Theory]

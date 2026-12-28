@@ -41,7 +41,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using var db = fixture.CreateContext();
             var provider = new FakeProvider();
             var drafts = Drafts(db, world, provider);
-            await AssertDraftScenarioAsync(world, provider, new DraftCalls(drafts.CreateDraftAsync, drafts.GetAsync, drafts.ValidateAsync));
+            await AssertDraftScenarioAsync(world, provider, new DraftCalls((tenantId, command, key, token) => drafts.CreateDraftAsync(tenantId, command, key, token), drafts.GetAsync, drafts.ValidateAsync));
         });
     }
 

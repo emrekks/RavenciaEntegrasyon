@@ -96,6 +96,7 @@ export type Order = {
   lines: OrderLine[] | null;
   packages: Shipment[] | null;
   invoiceCreationEnabled?: boolean;
+  panelInvoices?: boolean;
   platformInfo?: OrderInfoItem[] | null;
   marks?: OrderRowMarks | null;
   unreadableLineCount?: number;

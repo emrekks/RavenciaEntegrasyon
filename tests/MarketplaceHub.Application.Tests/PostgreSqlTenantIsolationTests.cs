@@ -7630,6 +7630,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var hepsiburadaConnection = NewQuestionConnection(tenant);
         hepsiburadaConnection.PlatformCode = "HEPSIBURADA";
         hepsiburadaConnection.DisplayName = "Hepsiburada fatura filtre testi";
+        // A Trendyol order is "Fatura Oluşturulabilir" only where the connection issues its invoices in the panel.
+        connection.SettingsJson = """{"ExternalWritesEnabled":true,"PanelInvoices":true}""";
         var seededRows = Enumerable.Range(0, 21).Select(index =>
         {
             var orderId = Guid.CreateVersion7();

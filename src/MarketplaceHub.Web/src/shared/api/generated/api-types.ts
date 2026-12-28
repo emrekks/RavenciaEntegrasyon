@@ -785,6 +785,7 @@ export type ConnectionView = {
   lastErrorAt?: null | string
   webhookNotice?: null | string
   webhookNoticeCode?: null | string
+  panelInvoices?: null | boolean
 }
 
 export type CreateAttributeCommand = {
@@ -1610,6 +1611,7 @@ export type InvoiceWorkspaceItemView = {
   platformCode: string
   platformDisplayName: string
   invoiceCreationEnabled: boolean
+  panelInvoices: boolean
   marketplaceInvoiceReadErrorCode?: null | string
   marketplaceInvoiceReadErrorSummary?: null | string
   environment: string
@@ -6363,6 +6365,7 @@ export type UpdateConnectionCommand = {
   invoiceCreationEnabled?: null | boolean
   n11ShipmentTemplate?: null | string
   n11PreparingDay?: null | number | string
+  panelInvoices?: null | boolean
 }
 
 export type UpdateExternalWriteGroupCommand = {

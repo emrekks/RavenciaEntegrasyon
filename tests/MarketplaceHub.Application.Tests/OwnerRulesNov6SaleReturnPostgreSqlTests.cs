@@ -817,7 +817,8 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         DisplayName = $"{platformCode} 6 Kasım testi",
         ExternalStoreId = storeId,
         Status = "ACTIVE",
-        ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
+        ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1",
+        SettingsJson = platformCode == "TRENDYOL" ? """{"PanelInvoices":true}""" : "{}"
     };
 
     private ShipmentPackage NewPackage(Seed seed, string externalId, decimal amount, ShipmentPackageStatus status) => new()

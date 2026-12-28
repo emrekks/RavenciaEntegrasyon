@@ -6,13 +6,13 @@ import { byText, cleanup, render, until } from '../../../test/render'
 
 // L49-1: Fatura Oluştur looked the order's marketplace connection up among the E-Faturam connections, so no provider was
 // ever found and the window said "Fatura Önizlemesi Açılamadı" on every order.
-const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true }, cancelledFirst: false }))
+const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true }, cancelledFirst: false, trendyolPanelInvoices: false }))
 const order = vi.hoisted(() => (id: string, platformCode: string) => ({
   id, orderNumber: `NO-${id}`, derivedStatus: 'NEW', currency: 'TRY', grossAmount: 100, discountAmount: 0, netAmount: 100, orderedAt: '2026-12-20T10:00:00Z', lineCount: 1, packageCount: 1, version: 1,
   connectionId: `store-${platformCode}`, platformCode, platformDisplayName: platformCode, shipmentDueAt: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceId: null,
   packages: [{ id: `p-${id}`, orderId: id, externalPackageId: '3180000008', status: 'NEW', rawStatus: 'Created', statusOccurredAt: '2026-12-20T10:00:00Z', cargoTrackingNumber: null, cargoProviderName: null }]
 }))
-const store = (platformCode: string) => ({ id: `store-${platformCode}`, platformCode, displayName: platformCode, environment: 'PRODUCTION', status: 'ACTIVE', hasCredential: true, lastErrorCode: null, invoiceCreationEnabled: true })
+const store = (platformCode: string) => ({ panelInvoices: platformCode === 'TRENDYOL' ? state.trendyolPanelInvoices : null, id: `store-${platformCode}`, platformCode, displayName: platformCode, environment: 'PRODUCTION', status: 'ACTIVE', hasCredential: true, lastErrorCode: null, invoiceCreationEnabled: true })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -36,7 +36,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { OrdersPage } from './OrdersPage'
 
-afterEach(() => { cleanup(); state.posts.length = 0; state.cancelledFirst = false; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
+afterEach(() => { cleanup(); state.posts.length = 0; state.cancelledFirst = false; state.trendyolPanelInvoices = false; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
 
 async function openRow(orderNumber: string) {
   const { host } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>)
@@ -84,7 +84,12 @@ describe('Fatura Oluştur on Siparişler', () => {
     expect(items).toEqual(['Fatura Bilgileri', 'Fatura Durumunu Değiştir', 'Fatura Yükle'])
   })
 
-  // The owner keeps Trendyol invoicing out of the panel whatever the connection's switch says; the rule is the one of Faturalar.
+  it('is offered on a Trendyol order whose connection issues its invoices in the panel', async () => {
+    state.trendyolPanelInvoices = true
+    expect((await openInvoiceMenu('NO-t1')).map(item => item.textContent)).toContain('Fatura Oluştur')
+  })
+
+  // Off by default whatever the connection's Faturalama switch says; the rule is the one of Faturalar.
   it('is not offered on a Trendyol order, in the menu or in the detail sheet, while other marketplaces keep it', async () => {
     const items = (await openInvoiceMenu('NO-t1')).map(item => item.textContent)
     expect(items).toEqual(['Fatura Bilgileri', 'Fatura Yükle'])

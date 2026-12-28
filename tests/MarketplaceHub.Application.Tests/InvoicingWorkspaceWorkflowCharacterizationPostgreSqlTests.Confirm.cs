@@ -317,7 +317,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     public async Task Confirm_TheInvoiceSwitchGatesRetriesButNotTheDeliveryOfAnIssuedInvoice()
     {
         var open = NewWorld("wf-confirm-switch-on");
-        open.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true}""";
+        open.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true,"PanelInvoices":true}""";
         await WithWorldAsync(open, async () =>
         {
             var invoiceId = await RefusedDraftAsync(open);

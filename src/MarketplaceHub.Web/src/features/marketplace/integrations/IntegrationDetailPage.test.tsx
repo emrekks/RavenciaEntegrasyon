@@ -33,7 +33,8 @@ vi.mock('../../../shared/api', async importOriginal => {
       disabledAt: null,
       lastErrorAt: null,
       webhookNotice: null,
-      webhookNoticeCode: null
+      webhookNoticeCode: null,
+      panelInvoices: null
     }
   )
   const at = '2026-12-01T09:00:00Z'

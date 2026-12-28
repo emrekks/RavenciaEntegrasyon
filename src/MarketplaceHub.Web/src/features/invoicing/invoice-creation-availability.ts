@@ -4,6 +4,8 @@ export type InvoiceCreationCandidate = {
   invoiceStatus: string
   canCreateInvoice: boolean
   invoiceCreationEnabled: boolean
+  /** A new invoice of the order may be issued in the panel: off for a Trendyol connection until its own setting is on. */
+  panelInvoices: boolean
 }
 
 export type InvoiceProviderConnection = { id: string; platformCode: string; environment: string; status: string; hasCredential: boolean }
@@ -40,10 +42,7 @@ export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, provi
   // Existing invoices open a read-only preview. The server decides whether
   // delivery or fiscal retry is safe using the original provider and gates.
   if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase()) && !isInvoiceRetryHeldBySwitch(item)
-  // Trendyol invoice creation is disabled in this workspace. Keep its rows
-  // out of direct and bulk invoice creation even if a stale API flag is true.
-  if (item.platformCode.trim().toUpperCase() === 'TRENDYOL') return false
-  if (!item.invoiceCreationEnabled) return false
+  if (!item.panelInvoices || !item.invoiceCreationEnabled) return false
   if (item.platformCode.trim().toUpperCase() === 'SHOPIFY') return item.canCreateInvoice
   if (!providerHasCredential) return false
   return item.canCreateInvoice
@@ -53,7 +52,7 @@ export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, provi
 export function isInvoiceCreationActionVisible(item: InvoiceCreationCandidate) {
   if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase()) && !isInvoiceRetryHeldBySwitch(item)
   return item.platformCode.trim().toUpperCase() !== 'SHOPIFY'
-    && item.platformCode.trim().toUpperCase() !== 'TRENDYOL'
+    && item.panelInvoices
     && item.invoiceCreationEnabled
     && item.canCreateInvoice
 }

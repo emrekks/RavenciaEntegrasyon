@@ -149,7 +149,7 @@ internal static class InvoiceWorkspaceLabels
         var available = candidate.InvoiceCreationEnabled
             && (candidate.Connection.PlatformCode == PlatformCodes.Shopify
                 ? candidate.CanCreateInvoice
-                : providerHasCredential && (candidate.Invoice is null ? candidate.CanCreateInvoice : retryable));
+                : providerHasCredential && (candidate.Invoice is null ? candidate.CanCreateInvoice && candidate.Connection.PanelInvoices : retryable));
         return filter.Equals("CREATABLE", StringComparison.OrdinalIgnoreCase) ? available
             : filter.Equals("NOT_CREATABLE", StringComparison.OrdinalIgnoreCase) && !available;
     }

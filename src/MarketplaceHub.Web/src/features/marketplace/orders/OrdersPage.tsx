@@ -131,7 +131,7 @@ async function loadAllOrderPages(filters: OrderFilters): Promise<Page<Order> & {
 }
 
 // A row of the page with its store's invoice setting, as a pick keeps it (useListSelection).
-type SelectableOrder = Order & { invoiceCreationEnabled: boolean }
+type SelectableOrder = Order & { invoiceCreationEnabled: boolean; panelInvoices: boolean }
 
 function patchOrderShipment(order: Order, updatedShipment: Shipment): Order {
   const packages = (order.packages?.map(packageItem => packageItem.id === updatedShipment.id ? { ...packageItem, ...updatedShipment } : packageItem) ?? [updatedShipment]).sort((left, right) => new Date(right.statusOccurredAt).getTime() - new Date(left.statusOccurredAt).getTime())
@@ -296,7 +296,10 @@ export function OrdersPage() {
   const totalPages = Math.max(1, Math.ceil(totalOrderCount / pageSize))
   const connectionItems = connections.data?.items
   // Built once per answer (and connection list), not per render: each row keeps the same order object until its data changes.
-  const pageItems = useMemo(() => items.map(item => ({ ...item, invoiceCreationEnabled: connectionItems?.find(connection => connection.id === item.connectionId)?.invoiceCreationEnabled ?? false })), [items, connectionItems]); const selectablePageItems = pageItems.filter(item => item.derivedStatus.toUpperCase() !== 'CANCELLED'); const allPageSelected = selectablePageItems.length > 0 && selectablePageItems.every(item => selectedIds.includes(item.id)); const selectedOrders = selection.selectedRows(pageItems, item => item.id); const shopifySelectedOrders = selectedOrders.filter(item => item.platformCode === 'SHOPIFY'); const cargoEditableOrders = selectedOrders.filter(canChangeOrderCargo); const cargoChangeHelp = cargoEditableOrders.length < selectedOrders.length ? `Kargo firması yalnız kargoya verilmemiş Trendyol paketlerinde değiştirilebilir; seçili ${selectedOrders.length - cargoEditableOrders.length} sipariş atlanır.` : undefined; const shopifyInvoiceCreationBlocked = shopifySelectedOrders.some(item => !item.invoiceId && !item.invoiceCreationEnabled); const labelBatchItems = selectedOrders.filter(item => Boolean(labelCargoNumber(orderDisplayShipment(item), item.cargoTrackingNumber, item.cargoProviderName)) && !isMicroExportLabelBlocked(item))
+  const pageItems = useMemo(() => items.map(item => {
+    const connection = connectionItems?.find(candidate => candidate.id === item.connectionId)
+    return { ...item, invoiceCreationEnabled: connection?.invoiceCreationEnabled ?? false, panelInvoices: connection?.panelInvoices ?? true }
+  }), [items, connectionItems]); const selectablePageItems = pageItems.filter(item => item.derivedStatus.toUpperCase() !== 'CANCELLED'); const allPageSelected = selectablePageItems.length > 0 && selectablePageItems.every(item => selectedIds.includes(item.id)); const selectedOrders = selection.selectedRows(pageItems, item => item.id); const shopifySelectedOrders = selectedOrders.filter(item => item.platformCode === 'SHOPIFY'); const cargoEditableOrders = selectedOrders.filter(canChangeOrderCargo); const cargoChangeHelp = cargoEditableOrders.length < selectedOrders.length ? `Kargo firması yalnız kargoya verilmemiş Trendyol paketlerinde değiştirilebilir; seçili ${selectedOrders.length - cargoEditableOrders.length} sipariş atlanır.` : undefined; const shopifyInvoiceCreationBlocked = shopifySelectedOrders.some(item => !item.invoiceId && !item.invoiceCreationEnabled); const labelBatchItems = selectedOrders.filter(item => Boolean(labelCargoNumber(orderDisplayShipment(item), item.cargoTrackingNumber, item.cargoProviderName)) && !isMicroExportLabelBlocked(item))
   const hasNextPage = Boolean(ordersQuery.data?.nextCursor)
   function goToPreviousPage() { setPage(current => Math.max(1, current - 1)) }
   function goToNextPage() { if (!hasNextPage) return; const next = ordersQuery.data?.nextCursor; if (next) rememberCursor(page + 1, next); setPage(current => current + 1) }
