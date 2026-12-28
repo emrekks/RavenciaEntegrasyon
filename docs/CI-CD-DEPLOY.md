@@ -684,6 +684,11 @@ deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlü
 bir; `last.txt`'e not düşer. Günlükteki "Tenant isolation: … refused" satırlarını okur (kaldırılmış kapsayıcılarınki de); günlük bir saat
 okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` ve `journal worker` okuması gösterir.
 
+## Çalışma alanı sınırları
+
+`Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
+`TENANT_QUOTA_REACHED` ile durdurur. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
+
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
 `Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,

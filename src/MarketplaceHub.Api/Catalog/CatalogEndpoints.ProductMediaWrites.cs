@@ -34,7 +34,9 @@ public static partial class CatalogEndpoints
         if (form.ContainsKey("sortOrder") && (!int.TryParse(form["sortOrder"], out sortOrder) || sortOrder is < 0 or > 999))
             return Problem(http, new("PRODUCT_MEDIA_SORT_INVALID", "sortOrder 0-999 arasında olmalıdır.", 422));
         var altText = string.IsNullOrWhiteSpace(form["altText"]) ? null : form["altText"].ToString().Trim();
-        var row = await media.AddUploadAsync(tenant.TenantId, productId, variantId, bytes, file.ContentType, file.FileName, sortOrder, form["mediaRole"].ToString(), altText, http.RequestAborted);
+        var added = await media.AddUploadAsync(tenant.TenantId, productId, variantId, bytes, file.ContentType, file.FileName, sortOrder, form["mediaRole"].ToString(), altText, http.RequestAborted);
+        if (!added.Succeeded) return Problem(http, added.Error!);
+        var row = added.Value!;
         return Results.Created($"/api/v1/products/{productId:D}", new { row.Id, row.ProductId, row.VariantId, row.FileAssetId, row.MediaRole, row.SortOrder, row.AltText, row.Status });
     }
 

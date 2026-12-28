@@ -37,6 +37,7 @@ internal sealed partial class CatalogImportService
         await LoadProductImportScope(sync, cancellationToken);
         await ReadRemoteProductCatalog(sync, cancellationToken);
         await FinishProductScan(sync, cancellationToken);
+        if (sync.MayAddProducts) await ProductImportLimit.RefuseAsync(db, tenantId, connectionId, sync.ImportJobId, cancellationToken);
         await PrepareProductModels(sync, cancellationToken);
         await ImportStagedModels(sync, cancellationToken);
         await ReadProductImportOutcome(sync, cancellationToken);
@@ -77,6 +78,8 @@ internal sealed partial class CatalogImportService
         public bool EffectiveFullScan { get; set; }
         public string? ProductLookup { get; set; }
         public bool SingleLookup { get; set; }
+        // A Hepsiburada listing no card matches opens none; mapping, options, price and stock runs open none either.
+        public bool MayAddProducts => !IsHepsiburada && !ExistingOnly && !MappingOnly && !OptionsOnly && (!FocusedPriceStock || SingleLookup);
         public string ScanLabel { get; set; } = null!;
         public string LifecycleLabel { get; set; } = null!;
         public string ContentLabel { get; set; } = null!;
@@ -338,8 +341,7 @@ internal sealed partial class CatalogImportService
         // the larger Trendyol reference snapshots. The worker can therefore
         // resume the scan and finalize complete model groups without retaining
         // the full remote catalog in memory.
-        sync.CategoryReferences = null;
-        sync.CategoryItems = [];
+        (sync.CategoryReferences, sync.CategoryItems) = (null, []);
         // Keep one shared panel attribute for the same normalized name. This lets
         // an attribute such as "Bel" collect every category where Trendyol uses it
         // instead of creating a separate hidden definition for each category.
@@ -532,8 +534,7 @@ internal sealed partial class CatalogImportService
             await MarkMissingVariantLinks(tenantId, connectionId, connection.PlatformCode, importSession.CreatedAt, cancellationToken);
 
         var stagedSession = await db.ProductImportSessions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);
-        sync.ReceivedProducts = stagedSession.ReceivedProducts;
-        run.ImportReceivedCount = sync.ReceivedProducts;
+        run.ImportReceivedCount = sync.ReceivedProducts = stagedSession.ReceivedProducts;
         // The whole catalog is read here, so what was received is the total the processing below works through
         // (Trendyol's cursor paging reports none): the bar and percent run on it instead of staying unknown.
         sync.TotalProducts = stagedSession.TotalProducts ?? (sync.ReceivedProducts > 0 ? sync.ReceivedProducts : null);

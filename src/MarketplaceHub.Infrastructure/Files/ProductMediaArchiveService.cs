@@ -75,6 +75,11 @@ public sealed class ProductMediaArchiveService(
                     && (archive.Status == FileAssetArchiveStatus.Archived || archive.NextAttemptAt == null || archive.NextAttemptAt > now)));
     }
 
+    // With its file space full a workspace gets no new copies; one it has is still repaired. Also what the scheduler asks before it queues a run.
+    public static async Task<IQueryable<FileAsset>> DueForCopyAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Storage, 1, cancellationToken) is null ? DueAssets(db, tenantId, now)
+            : DueAssets(db, tenantId, now).Where(asset => db.FileAssetArchives.Any(archive => archive.TenantId == tenantId && archive.AssetRef == asset.Id && archive.ArchivePath != null));
+
     public bool DiskLow(out long? available)
     {
         available = store.AvailableBytes();
@@ -90,7 +95,7 @@ public sealed class ProductMediaArchiveService(
             return new ArchiveRun(0, 0, 0, 0, 0, 0, true, StopDiskLow);
         }
         var start = timeProvider.GetUtcNow();
-        var due = await DueAssets(tenantId, start)
+        var due = await (await DueForCopyAsync(db, tenantId, start, cancellationToken))
             // Never-tried pictures first (a new import is archived before old retries), newest first.
             .OrderBy(asset => db.FileAssetArchives.Any(archive => archive.TenantId == tenantId && archive.AssetRef == asset.Id))
             .ThenByDescending(asset => asset.CreatedAt).ThenBy(asset => asset.Id)
@@ -641,7 +646,9 @@ public sealed class ProductMediaArchiveService(
             default:
                 // Other bytes than version 1. Stored once per distinct content as the next version; version 1 is flagged.
                 var versions = await db.FileAssetArchives.Where(x => x.TenantId == tenantId && x.AssetRef == assetId && x.Version > 1).ToListAsync(cancellationToken);
-                if (versions.All(x => !string.Equals(x.Sha256, sha, StringComparison.OrdinalIgnoreCase)))
+                if (versions.All(x => !string.Equals(x.Sha256, sha, StringComparison.OrdinalIgnoreCase))
+                    // Full file space: no copy of the new picture now; a later check of the same picture asks again.
+                    && await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Storage, bytes.LongLength, cancellationToken) is null)
                 {
                     var next = NewRecord(tenantId, assetId, (versions.Count == 0 ? 1 : versions.Max(x => x.Version)) + 1, sourceUrl, FileAssetArchiveStatus.Archived, now);
                     db.FileAssetArchives.Add(next);
