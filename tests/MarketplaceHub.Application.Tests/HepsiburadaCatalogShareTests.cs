@@ -13,6 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // Every account's catalog requests count against one quota of the server's IP (tenant plan 5.1 and 5.2): what the workspaces beside the
 // installation's own may take of it, and how the quota is handed out.
+[Collection("hepsiburada-product-update-gate")]
 public sealed class HepsiburadaCatalogShareTests
 {
     private static readonly Guid Host = Guid.NewGuid();

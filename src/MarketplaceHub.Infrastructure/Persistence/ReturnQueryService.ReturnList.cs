@@ -550,7 +550,7 @@ internal sealed partial class ReturnQueryService
         if (ReturnSummaryCache.TryGetValue(cacheKey, out var cached) && cached.Stamp == currentStamp && now - cached.At < ReturnSummaryCacheLifetime)
             return cached.View;
         var view = await BuildReturnSummaryAsync(tenantId, options, counts, cancellationToken);
-        TenantMemory.MakeRoom(ReturnSummaryCache, tenantId);
+        TenantMemory.MakeRoom(ReturnSummaryCache, tenantId, kept => now - kept.At >= ReturnSummaryCacheLifetime);
         ReturnSummaryCache[cacheKey] = (now, currentStamp, view);
         return view;
     }

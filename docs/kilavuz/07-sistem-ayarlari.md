@@ -455,7 +455,7 @@ _Son doğrulama: 9 Aralık 2026._
   - **Hepsiburada katalog payı** (`HepsiburadaCatalogShare.cs`, aynı anahtar): Hepsiburada katalog isteğini sunucunun IP'sine göre saydığı için bütün mağazalar dakikada 180'lik tek sınırı paylaşır. Kurulumun dışındaki bir çalışma alanı önce
     paketindeki **Hepsiburada Katalog İsteği** kadar, hepsi birlikte dakikada en çok 60 istek gönderir; gerisi hep kurulumun kendi alanına kalır. `shadow` bekletmez, günlüğe yazar. Kuyruk ve Kota sayfasındaki ortak sayaçları
     yalnız kurulumun kendi alanı görür. Ortak sayaç okunamazsa her süreç isteklerini sınırın üçte biri hızında gönderir (Hepsiburada, n11, Pazarama, PTT AVM). Trendyol'da aynı anda en çok 8 istek sınırı satıcı başınadır.
-  - **Bellek ve bildirim payı**: rapor belleği (`ReportCache.cs`) çalışma alanı başınadır: kurulumunki 48, sınırı olan 12 rapor. Sipariş ve iade özetleri dolunca yalnız dolduran alanınkiler silinir (`TenantMemory.cs`). `enforce` olunca ve başka açık alan varken öteki alanların
+  - **Bellek ve bildirim payı**: rapor belleği (`ReportCache.cs`) çalışma alanı başınadır: kurulumunki 48, sınırı olan 12 rapor (sınırı olanların hepsi birlikte en çok 96; kalabalıklaşınca payları eşit küçülür). Sipariş ve iade özetleri dolunca yalnız dolduran alanınkiler silinir (`TenantMemory.cs`). `enforce` olunca ve başka açık alan varken öteki alanların
     webhook bildirimleri ayrı bir havuzdan geçer: aynı anda 16, sırada 128, gönderen adres başına dakikada 2.400. Kurulumunki 32, 256 ve 4.800 olarak kalır (`WebhookRateLimits.cs`, `OwnWebhookAddresses.cs`); yeni açılan adres en çok bir dakika öteki havuzda sayılır.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 

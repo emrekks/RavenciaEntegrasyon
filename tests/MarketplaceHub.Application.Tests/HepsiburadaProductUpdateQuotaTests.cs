@@ -9,7 +9,9 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Hepsiburada documents 100 product update (ticket-api) requests a minute per IP. Every account leaves through one IP, so the
-// bucket is shared by all of them; it counts only (shadow) until Hepsiburada:ProductUpdateQuota says enforce.
+// bucket is shared by all of them; it counts only (shadow) until Hepsiburada:ProductUpdateQuota says enforce. One collection with the
+// other tests that pass the update gate, which the whole process shares.
+[Collection("hepsiburada-product-update-gate")]
 public sealed class HepsiburadaProductUpdateQuotaTests
 {
     private const string UpdateKey = "hepsiburada:egress:product-update";

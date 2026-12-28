@@ -54,12 +54,12 @@ public class PanelRequestShare(AppDbContext db, TenantQuotas quotas)
 
     public string TooLongMessage => $"Bu ekranın bilgisi {QuerySeconds} saniyede okunamadı. Tarih aralığını daraltın ya da filtre ekleyip yeniden deneyin.";
 
-    // Whether the failure is a query that ran into that limit.
+    // Whether the failure is a query that ran into that limit. No free connection, or none in time, is a timeout as well and not this one.
     public bool Cut(Exception exception)
     {
         if (QuerySeconds is null) return false;
         for (Exception? current = exception; current is not null; current = current.InnerException)
-            if (current is Npgsql.NpgsqlException { InnerException: TimeoutException }) return true;
+            if (current is Npgsql.NpgsqlException { InnerException: TimeoutException waited } && waited.Message.Contains("reading", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 

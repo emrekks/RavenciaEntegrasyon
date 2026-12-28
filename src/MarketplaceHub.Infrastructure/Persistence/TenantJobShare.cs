@@ -80,16 +80,18 @@ public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced 
         return [.. rows.SelectMany(row =>
         {
             var lane = laneOf(row.JobType, row.Priority);
-            return row.HeldBy is null && shares[lane].Holds(row.TenantId) && Blockers(lane, row.TenantId, held.Running, held.Limits) is { Count: > 0 } stores
+            return row.HeldBy is null && shares[lane].Holds(row.TenantId) && Blockers(lane, held.Host, row.TenantId, held.Running, held.Limits) is { Count: > 0 } stores
                 ? stores.Select(store => row with { HeldBy = store }) : [row];
         })];
     }
 
-    // The stores whose job's end can let the held job start: the workspace's own at its own limit, those importing for the first time while it
-    // waits for its turn, everybody's when the others' part of the slots is full.
-    internal static IReadOnlyCollection<Guid> Blockers(string lane, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits) =>
-        [.. running.Where(row => AtOwnLimit(lane, tenantId, running, limits) ? row.TenantId == tenantId
-            : lane != DispatcherLanes.InitialSync || running.All(other => other.Lane != lane) || row.Lane == lane).SelectMany(row => row.Stores).Distinct()];
+    // The stores whose job's end lets the held job start; everybody's when it takes more than one job's.
+    internal static IReadOnlyCollection<Guid> Blockers(string lane, Guid host, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits)
+    {
+        var freeing = running.Where(row => !Decide(lane, host, [.. running.Select(other => ReferenceEquals(other, row) ? other with { Jobs = other.Jobs - 1 } : other).Where(other => other.Jobs > 0)], limits).Holds(tenantId))
+            .SelectMany(row => row.Stores).Distinct().ToList();
+        return freeing.Count > 0 ? freeing : [.. running.SelectMany(row => row.Stores).Distinct()];
+    }
 
     private static async Task<(Guid Host, List<Running> Running, Dictionary<Guid, int> Limits)?> HeldNowAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {

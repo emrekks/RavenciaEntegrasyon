@@ -32,24 +32,23 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
     internal void TellWouldWait(Guid workspace, string key, TimeSpan wait) => quotas.TellWouldWaitForCatalog(workspace, key, wait);
 
     // Null: no allowance of its own.
-    internal virtual async ValueTask<int?> PerMinuteAsync(Guid workspace, CancellationToken cancellationToken)
+    internal virtual async ValueTask<int?> PerMinuteAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        if (kept.TryGetValue(workspace, out var known) && timeProvider.GetElapsedTime(known.ReadAt) < KeptFor) return known.PerMinute;
+        if (kept.TryGetValue(tenantId, out var known) && timeProvider.GetElapsedTime(known.ReadAt) < KeptFor) return known.PerMinute;
         var readAt = timeProvider.GetTimestamp();
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
+            await using var scope = scopes.CreateTenantScope(tenantId);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            using var part = db.ServeTenant(workspace);
-            var perMinute = await quotas.HostBesideOthersAsync(db, cancellationToken) is { } host && host != workspace
-                && await quotas.LimitsAsync(db, workspace, cancellationToken) is { } limits ? limits.CatalogRequests : (int?)null;
-            kept[workspace] = (perMinute, readAt);
+            var perMinute = await quotas.HostBesideOthersAsync(db, cancellationToken) is { } host && host != tenantId
+                && await quotas.LimitsAsync(db, tenantId, cancellationToken) is { } limits ? limits.CatalogRequests : (int?)null;
+            kept[tenantId] = (perMinute, readAt);
             return perMinute;
         }
         catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
         {
             // What was known last goes on; the common quota is asked in any case.
-            logger?.LogWarning(exception, "The Hepsiburada catalog share of workspace {TenantId} could not be read", workspace);
+            logger?.LogWarning(exception, "The Hepsiburada catalog share of workspace {TenantId} could not be read", tenantId);
             return known.PerMinute;
         }
     }

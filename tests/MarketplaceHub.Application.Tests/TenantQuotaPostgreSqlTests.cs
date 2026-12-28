@@ -229,7 +229,11 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         var store = new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = own, TenantId = fixture.TenantId, PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "v1", Status = "DRAFT" };
         db.PlatformConnections.Add(store);
         await db.SaveChangesAsync();
-        var addresses = new OwnWebhookAddresses(new TenantQuotas(enforced, TimeProvider.System), TimeProvider.System);
+        var scopes = new FirstReadFails(fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>());
+        var addresses = new OwnWebhookAddresses(new TenantQuotas(enforced, TimeProvider.System), TimeProvider.System, scopes);
+        // A reading that fails spoils neither the delivery nor the minute: the next delivery reads again.
+        await addresses.RefreshAsync();
+        Assert.Equal(enforced, scopes.Failed);
         Assert.False(addresses.IsAnothers(route));
         await new WebhookRouteLookup(db, addresses).ActiveRouteTenantAsync(route, "yok", CancellationToken.None);
         Assert.Equal((false, enforced), (addresses.IsAnothers(own), addresses.IsAnothers(route)));
@@ -265,6 +269,18 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         var card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
         Assert.Contains(card, row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACE");
         Assert.Equal(host, card.Any(row => row.Shared));
+    }
+
+    private sealed class FirstReadFails(IServiceScopeFactory scopes) : IServiceScopeFactory
+    {
+        public bool Failed { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            if (Failed) return scopes.CreateScope();
+            Failed = true;
+            throw new TimeoutException("no connection");
+        }
     }
 
     private WebApplicationFactory<SessionAuthMiddleware> AppIn(string? mode) => fixture.Host!.WithWebHostBuilder(builder => { if (mode is not null) builder.UseSetting(TenantQuotas.SwitchKey, mode); });
