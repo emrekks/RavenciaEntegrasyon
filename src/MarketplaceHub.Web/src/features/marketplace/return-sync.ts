@@ -1,3 +1,5 @@
+import { ApiRequestError } from '../../shared/api'
+
 export type ReturnSyncConnection = { id: string; platformCode: string; status: string }
 export type ReturnSyncResult = { succeeded: number; failed: number }
 
@@ -16,6 +18,8 @@ export async function enqueueReturnSyncs<T extends ReturnSyncConnection>(
   const results = await Promise.allSettled(connections.map(enqueue))
   const succeeded = results.filter(result => result.status === 'fulfilled').length
   const failed = results.length - succeeded
-  if (succeeded === 0) throw new Error('Hiçbir iade bağlantısında eşitleme başlatılamadı.')
+  // A store read a moment ago says how many minutes are left (ManualReadWait on the server).
+  const early = results.find(result => result.status === 'rejected' && result.reason instanceof ApiRequestError && result.reason.code === 'READ_TOO_SOON')
+  if (succeeded === 0) throw early?.status === 'rejected' ? early.reason : new Error('Hiçbir iade bağlantısında eşitleme başlatılamadı.')
   return { succeeded, failed }
 }

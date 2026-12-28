@@ -40,6 +40,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         });
         await NameChainRowsAsync(seed);
         await using var check = fixture.CreateContext();
+        await HostMarker.ForgetAsync(check, seed.Run.Tenant.Id);
         JobGolden.Matches($"FullStockChain/{story}.golden.json", new { seed.Run.Runs, Tables = await JobGolden.TablesAsync(check, seed.Run.Tenant.Id, seed.Run.Known) }, seed.Run.Known);
     }
 

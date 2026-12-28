@@ -108,14 +108,16 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         var barcodeAm = await context.ProductVariants.Where(x => x.Id == variants["A-M"]).Select(x => x.Barcode).SingleAsync();
         await context.ChannelOffers.Where(x => x.TenantId == run.Tenant.Id && x.ConnectionId == run.Connection.Id && x.VariantId == variants["A-M"])
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, barcodeAm).SetProperty(x => x.LastSentQuantity, 5m).SetProperty(x => x.LastSentAt, Start.AddDays(-1)));
+        // These are the installation's own shop: it alone paces its control and starts it as often as it likes (HostWorkspace; HandPace takes it away).
+        await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, run.Tenant.Id);
         return new(run, variants, cardA, cardB, extraConnections);
     }
 
-    private FullStockReconcileService Service(AppDbContext db, int? batchSize = null, string platform = "TRENDYOL")
+    private FullStockReconcileService Service(AppDbContext db, int? batchSize = null, string platform = "TRENDYOL", TimeProvider? clock = null)
     {
         var settings = new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" };
         if (batchSize is { } size) settings[$"MarketplaceSync:FullStockReconcile:BatchSize:{platform}"] = size.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return new(db, new FrozenClock(Start), new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        return new(db, clock ?? new FrozenClock(Start), new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
     }
 
     // The oldest waiting job of a type, run once by the queue (its status follows the result).

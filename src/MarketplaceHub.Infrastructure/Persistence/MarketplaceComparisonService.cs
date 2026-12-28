@@ -66,6 +66,17 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             return ServiceResult<MarketplaceComparisonStarted>.Fail("MARKETPLACE_COMPARISON_RUNNING", $"{busy.DisplayName} için bir karşılaştırma zaten sürüyor; bitmesini bekleyin ya da durdurun.", 409);
 
         var now = timeProvider.GetUtcNow().ToUniversalTime();
+        // A comparison of everything reads the whole store: outside the installation's own workspace an hour lies between two (ManualReadWait).
+        // One that failed or was stopped, one of chosen models and the nightly control's own read do not count.
+        if (userId is not null && modelIds.Length == 0 && !await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken))
+        {
+            var since = now - ManualReadWait.Slow;
+            var last = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.RequestedByUserId != null
+                    && x.Scope == MarketplaceComparisonPolicy.ScopeAll && x.Status == MarketplaceComparisonStatuses.Completed && x.CreatedAt > since)
+                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.ConnectionId, x.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
+            if (last is not null)
+                return ServiceResult<MarketplaceComparisonStarted>.Fail(ManualReadWait.Code, ManualReadWait.Message(connections.Find(x => x.Id == last.ConnectionId)!.DisplayName, last.CreatedAt - since), 409);
+        }
         var runs = new List<MarketplaceComparisonRun>();
         foreach (var connection in connections)
         {

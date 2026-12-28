@@ -86,7 +86,8 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
     }
       className="sync-policy-modal-form"
       onSubmit={
-      event => { event.preventDefault(); onSave(!isHost ? { intervalSeconds: policy.intervalSeconds, overlapSeconds: policy.overlapSeconds, enabled } : { intervalSeconds, overlapSeconds, enabled, ...(cadence?.idleKind ? { idleBackoffEnabled: idleEnabled, idleIntervalSeconds: idleValue !== cadence.idleIntervalSeconds ? idleValue : undefined } : {}) }) }
+      event => { event.preventDefault(); onSave(!isHost ? { intervalSeconds: policy.intervalSeconds, overlapSeconds: policy.overlapSeconds, enabled }
+        : { intervalSeconds, overlapSeconds, enabled, ...(cadence?.idleKind ? { idleBackoffEnabled: idleEnabled, idleIntervalSeconds: idleValue !== cadence.idleIntervalSeconds ? idleValue : undefined } : {}) }) }
     }>
       <div className="sync-policy-modal-body">
         <label className="sync-policy-modal-state cs-switch-row">
