@@ -55,7 +55,9 @@ public static class DependencyInjection
         services.AddSingleton(provider => new TenantIsolationChecks(TenantIsolationChecks.Enforces(configuration[TenantIsolationChecks.WriteGuardKey]),
             TenantIsolationChecks.Enforces(configuration[TenantIsolationChecks.ScopeRequiredKey]), provider.GetService<Microsoft.Extensions.Logging.ILogger<TenantIsolationChecks>>()));
         services.AddHostedService<TenantIsolationChecksReport>();
-        services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>(), provider.GetRequiredService<TenantIsolationChecks>()));
+        services.AddSingleton(provider => new TenantQuotas(TenantIsolationChecks.Enforces(configuration[TenantQuotas.SwitchKey]),
+            provider.GetRequiredService<TimeProvider>(), provider.GetService<Microsoft.Extensions.Logging.ILogger<TenantQuotas>>()));
+        services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>(), provider.GetRequiredService<TenantIsolationChecks>(), provider.GetRequiredService<TenantQuotas>()));
         services.AddHostedService(provider => new TenantQueryFilterStartup(enforced, provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantQueryFilterStartup>>()));
     }
 

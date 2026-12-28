@@ -22,6 +22,7 @@ namespace MarketplaceHub.Infrastructure.Files;
 public static class FileAssetReferences
 {
     public const string ActiveStatus = "ACTIVE";
+    public const string DeletedStatus = "DELETED";
     // An unreferenced file younger than this is left alone: an upload is answered before its owner row is saved
     // (return evidence waits for the decision, a generated chart for "Kullan").
     public static readonly TimeSpan OrphanAge = TimeSpan.FromHours(24);

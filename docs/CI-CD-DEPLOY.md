@@ -681,6 +681,11 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 kapsamsız sorguyu durdurur (`TENANT_WRITE_REFUSED`, `TENANT_SCOPE_MISSING`). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp yeniden
 deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlüğünde "Tenant isolation checks since start" satırı.
 
+## Çalışma alanı sınırları
+
+`Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
+`TENANT_QUOTA_REACHED` ile durdurur. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
+
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
 `Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,

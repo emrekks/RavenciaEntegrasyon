@@ -39,12 +39,14 @@ public sealed partial class ProductMediaWriteService(AppDbContext db, IPrivateFi
     // The upload, after the endpoint has read the form and checked the file: the bytes become a PRODUCT_MEDIA file (the stored
     // file is committed only once its row is saved; a parallel upload of the same image that won the unique index is reused)
     // and one picture row of the card, saved with the card's new version.
-    public async Task<ProductMedia> AddUploadAsync(Guid tenantId, Guid productId, Guid? variantId, byte[] bytes, string contentType, string fileName, int sortOrder, string? requestedRole, string? altText, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductMedia>> AddUploadAsync(Guid tenantId, Guid productId, Guid? variantId, byte[] bytes, string contentType, string fileName,
+        int sortOrder, string? requestedRole, string? altText, CancellationToken cancellationToken)
     {
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
         var asset = await FindUploadedAssetAsync(tenantId, hash, cancellationToken);
         if (asset is null)
         {
+            if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Storage, bytes.Length, cancellationToken) is { } full) return ServiceResult<ProductMedia>.Fail(TenantQuotas.ReachedCode, full, 409);
             await using var buffer = new MemoryStream(bytes);
             var id = Guid.CreateVersion7();
             // The file gets its final name only after its row is saved (disposing it uncommitted removes it).
@@ -120,7 +122,7 @@ public sealed partial class ProductMediaWriteService(AppDbContext db, IPrivateFi
         }
         await CatalogLocalEdits.MarkMediaEditedAsync(db, tenantId, [productId], timeProvider.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return media;
+        return ServiceResult<ProductMedia>.Ok(media);
     }
 
     // Links a public https address as a picture of the card (or of one variant).

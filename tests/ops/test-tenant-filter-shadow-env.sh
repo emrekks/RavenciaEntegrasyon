@@ -53,4 +53,11 @@ assert_contains "$production" 'Database__TenantStoreClaims: "${MARKETPLACEHUB_TE
 claims_line="$(grep -n 'Database__TenantStoreClaims:' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$claims_line" -lt "$list_end" ] && echo yes || echo no)" "TenantStoreClaims: the line is in the shared environment list"
 
+# The workspaces' limits (TenantQuotas): the same words in the same list; without a value an addition over the limit is only written to the log.
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantQuotas.cs")" '"Tenants:Quotas"' "Tenants:Quotas: the code key matches the compose variable"
+# shellcheck disable=SC2016
+assert_contains "$production" 'Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-shadow}"' "Tenants:Quotas: variable absent, counts only"
+quotas_line="$(grep -n 'Tenants__Quotas:' "$compose" | head -n 1 | cut -d: -f1)"
+assert_eq "yes" "$([ "$quotas_line" -lt "$list_end" ] && echo yes || echo no)" "Tenants:Quotas: the line is in the shared environment list"
+
 finish "tenant filter shadow env"

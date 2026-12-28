@@ -211,6 +211,7 @@ public static class ApiErrorCatalog
         new("SORT_INVALID", 400, "sort name, price ya da tier1-tier4; dir asc ya da desc olmalıdır."),
         new("STOCK_FILTER_INVALID", 400, "Stok 0 ile 10000000 arasında olmalıdır."),
         new("TENANT_NOT_AVAILABLE", 403, "Aktif çalışma alanı bulunamadı."),
+        new("TENANT_QUOTA_REACHED", 409, "Paketinizin sınırı yetmiyor."),
         new("TENANT_SELECTION_REQUIRED", 409, "Devam etmek için bir çalışma alanı seçin."),
         new("TIER_INVALID", 400, "tier 1 ile 4 arasında olmalıdır."),
         new("UPLOAD_TOO_LARGE", 413, "İstek gövdesi 10 MiB üst sınırını aşıyor."),

@@ -1,0 +1,100 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+public enum TenantQuotaKind { Stores, Products, Users, Storage }
+
+// The one reader of what a workspace may use (tenant plan 5.1), and the question asked before a store, a product, a person or a picture is
+// added. Tenants:Quotas is "shadow" (the default: what would be refused is written to the log, nothing is stopped) or "enforce". The
+// installation's own workspace has no limit; without the marker that names it (HostWorkspace) nobody has one. What is there stays whatever the
+// limit becomes; two additions at the same moment may both pass the last place. A changed limit is in force within a minute.
+public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogger<TenantQuotas>? logger = null)
+{
+    public const string SwitchKey = "Tenants:Quotas";
+    public const string ReachedCode = "TENANT_QUOTA_REACHED";
+    internal const long Gigabyte = 1L << 30;
+    private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(1);
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    private readonly ConcurrentDictionary<Guid, (WorkspaceLimits? Limits, DateTimeOffset ReadAt)> _limits = new();
+
+    // Null: no limit.
+    internal async Task<WorkspaceLimits?> LimitsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (_limits.TryGetValue(tenantId, out var kept) && now - kept.ReadAt < KeptFor) return kept.Limits;
+        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
+        var limits = tenant is null || await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken) is not { } package ? null
+            : (await OwnAsync(db, tenantId, cancellationToken)).Over(package.Limits);
+        _limits[tenantId] = (limits, now);
+        return limits;
+    }
+
+    internal static async Task<WorkspaceLimitOverrides> OwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        (await db.TenantQuotas.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken))?.Overrides ?? WorkspaceLimitOverrides.None;
+
+    // Why the addition is refused, in the screen's words; null: it goes on. A picture's size is not known before it is made: adds is 1 then.
+    // A context no container made carries no reader and no limit.
+    public static async Task<string?> RefusalAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, long adds, CancellationToken cancellationToken) =>
+        adds > 0 && db.Quotas is { } quotas && await quotas.LimitsAsync(db, tenantId, cancellationToken) is { } limits
+            ? await quotas.AskAsync(db, tenantId, limits, kind, adds, cancellationToken) : null;
+
+    // The products the context is about to save beyond those that stand: new cards and cards taken out of the archive, less those that go there.
+    internal static async Task<string?> ProductSaveRefusalAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        db.Quotas is { } quotas && await quotas.LimitsAsync(db, tenantId, cancellationToken) is not null
+            ? await RefusalAsync(db, tenantId, TenantQuotaKind.Products, db.ChangeTracker.Entries<Product>().Sum(entry =>
+                (entry.State is EntityState.Added or EntityState.Modified && entry.Entity.Status != ProductStatus.Archived ? 1 : 0)
+                - (entry.State is EntityState.Modified && entry.Property(product => product.Status).OriginalValue != ProductStatus.Archived ? 1 : 0)), cancellationToken) : null;
+
+    private async Task<string?> AskAsync(AppDbContext db, Guid tenantId, WorkspaceLimits limits, TenantQuotaKind kind, long adds, CancellationToken cancellationToken)
+    {
+        var limit = Limit(limits, kind);
+        var used = await UsedAsync(db, tenantId, kind, timeProvider.GetUtcNow(), cancellationToken);
+        if (used + adds <= limit) return null;
+        logger?.LogInformation("Workspace limits ({Mode}): {Kind} of workspace {TenantId} full, {Used} used and {Adds} more asked, {Limit} allowed", enforces ? "enforce" : "counting only", kind, tenantId, used, adds, limit);
+        return enforces ? Message(kind, limit, used, adds) : null;
+    }
+
+    internal static long Limit(WorkspaceLimits limits, TenantQuotaKind kind) => kind switch
+    {
+        TenantQuotaKind.Stores => limits.Stores,
+        TenantQuotaKind.Products => limits.Products,
+        TenantQuotaKind.Users => limits.Users,
+        _ => limits.StorageGb * Gigabyte,
+    };
+
+    // The rows a limit counts; the platform administrator's screen shows the same numbers.
+    internal static async Task<long> UsedAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, DateTimeOffset now, CancellationToken cancellationToken) => kind switch
+    {
+        TenantQuotaKind.Stores => await db.PlatformConnections.AsNoTracking().CountAsync(store => store.TenantId == tenantId && store.Status != ConnectionStatus.Deleted, cancellationToken),
+        TenantQuotaKind.Products => await db.Products.AsNoTracking().CountAsync(product => product.TenantId == tenantId && product.Status != ProductStatus.Archived, cancellationToken),
+        // Who may enter: a person invited has not joined yet, but takes a place until the invitation ends. One who declined counts as well,
+        // since the numbers would tell the inviter of it otherwise.
+        TenantQuotaKind.Users => await db.TenantMemberships.AsNoTracking().CountAsync(member => member.TenantId == tenantId && member.Status == RecordStatus.Active, cancellationToken)
+            + await db.TenantInvitations.AsNoTracking().CountAsync(invitation => invitation.TenantId == tenantId && invitation.ExpiresAt > now, cancellationToken),
+        // The files on the server's disk: what was uploaded, what the panel made, and the archived originals of linked pictures. A linked picture
+        // itself (PRODUCT_MEDIA_URL) is on the marketplace's server. The smaller copies of a picture (ProductMediaRenditions) have no record
+        // and are not in it.
+        _ => await db.FileAssets.AsNoTracking().Where(asset => asset.TenantId == tenantId && asset.Status != Files.FileAssetReferences.DeletedStatus && asset.Classification != "PRODUCT_MEDIA_URL").SumAsync(asset => asset.SizeBytes, cancellationToken)
+            + await db.FileAssetArchives.AsNoTracking().Where(copy => copy.TenantId == tenantId && copy.ArchivePath != null).SumAsync(copy => copy.SizeBytes ?? 0, cancellationToken),
+    };
+
+    internal static string Message(TenantQuotaKind kind, long limit, long used, long adds)
+    {
+        string Number(long value) => value.ToString("N0", Turkish);
+        string Size(long bytes) => $"{(bytes / (double)Gigabyte).ToString("0.##", Turkish)} GB";
+        string Room(string what) => $"Paketinizin {what} sınırı yetmiyor: en çok {Number(limit)}, kullanılan {Number(used)}, eklenmek istenen {Number(adds)}.";
+        return kind switch
+        {
+            TenantQuotaKind.Stores => Room("mağaza"),
+            TenantQuotaKind.Products => $"{Room("ürün")} Arşivdeki ürünler sayılmaz.",
+            TenantQuotaKind.Users => $"{Room("kullanıcı")} Yanıt bekleyen davetler de sayılır.",
+            _ => $"Paketinizin dosya alanı doldu: en çok {Size(limit)}, kullanılan {Size(used)}. Faturalar, kargo etiketleri ve iade kanıtları kaydedilmeye devam eder.",
+        };
+    }
+}

@@ -62,6 +62,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
             try
             {
                 var outcome = await ApplyBulkFieldAsync(tenantId, family.ProductIds, value, command.Overwrite, reason, actorUserId, correlation, cancellationToken);
+                if (await TenantQuotas.ProductSaveRefusalAsync(db, tenantId, cancellationToken) is { } full) { failures.Add(new(family.Model, full)); continue; }
                 await ProductFieldChangeRecorder.RecordAsync(db, tenantId, ProductChangeSources.BulkEdit, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 updated += outcome.Updated;
@@ -274,6 +275,11 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         }
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
         await ApplyBulkStatusAsync(tenantId, products, status, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
+        if (await TenantQuotas.ProductSaveRefusalAsync(db, tenantId, cancellationToken) is { } full)
+        {
+            db.ChangeTracker.Clear();
+            return ServiceResult<BulkProductStatusResult>.Fail(TenantQuotas.ReachedCode, full, 409);
+        }
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<BulkProductStatusResult>.Ok(new(products.Count, skipped));
     }
