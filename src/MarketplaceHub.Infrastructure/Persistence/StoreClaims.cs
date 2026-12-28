@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text.Json;
 using MarketplaceHub.Application;
@@ -45,7 +44,7 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
             await EnterAsync(connection, sellerNumber, cancellationToken);
             if (!await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken)) return null;
         }
-        catch (DbException exception) when (!Enforces)
+        catch (Exception exception) when (!Enforces && DatabaseFaults.IsStoreFault(exception))
         {
             if (transaction is not null) await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
             logger.LogWarning(exception, "The store directory could not enter connection {ConnectionId}; its test goes on", connection.Id);
@@ -135,8 +134,8 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
     }
 
     // Writes down what the connection is known by now. The time decides who was first, so it is carried over: from the workspace's own
-    // other connection to the store, and for a store whose number the marketplace answered from the connection itself, whose key may
-    // have been renewed or whose number may have been unknown until now.
+    // other connection to the store, and from the connection itself while it is known to be the same store: the number is the one it was
+    // entered with, or the key is, and only the number is new. A new key on a store without a number yet may be another store's: it starts over.
     private async Task<bool> EnterAsync(PlatformConnection connection, string? sellerNumber, CancellationToken cancellationToken)
     {
         var claims = await ClaimsOfAsync(connection, sellerNumber, cancellationToken);
@@ -148,7 +147,8 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
             .Select(x => new { x.ConnectionId, x.Kind, x.Fingerprint, x.ClaimedAt }).ToListAsync(cancellationToken);
         var own = known.Where(x => x.ConnectionId == connectionId).ToList();
         var store = claims.FirstOrDefault(x => x.Kind == StoreKind);
-        var sameStore = sellerNumber is not null && own.All(x => x.Kind != StoreKind || x.Fingerprint == store?.Fingerprint);
+        var number = own.FirstOrDefault(x => x.Kind == StoreKind)?.Fingerprint;
+        var sameStore = sellerNumber is not null && (number is null ? own.Any(x => fingerprints.Contains(x.Fingerprint)) : number == store?.Fingerprint);
         foreach (var claim in claims)
         {
             var since = known.Where(x => x.Fingerprint == claim.Fingerprint || (sameStore && x.ConnectionId == connectionId)).Select(x => x.ClaimedAt).Append(timeProvider.GetUtcNow()).Min();
@@ -163,13 +163,16 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         return true;
     }
 
-    // The entries of a store that another workspace's connection, not deleted, was entered for earlier.
+    // The entries of a store that another workspace came to first: its connection, not deleted, was entered for it before any of this
+    // workspace's. A workspace that came first keeps all of its connections to the store.
     private static IQueryable<StoreClaim> Clashes(AppDbContext db)
     {
         var claims = db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.Clashes").AsNoTracking();
-        return claims.Where(mine => claims.Any(other => other.Fingerprint == mine.Fingerprint && other.TenantId != mine.TenantId
+        var live = claims.Where(x => db.PlatformConnections.Any(c => c.TenantId == x.TenantId && c.Id == x.ConnectionId && c.Status != ConnectionStatus.Deleted));
+        return claims.Where(mine => live.Any(other => other.Fingerprint == mine.Fingerprint && other.TenantId != mine.TenantId
             && (other.ClaimedAt < mine.ClaimedAt || (other.ClaimedAt == mine.ClaimedAt && other.ConnectionId < mine.ConnectionId))
-            && db.PlatformConnections.Any(c => c.TenantId == other.TenantId && c.Id == other.ConnectionId && c.Status != ConnectionStatus.Deleted)));
+            && !live.Any(own => own.Fingerprint == mine.Fingerprint && own.TenantId == mine.TenantId
+                && (own.ClaimedAt < other.ClaimedAt || (own.ClaimedAt == other.ClaimedAt && own.ConnectionId < other.ConnectionId)))));
     }
 
     private static Task<bool> UsedElsewhereAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>

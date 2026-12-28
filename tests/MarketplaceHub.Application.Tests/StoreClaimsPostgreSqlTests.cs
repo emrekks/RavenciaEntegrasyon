@@ -189,7 +189,6 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         });
     }
 
-    // ---- review probes: each states the rule; a failure proves the finding ----
     [PostgreSqlFact]
     public async Task TheFirstToConnectAnN11StoreKeepsIt()
     {
@@ -322,20 +321,88 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         });
     }
 
+    // The number says that it is still the same store.
     [PostgreSqlFact]
     public async Task ARenewedN11KeyKeepsItsPlaceInTime()
     {
         await WithTenantsAsync(async (first, second) =>
         {
-            var number = Unique("satici");
+            var (number, renewed) = (Unique("satici"), Unique("yeni"));
             var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
-            Assert.Null(await TestedAsync(owner, true));
+            Assert.Null(await TestedAsync(owner, true, number));
             await Task.Delay(20);
-            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
-            Assert.Null(await TestedAsync(later, true, number));
+            var later = await ConnectAsync(second, "N11", Unique("iki"), renewed);
+            Assert.Null(await TestedAsync(later, false, number));
             await Task.Delay(20);
-            await SaveKeyAsync(owner, Unique("yeni"));
+            await SaveKeyAsync(owner, renewed);
             Assert.Null((await TestedAsync(owner, true, number))?.Code);
+            Assert.Equal(UsedElsewhere, (await TestedAsync(later, true, number))?.Code);
+        });
+    }
+
+    // A connection that had another store before (its key was changed while no number was known) does not bring its old time along.
+    [PostgreSqlFact]
+    public async Task ANewKeyOfAnotherWorkspacesN11StoreDoesNotTakeIt()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var older = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(older, true));
+            await Task.Delay(20);
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(owner, true, number));
+            await Task.Delay(20);
+            await SaveKeyAsync(older, Unique("anahtar"));
+            Assert.Equal(UsedElsewhere, (await TestedAsync(older, true, number))?.Code);
+            await SettleAsync(enforce: true);
+            await using var db = fixture.CreateContext();
+            Assert.Equal("ACTIVE", (await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == owner.Id)).Status);
+        });
+    }
+
+    // The second connection was entered after the other workspace's; the first one, whose number came last, was there before both.
+    [PostgreSqlFact]
+    public async Task TheFirstWorkspacesSecondConnectionStaysOpen()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var one = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(one, false));
+            await Task.Delay(20);
+            var other = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(other, false, number));
+            await Task.Delay(20);
+            var two = await ConnectAsync(first, "N11", Unique("uc"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(two, false, number));
+            Assert.Null(await TestedAsync(one, false, number));
+            await SettleAsync(enforce: true);
+            await using var db = fixture.CreateContext();
+            var open = await db.PlatformConnections.AsNoTracking().Where(x => (x.TenantId == first || x.TenantId == second) && x.Status == "ACTIVE").Select(x => x.Id).ToListAsync();
+            Assert.Equal(new[] { one.Id, two.Id }.Order(), open.Order());
+        });
+    }
+
+    // Counting: a directory that does not answer in time (EF wraps a timeout) fails neither the test nor the caller's transaction.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADirectoryThatDoesNotAnswerFailsNoTestWhileCounting(bool insideTransaction)
+    {
+        await WithTenantsAsync(async (first, _) =>
+        {
+            var connection = await ConnectAsync(first, "TRENDYOL", Unique("m"), null);
+            await using var blocker = fixture.CreateContext();
+            await using var held = await blocker.Database.BeginTransactionAsync();
+            await blocker.Database.ExecuteSqlRawAsync("LOCK TABLE integration.store_claims IN ACCESS EXCLUSIVE MODE");
+            await using var db = fixture.CreateContext();
+            db.Database.SetCommandTimeout(1);
+            await using var tx = insideTransaction ? await db.Database.BeginTransactionAsync() : null;
+            Assert.Null(await Claims(db, false).AfterTestAsync(connection, null, CancellationToken.None));
+            Assert.Equal(1, await db.PlatformConnections.CountAsync(x => x.Id == connection.Id));
+            if (tx is not null) await tx.CommitAsync();
+            Assert.Contains(_log.Warnings, x => x.Contains(connection.Id.ToString(), StringComparison.Ordinal));
         });
     }
 
