@@ -284,7 +284,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
                 .ToListAsync(cancellationToken);
             if (open.Any(x => x.Status == FullStockReconcilePolicy.Running)) { skipped.Add(new($"{connection.DisplayName}: {FullStockReconcilePolicy.AlreadyRunningMessage}", 0)); continue; }
             if (byHandSince is { } since && await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.Trigger == FullStockReconcilePolicy.ManualTrigger
-                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.CreatedAt > since).MaxAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) is { } last)
+                    && x.RequestedByUserId != null && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix))
+                    // Devam Et reads the store again (ResumeCoreAsync): the later of the two counts.
+                    .Select(x => x.PausedSeconds > 0 ? x.PhaseChangedAt ?? x.CreatedAt : x.CreatedAt).Where(at => at > since).MaxAsync(at => (DateTimeOffset?)at, cancellationToken) is { } last)
             {
                 skipped.Add(new(ManualReadWait.ControlMessage(connection.DisplayName, last - since), 0));
                 continue;

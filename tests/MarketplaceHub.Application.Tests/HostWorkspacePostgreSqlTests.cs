@@ -228,9 +228,63 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
         });
     }
 
-    // Pazaryeri Karşılaştırması of everything reads the whole store: once an hour, unless it did not finish.
+    // Verileri Çek reads the lists and every order: once an hour, and its lists count for the lists' own button.
     [PostgreSqlFact]
-    public async Task AComparisonOfEverythingWaitsAnHour()
+    public async Task ReadingEverythingAgainWaitsAnHour()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.PlatformCredentials.Add(new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, CredentialType = "API", ProtectedPayload = "x", MaskedHint = "x", CreatedAt = fixture.Now });
+                await db.SaveChangesAsync();
+            }
+            async Task<ServiceResult<Guid>> ReadAllAsync(string key)
+            {
+                await using var db = fixture.CreateContext();
+                var protection = new EphemeralDataProtectionProvider();
+                var version = await db.PlatformConnections.Where(x => x.Id == connectionId).Select(x => x.Version).SingleAsync();
+                return await new MarketplaceConnectionService(db, new CursorCodec(protection, fixture.TimeProvider), protection, fixture.TokenHasher, fixture.TimeProvider, new ConfigurationBuilder().Build())
+                    .EnqueueInitialDataSyncAsync(tenantId, connectionId, key, version, "read-pace", CancellationToken.None);
+            }
+            async Task EndAllAsync(JobStatus status, TimeSpan ago)
+            {
+                await using var db = fixture.CreateContext();
+                foreach (var id in await db.IntegrationJobs.Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync()) await SettleAsync(id, status, ago);
+            }
+            Assert.Null((await ReadAllAsync("k1")).Error);
+            await EndAllAsync(JobStatus.Dead, TimeSpan.FromMinutes(1));
+            var second = await ReadAllAsync("k2");
+            Assert.Null(second.Error);
+            await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(20));
+            Assert.Equal(second.Value, (await ReadAllAsync("k2")).Value);
+            Assert.Contains("40 dakika sonra", (await ReadAllAsync("k3")).Error!.Message, StringComparison.Ordinal);
+            Assert.Equal(ManualReadWait.Code, (await RunNowAsync(tenantId, connectionId, "REFERENCE_DATA")).Error?.Code);
+            await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(61));
+            Assert.Null((await ReadAllAsync("k4")).Error);
+        });
+    }
+
+    // One order's invoice check opens the same job type as the flow: it is not the flow's read.
+    [PostgreSqlFact]
+    public async Task OneOrdersInvoiceCheckIsNotTheFlowsRead()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            var flow = await RunNowAsync(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION");
+            Assert.Null(flow.Error);
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.Id == flow.Value).ExecuteUpdateAsync(set => set.SetProperty(x => x.JobDedupKey, "workspace-invoice-check:x")
+                    .SetProperty(x => x.PayloadJson, "{\"targetOrderId\":\"0199\",\"batchSize\":1}"));
+            var second = await RunNowAsync(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION");
+            Assert.Null(second.Error);
+            Assert.NotEqual(flow.Value, second.Value);
+        });
+    }
+
+    // Pazaryeri Karşılaştırması reads the whole store whatever it is asked to compare: once an hour, unless it did not finish.
+    [PostgreSqlFact]
+    public async Task AComparisonWaitsAnHour()
     {
         await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
         {
@@ -370,6 +424,7 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
             await cleanup.IntegrationOutboxEvents.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.OperationalIssues.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.AuditLogs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.PlatformCredentials.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.PlatformConnections.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.Tenants.Where(x => x.Id == tenant.Id).ExecuteDeleteAsync();
         }

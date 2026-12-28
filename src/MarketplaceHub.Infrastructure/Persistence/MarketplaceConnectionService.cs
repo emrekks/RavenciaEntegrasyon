@@ -257,7 +257,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection.Status is not ("ACTIVE" or "VERIFIED")) return ServiceResult<Guid>.Fail("CONNECTION_INACTIVE", "İlk veri çekimi için bağlantıyı etkinleştirip bağlantı testini tamamlayın.", 422);
         if (!await HasCredential(tenantId, id, cancellationToken)) return ServiceResult<Guid>.Fail("CREDENTIAL_REQUIRED", "İlk veri çekimi için şifreli bağlantı bilgileri gerekir.", 422);
 
-        var baseDedupPrefix = $"manual-initial-sync:{id:N}:";
+        var baseDedupPrefix = ManualReadWait.InitialSyncPrefix(id);
         var runPrefix = $"{baseDedupPrefix}{idempotencyKey}:";
         var replay = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(runPrefix))
@@ -273,6 +273,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (inProgress is { } activeJobId) return ServiceResult<Guid>.Ok(activeJobId);
+        // It reads the lists and every order again: outside the installation's own workspace an hour lies between two.
+        var since = timeProvider.GetUtcNow() - ManualReadWait.Slow;
+        if (!await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)
+            && await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(baseDedupPrefix) && x.Status == JobStatus.Succeeded && x.CreatedAt > since)
+                .MaxAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) is { } last)
+            return ServiceResult<Guid>.Fail(ManualReadWait.Code, ManualReadWait.Message(connection.DisplayName, last - since), 409);
 
         var includeHepsiburadaCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada
             || ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);

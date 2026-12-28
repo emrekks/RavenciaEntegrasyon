@@ -46,6 +46,9 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Null(await ResumeAsync(run));
         await StopReadingAsync(run);
         Assert.Equal(ManualReadWait.Code, await ResumeAsync(run));
+        // Nor does a new start get round the read Devam Et began.
+        Assert.Contains("60 dakika sonra", (await StartAsync()).Error!.Message, StringComparison.Ordinal);
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(61));
         Assert.Single((await StartAsync()).Value!.Runs);
     }
 }
