@@ -85,8 +85,8 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
             await using (var db = fixture.CreateContext())
             {
-                await db.PlatformCredentials.Where(x => x.ConnectionId == owner.Id).ExecuteDeleteAsync();
-                await db.PlatformConnections.Where(x => x.Id == owner.Id).ExecuteDeleteAsync();
+                await db.PlatformConnections.Where(x => x.Id == owner.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DELETED"));
+                Assert.True(await ConnectionLeftovers.PurgeAsync(db, owner.TenantId, owner.Id, CancellationToken.None));
             }
             Assert.Null(await TestedAsync(onNew, enforce: true));
         });

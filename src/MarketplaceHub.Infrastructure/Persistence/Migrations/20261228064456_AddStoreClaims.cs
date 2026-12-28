@@ -32,7 +32,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         principalSchema: "integration",
                         principalTable: "platform_connections",
                         principalColumns: new[] { "TenantId", "Id" },
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(

@@ -29,7 +29,7 @@ internal static class MarketplaceModelConfiguration
             entity.Property(x => x.Kind).HasMaxLength(16); entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.Fingerprint).HasMaxLength(64);
             // Not unique: a workspace may connect one store twice, and who was first is judged by ClaimedAt (StoreClaims).
             entity.HasIndex(x => x.Fingerprint);
-            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<PlatformCapability>(entity =>
         {
