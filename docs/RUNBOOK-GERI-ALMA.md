@@ -269,7 +269,7 @@ Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çal
    ```
 5. **Yan veritabanını kaldır:** `sudo bash deploy/backup/restore-drill.sh --discard <set>`
 6. **Firmayı yeniden aç** (Admin Paneli). Geri yazılan mağaza pasif durur; açılış mağazaları sınar, siparişleri ve iadeleri pazaryerinden okur, gönderimi ondan sonra bırakır. Stoğu pazaryerinden okumaz, panelin sayısını gönderir. Bu yüzden ürün,
-   stok, fiyat, mağaza ya da ayar tablosu geri yazıldıysa **otomatik fiyat-stok gönderimi kapalı kalır** (`apply` söyler): geri gelen stok yedek günündedir, sonraki satışlar ondan düşülmemiştir. Firma stoğunu ve fiyatını gözden geçirir,
+   stok, fiyat ya da mağaza bölümünden (`catalog`, `inventory`, `integration`) bir tablo geri yazıldıysa **otomatik fiyat-stok gönderimi kapalı kalır** (`apply` söyler): geri gelen stok yedek günündedir, sonraki satışlar ondan düşülmemiştir. Firma stoğunu ve fiyatını gözden geçirir,
    sonra Entegrasyonlar › mağaza › Pazaryerine Yazma'dan açar. Mağaza ya da ayar tablosu geri yazıldıysa öteki yazma anahtarları (dış yazma, kargo, iade) yedekteki hâline dönmüştür. Yedekten sonra iptal edilmiş bir fatura geri geldiyse panelde onaylı görünür; açmadan önce bak.
 
 **Kalıcı olarak silinmiş firma** da aynı adımlarla döner: `report` bütün tablolarını eksik gösterir, `apply` ile hepsi ve `iam.users`, `iam.tenant_memberships` geri yazılır, `files` dosyalarını getirir. `apply` silinmiş işaretini kaldırır, firma yeniden kapalı görünür ve
