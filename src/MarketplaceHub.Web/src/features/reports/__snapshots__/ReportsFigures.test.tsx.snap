@@ -6087,7 +6087,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">kârı hesaplanmaz</span>
 </span>
-<span class="reports-sr">Kargo faturası gelmeyen ve tarifeyle tahmin edilemeyen siparişler; kârları hesaplanmaz.</span>
+<span class="reports-sr">Kargo faturası gelmeyen ve tahmin edilemeyen siparişler ile sipariş masrafı girilmemiş mağazanın siparişleri; kârları hesaplanmaz.</span>
 </div>
 </div>
 </div>
