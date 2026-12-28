@@ -15,8 +15,14 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     public const string OwnerSetAction = "TENANT_OWNER_SET";
     public const string OwnerPasswordResetAction = "TENANT_OWNER_PASSWORD_RESET";
     public const string PackageSetAction = "TENANT_PACKAGE_SET";
+    public const string DeletionRequestedAction = "TENANT_DELETION_REQUESTED";
+    public const string DeletionCancelledAction = "TENANT_DELETION_CANCELLED";
+    public const string WebhooksLeftAction = "TENANT_WEBHOOKS_LEFT";
+    public const string DeletedAction = "TENANT_DELETED";
+    public const string ExportedAction = "TENANT_EXPORTED";
     // What the platform administrator did to a workspace, as its history shows it.
-    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction];
+    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction,
+        DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions
@@ -64,6 +70,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var tenant = await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken);
         if (tenant is not { Status: RecordStatus.Disabled }) return TenantReopenResult.NotClosed;
+        if (tenant.DeletionRequestedAt is not null) return TenantReopenResult.BeingDeleted;
         string[] sending = [.. JobTypeRegistry.WritingJobTypes, .. JobTypeRegistry.DestructiveJobTypes];
         if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.Status == JobStatus.Leased && sending.Contains(job.JobType), cancellationToken)) return TenantReopenResult.StillRunning;
         var stores = await TenantReopening.LockedConnectionsAsync(db, tenantId, cancellationToken);
@@ -90,7 +97,9 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         return TenantReopenResult.Reopened;
     }
 
-    private void Audit(Guid tenantId, Guid? actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
+    private void Audit(Guid tenantId, Guid? actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => Audit(db, tenantId, actorUserId, action, reason, correlationId, now);
+
+    internal static void Audit(AppDbContext db, Guid tenantId, Guid? actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
     {
         TenantId = tenantId,
         ActorUserId = actorUserId,
@@ -109,5 +118,7 @@ public enum TenantReopenResult
     // There is no such tenant, or it is not closed.
     NotClosed,
     // A write of it that was running at the closing is not over yet; nothing was changed.
-    StillRunning
+    StillRunning,
+    // It is to be deleted for good, or was.
+    BeingDeleted
 }

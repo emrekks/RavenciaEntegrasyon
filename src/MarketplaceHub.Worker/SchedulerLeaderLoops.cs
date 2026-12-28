@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Backups;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Worker.WorkerPeriodic;
@@ -182,6 +183,14 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             }));
             dueRecheck.Pulse();
         }, exception => logger.LogError(exception, "The reopening of a tenant could not be led on"), stoppingToken, "tenant-reopening");
+
+    // The closed tenants that are to be deleted for good (TenantDeletionService); on a usual day there is none.
+    internal Task RunTenantDeletionAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), async token =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<TenantDeletionService>().AdvanceAsync(scope.ServiceProvider.GetRequiredService<IBackupSetSource>().NewestVerifiedSetTime(), token);
+        }, exception => logger.LogError(exception, "The permanent deletion of a tenant broke off; the next pass goes on"), stoppingToken, "tenant-deletion");
 
     private async Task ProduceScheduledJobsAsync(CancellationToken cancellationToken)
     {

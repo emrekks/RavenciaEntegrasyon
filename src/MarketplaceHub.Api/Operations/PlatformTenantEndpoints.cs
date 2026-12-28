@@ -38,7 +38,7 @@ public static class PlatformTenantEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ChangeAsync(ChangeRequest request, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+    internal static async Task<IResult> ChangeAsync(ChangeRequest request, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
         Func<Guid, string, Task<PlatformTenantChange>> change)
     {
         if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
@@ -48,11 +48,15 @@ public static class PlatformTenantEndpoints
         return Answer(await change(session.UserId, reason));
     }
 
-    private static IResult Answer(PlatformTenantChange outcome) => outcome switch
+    internal static IResult Answer(PlatformTenantChange outcome) => outcome switch
     {
         PlatformTenantChange.NotFound => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Kiracı bulunamadı.", 404),
         PlatformTenantChange.Own => ApiProblems.Of(null, "PLATFORM_TENANT_IS_OWN", "Kendi çalışma alanınız kapatılamaz.", 409),
         PlatformTenantChange.StillRunning => ApiProblems.Of(null, "PLATFORM_TENANT_STILL_RUNNING", "Kapatılırken başlamış bir gönderim henüz bitmedi; birkaç dakika sonra yeniden deneyin.", 409),
+        PlatformTenantChange.BeingDeleted => ApiProblems.Of(null, "PLATFORM_TENANT_BEING_DELETED", "Bu çalışma alanı için kalıcı silme istendi ya da yapıldı.", 409),
+        PlatformTenantChange.NotClosed => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_CLOSED", "Önce çalışma alanını kapatın.", 409),
+        PlatformTenantChange.WrongName => ApiProblems.Of(null, "PLATFORM_TENANT_NAME_MISMATCH", "Firma adını listede göründüğü gibi yazın.", 400),
+        PlatformTenantChange.DeletionIsOff => ApiProblems.Of(null, "PLATFORM_TENANT_DELETION_OFF", "Kalıcı silme bu kurulumda henüz kapalı.", 409),
         _ => Results.NoContent()
     };
 }

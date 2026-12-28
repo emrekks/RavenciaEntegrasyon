@@ -20,6 +20,10 @@ public sealed class Tenant : IConcurrencyVersioned
     // null: nothing is held. SendReleasedAt: when the last such hold ended.
     public DateTimeOffset? SendHeldSince { get; set; }
     public DateTimeOffset? SendReleasedAt { get; set; }
+    // Kalıcı Olarak Sil (TenantDeletionService): asked for, begun (from here on nothing takes it back) and done. The row itself stays, for its name.
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
+    public DateTimeOffset? DeletionStartedAt { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
     // The package whose limits it runs with (WorkspacePackage); null: the first one, and for the installation's own workspace none at all.
     public Guid? PackageId { get; set; }
     public long Version { get; set; } = 1;

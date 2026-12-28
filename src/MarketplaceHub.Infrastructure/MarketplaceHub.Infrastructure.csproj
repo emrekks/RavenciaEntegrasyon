@@ -18,6 +18,7 @@
   </ItemGroup>
   <!-- Agent Skills the panel uploads to the Claude API (Ayarlar › Yapay Zekâ › Beceriyi Yükle); read by AiSkillCatalog. -->
   <ItemGroup>
+    <EmbeddedResource Include="../../deploy/backup/tenant-tables.txt" LogicalName="tenant-tables.txt" />
     <EmbeddedResource Include="../../skills/**/*" LogicalName="skills/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- The alert e-mail's template and logo, one source with the host's send-alert.sh; read by Alerts/AlertEmailContent.cs. -->

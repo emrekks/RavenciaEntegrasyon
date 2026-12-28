@@ -145,6 +145,8 @@ public static class DependencyInjection
         services.AddScoped<TenantHealthReader>();
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<PlatformTenantOwnerService>();
+        services.AddScoped<TenantDeletionService>();
+        services.AddScoped<TenantExport>();
         services.AddScoped<WorkspacePackageService>();
         services.AddScoped<TenantReopeningService>();
         services.AddScoped<IOperationalIssueService, OperationalIssueService>();
@@ -320,7 +322,8 @@ public static class DependencyInjection
         services.AddScoped<IWebhookVerifier, MarketplaceWebhookVerifier>();
         services.AddScoped<IMarketplaceConnectionService, MarketplaceConnectionService>();
         services.AddScoped<ConnectionCredentialSave>();
-        services.AddScoped<IOperationalDataMaintenanceService, OperationalDataMaintenanceService>();
+        services.AddScoped<OperationalDataMaintenanceService>();
+        services.AddScoped<IOperationalDataMaintenanceService>(provider => provider.GetRequiredService<OperationalDataMaintenanceService>());
         services.AddScoped<IPanelFactoryResetService, PanelFactoryResetService>();
         services.AddScoped<IMarketplaceSalesService, MarketplaceSalesService>();
         services.AddScoped<IManualResendService, ManualResendService>();

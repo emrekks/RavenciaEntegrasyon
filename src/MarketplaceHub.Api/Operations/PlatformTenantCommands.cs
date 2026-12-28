@@ -33,6 +33,7 @@ public static class PlatformTenantCommands
         await output.WriteLineAsync($"tenant {args[1]} {code}: {outcome}");
         if (outcome is PlatformTenantChange.Own) throw new InvalidOperationException("The platform administrator works in this tenant; it cannot be closed.");
         if (outcome is PlatformTenantChange.StillRunning) throw new InvalidOperationException("A send that began before the closing is not over yet; try again in a few minutes.");
+        if (outcome is PlatformTenantChange.BeingDeleted) throw new InvalidOperationException("The tenant is to be deleted for good, or was; the platform administrator can take the request back until it begins.");
         return true;
     }
 }

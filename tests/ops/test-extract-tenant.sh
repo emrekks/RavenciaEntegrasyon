@@ -72,7 +72,7 @@ cat > "$work/schema.sql" <<SQL
 create schema iam; create schema integration; create schema sales; create schema billing; create schema ops;
 create table public."__EFMigrationsHistory" ("MigrationId" text primary key);
 insert into public."__EFMigrationsHistory" values ('20261228_One');
-create table iam.tenants ("Id" uuid primary key, "Code" text, "Status" text);
+create table iam.tenants ("Id" uuid primary key, "Code" text, "Status" text, "Version" bigint default 1, "DeletionRequestedAt" timestamptz, "DeletionStartedAt" timestamptz, "DeletedAt" timestamptz);
 create table iam.bootstrap_state ("Key" text primary key, "TenantId" uuid);
 create table iam.users ("Id" uuid primary key, "Email" text);
 create table iam.tenant_memberships ("TenantId" uuid, "UserId" uuid references iam.users, primary key ("TenantId", "UserId"));
@@ -138,7 +138,13 @@ run apply "$set_name" bora sales.orders
 assert_contains "$output" "is open" "an open workspace is refused"
 run apply "$set_name" ravencia sales.orders
 assert_contains "$output" "own workspace" "the installation's own workspace is refused"
+sql live -c "update iam.tenants set \"DeletionRequestedAt\" = now() where \"Id\" = '$ada'"
+run apply "$set_name" ada-moda sales.orders,sales.order_lines
+assert_contains "$output" "about to be deleted for good" "a workspace whose deletion waits is refused"
 assert_eq "$before" "$(state)" "no refusal wrote anything"
+
+# Deleted for good by now: what comes back makes it a closed workspace that can be reopened.
+sql live -c "update iam.tenants set \"DeletionStartedAt\" = now(), \"DeletedAt\" = now() where \"Id\" = '$ada'"
 
 run apply "$set_name" ada-moda sales.orders,sales.order_lines,billing.invoices,iam.users,iam.tenant_memberships,integration.platform_connections
 assert_eq 0 "$status" "the named tables are written back"
@@ -151,6 +157,7 @@ assert_eq "DISABLED|ACTIVE" "$(sql live -c "select \"Status\", \"StatusBeforeTen
 assert_eq "0" "$(sql live -c "select count(*) from integration.jobs")" "no job came back"
 assert_contains "$output" "sending closed for 1 stores" "the automatic price and stock sending is closed, and told"
 assert_eq "$ada ORDERS,$bora ORDERS,$bora PRICE_WRITE,$bora STOCK_WRITE" "$(sql live -c "select string_agg(\"TenantId\" || ' ' || \"ResourceType\", ',' order by \"TenantId\", \"ResourceType\") from integration.connection_sync_policies where \"Enabled\"")" "only those two switches of that workspace"
+assert_eq "0" "$(sql live -c "select count(*) from iam.tenants where \"DeletionRequestedAt\" is not null or \"DeletionStartedAt\" is not null or \"DeletedAt\" is not null")" "its deletion is taken back"
 assert_eq "TENANT_ROWS_RESTORED" "$(sql live -c "select \"Action\" from ops.audit_logs")" "the trail tells it"
 run report "$set_name" ada-moda
 squeezed="$(tr -s ' ' <<<"$output")"

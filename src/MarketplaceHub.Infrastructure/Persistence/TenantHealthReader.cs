@@ -120,7 +120,7 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
         return written;
     }
 
-    private static ServerNotices.Notice Notice(Guid host, string key, string severity, string title, string message, DateTimeOffset now) =>
+    internal static ServerNotices.Notice Notice(Guid host, string key, string severity, string title, string message, DateTimeOffset now) =>
         new(host, key, severity, JobFailureAlertPolicy.Category, title, message, InstallationRoomPolicy.Href, InstallationRoomPolicy.ActionLabel, At: now, Payload: JsonSerializer.Serialize(new
         {
             id = key,

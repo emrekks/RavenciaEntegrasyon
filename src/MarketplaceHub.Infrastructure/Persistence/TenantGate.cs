@@ -58,6 +58,14 @@ public static class TenantGate
         return new WriteUnderWay(db);
     }
 
+    // The last calls for a closed tenant that is being deleted for good: its webhooks are removed at the marketplaces (TenantDeletionService).
+    // Everything the context sends until the disposal passes the lock, so nothing else is done in it.
+    internal static IDisposable BeginFarewell(AppDbContext db)
+    {
+        db.WritesUnderWay++;
+        return new WriteUnderWay(db);
+    }
+
     // The connection a client of the scope just loaded, untracked. A closing makes the stores passive in the same transaction, and every client
     // refuses a passive store under a code of its own; within a write that is under way it gets the store as the write found it. A store
     // somebody made passive by hand carries no such status, one on its way back after the reopening a ReopenState: both are refused as before.

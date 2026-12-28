@@ -32,8 +32,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             await using var scope = scopes.CreateTenantScope(id);
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
-        var closed = rows.Count(row => row.State == PlatformTenantStates.Closed);
-        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), await health.RoomAsync(cancellationToken), rows);
+        var closed = rows.Count(row => row.ClosedAt is not null);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -107,13 +107,14 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         {
             TenantReopenResult.Reopened => PlatformTenantChange.Done,
             TenantReopenResult.StillRunning => PlatformTenantChange.StillRunning,
+            TenantReopenResult.BeingDeleted => PlatformTenantChange.BeingDeleted,
             _ => PlatformTenantChange.Already
         };
     }
 
     // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
     // workspace cannot sign in to open it again.
-    private static Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+    internal static Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         db.TenantMemberships.AsNoTracking().AnyAsync(member => member.TenantId == tenantId && member.Status == RecordStatus.Active
             && db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId && administrator.RevokedAt == null), cancellationToken);
 
@@ -128,7 +129,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
         var lastOrderRead = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource).MaxAsync(cursor => cursor.LastSuccessAt, cancellationToken);
         var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled), cancellationToken);
-        var state = tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
+        var state = tenant.DeletedAt is not null ? PlatformTenantStates.Deleted : tenant.DeletionStartedAt is not null ? PlatformTenantStates.Deleting
+            : tenant.DeletionRequestedAt is not null ? PlatformTenantStates.DeletionWaits : tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
         return new(tenant.Id, tenant.Code, tenant.DisplayName, state, await IsOwnAsync(db, tenantId, cancellationToken), owner?.DisplayName, owner?.Email, stores.Count,
             stores.Count(store => stalled.Contains(store.Id) || store.Status is ConnectionStatus.Active or ConnectionStatus.Verified && store.LastErrorCode is not null),
             members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt,
@@ -148,17 +150,21 @@ public static class PlatformTenantStates
 {
     public const string Active = "ACTIVE";
     public const string Closed = "CLOSED";
+    // Closed, and to be deleted for good (TenantDeletionService): it waits for the night's backup and can be taken back; then it is under way; then gone.
+    public const string DeletionWaits = "DELETION_WAITS";
+    public const string Deleting = "DELETING";
+    public const string Deleted = "DELETED";
     // Open again; it sends no stock, price or product until its stores' orders are read (Tenant.SendHeldSince).
     public const string ReadingOrders = "READING_ORDERS";
 }
 
-public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning }
+public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff }
 
 // Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
 // workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
     DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName);
-public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);

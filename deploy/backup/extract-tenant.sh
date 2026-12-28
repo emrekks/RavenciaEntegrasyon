@@ -50,6 +50,9 @@ people="$(side -c "select coalesce(string_agg(quote_literal(\"UserId\"), ',' ord
 
 require_closed() {
   [[ "$(live -c "select \"Status\" from iam.tenants where \"Id\" = '$tenant'")" == DISABLED ]] || fail "'$code' is open: close it first in Admin Paneli"
+  # Rows written back while its permanent deletion waits or runs would go again with the worker's next pass.
+  [[ "$(live -c "select count(*) from iam.tenants where \"Id\" = '$tenant' and \"DeletionRequestedAt\" is not null and \"DeletedAt\" is null")" == 0 ]] ||
+    fail "'$code' is about to be deleted for good: take the request back in Admin Paneli first (one that has begun ends within minutes)"
 }
 
 rows_of() { # <table> <key>: which rows of the table are the workspace's
@@ -108,7 +111,7 @@ apply() {
   # before "commit", so nothing stays.
   {
     echo "begin; set local lock_timeout = '10s'; set local session_replication_role = replica;"
-    echo "do \$\$ begin if not exists (select 1 from iam.tenants where \"Id\" = '$tenant' and \"Status\" = 'DISABLED' for update) then raise exception 'the workspace is open'; end if; end \$\$;"
+    echo "do \$\$ begin if not exists (select 1 from iam.tenants where \"Id\" = '$tenant' and \"Status\" = 'DISABLED' and (\"DeletionRequestedAt\" is null or \"DeletedAt\" is not null) for update) then raise exception 'the workspace is open or about to be deleted'; end if; end \$\$;"
     for entry in "${list[@]}"; do
       IFS='|' read -r table key restore <<<"$entry"
       where="$(rows_of "$table" "$key")" columns="$(columns_of "$table")" match="$(same_key "$table")" index=$((index + 1))
@@ -142,6 +145,8 @@ update integration.platform_connections set "StatusBeforeTenantClose" = "Status"
 with closed as (update integration.connection_sync_policies set "Enabled" = false, "Version" = "Version" + 1
   where $hold and "TenantId" = '$tenant' and "ResourceType" in ('PRICE_WRITE', 'STOCK_WRITE') and "Enabled" returning "ConnectionId")
   select 'Automatic price and stock sending closed for ' || count(distinct "ConnectionId") || ' stores: open it once their stock and prices are checked.' from closed where $hold having count(*) > 0;
+-- One that was deleted for good is a closed workspace again: it can be reopened.
+update iam.tenants set "DeletionRequestedAt" = null, "DeletionStartedAt" = null, "DeletedAt" = null, "Version" = "Version" + 1 where "Id" = '$tenant' and "DeletedAt" is not null;
 insert into ops.audit_logs ("TenantId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
   values ('$tenant', 'TENANT_ROWS_RESTORED', 'Tenant', '$tenant', left('$backup_set: $wanted', 512), 'extract-tenant', now());
 commit;

@@ -54,7 +54,7 @@ public static class InvoiceCancellationOutcomePolicy
     }
 
     // The states before the provider issued anything read as one.
-    private static string StatusText(InvoiceStatus status) => status switch
+    public static string StatusText(InvoiceStatus status) => status switch
     {
         InvoiceStatus.Submitted => "Gönderildi",
         InvoiceStatus.UnknownResult => "Sonucu Belirsiz",

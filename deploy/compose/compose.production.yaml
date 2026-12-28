@@ -95,6 +95,8 @@ services:
       Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-shadow}"
       # Whether the platform administrator can open a new tenant (PlatformTenantOwnerService); off until the owner approves the first one.
       Platform__TenantOpeningEnabled: "${MARKETPLACEHUB_TENANT_OPENING:-false}"
+      # Whether he can delete a closed one for good (TenantDeletionService); off until the owner approves it.
+      Platform__TenantDeletionEnabled: "${MARKETPLACEHUB_TENANT_DELETION:-false}"
       # Tenant filter (ARC-011 F2, TenantQueryFilter): the global query filter that lets a request or a job see only its own tenant's rows; on
       # by default since 21 Dec 2026 (owner's decision of 19 Dec, the code default is on too). Read at start-up; docs/RUNBOOK-GERI-ALMA.md §16.
       # Back in one line: MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false in production.env and a redeploy (nothing was written, nothing to undo).

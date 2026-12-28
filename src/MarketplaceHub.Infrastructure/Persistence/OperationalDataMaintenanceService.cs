@@ -113,7 +113,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         }
     }
 
-    private async Task<string?> CloseMarketplaceWebhookAsync(PlatformConnection connection, string correlationId, CancellationToken cancellationToken)
+    internal async Task<string?> CloseMarketplaceWebhookAsync(PlatformConnection connection, string correlationId, CancellationToken cancellationToken)
     {
         var externalId = await db.WebhookSubscriptions.AsNoTracking()
             .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && (x.Status == "ACTIVE" || x.Status == InstantNotificationService.PausedStatus) && x.ExternalSubscriptionId != null)
