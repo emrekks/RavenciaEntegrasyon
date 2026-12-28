@@ -31,7 +31,7 @@ import { hasOrderInvoiceDocument, openOrderInvoiceDocument } from './order-invoi
 import { useLacksElevatedRole } from '../../../elevated-role'
 import { lineCancel, partialQuantityText, rowLines } from '../order-line-cancel'
 import { CARGO_BARCODE_TITLE, cargoNumber } from '../cargo-number'
-import { isInvoiceCreationActionVisible } from '../../../invoicing/invoice-creation-availability'
+import { isInvoiceCreationActionVisible, marketplaceMayInvoice } from '../../../invoicing/invoice-creation-availability'
 import { Order, OrderLine, ProductTitleLink, ReturnFactLines, ReturnInvoiceRing, displayOrderNumber, orderDisplayShipment, returnDateText, returnLineFacts, returnPlatformName } from '../../shared'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { invoiceCreationDisabledHelp, type ProductImagePreview, isInvoicePending, labelBlockedByInvoiceReason, orderNotificationContext, customerDisplayName, canChangeOrderCargo } from './order-page-helpers'
@@ -71,7 +71,7 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
   // Fatura Oluştur here, disabled with its reason; a Trendyol order leaves it out, since Trendyol issues such a seller's invoices.
   const invoiceCreatable = isInvoiceCreationActionVisible({
     platformCode: item.platformCode, invoiceId: null, invoiceStatus: item.invoiceStatus, canCreateInvoice: invoiceNeedsAction,
-    invoiceCreationEnabled: invoiceCreationEnabled || item.platformCode !== 'TRENDYOL'
+    invoiceCreationEnabled: invoiceCreationEnabled || !marketplaceMayInvoice[item.platformCode]
   })
   const labelBlockedReason = labelBlockedByInvoiceReason(item)
   const labelBlockedByInvoice = labelBlockedReason !== null

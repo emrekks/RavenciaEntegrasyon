@@ -17,6 +17,9 @@ const code = (value: string) => value.trim().toUpperCase()
 /** The connection's "Faturalama" switch's own text (MarketplaceInvoiceCreationPolicy.DisabledMessage on the server). */
 export const invoiceCreationSwitchOffReason = 'Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.'
 
+/** Marketplaces that may issue their sellers' invoices themselves: with the connection's switch off nothing of a new invoice is offered. */
+export const marketplaceMayInvoice: Readonly<Record<string, true | undefined>> = { TRENDYOL: true }
+
 /** A resend to E-Faturam the connection's switch holds back, as the server's preview does; an issued invoice's delivery is not held. */
 export function isInvoiceRetryHeldBySwitch(item: InvoiceCreationCandidate) {
   return Boolean(item.invoiceId) && !item.invoiceCreationEnabled && submissionRetryStatuses.has(code(item.invoiceStatus))
