@@ -23,6 +23,7 @@ says "TLS certificate of panel.example.com ends in 9 days (Jan 3 10:00:00 2027 G
 says "worker copies running 1 of 2" "Arka plan işlerini yapan 2 kopyadan yalnız 1 tanesi çalışıyor"
 says "worker unhealthy" "Arka plan işlerini yapan bölüm sağlıklı çalışmıyor"
 says "api starting" "Panelin sunucudaki ana bölümü hâlâ açılıyor"
+says "tenant isolation refusals not read from the journal for 75 min" "Kiracı ayrımının durdurduğu işlem olup olmadığı 75 dakikadır okunamıyor"
 says "root disk 91% used (limit 85%)" "Sunucunun diski %91 dolu (uyarı sınırı %85)"
 says "PostgreSQL connections 85/100 (limit 80%)" "Veritabanının bağlantı sayısı sınıra yaklaştı (100 bağlantıdan 85 tanesi kullanılıyor)"
 says "scheduler leaders 0 (expected 1)" "Zamanlanmış işleri başlatan bölüm çalışmıyor"
@@ -81,7 +82,7 @@ says "$(drive_space_problem 1048576000 943718400 209715200 60)" \
 {
   state_dir=/x path=/health/ready status=503 worker_health=unhealthy api_health=unhealthy worker_ids=(a) worker_replicas=2 disk_percent=90 disk_limit=85
   connections=85 max_connections=100 connection_limit_percent=80 leaders=0 archived_ago=2700 wal_max_age_minutes=20 newest_backup=20261224T203000Z
-  backup_age_hours=31 backup_max_age_hours=30 f2b_problem="${f2b_lines[0]}" f2b_status=1 escrow_output="Secrets escrow is missing." escrow_hint=" Refresh it: sudo systemctl start ravencia-secrets-escrow.service"
+  now=1798480000 refusals_since=1798475500 backup_age_hours=31 backup_max_age_hours=30 f2b_problem="${f2b_lines[0]}" f2b_status=1 escrow_output="Secrets escrow is missing." escrow_hint=" Refresh it: sudo systemctl start ravencia-secrets-escrow.service"
 }
 checked=0
 while IFS= read -r literal; do
