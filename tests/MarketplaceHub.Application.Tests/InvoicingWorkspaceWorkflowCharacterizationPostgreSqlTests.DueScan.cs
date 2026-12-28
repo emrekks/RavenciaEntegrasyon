@@ -339,6 +339,67 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
     }
 
+    // Cancelling the stopped job is a "do not send", and Tekrar Gönder on it makes the link an ordinary one again.
+    [PostgreSqlFact]
+    public async Task Recovery_ALinkStoppedByTheClosing_StaysUnsentWhenTheOwnerCancelsIt()
+    {
+        var world = NewWorld("id-closing-cancel");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-closing-cancel.pdf");
+        var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1), world.Package.Id);
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Equal(JobStatus.Cancelled, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Status);
+
+            await using (var db = fixture.CreateContext()) await db.IntegrationJobs.Where(job => job.Id == stopped.Id).ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Blocked));
+            await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).RetryAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+            Assert.DoesNotContain(TenantReopening.StoppedDeliveryMark, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).PayloadJson, StringComparison.Ordinal);
+        }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.IntegrationJobs.Add(stopped); });
+    }
+
+    // A link that was tried before the closing and waited for its next automatic try without a job in the queue: the owner's too.
+    [PostgreSqlFact]
+    public async Task Recovery_ALinkThatWaitedForItsNextTryAtTheClosing_IsTheOwnersToSend()
+    {
+        foreach (var (stateStatus, jobStatus) in new[] { ("UNKNOWN", JobStatus.Succeeded), ("RETRYABLE_FAILURE", JobStatus.Dead), ("CONFIRMATION_RETRYABLE", JobStatus.Succeeded), ((string?)null, JobStatus.Dead) })
+        {
+            var world = NewWorld($"id-tried-{stateStatus ?? "none"}");
+            var now = ScanNow();
+            var invoice = NewInvoice(world, stateStatus is null ? InvoiceStatus.Accepted : InvoiceStatus.MarketplacePending);
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-tried.pdf");
+            var ended = DeliveryJob(world, invoice.Id, jobStatus, now.AddHours(-1), world.Package.Id);
+            await WithWorldAsync(world, async () =>
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                    await db.SaveChangesAsync();
+                }
+                await DueScanAsync(world, now, OpenWrites);
+                var stored = await StoredInvoiceAsync(invoice.Id);
+                var queued = (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Count(job => job.Id != ended.Id);
+                // One that only waits for its confirmation goes on: reading it back sends nothing.
+                if (stateStatus == "CONFIRMATION_RETRYABLE") Assert.Equal((InvoiceStatus.MarketplacePending, 1), (stored.Status, queued));
+                else Assert.Equal((stateStatus is null ? InvoiceStatus.Accepted : InvoiceStatus.ManualReview, 0), (stored.Status, queued));
+            }, db =>
+            {
+                db.Invoices.Add(invoice);
+                db.FileAssets.Add(asset);
+                db.InvoiceDocuments.Add(document);
+                db.IntegrationJobs.Add(ended);
+                if (stateStatus is not null) db.MarketplaceDeliveryStates.Add(DeliveryState(world, invoice, world.Package, stateStatus, now.AddMinutes(-30), version: 3));
+            });
+        }
+    }
+
     [PostgreSqlFact]
     public async Task Recovery_UsedUp_GoesToReviewOnceNoDeliveryJobWaits_WithoutASecondNotice()
     {

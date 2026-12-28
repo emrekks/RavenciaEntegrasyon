@@ -238,6 +238,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         // A cancellation the owner's later steps overtook (the invoice was completed since) is not sent from its old job.
         if (await InvoiceCancellationRequests.RetryRefusalAsync(db, job, cancellationToken) is { } refusal) return new(null, refusal);
 
+        // His own send: from here on the link is an ordinary one again.
+        TenantReopening.ClearStoppedDelivery(job);
         // The retry's attempt is spent on running the job: a busy lock or quota wait right after it keeps the attempt.
         JobStateMachine.Retry(db, job, now, JobEvent.None);
         JobStateMachine.Publish(db, job, now).OperationType = JobStateMachine.RetriedOperation;

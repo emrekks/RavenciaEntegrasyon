@@ -114,11 +114,10 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         if (connection.Status is ConnectionStatus.Disabled or ConnectionStatus.Hidden or ConnectionStatus.Deleted) return true;
         var (activation, byHand) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:", $"manual-initial-sync:{connection.Id:N}:");
         var reads = await db.IntegrationJobs.AsNoTracking()
-            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders")
-                && job.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode)
-            .Select(job => new { job.JobDedupKey, job.CreatedAt, job.Status }).ToListAsync(cancellationToken);
+            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders"))
+            .Select(job => new { job.JobDedupKey, job.CreatedAt, job.Status, job.LastErrorCode }).ToListAsync(cancellationToken);
         var latestActivation = reads.Where(read => read.JobDedupKey.StartsWith(activation, StringComparison.Ordinal)).Select(read => (DateTimeOffset?)read.CreatedAt).Max();
-        return latestActivation is { } since && reads.Any(read => read.CreatedAt >= since && read.Status == JobStatus.Succeeded);
+        return latestActivation is { } since && reads.Any(read => read.CreatedAt >= since && read.Status == JobStatus.Succeeded && read.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode);
     }
 
     // The full stock check of every store that is active: what was sold and changed while the tenant was closed reaches the marketplaces with it.

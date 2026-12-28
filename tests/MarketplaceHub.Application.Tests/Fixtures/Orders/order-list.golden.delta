@@ -2392,7 +2392,7 @@
 +      "WHERE @p0 AND m.\"TenantId\" = @p1 AND m.\"InvoiceId\" = ANY (@p2)"
 +    ],
 +    [
-+      "SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"ExternalStoreId\", p.\"LastErrorClass\", p.\"LastErrorCode\", p.\"LastSuccessAt\", p.\"LastTestedAt\", p.\"PlatformCode\", p.\"PublicId\", p.\"SettingsJson\", p.\"Status\", p.\"StatusBeforeTenantClose\", p.\"TenantId\", p.\"Version\"",
++      "SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"ExternalStoreId\", p.\"LastErrorClass\", p.\"LastErrorCode\", p.\"LastSuccessAt\", p.\"LastTestedAt\", p.\"PlatformCode\", p.\"PublicId\", p.\"ReopenState\", p.\"SettingsJson\", p.\"Status\", p.\"StatusBeforeTenantClose\", p.\"TenantId\", p.\"Version\"",
 +      "FROM integration.platform_connections AS p",
 +      "WHERE @p0 AND p.\"TenantId\" = @p1 AND p.\"Id\" = ANY (@p2)"
 +    ],
