@@ -30,9 +30,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider, TenantQueryScope tenantQueryScope) : this(options, timeProvider) =>
         _tenantQueryScope = tenantQueryScope;
 
-    // A second context for reads that run side by side with this one's: it sees what this one sees, the tenant filter included.
-    internal AppDbContext Beside(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) =>
-        _tenantQueryScope is { } scope ? new(options, timeProvider, scope) : new(options, timeProvider);
+    // A second context for reads that run side by side with this one's: it sees what this one sees, the tenant filter included, and its
+    // queries end where this one's do (PanelRequestShare).
+    internal AppDbContext Beside(DbContextOptions<AppDbContext> options, TimeProvider timeProvider)
+    {
+        AppDbContext beside = _tenantQueryScope is { } scope ? new(options, timeProvider, scope) : new(options, timeProvider);
+        if (Database.IsRelational()) beside.Database.SetCommandTimeout(Database.GetCommandTimeout());
+        return beside;
+    }
 
     // Writes to a marketplace or the invoice provider that began before a closing of their tenant (TenantGate.BeginWriteAsync).
     internal int WritesUnderWay { get; set; }

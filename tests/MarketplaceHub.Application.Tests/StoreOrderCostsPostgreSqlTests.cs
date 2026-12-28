@@ -88,8 +88,9 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
         // A sales report of an open period, kept by the panel's memory for a minute without a check.
         var cache = new ReportCache();
         var today = ReportCache.Key(tenant.Id, "Europe/Istanbul", default, default, "day", false, null, null);
-        var others = ReportCache.Key(Guid.CreateVersion7(), "Europe/Istanbul", default, default, "day", false, null, null);
-        foreach (var key in new[] { today, others }) cache.Set(key, new ReportCache.Entry(Uninitialized<ReportSalesView>(), now, now, now, Closed: false));
+        var other = Guid.CreateVersion7();
+        var others = ReportCache.Key(other, "Europe/Istanbul", default, default, "day", false, null, null);
+        foreach (var (owner, key) in new[] { (tenant.Id, today), (other, others) }) cache.Set(owner, key, new ReportCache.Entry(Uninitialized<ReportSalesView>(), now, now, now, Closed: false));
 
         async Task<T> WithCostsAsync<T>(Func<StoreOrderCostsService, Task<T>> use)
         {
@@ -138,7 +139,7 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await using (var db = fixture.CreateContext())
             {
                 Assert.Null(await cache.GetAsync(db, tenant.Id, today, CancellationToken.None));
-                Assert.NotNull(await cache.GetAsync(db, tenant.Id, others, CancellationToken.None));
+                Assert.NotNull(await cache.GetAsync(db, other, others, CancellationToken.None));
             }
             var own = await CostsAsync();
             Assert.Equal((80m, 31m), own[card.OrderNumber]);

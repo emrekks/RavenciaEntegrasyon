@@ -448,6 +448,12 @@ _Son doğrulama: 9 Aralık 2026._
     kendi sınırı kadar iş çalıştırır; uzun işleri (toplu gönderim, katalog, arka plan, ilk çekim) en çok bir eksiğini tutar, son yer sipariş, iade, stok ve fiyata kalır. Kullanıcının düğmeye basıp beklediği iş kendi sınırına takılmaz.
     İlk çekimi aynı anda tek çalışma alanı yapar. Hiçbir iş silinmez: sırada bekler. Sayım bütün Worker kopyalarını kapsar; istek içinde çalışan işler sayılmaz. `shadow` bekleteceği işi yine başlatır ve günlüğe yazar
     ("Workspace limits (counting only): a job of lane …", her worker kopyasında çalışma alanı ve şerit başına en çok 5 dakikada bir). Başka açık çalışma alanı yoksa hiçbir şey sorulmaz. Kendi sınırını ya da ilk çekim sırasını bekleyen iş şerit bekleme alarmı açmaz.
+  - **Panel isteği ve ekran sorgusu** (`PanelRequestShare.cs`, `PanelRequestShareMiddleware.cs`, aynı anahtar): `enforce` olunca bir çalışma alanının ekranları aynı anda paketindeki **Aynı Anda Panel İsteği** kadar istek çalıştırır
+    (her API kopyası kendi sayar). Fazlası hata almaz, sırada en çok 30 saniye bekler; sıra 256 isteği geçer ya da 30 saniye dolarsa `RATE_LIMITED` döner. Canlı yenileme, ürün görselleri ve düğmeye basıp beklenen işler (fatura, işleme alma, bağlantı testi) sayılmaz.
+    Veri okuyan bir ekran sorgusu **Ekran Sorgusu Süresi**'ni aşarsa kesilir ve ekran tarih aralığını daraltmayı söyler (`SCREEN_QUERY_TOO_LONG`); Excel, PDF ve kayıt işlemleri 120 saniyede kalır. `shadow` bekletmez ve kesmez, günlüğe yazar.
+    Kurulumun kendi alanı bunlara girmez.
+  - **Bellek ve bildirim payı**: rapor belleği (`ReportCache.cs`) çalışma alanı başınadır: kurulumunki 48, sınırı olan 12 rapor. Sipariş ve iade özetleri dolunca yalnız dolduran alanınkiler silinir (`TenantMemory.cs`). `enforce` olunca ve başka açık alan varken öteki alanların
+    webhook bildirimleri ayrı bir havuzdan geçer: aynı anda 16, sırada 128, gönderen adres başına dakikada 2.400. Kurulumunki 32, 256 ve 4.800 olarak kalır (`WebhookRateLimits.cs`, `OwnWebhookAddresses.cs`); yeni açılan adres en çok bir dakika öteki havuzda sayılır.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |

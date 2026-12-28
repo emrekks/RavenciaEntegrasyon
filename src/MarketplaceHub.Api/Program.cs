@@ -182,6 +182,8 @@ app.UseMiddleware<SessionAuthMiddleware>();
 app.UseMiddleware<SessionStateBoundaryMiddleware>();
 app.UseMiddleware<RoleAuthorizationMiddleware>();
 app.UseMiddleware<ElevatedRoleMfaMiddleware>();
+// Before the idempotency record is opened: a request that waits for its workspace's place holds nothing meanwhile.
+app.UseMiddleware<PanelRequestShareMiddleware>();
 app.UseMiddleware<IdempotencyMiddleware>();
 // API-GUVENLIK-8: the old query parameters, accepted (counted and logged) or refused by Api:AcceptDeprecatedParameters.
 app.UseMiddleware<MarketplaceHub.Api.Common.DeprecatedParameterMiddleware>();

@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Infrastructure.Persistence;
 
 namespace MarketplaceHub.Api.Marketplace;
 
@@ -22,19 +23,31 @@ public static class WebhookRateLimits
     public const int PerAddressPerMinute = 4 * PerConnectionPerMinute;
     public const int ConcurrentDeliveries = 32;
     public const int QueuedDeliveries = 256;
+    // The other workspaces' deliveries together, beside the installation's own allowance above (tenant plan 5.1, OwnWebhookAddresses): their
+    // burst uses up neither its places nor what its marketplaces' addresses may send, although both come from the same addresses.
+    public const int OthersConcurrentDeliveries = 16;
+    public const int OthersQueuedDeliveries = 128;
+    public const int OthersPerAddressPerMinute = 2 * PerConnectionPerMinute;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     public static PartitionedRateLimiter<HttpContext> Create() => PerAddress();
 
     public static PartitionedRateLimiter<HttpContext> Concurrency() => PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        ConnectionSegment(context) is null
-            ? RateLimitPartition.GetNoLimiter(string.Empty)
-            : RateLimitPartition.GetConcurrencyLimiter("webhook-deliveries", _ => new ConcurrencyLimiterOptions { PermitLimit = ConcurrentDeliveries, QueueLimit = QueuedDeliveries, QueueProcessingOrder = QueueProcessingOrder.OldestFirst }));
+        ConnectionSegment(context) is not { } address ? RateLimitPartition.GetNoLimiter(string.Empty)
+        : IsAnothers(context, address) ? Reads("webhook-deliveries-others", OthersConcurrentDeliveries, OthersQueuedDeliveries)
+        : Reads("webhook-deliveries", ConcurrentDeliveries, QueuedDeliveries));
+
+    private static RateLimitPartition<string> Reads(string pool, int atOnce, int line) =>
+        RateLimitPartition.GetConcurrencyLimiter(pool, _ => new ConcurrencyLimiterOptions { PermitLimit = atOnce, QueueLimit = line, QueueProcessingOrder = QueueProcessingOrder.OldestFirst });
 
     private static PartitionedRateLimiter<HttpContext> PerAddress() => PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        ConnectionSegment(context) is null
-            ? RateLimitPartition.GetNoLimiter(string.Empty)
-            : RateLimitPartition.GetFixedWindowLimiter($"address:{ClientNetwork.PartitionKey(context)}", _ => Options(PerAddressPerMinute)));
+        ConnectionSegment(context) is not { } address ? RateLimitPartition.GetNoLimiter(string.Empty)
+        : IsAnothers(context, address) ? RateLimitPartition.GetFixedWindowLimiter($"address-others:{ClientNetwork.PartitionKey(context)}", _ => Options(OthersPerAddressPerMinute))
+        : RateLimitPartition.GetFixedWindowLimiter($"address:{ClientNetwork.PartitionKey(context)}", _ => Options(PerAddressPerMinute)));
+
+    // An address that is no id at all names nobody's store: it counts with the others once the installation's own are known.
+    private static bool IsAnothers(HttpContext context, string address) =>
+        context.RequestServices?.GetService<OwnWebhookAddresses>()?.IsAnothers(Guid.TryParse(address, out var id) ? id : Guid.Empty) == true;
 
     // /api/v1/hooks/{connectionPublicId}/...; null for every other request.
     internal static string? ConnectionSegment(HttpContext context)

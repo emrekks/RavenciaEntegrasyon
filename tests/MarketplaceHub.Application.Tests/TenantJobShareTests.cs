@@ -71,6 +71,18 @@ public sealed class TenantJobShareTests
         TenantJobShare Decide(string lane) => TenantJobShare.Decide(lane, Host, Rows(running), limits);
     }
 
+    // A held job is tried again when one of these stores' jobs ends: only those that can let it start.
+    [Fact]
+    public void AHeldJobWaitsForTheStoresThatHoldIt()
+    {
+        var (one, two, storeOne, storeTwo, storeImport) = (Others[0], Others[1], Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        List<Running> running = [new(one, DispatcherLanes.OrderReads, 1, [storeOne]), new(two, DispatcherLanes.Writes, 1, [storeTwo]), new(two, DispatcherLanes.InitialSync, 1, [storeImport])];
+        var limits = new Dictionary<Guid, int> { [one] = 1, [two] = 8 };
+        Assert.Equal([storeOne], TenantJobShare.Blockers(DispatcherLanes.Returns, one, running, limits));
+        Assert.Equal([storeImport], TenantJobShare.Blockers(DispatcherLanes.InitialSync, Others[2], running, limits));
+        Assert.Equal([storeOne, storeTwo, storeImport], TenantJobShare.Blockers(DispatcherLanes.Returns, Others[2], running, limits));
+    }
+
     [Fact]
     public void OneWorkspaceAtATimeMakesItsFirstImport()
     {

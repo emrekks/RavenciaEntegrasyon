@@ -167,8 +167,15 @@ public sealed class ApiRouteProbeHost : IDisposable
             {
                 services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(new NoDatabase()));
                 services.AddTransient<IStartupFilter, ProbeUserStartupFilter>();
+                services.AddScoped<PanelRequestShare, NoLimits>();
             });
         }
+    }
+
+    // A workspace's limits are read before its request reaches the handler; without them the probe goes on to it.
+    private sealed class NoLimits(AppDbContext db, TenantQuotas quotas) : PanelRequestShare(db, quotas)
+    {
+        public override ValueTask<(int Requests, int QuerySeconds)?> OfAsync(Guid tenantId, CancellationToken cancellationToken) => default;
     }
 
     private sealed class NoDatabase : DbConnectionInterceptor

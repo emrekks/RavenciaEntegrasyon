@@ -176,6 +176,71 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
             TenantQuotas.Message(TenantQuotaKind.Storage, 5 * TenantQuotas.Gigabyte, (long)(4.98 * TenantQuotas.Gigabyte), 1));
     }
 
+    // One request of the workspace's screens at once and one second a query: the screens that open together all answer, one after the other, and
+    // a query that takes longer ends with a reason. Counted only, or in the installation's own workspace, the same query runs to its end.
+    [PostgreSqlTheory]
+    [InlineData("shadow", false)]
+    [InlineData("enforce", false)]
+    [InlineData("enforce", true)]
+    public async Task AScreenWaitsForItsPlace_AndItsLongQueryIsCut_OnlyOnceEnforced(string mode, bool host)
+    {
+        await MarkAsync(host);
+        await using (var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.TenantQuotas.Where(row => row.TenantId == fixture.TenantId).ExecuteDeleteAsync();
+            db.TenantQuotas.Add(new TenantQuota { TenantId = fixture.TenantId, Overrides = WorkspaceLimitOverrides.None with { PanelRequests = 1, QuerySeconds = 1 }, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        await using var app = AppIn(mode);
+        var (client, _) = await SignInAsync(app);
+        using var signedIn = client;
+        var together = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => client.GetAsync("/api/v1/reports/ad-report")));
+        Assert.All(together, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+
+        await using var blocker = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
+        await blocker.OpenAsync();
+        await using var held = await blocker.BeginTransactionAsync();
+        await using (var hold = new Npgsql.NpgsqlCommand("LOCK TABLE catalog.ad_report_files IN ACCESS EXCLUSIVE MODE", blocker, held)) await hold.ExecuteNonQueryAsync();
+        var read = client.GetAsync("/api/v1/reports/ad-report");
+        var cut = mode == "enforce" && !host;
+        if (!cut) await Task.Delay(TimeSpan.FromSeconds(2.5));
+        if (!cut) await held.RollbackAsync();
+        using var answer = await read;
+        var body = await answer.Content.ReadAsStringAsync();
+        Assert.True(answer.StatusCode == (cut ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK), $"{answer.StatusCode} {body}");
+        Assert.Equal(cut, body.Contains(PanelRequestShare.TooLongCode, StringComparison.Ordinal));
+        if (cut) Assert.Contains("1 saniyede okunamadı", JsonSerializer.Deserialize<JsonElement>(body).ToString(), StringComparison.Ordinal);
+    }
+
+    // Once another workspace is open beside the installation's, its deliveries have an allowance of their own: the installation's stays whole.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnothersDeliveriesDoNotTakeTheInstallationsPlaces(bool enforced)
+    {
+        await MarkAsync(host: true);
+        var (own, route) = (Guid.NewGuid(), Guid.NewGuid());
+        await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var other = new Tenant { Id = Guid.CreateVersion7(), Code = $"yan-{Guid.NewGuid():N}"[..20], DisplayName = "Yan", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        db.Tenants.Add(other);
+        await db.SaveChangesAsync();
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = own, TenantId = fixture.TenantId, PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "v1", Status = "DRAFT" };
+        db.PlatformConnections.Add(store);
+        await db.SaveChangesAsync();
+        var addresses = new OwnWebhookAddresses(new TenantQuotas(enforced, TimeProvider.System), TimeProvider.System);
+        Assert.False(addresses.IsAnothers(route));
+        await new WebhookRouteLookup(db, addresses).ActiveRouteTenantAsync(route, "yok", CancellationToken.None);
+        Assert.Equal((false, enforced), (addresses.IsAnothers(own), addresses.IsAnothers(route)));
+
+        using var limiter = MarketplaceHub.Api.Marketplace.WebhookRateLimits.Concurrency();
+        await using var services = new ServiceCollection().AddSingleton(addresses).BuildServiceProvider();
+        var leases = Enumerable.Range(0, 100).Select(_ => limiter.AttemptAcquire(PanelRequestShareTests.Delivery(services, route))).ToList();
+        Assert.Equal(enforced ? MarketplaceHub.Api.Marketplace.WebhookRateLimits.OthersConcurrentDeliveries : MarketplaceHub.Api.Marketplace.WebhookRateLimits.ConcurrentDeliveries, leases.Count(lease => lease.IsAcquired));
+        Assert.Equal(enforced, limiter.AttemptAcquire(PanelRequestShareTests.Delivery(services, own)).IsAcquired);
+    }
+
     private WebApplicationFactory<SessionAuthMiddleware> AppIn(string? mode) => fixture.Host!.WithWebHostBuilder(builder => { if (mode is not null) builder.UseSetting(TenantQuotas.SwitchKey, mode); });
 
     private async Task<(HttpClient Client, string Csrf)> SignInAsync(WebApplicationFactory<SessionAuthMiddleware> app)

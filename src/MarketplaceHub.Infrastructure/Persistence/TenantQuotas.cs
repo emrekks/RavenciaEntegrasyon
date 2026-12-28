@@ -22,7 +22,7 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private readonly ConcurrentDictionary<Guid, (WorkspaceLimits? Limits, long ReadAt)> _limits = new();
-    private readonly ConcurrentDictionary<(Guid TenantId, string Lane), long> _told = new();
+    private readonly ConcurrentDictionary<(Guid TenantId, string What), long> _told = new();
     private volatile HostBesideOthers? _besideOthers;
 
     private sealed record HostBesideOthers(Guid? Host, long ReadAt);
@@ -43,10 +43,27 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     // Counting only: a job started that the share would have kept waiting. Told at most every five minutes for a workspace and a lane.
     internal void TellWouldWait(TenantJobShare share, Guid tenantId, string? lane)
     {
-        if (enforces || lane is null || !share.Holds(tenantId)
-            || _told.TryGetValue((tenantId, lane), out var last) && timeProvider.GetElapsedTime(last) < TimeSpan.FromMinutes(5)) return;
-        _told[(tenantId, lane)] = timeProvider.GetTimestamp();
-        logger?.LogInformation("Workspace limits (counting only): a job of lane {Lane} of workspace {TenantId} started that would have waited for its share", lane, tenantId);
+        if (lane is not null && share.Holds(tenantId) && TellNow(tenantId, lane))
+            logger?.LogInformation("Workspace limits (counting only): a job of lane {Lane} of workspace {TenantId} started that would have waited for its share", lane, tenantId);
+    }
+
+    // Counting only: a request of a screen that would have waited for a place, and one that took longer than one query may.
+    internal void TellWouldWaitForAPlace(Guid tenantId, int places)
+    {
+        if (TellNow(tenantId, "panel-place")) logger?.LogInformation("Workspace limits (counting only): a request of workspace {TenantId} would have waited, {Places} under way", tenantId, places);
+    }
+
+    internal void TellLongRequest(Guid tenantId, string? route, TimeSpan took, int seconds)
+    {
+        if (TellNow(tenantId, "panel-query"))
+            logger?.LogInformation("Workspace limits (counting only): {Route} took {Seconds:0} s for workspace {TenantId}; a query over {Limit} s would have been cut", route, took.TotalSeconds, tenantId, seconds);
+    }
+
+    private bool TellNow(Guid tenantId, string what)
+    {
+        if (enforces || _told.TryGetValue((tenantId, what), out var last) && timeProvider.GetElapsedTime(last) < TimeSpan.FromMinutes(5)) return false;
+        _told[(tenantId, what)] = timeProvider.GetTimestamp();
+        return true;
     }
 
     // Null: no limit.
