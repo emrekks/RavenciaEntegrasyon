@@ -9,16 +9,18 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Hepsiburada documents 100 product update (ticket-api) requests a minute per IP. Every account leaves through one IP, so the
-// bucket is shared by all of them; it counts only (shadow) until Hepsiburada:ProductUpdateQuota says enforce.
+// bucket is shared by all of them; it counts only (shadow) until Hepsiburada:ProductUpdateQuota says enforce. One collection with the
+// other tests that pass the update gate, which the whole process shares.
+[Collection("hepsiburada-product-update-gate")]
 public sealed class HepsiburadaProductUpdateQuotaTests
 {
     private const string UpdateKey = "hepsiburada:egress:product-update";
     private const string CatalogKey = "hepsiburada:egress:catalog";
-    private static readonly DateTimeOffset Start = new(2026, 12, 28, 1, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Start = new(2026, 12, 28, 1, 0, 0, TimeSpan.Zero);
     private static readonly Uri Catalog = new HepsiburadaOptions().ProductionCatalogBaseAddress!;
-    private static readonly Uri Upload = new(Catalog, HepsiburadaHttpClient.ProductUpdateUpload());
+    internal static readonly Uri Upload = new(Catalog, HepsiburadaHttpClient.ProductUpdateUpload());
     private static readonly Uri Status = new(Catalog, "/ticket-api/api/integrator/status/t-1?version=1&page=0&size=100");
-    private static readonly Uri Import = new(Catalog, HepsiburadaHttpClient.ProductImportUpload());
+    internal static readonly Uri Import = new(Catalog, HepsiburadaHttpClient.ProductImportUpload());
 
     [Fact]
     public void EnforcedTwoAccountsTogetherNeverSendMoreThanAHundredUpdatesInAnyMinute() => Pumped((pump, clock) =>
@@ -142,10 +144,10 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         using var response = await client.SendAsync(request, CancellationToken.None);
     }
 
-    private static int MostInAMinute(List<DateTimeOffset> sentAt) =>
+    internal static int MostInAMinute(List<DateTimeOffset> sentAt) =>
         sentAt.Max(from => sentAt.Count(at => at >= from && at < from + TimeSpan.FromMinutes(1)));
 
-    private static void Pumped(Action<ReplayPump, ReplayClock> body)
+    internal static void Pumped(Action<ReplayPump, ReplayClock> body)
     {
         var pump = new ReplayPump();
         var previous = SynchronizationContext.Current;
@@ -154,7 +156,7 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
-    private static void RunUntil(ReplayPump pump, ReplayClock clock, Func<bool> done, TimeSpan limit)
+    internal static void RunUntil(ReplayPump pump, ReplayClock clock, Func<bool> done, TimeSpan limit)
     {
         pump.Drain();
         var until = clock.UtcNow + limit;
@@ -162,7 +164,7 @@ public sealed class HepsiburadaProductUpdateQuotaTests
     }
 
     // The buckets as PostgreSQL keeps them (integration.take_rate_token), on the simulated clock.
-    private sealed class Buckets(TimeProvider clock) : ISharedRateLimiter
+    internal sealed class Buckets(TimeProvider clock) : ISharedRateLimiter
     {
         private readonly Dictionary<string, (double Tokens, DateTimeOffset UpdatedAt)> buckets = [];
         private readonly Dictionary<string, int> granted = [];
@@ -200,7 +202,7 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         }
     }
 
-    private sealed class Remote(TimeProvider clock) : HttpMessageHandler
+    internal sealed class Remote(TimeProvider clock) : HttpMessageHandler
     {
         public List<DateTimeOffset> SentAt { get; } = [];
 

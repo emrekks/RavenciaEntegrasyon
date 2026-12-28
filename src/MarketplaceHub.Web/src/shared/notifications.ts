@@ -206,7 +206,7 @@ export const orderQuarantinePrefix = 'order-quarantine:'
 export const backgroundRunPrefix = 'background-run:'
 // The result of a person's marketplace send that no browser told (RunningSendNoticePolicy, owner 20 Dec 2026): one per send.
 export const sendResultPrefix = 'send-result:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix, sendResultPrefix, 'stock-check-digest:'] as const
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix, sendResultPrefix, 'stock-check-digest:', 'platform:'] as const
 
 // How many told send jobs a notice names: the server needs one of each send, and the notice stays well within the center's payload.
 const toldJobLimit = 100

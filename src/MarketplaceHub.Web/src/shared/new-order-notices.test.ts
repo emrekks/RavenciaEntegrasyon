@@ -453,4 +453,11 @@ describe('the result of a send in the bell', () => {
       payload: JSON.stringify({ details: [{ label: 'Deneme Mağaza', value: '37 fark gönderildi ve kapandı', tone: 'success' }], digest: { closed: 37, open: 0 } }) }])).toBe(true)
     expect(readNotificationHistory()[0]).toMatchObject({ kind: 'success', title: 'Günlük Stok ve Fiyat Özeti', details: [{ label: 'Deneme Mağaza', value: '37 fark gönderildi ve kapandı', tone: 'success' }] })
   })
+
+  // What the installation's administrator is told of the other workspaces ("platform:", InstallationRoomPolicy).
+  it('takes the notices about the other workspaces and the room for new ones', () => {
+    const rows = [['platform:orders:t1:20261229', 'ERROR', 'Kiracının Siparişleri Okunmuyor'], ['platform:room:DISK:20261229', 'WARNING', 'Yeni Kiracı Alımı Durdu']]
+    expect(syncNewOrderNotices(rows.map(([clientKey, severity, title]) => ({ ...told, clientKey, severity, title, href: '/admin', platformCode: null, storeName: null, payload: null })))).toBe(true)
+    expect(readNotificationHistory().map(notice => [notice.kind, notice.title, notice.href])).toEqual(expect.arrayContaining([['error', 'Kiracının Siparişleri Okunmuyor', '/admin'], ['warning', 'Yeni Kiracı Alımı Durdu', '/admin']]))
+  })
 })

@@ -568,6 +568,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             }
             await using var db = fixture.CreateContext();
             var service = new QueueHealthService(db, Options.Create(new TrendyolOptions()), TimeProvider.System);
+            await HostMarker.SetAsync(db, tenant.Id);
             var quota = await service.QuotaAsync(tenant.Id, CancellationToken.None);
             Assert.Equal(["HEPSIBURADA:CATALOG", "HEPSIBURADA:LISTING", "PAZARAMA:ORDERS", "PAZARAMA:READS"], quota.Select(row => row.Bucket).Order(StringComparer.Ordinal));
             var listingRow = Assert.Single(quota, row => row.Bucket == "HEPSIBURADA:LISTING");
@@ -578,13 +579,17 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             Assert.Equal((0, 0), (idleRow.LastHourRequests, idleRow.PeakMinuteRequests));
             Assert.True(Assert.Single(quota, row => row.Bucket == "HEPSIBURADA:CATALOG").Shared);
             var otherQuota = await service.QuotaAsync(other.Id, CancellationToken.None);
-            Assert.Equal(["HEPSIBURADA:CATALOG", "HEPSIBURADA:OMS"], otherQuota.Select(row => row.Bucket).Order(StringComparer.Ordinal));
+            // What all workspaces send together is the installation's own to see.
+            Assert.Equal(["HEPSIBURADA:OMS"], otherQuota.Select(row => row.Bucket).Order(StringComparer.Ordinal));
             Assert.DoesNotContain(otherQuota, row => row.StoreName.Contains("HB Mağaza", StringComparison.Ordinal));
         }
         finally
         {
             await using (var cleanup = fixture.CreateContext())
+            {
+                await HostMarker.ForgetAsync(cleanup, tenant.Id);
                 await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" = ANY({keys.ToArray()})");
+            }
             await CleanupAsync(tenant.Id);
             await CleanupAsync(other.Id);
         }

@@ -19,7 +19,7 @@ public static class PanelNotificationPolicy
     public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, "offsite-backup:", "sign-in:",
         NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix,
         InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix, BackgroundRunPolicy.NoticeKeyPrefix, RunningSendNoticePolicy.KeyPrefix,
-        ReconcileDigestPolicy.KeyPrefix];
+        ReconcileDigestPolicy.KeyPrefix, InstallationRoomPolicy.KeyPrefix];
 
     public static bool IsServerKey(string? clientKey) =>
         clientKey is not null && ServerKeyPrefixes.Any(prefix => clientKey.TrimStart().StartsWith(prefix, StringComparison.OrdinalIgnoreCase));

@@ -13,7 +13,7 @@ import { PackagesView } from './PackagesView'
 import type { PackageList } from './platform-packages'
 import { NewTenantWindow } from './NewTenantWindow'
 import { TenantWindow } from './TenantWindow'
-import { tenantState, type TenantList, type TenantRow } from './platform-tenants'
+import { roomFigure, roomLabel, roomValue, tenantState, type TenantList, type TenantRow } from './platform-tenants'
 import '../settings/settings-sade.css'
 import './platform.css'
 
@@ -32,6 +32,8 @@ export function PlatformPage() {
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   const list = query.data
   const refusal = query.error instanceof ApiRequestError ? query.error.code : undefined
+  const full = list?.room.measures.filter(measure => measure.over) ?? []
+  const openingOff = !list?.openingEnabled ? 'Yeni kiracı açma henüz kapalı; ilk kiracı için onayınız gelince açılır.' : full.length > 0 ? 'Sunucu doluluk sınırını aştı; değer sınırın altına inince açılır.' : undefined
   const openedRow = list?.items.find(row => row.id === opened)
 
   async function copyOneTime() {
@@ -43,7 +45,7 @@ export function PlatformPage() {
     {notice && <SettingsNotice notice={notice} />}
     <div className="pt-head">
       <header className="ss-page-head"><span className="ss-crumb">Ravencia</span><h1>Admin Paneli</h1></header>
-      {list && view === 'tenants' && <button type="button" className="ss-btn is-primary" disabled={!list.openingEnabled} title={list.openingEnabled ? undefined : 'Yeni kiracı açma henüz kapalı; ilk kiracı için onayınız gelince açılır.'}
+      {list && view === 'tenants' && <button type="button" className="ss-btn is-primary" disabled={Boolean(openingOff)} title={openingOff}
         onClick={() => setAdding(true)}><SettingsIcon name="plus" />Yeni Kiracı</button>}
     </div>
     {query.isPending ? <LoadingState>Kiracılar yükleniyor…</LoadingState>
@@ -62,6 +64,12 @@ export function PlatformPage() {
               <div><dt>Kapalı</dt><dd>{number(list.closed)}</dd></div>
               <div className={list.failing > 0 ? 'is-bad' : undefined}><dt>Sorunlu</dt><dd>{number(list.failing)}</dd></div>
             </dl>
+            {full.length > 0 && <div className="pt-full"><SettingsCallout tone="warn" role="alert">
+              Yeni kiracı alımı durdu. Sınırı aşan: {full.map(measure => `${roomLabel(measure.code)} ${roomValue(measure)}`).join(', ')}. Açık kiracılar çalışmaya devam eder.
+            </SettingsCallout></div>}
+            <dl className="pt-room" aria-label="Sunucu doluluğu">{list.room.measures.map(measure => <div key={measure.code} className={measure.over ? 'is-bad' : undefined}>
+              <dt>{roomLabel(measure.code)}</dt><dd>{roomValue(measure)}<small>en çok {roomFigure(measure.code, measure.limit)}</small></dd>
+            </div>)}</dl>
             <div className="ss-body is-flush"><div className="pt-list">
               <table className="ss-users">
                 <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}<th scope="col" aria-label="İşlemler" /></tr></thead>

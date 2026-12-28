@@ -44,7 +44,7 @@ public sealed partial class HepsiburadaHttpClient
                 : response.StatusCode == HttpStatusCode.Unauthorized && IsProductUpdatePath(path)
                 ? ProductUpdateAuthenticationRejected(requestId)
                 : MarketplaceErrorRules.GatewayBlocked(response.StatusCode, body, "Hepsiburada", "HEPSIBURADA", requestId)
-                    ?? Error(response.StatusCode, retryAfter ?? rate?.RetryAfter, requestId);
+                    ?? HepsiburadaCatalogShare.NamedForCatalog(Error(response.StatusCode, retryAfter ?? rate?.RetryAfter, requestId), request.RequestUri);
             var invoiceErrorDetails = method == HttpMethod.Put
                 && path.EndsWith("/invoice", StringComparison.OrdinalIgnoreCase)
                 ? SafeInvoiceErrorDetails(body)
@@ -73,8 +73,8 @@ public sealed partial class HepsiburadaHttpClient
         // product-token parser refused names with spaces and every request was blocked locally. A Turkish letter or
         // a control character still cannot go in a header and stops the request here.
         var integratorName = (context.IntegratorName ?? context.Username).Trim();
-        if (integratorName.Length == 0 || !integratorName.All(character => character is >= ' ' and <= '~'))
-            return false;
+        if (integratorName.Length == 0 || !integratorName.All(character => character is >= ' ' and <= '~')) return false;
+        request.Options.Set(HepsiburadaCatalogShare.WorkspaceKey, context.Connection.TenantId);
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{context.Username}:{context.Password}")));
         return request.Headers.TryAddWithoutValidation("User-Agent", integratorName);
     }

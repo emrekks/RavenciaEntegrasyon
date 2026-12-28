@@ -117,6 +117,41 @@ internal static class ReplayStreams
         return new ReplayStream("60 Mağaza", builder.Jobs);
     }
 
+    // The installation's own shop at its usual pace and, when crowded, another workspace of fifteen stores beside it that reads its whole
+    // catalogue of 50,000 products at once: a long read and a link check a store, twenty background reads and thirty price writes each.
+    public static ReplayStream BigWorkspaceBeside(int seed, bool crowded)
+    {
+        var length = TimeSpan.FromMinutes(40);
+        var shop = new Builder(seed);
+        Steady(shop, 6, length, tenantPrefix: "h", writes: true);
+        for (var index = 0; index < 40; index++)
+        {
+            shop.Add(TimeSpan.FromSeconds(50 * index + 25), index % 2 == 0 ? MarketplaceJobTypes.OrderReconciliation : MarketplaceJobTypes.StockReconciliation, 4, "h0", $"c{index % 6}", Platforms[index % 6].Platform, shop.Seconds(2, 20));
+            if (index % 6 == 0) shop.Add(TimeSpan.FromSeconds(50 * index + 40), MarketplaceJobTypes.ShipmentAction, Application.JobPriorityPolicy.BulkUserAction, "h0", "c1", Platforms[1].Platform, shop.Seconds(0.5, 3));
+        }
+        if (!crowded) return new ReplayStream("Tek Başına", shop.Jobs);
+        var other = new Builder(seed + 1000);
+        for (var store = 0; store < 15; store++)
+        {
+            var (platform, orderSync, statusSync) = Platforms[store % Platforms.Length];
+            var catalog = platform switch { "HEPSIBURADA" => MarketplaceJobTypes.HepsiburadaProductSync, "SHOPIFY" => MarketplaceJobTypes.ShopifyProductSync, _ => MarketplaceJobTypes.ProductSync };
+            other.Add(TimeSpan.FromSeconds(60 + store), catalog, 5, "big", $"b{store}", platform, other.Seconds(10 * 60, 30 * 60));
+            other.Add(TimeSpan.FromSeconds(65 + store), MarketplaceJobTypes.ListingVerify, 6, "big", $"b{store}", platform, other.Seconds(60, 300));
+            for (var index = 0; index < 20; index++)
+                other.Add(TimeSpan.FromSeconds(70 + store) + TimeSpan.FromMilliseconds(index), (index % 3) switch { 0 => MarketplaceJobTypes.OrderReconciliation, 1 => MarketplaceJobTypes.StockReconciliation, _ => MarketplaceJobTypes.ReturnReconciliation },
+                    4, "big", $"b{store}", platform, other.Seconds(2, 40));
+            for (var index = 0; index < 30; index++)
+                other.Add(TimeSpan.FromSeconds(120 + index), MarketplaceJobTypes.PriceInventorySync, 1, "big", $"b{store}", platform, other.Seconds(0.5, 6));
+            for (var at = other.Seconds(0, 120); at < length; at += TimeSpan.FromSeconds(120))
+            {
+                other.Add(at, orderSync, 0, "big", $"b{store}", platform, other.Seconds(1, 20));
+                other.Add(at + TimeSpan.FromSeconds(30), statusSync, 0, "big", $"b{store}", platform, other.Seconds(0.5, 4));
+                other.Add(at + TimeSpan.FromSeconds(45), MarketplaceJobTypes.ReturnSync, 2, "big", $"b{store}", platform, other.Seconds(0.2, 4));
+            }
+        }
+        return new ReplayStream("Yanında 50.000 Ürün Çeken Firma", [.. shop.Jobs.Concat(other.Jobs.Select(job => job with { Id = job.Id + 100_000 })).OrderBy(job => job.Arrival).ThenBy(job => job.Id)]);
+    }
+
     // One store queues fifty jobs of five lock groups at once while the other stores go on.
     public static ReplayStream StoreFlood(int seed)
     {

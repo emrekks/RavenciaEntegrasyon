@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, openingEnabled: true, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
@@ -16,7 +16,8 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
-    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, items }
+    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, items,
+      room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
@@ -42,7 +43,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, openingEnabled: true, sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -52,6 +53,19 @@ it('lists the workspaces and says why one is in trouble', async () => {
   expect(window.textContent).toContain('Sipariş okuması durdu, kimlik bilgileri reddedildi')
   // A code without a plain name is shown as it is.
   expect([...window.querySelectorAll('.pt-name')].map(item => item.textContent)).toEqual(expect.arrayContaining(['Kimlik bilgileri reddedildi', 'SOMETHING_ELSE']))
+})
+
+it('shows how full the server is and stops new workspaces past a limit', async () => {
+  let host = open()
+  await waitFor(() => host.querySelector('.pt-room'))
+  expect([...host.querySelectorAll('.pt-room dd')].map(item => item.textContent)).toEqual(['%41,3en çok %70', 'Okunamadıen çok %70', '0,1 snen çok 5 sn'])
+  expect(button('Yeni Kiracı')?.disabled).toBe(false)
+  cleanup()
+  server.disk = 71.5
+  host = open()
+  await waitFor(() => host.querySelector('.pt-full'))
+  expect(host.querySelector('.pt-full')?.textContent).toContain('Sınırı aşan: Sunucu Diski %71,5.')
+  expect(button('Yeni Kiracı')?.disabled).toBe(true)
 })
 
 it('closes a workspace only with a reason, the password and a code, and asks for a fresh code after a refusal', async () => {

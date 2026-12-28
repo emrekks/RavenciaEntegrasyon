@@ -36,9 +36,9 @@ public sealed class N11RateLimitHandler(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // A missing limiter must not stop marketplace traffic; n11 answers 429 when the quota is
-                // really exceeded and the adapter maps that to a retry with Retry-After.
-                logger?.LogWarning(exception, "Shared n11 rate limiter unavailable; sending without the shared quota");
+                // A missing limiter does not stop marketplace traffic: the requests are spaced in this process instead.
+                logger?.LogWarning(exception, "Shared n11 rate limiter unavailable; this process spaces its requests");
+                await SharedRateLimits.WaitLocallyAsync($"n11:{AccountKey(request)}:{bucket}", BucketShape(LimitPerMinute(options.Value, bucket)), timeProvider, cancellationToken);
             }
         }
         // The circuit's half-open probe is claimed only now that the token is held (G11).

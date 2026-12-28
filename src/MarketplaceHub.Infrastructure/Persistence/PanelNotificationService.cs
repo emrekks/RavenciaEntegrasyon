@@ -177,7 +177,9 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var sends = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(RunningSendNoticePolicy.KeyPrefix)}%", RunningSendNoticePolicy.NoticeListLimit, cancellationToken);
         // The hourly stock check's morning report ("stock-check-digest:", ReconcileDigestPolicy): one a day.
         var digests = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReconcileDigestPolicy.KeyPrefix)}%", PanelNotificationPolicy.Retention.Days, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests)
+        // The other workspaces and the room for new ones (InstallationRoomPolicy, "platform:").
+        var platform = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(InstallationRoomPolicy.KeyPrefix)}%", InstallationRoomPolicy.ListLimit, cancellationToken);
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(platform)
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
@@ -198,7 +200,9 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     private static IQueryable<PanelNotification> Visible(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now)
     {
         var oldest = now.ToUniversalTime() - PanelNotificationPolicy.Retention;
-        return db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest);
+        // The notices about other workspaces are for the person who manages them, not for the others who work here.
+        return db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest
+            && (!x.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) || db.PlatformAdministrators.Any(administrator => administrator.UserId == userId && administrator.RevokedAt == null)));
     }
 
     // Members set by an initializer, so EF can carry them into the queries composed on top.

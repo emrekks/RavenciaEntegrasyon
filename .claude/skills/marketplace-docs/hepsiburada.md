@@ -34,8 +34,8 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
 
 ## Limits
 - Code buckets: catalog (mpop) 180/min is one bucket per egress IP shared by every account (`hepsiburada:egress:catalog`;
-  official docs, Katalog Ürün Giriş Önemli Bilgiler: "180 istek/1 dakika" for each IP); if the shared limiter is down a
-  catalog call waits 1 s per call per process instead of going out unthrottled. Per account: oms 600/min, listing
+  official docs, Katalog Ürün Giriş Önemli Bilgiler: "180 istek/1 dakika" for each IP); if the shared limiter is down each
+  process spaces its calls to a third of the bucket's rate (`SharedRateLimits.WaitLocallyAsync`; n11, Pazarama and PTT AVM too) instead of sending unthrottled. Per account: oms 600/min, listing
   100/min, asktoseller 60/min (undocumented), finance 60/min (the `mpfinance-external` host, accounting records
   `transactions/merchantid`; undocumented). Money text in the catalog uses a decimal comma ("130,50").
   (`HepsiburadaRateLimitHandler`, 2026-11-05)
@@ -43,6 +43,10 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   (official docs, Ürün Güncelleme Önemli Bilgiler). Code: a second bucket shared by every account
   (`hepsiburada:egress:product-update`), taken besides the catalog token. `Hepsiburada:ProductUpdateQuota`: `shadow` (default)
   only counts, `enforce` also holds back what is over it.
+- Catalog share (`HepsiburadaCatalogShare`): a workspace beside the installation's own takes a token of its package's allowance
+  (`hepsiburada:workspace-<id>:catalog`) and one of all such workspaces' 60 a minute (`hepsiburada:workspaces:catalog`) before the
+  common catalog token; `Tenants:Quotas` `shadow` only counts. `Hepsiburada:CatalogPacing`: `burst` (default, 36 at once then
+  144 a minute) or `even` (one every 0.4 s, 150 a minute).
 - Repo docs say orders 1000/s and catalog 180/min per IP; a May 2024 changelog snippet says 10k per 10 s
   (**unverified** directly). Jan 2026 changelog: catalog burst measured in 5 s windows, excess blocks the IP and
   unblocking needs a ticket with a static IP (number **unverified**).
@@ -292,6 +296,8 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   processed. 8 deliveries came within one second at 14 Nov 00:23:50Z, ~6 min after reactivation (likely the retries).
 - A 403 HTML page is a gateway block (HEPSIBURADA_GATEWAY_BLOCKED, RateLimit, 15 min); a 403 that is not a page stays
   HEPSIBURADA_ACCESS_FORBIDDEN (`MarketplaceErrorRules`, report item 16, 5 Nov 2026).
+- A 429 of the catalog host (mpop) is named HEPSIBURADA_IP_RATE_LIMITED, because that quota is counted per IP and not per
+  account (`HepsiburadaCatalogShare.NamedForCatalog`); the other hosts' 429 keeps the account's own code.
 - Price/stock results list only the refused SKUs, so a SKU left out was applied: the one marketplace where an unnamed
   line counts as applied (the others settle it UNKNOWN, report item 14).
 - Product images: order and package lines give `productImageUrlFormat`

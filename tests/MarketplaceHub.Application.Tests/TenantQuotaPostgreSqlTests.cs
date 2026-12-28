@@ -245,6 +245,39 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         Assert.Equal(enforced, limiter.AttemptAcquire(PanelRequestShareTests.Delivery(services, own)).IsAcquired);
     }
 
+    // The workspace beside the installation's own has its package's catalog allowance; the installation's own has none, and sees the shared counts alone.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAWorkspaceBesideTheInstallationsHasAHepsiburadaAllowance(bool host)
+    {
+        await MarkAsync(host);
+        var scopes = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var scope = scopes.CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.TenantQuotas.Where(row => row.TenantId == fixture.TenantId).ExecuteDeleteAsync();
+        db.TenantQuotas.Add(new TenantQuota { TenantId = fixture.TenantId, Overrides = WorkspaceLimitOverrides.None with { CatalogRequests = 7 }, UpdatedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        var share = new MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaCatalogShare(scopes, new TenantQuotas(true, TimeProvider.System), TimeProvider.System);
+        var asked = await share.BucketsAsync(fixture.TenantId, CancellationToken.None);
+        Assert.Equal(host ? [] : [($"hepsiburada:workspace-{fixture.TenantId:N}:catalog", 7), ("hepsiburada:workspaces:catalog", 60)], asked);
+
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = Guid.NewGuid(), TenantId = fixture.TenantId, PlatformCode = "HEPSIBURADA", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "V1.0", Status = "DRAFT" };
+        db.PlatformConnections.Add(store);
+        await db.SaveChangesAsync();
+        await MarketplaceHub.Infrastructure.Jobs.QuotaBucketOwners.RecordAsync(db, store.Id, ["hepsiburada:egress:catalog", "hepsiburada:workspaces:catalog", $"hepsiburada:workspace-{fixture.TenantId:N}:catalog"], DateTimeOffset.UtcNow, CancellationToken.None);
+        var card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
+        Assert.Contains(card, row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACE");
+        Assert.Equal(host, card.Any(row => row.Shared));
+
+        // The installation sees what the others take together, though none of its own requests does.
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_bucket_connections WHERE \"ConnectionId\" = {store.Id}");
+        await scope.ServiceProvider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.ISharedRateLimiter>().TryTakeAsync("hepsiburada:workspaces:catalog", 12, 0.8, CancellationToken.None);
+        card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
+        Assert.Equal(host, card.Any(row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACES"));
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" = {"hepsiburada:workspaces:catalog"}");
+    }
+
     private sealed class FirstReadFails(IServiceScopeFactory scopes) : IServiceScopeFactory
     {
         public bool Failed { get; private set; }

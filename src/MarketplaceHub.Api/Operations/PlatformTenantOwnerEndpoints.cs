@@ -76,6 +76,7 @@ public static class PlatformTenantOwnerEndpoints
         {
             PlatformOwnerOutcome.Done => done(result),
             PlatformOwnerOutcome.OpeningIsOff => ApiProblems.Of(null, "PLATFORM_TENANT_OPENING_OFF", "Yeni kiracı açma bu kurulumda kapalı.", 409),
+            PlatformOwnerOutcome.NoRoom => ApiProblems.Of(null, "PLATFORM_TENANT_NO_ROOM", "Sunucu doluluk sınırını aştı; yeni kiracı açılamıyor. Aşılan sınır Admin Paneli'nde yazar.", 409),
             PlatformOwnerOutcome.CodeTaken => ApiProblems.Of(null, "PLATFORM_TENANT_CODE_TAKEN", "Bu kısa ad kullanılıyor; başka bir kısa ad yazın.", 409),
             PlatformOwnerOutcome.HasOwner => ApiProblems.Of(null, "PLATFORM_TENANT_HAS_OWNER", "Bu çalışma alanının sahibi var; yeni sahibi oradaki sahip ekler.", 409),
             PlatformOwnerOutcome.AlreadyMember => ApiProblems.Of(null, "USER_ALREADY_MEMBER", "Bu e-posta adresiyle bir kullanıcı bu çalışma alanında zaten var.", 409),
