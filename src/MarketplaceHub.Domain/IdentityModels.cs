@@ -22,7 +22,7 @@ public sealed class Tenant : IConcurrencyVersioned
     public DateTimeOffset? SendReleasedAt { get; set; }
     // The package whose limits it runs with (WorkspacePackage); null: the first one, and for the installation's own workspace none at all.
     public Guid? PackageId { get; set; }
-    public long Version { get; set; }
+    public long Version { get; set; } = 1;
 }
 
 public sealed class TenantSetting : IConcurrencyVersioned
