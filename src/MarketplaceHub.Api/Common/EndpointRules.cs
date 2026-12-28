@@ -18,12 +18,19 @@ public enum ApiGate
     /// <summary>OWNER, ADMINISTRATOR.</summary>
     Elevated,
     /// <summary>OWNER.</summary>
-    Owner
+    Owner,
+    /// <summary>
+    /// The installation's administrator (iam.platform_administrators) with an active authenticator. No role of a workspace
+    /// passes it, OWNER included. Every endpoint under /api/v1/platform.
+    /// </summary>
+    Platform
 }
 
 /// <summary>Endpoint metadata: the gate <see cref="RoleAuthorizationMiddleware"/> holds the endpoint's callers to.</summary>
 public sealed class RequiredGate
 {
+    // Before All: its Platform entry reads it.
+    private static readonly IReadOnlySet<string> NoRole = new HashSet<string>();
     private static readonly Dictionary<ApiGate, RequiredGate> All = Enum.GetValues<ApiGate>().ToDictionary(gate => gate, gate => new RequiredGate(gate));
 
     private RequiredGate(ApiGate gate)
@@ -37,9 +44,16 @@ public sealed class RequiredGate
             ApiGate.Accounting => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "OWNER", "ADMINISTRATOR", "ACCOUNTING" },
             ApiGate.Elevated => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "OWNER", "ADMINISTRATOR" },
             ApiGate.Owner => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "OWNER" },
+            ApiGate.Platform => PlatformOnly,
             _ => throw new ArgumentOutOfRangeException(nameof(gate))
         };
     }
+
+    /// <summary>
+    /// The set of the Platform gate: it names no role, so code that only compares roles refuses everyone.
+    /// <see cref="RoleAuthorizationMiddleware"/> recognises this very set and asks for the account's own right instead.
+    /// </summary>
+    internal static IReadOnlySet<string> PlatformOnly => NoRole;
 
     public ApiGate Gate { get; }
 

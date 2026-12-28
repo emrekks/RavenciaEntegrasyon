@@ -97,6 +97,7 @@ OrderStatusHistory|sales.order_status_history|tenant|
 PackageLineAllocation|sales.package_line_allocations|tenant|
 PanelNotification|ops.panel_notifications|tenant|
 PanelNotificationUserState|ops.panel_notification_user_states|tenant|
+PlatformAdministrator|iam.platform_administrators|global|An account that manages the installation (UserId), whatever workspace the user is in.
 PlatformCapability|integration.platform_capabilities|tenant|
 PlatformConnection|integration.platform_connections|tenant|
 PlatformCredential|integration.platform_credentials|tenant|

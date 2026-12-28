@@ -47,7 +47,7 @@ uygulama kodu burada yeniden geçmez, yenisi beklenir.
   değiştirme hiçbir şeyi bozmaz. Doğrulanınca eski uygulamanın kodları ve eski kurtarma kodları geçersiz olur, 10 yeni kurtarma kodu verilir,
   diğer oturumlar kapanır ve o oturumların telefonları silinir.
 - **Kapat**: girişte yalnız parola sorulur. Kurtarma kodları geçersiz olur, diğer oturumlar kapanır ve o oturumların telefonları silinir. Hesap,
-  zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise düğme görünmez, sunucu da reddeder (409
+  zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise ya da kurulumun yöneticisiyse (7.5) düğme görünmez, sunucu da reddeder (409
   `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`). Doğrulama açık değilse de reddeder (409 `MFA_NOT_ENABLED`), oturum
   kapatmaz.
 - **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
@@ -377,7 +377,8 @@ _Son doğrulama: 9 Aralık 2026._
   iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Oturum kapatan her işlemin onay penceresi, o
   oturumlardan kayıtlı telefonlara bildirim de gitmeyeceğini söyler (7.1). Her değişiklik çağıranın parolasını (ve
   doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
-  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz
+  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz, kurulumun yöneticisinin
+  parolası ve iki adımlı doğrulaması buradan sıfırlanamaz (409 `USER_IS_PLATFORM_ADMINISTRATOR`; sunucudaki `identity` komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2)
   (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur
   (`BootstrapService.cs` › `ForcePasswordChange`).
 - **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,
@@ -390,6 +391,13 @@ _Son doğrulama: 9 Aralık 2026._
   Sahip). Reddedilen davetten sonra **7 gün** aynı çalışma alanı aynı hesabı yeniden davet edemez; davet eden bunu "yanıt
   bekleyen bir davet var" diye görür, reddedildiğini öğrenmez. Süresi dolmuş davet yeniden eklemeyle aynı satırda yenilenir.
   Yeni hesap ile davet yanıtı aynı biçimdedir; yalnız yeni hesabın yanıtında tek seferlik parola vardır.
+
+- **Kurulumun yöneticisi** (`iam.platform_administrators`; `IdentityModels.cs` › `PlatformAdministrator`): bütün çalışma alanlarını yöneten hesap. Yetki
+  hesaba aittir, hiçbir rol vermez; Sahip olmak da yetmez. İlk satır, kurulumu yapan ilk Sahip'tir (`BootstrapService.cs`). `/api/v1/platform` altındaki
+  her adres, okuma dahil, yalnız ona açıktır (`EndpointRules.cs` › `ApiGate.Platform`; `RoleAuthorizationMiddleware.cs` › `IsPlatformArea`): başkası 403
+  `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
+  kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. O adreslerin altında henüz bir
+  uç, panelde de bir ekran yoktur.
 
 | İşlem | İzinli roller | Kaynak |
 |---|---|---|

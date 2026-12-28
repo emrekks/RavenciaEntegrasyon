@@ -49,10 +49,16 @@ public sealed class TenantSecurityPolicy(AppDbContext db)
     public async Task<bool> RequiresMfaAsync(IConfiguration configuration, Guid? tenantId, CancellationToken cancellationToken) =>
         ServerRequiresMfa(configuration) || tenantId is Guid tenant && (await ReadAsync(tenant, cancellationToken)).RequireMfa;
 
+    // Whether the account manages the installation (Admin Paneli). Its second factor is always required.
+    public Task<bool> IsPlatformAdministratorAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.PlatformAdministrators.AnyAsync(x => x.UserId == userId && x.RevokedAt == null, cancellationToken);
+
     // Whether any workspace the account is an owner or administrator of requires the second factor. The authenticator is the
     // account's, not a workspace's, so turning it off asks this and not only about the workspace signed into.
+    // The installation's administrator always needs it.
     public async Task<bool> RequiresMfaOfUserAsync(IConfiguration configuration, Guid userId, CancellationToken cancellationToken)
     {
+        if (await IsPlatformAdministratorAsync(userId, cancellationToken)) return true;
         var elevated = await db.TenantMemberships.AcrossTenants("TenantMembership@TenantSecurityPolicy.RequiresMfaOfUserAsync").AsNoTracking()
             .Where(x => x.UserId == userId && x.Status == RecordStatus.Active && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator)
                 && db.Tenants.Any(tenant => tenant.Id == x.TenantId && tenant.Status == RecordStatus.Active))

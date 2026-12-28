@@ -61,6 +61,11 @@ internal static class IdentityModelConfiguration
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasOne<ApplicationUser>().WithOne().HasForeignKey<UserSecurity>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<PlatformAdministrator>(entity =>
+        {
+            entity.ToTable("platform_administrators", "iam"); entity.HasKey(x => x.UserId);
+            entity.HasOne<ApplicationUser>().WithOne().HasForeignKey<PlatformAdministrator>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<RecoveryCode>(entity =>
         {
             entity.ToTable("recovery_codes", "iam"); entity.HasKey(x => x.Id);

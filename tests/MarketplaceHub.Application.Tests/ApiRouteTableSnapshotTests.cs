@@ -96,6 +96,7 @@ public static class ApiRouteTable
             "ACCOUNTING,ADMINISTRATOR,OWNER" => "Accounting",
             "ADMINISTRATOR,OWNER" => "Elevated",
             "OWNER" => "Owner",
+            "" => "Platform",
             _ => sorted
         };
     }

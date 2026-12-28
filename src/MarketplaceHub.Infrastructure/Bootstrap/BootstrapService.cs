@@ -53,6 +53,8 @@ public sealed class BootstrapService(AppDbContext db, UserManager<ApplicationUse
             if (!result.Succeeded) throw new InvalidOperationException("Owner creation failed: " + string.Join(", ", result.Errors.Select(x => x.Code)));
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.NewGuid(), TenantId = tenant.Id, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
             db.UserSecurities.Add(new UserSecurity { UserId = user.Id });
+            // The installation's first owner manages it (the Admin Paneli); on an installation older than this right the migration wrote the row.
+            db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = user.Id, CreatedAt = now });
             db.BootstrapStates.Add(new BootstrapState { Key = "initial-owner", CompletedAt = now, TenantId = tenant.Id, OwnerUserId = user.Id, ConfigurationFingerprint = fingerprint });
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

@@ -204,6 +204,7 @@ public static class ApiErrorCatalog
         new("USER_ADD_FAILED", 409, "Kullanıcı şu anda eklenemedi; listeyi yenileyip yeniden deneyin."),
         new("USER_ALREADY_MEMBER", 409, "Bu e-posta adresiyle bir kullanıcı bu çalışma alanında zaten var."),
         new("USER_IN_OTHER_WORKSPACE", 409, "Bu hesap başka bir çalışma alanına da üye."),
+        new("USER_IS_PLATFORM_ADMINISTRATOR", 409, "Bu hesap Admin Paneli'ni yönetiyor; parolası ve iki adımlı doğrulaması buradan sıfırlanamaz."),
         new("VALIDATION_FAILED", 422, "Beceri dosyası (file) gönderilmedi."),
         new("WEBHOOK_ROUTE_NOT_FOUND", 404, "Webhook route bulunamadı."),
         new("WEBHOOK_TOO_LARGE", 413, "Webhook gövdesi kabul edilen üst sınırı aşıyor."),

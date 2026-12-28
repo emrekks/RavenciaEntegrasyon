@@ -86,6 +86,17 @@ public sealed class UserSecurity : IConcurrencyVersioned
     public long Version { get; set; }
 }
 
+/// <summary>
+/// An account that manages the installation itself (Admin Paneli: the workspaces, their opening and closing). It belongs to the
+/// account, not to a role in a workspace: owning a workspace does not give it. The first row is the installation's first owner.
+/// </summary>
+public sealed class PlatformAdministrator
+{
+    public Guid UserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+}
+
 public sealed class RecoveryCode
 {
     public Guid Id { get; set; }

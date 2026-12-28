@@ -211,6 +211,7 @@ public static class PanelFactoryResetInventory
         K("iam.users", "kullanıcılar"), K("iam.roles", "roller"), K("iam.user_roles", "roller"), K("iam.role_claims", "roller"),
         K("iam.user_claims", "kullanıcı"), K("iam.user_logins", "kullanıcı"), K("iam.user_tokens", "kullanıcı (doğrulayıcı anahtarı)"),
         K("iam.user_security", "iki adımlı doğrulama"), K("iam.recovery_codes", "kurtarma kodları"),
+        K("iam.platform_administrators", "Admin Paneli yetkisi hesaba aittir, çalışma alanına değil"),
 
         // Out of the application's model: EF's own history.
         K("public.__EFMigrationsHistory", "veritabanı sürüm geçmişi"),

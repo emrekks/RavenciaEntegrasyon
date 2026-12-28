@@ -38,7 +38,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
         }
 
         var role = Normalize(context.User.FindFirstValue(ClaimTypes.Role));
-        var allowed = !string.IsNullOrEmpty(role) && (required is null || required.Contains(role)) && (declared is null || declared.Contains(role));
+        var allowed = Passes(required, role, context.User) && Passes(declared, role, context.User);
         if (allowed)
         {
             await next(context);
@@ -53,6 +53,21 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             return;
         }
         await ApiProblems.WriteAsync(context, "PERMISSION_DENIED", "Bu işlem için yeterli yetkiniz yok.", StatusCodes.Status403Forbidden);
+    }
+
+    // The Platform gate asks for the account's own right (IsPlatformAdministrator), every other one for the role in the workspace.
+    private static bool Passes(IReadOnlySet<string>? gate, string role, ClaimsPrincipal user) =>
+        gate is null || (ReferenceEquals(gate, Common.RequiredGate.PlatformOnly) ? IsPlatformAdministrator(user) : role.Length > 0 && gate.Contains(role));
+
+    internal static bool IsPlatformAdministrator(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true && user.HasClaim(SessionAuthMiddleware.PlatformAdministratorClaim, "true");
+
+    // The Admin Paneli's own endpoints: /api/v1/platform and everything under it, whatever the method.
+    internal static bool IsPlatformArea(string? path)
+    {
+        var segments = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length > 2 && segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) && segments[1].Equals("v1", StringComparison.OrdinalIgnoreCase)
+            && segments[2].Equals("platform", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static bool HasWorkspaceSession(ClaimsPrincipal user) =>
@@ -73,6 +88,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Public document links are read without a session; anything else sent there meets the rules below.
             || segments.Length > 2 && segments[2].Equals("public", StringComparison.OrdinalIgnoreCase) && (HttpMethods.IsGet(method) || HttpMethods.IsHead(method)))
             return null;
+
+        // Reads and writes alike are the installation's administrator's alone, not a workspace owner's.
+        if (IsPlatformArea(path)) return Common.RequiredGate.PlatformOnly;
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.

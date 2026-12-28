@@ -5841,6 +5841,22 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("panel_notification_user_states", "ops");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.PlatformAdministrator", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("platform_administrators", "iam");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.PlatformCapability", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10146,6 +10162,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "NotificationId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.PlatformAdministrator", b =>
+                {
+                    b.HasOne("MarketplaceHub.Infrastructure.Identity.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("MarketplaceHub.Domain.PlatformAdministrator", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

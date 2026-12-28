@@ -11,12 +11,14 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
     public const string ProductionCookieName = "__Host-MarketplaceHub";
     public const string PilotLocalCookieName = "MarketplaceHub-Session-PILOT-LOCAL";
     public const string MfaClaim = "mfa";
+    // Only an active session of an account in iam.platform_administrators carries it; read again on every request.
+    public const string PlatformAdministratorClaim = "platform_admin";
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db, TokenHasher hasher, TimeProvider timeProvider)
     {
         if (context.Request.Cookies.TryGetValue(CookieName(context), out var token))
         {
-            // Session, user, membership and second-factor state in one round trip (three before).
+            // Session, user, membership, second-factor state and the platform right in one round trip (three before).
             var found = await Lookup(db, hasher.Hash(token)).SingleOrDefaultAsync(context.RequestAborted);
             var now = timeProvider.GetUtcNow();
             var session = found?.Session;
@@ -34,6 +36,7 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
                     claims.Add(new("tenant_id", tenantId.ToString()));
                     claims.Add(new(ClaimTypes.Role, role.ToString().ToUpperInvariant()));
                 }
+                if (session.State == SessionState.Active && found.PlatformAdministrator) claims.Add(new(PlatformAdministratorClaim, "true"));
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "ServerSession"));
                 context.Items["UserSession"] = session;
                 // A background poll (menu counters in a hidden tab) is not activity: it must not keep an idle session alive.
@@ -66,7 +69,8 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
                     && db.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.Status == RecordStatus.Active))
                 .Select(membership => (MembershipRole?)membership.Role)
                 .FirstOrDefault(),
-            TotpState = db.UserSecurities.Where(security => security.UserId == session.UserId).Select(security => (TotpState?)security.TotpState).FirstOrDefault()
+            TotpState = db.UserSecurities.Where(security => security.UserId == session.UserId).Select(security => (TotpState?)security.TotpState).FirstOrDefault(),
+            PlatformAdministrator = db.PlatformAdministrators.Any(administrator => administrator.UserId == session.UserId && administrator.RevokedAt == null)
         };
 
     internal sealed class SessionLookup
@@ -77,6 +81,7 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
         public string? UserName { get; init; }
         public MembershipRole? Role { get; init; }
         public TotpState? TotpState { get; init; }
+        public bool PlatformAdministrator { get; init; }
     }
 
     public static string CookieName(HttpContext context) =>
