@@ -2894,6 +2894,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.ConnectionSyncPolicies.AddRange(userOrders, defaultReturns);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+        // Only the installation's own workspace keeps the pace a user saved; any other's is its package's (WorkspaceReadPaces).
+        await HostMarker.SetAsync(db, tenant.Id);
 
         var producer = new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build());
         await producer.MaintainPoliciesAsync(includeDefaults: true, CancellationToken.None);

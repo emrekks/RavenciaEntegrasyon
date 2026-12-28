@@ -62,12 +62,12 @@ export function PlatformPage() {
               <div><dt>Kapalı</dt><dd>{number(list.closed)}</dd></div>
               <div className={list.failing > 0 ? 'is-bad' : undefined}><dt>Sorunlu</dt><dd>{number(list.failing)}</dd></div>
             </dl>
-            <div className="ss-body is-flush pt-list">
+            <div className="ss-body is-flush"><div className="pt-list">
               <table className="ss-users">
                 <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}<th scope="col" aria-label="İşlemler" /></tr></thead>
                 <tbody>{list.items.map(row => <Row key={row.id} row={row} onOpen={() => setOpened(row.id)} />)}</tbody>
               </table>
-            </div>
+            </div></div>
             </>}
           </>}
     {openedRow && <TenantWindow row={openedRow} onClose={() => setOpened(null)} onDone={setNotice} onPassword={setOneTime} />}

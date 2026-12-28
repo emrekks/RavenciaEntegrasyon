@@ -10,7 +10,7 @@ export function PackagesView({ list, onDone }: { list: PackageList; onDone: (not
   const editing = list.items.find(item => item.id === opened)
   const cells = (text: (item: PackageList['items'][number]) => string) => list.items.map(item => <td key={item.id} data-label={item.name}>{text(item)}</td>)
   return <>
-    <div className="ss-body is-flush pt-list">
+    <div className="ss-body is-flush"><div className="pt-list">
       <table className="pt-packages">
         <thead><tr><th scope="col" aria-label="Sınır" />{list.items.map(item => <th key={item.id} scope="col">
           <span><b>{item.name}</b><small>{item.tenants === 0 ? 'Firma Yok' : `${item.tenants} Firma`}</small></span>
@@ -25,7 +25,7 @@ export function PackagesView({ list, onDone }: { list: PackageList; onDone: (not
           <tr><th scope="row">Stok ve Fiyat Kontrolü</th>{cells(item => fullStockLabel(item.fullStockFrequency))}</tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
     <SettingsCallout icon="info">Kendi çalışma alanınız pakete bağlı değildir: sınırı yoktur, hızları Entegrasyonlar’da kaydettiğiniz gibi kalır.</SettingsCallout>
     {editing && <PackageWindow item={editing} rules={list.cadenceRules} onClose={() => setOpened(null)} onDone={onDone} />}
   </>
