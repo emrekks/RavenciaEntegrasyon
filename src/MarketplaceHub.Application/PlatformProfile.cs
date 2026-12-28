@@ -83,6 +83,12 @@ public sealed record PlatformProfile
     /// </summary>
     public required string? OrderCommissionSource { get; init; }
 
+    /// <summary>
+    /// Whether the connection's store id names the store at the marketplace: the id its own services are called with, or the one the
+    /// connection test wrote there. False (n11, Pazarama): it is only a name typed here, and the account is known by its key (StoreClaims).
+    /// </summary>
+    public bool StoreIdNamesStore { get; init; } = true;
+
     /// <summary>Whether its order address carries the country as a name (Shopify's "Germany"), not only as a code.</summary>
     public bool AddressNamesCountry { get; init; }
 
@@ -238,7 +244,7 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.N11, DisplayName = "N11", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
+            Code = PlatformCodes.N11, DisplayName = "N11", StoreIdNamesStore = false, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,
@@ -251,7 +257,7 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
+            Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", StoreIdNamesStore = false, ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, GathersPriceSends = true, FlatCatalog = true,

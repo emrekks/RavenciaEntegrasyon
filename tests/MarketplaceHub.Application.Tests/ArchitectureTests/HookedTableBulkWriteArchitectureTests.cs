@@ -196,6 +196,8 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|ShipmentPackage"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs|MarketplaceVariantLink"] = 5,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Telemetry.cs|PlatformConnection"] = 1,
+        // Another workspace's connection, stopped from this one's test: through the tracker it would be saved together with this test's own rows.
+        ["src/MarketplaceHub.Infrastructure/Persistence/StoreClaims.cs|PlatformConnection"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.PttAvmPartialVariants.cs|SyncCursor"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|MarketplaceVariantLink"] = 3,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReactivationCatchUpNotice.cs|SyncCursor"] = 1,

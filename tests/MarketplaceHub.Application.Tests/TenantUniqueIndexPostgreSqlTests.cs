@@ -27,6 +27,7 @@ public sealed class TenantUniqueIndexPostgreSqlTests(PostgreSqlTenantIsolationFi
         ["iam.PK_bootstrap_state"] = "The installation is set up once; the key is a fixed word.",
         ["iam.IX_user_sessions_TokenHash"] = "The session's own random token finds it before any workspace is known.",
         ["integration.IX_platform_connections_PublicId"] = "The random id in the public addresses finds the store before its tenant is known.",
+        ["integration.IX_store_claims_Fingerprint"] = "One store belongs to one workspace of the installation: refusing the second is what the index is for (StoreClaims).",
         ["ops.IX_push_devices_DeviceToken_Environment"] = "One phone is registered once: registering it in another workspace takes it from the first.",
     };
 

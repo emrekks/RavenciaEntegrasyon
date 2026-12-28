@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // job processor as it was. It asks the marketplace who the credentials belong to and what they may do, and records the
 // answer on the connection and its capabilities; nothing is sent. The processor still records a refused credential of
 // any other job on the connection (RecordConnectionAuthenticationFailureAsync); this test records its own outcome.
-internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort connections, TimeProvider timeProvider, JobRunContext run)
+internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort connections, TimeProvider timeProvider, StoreClaims? storeClaims, JobRunContext run)
 {
     private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
 
@@ -112,6 +112,14 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
                 ? "Ürün ve sipariş okuma izinleri doğrulanamadı."
                 : string.Join(" ", failedCapabilities);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.Authentication, "SHOPIFY_REQUIRED_READ_SCOPE", $"{detail} Gerekli izinler: read_products, read_inventory, read_orders ve read_locations.", 403, null, null));
+        }
+        // The keys are this store's: it is entered in the installation's directory, or refused when another workspace holds it.
+        if (storeClaims is not null && await storeClaims.AfterTestAsync(connection, result.Value!.SellerNumber, cancellationToken) is { } usedElsewhere)
+        {
+            storeClaims.Refuse(connection, usedElsewhere);
+            connection.BumpVersion();
+            await db.SaveChangesAsync(cancellationToken);
+            throw JobProcessingException.FromAdapter(usedElsewhere);
         }
         connection.LastSuccessAt = now; connection.LastErrorCode = null; connection.LastErrorClass = null;
         if (connection.Status == "DRAFT") connection.Status = "VERIFIED"; connection.BumpVersion(); await db.SaveChangesAsync(cancellationToken);

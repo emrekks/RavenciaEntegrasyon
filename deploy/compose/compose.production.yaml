@@ -89,6 +89,7 @@ services:
       # The tenant write guard and the scope requirement (TenantIsolationChecks): shadow counts, enforce also refuses.
       Database__TenantWriteGuard: "${MARKETPLACEHUB_TENANT_WRITE_GUARD:-shadow}"
       Database__TenantScopeRequired: "${MARKETPLACEHUB_TENANT_SCOPE_REQUIRED:-shadow}"
+      Database__TenantStoreClaims: "${MARKETPLACEHUB_TENANT_STORE_CLAIMS:-shadow}"
       # Whether the platform administrator can open a new tenant (PlatformTenantOwnerService); off until the owner approves the first one.
       Platform__TenantOpeningEnabled: "${MARKETPLACEHUB_TENANT_OPENING:-false}"
       # Tenant filter (ARC-011 F2, TenantQueryFilter): the global query filter that lets a request or a job see only its own tenant's rows; on

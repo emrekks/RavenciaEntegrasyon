@@ -29,6 +29,7 @@ internal sealed class JobRunServices(
     ExternalEffectGuard effectGuard,
     JobWriteSwitches writeSwitches,
     JobErrorMask? errorMask,
+    StoreClaims? storeClaims,
     JobRunContext run)
 {
     private OrderIngestionService? orderIngestion;
@@ -63,7 +64,7 @@ internal sealed class JobRunServices(
 
     public ListingVerificationService ListingVerification => listingVerification ??= new(db, issues, cursors, products, timeProvider, variantLinks, CatalogImport, OrderIngestion, run);
 
-    public ConnectionTestService ConnectionTest => connectionTest ??= new(db, connections, timeProvider, run);
+    public ConnectionTestService ConnectionTest => connectionTest ??= new(db, connections, timeProvider, storeClaims, run);
 
     private MarketplaceComparisonJob? marketplaceComparison;
 

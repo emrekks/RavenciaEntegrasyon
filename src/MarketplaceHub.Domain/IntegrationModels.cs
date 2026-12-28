@@ -15,6 +15,19 @@ public sealed class PlatformCredential : IConcurrencyVersioned
     public long Version { get; set; } = 1;
 }
 
+// A live store in the installation's directory: it belongs to the workspace whose connection proved it (StoreClaims).
+public sealed class StoreClaim
+{
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    // STORE (the marketplace's store id or number) or KEY (the account's key or e-mail).
+    public required string Kind { get; set; }
+    public required string PlatformCode { get; set; }
+    // A keyed digest: neither the store nor the key can be read from it.
+    public required string Fingerprint { get; set; }
+    public DateTimeOffset ClaimedAt { get; set; }
+}
+
 public sealed class PlatformCapability : IConcurrencyVersioned
 {
     public Guid Id { get; set; }

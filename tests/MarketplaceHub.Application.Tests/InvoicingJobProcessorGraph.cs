@@ -1,7 +1,9 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MarketplaceHub.Application.Tests;
 
@@ -22,7 +24,8 @@ internal static class InvoicingJobProcessorGraph
         var documentFetch = new InvoiceDocumentFetchJob(db, provider, files, timeProvider, FollowUps());
         return new(db, provider, timeProvider, DueScan(db, timeProvider, configuration), new ManualOrderInvoiceDelivery(db, marketplace, timeProvider),
             MarketplaceDelivery(db, marketplace, timeProvider, configuration, dataProtection), reconcile, new InvoiceCancellationJob(db, provider, timeProvider, FollowUps()),
-            submission, documentFetch, new InvoiceStageProbeJob(db, timeProvider, submission, reconcile, documentFetch));
+            submission, documentFetch, new InvoiceStageProbeJob(db, timeProvider, submission, reconcile, documentFetch),
+            new StoreClaims(db, new TokenHasher(new byte[32]), dataProtection, configuration, timeProvider, NullLogger<StoreClaims>.Instance));
     }
 
     private static MarketplaceInvoiceDelivery MarketplaceDelivery(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider, IConfiguration configuration, IDataProtectionProvider dataProtection)

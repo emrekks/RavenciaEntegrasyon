@@ -140,6 +140,7 @@ ShipmentDocumentAttempt|sales.shipment_document_attempts|tenant|
 ShipmentPackage|sales.shipment_packages|tenant|
 StockLedgerEntry|inventory.stock_ledger_entries|tenant|
 StockReservation|inventory.stock_reservations|tenant|
+StoreClaim|integration.store_claims|tenant|
 SyncCursor|integration.sync_cursors|tenant|
 Tenant|iam.tenants|global|The tenant itself.
 TenantInvitation|iam.tenant_invitations|tenant|

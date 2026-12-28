@@ -681,6 +681,12 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 kapsamsız sorguyu durdurur (`TENANT_WRITE_REFUSED`, `TENANT_SCOPE_MISSING`). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp yeniden
 deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlüğünde "Tenant isolation checks since start" satırı.
 
+## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
+
+`Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,
+çakışma yalnız günlüğe düşer ("Store directory:" satırı). `enforce` ikinci çalışma alanının bağlantı testini `CONNECTION_USED_ELSEWHERE` ile bitirir ve
+bağlantısını açmaz. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizindeki sayılar: Live check `store-claims` sorgusu.
+
 ## WAL artıklarının Drive'a kopyası
 
 Tek anahtar: `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (**21 Aralık 2026'dan beri
