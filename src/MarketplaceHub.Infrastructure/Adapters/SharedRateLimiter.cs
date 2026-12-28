@@ -45,6 +45,32 @@ public static class SharedRateLimits
         return (capacity, Math.Max(0.001, (safeLimit - capacity) / seconds));
     }
 
+    // When the shared limiter cannot be reached a request does not go out unthrottled: this process spaces the requests of the bucket to a
+    // third of its rate, so the API and the workers together stay under it (Hepsiburada's catalog did so since D17).
+    public static async Task WaitLocallyAsync(string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var wait = TakeLocalSlot(key, TimeSpan.FromSeconds(3 / Math.Max(0.001, bucket.TokensPerSecond)), timeProvider.GetUtcNow());
+        if (wait <= TimeSpan.Zero) return;
+        var started = timeProvider.GetTimestamp();
+        try { await Task.Delay(wait, timeProvider, cancellationToken); }
+        finally { Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(started)); }
+    }
+
+    internal const int MaximumLocalBuckets = 4096;
+    private static readonly Dictionary<string, DateTimeOffset> LocalSlots = new(StringComparer.Ordinal);
+
+    internal static TimeSpan TakeLocalSlot(string key, TimeSpan spacing, DateTimeOffset now)
+    {
+        lock (LocalSlots)
+        {
+            if (LocalSlots.Count >= MaximumLocalBuckets)
+                foreach (var past in LocalSlots.Where(slot => slot.Value <= now).Select(slot => slot.Key).ToList()) LocalSlots.Remove(past);
+            var at = LocalSlots.TryGetValue(key, out var next) && next > now ? next : now;
+            LocalSlots[key] = at + spacing;
+            return at - now;
+        }
+    }
+
     // At most one request per `spacing`.
     public static (double Capacity, double TokensPerSecond) ForSpacing(TimeSpan spacing) =>
         (1, 1 / Math.Max(0.001, spacing.TotalSeconds));

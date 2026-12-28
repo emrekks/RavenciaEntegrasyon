@@ -102,6 +102,7 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         var halfOpen = probe is not null;
         var resultRecorded = false;
         var concurrencyHeld = false;
+        SemaphoreSlim? concurrency = null;
         try
         {
             // Wait for the quota before taking a concurrency slot, so reads queued behind the order-read
@@ -118,7 +119,8 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
                 halfOpen = false;
                 return CircuitOpenResponse(TimeSpan.FromSeconds(5), openedForQuota);
             }
-            await state.Concurrency.WaitAsync(cancellationToken);
+            concurrency = state.ConcurrencyOf(SellerOf(request));
+            await concurrency.WaitAsync(cancellationToken);
             concurrencyHeld = true;
             if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
             try
@@ -152,7 +154,7 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         finally
         {
             if (halfOpen && !resultRecorded && probe is not null) ReleaseHalfOpen(circuitKey, probe);
-            if (concurrencyHeld) state.Concurrency.Release();
+            if (concurrencyHeld) concurrency!.Release();
         }
     }
 
@@ -547,6 +549,18 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
     // One circuit per seller and endpoint family. Trendyol counts its quotas per service, so a 429 from
     // the order read quota (stream and Order V2) must not stop the seller's stock, price, claim or
     // invoice requests, which have quotas of their own.
+    // Whose request it is: the seller in the path, else the client's own name (it starts with the seller's id).
+    internal static string SellerOf(HttpRequestMessage request)
+    {
+        const string marker = "/sellers/";
+        var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+        var start = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return UserAgentOf(request).Split(' ', '-')[0];
+        start += marker.Length;
+        var end = path.IndexOf('/', start);
+        return end < 0 ? path[start..] : path[start..end];
+    }
+
     internal static string CircuitKeyFor(HttpRequestMessage request)
     {
         var uri = request.RequestUri;
@@ -603,7 +617,7 @@ public sealed class TrendyolResilienceState
 
     public TrendyolResilienceState(IOptions<TrendyolOptions> options, ISharedCircuitStore? shared = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
-        Concurrency = new SemaphoreSlim(Math.Clamp(options.Value.MaxConcurrency, 1, 64));
+        maximumConcurrency = Math.Clamp(options.Value.MaxConcurrency, 1, 64);
         Shared = shared;
         Copies = Math.Clamp(configuration is null ? 1 : Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue(configuration, "Worker:Replicas", 1), 1, 4);
     }
@@ -617,7 +631,12 @@ public sealed class TrendyolResilienceState
     // Queue phase 4: the shared circuit store (Worker:Resilience:SharedCircuits); null = this process's memory only.
     internal ISharedCircuitStore? Shared { get; }
 
-    public SemaphoreSlim Concurrency { get; }
+    // The requests under way at once, for each seller: a seller Trendyol answers slowly keeps no other waiting (tenant plan 5.2).
+    private readonly int maximumConcurrency;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> concurrency = new(StringComparer.Ordinal);
+
+    internal SemaphoreSlim ConcurrencyOf(string seller) => concurrency.GetOrAdd(seller, _ => new SemaphoreSlim(maximumConcurrency));
+
     public object SyncRoot { get; } = new();
     public Dictionary<string, Queue<DateTimeOffset>> RequestStarts { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, int> RateBucketWaiters { get; } = new(StringComparer.Ordinal);

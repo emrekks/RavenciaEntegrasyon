@@ -75,6 +75,7 @@ public sealed partial class HepsiburadaHttpClient
         var integratorName = (context.IntegratorName ?? context.Username).Trim();
         if (integratorName.Length == 0 || !integratorName.All(character => character is >= ' ' and <= '~'))
             return false;
+        request.Options.Set(HepsiburadaCatalogShare.WorkspaceKey, context.Connection.TenantId);
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{context.Username}:{context.Password}")));
         return request.Headers.TryAddWithoutValidation("User-Agent", integratorName);
     }

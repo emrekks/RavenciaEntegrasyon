@@ -660,6 +660,9 @@ Anahtar `Hepsiburada:ProductUpdateQuota`, compose değişkeni `MARKETPLACEHUB_HE
 istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak dakikada 94 istekte tutar, fazlasını bekletir (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp
 yeniden deploy (uygulama açılırken okunur); geri almak: satırı silip yeniden deploy.
 
+Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_PACING`: `burst` (varsayılan) katalog isteklerinin 36'ya kadarını birlikte, sonrasını dakikada 144 hızla gönderir; `even` 0,4 saniyede bir istek
+gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Değiştirmek ve geri almak: aynı yolla.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
@@ -684,7 +687,7 @@ deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlü
 ## Çalışma alanı sınırları
 
 `Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
-`TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe), ekranlarının isteklerini kendi sınırında sıraya alır, uzun ekran sorgusunu keser (`PanelRequestShare.cs`) ve öteki çalışma alanlarının webhook bildirimlerini ayrı havuza geçirir. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
+`TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe), ekranlarının isteklerini kendi sınırında sıraya alır, uzun ekran sorgusunu keser (`PanelRequestShare.cs`) öteki çalışma alanlarının webhook bildirimlerini ayrı havuza geçirir ve Hepsiburada katalog isteklerini kendi payında ve birlikte dakikada 60'ta tutar (`HepsiburadaCatalogShare.cs`). Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 

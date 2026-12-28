@@ -34,9 +34,9 @@ public sealed class PttAvmRateLimitHandler(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // A missing limiter must not stop marketplace traffic; PTT AVM answers 429 when a quota
-                // really exists and the adapter maps that to a retry.
-                logger?.LogWarning(exception, "Shared PTT AVM rate limiter unavailable; sending without the shared quota");
+                // A missing limiter does not stop marketplace traffic: the requests are spaced in this process instead.
+                logger?.LogWarning(exception, "Shared PTT AVM rate limiter unavailable; this process spaces its requests");
+                await SharedRateLimits.WaitLocallyAsync($"pttavm:{account}:{bucket}", BucketShape(options.Value, bucket), timeProvider, cancellationToken);
             }
         }
         // The circuit's half-open probe is claimed only now that the token is held (G11).

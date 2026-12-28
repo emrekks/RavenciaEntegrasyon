@@ -17,11 +17,15 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 // dakika", Ürün Güncelleme Önemli Bilgiler). They take a token of the shared product-update bucket besides the catalog one.
 // Hepsiburada:ProductUpdateQuota says whether that bucket only counts its requests (shadow, the default) or also holds back
 // what is over the quota (enforce).
+//
+// Hepsiburada:CatalogPacing says how the catalog bucket hands its tokens out: "burst" (the default) up to 36 at once and 144 a minute after
+// that, "even" one every 0.4 s, 150 a minute (tenant plan 5.2: a burst of many accounts from one IP is what may get the IP blocked).
 public sealed class HepsiburadaRateLimitHandler(
     TimeProvider timeProvider,
     ISharedRateLimiter? sharedLimiter = null,
     ILogger<HepsiburadaRateLimitHandler>? logger = null,
-    IOptions<HepsiburadaOptions>? options = null) : DelegatingHandler
+    IOptions<HepsiburadaOptions>? options = null,
+    HepsiburadaCatalogShare? share = null) : DelegatingHandler
 {
     // Invoked once the request has its quota token, right before it is sent; the caller starts the request
     // timeout there, so time spent waiting for the quota is not counted as a timeout.
@@ -32,6 +36,8 @@ public sealed class HepsiburadaRateLimitHandler(
     internal const string ProductUpdateBucket = "product-update";
     private const int CatalogLimitPerMinute = 180;
     private const int ProductUpdateLimitPerMinute = 100;
+    // "even": no five seconds hold more than 13 requests, no minute more than 151.
+    internal static readonly TimeSpan CatalogEvenSpacing = TimeSpan.FromSeconds(0.4);
     // Enforced, an update takes its own token first and then waits for the catalog's, one at a time in each process: a request
     // that holds a token and still waits is sent in a later minute than its token's. So at most one per process does, and the
     // bucket keeps a request free for each of them (at most four workers, and two API copies while a deploy hands over).
@@ -52,18 +58,23 @@ public sealed class HepsiburadaRateLimitHandler(
 
     private readonly bool enforceProductUpdateQuota = HepsiburadaOptions.EnforcesProductUpdateQuota(options?.Value.ProductUpdateQuota);
 
+    private readonly (double Capacity, double TokensPerSecond) catalogShape = HepsiburadaOptions.PacesCatalogEvenly(options?.Value.CatalogPacing)
+        ? SharedRateLimits.ForSpacing(CatalogEvenSpacing) : SharedRateLimits.ForWindow(CatalogLimitPerMinute, TimeSpan.FromMinutes(1));
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // Before the product update gate and the common bucket: a workspace waiting for its own allowance keeps nobody else waiting.
+        if (sharedLimiter is not null && share is not null && BucketFor(request.RequestUri)?.Name == CatalogBucket) await WaitShareAsync(sharedLimiter, share, request, cancellationToken);
         if (sharedLimiter is not null && enforceProductUpdateQuota && IsProductUpdate(request.RequestUri))
         {
             await WaitProductUpdateAsync(sharedLimiter, request, cancellationToken);
         }
         else if (sharedLimiter is not null && BucketFor(request.RequestUri) is { } bucket)
         {
-            // Other buckets: a missing limiter must not stop marketplace traffic; Hepsiburada answers 429 when the
-            // quota is really exceeded and the adapter maps that to a retry. The per-IP buckets are spaced instead.
+            // A missing limiter does not stop marketplace traffic: the requests are spaced in this process instead.
             if (bucket.Name == CatalogBucket) await WaitCatalogAsync(sharedLimiter, request, cancellationToken);
-            else await TakeTokenAsync(sharedLimiter, request, bucket.Name, bucket.LimitPerMinute, cancellationToken);
+            else if (!await TakeTokenAsync(sharedLimiter, request, bucket.Name, bucket.LimitPerMinute, cancellationToken))
+                await SharedRateLimits.WaitLocallyAsync(QuotaKey(request, bucket.Name), SharedRateLimits.ForWindow(bucket.LimitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken);
             if (IsProductUpdate(request.RequestUri)) await CountProductUpdateAsync(sharedLimiter, request, cancellationToken);
         }
         // The circuit's half-open probe is claimed only now that the token is held (G11).
@@ -72,9 +83,31 @@ public sealed class HepsiburadaRateLimitHandler(
         return await base.SendAsync(request, cancellationToken);
     }
 
+    // The tokens a workspace beside the installation's own takes before the common one (HepsiburadaCatalogShare).
+    private async Task WaitShareAsync(ISharedRateLimiter limiter, HepsiburadaCatalogShare shares, HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (!request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace)) return;
+        foreach (var (key, perMinute) in await shares.BucketsAsync(workspace, cancellationToken))
+        {
+            var shape = SharedRateLimits.ForWindow(perMinute, TimeSpan.FromMinutes(1));
+            if (shares.Enforces)
+            {
+                if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, key, shape, timeProvider, cancellationToken), cancellationToken))
+                    await SharedRateLimits.WaitLocallyAsync(key, shape, timeProvider, cancellationToken);
+                continue;
+            }
+            Jobs.JobQuotaScope.Current?.Record(key);
+            var wait = TimeSpan.Zero;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(CountTimeout);
+            await ReachedAsync(CatalogBucket, async () => wait = await limiter.TryTakeAsync(key, shape.Capacity, shape.TokensPerSecond, timeout.Token), cancellationToken);
+            if (wait > TimeSpan.Zero) shares.TellWouldWait(workspace, key, wait);
+        }
+    }
+
     private async Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (!await TakeTokenAsync(limiter, request, CatalogBucket, CatalogLimitPerMinute, cancellationToken))
+        if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, CatalogBucket), catalogShape, timeProvider, cancellationToken), cancellationToken))
             await WaitFallbackAsync(TakeFallbackCatalogSlot(timeProvider.GetUtcNow()), cancellationToken);
     }
 

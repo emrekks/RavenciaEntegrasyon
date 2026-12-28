@@ -358,7 +358,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // Queue phase 0: every quota bucket a connection of the tenant took tokens from (QuotaBucketOwners, seen in the last 30
     // days), with its last hour from the per-minute counts, in one grouped query (it used to be one LIKE query per Trendyol
     // connection and lane). The tenant scope comes from the connection: rate_limit_usage has no tenant column. A bucket every
-    // account shares (Hepsiburada's catalogue, per server IP) counts every account's requests, as the quota does.
+    // account shares (Hepsiburada's catalogue, per server IP) counts every account's requests, as the quota does; only the
+    // installation's own workspace sees it.
     public async Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var since = QuotaWindowStart(timeProvider.GetUtcNow());
@@ -394,10 +395,12 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             WHERE connection."TenantId" = {tenantId}
             GROUP BY owner."ConnectionId", connection."DisplayName", owner."Key"
             """).ToListAsync(cancellationToken);
+        // What every workspace's requests add up to is the installation's own to see (tenant plan 5.2).
+        var seesShared = await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await HostWorkspace.FindAsync(db, cancellationToken) is null;
         // One row per bucket: a bucket two connections of the tenant share (one seller behind both) is listed once.
         return [.. rows.GroupBy(row => row.Key, StringComparer.Ordinal)
             .Select(group => (Bucket: buckets.Describe(group.Key), Rows: group.ToList()))
-            .Where(item => item.Bucket is not null)
+            .Where(item => item.Bucket is { } bucket && (seesShared || !bucket.Shared))
             .Select(item => new QuotaUsageView(item.Bucket!.PlatformCode, string.Join(", ", item.Rows.Select(row => row.StoreName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
                 item.Bucket.Code, item.Bucket.Label, item.Bucket.LimitPerMinute, item.Rows[0].Requests, item.Rows[0].Peak, Math.Round(item.Rows[0].Requests / 60.0, 1), item.Bucket.Shared, item.Bucket.BaseLimit))
             .OrderBy(view => PlatformRank(view.PlatformCode)).ThenBy(view => view.StoreName, StringComparer.Ordinal).ThenBy(view => view.Bucket, StringComparer.Ordinal)];

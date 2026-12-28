@@ -231,6 +231,48 @@ public sealed class TrendyolResilienceHandlerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Tenant plan 5.2: a seller whose requests Trendyol answers slowly keeps no other seller waiting.
+    [Fact]
+    public async Task ASellersSlowAnswersKeepNoOtherSellerWaiting()
+    {
+        var options = Options.Create(new TrendyolOptions { MaxConcurrency = 1, RequestsPerInterval = 100, RequestInterval = TimeSpan.FromMilliseconds(1) });
+        using var downstream = new HeldSeller("seller-1");
+        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, new TrendyolResilienceState(options)) { InnerHandler = downstream };
+        using var client = new HttpClient(resilience);
+        Task<HttpResponseMessage> Ask(string seller) => client.GetAsync($"https://unit.test/integration/product/sellers/{seller}/products/approved");
+        var held = Ask("seller-1");
+        var behind = Ask("seller-1");
+        using (var other = await Ask("seller-2").WaitAsync(TimeSpan.FromSeconds(20))) Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Assert.False(behind.IsCompleted);
+        Assert.Equal(1, downstream.Held);
+        downstream.Answer.SetResult();
+        (await held).Dispose();
+        (await behind).Dispose();
+    }
+
+    [Theory]
+    [InlineData("https://unit.test/integration/order/sellers/42/orders", "42 - Panel", "42")]
+    [InlineData("https://unit.test/integration/product/brands", "42 - Panel", "42")]
+    [InlineData("https://unit.test/integration/product/brands", null, "")]
+    public void ARequestCountsForTheSellerItIsSentFor(string uri, string? agent, string seller)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (agent is not null) request.Headers.TryAddWithoutValidation("User-Agent", agent);
+        Assert.Equal(seller, TrendyolResilienceHandler.SellerOf(request));
+    }
+
+    private sealed class HeldSeller(string seller) : HttpMessageHandler
+    {
+        public TaskCompletionSource Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Held { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.Contains($"/{seller}/", StringComparison.Ordinal)) { Held++; await Answer.Task; }
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
     private sealed class RecordingSharedLimiter : MarketplaceHub.Infrastructure.Adapters.ISharedRateLimiter
     {
         public List<string> Keys { get; } = [];
