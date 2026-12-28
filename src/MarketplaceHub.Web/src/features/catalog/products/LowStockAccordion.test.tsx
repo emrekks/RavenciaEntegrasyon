@@ -48,13 +48,14 @@ const settle = () => settleWhileBusy(busyClient, 1, 10)
 describe('Düşük Stok model cards are an accordion', () => {
   it('one click opens only that model (full row), another click swaps it, the same click closes it', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['products', 'low-stock-details'], { items: [card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')] })
     busyClient = client
     root = createRoot(container)
     await act(async () => {
       root.render(<QueryClientProvider client={
         client
       }>
-        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+        <MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
       </QueryClientProvider>)
     })
     expect(cards()).toHaveLength(3)
@@ -78,11 +79,12 @@ describe('Düşük Stok model cards are an accordion', () => {
 
   it('the pressed model stays where it is on screen, as far as the list scrolls', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['products', 'low-stock-details'], { items: [card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')] })
     busyClient = client
     root = createRoot(container)
     await act(async () => {
       root.render(<QueryClientProvider client={client}>
-        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+        <MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
       </QueryClientProvider>)
     })
     // jsdom lays nothing out: a head stands 50 px under the one before it, an open model above adds 300 px, and the body scrolls from 0.
@@ -116,13 +118,14 @@ describe('Düşük Stok model cards are an accordion', () => {
 
   it('an open model closes when the search changes', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['products', 'low-stock-details'], { items: [card('a', 'AAA001'), card('b', 'BBB002')] })
     busyClient = client
     root = createRoot(container)
     await act(async () => {
       root.render(<QueryClientProvider client={
         client
       }>
-        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+        <MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
       </QueryClientProvider>)
     })
     act(() => head(0).click())
@@ -142,8 +145,9 @@ describe('Düşük Stok model cards are an accordion', () => {
     root = createRoot(container)
     const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
     const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
+    client.setQueryData(['products', 'low-stock-details'], { items: [withImage, without] })
     await act(async () => {
-      root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>)
+      root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>)
     })
     act(() => head(0).click())
     await settle()
@@ -168,11 +172,12 @@ describe('Düşük Stok model cards are an accordion', () => {
     const opened: Array<[string, string, string | undefined, string | undefined]> = []
     const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
     const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
+    client.setQueryData(['products', 'low-stock-details'], { items: [withImage, without] })
     await act(async () => {
       root.render(<QueryClientProvider client={
         client
       }>
-        <MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={(url, title, code, colour) => opened.push([url, title, code, colour])} /></MemoryRouter>
+        <MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={(url, title, code, colour) => opened.push([url, title, code, colour])} /></MemoryRouter>
       </QueryClientProvider>)
     })
     act(() => head(0).click())
@@ -198,9 +203,10 @@ describe('Düşük Stok model cards are an accordion', () => {
 // L43-11: the search and the category of one list stayed on the other, which then looked empty.
 it('starts the other list without the search and the category of this one', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['products', 'low-stock-details'], { items: [card('a', 'AAA001')] })
   client.setQueryData(['products', 'sold-out-variant-details'], { items: [card('d', 'DDD004')] })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
   const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Stok eksiklerinde ara"]')!
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search(), 'aaa'); search().dispatchEvent(new Event('input', { bubbles: true })) })
   expect(cards()).toHaveLength(1)
