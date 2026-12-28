@@ -5,6 +5,11 @@ import { PlatformMark } from '../../shared/platform-mark'
 import { InvoiceGlyph, invoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 import { type InvoiceWorkspace, displayInvoiceOrderNumber, invoiceCustomerDisplayName, type ManualConfirmationKind } from './invoice-workspace-model'
 
+// Sentences the closing of a cancelled or refused invoice says with and without a new invoice after it.
+const cancelledOnly = 'Portalda iptal edilmemiş bir fatura için bunu yapmayın.'
+const readAgain = 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır'
+const notInPanel = 'Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez.'
+
 const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; confirm: string; tone: 'primary' | 'warn' | 'danger'; note: string }> = {
   delivered: { title: 'Pazaryerinde Gördüm, Tamamla', confirm: 'Faturayı Tamamla', tone: 'primary' as const, note: 'Onaylarsanız fatura tamamlandı olarak işaretlenir ve tekrar gönderilmez.' },
   reviewDelivered: { title: 'İletildi Say', confirm: 'İletildi Say', tone: 'primary' as const, note: 'Onaylarsanız yalnız paneldeki kayıt “iletildi” olarak tamamlanır. Pazaryerine veya E-Faturam’a hiçbir şey gönderilmez.' },
@@ -12,13 +17,13 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
     title: 'Portalda İptal Ettim, Yeni Fatura Kes',
     confirm: 'İptal Edildi, Yeni Fatura Kes',
     tone: 'warn' as const,
-    note: 'Onaylarsanız bu fatura panelde iptal olarak kapanır ve aynı siparişe yeni fatura kesebilirsiniz. Portalda iptal edilmemiş bir fatura için bunu yapmayın.'
+    note: `Onaylarsanız bu fatura panelde iptal olarak kapanır ve aynı siparişe yeni fatura kesebilirsiniz. ${cancelledOnly}`
   },
   replaceRejected: {
     title: 'Sağlayıcı Reddetti, Yeni Fatura Kes',
     confirm: 'Kaydı Kapat, Yeni Fatura Kes',
     tone: 'warn' as const,
-    note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır ve aynı siparişe yeni fatura kesebilirsiniz; başka bir durumda kayıt değiştirilmez. Yeni fatura ayrıca onayınızla kesilir.'
+    note: `${readAgain} ve aynı siparişe yeni fatura kesebilirsiniz; başka bir durumda kayıt değiştirilmez. Yeni fatura ayrıca onayınızla kesilir.`
   },
   noRemote: {
     title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder',
@@ -39,12 +44,11 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
 const closeOnlyCopy: Partial<typeof manualConfirmationCopy> = {
   replace: {
     title: 'Portalda İptal Ettim', confirm: 'İptal Edildi, Kaydı Kapat', tone: 'warn' as const,
-    note: 'Onaylarsanız bu fatura panelde iptal olarak kapanır. Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez. Portalda iptal edilmemiş bir fatura için bunu yapmayın.'
+    note: `Onaylarsanız bu fatura panelde iptal olarak kapanır. ${notInPanel} ${cancelledOnly}`
   },
   replaceRejected: {
     title: 'Sağlayıcı Reddetti, Kaydı Kapat', confirm: 'Kaydı Kapat', tone: 'warn' as const,
-    note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır; başka bir durumda değiştirilmez. '
-      + 'Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez.'
+    note: `${readAgain}; başka bir durumda kayıt değiştirilmez. ${notInPanel}`
   }
 }
 
