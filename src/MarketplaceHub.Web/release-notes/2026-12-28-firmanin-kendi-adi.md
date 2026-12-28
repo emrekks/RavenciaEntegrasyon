@@ -2,7 +2,7 @@ Kategori: Genel
 Tür: İyileştirme
 Başlık: İndirilen Dosya ve Bildirimlerde Firmanın Adı
 
-İndirilen dosyalar, telefon bildirimleri ve giriş uyarıları artık çalışma alanının adını taşıyor.
+İndirilen dosyalar, telefon bildirimleri ve giriş uyarıları çalışma alanının adını taşır.
 İşlem Takibi'nde panelin kendi işleri "Panel" diye yazılır.
 
 Ayrıntı:
