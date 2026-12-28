@@ -2,12 +2,12 @@ Kategori: Raporlar ve Hakediş
 Tür: Düzeltme
 Başlık: Havale ve Kapıda Ödemede Kart Kesintisi Düşülmez
 
-Shopify'da havale ve kapıda ödeme siparişlerinden kart kesintisi artık düşülmüyor.
+Yalnız havale ya da kapıda ödemeyle ödenen Shopify siparişinden kart kesintisi düşülmüyor.
 Kartlı siparişlerin hesabı değişmedi.
 
 Ayrıntı:
-Raporlar, her Shopify siparişinden kart (%4,29 + 0,25 ₺) ve Shopify (%2) kesintisi düşüyordu. Havale ve kapıda ödemede bu kesintiler yok; artık yalnız kartlı siparişlerden düşülüyor.
+Raporlar her Shopify siparişinden kart ve Shopify kesintisi düşüyordu. Bu kesintiler havalede ve kapıda ödemede yok; artık düşülmüyor.
 
-- Örnek: 1.000 ₺'lik kapıda ödeme siparişinde 63,15 ₺ kesinti artık yok, siparişin kârı o kadar yüksek görünür.
-- Sipariş başına 120 ₺ kargo eskisi gibi düşülür.
-- Kargo firmasının kapıda tahsilat ücreti hesapta yoktur.
+- Örnek: 1.000 ₺'lik havale siparişinin kârı, kart kesintisi kadar yüksek görünür.
+- Ödeme türü belli olmayan ya da bir kısmı kartla ödenen sipariş, eskisi gibi kartlı sayılır.
+- Sipariş başına kargo eskisi gibi düşülür; kargo firmasının kapıda tahsilat ücreti hesapta yoktur.

@@ -14,6 +14,8 @@ import {
   costMeaning,
   explain,
   commissionGap,
+  onlyStoreCostsMissing,
+  storeCostsTip,
   cargoGap,
   vatMore,
   unlinkedMeaning,
@@ -81,7 +83,7 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
   // What the account could not take off is listed under the bridge (EstimateGaps), so the result's note stays short.
   rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : profitLabel(money), from: 0, to: result, kind: 'end',
     note: money.profit === null
-      ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
+      ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${onlyStoreCostsMissing(money) ? storeCostsTip(money) : money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
       : `${profitSentence(money)}${guessedLine(money)}\nNet marj ${formatPercent(money.margin)}` })
   const low = Math.min(0, ...rows.flatMap(row => [row.from, row.to]))
   const span = Math.max(1, Math.max(money.total, ...rows.flatMap(row => [row.from, row.to])) - low)
@@ -129,12 +131,13 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
 export function EstimateGaps({ money, shown }: { money: Money; shown: boolean }) {
   const { gaps } = money
   const partly = money.cost !== null && (money.costCoverage ?? 1) < 1
-  if (!partly && money.cost !== null && !gaps.platforms.length && !gaps.lines.length && gaps.commission !== 'all') return null
+  if (!partly && money.cost !== null && !money.storeUncosted && !gaps.platforms.length && !gaps.lines.length && gaps.commission !== 'all') return null
   return <dl className="reports-bridge-gaps" aria-label="Tahminin kapsamı">
     {money.cost === null && <div><dt>Ürün Maliyeti<small>Ürün kartında girilmedi</small></dt><dd><span>Kâr hesaplanamadı</span></dd></div>}
-    {partly && <div><dt>Maliyeti Girili<small>{money.uncosted > 0 ? `${formatNumber(money.uncosted)} adet eksik, ${money.profit === null ? 'kâr hesaplanamadı' : 'maliyeti tahmini'}` : 'Satılan adetlerin payı'}</small></dt><dd>
+    {partly && <div><dt>Maliyeti Girili<small>{money.uncosted > 0 ? `${formatNumber(money.uncosted)} adet eksik, ${money.estimated > 0 ? 'maliyeti tahmini' : 'kâr hesaplanamadı'}` : 'Satılan adetlerin payı'}</small></dt><dd>
       <Progress value={money.costCoverage} shown={shown} /><b>{formatPercent(money.costCoverage)}</b>
     </dd></div>}
+    {money.storeUncosted > 0 && <div><dt>Shopify Sipariş Masrafları<small>Mağaza ayarlarında girilmedi</small></dt><dd><span>{formatCount(money.storeUncosted)} sipariş, kâr hesaplanamadı</span></dd></div>}
     {gaps.platforms.length > 0 && <div><dt>Kargo ve Hizmet Bedeli<small>Düşülmedi</small></dt><dd>
       <span className="reports-bridge-chips">{gaps.platforms.map(code => <span key={code}><PlatformSquareMark code={code} name={platformName(code)} />{platformName(code)}</span>)}</span>
     </dd></div>}
@@ -207,7 +210,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
       { key: 'returnBilled', label: 'Faturalı İade Kargosu', value: returnBilled, note: `${formatCount(cargo.returnBilledOrders ?? 0)} iade.` },
       { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol gönderim ve iadeleri, mağazanın kargo tarifesiyle.' },
       { key: 'platformReal', label: 'Diğer Platformlar, Kayıttan', value: cargo.platformReal ?? 0, note: `${formatCount(cargo.platformBilledOrders ?? 0)} sipariş, pazaryerinin kestiği tutar.` },
-      { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated, note: `${formatCount((cargo.platformOrders ?? 0) - (cargo.platformBilledOrders ?? 0))} sipariş, 2026 tarifelerinden tahmini.` },
+      { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated, note: `${formatCount((cargo.platformOrders ?? 0) - (cargo.platformBilledOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0))} sipariş, 2026 tarifelerinden tahmini.` },
       { key: 'cargoApart', label: 'Siparişe Bağlanamayan Kargo', value: apart(['CARGO']), note: unlinkedMeaning.CARGO }
     ]
     const platforms = byPlatform(channelSum(data, channel => channel.estimatedCargo + channelAmount(channel, ['CARGO'])), apart(['CARGO']), total)

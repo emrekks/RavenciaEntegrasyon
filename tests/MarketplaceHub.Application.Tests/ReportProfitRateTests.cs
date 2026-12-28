@@ -29,7 +29,8 @@ public sealed class ReportProfitRateTests
             new Dictionary<Guid, ReportChannelView> { [store] = new(store, "SHOPIFY", "Shopify", false) },
             [new() { Id = order, ConnectionId = store, OrderNumber = "S-1", DerivedStatus = "DELIVERED", Amount = amount, LineValue = amount, RealAt = at, OrderedAt = at }],
             new Dictionary<Guid, ReportOrderExtra>(), lines, new Dictionary<Guid, ReportLineExtra>(), [], [],
-            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false);
+            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false,
+            StoreCosts: new Dictionary<Guid, StoreOrderCosts> { [store] = StoreOrderCosts.Host });
         var previous = input with { Period = new ReportPeriod(Day.AddDays(-1), Day.AddDays(-1), Start.AddDays(-1), Start), Orders = [], Lines = [] };
         return ReportBuilder.Build(input, previous, new Dictionary<Guid, decimal>());
     }

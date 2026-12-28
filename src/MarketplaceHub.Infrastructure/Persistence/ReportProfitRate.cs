@@ -35,7 +35,7 @@ public sealed record ReportProfitCost(bool Usable, decimal Known, decimal Estima
 // its cargo and per-sale fees, each with what the period charged of it tied to none of its orders), the net VAT, the
 // product cost (ReportProfitCost: with the estimate for the units without one) and the deductions no order carries; over
 // that product cost. Null where the page shows no profit: no order with an amount, no cost entered, or less than 95 % of
-// the kept units with a cost (the page shows "Maliyet Eksik" then). Stok's Tahmini Kâr averages it over the last whole
+// the kept units with a cost (the page shows "Maliyet Eksik" then), an own store's orders with no order costs entered. Stok's Tahmini Kâr averages it over the last whole
 // months (ReportsService.ProfitRateAsync).
 internal static class ReportProfitRate
 {
@@ -49,6 +49,7 @@ internal static class ReportProfitRate
         if (summary.OrdersWithAmount == 0) return null;
         var costs = data.Costs;
         var finance = costs is { Commission: not null, Cargo: not null } ? costs : null;
+        if (finance?.Cargo is { StoreCostsMissingOrders: > 0 }) return null;
         // The period's deductions tied to none of its orders, from Trendyol's statement only, largest first (unlinkedDeductions).
         var apart = (costs?.Source == "trendyol-finance" ? costs.Unlinked ?? [] : [])
             .Where(line => line.IsCost && line.Amount != 0m).OrderByDescending(line => line.Amount).ToList();

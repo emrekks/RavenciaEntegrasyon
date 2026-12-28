@@ -625,7 +625,7 @@ internal static class ReportCosts
     private static string? StoreCostsMissingNote(ReportCostsView costs, CultureInfo tr) =>
         costs.Cargo is { StoreCostsMissingOrders: > 0 and var missing }
             ? $"Eksik: kargo ve ödeme kesintisi. {missing.ToString("N0", tr)} Shopify siparişinin mağazası sipariş masraflarını girmemiş; "
-                + "bu siparişlerin kargosu ve kart kesintisi masraflara girmedi, Net Kâr gerçekte olduğundan yüksek görünebilir."
+                + "bu siparişlerin kargosu ve kart kesintisi bilinmediği için Net Kâr hesaplanmaz."
             : null;
 
     // The orders whose commission the marketplace's own record gave (Trendyol's settlement, Hepsiburada's commission

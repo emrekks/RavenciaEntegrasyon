@@ -23,6 +23,9 @@ import {
   moneyBreakdown,
   profitReason,
   missingCostTip,
+  onlyStoreCostsMissing,
+  storeCostsMissing,
+  storeCostsTip,
   signedTl,
   type Kpi,
   KpiStrip,
@@ -192,10 +195,11 @@ function PeriodCard({ data }: { data: ReportSales }) {
 // How much of the cost is entered, said only when some of it is missing: with the estimate when the profit is shown.
 const costCoverageText = (money: Money) => (money.costCoverage ?? 0) >= 1 ? ''
   : money.profit !== null ? `Satılan adetlerin ${formatPercent(money.costCoverage)} kadarının maliyeti girili. ${money.estimate}`
+    : onlyStoreCostsMissing(money) ? `Satılan adetlerin ${formatPercent(money.costCoverage)} kadarının maliyeti girili.`
     : `Satılan adetlerin ${formatPercent(money.costCoverage)} kadarının maliyeti girili; Net Kâr, en az %95'inin maliyeti girilince hesaplanır.`
 
 // The sentence the profit's other figures (per order, per unit, the margin before advertising) add while it is unknown.
-const profitLater = (money: Money | null) => (money?.uncosted ?? 0) > 0 ? ' Satılan adetlerin en az %95\'inin maliyeti girilince hesaplanır.' : ' Ürün maliyeti girilince hesaplanır.'
+const profitLater = (money: Money | null) => onlyStoreCostsMissing(money) ? ` ${storeCostsTip(money)}` : (money?.uncosted ?? 0) > 0 ? ' Satılan adetlerin en az %95\'inin maliyeti girilince hesaplanır.' : ' Ürün maliyeti girilince hesaplanır.'
 
 // The period's six figures in one strip: Net Ciro (sales less returns, owner 14 Nov 2026), the estimated net profit, its
 // margin over Net Ciro and over the product cost, the orders and the units sold, each against the previous period.
@@ -364,7 +368,10 @@ function orderMetrics(data: ReportSales, money: Money | null): Metric[] {
   const profit = money?.profit ?? null
   const finance = financeCosts(data)
   const cargo = finance?.cargo ?? null
-  const cargoOrders = finance && cargo ? finance.financeOrders + (cargo.platformOrders ?? 0) : 0
+  // The orders whose cargo is known; the average per unit is over every kept unit, so it needs all of them.
+  const uncosted = cargo?.storeCostsMissingOrders ?? 0
+  const cargoOrders = finance && cargo ? finance.financeOrders + (cargo.platformOrders ?? 0) - uncosted : 0
+  const uncostedNote = uncosted > 0 ? ` ${storeCostsMissing(uncosted)}` : ''
   const taken = money?.deductions.filter(part => part.key === 'commission' || part.key === 'fees') ?? []
   const marketplaceTaken = taken.length ? taken.reduce((sum, part) => sum + part.value, 0) : null
   return [
@@ -374,10 +381,10 @@ function orderMetrics(data: ReportSales, money: Money | null): Metric[] {
     { key: 'profit', label: 'Sipariş Başına Kâr', value: profit === null || now.ordersWithAmount === 0 ? '—' : signedTl(profit / now.ordersWithAmount), tone: profit !== null && profit < 0 ? 'bad' : undefined,
       note: `Bir siparişe düşen ortalama ${profitWord(money)}.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
     { key: 'cargo', label: 'Sipariş Başına Kargo', value: finance && cargo && cargoOrders > 0 ? formatTl(cargo.combined / cargoOrders) : '—',
-      note: `Bir siparişin ortalama kargo ücreti.${finance && cargo ? '' : ` ${notRead}`}` },
+      note: `Bir siparişin ortalama kargo ücreti.${finance && cargo ? uncostedNote : ` ${notRead}`}` },
     // The same cargo over the units the customers kept: the denominator of Adet Başına Kâr, so the two compare.
-    { key: 'unitCargo', label: 'Adet Başına Kargo', value: finance && cargo && cargoOrders > 0 && now.keptQuantity > 0 ? formatTl(cargo.combined / now.keptQuantity) : '—',
-      note: `Müşteride kalan bir ürüne düşen ortalama kargo; iadelerin kargosu da dahildir.${finance && cargo && cargoOrders > 0 ? '' : ` ${notRead}`}` },
+    { key: 'unitCargo', label: 'Adet Başına Kargo', value: finance && cargo && cargoOrders > 0 && uncosted === 0 && now.keptQuantity > 0 ? formatTl(cargo.combined / now.keptQuantity) : '—',
+      note: `Müşteride kalan bir ürüne düşen ortalama kargo; iadelerin kargosu da dahildir.${uncosted > 0 ? uncostedNote : finance && cargo && cargoOrders > 0 ? '' : ` ${notRead}`}` },
     // The marketplaces' share of an order: the commission and the fees (service fee, withholding tax) of the bridge's
     // Pazaryeri Masrafları and Stopaj, from the same account.
     { key: 'fees', label: 'Sipariş Başına Kesinti', value: marketplaceTaken === null || noAmount ? '—' : formatTl(marketplaceTaken / now.ordersWithAmount),
