@@ -112,10 +112,30 @@ it('lists a card of many colours by its colours, each with its own sold-out size
   // No picture of its own: the neutral mark, never another colour's.
   expect(modal()!.querySelector('.rr-lowc img')).toBeNull()
   await act(async () => modal()!.querySelector<HTMLButtonElement>('.rr-lowc-h')!.click())
-  expect([...modal()!.querySelectorAll('.rr-lowv b')].map(size => size.textContent)).toEqual(['Beden: 2XL', 'Beden: L', 'Beden: XL'])
+  expect([...modal()!.querySelectorAll('.rr-lowv b')].map(size => size.textContent)).toEqual(['Beden: L', 'Beden: XL', 'Beden: 2XL'])
 
   await press('Tükenen Varyantlar', modal()!)
   await waitFor(() => text().includes('1 model, 2 renk, 4 eksik varyant'))
   await openModel()
   expect(rows()).toEqual(['Lacivert3 eksik varyant', 'Pembe1 eksik varyant'])
+})
+
+// Owner, 28 Dec 2026: the sizes stood by name (2XL, L, XL); they go small to large on both tabs, numbered sizes too.
+it('lists the sold-out sizes of a colour small to large on both tabs', async () => {
+  const card = (name: string, sizes: string[]) => testProduct({ id: `p-${name}`, title: `Triko ${name}`, modelCode: 'RYP001', familyKey: 'model:b1:ryp001',
+    variants: sizes.map(size => testVariant({ id: `${name}-${size}`, productId: `p-${name}`, sku: `${name}-${size}`, modelCode: 'RYP001', optionSignature: `Renk:${name}|Beden:${size}`, onHand: 0 })) })
+  state.LOW = state.GAP = [card('Bej', ['4XL', '2XL', 'L', '5XL', 'S', 'XL', '3XL', 'M']), card('Mavi', ['100', '42', '38'])]
+  show()
+  await open()
+  const sizesOf = async (index: number) => {
+    await act(async () => modal()!.querySelectorAll<HTMLButtonElement>('.rr-lowc-h')[index].click())
+    return [...modal()!.querySelectorAll('.rr-lowv b')].map(size => size.textContent!.replace('Beden: ', ''))
+  }
+  for (const tab of ['Düşük Stok Renkleri', 'Tükenen Varyantlar']) {
+    await press(tab, modal()!)
+    await waitFor(() => text().includes('1 model, 2 renk, 11 eksik varyant'))
+    await openModel()
+    expect(await sizesOf(0)).toEqual(['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'])
+    expect(await sizesOf(1)).toEqual(['38', '42', '100'])
+  }
 })
