@@ -67,6 +67,7 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     // One tenant's part of the pass. What its database reads and writes and its requests throw ends its turn and no other's.
     private async Task<PushPassResult> TurnAsync(Guid tenantId, CancellationToken ct)
     {
+        using var part = db.ServeTenant(tenantId);
         try
         {
             var removed = await PushDeviceStore.RemoveOfEndedSessionsAsync(db, tenantId, ct);

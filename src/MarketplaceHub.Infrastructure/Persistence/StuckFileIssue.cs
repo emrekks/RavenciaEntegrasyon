@@ -21,7 +21,11 @@ internal static class StuckFileIssue
         var limit = now - Age;
         var recorder = new IssueRecorder(db);
         var stuck = refused.Where(item => item.Value < limit).Select(item => item.Key).ToHashSet();
-        foreach (var tenantId in stuck) await recorder.RecordAsync(tenantId, Key, Code, Summary, now, cancellationToken);
+        foreach (var tenantId in stuck)
+        {
+            using var part = db.ServeTenant(tenantId);
+            await recorder.RecordAsync(tenantId, Key, Code, Summary, now, cancellationToken);
+        }
 
         var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@StuckFileIssue.ReviewAsync").AsNoTracking()
             .Where(issue => issue.TenantId != null && issue.Code == Code && issue.Status != IssueStatus.Resolved)
@@ -33,7 +37,9 @@ internal static class StuckFileIssue
                     && (x.Status == OperationalDataMaintenanceService.PurgePendingStatus || x.Status == PanelFactoryResetService.FileDropStatus), cancellationToken)
                 || await db.FileAssetArchives.AcrossTenants("FileAssetArchive@StuckFileIssue.ReviewAsync").AnyAsync(x => x.TenantId == tenantId
                     && x.FailureReason == ProductMediaArchiveService.DeleteRefused && x.UpdatedAt < limit, cancellationToken);
-            if (!waiting) await recorder.ResolveAsync(tenantId, Key, now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);
+            if (waiting) continue;
+            using var part = db.ServeTenant(tenantId);
+            await recorder.ResolveAsync(tenantId, Key, now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);
         }
         await db.SaveChangesAsync(cancellationToken);
     }

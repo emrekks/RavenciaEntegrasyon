@@ -13,7 +13,7 @@ internal static class PushModelConfiguration
         builder.Entity<PushDevice>(entity =>
         {
             entity.ToTable("push_devices", "ops", table => table.HasCheckConstraint("ck_push_devices_environment", "\"Environment\" IN ('PRODUCTION','SANDBOX')"));
-            entity.HasKey(x => x.Id);
+            entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.DeviceToken).HasMaxLength(200); entity.Property(x => x.Environment).HasMaxLength(16); entity.Property(x => x.LastErrorCode).HasMaxLength(64);
             // One owner per phone (PushDeviceStore.RegisterAsync).
             entity.HasIndex(x => new { x.DeviceToken, x.Environment }).IsUnique();
@@ -31,7 +31,7 @@ internal static class PushModelConfiguration
         builder.Entity<PushClaim>(entity =>
         {
             entity.ToTable("push_claims", "ops"); entity.HasKey(x => x.NotificationId);
-            entity.HasOne<PanelNotification>().WithOne().HasForeignKey<PushClaim>(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PanelNotification>().WithOne().HasForeignKey<PushClaim>(x => new { x.TenantId, x.NotificationId }).HasPrincipalKey<PanelNotification>(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<PushDelivery>(entity =>
@@ -43,8 +43,9 @@ internal static class PushModelConfiguration
             entity.HasIndex(x => new { x.NotificationId, x.DeviceId }).IsUnique();
             // The sender's queue.
             entity.HasIndex(x => x.NextAttemptAt).HasFilter("\"State\" = 'PENDING'");
-            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<PushDevice>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => new { x.TenantId, x.NotificationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => x.DeviceId);
+            entity.HasOne<PushDevice>().WithMany().HasForeignKey(x => new { x.TenantId, x.DeviceId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }

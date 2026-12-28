@@ -56,7 +56,7 @@ public static class OperationalIssueAlerts
         var utcNow = now.ToUniversalTime();
         var offerSince = utcNow - OfferWindow;
         var offer = OperationalIssueKinds.OfferUnsendable;
-        var candidates = await db.OperationalIssues.AsNoTracking().OfOpenTenants(db).Where(SeenMarks.IssueUnseen)
+        var candidates = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueAlerts.RaiseAsync", "PlatformConnection@OperationalIssueAlerts.RaiseAsync").AsNoTracking().OfOpenTenants(db).Where(SeenMarks.IssueUnseen)
             .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.NotifiedOpenCount < x.OpenCount
                 && (x.Kind != offer || (x.ReopenedAt ?? x.FirstSeenAt) > offerSince)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")))
@@ -67,7 +67,7 @@ public static class OperationalIssueAlerts
         if (candidates.Count == 0) return 0;
         // The problems the bell's rows of the last week announced, and those of the last day (the quiet time).
         var kept = utcNow - PanelNotificationPolicy.Retention;
-        var rows = await db.PanelNotifications.AsNoTracking()
+        var rows = await db.PanelNotifications.AcrossTenants("PanelNotification@OperationalIssueAlerts.RaiseAsync").AsNoTracking()
             .Where(x => x.UserId == null && x.CreatedAt > kept && (x.ClientKey.StartsWith(KeyPrefix) || x.ClientKey.StartsWith(SummaryPrefix)))
             .Select(x => new { x.ClientKey, x.Payload, x.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -84,7 +84,7 @@ public static class OperationalIssueAlerts
         var silent = candidates.Where(x => rangRecently.Contains(x.Id)).ToList();
         var ringing = candidates.Where(x => !rangRecently.Contains(x.Id)).ToList();
         var connectionIds = ringing.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
-        var connections = connectionIds.Length == 0 ? [] : await db.PlatformConnections.AsNoTracking()
+        var connections = connectionIds.Length == 0 ? [] : await db.PlatformConnections.AcrossTenants("PlatformConnection@OperationalIssueAlerts.RaiseAsync").AsNoTracking()
             .Where(x => connectionIds.Contains(x.Id))
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName })
             .ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
@@ -166,6 +166,7 @@ public static class OperationalIssueAlerts
         var dayStart = DayStart(day);
         foreach (var tenantEntries in entries.GroupBy(x => x.TenantId))
         {
+            using var part = db.ServeTenant(tenantEntries.Key);
             var already = await db.PanelNotifications.AsNoTracking().CountAsync(x => x.TenantId == tenantEntries.Key && x.UserId == null && x.CreatedAt >= dayStart && x.ClientKey.StartsWith(KeyPrefix), cancellationToken);
             var room = Math.Max(0, DailyCap - already);
             foreach (var entry in tenantEntries.Take(room))
@@ -177,11 +178,16 @@ public static class OperationalIssueAlerts
         // rows) announces it again. Written in SQL without a concurrency check: an owner's "Görüldü" saved meanwhile retries on
         // its own (OperationalIssueService). Offers are not written (see above).
         foreach (var issue in silent.Concat(ringing).Where(x => x.Kind != offer))
+        {
+            using var part = db.ServeTenant(issue.TenantId);
             await db.OperationalIssues.Where(x => x.Id == issue.Id && x.OpenCount == issue.OpenCount && x.NotifiedOpenCount < issue.OpenCount)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.NotifiedOpenCount, issue.OpenCount), cancellationToken);
+        }
         // A problem marked "Görüldü" while this pass wrote its entry: the entry is read, as the mark reads its entries.
         var ids = candidates.Select(x => x.Id).ToArray();
-        foreach (var seen in (await db.OperationalIssues.AsNoTracking().Where(x => ids.Contains(x.Id) && x.AcknowledgedAt != null).Select(x => new { x.Id, x.TenantId }).ToListAsync(cancellationToken)).GroupBy(x => x.TenantId!.Value))
+        var acknowledged = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueAlerts.RaiseAsync").AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && x.AcknowledgedAt != null).Select(x => new { x.Id, x.TenantId }).ToListAsync(cancellationToken);
+        foreach (var seen in acknowledged.GroupBy(x => x.TenantId!.Value))
             await ReadForAsync(db, seen.Key, seen.Select(x => x.Id).ToList(), utcNow, cancellationToken);
         return written;
     }
@@ -190,6 +196,7 @@ public static class OperationalIssueAlerts
     // that names one of them, and a day's summary once no problem entry of that day is unread.
     public static async Task ReadForAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> issueIds, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(tenantId);
         if (issueIds.Count == 0) return;
         var utcNow = now.ToUniversalTime();
         var unread = await db.PanelNotifications

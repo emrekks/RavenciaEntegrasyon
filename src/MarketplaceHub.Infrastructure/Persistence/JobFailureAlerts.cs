@@ -75,7 +75,7 @@ public static class JobFailureAlerts
         // that rang before stays until the owner marks it, as every review does (OpenJobFailures); the job itself is not touched.
         var reviewed = stopped.Where(job => job.Status == "MANUAL_REVIEW" && InvoiceOf(job) is not null).ToList();
         var (reviewTenants, reviewInvoices) = (reviewed.Select(job => job.TenantId).Distinct().ToArray(), reviewed.Select(job => InvoiceOf(job)!.Value).Distinct().ToArray());
-        var ofReviews = reviewed.Count == 0 ? [] : await db.Invoices.AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
+        var ofReviews = reviewed.Count == 0 ? [] : await db.Invoices.AcrossTenants("Invoice@JobFailureAlerts.RaiseAsync").AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
             .Select(x => new
             {
                 x.TenantId,
@@ -103,7 +103,7 @@ public static class JobFailureAlerts
 
         var tenantIds = candidates.Select(item => item.Job.TenantId).Distinct().ToArray();
         var keys = candidates.Select(item => item.Key).Distinct().ToArray();
-        var written = (await db.PanelNotifications.AsNoTracking()
+        var written = (await db.PanelNotifications.AcrossTenants("PanelNotification@JobFailureAlerts.RaiseAsync").AsNoTracking()
                 .Where(x => tenantIds.Contains(x.TenantId) && keys.Contains(x.ClientKey))
                 .Select(x => new { x.TenantId, x.ClientKey })
                 .ToListAsync(cancellationToken))
@@ -121,6 +121,7 @@ public static class JobFailureAlerts
         var toWrite = new List<(StoppedRow Job, JobFailureAlertPolicy.Kind Kind, string Key)>();
         foreach (var group in fresh.GroupBy(item => (item.Job.TenantId, Day: JobFailureAlertPolicy.DayOf(item.Key), Invoices: JobFailureAlertPolicy.IsInvoiceKey(item.Key))))
         {
+            using var part = db.ServeTenant(group.Key.TenantId);
             var (tenantId, day, invoices) = group.Key;
             var dayPrefix = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix + day)}:%";
             var invoicePrefix = $"{CatalogText.EscapeLike($"{JobFailureAlertPolicy.KeyPrefix}{day}:{JobFailureAlertPolicy.InvoiceKeyPart}")}%";
@@ -136,6 +137,7 @@ public static class JobFailureAlerts
         }
         foreach (var (job, kind, key) in toWrite)
         {
+            using var part = db.ServeTenant(job.TenantId);
             var connection = job.ConnectionId is { } connectionId && connections.TryGetValue((job.TenantId, connectionId), out var found) ? found : null;
             var platformCode = connection?.PlatformCode.ToUpperInvariant();
             var storeName = Clip(connection?.DisplayName, 160);
@@ -195,7 +197,7 @@ public static class JobFailureAlerts
     // query without a tenant condition on 19 Dec 2026). The answer is the same: it is keyed by (TenantId, Id) and looked up by the job's own
     // tenant, and the tenants are those of the alerts.
     internal static IQueryable<PlatformConnection> Connections(AppDbContext db, Guid[] tenantIds, Guid[] connectionIds) =>
-        db.PlatformConnections.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && connectionIds.Contains(x.Id));
+        db.PlatformConnections.AcrossTenants("PlatformConnection@JobFailureAlerts.Connections").AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && connectionIds.Contains(x.Id));
 
     // The invoice of a job that rings per invoice; null for every other job.
     private static Guid? InvoiceOf(StoppedRow job) => Guid.TryParse(job.InvoiceId, out var invoiceId) ? invoiceId : null;

@@ -216,24 +216,26 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         var active = await LinkedCardAsync(seed, "Satışta", ProductStatus.Active);
         var archived = await LinkedCardAsync(seed, "Kapalı", ProductStatus.Archived);
         var draft = await LinkedCardAsync(seed, "Taslak", ProductStatus.Draft);
-        // The check counts every tenant's cards; here it runs on a context holding the tenant filter, so only this test's are seen.
+        // The check counts every tenant's cards, so what other tests left is taken off.
         async Task<int> CountAsync()
         {
-            await using var db = TestDb.NewFor(seed.Tenant.Id, new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TimeProvider);
+            await using var db = fixture.CreateContext();
             return await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         }
+        await SetWarrantiesAsync([], [(active.ModelId, 0), (archived.ModelId, 0), (draft.ModelId, 0)]);
+        var others = await CountAsync();
 
         // Card and model empty: the two cards that are not drafts count.
         await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
-        Assert.Equal(2, await CountAsync());
+        Assert.Equal(others + 2, await CountAsync());
 
         // The cards hold 0, the models stay empty: still counted (the model is what every reader sees).
         await SetWarrantiesAsync([(active.CardId, 0), (archived.CardId, 0), (draft.CardId, 0)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
-        Assert.Equal(2, await CountAsync());
+        Assert.Equal(others + 2, await CountAsync());
 
         // The cards empty, the models hold 0: not counted.
         await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, 0), (archived.ModelId, 0), (draft.ModelId, 0)]);
-        Assert.Equal(0, await CountAsync());
+        Assert.Equal(others, await CountAsync());
         Assert.Equal(((int?)0, (int?)0, (int?)0), (await WarrantyAsync(active.CardId), await WarrantyAsync(archived.CardId), await WarrantyAsync(draft.CardId)));
 
         // Nothing written by the counts.

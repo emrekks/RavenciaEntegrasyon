@@ -131,6 +131,7 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         var unresolved = new List<ExternalEffectRecord>();
         foreach (var effect in open)
         {
+            using var part = db.ServeTenant(effect.TenantId);
             if (effect.ConnectionId is not null && effect.Action is not null)
             {
                 var decision = decisions[effect.Id];
@@ -171,7 +172,11 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         }
         if (changed > 0) await db.SaveChangesAsync(cancellationToken);
         // No check is left to say it: the bell tells each action closed without an outcome.
-        foreach (var effect in unresolved) await ExternalEffectUnresolvedNotice.RaiseAsync(db, effect, now, cancellationToken);
+        foreach (var effect in unresolved)
+        {
+            using var part = db.ServeTenant(effect.TenantId);
+            await ExternalEffectUnresolvedNotice.RaiseAsync(db, effect, now, cancellationToken);
+        }
         return changed;
     }
 

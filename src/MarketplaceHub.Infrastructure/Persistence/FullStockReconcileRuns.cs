@@ -721,6 +721,7 @@ internal static class FullStockReconcileRuns
     // for is kept in its own reason.
     private static async Task EndStuckAsync(AppDbContext db, FullStockReconcileRun run, int minutes, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(run.TenantId);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
         var paused = run.Status == FullStockReconcilePolicy.Paused;
         if (paused && !string.IsNullOrWhiteSpace(run.PauseReason) && run.PauseReason != FullStockReconcilePolicy.StoppedReason)
@@ -745,6 +746,7 @@ internal static class FullStockReconcileRuns
     // False when another pass took the slot first.
     private static async Task<bool> StartScheduleAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileSchedule due, DateTimeOffset slot, bool global, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(due.TenantId);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await LockTenantAsync(db, due.TenantId, cancellationToken);
         var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
@@ -876,6 +878,7 @@ internal static class FullStockReconcileRuns
     // (its read, the proof's delay): its round is not brought forward.
     private static async Task<int> WatchRunAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, bool global, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(run.TenantId);
         var changed = 0;
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, run.TenantId, run.ConnectionId, cancellationToken);

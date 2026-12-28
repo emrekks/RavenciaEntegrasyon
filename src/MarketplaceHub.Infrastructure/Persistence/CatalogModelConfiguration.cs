@@ -171,8 +171,10 @@ internal static class CatalogModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.ProductId }).IsUnique();
             entity.Property(x => x.MeasurementsJson).HasColumnType("jsonb");
             entity.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.FileAssetId).OnDelete(DeleteBehavior.SetNull);
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.LastGeneratedAssetId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => x.FileAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => x.LastGeneratedAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.LastGeneratedAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<ProductModelSizeChart>(entity =>
         {
@@ -182,7 +184,8 @@ internal static class CatalogModelConfiguration
             // Derived from the cards' charts: it goes with its model.
             entity.HasOne<ProductModel>().WithMany().HasForeignKey(x => new { x.TenantId, x.ModelId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             // KATALOG-14 phase D4: the model's chart picture, as a card chart's (a deleted file leaves no chart).
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.FileAssetId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => x.FileAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.SetNull);
         });
         builder.Entity<AiUsageLog>(entity =>
         {
@@ -202,7 +205,8 @@ internal static class CatalogModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.ProductId, x.VariantId, x.SortOrder }).IsUnique().AreNullsDistinct(false);
             entity.HasOne<Product>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProductId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.FileAssetId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.FileAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             // KATALOG-15: as products.FamilyId, tenant-scoped, ON DELETE SET NULL ("FamilyId") in the database.
             entity.HasOne<ProductModel>().WithMany().HasForeignKey(x => new { x.TenantId, x.FamilyId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.SetNull);
             entity.HasIndex(x => x.FamilyId);

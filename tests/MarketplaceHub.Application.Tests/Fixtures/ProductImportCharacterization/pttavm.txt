@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 284 sha 4C3DC626146E2BBB
+statements 284 sha 32416A340A7F0C7C
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

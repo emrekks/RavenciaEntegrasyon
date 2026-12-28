@@ -632,13 +632,14 @@ public sealed class InstantNotificationService(
     public async Task<int> RetryConnectionWebhooksAsync(CancellationToken cancellationToken)
     {
         await ResolveQuietCallsRejectedAsync(cancellationToken);
-        var pending = await db.OperationalIssues.AsNoTracking().OfOpenTenants(db)
+        var pending = await db.OperationalIssues.AcrossTenants("OperationalIssue@InstantNotificationService.RetryConnectionWebhooksAsync").AsNoTracking().OfOpenTenants(db)
             .Where(x => x.TenantId != null && x.Status != IssueStatus.Resolved && (x.DedupeKey.StartsWith(PausePendingPrefix) || x.DedupeKey.StartsWith(ResumePendingPrefix)))
             .Select(x => new { TenantId = x.TenantId!.Value, x.DedupeKey })
             .ToListAsync(cancellationToken);
         var done = 0;
         foreach (var item in pending)
         {
+            using var part = db.ServeTenant(item.TenantId);
             var pause = item.DedupeKey.StartsWith(PausePendingPrefix, StringComparison.Ordinal);
             if (!Guid.TryParseExact(item.DedupeKey[(pause ? PausePendingPrefix : ResumePendingPrefix).Length..], "N", out var connectionId)) continue;
             try
@@ -665,12 +666,13 @@ public sealed class InstantNotificationService(
         // Registrations whose opening ended unclear (a timeout or server fault) and that are old enough not to be in
         // flight: the marketplace's list decides whether they are adopted or removed.
         db.ChangeTracker.Clear();
-        var unclearConnections = await (from subscription in db.WebhookSubscriptions.AsNoTracking().OfOpenTenants(db)
+        var unclearConnections = await (from subscription in db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@InstantNotificationService.RetryConnectionWebhooksAsync").AsNoTracking().OfOpenTenants(db)
                                         join connection in db.PlatformConnections.AsNoTracking() on new { subscription.TenantId, subscription.ConnectionId } equals new { connection.TenantId, ConnectionId = connection.Id }
                                         where subscription.Status == "ACTIVE" && subscription.ExternalSubscriptionId == null && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify)
                                         select connection).Distinct().ToListAsync(cancellationToken);
         foreach (var connection in unclearConnections)
         {
+            using var part = db.ServeTenant(connection.TenantId);
             try
             {
                 db.ChangeTracker.Clear();
@@ -891,6 +893,7 @@ public sealed class InstantNotificationService(
         var reactivated = 0;
         foreach (var subscription in subscriptions)
         {
+            using var part = db.ServeTenant(subscription.TenantId);
             // One connection's fault (a database error, an unreachable marketplace) does not end the pass for the others,
             // nor the pending webhook retries that run after it in the same hourly step.
             try

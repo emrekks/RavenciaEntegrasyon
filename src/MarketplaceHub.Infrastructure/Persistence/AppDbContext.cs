@@ -7,7 +7,10 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -40,6 +43,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // The tenant the filter admits, read by EF each time a filtered query runs; null lets every row through.
     // Only EF asks here; F5's scope requirement sees each filtered query by it (TenantIsolationChecks). Our own code asks TenantScopeId.
     internal Guid? TenantFilterTenantId => _tenantQueryScope is not { } scope ? null : scope.Checks is { } checks ? checks.OnFilteredQuery(scope.TenantId) : scope.TenantId;
+
+    internal TenantQueryScope? TenantScope => _tenantQueryScope;
 
     internal Guid? TenantScopeId => _tenantQueryScope?.TenantId;
 
@@ -183,6 +188,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProductImportSession> ProductImportSessions => Set<ProductImportSession>();
     public DbSet<ProductImportStagingRecord> ProductImportStagingRecords => Set<ProductImportStagingRecord>();
     public DbSet<CatalogStructureRun> CatalogStructureRuns => Set<CatalogStructureRun>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Conventions.Replace<ForeignKeyIndexConvention>(services => new TenantLinkIndexConvention(services.GetRequiredService<ProviderConventionSetBuilderDependencies>()));
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -512,6 +520,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             {
                 var now = _timeProvider.GetUtcNow();
                 if (modelIds.Count == 0) continue;
+                using var part = this.ServeTenantIfNone(tenantId);
                 try { await ProductModelValues.RefreshAsync(this, tenantId, modelIds, now, CancellationToken.None); }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -627,7 +636,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         try { await ProductModelLinks.AfterSaveAsync(this, models, now, CancellationToken.None); }
         catch (Exception exception) when (Database.CurrentTransaction is null && exception is not OperationCanceledException)
         {
-            foreach (var tenantId in models.Tenants.ToList()) await ProductModelLinks.RecordLinkFailureAsync(this, tenantId, exception, now);
+            foreach (var tenantId in models.Tenants.ToList())
+            {
+                using var part = this.ServeTenantIfNone(tenantId);
+                await ProductModelLinks.RecordLinkFailureAsync(this, tenantId, exception, now);
+            }
         }
     }
 
