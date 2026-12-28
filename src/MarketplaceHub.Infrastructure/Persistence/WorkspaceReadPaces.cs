@@ -25,7 +25,8 @@ internal static class WorkspaceReadPaces
            select new WorkspaceReadRule(platform, read, bounds.MinimumSeconds, bounds.MaximumSeconds, ScheduledJobProducer.DefaultPolicyValues(configuration, platform, read)!.Value.IntervalSeconds, bounds.RequestsPerRun, bounds.RequestsPerMinute)
     ];
 
-    // Brings the workspace's rows to its package's pace. A repeat changes nothing. A row the workspace saves at the same moment (it switches
+    // Brings the workspace's rows to its package's pace; the rows that send (a write permission, the resend of what waits) are not a read's
+    // and stay as they are. A repeat changes nothing. A row the workspace saves at the same moment (it switches
     // the read on or off) is read again.
     public static async Task<bool> ApplyAsync(AppDbContext db, Guid tenantId, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -38,7 +39,7 @@ internal static class WorkspaceReadPaces
             var platforms = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId && connection.Status != ConnectionStatus.Deleted)
                 .ToDictionaryAsync(connection => connection.Id, connection => connection.PlatformCode, cancellationToken);
             foreach (var policy in await db.ConnectionSyncPolicies.Where(row => row.TenantId == tenantId).ToListAsync(cancellationToken))
-                if (platforms.TryGetValue(policy.ConnectionId, out var platform) && ScheduledJobProducer.DefaultPolicyValues(configuration, platform, policy.ResourceType) is { } defaults)
+                if (!Sends(policy.ResourceType) && platforms.TryGetValue(policy.ConnectionId, out var platform) && ScheduledJobProducer.DefaultPolicyValues(configuration, platform, policy.ResourceType) is { } defaults)
                     Pace(policy, defaults with { IntervalSeconds = given.TryGetValue((platform, policy.ResourceType), out var seconds) ? seconds : defaults.IntervalSeconds });
             foreach (var schedule in await db.FullStockReconcileSchedules.Where(row => row.TenantId == tenantId).ToListAsync(cancellationToken))
                 if (platforms.TryGetValue(schedule.ConnectionId, out var platform))
@@ -69,6 +70,8 @@ internal static class WorkspaceReadPaces
         var frequency = PlatformProfile.TryOfIgnoreCase(platformCode) is { ReadsStockPerVariant: false } ? FullStockReconcilePolicy.Daily : package.FullStockFrequency;
         return (frequency, FullStockReconcilePolicy.SubDaily(frequency) ? FullStockReconcileModes.Diff : null);
     }
+
+    private static bool Sends(string resourceType) => MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType) || ScheduledJobProducer.IsStockReconcilePolicy(resourceType);
 
     private static void Pace(ConnectionSyncPolicy policy, (int IntervalSeconds, int OverlapSeconds, int JitterSeconds) pace)
     {

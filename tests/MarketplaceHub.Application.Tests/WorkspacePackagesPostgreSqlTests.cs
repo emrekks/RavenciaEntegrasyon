@@ -122,9 +122,10 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal((120, 600, 5, true, (int?)null), rows.Orders[store]);
             Assert.Equal((FullStockReconcilePolicy.Off, null, FullStockReconcilePolicy.Every4Hours, FullStockReconcileModes.Diff), rows.Schedules[store]);
             Assert.Equal((FullStockReconcilePolicy.Daily, null, null, null), rows.Schedules[ptt]);
+            Assert.Equal((1800, false), await StockWriteAsync(store));
 
             object[] Pace(int seconds) => [new { platformCode = PlatformCodes.Trendyol, resourceType = "ORDERS", seconds }];
-            foreach (var refused in new[] { Pace(59), Pace(3601), [.. Pace(60), .. Pace(120)], [new { platformCode = PlatformCodes.PttAvm, resourceType = "QUESTIONS", seconds = 600 }] })
+            foreach (var refused in new[] { Pace(59), Pace(3601), [.. Pace(60), .. Pace(120)], [new { platformCode = PlatformCodes.PttAvm, resourceType = "QUESTIONS", seconds = 600 }], [null!] })
                 Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, refused, second.FullStockFrequency));
             Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, Pace(600), FullStockReconcilePolicy.Off));
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, Pace(600), FullStockReconcilePolicy.Hourly));
@@ -148,12 +149,31 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             var hostNow = await RowsAsync(fixture.TenantId);
             Assert.Equal((hostRows.Orders[hostStore], hostRows.Schedules[hostStore], hostRows.Schedules[hostPtt]), (hostNow.Orders[hostStore], hostNow.Schedules[hostStore], hostNow.Schedules[hostPtt]));
 
+            // Without the marker nobody can tell the installation's own workspace from the others: no workspace is paced.
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.ForgetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId);
+            try
+            {
+                Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version, list.Items[0].Name, list.Items[0].Limits, Pace(900), FullStockReconcilePolicy.Weekly));
+                await MaintainAsync();
+                Assert.Equal(hostNow.Versions, (await RowsAsync(fixture.TenantId)).Versions);
+                Assert.Equal(rows.Versions, (await RowsAsync(other)).Versions);
+            }
+            finally { await fixture.AsHostAsync(); }
+            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version + 1, list.Items[0].Name, list.Items[0].Limits, Pace(120), list.Items[0].FullStockFrequency));
+
             // Back at the application's interval nothing is stored for it.
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version + 1, second.Name, second.Limits, Pace(120), second.FullStockFrequency));
             Assert.Equal((120, 600, 5, true, (int?)null), (await RowsAsync(other)).Orders[store]);
             await using var last = fixture.Host!.Services.CreateAsyncScope();
             Assert.False(await last.ServiceProvider.GetRequiredService<AppDbContext>().WorkspacePackageCadences.AnyAsync(row => row.PackageId == second.Id));
         }
+    }
+
+    private async Task<(int, bool)> StockWriteAsync(Guid connection)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ConnectionSyncPolicies.AsNoTracking().SingleAsync(policy => policy.ConnectionId == connection && policy.ResourceType == MarketplaceExternalWritePolicies.Stock);
+        return (row.IntervalSeconds, row.Enabled);
     }
 
     private async Task MaintainAsync()
@@ -197,6 +217,8 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             IdleBackoffEnabled = false,
             IdleIntervalSeconds = 900
         });
+        // A send's own row, with a delay of its time: no package paces it.
+        db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = trendyol.Id, ResourceType = MarketplaceExternalWritePolicies.Stock, IntervalSeconds = 1800, Enabled = false, UserDefined = true });
         FullStockReconcileSchedule Control(Guid connection, string frequency) => new() { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = connection, Frequency = frequency, Hour = 4, Minute = 10, DayOfWeek = 1, UpdatedAt = now };
         db.FullStockReconcileSchedules.AddRange(Control(trendyol.Id, FullStockReconcilePolicy.Off), Control(ptt.Id, FullStockReconcilePolicy.Daily));
         await db.SaveChangesAsync();

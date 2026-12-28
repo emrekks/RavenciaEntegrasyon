@@ -111,7 +111,7 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         var tenantDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (await tenantDb.WorkspacePackages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == packageId, cancellationToken) is not { } package) return new(WorkspacePackageOutcome.NotFound);
         if (await tenantDb.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { } tenant) return new(WorkspacePackageOutcome.NotFound);
-        if (await HostWorkspace.IsHostAsync(tenantDb, tenantId, cancellationToken)) return new(WorkspacePackageOutcome.Host);
+        if (await HostWorkspace.FindAsync(tenantDb, cancellationToken) is not { } host || host == tenantId) return new(WorkspacePackageOutcome.Host);
         if (tenant.Version != version) return new(WorkspacePackageOutcome.Stale);
         var limits = own.Over(package.Limits);
         if (Refusal(limits) is { } refusal) return new(WorkspacePackageOutcome.Invalid, refusal);
@@ -156,8 +156,9 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, products, users, await StoredBytesAsync(db, tenant.Id, cancellationToken)), tenant.Version);
     }
 
+    // Without the marker nobody can tell the installation's own workspace from the others, so nobody has a package then.
     internal static async Task<WorkspacePackage?> PackageOfAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken) =>
-        await HostWorkspace.IsHostAsync(db, tenant.Id, cancellationToken) ? null
+        await HostWorkspace.FindAsync(db, cancellationToken) is not { } host || host == tenant.Id ? null
             : await db.WorkspacePackages.AsNoTracking().Where(package => tenant.PackageId == null || package.Id == tenant.PackageId).OrderBy(package => package.Position).FirstOrDefaultAsync(cancellationToken);
 
     // The workspace's files on the server's disk: what it uploaded and what the panel made for it, and the archived originals of its linked
@@ -183,6 +184,7 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
     private static string? Refusal(IReadOnlyList<WorkspaceReadRule> rules, IReadOnlyList<WorkspaceReadPace> paces, string fullStock)
     {
         if (fullStock == FullStockReconcilePolicy.Off || !FullStockReconcilePolicy.Frequencies.Contains(fullStock)) return "Stok ve Fiyat Kontrolü Saatte Bir, 2 Saatte Bir, 4 Saatte Bir, Günde Bir ya da Haftada Bir olmalıdır.";
+        if (paces.Any(pace => pace is null)) return "Bu pazaryerinde bu okuma yoktur.";
         if (paces.DistinctBy(pace => (pace.PlatformCode, pace.ResourceType)).Count() != paces.Count) return "Bir okumaya tek hız yazılır.";
         foreach (var pace in paces)
         {
