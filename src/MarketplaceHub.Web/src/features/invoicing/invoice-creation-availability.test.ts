@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceCreationSwitchOffReason, invoiceProviderForEnvironment, isInvoiceCreationActionVisible, isInvoiceCreationAvailable, isInvoiceRetryHeldBySwitch } from './invoice-creation-availability'
+import { invoiceCreationSwitchOffReason, invoiceProviderForEnvironment, isInvoiceCreationActionVisible, isInvoiceCreationAvailable, isInvoiceRetryHeldBySwitch, panelInvoicesOf } from './invoice-creation-availability'
 
 describe('invoice creation availability', () => {
   it('selects only a credentialed provider from the marketplace environment', () => {
@@ -29,6 +29,11 @@ describe('invoice creation availability', () => {
     expect(isInvoiceCreationAvailable({ ...eligible, invoiceCreationEnabled: false }, true)).toBe(false)
     expect(isInvoiceCreationActionVisible(eligible)).toBe(false)
     expect(isInvoiceCreationActionVisible({ ...eligible, invoiceCreationEnabled: false })).toBe(false)
+  })
+
+  it('reads a Trendyol connection that is not loaded yet as not issuing in the panel, unlike the others', () => {
+    expect([panelInvoicesOf('TRENDYOL', undefined), panelInvoicesOf('N11', undefined)]).toEqual([false, true])
+    expect([panelInvoicesOf('TRENDYOL', { panelInvoices: false }), panelInvoicesOf('TRENDYOL', { panelInvoices: true }), panelInvoicesOf('N11', { panelInvoices: null })]).toEqual([false, true, true])
   })
 
   it('keeps invoice creation available on enabled non-Trendyol platforms', () => {

@@ -24,7 +24,7 @@ export function PanelInvoicesPanel({ connection }: { connection: { id: string; d
     }),
     onSuccess: result => {
       client.setQueryData(queryKeys.connection(connection.id), result)
-      setFeedback({ kind: 'success', message: result.panelInvoices ? 'Trendyol siparişlerine panelden fatura kesme açıldı.' : 'Trendyol siparişlerine panelden fatura kesme kapatıldı; kesilmiş faturalar etkilenmez.' })
+      setFeedback({ kind: 'success', message: result.panelInvoices ? 'Trendyol siparişlerine panelden fatura kesme açıldı.' : 'Trendyol siparişlerine panelden fatura kesme kapatıldı; hazırlanmış ve kesilmiş faturalar etkilenmez.' })
       for (const queryKey of [queryKeys.connections(), queryKeys.orders(), queryKeys.invoiceWorkspaceSummary(), queryKeys.invoiceWorkspacePage()]) void client.invalidateQueries({ queryKey })
     },
     onError: reason => setFeedback(failureNotice(reason, 'Ayar kaydedilemedi.'))

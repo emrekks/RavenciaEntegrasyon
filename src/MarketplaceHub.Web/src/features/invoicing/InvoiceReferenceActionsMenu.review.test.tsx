@@ -16,12 +16,26 @@ describe('InvoiceReferenceActionsMenu of a delivered invoice', () => {
   afterEach(() => { act(() => root.unmount()); container.remove() })
 
   it.each(['FATURA_KONTROLDE', 'FATURA_INCELEME_GEREKLI'])('offers the portal cancellation for %s', invoiceStatus => {
-    const item = { platformCode: 'TRENDYOL', orderNumber: 'TY-1', invoiceId: 'invoice-1', invoiceNumber: 'GIB2026000000001', invoiceStatus } as MenuProps['item']
+    const item = { platformCode: 'TRENDYOL', orderNumber: 'TY-1', invoiceId: 'invoice-1', invoiceNumber: 'GIB2026000000001', invoiceStatus, panelInvoices: true } as MenuProps['item']
     const replace = vi.fn()
     act(() => root.render(<InvoiceReferenceActionsMenu {...({ item, onReplaceCancelledInvoice: replace } as unknown as MenuProps)} />))
     act(() => container.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
     const entry = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent === 'Portalda İptal Ettim, Yeni Fatura Kes')!
     act(() => entry.click())
     expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  // Trendyol with its own setting off: the server refuses every new invoice, so nothing in the menu offers one.
+  it.each([true, false])('offers a new invoice of a returned order and after a cancellation only where the panel issues it: %s', panelInvoices => {
+    const show = (item: object) => {
+      act(() => root.render(<InvoiceReferenceActionsMenu key={JSON.stringify(item)} {...({ item: { platformCode: 'TRENDYOL', orderNumber: 'TY-2', panelInvoices, ...item } } as unknown as MenuProps)} />))
+      act(() => container.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+      return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    }
+    const create = show({ invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', noInvoiceDue: 'RETURNED' }).find(entry => entry.textContent === 'Fatura Oluştur')!
+    expect(create.disabled).toBe(!panelInvoices)
+    if (!panelInvoices) expect(create.title).toContain('panelden fatura kesme bu bağlantının ayarlarında kapalı')
+    const labels = show({ invoiceId: 'invoice-2', invoiceNumber: 'GIB2026000000002', invoiceStatus: 'FATURA_KONTROLDE' }).map(entry => entry.textContent)
+    expect(labels).toContain(panelInvoices ? 'Portalda İptal Ettim, Yeni Fatura Kes' : 'Portalda İptal Ettim')
   })
 })

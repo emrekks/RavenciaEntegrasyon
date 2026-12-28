@@ -38,6 +38,14 @@ describe('Sağlayıcıda Fatura Yok, Yeniden Gönder', () => {
     expect(document.body.textContent).not.toContain('E-Faturam’da baktım')
   })
 
+  it('promises a new invoice after closing the old one only where the panel issues it', async () => {
+    for (const panelInvoices of [true, false]) for (const kind of ['replace', 'replaceRejected'] as const) {
+      await act(async () => { root.render(<InvoiceManualConfirmationModal kind={kind} item={{ ...item, panelInvoices }} onCancel={() => {}} onConfirm={() => {}} />) })
+      expect(document.body.textContent?.includes('yeni fatura kesebilirsiniz')).toBe(panelInvoices)
+      expect(document.body.textContent?.includes('yenisi panelden kesilemez')).toBe(!panelInvoices)
+    }
+  })
+
   it('asks no tick for the other confirmations', async () => {
     await act(async () => { root.render(<InvoiceManualConfirmationModal kind="delivered" item={item} onCancel={() => {}} onConfirm={() => {}} />) })
     expect(button('Faturayı Tamamla')!.disabled).toBe(false)

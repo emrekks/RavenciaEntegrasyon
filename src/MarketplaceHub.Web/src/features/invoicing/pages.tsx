@@ -167,8 +167,8 @@ export function InvoicesPage() {
     mutationFn: async (item: InvoiceWorkspace) => hubApi<ApiAnswer<'postInvoiceWorkspaceOrdersByOrderIdReplaceCancelledInvoice'>>(`/invoice-workspace/orders/${item.orderId}/replace-cancelled-invoice`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } }),
     onSuccess: async (_result, item) => {
       setMessage(isProviderRejectedInvoice(item)
-        ? `#${item.orderNumber} nolu siparişin E-Faturam’ın reddettiği faturası kapatıldı. Yeni fatura kesebilirsiniz.`
-        : `#${item.orderNumber} nolu siparişin eski faturası iptal olarak kapatıldı. Yeni fatura kesebilirsiniz.`, 'success', invoiceOrderContext(item, 'Eski Fatura Kapatıldı', 'İptal edilen faturayı değiştirme'))
+        ? `#${item.orderNumber} nolu siparişin E-Faturam’ın reddettiği faturası kapatıldı.${item.panelInvoices ? ' Yeni fatura kesebilirsiniz.' : ''}`
+        : `#${item.orderNumber} nolu siparişin eski faturası iptal olarak kapatıldı.${item.panelInvoices ? ' Yeni fatura kesebilirsiniz.' : ''}`, 'success', invoiceOrderContext(item, 'Eski Fatura Kapatıldı', 'İptal edilen faturayı değiştirme'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
     onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Eski fatura kapatılamadı.', 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
@@ -335,7 +335,7 @@ export function InvoicesPage() {
   const selectedMarkedItems = tab === reviewTab ? selectedItems.filter(item => item.reviewMark) : []
   // An order that needs no invoice ("İptal ve İade") goes to the preview too: its warning lists it, and the owner skips or keeps it there.
   const selectedCreatableItems = selectedItems.filter(item => !item.manualInvoiceDocumentId && (item.noInvoiceDue
-    ? Boolean(providerForItem(item)?.hasCredential)
+    ? item.panelInvoices && Boolean(providerForItem(item)?.hasCredential)
     : requiresInvoiceAction(item) && isInvoiceCreationAvailable(item, Boolean(providerForItem(item)?.hasCredential))))
   const allVisibleSelected = pageItems.length > 0 && pageItems.every(item => selection.has(item.packageId))
   const [selectionMode, setSelectionMode] = useState(false)

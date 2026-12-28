@@ -35,9 +35,22 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
   },
 }
 
+// The same two for an order whose new invoice is not issued in the panel (Trendyol with its setting off): only the record closes.
+const closeOnlyCopy: Partial<typeof manualConfirmationCopy> = {
+  replace: {
+    title: 'Portalda İptal Ettim', confirm: 'İptal Edildi, Kaydı Kapat', tone: 'warn' as const,
+    note: 'Onaylarsanız bu fatura panelde iptal olarak kapanır. Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez. Portalda iptal edilmemiş bir fatura için bunu yapmayın.'
+  },
+  replaceRejected: {
+    title: 'Sağlayıcı Reddetti, Kaydı Kapat', confirm: 'Kaydı Kapat', tone: 'warn' as const,
+    note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır; başka bir durumda değiştirilmez. '
+      + 'Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez.'
+  }
+}
+
 // The manual invoice confirmations, formerly browser dialogs: the order, the invoice and what the choice does.
 export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch = false, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean; onCancel: () => void; onConfirm: () => void }) {
-  const copy = manualConfirmationCopy[kind]
+  const copy = (item.panelInvoices ? undefined : closeOnlyCopy[kind]) ?? manualConfirmationCopy[kind]
   const searchRequired = kind === 'noRemote' && (orderNumberSearch || needsOrderNumberSearch(item))
   const [searched, setSearched] = useState(false)
   const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
@@ -48,7 +61,7 @@ export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch =
     : kind === 'replace'
       ? `${orderNumber} için ${item.invoiceNumber ?? 'mevcut'} numaralı faturayı E-Faturam portalında iptal ettiniz mi?`
       : kind === 'replaceRejected'
-        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?`
+        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. ${item.panelInvoices ? 'Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?' : 'Bu kayıt kapatılsın mı?'}`
       : kind === 'retryDelivery'
         ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
         : searchRequired
