@@ -50,6 +50,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     internal TenantIsolationChecks? TenantChecks => _tenantQueryScope?.Checks;
 
+    internal TenantQuotas? Quotas => _tenantQueryScope?.Quotas;
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantSetting> TenantSettings => Set<TenantSetting>();
     public DbSet<TenantMembership> TenantMemberships => Set<TenantMembership>();

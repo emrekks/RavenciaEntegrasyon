@@ -164,6 +164,9 @@ public static class UserManagementEndpoints
             // it was declined, and the invited person is not asked again at every sign-in.
             if (invitation is not null && (invitation.DeclinedAt is { } declined ? declined > now - TenantInvitation.DeclineQuiet : invitation.ExpiresAt > now))
                 return Conflict("INVITATION_PENDING", "Bu e-posta adresine bu çalışma alanından gönderilmiş, yanıt bekleyen bir davet var.");
+            // An invitation that still runs has its place already.
+            if (invitation is null || invitation.ExpiresAt <= now)
+                if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } noPlace) return Conflict(TenantQuotas.ReachedCode, noPlace);
             if (invitation is null)
             {
                 invitation = new TenantInvitation { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, UserId = existing.Id, Email = email, DisplayName = displayName };
@@ -178,6 +181,7 @@ public static class UserManagementEndpoints
             return AddedResponse(null);
         }
 
+        if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         var (user, temporary, created) = await OneTimePassword.CreateAccountAsync(db, users, email, displayName, now);
         if (!created.Succeeded)
@@ -243,6 +247,7 @@ public static class UserManagementEndpoints
         if (await RefuseAsync(refusals, http, tenant, membership, action, time) is { } refused) return refused;
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
+        if (request.Active && await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
         // Without a working membership the account that manages every workspace could not sign in at all, and nobody but that other owner could undo it.
         if (!request.Active && await securityPolicy.IsPlatformAdministratorsLastWorkspaceAsync(membership.UserId, tenant.TenantId, http.RequestAborted))
             return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor ve girebildiği tek çalışma alanı burası; pasife alınamaz.");

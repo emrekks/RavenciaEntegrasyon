@@ -429,7 +429,7 @@ _Son doğrulama: 9 Aralık 2026._
     Yöneticinin kendi hesabı buradan sıfırlanmaz.
   - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
     kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
-    dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. Sınırlar kayıtlıdır, henüz hiçbir işlemi durdurmaz.
+    dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. İlk dördü aşağıdaki "Sınırların sorulması" ile okunur; öteki dördü yalnız kayıtlıdır.
     `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
     değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
     geçer, okunan sürümün üstüne yazılır, parola ve doğrulama kodu yeniden sorulur, işlem geçmişinde görünür. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
@@ -441,6 +441,11 @@ _Son doğrulama: 9 Aralık 2026._
     yeniden açılınca kullanacağı sıklık değişir. Gün içi turlar yalnız farkı gönderir. PTT AVM'de kontrol her pakette günde birdir. Kurulumun kendi çalışma alanının hızlarına hiçbiri dokunmaz.
   - Ekranda **Paketler** sekmesi (`PackagesView.tsx`, `PackageWindow.tsx`) sınırları ve okuma hızlarını iki tabloda gösterir, her paket bir sütundur; **Düzenle** adı, sınırları ve hızları değiştirir; değişen hızın mağaza başına dakikada kaç istek harcayacağı kaydetmeden önce yazar.
     Yönet penceresindeki **Paket** bölümü (`TenantPackage.tsx`) ne kadarının kullanıldığını yazar; **Paketi Değiştir** başka paket ya da **Bu Firmaya Özel** sınır verir.
+  - **Sınırların sorulması** (`TenantQuotas.cs`, anahtar `Tenants:Quotas`, varsayılanı `shadow`: yalnız sayar): yeni mağaza, yeni ürün ya da arşivden açılan ürün, yeni kullanıcı ya da davet ve yeni görsel eklenmeden önce kullanılan sayı
+    sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
+    kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda yapılan iki ekleme son yeri birlikte kullanabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
+    sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
+    fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |

@@ -1,0 +1,249 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// What a workspace's package allows (tenant plan 5.1, TenantQuotas), asked where a store, a product, a person or a picture is added. An
+// import: TrendyolImportRegressionPostgreSqlTests.AnImportOverTheProductLimit_WritesNothing_UnlessItIsOnlyCounted.
+[Collection("postgres-integration")]
+public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
+{
+    // Counting only is the default: every addition goes on. Enforced, each is refused with the reason and writes nothing.
+    [PostgreSqlTheory]
+    [InlineData(null)]
+    [InlineData("shadow")]
+    [InlineData("enforce")]
+    public async Task AFullWorkspaceTakesNothingMore_OnlyOnceItIsEnforced(string? mode)
+    {
+        var refuses = mode == "enforce";
+        await MarkAsync(host: false);
+        var (active, archived, disabled) = await FillAsync();
+        await using var app = AppIn(mode);
+        var (client, csrf) = await SignInAsync(app);
+        using var _ = client;
+
+        await ExpectAsync(refuses, "mağaza sınırı", Keyed(HttpMethod.Post, "/api/v1/connections", new { displayName = "Yeni Mağaza", environment = "STAGE", externalStoreId = Digits(), apiVersion = "V2", platformCode = "TRENDYOL", apiKey = "anahtar", apiSecret = "gizli" }), HttpStatusCode.Created);
+        var before = await ProductsAsync();
+        await ExpectAsync(refuses, "ürün sınırı", Keyed(HttpMethod.Post, "/api/v1/products", new
+        {
+            title = "Yeni Kart",
+            description = "Açıklama",
+            status = "DRAFT",
+            variants = new[] { new { sku = $"SKU-{Guid.NewGuid():N}", modelCode = $"M-{Guid.NewGuid():N}", defaultListPrice = 120m, defaultSalePrice = 100m } }
+        }), HttpStatusCode.Created);
+        Assert.Equal(before + (refuses ? 0 : 1), await ProductsAsync());
+        await ExpectAsync(refuses, "ürün sınırı", Keyed(HttpMethod.Post, "/api/v1/products/bulk-status", new { productIds = new[] { archived }, status = "ACTIVE" }), HttpStatusCode.OK);
+        Assert.Equal(refuses ? ProductStatus.Archived : ProductStatus.Active, await StatusAsync(archived));
+        await ExpectAsync(refuses, "kullanıcı sınırı", Keyed(HttpMethod.Post, "/api/v1/settings/users", new { email = $"yeni-{Guid.NewGuid():N}@example.invalid", displayName = "Yeni Kişi", role = "OPERATIONS", password = ApiEndToEndFixture.Password }), HttpStatusCode.OK);
+        await ExpectAsync(refuses, "kullanıcı sınırı", Keyed(HttpMethod.Put, $"/api/v1/settings/users/{disabled}/status", new { active = true, password = ApiEndToEndFixture.Password }), HttpStatusCode.NoContent);
+        using var picture = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10, .. Guid.NewGuid().ToByteArray()]);
+        picture.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        using var form = new MultipartFormDataContent { { picture, "file", "yeni.png" }, { new StringContent(active.ToString()), "productId" } };
+        var upload = Keyed(HttpMethod.Post, "/api/v1/files/product-media", null);
+        upload.Content = form;
+        await ExpectAsync(refuses, "dosya alanı doldu", upload, HttpStatusCode.Created);
+
+        HttpRequestMessage Keyed(HttpMethod method, string path, object? body)
+        {
+            var request = ApiTestHost.Json(method, path, csrf, body);
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return request;
+        }
+
+        async Task ExpectAsync(bool refused, string reason, HttpRequestMessage request, HttpStatusCode otherwise)
+        {
+            using var response = await client.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == (refused ? HttpStatusCode.Conflict : otherwise), $"{request.RequestUri} {response.StatusCode} {body}");
+            if (!refused) return;
+            Assert.Contains(TenantQuotas.ReachedCode, body, StringComparison.Ordinal);
+            Assert.Contains(reason, JsonSerializer.Deserialize<JsonElement>(body).ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    // The editor's save: a card taken out of the archive needs a place, one put there gives its own back.
+    [PostgreSqlFact]
+    public async Task TheEditorAndTheBulkField_CountTheCardsTheyOpen()
+    {
+        await MarkAsync(host: false);
+        var (active, archived, _) = await FillAsync();
+        await using var app = AppIn("enforce");
+        await using var scope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var catalog = scope.ServiceProvider.GetRequiredService<ICatalogService>();
+        async Task<ServiceResult<ProductView>> SaveStatusAsync(Guid id, string status)
+        {
+            var shown = (await catalog.GetProductAsync(fixture.TenantId, id, CancellationToken.None)).Value!;
+            return await catalog.UpdateProductAsync(fixture.TenantId, id, shown.Version, new(shown.Title, shown.Description, shown.BrandId, shown.CategoryId, Status: status), CancellationToken.None);
+        }
+
+        Assert.Equal(TenantQuotas.ReachedCode, (await SaveStatusAsync(archived, "ACTIVE")).Error?.Code);
+        Assert.Equal(ProductStatus.Archived, await StatusAsync(archived));
+        var bulk = await catalog.BulkSetFieldAsync(fixture.TenantId, new([archived], "status", "ACTIVE", false), CancellationToken.None);
+        Assert.Contains("ürün sınırı", Assert.Single(bulk.Value!.Failures).Message, StringComparison.Ordinal);
+        Assert.Equal(ProductStatus.Archived, await StatusAsync(archived));
+
+        Assert.True((await SaveStatusAsync(active, "ARCHIVED")).Succeeded);
+        Assert.True((await SaveStatusAsync(archived, "ACTIVE")).Succeeded);
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ChangeTracker.Clear();
+        db.Products.Add(new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = "Yeni Renk", Status = ProductStatus.Active });
+        Assert.NotNull(await TenantQuotas.ProductSaveRefusalAsync(db, fixture.TenantId, CancellationToken.None));
+        (await db.Products.SingleAsync(product => product.Id == archived)).Status = ProductStatus.Archived;
+        Assert.Null(await TenantQuotas.ProductSaveRefusalAsync(db, fixture.TenantId, CancellationToken.None));
+    }
+
+    // The installation's own workspace has no limit, nor has anyone while nobody can tell which it is; a changed limit is read within a minute.
+    [PostgreSqlFact]
+    public async Task TheInstallationsOwnWorkspaceHasNoLimit_AndAChangedLimitIsReadWithinAMinute()
+    {
+        await MarkAsync(host: true);
+        await FillAsync();
+        await using var app = AppIn("enforce");
+        await using var scope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var kind in Enum.GetValues<TenantQuotaKind>()) Assert.Null(await TenantQuotas.RefusalAsync(db, fixture.TenantId, kind, 1_000_000_000_000, CancellationToken.None));
+
+        var clock = new PushClock(DateTimeOffset.UtcNow);
+        var quotas = new TenantQuotas(enforces: true, clock);
+        await HostMarker.ForgetAsync(db, fixture.TenantId);
+        Assert.Null(await quotas.LimitsAsync(db, fixture.TenantId, CancellationToken.None));
+        await MarkAsync(host: false);
+        Assert.Null(await quotas.LimitsAsync(db, fixture.TenantId, CancellationToken.None));
+        clock.Now += TimeSpan.FromMinutes(1);
+        var limits = (await quotas.LimitsAsync(db, fixture.TenantId, CancellationToken.None))!;
+        var package = await db.WorkspacePackages.AsNoTracking().OrderBy(row => row.Position).FirstAsync();
+        // The workspace's own numbers win; the rest is its package's.
+        Assert.Equal((1, 1, 4, 1, package.Limits.Jobs), (limits.Stores, limits.Products, limits.Users, limits.StorageGb, limits.Jobs));
+        await db.TenantQuotas.Where(row => row.TenantId == fixture.TenantId).ExecuteDeleteAsync();
+        Assert.Equal(limits, await quotas.LimitsAsync(db, fixture.TenantId, CancellationToken.None));
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.Equal(package.Limits, await quotas.LimitsAsync(db, fixture.TenantId, CancellationToken.None));
+    }
+
+    // n11 and Pazarama answer with one row a size and the import merges a product's rows: a product with one size in the panel is not new,
+    // whichever row comes first. A refusal clears what was read, so a retry reads afresh.
+    [PostgreSqlFact]
+    public async Task AnImportCountsProducts_NotTheRowsOfTheirSizes()
+    {
+        await MarkAsync(host: false);
+        var (active, _, _) = await FillAsync();
+        await using var app = AppIn("enforce");
+        await using var scope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var held = await db.ProductVariants.Where(row => row.ProductId == active).Select(row => row.Sku).SingleAsync();
+        var store = await db.PlatformConnections.Where(row => row.TenantId == fixture.TenantId && row.Status == "DRAFT").Select(row => row.Id).SingleAsync();
+        Task AskAsync(Guid run) => ProductImportLimit.RefuseAsync(db, fixture.TenantId, store, run, CancellationToken.None);
+
+        await AskAsync(await StageAsync(("main:1", "YENI-S"), ("main:1", held), ("main:1", "YENI-L")));
+        var over = await StageAsync(("main:1", held), ("main:2", "YENI-2S"), ("main:2", "YENI-2M"));
+        var refused = await Assert.ThrowsAsync<JobProcessingException>(() => AskAsync(over));
+        Assert.Contains("eklenmek istenen 1.", refused.Result.ErrorSummary, StringComparison.Ordinal);
+        Assert.False(await db.ProductImportStagingRecords.AnyAsync(row => row.JobId == over) || await db.ProductImportSessions.AnyAsync(row => row.JobId == over));
+
+        async Task<Guid> StageAsync(params (string Product, string Sku)[] rows)
+        {
+            var (run, now) = (Guid.CreateVersion7(), DateTimeOffset.UtcNow);
+            db.ProductImportSessions.Add(new ProductImportSession { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = store, JobId = run, Phase = "READY", CreatedAt = now, UpdatedAt = now });
+            foreach (var (row, order) in rows.Select((row, order) => (row, order)))
+            {
+                var size = new RemoteCatalogVariant(row.Sku, row.Sku, null, null, new Dictionary<string, string>(), false, 100m, null, 20m, 1m, "TRY", "{}");
+                var snapshot = new RemoteCatalogProduct(row.Product, null, "Bluz", "", null, null, null, null, [], [size], "{}");
+                db.ProductImportStagingRecords.Add(new ProductImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = store, JobId = run, ModelKey = row.Product, ExternalProductId = row.Product, SnapshotHash = Guid.NewGuid().ToString("N"), SnapshotJson = JsonSerializer.Serialize(snapshot), ReceivedOrder = order, State = "STAGED", CreatedAt = now });
+            }
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            return run;
+        }
+    }
+
+    [Fact]
+    public void AReasonSaysTheLimitAndTheUse()
+    {
+        Assert.Equal("Paketinizin ürün sınırı yetmiyor: en çok 1.000, kullanılan 990, eklenmek istenen 25. Arşivdeki ürünler sayılmaz.", TenantQuotas.Message(TenantQuotaKind.Products, 1_000, 990, 25));
+        Assert.Equal("Paketinizin dosya alanı doldu: en çok 5 GB, kullanılan 4,98 GB. Faturalar, kargo etiketleri ve iade kanıtları kaydedilmeye devam eder.",
+            TenantQuotas.Message(TenantQuotaKind.Storage, 5 * TenantQuotas.Gigabyte, (long)(4.98 * TenantQuotas.Gigabyte), 1));
+    }
+
+    private WebApplicationFactory<SessionAuthMiddleware> AppIn(string? mode) => fixture.Host!.WithWebHostBuilder(builder => { if (mode is not null) builder.UseSetting(TenantQuotas.SwitchKey, mode); });
+
+    private async Task<(HttpClient Client, string Csrf)> SignInAsync(WebApplicationFactory<SessionAuthMiddleware> app)
+    {
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(ApiTestHost.ClientAddressHeader, $"198.19.{Random.Shared.Next(255)}.{Random.Shared.Next(1, 255)}");
+        var csrf = await fixture.Host!.CsrfAsync(client);
+        using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email = fixture.Email(MembershipRole.Owner), password = ApiEndToEndFixture.Password }));
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        return (client, csrf);
+    }
+
+    private static string Digits() => Random.Shared.NextInt64(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task MarkAsync(bool host)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (host) { await HostMarker.SetAsync(db, fixture.TenantId); return; }
+        var other = new Tenant { Id = Guid.CreateVersion7(), Code = $"host-{Guid.NewGuid():N}"[..20], DisplayName = "Kurulum", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        db.Tenants.Add(other);
+        await db.SaveChangesAsync();
+        await HostMarker.SetAsync(db, other.Id);
+    }
+
+    // One store, one card, the fixture's people but one and a gigabyte of files: exactly what the workspace's own limits allow, and one card in the archive.
+    private async Task<(Guid Active, Guid Archived, Guid Disabled)> FillAsync()
+    {
+        await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var (tenant, now) = (fixture.TenantId, DateTimeOffset.UtcNow);
+        await db.ProductMedia.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
+        await db.FileAssets.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
+        await db.PlatformConnections.Where(row => row.TenantId == tenant).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "DELETED"));
+        await db.Products.Where(row => row.TenantId == tenant).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, ProductStatus.Archived));
+        var operations = fixture.Email(MembershipRole.Operations);
+        var disabled = await db.Users.Where(user => user.Email == operations).Select(user => user.Id).SingleAsync();
+        var members = await db.TenantMemberships.Where(row => row.TenantId == tenant).ToListAsync();
+        foreach (var member in members) member.Status = member.UserId == disabled ? RecordStatus.Disabled : RecordStatus.Active;
+        var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenant, Name = $"Bluz {now.Ticks}", NormalizedName = $"BLUZ {now.Ticks}", Path = $"Bluz {now.Ticks}", IsLeaf = true, IsActive = true, CreatedAt = now, UpdatedAt = now };
+        var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenant, Name = $"Marka {now.Ticks}", NormalizedName = $"MARKA {now.Ticks}", IsActive = true, CreatedAt = now, UpdatedAt = now };
+        db.AddRange(category, brand);
+        db.PlatformConnections.Add(new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = Guid.NewGuid(), TenantId = tenant, PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "v1", Status = "DRAFT" });
+        db.FileAssets.Add(new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenant, Classification = "INVOICE", RelativePath = $"{tenant:N}/{Guid.NewGuid():N}", MimeType = "application/pdf", SizeBytes = TenantQuotas.Gigabyte, Sha256 = Guid.NewGuid().ToString("N"), Status = "ACTIVE", CreatedAt = now });
+        await db.TenantQuotas.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
+        db.TenantQuotas.Add(new TenantQuota { TenantId = tenant, Overrides = WorkspaceLimitOverrides.None with { Stores = 1, Products = 1, Users = members.Count - 1, StorageGb = 1 }, UpdatedAt = now });
+        var cards = new[] { ProductStatus.Active, ProductStatus.Archived }.Select(status => Card(db, category.Id, brand.Id, status, now)).ToArray();
+        await db.SaveChangesAsync();
+        return (cards[0], cards[1], disabled);
+    }
+
+    private Guid Card(AppDbContext db, Guid categoryId, Guid brandId, ProductStatus status, DateTimeOffset now)
+    {
+        var (id, code) = (Guid.CreateVersion7(), $"Q{Guid.NewGuid():N}"[..14].ToUpperInvariant());
+        db.Products.Add(new Product { Id = id, TenantId = fixture.TenantId, Title = $"Kart {code}", Description = "Açıklama", CategoryId = categoryId, BrandId = brandId, VatRate = 10m, VatInclusion = "INCLUDED", DeliveryDays = 1, WarrantyMonths = 0, DefaultListPrice = 120m, DefaultSalePrice = 100m, Status = status, CreatedAt = now, UpdatedAt = now });
+        db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = code, OptionSignature = "Beden: S", Desi = 1m, DefaultListPrice = 120m, DefaultSalePrice = 100m, Status = status, CreatedAt = now, UpdatedAt = now });
+        return id;
+    }
+
+    private async Task<int> ProductsAsync()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Products.CountAsync(product => product.TenantId == fixture.TenantId);
+    }
+
+    private async Task<ProductStatus> StatusAsync(Guid id)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Products.Where(product => product.Id == id).Select(product => product.Status).SingleAsync();
+    }
+}

@@ -106,6 +106,9 @@ public sealed class SizeChartService(AppDbContext db, ClaudeService claude, IPri
         var (table, error) = SizeChartRules.Validate(input);
         if (table is null) throw new SizeChartException("SIZE_CHART_INVALID", error!, 422);
 
+        // Asked before the paid call: a chart that could not be kept is not made.
+        if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Storage, 1, cancellationToken) is { } full) throw new SizeChartException(TenantQuotas.ReachedCode, full, 409);
+
         // The measurements are remembered before the call, so a failed or abandoned try keeps them for the next one. A
         // colour that follows its model's chart writes the model's (KATALOG-14 phase D4): every following colour gets them.
         var scope = await ModelScopeAsync(tenantId, productId, cancellationToken);

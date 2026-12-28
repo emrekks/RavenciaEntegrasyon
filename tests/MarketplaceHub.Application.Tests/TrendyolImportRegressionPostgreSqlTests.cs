@@ -236,6 +236,52 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal(siyah.Media, await MediaRowsAsync(seed, onlyProductId: siyah.ProductId));
     }
 
+    // Tenant plan 5.1: an import that does not fit the workspace's product limit writes nothing; one that fits, one that only updates and one
+    // whose products the panel already holds run as ever. Counting only, everything runs.
+    [PostgreSqlFact]
+    public async Task AnImportOverTheProductLimit_WritesNothing_UnlessItIsOnlyCounted()
+    {
+        var seed = await SeedAsync();
+        await using (var db = fixture.CreateContext())
+        {
+            var other = Guid.CreateVersion7();
+            db.Tenants.Add(new Tenant { Id = other, Code = $"host-{other:N}"[..20], DisplayName = "Kurulum", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            db.TenantQuotas.Add(new TenantQuota { TenantId = seed.TenantId, Overrides = WorkspaceLimitOverrides.None with { Products = 6 }, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            await HostMarker.SetAsync(db, other);
+        }
+        async Task<int> CardsHeldAsync() { await using var db = fixture.CreateContext(); return await db.Products.CountAsync(row => row.TenantId == seed.TenantId); }
+        TenantQuotas Quotas(bool enforces) => new(enforces, TimeProvider.System);
+        TrendyolCatalogPort Port(int colours) => new(Read(Colours.Take(colours).Select(entry => Spec(entry.Colour))));
+
+        await RunAsync(seed, Port(7), "{\"full\":true}", quotas: Quotas(true), refusedAs: TenantQuotas.ReachedCode);
+        Assert.Equal(0, await CardsHeldAsync());
+        await RunAsync(seed, Port(5), "{\"full\":true}", quotas: Quotas(true));
+        await RunAsync(seed, Port(7), "{\"newOnly\":true}", quotas: Quotas(true), refusedAs: TenantQuotas.ReachedCode);
+        Assert.Equal(5, await CardsHeldAsync());
+        await RunAsync(seed, Port(7), "{\"existingOnly\":true}", quotas: Quotas(true));
+        await using (var db = fixture.CreateContext())
+        {
+            // Without their links the cards are found by their codes: nothing new, although five more would not fit.
+            await db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await db.MarketplaceProductLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        }
+        await RunAsync(seed, Port(5), "{\"full\":true}", quotas: Quotas(true));
+        Assert.Equal(5, await CardsHeldAsync());
+        await RunAsync(seed, Port(7), "{\"full\":true}", quotas: Quotas(false));
+        Assert.Equal(7, await CardsHeldAsync());
+        // Hepsiburada opens no card for a listing the panel does not hold, so a workspace without room still reads it.
+        seed = await SeedAsync();
+        await using (var db = fixture.CreateContext())
+        {
+            db.TenantQuotas.Add(new TenantQuota { TenantId = seed.TenantId, Overrides = WorkspaceLimitOverrides.None with { Products = 6 }, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            await db.PlatformConnections.Where(row => row.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(row => row.PlatformCode, PlatformCodes.Hepsiburada));
+        }
+        await RunAsync(seed, Port(7), "{\"full\":true}", quotas: Quotas(true));
+        Assert.Equal(0, await CardsHeldAsync());
+    }
+
     // 2b. A card whose pictures are still the import's own follows Trendyol's new picture order (it is not the owner's).
     [PostgreSqlFact]
     public async Task ReImport_OfAnUneditedCard_TakesTrendyolsNewPictureOrder()
@@ -1581,18 +1627,18 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         return new(tenant.Id, connection.Id, brandId, categoryId);
     }
 
-    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null, bool allowImportFailures = false, Guid? jobId = null)
+    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null, bool allowImportFailures = false, Guid? jobId = null, TenantQuotas? quotas = null, string? refusedAs = null)
     {
         var counter = new QueryCounter();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(counter);
         if (saveInterceptor is not null) options.AddInterceptors(saveInterceptor);
-        await using var db = TestDb.New(options.Options, fixture.TimeProvider);
+        await using var db = quotas is null ? TestDb.New(options.Options, fixture.TimeProvider) : TestDb.New(options.Options, fixture.TimeProvider, new TenantQueryScope(TestDb.TenantFilterOn, checks: TestDb.Checks, quotas: quotas));
         var processor = new MarketplaceJobProcessor(db, null!, references ?? new RefusingReferencePort(), port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, payload, $"trendyol-import-regression-{Guid.NewGuid():N}", CancellationToken.None, jobId);
         clock.Stop();
         var stats = new RunStats(counter.Commands, counter.AttributeReads, clock.Elapsed);
-        Assert.True(result.Succeeded, result.ErrorSummary);
+        Assert.Equal(refusedAs, result.Succeeded ? null : result.ErrorCode ?? result.ErrorSummary);
         Assert.Equal(0, port.WriteAttempts);
         if (!allowImportFailures) Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Status == IssueStatus.Open
             && (row.Code == "PRODUCT_IMPORT_FAILED" || row.Code == "PRODUCT_VARIANT_CONFLICT" || row.Code == "PRODUCT_VARIANT_LINK_CONFLICT" || row.Code == "PRODUCT_LINK_CONFLICT" || row.Code == "PRODUCT_BARCODE_CONFLICT")),

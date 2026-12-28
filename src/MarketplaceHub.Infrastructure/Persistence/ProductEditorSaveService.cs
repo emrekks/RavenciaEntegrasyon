@@ -97,6 +97,8 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         var createBarcodeClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId), [],
             [.. command.Variants.Select(x => x.Barcode).OfType<string>().Where(x => !string.IsNullOrWhiteSpace(x))], cancellationToken);
         if (createBarcodeClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkod başka bir üründe kullanılıyor", createBarcodeClashes);
+        if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Products, requestedStatus == ProductStatus.Archived ? 0 : 1, cancellationToken) is { } full)
+            return CatalogResults.Conflict<ProductView>(TenantQuotas.ReachedCode, full);
 
         var now = timeProvider.GetUtcNow();
         var productStatus = requestedStatus ?? ProductStatus.Draft;
@@ -290,6 +292,11 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         }
         await MarkMarketplaceLinksDirtyAsync(tenantId, id, cancellationToken);
         await writes.ProtectFamilyProducts(save, cancellationToken);
+        if (await TenantQuotas.ProductSaveRefusalAsync(db, tenantId, cancellationToken) is { } full)
+        {
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return CatalogResults.Conflict<ProductView>(TenantQuotas.ReachedCode, full);
+        }
         var changedAt = save.ChangedAt;
         // Ürün Hareketleri: the information fields this save changed on the card, its model family and their variants.
         await ProductFieldChangeRecorder.RecordAsync(db, tenantId, ProductChangeSources.Editor, actorUserId, correlation, changedAt, cancellationToken);

@@ -715,7 +715,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             using var part = db.ServeTenant(tenantId);
             if (jobType == ProductMediaJobTypes.Archive)
             {
-                if (!await Files.ProductMediaArchiveService.DueAssets(db, tenantId, now).AnyAsync(cancellationToken))
+                if (!await (await Files.ProductMediaArchiveService.DueForCopyAsync(db, tenantId, now, cancellationToken)).AnyAsync(cancellationToken))
                 {
                     ProductMediaArchiveIdleBucket[tenantId] = archiveBucket;
                     continue;
