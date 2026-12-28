@@ -185,6 +185,8 @@
 }
 @media (min-width: 761px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin-inline: 20px; --rv-tab-pad: 8px; }
+  /* Shopify's six tabs with their counts fit the row of a 1440 px screen. */
+  .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs:has(> :nth-child(6)) { --rv-tab-pad: 5px; }
 }
 @media (max-width: 760px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin: var(--m-pad, 12px) var(--m-pad, 12px) 0; }

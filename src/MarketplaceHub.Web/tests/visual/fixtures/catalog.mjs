@@ -668,6 +668,8 @@ export const catalog = [
   ['^/connections/([^/]+)/attribute-defaults$', attributeDefaults],
   ['^/connections/([^/]+)/instant-notifications$', instantNotifications],
   ['^/connections/([^/]+)/sync-policies$', syncPolicies],
+  // Sipariş Masrafları of the Shopify shop (OrderCostsPanel).
+  ['^/connections/([^/]+)/order-costs$', { cargo: 95, cardPercent: 3.5, cardFixed: 0.25, platformPercent: 2, paysReturnCargo: false, saved: true, version: 3 }],
   // Yazma Durumu (ARC-012): what the live connections said on 8 Dec 2026, with one closed line of two reasons.
   ['^/connections/([^/]+)/write-permission$', ({ url }) => ({
     connectionId: url.pathname.split('/').at(-2), platformCode: 'TRENDYOL', evaluatedAt: '2026-10-20T06:30:00Z',
