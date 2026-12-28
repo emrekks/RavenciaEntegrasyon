@@ -435,7 +435,7 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.False(await Registered(there));
     }
 
-    // The session has no workspace yet and its user no longer belongs to one: the password is changed, the answer is the refusal.
+    // The session has no workspace yet and its user no longer belongs to one: the password is changed, and the session goes on without one.
     [PostgreSqlFact]
     public async Task APasswordChangeWithoutAnAvailableWorkspaceStillRemovesThePhones()
     {
@@ -444,14 +444,12 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         using var _ = client;
         await InScope(async db =>
         {
-            await db.UserSessions.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TenantId, (Guid?)null));
+            await db.UserSessions.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TenantId, (Guid?)null).SetProperty(x => x.State, SessionState.PasswordChangeRequired));
             await db.TenantMemberships.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, RecordStatus.Disabled));
         });
-        using (var refused = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword })))
-        {
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Equal("TENANT_NOT_AVAILABLE", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
-        }
+        using (var changed = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword })))
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        using (var refused = await client.GetAsync("/api/v1/connections")) Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.False(await Registered(here));
         Assert.False(await Registered(there));
     }

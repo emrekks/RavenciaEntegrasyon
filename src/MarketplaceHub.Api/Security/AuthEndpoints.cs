@@ -192,13 +192,9 @@ public static class AuthEndpoints
         if (secondFactorPassed) await PasswordCheck.RegisterSuccessAsync(context, users, user);
         if (session.TenantId is null)
         {
-            var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None);
-            if (membership is null && !await PendingInvitations.AnyAsync(db, user.Id, time.GetUtcNow(), CancellationToken.None))
-            {
-                await transaction.CommitAsync(CancellationToken.None);
-                return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
-            }
-            session.TenantId = membership?.TenantId;
+            // None any more (it closed, or the invitation was withdrawn, since the sign-in): the password is changed all the same, and the
+            // session without a workspace reaches its invitations alone.
+            session.TenantId = (await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None))?.TenantId;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
         var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);

@@ -394,7 +394,8 @@ _Son doğrulama: 9 Aralık 2026._
   Yeni hesap ile davet yanıtı aynı biçimdedir; yalnız yeni hesabın yanıtında tek seferlik parola vardır.
   **Açık çalışma alanı olmayan hesap**, yanıt bekleyen daveti varsa giriş yapabilir (`PendingInvitations.cs`): oturumunun çalışma alanı yoktur, yalnız
   davetlerini görür ve yanıtlar, başka her adres 403 `SESSION_STATE_FORBIDDEN` verir (`SessionStateBoundaryMiddleware.cs`). Kabul edince aynı oturum o çalışma
-  alanında sürer. Daveti de yoksa giriş 403 `TENANT_NOT_AVAILABLE` alır ve ekran nedeni yazar.
+  alanında sürer. Daveti de yoksa giriş 403 `TENANT_NOT_AVAILABLE` alır ve ekran nedeni yazar. Zorunlu parola değişikliği
+  sırasında daveti geri çekilmiş ya da çalışma alanı kapanmışsa yeni parola yine geçerli olur; oturum çalışma alansız sürer.
 
 - **Kurulumun yöneticisi** (`iam.platform_administrators`; `IdentityModels.cs` › `PlatformAdministrator`): bütün çalışma alanlarını yöneten hesap. Yetki
   hesaba aittir, hiçbir rol vermez; Sahip olmak da yetmez. İlk satır, kurulumu yapan ilk Sahip'tir (`BootstrapService.cs`). `/api/v1/platform` altındaki
@@ -410,7 +411,8 @@ _Son doğrulama: 9 Aralık 2026._
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sahibi hiç katılmamış çalışma
-    alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`).
+    alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`,
+    kapalıysa 409 `PLATFORM_TENANT_CLOSED`). Kurulumun yöneticisi sahip yapılamaz (409 `PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR`).
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
     Yöneticinin kendi hesabı buradan sıfırlanmaz.

@@ -60,10 +60,11 @@ public static class WorkspaceInvitationEndpoints
         if (invitation is null) return NotFound();
         if (invitation.ExpiresAt <= now)
             return ApiProblems.Of(null, "INVITATION_EXPIRED", "Bu davetin süresi doldu; çalışma alanının yöneticisinden yeniden davet isteyin.", 409);
-        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Id == invitation.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
-        if (tenant is null) return ApiProblems.Of(null, "INVITATION_WORKSPACE_UNAVAILABLE", "Bu çalışma alanı artık kullanılmıyor.", 409);
-
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
+        // Held until this commits: a workspace that is being closed takes no member and no session after its sessions were ended.
+        var tenant = await db.Tenants.FromSqlInterpolated($"SELECT * FROM iam.tenants WHERE \"Id\" = {invitation.TenantId} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(http.RequestAborted);
+        if (tenant?.Status != RecordStatus.Active) return ApiProblems.Of(null, "INVITATION_WORKSPACE_UNAVAILABLE", "Bu çalışma alanı artık kullanılmıyor.", 409);
+
         // The inviter's authority is checked again now, not only when the invitation was sent: a deactivated or demoted
         // inviter's invitations grant nothing (security review 16 Nov 2026). Their membership row is held FOR SHARE until
         // this commits, so a demotion running at the same moment waits and then sees the membership this one adds.
@@ -111,18 +112,19 @@ public static class WorkspaceInvitationEndpoints
     }
 
     // The inviter still holds an active membership of this workspace, with an active account, in a role that may give the
-    // invitation's role: an owner invitation takes an owner, any other an owner or an administrator. The platform administrator, who opens
-    // workspaces without joining them, may give any role as long as the right lasts.
+    // invitation's role: an owner invitation takes an owner, any other an owner or an administrator. The platform administrator opens
+    // workspaces without joining them: where they have no membership of any status, they may give any role as long as the right lasts.
     internal static async Task<bool> InviterMayStillGrantAsync(AppDbContext db, TenantInvitation invitation, CancellationToken cancellationToken)
     {
         if (invitation.InvitedByUserId == Guid.Empty) return false;
         var roles = await db.Database.SqlQuery<string>($"""
-            SELECT m."Role" AS "Value" FROM iam.tenant_memberships m JOIN iam.users u ON u."Id" = m."UserId"
-            WHERE m."TenantId" = {invitation.TenantId} AND m."UserId" = {invitation.InvitedByUserId} AND m."Status" = 'ACTIVE' AND u."Status" = 'ACTIVE'
+            SELECT CASE WHEN m."Status" = 'ACTIVE' AND u."Status" = 'ACTIVE' THEN m."Role" ELSE '' END AS "Value" FROM iam.tenant_memberships m JOIN iam.users u ON u."Id" = m."UserId"
+            WHERE m."TenantId" = {invitation.TenantId} AND m."UserId" = {invitation.InvitedByUserId}
             FOR SHARE OF m
             """).ToListAsync(cancellationToken);
-        if (await db.PlatformAdministrators.AnyAsync(x => x.UserId == invitation.InvitedByUserId && x.RevokedAt == null && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), cancellationToken)) return true;
-        if (roles.Count != 1) return false;
+        if (roles.Count == 0)
+            return await db.PlatformAdministrators.AnyAsync(x => x.UserId == invitation.InvitedByUserId && x.RevokedAt == null && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), cancellationToken);
+        if (roles is not [{ Length: > 0 }]) return false;
         var role = UserManagementEndpoints.ParseRole(roles[0]);
         return invitation.Role == MembershipRole.Owner ? role == MembershipRole.Owner : role is MembershipRole.Owner or MembershipRole.Administrator;
     }
