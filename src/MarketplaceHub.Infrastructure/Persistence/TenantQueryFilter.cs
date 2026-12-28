@@ -142,7 +142,6 @@ public static class TenantQueryFilter
     internal static readonly FrozenDictionary<string, string> Crossings = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["BootstrapState@AlertEmailSettingsService.HostTenantQuery"] = "The tenant the server was bootstrapped with, whose alert e-mail settings the host uses.",
-        ["BootstrapState@HostWorkspace.FindAsync"] = "Which tenant is the installation's own, so the platform administrator's package list leaves it out, whichever tenant he works in.",
         ["BootstrapState@OffsiteBackupSettingsService.HostTenantAsync"] = "The tenant the server was bootstrapped with, whose settings the installation's backup uses, whichever tenant asks.",
         ["IntegrationJob@JobLeaseService.TryLeaseAsync"] = "The lease takes the next runnable job of any tenant (the worker's lanes; its SQL locks the row, so no filter may wrap it); an inline run names its own job.",
         ["IntegrationJob@OrderReadStalls.ActivationImportsAsync"] = "The activation imports of the connections JudgeAsync listed, of every tenant when the health probe asks for the installation.",
