@@ -469,8 +469,8 @@ public sealed partial class ScheduledJobProducer
                 if (current is not null)
                 {
                     // Upgrade only exact application defaults. A policy a user saved is never touched, even
-                    // when its values equal a historical default. Another workspace's pace is its package's (below).
-                    if ((host is null || connection.TenantId == host) && ShouldUpgradeToDefault(current, connection.PlatformCode)
+                    // when its values equal a historical default. How often another workspace reads is its package's (below).
+                    if ((host is null || connection.TenantId == host || WorkspaceReadPaces.Sends(current.ResourceType)) && ShouldUpgradeToDefault(current, connection.PlatformCode)
                         && (current.IntervalSeconds != defaults.IntervalSeconds
                             || current.OverlapSeconds != defaults.OverlapSeconds
                             || current.JitterSeconds != defaults.JitterSeconds))

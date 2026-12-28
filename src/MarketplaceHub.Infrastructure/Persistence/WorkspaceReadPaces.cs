@@ -71,7 +71,7 @@ internal static class WorkspaceReadPaces
         return (frequency, FullStockReconcilePolicy.SubDaily(frequency) ? FullStockReconcileModes.Diff : null);
     }
 
-    private static bool Sends(string resourceType) => MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType) || ScheduledJobProducer.IsStockReconcilePolicy(resourceType);
+    public static bool Sends(string resourceType) => MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType) || ScheduledJobProducer.IsStockReconcilePolicy(resourceType);
 
     private static void Pace(ConnectionSyncPolicy policy, (int IntervalSeconds, int OverlapSeconds, int JitterSeconds) pace)
     {
