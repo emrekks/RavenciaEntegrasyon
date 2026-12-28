@@ -373,10 +373,10 @@ export function DashboardPage() {
     })}{(() => {
       // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
       const label = payout.state === 'known' && payout.todayDay ? 'Bugünkü Hakediş' : 'Gelecek Hakediş'
-      // Every marketplace of the day (pending payers, then the ones already paid), closed by the day's total.
+      // Every marketplace of the day, Trendyol's regions apart (pending payers, then the ones already paid), closed by the day's total.
       const paid = payout.state === 'known' ? payout.paid : null
       const rows: BreakdownRow[] = payout.state === 'known' && (payout.platforms.length > 1 || paid || payout.payers.length > 1) ? [
-        ...payout.platforms.map(item => ({ key: item.code, code: item.code, name: platformName(item.code), value: formatTl(item.amount) })),
+        ...payout.platforms.map(item => ({ key: item.key, code: item.code, name: `${platformName(item.code)}${item.label ? ` ${item.label}` : ''}`, value: formatTl(item.amount) })),
         ...(paid ? [
           ...paid.groups.map(group => ({ key: `paid:${group.key}`, code: group.code, name: `${platformName(group.code)}${group.label ? ` ${group.label}` : ''}`, value: formatTl(group.amount) })),
           { key: 'total-day', code: '', name: 'Günün Toplamı', value: formatTl(paid.total), total: true },

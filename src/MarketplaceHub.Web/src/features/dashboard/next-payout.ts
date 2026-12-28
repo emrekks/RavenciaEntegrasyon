@@ -1,5 +1,5 @@
 import { formatIstanbul } from '../../shared/format-date'
-import { nextPayout, regionLabel, type Payouts } from '../reports/payouts'
+import { nextPayout, regionLabel, regionLabels, type Payouts } from '../reports/payouts'
 
 // The Gelecek Hakediş card (owner, 1 Dec 2026): the nearest payout to come across every marketplace, the very figure
 // the Hakediş tab's Sıradaki Ödeme card shows (GET /reports/payouts, PayoutsService's Next: the first day to come that
@@ -11,9 +11,10 @@ export type NearestPayout =
   | { state: 'unread' }
   | { state: 'none' }
   // amount: the headline figure: the pending amount of the next day, or, on a payout day that is today (todayDay), the whole day (paid + pending).
-  // platforms: the pending payers with their amounts; payers: every marketplace of the shown day (pending and paid, one per marketplace).
+  // platforms: the pending payers with their amounts, Trendyol's one per payout region (label: its name); payers: every marketplace of the shown day (pending and paid, one per marketplace).
   // paid: what the report's Geçmiş Ödemeler lists as paid on that same day, or null.
-  | { state: 'known'; day: string; amount: number; todayDay: boolean; platforms: Array<{ code: string; amount: number }>; payers: string[]; paid: PaidPart | null }
+  | { state: 'known'; day: string; amount: number; todayDay: boolean; platforms: PendingPart[]; payers: string[]; paid: PaidPart | null }
+export type PendingPart = { key: string; code: string; label: string; amount: number }
 // pending and total: the day's pending amount (the report's Gelecek figure) and paid + pending, computed once here for the card and its breakdown.
 export type PaidPart = { amount: number; pending: number; total: number; today: boolean; groups: Array<{ key: string; code: string; label: string; amount: number }> }
 
@@ -23,6 +24,15 @@ export function paidOnDay(data: Pick<Payouts, 'past'>, day: string, pending: num
   if (!groups.length) return null
   const amount = Math.round(groups.reduce((sum, group) => sum + group.amount * 100, 0)) / 100
   return { amount, pending, total: Math.round((amount + pending) * 100) / 100, today: today === day, groups: groups.map(group => ({ key: group.key, code: group.platformCode, label: regionLabel(group), amount: group.amount })) }
+}
+
+// Trendyol pays each region apart, so its pending amount of the day is told region by region, as its paid payouts are (owner, 28 Dec 2026:
+// "Trendyol" beside "Trendyol Avrupa" did not say what it held). Only when the regions paying that day add up to it; else one unnamed part.
+function pendingParts(data: Pick<Payouts, 'regions'>, day: string, code: string, amount: number): PendingPart[] {
+  const regions = code === 'TRENDYOL' ? data.regions.filter(item => item.nextDay === day && (item.nextAmount ?? 0) > 0) : []
+  const kurus = (value: number) => Math.round(value * 100)
+  if (!regions.length || regions.reduce((sum, item) => sum + kurus(item.nextAmount ?? 0), 0) !== kurus(amount)) return [{ key: code, code, label: '', amount }]
+  return regions.map(item => ({ key: `${code}:${item.region}`, code, label: regionLabels[item.region], amount: item.nextAmount ?? 0 })).sort((left, right) => right.amount - left.amount)
 }
 
 // today: the Istanbul calendar day now (istanbulDateKey()). While it is a payout day (something pays today, paid or still pending) the card
@@ -36,7 +46,7 @@ export function nearestPayout(data: Pick<Payouts, 'next' | 'regions' | 'platform
     const paying = data.platforms.filter(item => item.nextDay === day && (item.nextAmount ?? 0) > 0)
       .map(item => ({ code: item.platformCode, amount: item.nextAmount ?? 0 }))
       .sort((left, right) => right.amount - left.amount)
-    return paying.length ? paying : data.next ? [{ code: data.next.platformCode, amount }] : []
+    return (paying.length ? paying : data.next ? [{ code: data.next.platformCode, amount }] : []).flatMap(item => pendingParts(data, day, item.code, item.amount))
   }
   const unique = (codes: string[]) => [...new Set(codes)]
   if (paidToday || (nextDay === today && nextAmount !== null)) {
@@ -45,7 +55,7 @@ export function nearestPayout(data: Pick<Payouts, 'next' | 'regions' | 'platform
   }
   if (nextDay === null || nextAmount === null) return data.coverage.some(store => store.state === 'READ') ? { state: 'none' } : { state: 'unread' }
   const platforms = pendingPlatforms(nextDay, nextAmount)
-  return { state: 'known', day: nextDay, amount: nextAmount, todayDay: false, platforms, payers: platforms.map(item => item.code), paid: paidOnDay(data, nextDay, nextAmount, today) }
+  return { state: 'known', day: nextDay, amount: nextAmount, todayDay: false, platforms, payers: unique(platforms.map(item => item.code)), paid: paidOnDay(data, nextDay, nextAmount, today) }
 }
 
 // "3 Aralık Çarşamba": a calendar day (yyyy-MM-dd) read as such; noon keeps its name in any clock.

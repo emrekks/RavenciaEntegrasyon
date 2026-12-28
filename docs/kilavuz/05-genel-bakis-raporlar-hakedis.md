@@ -51,6 +51,7 @@ Performans sorgusu yanıt vermezse Satış, Toplam Sipariş ve Ortalama Sepet "�
 | **Bekleyen İadeler** | Satıcı kararı bekleyen iade talepleri | Yalnız Aksiyon Bekliyor; talep edildi/kargoda olanlar dahil değil |
 | **Faturalar** · "N Bekleyen \| M Yaklaşan" | N: faturası kesilmemiş; M: teslimden **4 gün** geçmiş ve hâlâ fatura bekleyen | `DashboardModels.cs` › `InvoiceReminderStartDays`; `InvoiceWorkspaceReader.cs` › `WorkspaceSummaryCacheEntry` |
 | **İptal** · "N Sipariş \| K Kısmi İptal" | **Bugün** (İstanbul) iptal edilen siparişler | Satırın iptal zamanı bugünse (yoksa panelde görüldüğü zaman). Sipariş bir kez sayılır. İptal zamanı bilinmeyenler dökümde "Zamanı Bilinmiyor" satırında, karttaki sayıya girmez (`DashboardReadService.cs` › `CancellationsAsync`). Kart İptal sekmesini bugünün iptal tarihiyle açar, yalnız kısmi iptal varsa Kısmi İptal'i; "K Kısmi İptal" yazısı hep Kısmi İptal'i açar. Dökümdeki mağaza satırı aynı kuralla, pazaryerine süzülmüş açılır (`dashboard-operational-links.ts` › `dayCancellationsLink`) |
+| **Gelecek Hakediş**, ödeme gününde **Bugünkü Hakediş** | En yakın ödeme gününün tutarı; o gün bugünse günün tamamı (ödenen + bekleyen), İstanbul'da gün bitene kadar | Hakediş sekmesinin Sıradaki Ödeme'si, bugün yapılmış ödemeler eklenerek (`next-payout.ts` › `nearestPayout`). Dökümde Trendyol'un her bölgesi kendi satırındadır (Trendyol Türkiye, Körfez; Trendyol Avrupa; Trendyol Azerbaycan); satırların toplamı karttaki tutardır. Bölgelerin toplamı Trendyol'un tutarını vermezse tek "Trendyol" satırı kalır (`next-payout.ts` › `pendingParts`). Ayın 4. pazartesisi Avrupa ödemesi de aynı güne düşer, tutar bu yüzden yüksek olur. Kart Hakediş sekmesini açar |
 | **Düşük Stok** (ayrı kart değil; Aktif Ürün kartının altında "Düşük stok N") | Ürün sayısı | Bir renk grubunda **varyantların en az yarısının** (yukarı yuvarlanır) stoğu ≤ 0 olan ürün. Adet eşiği yok (`ProductStockPolicy.cs` › `IsLowStock`) |
 
 **5.2.3 Performans paneli.** Dönemler: Bugün, Dün, Bu Hafta (pazartesiden), Bu Ay, Geçen Ay, Son 30 Gün, Bu Yıl, Özel.
@@ -289,7 +290,7 @@ sabitler `ReportCosts.cs` › `PlatformServiceFeePerOrder`):
 **Toplam Güncel Bakiye bu tahmini içermez.**
 
 **Ödeme Özeti** ayrı sekme değil, Hakediş sekmesindeki listedir: pazaryeri kartları, süzgeçler (Pazaryeri, Bölge, Durum,
-tarih, tutar, Sıralama), "Gelecek Ödemeler" / "Geçmiş Ödemeler". Geçmiş Trendyol ödemesinde okunan kayıt toplamı ödeme
+tarih, tutar, Sıralama), "Gelecek Ödemeler" / "Geçmiş Ödemeler". Bugün yapılmış ödeme, gün bitene kadar Gelecek Ödemeler'de de durur ("Ödendi"; gün "Kısmen Ödendi"), böylece günün toplamı Genel Bakış'taki Bugünkü Hakediş'le aynıdır (`payouts.ts` › `upcomingWithToday`). Geçmiş Trendyol ödemesinde okunan kayıt toplamı ödeme
 tutarından farklıysa fark yazılır (`payouts.ts` › `payoutGap`); kayıtlar ödemeden bir gün sonra okunduğu için o gün "henüz
 okunmadı" yazar. Hepsiburada, n11 ve Pazarama'da ödenmiş gün bir grup olarak durur ("Ödendi"; Pazarama satırında ayrıca "Tahmini" rozeti); Hepsiburada grubunun tutarı
 TotalPayment'tır, kayıtlarının toplamı Hepsiburada'nın kendi yuvarlamasıyla haftada ±0,04 TL'ye kadar farklıdır ve ekranda

@@ -135,6 +135,13 @@ export function payoutGap(group: PayoutGroup) {
 export const summedPayoutNote = 'Pazarama ödeme tutarını bildirmiyor; bu, o günün ödendi denen kayıtlarının toplamı. Tahsil edilen iadenin hangi ödemeden alındığı bilinmiyor.'
 export const isSummedPayout = (group: Pick<PayoutGroup, 'kind' | 'platformCode'>) => group.kind === 'PAID_DAY' && reportsNoPayoutAmount(group.platformCode)
 
+// Gelecek Ödemeler: the payouts to come and, until the day ends, the ones already made today, so today's total is Genel Bakış's
+// Bugünkü Hakediş (owner, 28 Dec 2026: the Avrupa payout paid that morning was looked for here). They stay in Geçmiş Ödemeler too.
+export function upcomingWithToday(upcoming: PayoutGroup[], past: PayoutGroup[], today: string): PayoutGroup[] {
+  const paid = past.filter(group => group.day === today && group.status === 'PAID' && group.amount > 0)
+  return paid.length ? [...upcoming.filter(group => group.day <= today), ...paid, ...upcoming.filter(group => group.day > today)] : upcoming
+}
+
 export type PayoutDay = { day: string; total: number; groups: PayoutGroup[] }
 
 // Groups by day, in the given order of days; the day's total is its groups' sum.

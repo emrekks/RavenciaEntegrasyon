@@ -12,7 +12,7 @@ import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
 import { formatCount, formatTl, formatTlWhole, platformName } from '../report-format'
 import { transactionLabel } from '../transaction-labels'
-import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, summedPayoutNote, type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
+import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, summedPayoutNote, upcomingWithToday, type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
 import { readUrlChoice, readUrlList, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
 import { RrAnchor, RrFilterCard, RrIcon } from '../../../shared/ui/rr-components'
 import { RETURN_NO_PLATFORM, ReturnColumnPop, ReturnPlatformPop } from '../../marketplace/shared'
@@ -159,7 +159,7 @@ ${otherText}` : ''}` },
   ]
   // A group netting to nothing pays nothing and is left out; one below zero (a marketplace's deductions) is no payout day:
   // the marketplace takes it off a later payout, so it waits apart, as the overdue records do.
-  const listed = filterGroups(tab === 'upcoming' ? upcoming : past, { ...applied, region: 'ALL' }).filter(group => Math.abs(group.amount) >= 0.005)
+  const listed = filterGroups(tab === 'upcoming' ? upcomingWithToday(upcoming, past, data?.today ?? '') : past, { ...applied, region: 'ALL' }).filter(group => Math.abs(group.amount) >= 0.005)
   const byDate = applied.sort === 'date'
   const deducting = (group: PayoutGroup) => tab === 'upcoming' && !isWaitingPayout(group) && group.amount < 0
   const waiting = byDate ? listed.filter(group => group.kind === 'OVERDUE') : []
@@ -263,7 +263,8 @@ ${otherText}` : ''}` },
             ? <EmptyState {...staleArea(stale)} icon="wallet" title={activeCount > 0 ? 'Ödeme Bulunamadı' : 'Henüz Ödeme Yok'} onClearFilters={activeCount > 0 ? clear : undefined}>{filtered || none || region !== 'ALL' ? 'Bu filtrelerle ödeme yok.' : tab === 'upcoming' ? 'Bekleyen ödeme yok.' : `Son ${data?.daysBack ?? 90} günde okunmuş ödeme yok.`}</EmptyState>
             : <div {...staleArea(stale, 'reports-payout-days')}>
               {days.map((item, index) => {
-                const next = tab === 'upcoming' && applied.sort === 'date' && item.day === nextDay
+                // Not on a day partly paid already: its total holds more than the Sıradaki Ödeme card's pending amount.
+                const next = tab === 'upcoming' && applied.sort === 'date' && item.day === nextDay && !item.groups.some(group => group.status === 'PAID')
                 const [stateLabel, stateTone] = dayState(item.groups)
                 const [year] = item.day.split('-')
                 return <section key={`${item.day}-${index}`} className={`reports-payout-day${next ? ' is-next' : ''}`} aria-label={shortDay(item.day)}>

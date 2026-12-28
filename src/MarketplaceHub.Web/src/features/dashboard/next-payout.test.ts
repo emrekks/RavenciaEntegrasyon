@@ -49,4 +49,30 @@ describe('nearestPayout', () => {
     const result = nearestPayout({ ...dayOfPayout, past: otherDays }, '2026-12-03')
     expect(result.state === 'known' && [result.todayDay, result.amount, result.paid]).toEqual([true, 1885.03, null])
   })
+
+  const region = (code: string, nextDay: string | null, nextAmount: number | null) => ({ region: code, nextDay, nextAmount })
+  const fourthMonday = (regions: unknown[]): Data => ({
+    past: [group('eu', 'TRENDYOL', 'EUROPE', '2026-12-28', 500.25, 'PAID'), group('pz', 'PAZARAMA', 'NONE', '2026-12-28', 40, 'PAID')], coverage,
+    next: group('n', 'TRENDYOL', 'TR_GULF', '2026-12-28', 320.5, 'EXPECTED'), regions: regions as Payouts['regions'],
+    platforms: [{ platformCode: 'TRENDYOL', nextDay: '2026-12-28', nextAmount: 320.5 }] as Payouts['platforms'],
+  })
+
+  it('names Trendyol\'s pending regions apart beside the Avrupa payout made that day, and the parts add up to the card', () => {
+    const result = nearestPayout(fourthMonday([region('TR_GULF', '2026-12-28', 300.4), region('EUROPE', null, null), region('AZ', '2026-12-28', 20.1)]), '2026-12-28')
+    if (result.state !== 'known') throw new Error('unknown')
+    expect(result.platforms.map(item => [item.label, item.amount])).toEqual([['Türkiye, Körfez', 300.4], ['Azerbaycan', 20.1]])
+    expect(result.paid?.groups.map(item => item.label)).toEqual(['Avrupa', ''])
+    expect(result.payers).toEqual(['TRENDYOL', 'PAZARAMA'])
+    expect(Math.round([...result.platforms, ...result.paid!.groups].reduce((sum, item) => sum + item.amount, 0) * 100) / 100).toBe(result.amount)
+  })
+
+  it('keeps Trendyol in one part when the regions paying that day do not add up to its amount', () => {
+    const result = nearestPayout(fourthMonday([region('TR_GULF', '2026-12-28', 300.4), region('AZ', '2026-12-31', 20.1)]), '2026-12-28')
+    expect(result.state === 'known' && result.platforms.map(item => [item.label, item.amount])).toEqual([['', 320.5]])
+  })
+
+  it('names one payer once when two of Trendyol\'s regions pay on a day to come', () => {
+    const data = { ...fourthMonday([region('TR_GULF', '2026-12-28', 300.4), region('AZ', '2026-12-28', 20.1)]), past: [] }
+    expect(nearestPayout(data, '2026-12-27')).toMatchObject({ todayDay: false, payers: ['TRENDYOL'], platforms: [{ label: 'Türkiye, Körfez' }, { label: 'Azerbaycan' }] })
+  })
 })
