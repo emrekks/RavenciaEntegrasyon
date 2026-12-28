@@ -19,7 +19,7 @@ export function tenantState(row: Pick<TenantRow, 'state' | 'failingStores'>): { 
 
 // TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
 const eventLabels: Record<string, string> = {
-  TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı'
+  TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_PACKAGE_SET: 'Paket Değişti'
 }
 export const eventLabel = (action: string) => eventLabels[action] ?? action
 

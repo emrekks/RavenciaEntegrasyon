@@ -57,6 +57,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserSecurity> UserSecurities => Set<UserSecurity>();
     public DbSet<StoreClaim> StoreClaims => Set<StoreClaim>();
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
+    public DbSet<WorkspacePackage> WorkspacePackages => Set<WorkspacePackage>();
+    public DbSet<TenantQuota> TenantQuotas => Set<TenantQuota>();
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<BootstrapState> BootstrapStates => Set<BootstrapState>();

@@ -14,8 +14,9 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     public const string OpenedAction = "TENANT_OPENED";
     public const string OwnerSetAction = "TENANT_OWNER_SET";
     public const string OwnerPasswordResetAction = "TENANT_OWNER_PASSWORD_RESET";
+    public const string PackageSetAction = "TENANT_PACKAGE_SET";
     // What the platform administrator did to a workspace, as its history shows it.
-    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction];
+    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions

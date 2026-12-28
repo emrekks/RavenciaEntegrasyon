@@ -427,6 +427,12 @@ _Son doğrulama: 9 Aralık 2026._
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
     Yöneticinin kendi hesabı buradan sıfırlanmaz.
+  - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
+    kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
+    dosyalar; pazaryerinin sunucusundaki görsel sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. Sınırlar kayıtlıdır, henüz hiçbir işlemi durdurmaz.
+    `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
+    değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
+    geçer, parola ve doğrulama kodu yeniden sorulur, işlem geçmişine yazılır. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |

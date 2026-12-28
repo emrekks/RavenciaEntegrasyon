@@ -3199,6 +3199,11 @@ export type PackageCreateLineRequest = {
   quantity: number | string
 }
 
+export type PackageRequest = {
+  name?: null | string
+  limits?: null | WorkspaceLimits
+}
+
 export type PageResultOfAttributeView = {
   items: AttributeView[]
   nextCursor?: null | string
@@ -3583,6 +3588,7 @@ export type PlatformSaleRequestView = {
 
 export type PlatformTenantDetail = {
   tenant: PlatformTenantRow
+  package?: null | TenantPackageView
   owners: PlatformTenantOwner[]
   invitedOwners: PlatformTenantInvitedOwner[]
   stores: PlatformTenantStore[]
@@ -3650,6 +3656,7 @@ export type PlatformTenantRow = {
   waitingJobs: number
   createdAt: string
   closedAt?: null | string
+  packageName?: null | string
 }
 
 export type PlatformTenantStore = {
@@ -6291,6 +6298,22 @@ export type TenantInvitationView = {
   expired: boolean
 }
 
+export type TenantPackageRequest = {
+  packageId: string
+  own?: null | WorkspaceLimitOverrides
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
+export type TenantPackageView = {
+  packageId: string
+  packageName: string
+  own: WorkspaceLimitOverrides
+  limits: WorkspaceLimits
+  used: WorkspaceUse
+}
+
 export type TenantUsersView = {
   currentUserId: string
   currentRole: string
@@ -6574,6 +6597,47 @@ export type WebhookSetupInstructions = {
   username: string
   password: string
   paths: string[]
+}
+
+export type WorkspaceLimitOverrides = {
+  stores?: null | number | string
+  products?: null | number | string
+  users?: null | number | string
+  storageGb?: null | number | string
+  jobs?: null | number | string
+  catalogRequests?: null | number | string
+  panelRequests?: null | number | string
+  querySeconds?: null | number | string
+}
+
+export type WorkspaceLimits = {
+  stores: number | string
+  products: number | string
+  users: number | string
+  storageGb: number | string
+  jobs: number | string
+  catalogRequests: number | string
+  panelRequests: number | string
+  querySeconds: number | string
+}
+
+export type WorkspacePackageList = {
+  items: WorkspacePackageView[]
+}
+
+export type WorkspacePackageView = {
+  id: string
+  name: string
+  tenants: number
+  version: number
+  limits: WorkspaceLimits
+}
+
+export type WorkspaceUse = {
+  stores: number
+  products: number
+  users: number
+  storageBytes: number
 }
 
 export type WritePermissionLineView = {
@@ -8759,6 +8823,17 @@ export interface ApiOperations {
     status: 200
     response: OrderSummaryView
     errorStatus: 400 | 401 | 429 | 500
+  }
+  getPlatformPackages: {
+    method: "GET"
+    path: "/api/v1/platform/packages"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: WorkspacePackageList
+    errorStatus: 400 | 401 | 403 | 429 | 500
   }
   getPlatformTenants: {
     method: "GET"
@@ -13638,6 +13713,44 @@ export interface ApiOperations {
     status: 200
     response: ShopifyOrderStatusResult
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putPlatformPackagesById: {
+    method: "PUT"
+    path: "/api/v1/platform/packages/{id}"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
+      "If-Match": string
+    }
+    body: PackageRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putPlatformTenantsByIdPackage: {
+    method: "PUT"
+    path: "/api/v1/platform/tenants/{id}/package"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: TenantPackageRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   putProductsByIdListingProfilesByConnectionId: {
     method: "PUT"

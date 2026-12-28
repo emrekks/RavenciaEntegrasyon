@@ -67,7 +67,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         // One that was declined looks like one that waits, as it does to every inviter.
         var invited = await db.TenantInvitations.AsNoTracking().Where(invitation => invitation.TenantId == tenantId && invitation.Role == MembershipRole.Owner).OrderBy(invitation => invitation.CreatedAt)
             .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt)).ToListAsync(cancellationToken);
-        return new(row, owners, invited,
+        var tenant = await db.Tenants.AsNoTracking().SingleAsync(entry => entry.Id == tenantId, cancellationToken);
+        return new(row, await WorkspacePackageService.OfAsync(db, tenant, row.Stores, now, cancellationToken), owners, invited,
             [.. connections.OrderBy(store => store.PlatformCode, StringComparer.Ordinal).ThenBy(store => store.DisplayName, StringComparer.Ordinal)
                 .Select(store => new PlatformTenantStore(store.PlatformCode, store.DisplayName, store.Status, CodeOnly(store.LastErrorCode), reads.GetValueOrDefault(store.Id), stalled.Contains(store.Id)))],
             [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(JobOperationsService.Wire(entry.Status), entry.Count))],
@@ -130,7 +131,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var state = tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
         return new(tenant.Id, tenant.Code, tenant.DisplayName, state, await IsOwnAsync(db, tenantId, cancellationToken), owner?.DisplayName, owner?.Email, stores.Count,
             stores.Count(store => stalled.Contains(store.Id) || store.Status is ConnectionStatus.Active or ConnectionStatus.Verified && store.LastErrorCode is not null),
-            members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt);
+            members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt,
+            (await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken))?.Name);
     }
 
     // The marketplace stores the workspace's own list shows; not the invoice provider, which reads no order.
@@ -153,9 +155,9 @@ public static class PlatformTenantStates
 public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning }
 
 // Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
-// workspace. WaitingJobs: queued or waiting to retry.
+// workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
-    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
+    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName);
 public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);
@@ -163,5 +165,5 @@ public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset?
 public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
 public sealed record PlatformTenantOwner(Guid UserId, string DisplayName, string Email, bool LockedOut, bool PasswordChangePending, bool MfaEnabled, DateTimeOffset? LastLoginAt);
 public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt);
-public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, IReadOnlyList<PlatformTenantOwner> Owners, IReadOnlyList<PlatformTenantInvitedOwner> InvitedOwners,
+public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, TenantPackageView? Package, IReadOnlyList<PlatformTenantOwner> Owners, IReadOnlyList<PlatformTenantInvitedOwner> InvitedOwners,
     IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);

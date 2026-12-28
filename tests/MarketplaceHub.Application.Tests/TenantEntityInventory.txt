@@ -145,8 +145,10 @@ SyncCursor|integration.sync_cursors|tenant|
 Tenant|iam.tenants|global|The tenant itself.
 TenantInvitation|iam.tenant_invitations|tenant|
 TenantMembership|iam.tenant_memberships|tenant|
+TenantQuota|iam.tenant_quotas|tenant|
 TenantSetting|iam.tenant_settings|tenant|
 UserSecurity|iam.user_security|global|A user's MFA state (UserId), whatever workspace the user is in.
 UserSession|iam.user_sessions|tenant-nullable|A session is the user's; its TenantId is the workspace chosen and is empty until one is chosen.
 VariantOptionValue|catalog.variant_option_values|tenant|
 WebhookSubscription|integration.webhook_subscriptions|tenant|
+WorkspacePackage|iam.packages|global|A package of the installation, the same for every workspace that has it.

@@ -1,0 +1,62 @@
+using MarketplaceHub.Api.Common;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using static MarketplaceHub.Api.Common.EndpointHelpers;
+
+namespace MarketplaceHub.Api.Operations;
+
+// The packages and what a workspace runs with, for the platform administrator alone (WorkspacePackageService; no screen calls it yet).
+//   GET /api/v1/platform/packages                the packages with their limits and how many workspaces have them
+//   PUT /api/v1/platform/packages/{id}           a package's name and limits, over the version that was read (If-Match)
+//   PUT /api/v1/platform/tenants/{id}/package    the workspace's package and the limits given to it alone; asks for the password (and the code) again
+public static class WorkspacePackageEndpoints
+{
+    public sealed record PackageRequest(string? Name, WorkspaceLimits? Limits);
+    // Own: null or an empty number leaves the package's.
+    public sealed record TenantPackageRequest(Guid PackageId, WorkspaceLimitOverrides? Own, string? Password, string? Code = null, string? RecoveryCode = null);
+
+    public static IEndpointRouteBuilder MapWorkspacePackageEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/platform").WithGates(ApiGate.Platform, ApiGate.Platform);
+        group.MapGet("/packages", async (WorkspacePackageService packages, HttpContext http) => Results.Ok(new WorkspacePackageList(await packages.ListAsync(http.RequestAborted)))).Produces<WorkspacePackageList>();
+        group.MapPut("/packages/{id:guid}", SaveAsync).IfMatch().Idempotent(WriteReasons.VersionGuarded).Produces(StatusCodes.Status204NoContent);
+        group.MapPut("/tenants/{id:guid}/package", GiveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the workspace's package and limits; a repeat finds them set and changes nothing")
+            .Produces(StatusCodes.Status204NoContent);
+        return endpoints;
+    }
+
+    private static async Task<IResult> SaveAsync(Guid id, PackageRequest request, WorkspacePackageService packages, HttpContext http)
+    {
+        if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
+        if (!TryIfMatch(http, out var version, out var failure)) return failure!;
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > WorkspacePackageService.NameLength) return Invalid($"Paketin adı 1-{WorkspacePackageService.NameLength} karakter olmalıdır.");
+        if (request.Limits is null) return Invalid("Paketin sınırlarını yazın.");
+        return Answer(await packages.SaveAsync(id, version, name, request.Limits, session.UserId, http.TraceIdentifier, http.RequestAborted));
+    }
+
+    private static async Task<IResult> GiveAsync(Guid id, TenantPackageRequest request, WorkspacePackageService packages, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp,
+        TokenHasher hasher, TimeProvider time)
+    {
+        if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
+        if (await AuthEndpoints.ReauthenticateAsync(new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time) is { } refusal) return refusal;
+        return Answer(await packages.GiveAsync(id, request.PackageId, request.Own ?? WorkspaceLimitOverrides.None, session.UserId, http.TraceIdentifier, http.RequestAborted));
+    }
+
+    private static IResult Answer(WorkspacePackageChange change) => change.Outcome switch
+    {
+        WorkspacePackageOutcome.Done => Results.NoContent(),
+        WorkspacePackageOutcome.Invalid => Invalid(change.Message!),
+        WorkspacePackageOutcome.Stale => ApiProblems.Of(null, "PLATFORM_PACKAGE_STALE", "Paket başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412),
+        WorkspacePackageOutcome.NameTaken => ApiProblems.Of(null, "PLATFORM_PACKAGE_NAME_TAKEN", "Bu adla bir paket var; başka bir ad yazın.", 409),
+        WorkspacePackageOutcome.Host => ApiProblems.Of(null, "PLATFORM_TENANT_WITHOUT_PACKAGE", "Kendi çalışma alanınız pakete bağlı değildir.", 409),
+        _ => ApiProblems.Of(null, "PLATFORM_PACKAGE_NOT_FOUND", "Paket ya da kiracı bulunamadı.", 404)
+    };
+
+    private static IResult Invalid(string message) => ApiProblems.Of(null, "INVALID_REQUEST", message, 400);
+}

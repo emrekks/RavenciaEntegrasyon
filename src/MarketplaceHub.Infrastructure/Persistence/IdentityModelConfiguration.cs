@@ -26,6 +26,18 @@ internal static class IdentityModelConfiguration
             entity.Property(x => x.Code).HasMaxLength(64); entity.HasIndex(x => x.Code).IsUnique();
             entity.Property(x => x.DisplayName).HasMaxLength(160); entity.Property(x => x.Timezone).HasMaxLength(64);
             entity.Property(x => x.Status).HasConversion(RecordStatusConverter).HasMaxLength(24); entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasOne<WorkspacePackage>().WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<WorkspacePackage>(entity =>
+        {
+            entity.ToTable("packages", "iam"); entity.HasKey(x => x.Id); entity.Ignore(x => x.Limits);
+            entity.Property(x => x.Name).HasMaxLength(WorkspacePackageService.NameLength); entity.HasIndex(x => x.Name).IsUnique();
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+        builder.Entity<TenantQuota>(entity =>
+        {
+            entity.ToTable("tenant_quotas", "iam"); entity.HasKey(x => x.TenantId); entity.Ignore(x => x.Overrides);
+            entity.HasOne<Tenant>().WithOne().HasForeignKey<TenantQuota>(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<TenantSetting>(entity =>
         {

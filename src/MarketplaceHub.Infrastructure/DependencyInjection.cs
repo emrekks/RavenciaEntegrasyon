@@ -139,6 +139,7 @@ public static class DependencyInjection
         services.AddScoped<TenantLifecycleService>();
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<PlatformTenantOwnerService>();
+        services.AddScoped<WorkspacePackageService>();
         services.AddScoped<TenantReopeningService>();
         services.AddScoped<IOperationalIssueService, OperationalIssueService>();
         services.AddScoped<IOperationalProblemService, OperationalProblemService>();

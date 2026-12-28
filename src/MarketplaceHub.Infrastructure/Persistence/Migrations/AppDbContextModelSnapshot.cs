@@ -8597,6 +8597,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
 
+                    b.Property<Guid?>("PackageId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("SendHeldSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -8624,6 +8627,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("PackageId");
 
                     b.ToTable("tenants", "iam");
                 });
@@ -8717,6 +8722,43 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("tenant_memberships", "iam");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.TenantQuota", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("CatalogRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Jobs")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PanelRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Products")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuerySeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StorageGb")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Stores")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("Users")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("tenant_quotas", "iam");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.TenantSetting", b =>
@@ -8936,6 +8978,59 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ConnectionId", "Status");
 
                     b.ToTable("webhook_subscriptions", "integration");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.WorkspacePackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CatalogRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Jobs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("PanelRequests")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Products")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("QuerySeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StorageGb")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Stores")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Users")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("packages", "iam");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Infrastructure.Identity.ApplicationUser", b =>
@@ -10824,6 +10919,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.Tenant", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.WorkspacePackage", null)
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.TenantInvitation", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
@@ -10851,6 +10954,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.TenantQuota", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
+                        .WithOne()
+                        .HasForeignKey("MarketplaceHub.Domain.TenantQuota", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -20,6 +20,8 @@ public sealed class Tenant : IConcurrencyVersioned
     // null: nothing is held. SendReleasedAt: when the last such hold ended.
     public DateTimeOffset? SendHeldSince { get; set; }
     public DateTimeOffset? SendReleasedAt { get; set; }
+    // The package whose limits it runs with (WorkspacePackage); null: the first one, and for the installation's own workspace none at all.
+    public Guid? PackageId { get; set; }
     public long Version { get; set; }
 }
 
