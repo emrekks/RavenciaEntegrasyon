@@ -210,14 +210,28 @@ public static class AuthEndpoints
         var session = CurrentSession(context); if (session is null) return ApiProblems.Of(context, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı.", 401);
         Guid? activeTenantId = session.State == SessionState.Active && Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null;
         var user = await db.Users.AsNoTracking().Where(x => x.Id == session.UserId)
-            .Select(x => new { x.Id, x.Email, x.DisplayName, WorkspaceName = db.Tenants.Where(tenant => tenant.Id == activeTenantId).Select(tenant => tenant.DisplayName).FirstOrDefault() })
+            .Select(x => new { x.Id, x.Email, x.DisplayName, Workspace = db.Tenants.Where(tenant => tenant.Id == activeTenantId).Select(tenant => new { tenant.DisplayName, tenant.CreatedAt }).FirstOrDefault() })
             .SingleAsync(context.RequestAborted);
         var role = context.User.FindFirstValue(ClaimTypes.Role);
         var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
         var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await securityPolicy.RequiresMfaAsync(configuration, activeTenantId, context.RequestAborted);
         var platformAdministrator = RoleAuthorizationMiddleware.IsPlatformAdministrator(context.User);
         var hostWorkspace = activeTenantId is { } workspaceId && await host.IsHostAsync(workspaceId, context.RequestAborted);
-        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, user.WorkspaceName, twoFactorEnabled, mfaRequired, platformAdministrator, hostWorkspace });
+        return Results.Ok(new
+        {
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            role,
+            state = SessionStateWire(session.State),
+            tenantId = activeTenantId,
+            workspaceName = user.Workspace?.DisplayName,
+            workspaceOpenedAt = user.Workspace?.CreatedAt,
+            twoFactorEnabled,
+            mfaRequired,
+            platformAdministrator,
+            hostWorkspace
+        });
     }
 
     private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)

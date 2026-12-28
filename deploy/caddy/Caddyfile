@@ -111,6 +111,17 @@ http://127.0.0.1:8081 {
       precompressed br zstd
     }
   }
+  # Kept in step with Caddyfile.production: the owner's release notes, only after the API let the session through.
+  handle /owner/* {
+    forward_auth api:8080 {
+      uri /api/v1/release-notes/owner
+      lb_try_duration 45s
+      lb_try_interval 500ms
+    }
+    root * /srv
+    header Cache-Control "no-store"
+    file_server
+  }
   handle {
     root * /srv
     # Logos, brand artwork and fonts keep their names across releases: cached for a day and

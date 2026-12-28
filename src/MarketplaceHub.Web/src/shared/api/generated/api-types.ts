@@ -9430,6 +9430,17 @@ export interface ApiOperations {
     response: ReferenceListShrinkView[]
     errorStatus: 400 | 401 | 429 | 500
   }
+  getReleaseNotesOwner: {
+    method: "GET"
+    path: "/api/v1/release-notes/owner"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 429 | 500
+  }
   getReportsAdReport: {
     method: "GET"
     path: "/api/v1/reports/ad-report"

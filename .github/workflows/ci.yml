@@ -1211,6 +1211,9 @@ jobs:
       - name: The edge image keeps the host token out of its logs
         run: bash tests/ops/edge-log-secrets.sh marketplacehub-edge:ci-build
 
+      - name: The edge image keeps the owner's release notes behind the session
+        run: bash tests/ops/edge-owner-notes.sh marketplacehub-edge:ci-build
+
       - name: Scan edge image (CRITICAL, fixable)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

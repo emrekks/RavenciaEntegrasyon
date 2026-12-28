@@ -1,15 +1,16 @@
 // Release notes for the "Sürüm Notları" window (src/app/ReleaseNotesWindow.tsx). Every branch with a change the owner sees adds one small
 // file, release-notes/<yyyy-mm-dd>-<topic>.md, holding one to three short Turkish lines; one file per change, so parallel branches never
-// conflict. A header (Kategori, Tür, Başlık, Saat) and an "Ayrıntı:" part carry the rest of what the window shows. The build writes
-// dist/release-notes-all.json, every note, read only when the window opens, and puts the newest 100 ids into the bundle
-// (__RV_RELEASE_NOTE_IDS__) for the button's count of releases not opened yet.
+// conflict. A header (Kategori, Tür, Başlık, Kime, Saat) and an "Ayrıntı:" part carry the rest of what the window shows. The build writes two
+// lists, read only when the window opens: dist/owner/release-notes.json, every note, which Caddy sends to the installation's own workspace
+// alone, and dist/release-notes.json, the ones for everyone ("Kime: Herkes"), an open file. The days of the newest 100 of each go into the
+// bundle (__RV_RELEASE_NOTE_DAYS__) for the button's count of releases not opened yet; the bundle is open too, so it names no note.
 // The build only reads the notes. Their rules (release-notes/README.md) are checked
 // by check:release-note (scripts/check-release-note.mjs, Validate's frontend job): when the build enforced them, one 91-character
 // line stopped every job that builds the web (nine red jobs, 19 Dec 2026) instead of one step.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-/** The newest notes whose ids go into the bundle; older ones have long been seen. */
+/** The newest notes whose days go into the bundle; older ones have long been seen. */
 export const keptReleaseNotes = 100
 /** The longest line in characters, so a note's short text stays one line. */
 export const releaseNoteLineLimit = 90
@@ -23,6 +24,8 @@ export const releaseNoteCategories = [
   'Sorunlar ve İşlem Takibi', 'Ayarlar ve Güvenlik', 'Mobil Uygulama', 'Genel',
 ]
 export const releaseNoteKinds = ['Yeni', 'İyileştirme', 'Düzeltme']
+/** Who reads a note: every workspace, or the installation's own alone, which is also what a note without the line says. */
+export const releaseNoteAudiences = ['Herkes', 'Sahip']
 const fileName = /^(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/
 const graphemes = new Intl.Segmenter('tr', { granularity: 'grapheme' })
 
@@ -32,7 +35,7 @@ export const characterCount = line => [...graphemes.segment(line)].length
 const isNote = file => file.name !== 'README.md'
 const noteLines = text => text.split(/\r?\n/).map(line => line.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean)
 
-const headerLine = /^\s*(Kategori|Tür|Başlık|Saat):(.*)$/
+const headerLine = /^\s*(Kategori|Tür|Başlık|Kime|Saat):(.*)$/
 const detailsLine = /^\s*Ayrıntı:(.*)$/
 // A time on Istanbul's clock, with "26.12 " before it when the day is not the note's: what the server records
 // (deploy/scripts/release-note-times.sh) and what a note's own "Saat:" line, shown when there is no record, may say.
@@ -61,7 +64,7 @@ function detailBlocks(lines) {
  * A note file read into its parts: the header lines on top (any order), the short lines, and the blocks after "Ayrıntı:". A part that is
  * not written is undefined or empty; a file of the short form is all short lines.
  * @param {string} text
- * @returns {{ category?: string, kind?: string, title?: string, time?: string, lines: string[], details: string[] }}
+ * @returns {{ category?: string, kind?: string, title?: string, audience?: string, time?: string, lines: string[], details: string[] }}
  */
 export function parseReleaseNote(text) {
   const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/)
@@ -75,18 +78,19 @@ export function parseReleaseNote(text) {
   const rest = rows.slice(start)
   const at = rest.findIndex(row => detailsLine.test(row))
   return {
-    category: header.Kategori, kind: header['Tür'], title: header['Başlık'], time: header.Saat,
+    category: header.Kategori, kind: header['Tür'], title: header['Başlık'], audience: header.Kime, time: header.Saat,
     lines: noteLines((at < 0 ? rest : rest.slice(0, at)).join('\n')),
     details: at < 0 ? [] : detailBlocks([detailsLine.exec(rest[at])[1], ...rest.slice(at + 1)]),
   }
 }
 
 /** What the header and the details of a note break; the parts are required from detailedNotesSince on, and right wherever written. */
-function detailProblems({ category, kind, title, time, details }, required) {
+function detailProblems({ category, kind, title, audience, time, details }, required) {
   const problems = []
   if (time && !shownTime.test(time)) problems.push(`Saat must be the Istanbul time as HH:MM or GG.AA HH:MM${time ? ` (found "${time}")` : ''}`)
   if (category ? !releaseNoteCategories.includes(category) : required) problems.push(`Kategori must be one of: ${releaseNoteCategories.join(', ')}${category ? ` (found "${category}")` : ''}`)
   if (kind ? !releaseNoteKinds.includes(kind) : required) problems.push(`Tür must be one of: ${releaseNoteKinds.join(', ')}${kind ? ` (found "${kind}")` : ''}`)
+  if (audience && !releaseNoteAudiences.includes(audience)) problems.push(`Kime must be one of: ${releaseNoteAudiences.join(', ')} (found "${audience}")`)
   if (!title && required) problems.push('Başlık is missing')
   if (title) {
     const length = characterCount(title)
@@ -156,13 +160,16 @@ export function collectReleaseHistory(files, times = {}) {
   return notes.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
 }
 
+/** Whether a note file is for every workspace: only the exact word says so, whatever else the line holds is the owner's. */
+export const isForEveryone = ({ text }) => parseReleaseNote(text).audience === 'Herkes'
+
 /**
- * The ids the bundle carries: the newest keptReleaseNotes.
+ * What the bundle carries: the days of the newest keptReleaseNotes, one entry a note.
  * @param {{ name: string, text: string }[]} files
  * @returns {string[]}
  */
-export function newestReleaseNoteIds(files) {
-  return collectReleaseHistory(files).slice(0, keptReleaseNotes).map(note => note.id)
+export function newestReleaseNoteDays(files) {
+  return collectReleaseHistory(files).slice(0, keptReleaseNotes).map(note => note.date)
 }
 
 const defaultFolder = () => fileURLToPath(new URL('../release-notes/', import.meta.url))
@@ -183,29 +190,31 @@ export function readReleaseNoteTimes(folder = defaultFolder()) {
 }
 
 /**
- * The Vite plugin: the ids go into the bundle as __RV_RELEASE_NOTE_IDS__, the whole history into
- * dist/release-notes-all.json (the development server answers it too). A broken note is only a warning here; check:release-note fails on it.
+ * The Vite plugin: the days go into the bundle as __RV_RELEASE_NOTE_DAYS__, the two lists into dist/ (the development server answers them
+ * too, both without a session). A broken note is only a warning here; check:release-note fails on it.
  * @param {string} [folder]
  * @returns {import('vite').Plugin}
  */
 export function releaseNotesPlugin(folder) {
-  let history = []
+  let lists = {}
   return {
     name: 'release-notes',
     config() {
       const files = readReleaseNoteFiles(folder)
+      const everyone = files.filter(isForEveryone)
+      const times = readReleaseNoteTimes(folder)
       for (const problem of releaseNoteProblems(files)) console.warn(`release notes (check:release-note fails on it): ${problem}`)
-      history = collectReleaseHistory(files, readReleaseNoteTimes(folder))
-      return { define: { __RV_RELEASE_NOTE_IDS__: JSON.stringify(newestReleaseNoteIds(files)) } }
+      lists = { 'owner/release-notes.json': collectReleaseHistory(files, times), 'release-notes.json': collectReleaseHistory(everyone, times) }
+      return { define: { __RV_RELEASE_NOTE_DAYS__: JSON.stringify({ owner: newestReleaseNoteDays(files), everyone: newestReleaseNoteDays(everyone) }) } }
     },
     configureServer(server) {
-      server.middlewares.use('/release-notes-all.json', (_request, response) => {
+      for (const [fileName, list] of Object.entries(lists)) server.middlewares.use(`/${fileName}`, (_request, response) => {
         response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify(history))
+        response.end(JSON.stringify(list))
       })
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'release-notes-all.json', source: `${JSON.stringify(history)}\n` })
+      for (const [fileName, list] of Object.entries(lists)) this.emitFile({ type: 'asset', fileName, source: `${JSON.stringify(list)}\n` })
     },
   }
 }

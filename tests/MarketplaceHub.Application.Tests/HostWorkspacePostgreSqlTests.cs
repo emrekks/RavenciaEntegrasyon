@@ -32,19 +32,24 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
             (HttpMethod Method, string Path)[] calls =
             [
                 (HttpMethod.Get, "/api/v1/settings/offsite-backup"), (HttpMethod.Post, "/api/v1/settings/offsite-backup/run"),
+                (HttpMethod.Get, "/api/v1/release-notes/owner"),
                 (HttpMethod.Get, "/api/v1/settings/ai"), (HttpMethod.Get, "/api/v1/settings/ai/usage"), (HttpMethod.Post, $"/api/v1/products/{some}/size-chart/generate"),
                 (HttpMethod.Post, $"/api/v1/connections/{some}/hepsiburada-listing-page-probe"), (HttpMethod.Delete, $"/api/v1/connections/{some}/hepsiburada-listing-page-probe"),
                 (HttpMethod.Post, $"/api/v1/invoices/{some}/stage-capability-probe-jobs")
             ];
             foreach (var (method, path) in calls)
                 Assert.Equal((path, HttpStatusCode.Forbidden, HostWorkspace.RefusedCode), await SendAsync(client, method, path, csrf));
-            Assert.False((await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me")).GetProperty("hostWorkspace").GetBoolean());
+            var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
+            Assert.False(me.GetProperty("hostWorkspace").GetBoolean());
+            // Since when the workspace exists: the panel shows it the release notes of later days alone.
+            Assert.Equal(await db.Tenants.Where(tenant => tenant.Id == fixture.TenantId).Select(tenant => tenant.CreatedAt).SingleAsync(), me.GetProperty("workspaceOpenedAt").GetDateTimeOffset());
             // Marking a picture of its own as the size chart stays everyone's.
             Assert.NotEqual(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, $"/api/v1/products/{some}/size-chart", csrf)).Status);
 
             await HostMarker.SetAsync(db, fixture.TenantId);
             foreach (var (method, path) in calls)
                 Assert.NotEqual(HostWorkspace.RefusedCode, (await SendAsync(client, method, path, csrf)).Code);
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Get, "/api/v1/release-notes/owner", csrf)).Status);
             // Two of them pay or send: without an Idempotency-Key neither runs (ApiEndpointRulesTests.DeclaredBehindTheHostGate).
             foreach (var path in new[] { $"/api/v1/products/{some}/size-chart/generate", $"/api/v1/invoices/{some}/stage-capability-probe-jobs" })
                 Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", (await SendAsync(client, HttpMethod.Post, path, csrf, keyed: false)).Code);
@@ -58,9 +63,9 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
     public void EveryRouteOfTheseAreasAsksForTheInstallationsWorkspace()
     {
         var routes = fixture.Host!.Services.GetServices<EndpointDataSource>().SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText is { } path && (path.Contains("/settings/offsite-backup", StringComparison.Ordinal) || path.Contains("/settings/ai", StringComparison.Ordinal)
+            .Where(endpoint => endpoint.RoutePattern.RawText is { } path && (path.Contains("/release-notes/owner", StringComparison.Ordinal) || path.Contains("/settings/offsite-backup", StringComparison.Ordinal) || path.Contains("/settings/ai", StringComparison.Ordinal)
                 || path.Contains("/size-chart/generate", StringComparison.Ordinal) || path.Contains("hepsiburada-listing-page-probe", StringComparison.Ordinal) || path.Contains("stage-capability-probe-jobs", StringComparison.Ordinal))).ToList();
-        Assert.True(routes.Count >= 15, $"{routes.Count} routes found");
+        Assert.True(routes.Count >= 16, $"{routes.Count} routes found");
         Assert.All(routes, route => Assert.NotNull(route.Metadata.GetMetadata<HostWorkspaceOnly>()));
     }
 

@@ -25484,6 +25484,31 @@
         }
       }
     },
+    "/api/v1/release-notes/owner": {
+      "get": {
+        "tags": [
+          "release-notes"
+        ],
+        "operationId": "getReleaseNotesOwner",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/reports/ad-report": {
       "get": {
         "tags": [
@@ -61652,6 +61677,12 @@
       "name": "AuthEndpoints"
     },
     {
+      "name": "AlertEmailEndpoints"
+    },
+    {
+      "name": "SecurityPolicyEndpoints"
+    },
+    {
       "name": "CommissionTariffEndpoints"
     },
     {
@@ -61662,12 +61693,6 @@
     },
     {
       "name": "AdReportEndpoints"
-    },
-    {
-      "name": "AlertEmailEndpoints"
-    },
-    {
-      "name": "SecurityPolicyEndpoints"
     },
     {
       "name": "MarketplaceEndpoints"

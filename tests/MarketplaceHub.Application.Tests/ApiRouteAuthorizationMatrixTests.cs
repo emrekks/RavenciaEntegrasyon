@@ -388,6 +388,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/reference-data/shrinks SignedIn",
         "POST   /api/v1/reference-data/shrinks/{issueId:guid}/approval Elevated",
         "DELETE /api/v1/reference-data/shrinks/{issueId:guid}/approval Elevated",
+        "GET    /api/v1/release-notes/owner SignedIn",
         "GET    /api/v1/reports/ad-report SignedIn",
         "GET    /api/v1/reports/order-profitability SignedIn",
         "GET    /api/v1/reports/payouts SignedIn",

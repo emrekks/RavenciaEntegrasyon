@@ -46,6 +46,10 @@ for name in Caddyfile Caddyfile.production; do
     assert_not_contains "$settings" "fail_duration" "$name:$line reverse_proxy has no passive health check"
     assert_not_contains "$settings" "dynamic" "$name:$line reverse_proxy needs no dynamic upstreams"
   done <<<"$blocks"
+  # The owner's release notes: the API is asked first, before the file server. What the built image answers: edge-owner-notes.sh.
+  owner_notes="$(awk '/^[[:space:]]*handle \/owner\/\* \{$/ { inside = 1; match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH); next } inside && $0 == indent "}" { exit } inside { gsub(/^[[:space:]]+/, ""); print }' "$file")"
+  assert_eq 'forward_auth api:8080 {|uri /api/v1/release-notes/owner|lb_try_duration 45s|lb_try_interval 500ms|}|root * /srv|header Cache-Control "no-store"|file_server' \
+    "$(paste -sd'|' <<<"$owner_notes")" "$name: the owner's release notes are served only after the API let the session through"
   assert_eq "2" "$(grep -cE '^[[:space:]]*reverse_proxy api:8080 \{$' "$file")" "$name: both reverse_proxy blocks name api:8080"
   # The global options block (the file's first block): the old Caddy of a release exits 2 s after SIGTERM.
   global_options="$(awk 'NR == 1 && $0 != "{" { exit } { print } /^\}$/ { exit }' "$file")"

@@ -86,7 +86,8 @@ _Son doğrulama: 28 Aralık 2026._
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
 - **Zil** (bildirim geçmişi): 7.4.
-- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Bir sürüm,
+- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Kurulumun kendi çalışma alanı bütün
+  notları görür; başka bir firma yalnız herkes için yazılanları, onların da firmanın açıldığı günden sonrakileri (`release-note-view.ts` › `useReleaseNoteView`). Bir sürüm,
   aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
   özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
   - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri

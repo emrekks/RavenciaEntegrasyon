@@ -230,6 +230,18 @@ http://127.0.0.1:8081 {
 			precompressed br zstd
 		}
 	}
+	# The release notes written for the installation's owner (scripts/release-notes.mjs). Only its own workspace reads them: the API answers
+	# first, and its refusal (401, 403) is what the caller gets. The block never falls back to the SPA shell; a missing file is a 404.
+	handle /owner/* {
+		forward_auth api:8080 {
+			uri /api/v1/release-notes/owner
+			lb_try_duration 45s
+			lb_try_interval 500ms
+		}
+		root * /srv
+		header Cache-Control "no-store"
+		file_server
+	}
 	handle {
 		root * /srv
 		# Logos, brand artwork and fonts keep their names across releases: cached for a day and

@@ -119,7 +119,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - After a ship report three things: the `live:` line's sha, what the live check answered, and the one place on screen the owner should look at.
 - A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`: one to
   three short Turkish lines for the owner and, required for a note dated 26 Dec 2026 or later, `Kategori`, `Tür`, `Başlık` and `Ayrıntı`; rules in its
-  README.md); the "Sürüm Notları" window shows every note in full; the "Yeni Sürüm Hazır" line only offers Yenile.
+  README.md); `Kime: Herkes` shows it to every firm, without the line only the owner reads it; the "Sürüm Notları" window shows every note in full; the "Yeni Sürüm Hazır" line only offers Yenile.
   Validate's `check:release-note` fails a `codex/*` branch that changes web source the owner sees without a new note; the escape for
   internal refactors is a `Release note: none` line in the message of the commit that makes the change: it frees only the files
   of that commit, never the branch or the train. For a commit already pushed without it, a later commit says

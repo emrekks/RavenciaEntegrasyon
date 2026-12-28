@@ -2,8 +2,9 @@ import { useEffect, useReducer, useState } from 'react'
 import { useToastStack } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
 import { loadWithoutReload } from '../shared/lazy-page'
-import { knownReleaseNoteIds } from '../shared/release-notes'
+import type { BuiltReleaseDays } from '../shared/release-notes'
 import { countReleases, onOpenReleaseNotes, onReleasesSeen, openReleaseNotes, unseenReleases } from '../shared/release-notes-seen'
+import { useBuiltReleaseDays, useReleaseNoteView } from './release-note-view'
 
 // "Sürüm Notları" (owner, 24 Dec 2026): a button right of the bell with the number of releases not opened yet, and the window it opens.
 // The window's code and styles are a chunk of their own and its notes are read when it opens; only the button is in the first load.
@@ -12,7 +13,8 @@ let loadedWindow: ReleaseNotesWindow | null = null
 const importWindow = () => import('./ReleaseNotesWindow')
 export const loadReleaseNotesWindow = (load = importWindow) => loadWithoutReload(load).then(module => { loadedWindow = module.ReleaseNotesWindow })
 
-export function ReleaseNotesButton({ known = knownReleaseNoteIds }: { known?: readonly string[] }) {
+export function ReleaseNotesButton({ built }: { built?: BuiltReleaseDays }) {
+  const known = useBuiltReleaseDays(useReleaseNoteView(), built)
   const [, readAgain] = useReducer((count: number) => count + 1, 0)
   useEffect(() => onReleasesSeen(readAgain), [])
   const unseen = unseenReleases(countReleases(known)).length
@@ -25,12 +27,12 @@ export function ReleaseNotesButton({ known = knownReleaseNoteIds }: { known?: re
 }
 
 /** Opens the window for the button; it stands among the pages, where the toasts are. */
-export function ReleaseNotesHost({ load = loadReleaseNotesWindow, known }: { load?: () => Promise<unknown>; known?: readonly string[] }) {
+export function ReleaseNotesHost({ load = loadReleaseNotesWindow, built }: { load?: () => Promise<unknown>; built?: BuiltReleaseDays }) {
   const [open, setOpen] = useState(false)
   const stack = useToastStack()
   // An open tab of an older build may not find the chunk any more: said in words, never a reload that would drop unsaved work.
   useEffect(() => onOpenReleaseNotes(() => void load().then(() => setOpen(true), () => stack.show({
     kind: 'error', key: 'release-notes', title: 'Sürüm Notları Açılamadı', message: 'Sayfayı yenileyip yeniden deneyin.' }))), [load, stack])
   const Window = loadedWindow
-  return open && Window ? <Window known={known} onClose={() => setOpen(false)} /> : null
+  return open && Window ? <Window built={built} onClose={() => setOpen(false)} /> : null
 }

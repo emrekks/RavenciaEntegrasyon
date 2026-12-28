@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { characterCount, collectReleaseHistory, keptReleaseNotes, newestReleaseNoteIds, parseReleaseNote, readReleaseNoteFiles, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
+import { characterCount, collectReleaseHistory, isForEveryone, keptReleaseNotes, newestReleaseNoteDays, parseReleaseNote, readReleaseNoteFiles, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
 
 const file = (name, text = 'Bir satır') => ({ name, text })
 
@@ -22,11 +22,12 @@ describe('release notes', () => {
     ])
   })
 
-  it('puts only the newest ids into the bundle', () => {
+  it('puts only the newest days into the bundle, one entry a note', () => {
     const files = Array.from({ length: keptReleaseNotes + 5 }, (_, index) => file(`2026-12-${String(1 + (index % 28)).padStart(2, '0')}-n${index}.md`))
-    const ids = newestReleaseNoteIds(files)
-    expect(ids).toHaveLength(keptReleaseNotes)
-    expect(ids[0]).toMatch(/^2026-12-28/)
+    const days = newestReleaseNoteDays(files)
+    expect(days).toHaveLength(keptReleaseNotes)
+    expect(days[0]).toBe('2026-12-28')
+    expect(newestReleaseNoteDays([file('2026-12-18-a.md'), file('2026-12-18-b.md')])).toEqual(['2026-12-18', '2026-12-18'])
   })
 
   // The line that turned nine Validate jobs red on 19 Dec 2026 (run 50488173169): 91 characters.
@@ -67,7 +68,7 @@ describe('release notes', () => {
     try {
       writeFileSync(join(folder, '2026-12-19-uzun.md'), `${tooLong}\n`)
       const config = releaseNotesPlugin(folder).config()
-      expect(JSON.parse(config.define.__RV_RELEASE_NOTE_IDS__)).toEqual(['2026-12-19-uzun'])
+      expect(JSON.parse(config.define.__RV_RELEASE_NOTE_DAYS__).owner).toEqual(['2026-12-19'])
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/check:release-note fails on it.*91 characters/))
     } finally {
       warn.mockRestore()
@@ -75,20 +76,23 @@ describe('release notes', () => {
     }
   })
 
-  it('reads a folder, defines the known ids and emits release-notes-all.json alone', () => {
+  it('reads a folder, defines the days alone and emits the owner\'s list beside the one for everyone', () => {
     const folder = mkdtempSync(join(tmpdir(), 'release-notes-'))
     try {
-      writeFileSync(join(folder, '2026-12-18-yeni.md'), 'Yeni satır\n')
+      writeFileSync(join(folder, '2026-12-18-yeni.md'), 'Kime: Herkes\n\nYeni satır\n')
       writeFileSync(join(folder, '2026-12-01-eski.md'), 'Eski satır\n')
       writeFileSync(join(folder, 'not-a-note.txt'), 'ignored')
       const plugin = releaseNotesPlugin(folder)
       const config = plugin.config()
-      expect(JSON.parse(config.define.__RV_RELEASE_NOTE_IDS__)).toEqual(['2026-12-18-yeni', '2026-12-01-eski'])
+      // The bundle is read without a session: it carries no name of a note.
+      expect(config.define).toEqual({ __RV_RELEASE_NOTE_DAYS__: JSON.stringify({ owner: ['2026-12-18', '2026-12-01'], everyone: ['2026-12-18'] }) })
       const emitted = []
       plugin.generateBundle.call({ emitFile: asset => emitted.push(asset) })
-      expect(emitted).toHaveLength(1)
-      expect(emitted[0].fileName).toBe('release-notes-all.json')
-      expect(JSON.parse(emitted[0].source)[1]).toMatchObject({ id: '2026-12-01-eski', category: 'Genel', title: 'Eski satır' })
+      expect(emitted.map(asset => asset.fileName).sort()).toEqual(['owner/release-notes.json', 'release-notes.json'])
+      const list = name => JSON.parse(emitted.find(asset => asset.fileName === name).source)
+      expect(list('release-notes.json').map(note => note.id)).toEqual(['2026-12-18-yeni'])
+      expect(list('owner/release-notes.json')).toHaveLength(2)
+      expect(list('owner/release-notes.json')[1]).toMatchObject({ id: '2026-12-01-eski', category: 'Genel', title: 'Eski satır' })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
@@ -115,6 +119,14 @@ ve devamı.
 - Madde iki
   devamı
 `
+
+  it('is the owner\'s alone unless it says "Kime: Herkes", and the check names any other word', () => {
+    const said = word => file('2026-12-28-a.md', detailed.replace('Saat: 14:35', word === null ? 'Saat: 14:35' : `Kime: ${word}`))
+    expect(isForEveryone(said('Herkes'))).toBe(true)
+    for (const word of [null, 'Sahip', 'herkes', 'Herkese', '']) expect(isForEveryone(said(word)), String(word)).toBe(false)
+    for (const word of [null, 'Sahip', 'Herkes']) expect(releaseNoteProblems([said(word)]), String(word)).toEqual([])
+    expect(releaseNoteProblems([said('Herkese')]).join()).toMatch(/Kime must be one of: Herkes, Sahip \(found "Herkese"\)/)
+  })
 
   it('reads the header, the short lines and the details of a detailed note', () => {
     const parsed = { category: 'Faturalar', kind: 'Düzeltme', title: 'Yurt Dışı Adresli Siparişte Fatura', time: '14:35', lines: ['Özet bir', 'Özet iki'],

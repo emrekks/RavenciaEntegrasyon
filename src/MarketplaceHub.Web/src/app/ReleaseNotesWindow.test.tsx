@@ -1,6 +1,8 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { releaseNoteCategories } from '../../scripts/release-notes.mjs'
+import { queryKeys } from '../shared/api/query-keys'
 import { ToastStackProvider } from '../shared/components/ToastStack'
 import { cleanup, render } from '../test/render'
 import { listenForPreloadErrors } from '../shared/lazy-page'
@@ -21,7 +23,7 @@ const history = [
   note('2026-12-23-a', 'Siparişler', 'İyileştirme', 'Kargo Süzgeci', 'PTT tek seçenekte toplanır.'),
   note('2026-12-22-a', 'Faturalar', 'Yeni', 'Eski Faturayı Kullan', 'Fark gösterilir.'),
 ]
-const known = ['2026-12-23-a', '2026-12-22-a']
+const built = { owner: ['2026-12-23', '2026-12-22'], everyone: ['2026-12-23'] }
 let failing = false
 let phone = false
 const originalMatchMedia = window.matchMedia
@@ -54,13 +56,17 @@ async function type(text: string) {
   const field = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })) })
 }
-const draw = (load?: () => Promise<unknown>) => render(<ToastStackProvider><ReleaseNotesButton known={known} /><ReleaseNotesHost load={load} known={known} /></ToastStackProvider>)
+const draw = (load?: () => Promise<unknown>, me: object = { hostWorkspace: true }, days = built) => {
+  const client = new QueryClient()
+  client.setQueryData(queryKeys.me(), me)
+  return render(<QueryClientProvider client={client}><ToastStackProvider><ReleaseNotesButton built={days} /><ReleaseNotesHost load={load} built={days} /></ToastStackProvider></QueryClientProvider>)
+}
 const open = async () => { draw(); await press(trigger()); await settle() }
 
 describe('the Sürüm Notları window', () => {
   it('lists every release, newest first, with its date, its count and the dot of the ones not opened', async () => {
     await open()
-    expect(fetch).toHaveBeenCalledWith('/release-notes-all.json', expect.objectContaining({ cache: 'no-store' }))
+    expect(fetch).toHaveBeenCalledWith('/owner/release-notes.json', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' }))
     expect(texts('.rn-release-day b')).toEqual(['24 Aralık 2026', '23 Aralık 2026', '22 Aralık 2026'])
     expect(texts('.rn-release-facts')[0]).toContain('2 değişiklik')
     expect(release('24 Aralık').getAttribute('aria-current')).toBe('true')
@@ -202,6 +208,40 @@ describe('the Sürüm Notları window', () => {
     failing = false
     await press(button('Tekrar Dene'))
     expect(texts('.rn-release-day b')).toHaveLength(3)
+  })
+})
+
+describe('another workspace than the installation\'s own', () => {
+  const firm = (workspaceOpenedAt: string) => ({ hostWorkspace: false, workspaceOpenedAt })
+  const everyone = { owner: ['2026-12-24', '2026-12-23', '2026-12-22'], everyone: ['2026-12-24', '2026-12-23', '2026-12-22'] }
+
+  it('reads the notes for everyone, without its session, and only those from after the day it was opened', async () => {
+    // 22 Dec 21:30 UTC is already the 23rd in Istanbul: that day's release was there when the workspace opened.
+    draw(undefined, firm('2026-12-22T21:30:00Z'), everyone)
+    expect(badge()).toBe('1')
+    await press(trigger())
+    await settle()
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/release-notes.json', expect.objectContaining({ credentials: 'omit' }))
+    expect(texts('.rn-release-day b')).toEqual(['24 Aralık 2026'])
+    expect(dialog()!.textContent).not.toContain('Kargo Süzgeci')
+  })
+
+  it('counts by the notes for everyone alone: one written for the owner is no news to it', () => {
+    localStorage.setItem('rv-release-notes-seen@anonymous', JSON.stringify({ '2026-12-20': 1 }))
+    draw(undefined, firm('2026-12-20T08:00:00Z'))
+    expect(badge()).toBe('1')
+    cleanup()
+    draw()
+    expect(badge()).toBe('2')
+  })
+
+  it('a workspace opened today has nothing new, and the window says so', async () => {
+    draw(undefined, firm('2026-12-24T08:00:00Z'), everyone)
+    expect(badge()).toBeNull()
+    await press(trigger())
+    await settle()
+    expect(dialog()!.querySelectorAll('.rn-note')).toHaveLength(0)
+    expect(dialog()!.textContent).not.toContain('Sürüm Notları Okunamadı')
   })
 })
 

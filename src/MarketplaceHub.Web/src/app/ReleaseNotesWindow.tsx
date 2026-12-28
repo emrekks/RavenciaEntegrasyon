@@ -6,17 +6,18 @@ import { UiIcon } from '../shared/components/UiIcon'
 import { formatIstanbul } from '../shared/format-date'
 import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { PanelSelect } from '../shared/PanelSelect'
-import { knownReleaseNoteIds } from '../shared/release-notes'
+import type { BuiltReleaseDays } from '../shared/release-notes'
 import { countReleases, markReleasesSeen, onReleasesSeen, unseenReleases } from '../shared/release-notes-seen'
 import { RrModal } from '../shared/ui/rr-modal'
 import { matchingKey } from '../shared/value-matching'
+import { type ReleaseNoteView, useBuiltReleaseDays, useReleaseNoteView } from './release-note-view'
 import './release-notes-window.css'
 
 // Sürüm Notları: every release (one day's notes) at the left, the chosen one's changes at the right, by category, one thin row each that
 // opens in place. The search, the category and the kind look through every release: the list keeps the ones with a match. On a phone the
 // list of releases is a menu too.
 
-/** As scripts/release-notes.mjs writes release-notes-all.json. */
+/** As scripts/release-notes.mjs writes release-notes.json and owner/release-notes.json. */
 export type ReleaseHistoryNote = { id: string; date: string; category: string; kind: string; title: string; time?: string; at?: string; lines: string[]; details: string[] }
 type Release = { date: string; notes: ReleaseHistoryNote[] }
 
@@ -37,12 +38,12 @@ function isNote(value: unknown): value is ReleaseHistoryNote {
     && (note.time === undefined || isText(note.time)) && (note.at === undefined || isText(note.at))
 }
 
-async function readHistory() {
-  const response = await fetchReleaseNotes()
+async function readHistory({ owner, after }: ReleaseNoteView) {
+  const response = await fetchReleaseNotes(owner)
   if (!response.ok) throw new Error(`release notes: ${response.status}`)
   const list: unknown = await response.json()
   if (!Array.isArray(list)) throw new Error('release notes: not a list')
-  return list.filter(isNote)
+  return list.filter(isNote).filter(note => note.date > after)
 }
 
 const dayName = (date: string) => formatIstanbul(`${date}T12:00:00Z`, { day: 'numeric', month: 'long', year: 'numeric' }, date)
@@ -147,14 +148,14 @@ function ReleaseList({ releases, shown, installed, unseen, filtered, onPick }: R
 }
 
 /** The notes of the server's build; null while they are read, 'failed' when they could not be. */
-function useHistory() {
+function useHistory(view: ReleaseNoteView) {
   const [notes, setNotes] = useState<ReleaseHistoryNote[] | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
-    readHistory().then(list => { if (live) setNotes(list) }, () => { if (live) setNotes('failed') })
+    readHistory(view).then(list => { if (live) setNotes(list) }, () => { if (live) setNotes('failed') })
     return () => { live = false }
-  }, [attempt])
+  }, [view, attempt])
   return { notes, retry: () => { setNotes(null); setAttempt(count => count + 1) } }
 }
 
@@ -178,7 +179,7 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   const counts = useMemo(() => countReleases(notes.map(note => note.id)), [notes])
   const unseen = useUnseen(counts)
   const texts = useMemo(() => new Map(notes.map(note => [note.id, matchingKey([note.title, ...note.lines, ...note.details].join(' '))])), [notes])
-  const installed = known.map(id => id.slice(0, 10)).sort().at(-1)
+  const installed = [...known].sort().at(-1)
 
   const words = matchingKey(search).split(' ').filter(Boolean)
   const rows = useOpenRows(words)
@@ -226,8 +227,10 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   </div>
 }
 
-export function ReleaseNotesWindow({ onClose, known = knownReleaseNoteIds }: { onClose: () => void; known?: readonly string[] }) {
-  const { notes, retry } = useHistory()
+export function ReleaseNotesWindow({ onClose, built }: { onClose: () => void; built?: BuiltReleaseDays }) {
+  const view = useReleaseNoteView()
+  const known = useBuiltReleaseDays(view, built)
+  const { notes, retry } = useHistory(view)
   const phone = useMediaQuery('(max-width: 760px)')
   // The same height whatever is found, so the window does not jump while typing. A phone's sheet is as tall as sheets get (phone-sheets.css caps it).
   return <RrModal title="Sürüm Notları" flush modalClass="rn-window" modalStyle={{ width: 'min(960px, 100%)', height: phone ? '100dvh' : '80dvh' }} onClose={onClose}>
