@@ -194,6 +194,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         [
             "GET /api/v1/connections/{id:guid}/n11-shipment-templates", "GET /api/v1/orders/{id:guid}/finance", "GET /api/v1/shipments/{id:guid}/changeable-cargo-companies", "DELETE /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe",
             "POST /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe", "POST /api/v1/connections/{id:guid}/pttavm-rest-probe",
+            "GET /api/v1/connections/{id:guid}/order-costs", "PUT /api/v1/connections/{id:guid}/order-costs",
         ],
         ["Needs a marketplace answer, a store set up for it or a reference list that has been read"] =
         [
