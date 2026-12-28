@@ -898,7 +898,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         // Flows that share one job type (the reconciliations) are told apart by their dedup key; a job type of one flow counts every button that opens it.
         var ownPrefix = SharedJobFlows.Contains(type) ? $"manual:{definition.DedupPrefix}" : null;
         return await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, definition.JobType, type,
-            (payload, key) => ownPrefix is not null ? key.StartsWith(ownPrefix, StringComparison.Ordinal)
+            (payload, key) => ownPrefix is not null ? key.StartsWith(ownPrefix, StringComparison.Ordinal) || key.StartsWith(definition.DedupPrefix, StringComparison.Ordinal)
                 : type == "REFERENCE_DATA" ? ManualReadWait.Text(payload, "resourceType") == "CATEGORIES" : !ManualReadWait.ReadsOne(payload),
             () => QueueNowAsync(tenantId, connectionId, definition, correlationId, cancellationToken), cancellationToken);
     }

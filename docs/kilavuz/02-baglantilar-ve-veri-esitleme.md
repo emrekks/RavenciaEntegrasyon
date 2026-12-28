@@ -293,8 +293,8 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
   beklenir; erken basışta 409 `READ_TOO_SOON` "… az önce okundu; 3 dakika sonra yeniden okunabilir." yazar. Hatayla biten okuma beklemeye sayılmaz; tek siparişi
   numarasıyla okumak beklemez. İade Senkronizasyonu bütün iadeleri okur; açık olan daha küçük bir okuma onun yerine geçmez, arkasına sıraya girer.
   Stok ve Fiyat Kontrolü elle en çok saatte bir başlatılır; okurken durdurulan kontrolü sürdürmek mağazayı baştan okuduğu için o da saatte birdir
-  (`FullStockReconcileService.cs` › `StartAsync`, `ResumeCoreAsync`). Bütün ürünlerin Pazaryeri Karşılaştırması da saatte birdir; seçilen modellerinki
-  beklemez (`MarketplaceComparisonService.cs` › `StartAsync`).
+  (`FullStockReconcileService.cs` › `StartAsync`, `ResumeCoreAsync`). Pazaryeri Karşılaştırması da saatte birdir, seçilen modellerinki de (mağazanın
+  bütün ilanlarını okur) (`MarketplaceComparisonService.cs` › `StartAsync`). Verileri Çek de öyle (`MarketplaceConnectionService.cs` › `EnqueueInitialDataSyncAsync`).
 - **Tekrar Payı**: okuma penceresinin geriye taşması; kaçan kayıt güvenliğidir.
 - **Jitter** panelde görünmez; kaydederken panel değeri olduğu gibi geri yollar (`IntegrationPages.tsx` › `saveSyncPolicy`;
   değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.PolicyCatalog.cs` › `StableJitterSeconds`).

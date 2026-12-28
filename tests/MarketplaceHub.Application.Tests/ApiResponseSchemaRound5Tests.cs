@@ -47,6 +47,8 @@ public sealed partial class ApiResponseSchemaTests
     public async Task RealAnswersOfTheRound5DeclarationsSatisfyTheirSchemas()
     {
         var fixture = Fixture;
+        // Yapay Zeka and Yedekleme are the installation's own settings (HostWorkspace).
+        await using (var hostDb = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.SetAsync(hostDb.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId);
         var options = fixture.Host!.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         var run = new ProbeRun(OpenApiSchemaValidator.FromContractFile(), options);
         var tag = $"{fixture.Run}-r5";

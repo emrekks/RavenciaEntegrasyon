@@ -31,8 +31,10 @@ internal static class ManualReadWait
         var now = timeProvider.GetUtcNow();
         var wait = await WaitAsync(db, tenantId, connectionId, connection.PlatformCode, policyType, cancellationToken);
         var since = now - wait;
+        // The lists and the full reads of Verileri Çek were asked for by hand too.
+        var initialSync = InitialSyncPrefix(connectionId);
         var earlier = (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == jobType && x.TriggerType == "user"
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == jobType && (x.TriggerType == "user" || x.JobDedupKey.StartsWith(initialSync))
                     && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled || x.Status == JobStatus.Succeeded && x.CreatedAt > since))
                 .Select(x => new { x.Id, x.Status, x.CreatedAt, x.PayloadJson, x.JobDedupKey }).ToListAsync(cancellationToken))
             .Where(x => sameFlow(x.PayloadJson, x.JobDedupKey)).OrderByDescending(x => x.CreatedAt).ToList();
@@ -55,8 +57,11 @@ internal static class ManualReadWait
     public static string ControlMessage(string storeName, TimeSpan left) =>
         $"{storeName} son bir saat içinde elle kontrol edildi; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden başlatılabilir.";
 
-    // One order or return asked for by its number, not the whole flow.
-    public static bool ReadsOne(string payload) => Text(payload, "externalOrderId") is not null;
+    // The jobs of Verileri Çek (MarketplaceConnectionService.EnqueueInitialDataSyncAsync).
+    public static string InitialSyncPrefix(Guid connectionId) => $"manual-initial-sync:{connectionId:N}:";
+
+    // One order or return asked for by its number, or one order's invoice check: not the whole flow.
+    public static bool ReadsOne(string payload) => Text(payload, "externalOrderId") is not null || Text(payload, "targetOrderId") is not null;
 
     // A true flag of a job's payload (a full read).
     public static bool Flag(string payload, string name)
