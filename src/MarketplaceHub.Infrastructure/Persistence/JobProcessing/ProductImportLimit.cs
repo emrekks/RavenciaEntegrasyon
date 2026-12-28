@@ -10,13 +10,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // stock of the other half unseen. Asked once, when the catalog is read and nothing is written yet; an import that began is never stopped.
 internal static class ProductImportLimit
 {
-    public static async Task RefuseAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid importJobId, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task RefuseAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid importJobId, CancellationToken cancellationToken)
     {
         if (db.Quotas is not { } quotas || await quotas.LimitsAsync(db, tenantId, cancellationToken) is not { } limits) return;
         if (await db.ProductImportSessions.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == importJobId).Select(x => x.Phase).SingleAsync(cancellationToken) == "FINALIZING") return;
         var staged = db.ProductImportStagingRecords.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.State == "STAGED");
         var read = await staged.Select(x => x.ExternalProductId).Distinct().CountAsync(cancellationToken);
-        if (await TenantQuotas.UsedAsync(db, tenantId, TenantQuotaKind.Products, now, cancellationToken) + read <= limits.Products) return;
+        if (await quotas.UsedAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken) + read <= limits.Products) return;
         var added = await NewProductsAsync(db, tenantId, connectionId, staged, cancellationToken);
         if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Products, added, cancellationToken) is not { } full) return;
         // What was read goes with the refusal: a retry reads the catalog afresh, and nothing else would ever clear it.

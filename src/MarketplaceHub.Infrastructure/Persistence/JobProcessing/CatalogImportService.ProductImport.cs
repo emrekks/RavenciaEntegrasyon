@@ -37,7 +37,7 @@ internal sealed partial class CatalogImportService
         await LoadProductImportScope(sync, cancellationToken);
         await ReadRemoteProductCatalog(sync, cancellationToken);
         await FinishProductScan(sync, cancellationToken);
-        if (sync.MayAddProducts) await ProductImportLimit.RefuseAsync(db, tenantId, connectionId, sync.ImportJobId, timeProvider.GetUtcNow(), cancellationToken);
+        if (sync.MayAddProducts) await ProductImportLimit.RefuseAsync(db, tenantId, connectionId, sync.ImportJobId, cancellationToken);
         await PrepareProductModels(sync, cancellationToken);
         await ImportStagedModels(sync, cancellationToken);
         await ReadProductImportOutcome(sync, cancellationToken);

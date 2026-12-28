@@ -80,7 +80,7 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     private async Task<string?> AskAsync(AppDbContext db, Guid tenantId, WorkspaceLimits limits, TenantQuotaKind kind, long adds, CancellationToken cancellationToken)
     {
         var limit = Limit(limits, kind);
-        var used = await UsedAsync(db, tenantId, kind, timeProvider.GetUtcNow(), cancellationToken);
+        var used = await UsedAsync(db, tenantId, kind, cancellationToken);
         if (used + adds <= limit) return null;
         logger?.LogInformation("Workspace limits ({Mode}): {Kind} of workspace {TenantId} full, {Used} used and {Adds} more asked, {Limit} allowed", enforces ? "enforce" : "counting only", kind, tenantId, used, adds, limit);
         return enforces ? Message(kind, limit, used, adds) : null;
@@ -93,6 +93,10 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
         TenantQuotaKind.Users => limits.Users,
         _ => limits.StorageGb * Gigabyte,
     };
+
+    // The time matters only to an invitation.
+    internal Task<long> UsedAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, CancellationToken cancellationToken) =>
+        UsedAsync(db, tenantId, kind, kind == TenantQuotaKind.Users ? timeProvider.GetUtcNow() : default, cancellationToken);
 
     // The rows a limit counts; the platform administrator's screen shows the same numbers.
     internal static async Task<long> UsedAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, DateTimeOffset now, CancellationToken cancellationToken) => kind switch
