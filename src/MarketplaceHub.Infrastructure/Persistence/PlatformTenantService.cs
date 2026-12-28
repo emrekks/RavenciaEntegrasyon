@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +10,15 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // endpoints and the server's `tenant` commands. It reads each workspace in a scope of its own (CreateTenantScope), so no query here passes the
 // tenant filter, and it says how a workspace runs, never what it sells or to whom: no product, order, customer or invoice, and of a failure
 // its code only, since an error text may hold an order number or a buyer's name.
-public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider)
+public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider)
 {
     // The failures of the last days a workspace's detail counts.
     public static readonly TimeSpan ErrorWindow = TimeSpan.FromDays(7);
     private const int ErrorCodes = 10;
     private const int HistoryRows = 50;
+    // A stored code that is a sentence: a marketplace that answers without a code leaves its text in that column.
+    public const string OtherError = "OTHER";
+    private static readonly JobStatus[] Unfinished = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead];
 
     public async Task<PlatformTenantList> ListAsync(CancellationToken cancellationToken)
     {
@@ -40,25 +44,35 @@ public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvi
         var reads = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource)
             .Select(cursor => new { cursor.ConnectionId, cursor.LastSuccessAt }).ToDictionaryAsync(cursor => cursor.ConnectionId, cursor => cursor.LastSuccessAt, cancellationToken);
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
-        var queue = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.Status != JobStatus.Succeeded && job.Status != JobStatus.Cancelled)
+        var queue = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && Unfinished.Contains(job.Status))
             .GroupBy(job => job.Status).Select(group => new { Status = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
         var since = now - ErrorWindow;
-        var errors = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.LastErrorCode != null && job.StartedAt >= since)
-            .GroupBy(job => job.LastErrorCode!).Select(group => new PlatformTenantError(group.Key, group.Count(), group.Max(job => job.StartedAt)))
+        // Jobs that ended as a failure; one a switch of the workspace stopped, or a newer job replaced, is none (OpenJobFailures).
+        var errors = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && OpenJobFailures.FailedStatuses.Contains(job.Status) && job.CompletedAt >= since && job.LastErrorCode != null
+                && !OpenJobFailures.SettingBlockCodes.Contains(job.LastErrorCode) && !OpenJobFailures.ReplacedCodes.Contains(job.LastErrorCode))
+            .GroupBy(job => job.LastErrorCode!).Select(group => new { Code = group.Key, Count = group.Count(), LastAt = group.Max(job => job.CompletedAt) })
             .ToListAsync(cancellationToken);
         var history = await (
                 from log in db.AuditLogs.AsNoTracking()
                 where log.TenantId == tenantId && log.TargetType == nameof(Tenant)
+                    && (log.Action == TenantLifecycleService.ClosedAction || log.Action == TenantLifecycleService.ReopenedAction)
                 orderby log.CreatedAt descending
                 select new PlatformTenantEvent(log.Action, log.Reason, db.Users.Where(user => user.Id == log.ActorUserId).Select(user => user.DisplayName).FirstOrDefault(), log.CreatedAt))
             .Take(HistoryRows).ToListAsync(cancellationToken);
         return new(row,
             [.. connections.OrderBy(store => store.PlatformCode, StringComparer.Ordinal).ThenBy(store => store.DisplayName, StringComparer.Ordinal)
-                .Select(store => new PlatformTenantStore(store.PlatformCode, store.DisplayName, store.Status, store.LastErrorCode, reads.GetValueOrDefault(store.Id), stalled.Contains(store.Id)))],
-            [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(entry.Status.ToString(), entry.Count))],
-            [.. errors.OrderByDescending(error => error.Count).ThenBy(error => error.Code, StringComparer.Ordinal).Take(ErrorCodes)],
+                .Select(store => new PlatformTenantStore(store.PlatformCode, store.DisplayName, store.Status, CodeOnly(store.LastErrorCode), reads.GetValueOrDefault(store.Id), stalled.Contains(store.Id)))],
+            [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(JobOperationsService.Wire(entry.Status), entry.Count))],
+            [.. errors.GroupBy(error => CodeOnly(error.Code)!, StringComparer.Ordinal).Select(group => new PlatformTenantError(group.Key, group.Sum(error => error.Count), group.Max(error => error.LastAt)))
+                .OrderByDescending(error => error.Count).ThenBy(error => error.Code, StringComparer.Ordinal).Take(ErrorCodes)],
             history);
     }
+
+    private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
+
+    [GeneratedRegex("^[A-Z0-9_]{1,96}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeShape();
 
     // The workspace a server command names by its code; its code is unique in the installation.
     public async Task<Guid?> FindAsync(string code, CancellationToken cancellationToken)

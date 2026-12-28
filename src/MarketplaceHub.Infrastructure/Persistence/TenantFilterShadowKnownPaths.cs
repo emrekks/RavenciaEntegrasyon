@@ -161,6 +161,7 @@ internal static class TenantFilterShadowKnownPaths
         ["TenantInvitation@UserManagementEndpoints.WithdrawInvitationAsync"] = (IdBound, "The invitation the same method found with the tenant, deleted by its id."),
         ["TenantInvitation@WorkspaceInvitationEndpoints.AcceptAsync"] = (BeforeTenant, "The invited user's own invitation (filtered by the user: the invitee belongs to no workspace of the inviting tenant yet)."),
         ["TenantInvitation@WorkspaceInvitationEndpoints.DeclineAsync"] = (BeforeTenant, "The invited user's own invitation (filtered by the user: the invitee belongs to no workspace of the inviting tenant yet)."),
+        ["TenantMembership@TenantSecurityPolicy.IsPlatformAdministratorsLastWorkspaceAsync"] = (BeforeTenant, "Whether the platform administrator has another open workspace to sign in to (filtered by the person)."),
         ["TenantMembership@TenantSecurityPolicy.RequiresMfaOfUserAsync"] = (BeforeTenant, "The workspaces a person is an owner or administrator of: the authenticator belongs to the account, so each of them can require it (filtered by the person)."),
         ["UserSession@AuthEndpoints.ChangePasswordAsync"] = (BeforeTenant, "A user's own sessions across workspaces (filtered by the user, not by a tenant)."),
         ["UserSession@AuthEndpoints.DeleteClosedSessionAsync"] = (BeforeTenant, "A user's own sessions across workspaces (filtered by the user, not by a tenant)."),

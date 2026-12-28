@@ -53,6 +53,14 @@ public sealed class TenantSecurityPolicy(AppDbContext db)
     public Task<bool> IsPlatformAdministratorAsync(Guid userId, CancellationToken cancellationToken) =>
         db.PlatformAdministrators.AnyAsync(x => x.UserId == userId && x.RevokedAt == null, cancellationToken);
 
+    // Whether taking this workspace away leaves the platform administrator without one to sign in to. A workspace that had invited him for help
+    // may let him go; the last one he can enter may not.
+    public async Task<bool> IsPlatformAdministratorsLastWorkspaceAsync(Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
+        await IsPlatformAdministratorAsync(userId, cancellationToken)
+        && !await db.TenantMemberships.AcrossTenants("TenantMembership@TenantSecurityPolicy.IsPlatformAdministratorsLastWorkspaceAsync").AsNoTracking()
+            .AnyAsync(x => x.UserId == userId && x.TenantId != tenantId && x.Status == RecordStatus.Active
+                && db.Tenants.Any(tenant => tenant.Id == x.TenantId && tenant.Status == RecordStatus.Active), cancellationToken);
+
     // Whether any workspace the account is an owner or administrator of requires the second factor. The authenticator is the
     // account's, not a workspace's, so turning it off asks this and not only about the workspace signed into.
     // The installation's administrator always needs it.

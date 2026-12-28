@@ -247,8 +247,8 @@ public static class UserManagementEndpoints
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
         // Without a working membership the account that manages every workspace could not sign in at all, and nobody but that other owner could undo it.
-        if (!request.Active && await securityPolicy.IsPlatformAdministratorAsync(membership.UserId, http.RequestAborted))
-            return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; buradan pasife alınamaz.");
+        if (!request.Active && await securityPolicy.IsPlatformAdministratorsLastWorkspaceAsync(membership.UserId, tenant.TenantId, http.RequestAborted))
+            return Conflict("USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor ve girebildiği tek çalışma alanı burası; pasife alınamaz.");
         var ownerChange = UserManagementPolicy.TakesAwayAnOwner(action, membership.Role, null);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;

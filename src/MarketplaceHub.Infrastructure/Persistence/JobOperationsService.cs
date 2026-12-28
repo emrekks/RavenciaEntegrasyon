@@ -598,7 +598,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     internal sealed record FailureTime(DateTimeOffset? FirstFailedAt, DateTimeOffset? LastFailedAt, int WaitingChecks = 0);
 
     private static bool TryParseStatus(string value, out JobStatus status) => EnumNames.TryParse(value.Replace("_", string.Empty, StringComparison.Ordinal), out status);
-    private static string Wire(JobStatus status) => status switch
+    internal static string Wire(JobStatus status) => status switch
     {
         JobStatus.RetryScheduled => "RETRY_SCHEDULED",
         JobStatus.ManualReview => "MANUAL_REVIEW",

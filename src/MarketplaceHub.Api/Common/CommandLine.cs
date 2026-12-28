@@ -15,6 +15,9 @@ public static class CommandLine
         ["identity", ..] => "Usage: identity reset-password <e-mail> \"<reason>\" | identity reset-mfa <e-mail> \"<reason>\". Nothing was changed.",
         ["tenant", ..] => "Usage: tenant list | tenant disable <code> \"<reason>\" | tenant enable <code> \"<reason>\". Nothing was changed.",
         ["migrate" or "bootstrap" or "healthcheck", ..] => $"Usage: {args[0]} (no arguments). Nothing was changed.",
+        // A misspelt first word; the server's own settings are "--name value" or "name=value".
+        [{ Length: > 0 } first, ..] when !first.StartsWith('-') && !first.StartsWith('/') && !first.Contains('=') =>
+            $"Unknown command: {first}. Known: identity, tenant, migrate, bootstrap, healthcheck. Nothing was changed.",
         _ => null
     };
 }

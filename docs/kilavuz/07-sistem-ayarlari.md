@@ -377,8 +377,9 @@ _Son doğrulama: 9 Aralık 2026._
   iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Oturum kapatan her işlemin onay penceresi, o
   oturumlardan kayıtlı telefonlara bildirim de gitmeyeceğini söyler (7.1). Her değişiklik çağıranın parolasını (ve
   doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
-  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz, kurulumun yöneticisi
-  buradan pasife alınamaz, parolası ve iki adımlı doğrulaması sıfırlanamaz (409 `USER_IS_PLATFORM_ADMINISTRATOR`; sunucudaki `identity` komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2)
+  Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz, kurulumun yöneticisinin
+  parolası ve iki adımlı doğrulaması sıfırlanamaz, girebildiği son açık çalışma alanında pasife alınamaz (409 `USER_IS_PLATFORM_ADMINISTRATOR`; sunucudaki `identity`
+  komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2); yardım için davet edildiği başka bir çalışma alanında pasife alınabilir
   (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur
   (`BootstrapService.cs` › `ForcePasswordChange`).
 - **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,
@@ -399,8 +400,8 @@ _Son doğrulama: 9 Aralık 2026._
   kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Panelde henüz ekranı
   yoktur; uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`):
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
-    son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` mağazalarını, kuyruğunu, son 7 günün hata kodlarını ve kapatma geçmişini verir.
-    Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur.
+    son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve kapatma geçmişini verir.
+    Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
   - Panel açılmıyorsa aynı işi sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).

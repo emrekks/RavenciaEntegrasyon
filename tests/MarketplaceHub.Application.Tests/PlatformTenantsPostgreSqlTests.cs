@@ -36,7 +36,9 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             var body = await client.GetStringAsync($"{Tenants}/{other.Tenant}");
             Assert.DoesNotContain("SECRET-BUYER", body, StringComparison.Ordinal);
             var detail = JsonDocument.Parse(body).RootElement;
-            Assert.Equal(("REMOTE_RATE_LIMITED", 1), (detail.GetProperty("errors")[0].GetProperty("code").GetString(), detail.GetProperty("errors")[0].GetProperty("count").GetInt32()));
+            Assert.Equal([("OTHER", 2), ("REMOTE_RATE_LIMITED", 1)], detail.GetProperty("errors").EnumerateArray().Select(error => (error.GetProperty("code").GetString()!, error.GetProperty("count").GetInt32())));
+            Assert.Equal(["PENDING", "MANUAL_REVIEW", "DEAD"], detail.GetProperty("queue").EnumerateArray().Select(entry => entry.GetProperty("status").GetString()!));
+            Assert.Equal(0, detail.GetProperty("history").GetArrayLength());
             Assert.Equal(("TRENDYOL", "ACTIVE", "AUTH_FAILED"), (detail.GetProperty("stores")[0].GetProperty("platformCode").GetString(), detail.GetProperty("stores")[0].GetProperty("status").GetString(), detail.GetProperty("stores")[0].GetProperty("errorCode").GetString()));
 
             Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await PostAsync(client, csrf, other.Tenant, "close", new { reason = " ", password = ApiEndToEndFixture.Password, recoveryCode = codes[0] }));
@@ -61,6 +63,39 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await PostAsync(client, csrf, Guid.CreateVersion7(), "close", new { reason = "yok", password = ApiEndToEndFixture.Password, recoveryCode = codes[4] }));
             using var missing = await client.GetAsync($"{Tenants}/{Guid.CreateVersion7()}");
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+    }
+
+    // Invited for help, he counts as working there; that workspace may let him go, and is closable then. His last one may not.
+    [PostgreSqlFact]
+    public async Task AWorkspaceThatInvitedTheAdministratorLetsHimGo()
+    {
+        var home = await SeedOtherAsync();
+        Guid administrator, membership;
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var email = fixture.Email(MembershipRole.Operations);
+            administrator = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+            db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = administrator, CreatedAt = DateTimeOffset.UtcNow });
+            membership = Guid.CreateVersion7();
+            db.TenantMemberships.Add(new TenantMembership { Id = membership, TenantId = home.Tenant, UserId = administrator, Role = MembershipRole.Owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        var (owner, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
+        using (owner)
+        using (signIn)
+        {
+            async Task<string?> SetAsync(bool active)
+            {
+                using var response = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"/api/v1/settings/users/{administrator}/status", csrf, new { active, password = ApiEndToEndFixture.Password }));
+                return response.IsSuccessStatusCode ? null : (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString();
+            }
+            Assert.Null(await SetAsync(false));
+            Assert.Null(await SetAsync(true));
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+                await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.Where(tenant => tenant.Id == home.Tenant).ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Status, RecordStatus.Disabled));
+            Assert.Equal("USER_IS_PLATFORM_ADMINISTRATOR", await SetAsync(false));
         }
     }
 
@@ -156,8 +191,21 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         db.PlatformConnections.Add(store);
         db.IntegrationJobs.Add(IntegrationJobFactory.New(new(tenant.Id, store.Id, "PLATFORM_TENANTS_TEST", "{}", $"pt:{tenant.Id:N}", "platform-tenants-test", now.AddHours(1)) { CreatedAt = now }));
         var failed = IntegrationJobFactory.New(new(tenant.Id, store.Id, "PLATFORM_TENANTS_TEST", "{}", $"pt-failed:{tenant.Id:N}", "platform-tenants-test", now) { CreatedAt = now });
-        (failed.Status, failed.LastErrorCode, failed.LastErrorSummary, failed.StartedAt) = (JobStatus.Dead, "REMOTE_RATE_LIMITED", "SECRET-BUYER 5551112233", now.AddMinutes(-5));
+        (failed.Status, failed.LastErrorCode, failed.LastErrorSummary, failed.StartedAt, failed.CompletedAt) = (JobStatus.Dead, "REMOTE_RATE_LIMITED", "SECRET-BUYER 5551112233", now.AddDays(-9), now.AddMinutes(-5));
         db.IntegrationJobs.Add(failed);
+        // No failure: a read folded into a running one, and one that failed before the window. A text kept where the code belongs is not repeated.
+        foreach (var (key, status, code, ended) in new[]
+                 {
+                     ("folded", JobStatus.Succeeded, "SYNC_COALESCED", now), ("old", JobStatus.Dead, "REMOTE_TIMEOUT", now.AddDays(-8)),
+                     ("text", JobStatus.ManualReview, "SECRET-BUYER ürününüz reddedildi", now.AddMinutes(-1)), ("text2", JobStatus.ManualReview, "SECRET-BUYER başka", now.AddMinutes(-2))
+                 })
+        {
+            var job = IntegrationJobFactory.New(new(tenant.Id, store.Id, "PLATFORM_TENANTS_TEST", "{}", $"pt-{key}:{tenant.Id:N}", "platform-tenants-test", now) { CreatedAt = now });
+            (job.Status, job.LastErrorCode, job.StartedAt, job.CompletedAt) = (status, code, now, ended);
+            db.IntegrationJobs.Add(job);
+        }
+        // Another record about the workspace is not its closing.
+        db.AuditLogs.Add(new AuditLog { TenantId = tenant.Id, Action = "PANEL_FACTORY_RESET", TargetType = nameof(Tenant), TargetId = tenant.Id.ToString(), Reason = "SECRET-BUYER removed=5", CorrelationId = "test", CreatedAt = now });
         await db.SaveChangesAsync();
         return (tenant.Id, tenant.Code);
     }

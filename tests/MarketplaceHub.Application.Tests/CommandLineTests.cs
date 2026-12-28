@@ -27,6 +27,9 @@ public sealed class CommandLineTests
     [InlineData(true, "tenant")]
     [InlineData(true, "tenant", "disable", "code")]
     [InlineData(true, "tenant", "delete", "code", "reason")]
+    [InlineData(true, "tenants", "list")]
+    [InlineData(true, "Tenant", "disable", "code", "reason")]
+    [InlineData(false, "urls=http://127.0.0.1:0")]
     public void OnlyAnIncompleteCommandIsRefused(bool refused, params string[] args) => Assert.Equal(refused, CommandLine.Refusal(args) is not null);
 
     [Fact]
