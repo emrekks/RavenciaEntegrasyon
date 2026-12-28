@@ -73,6 +73,10 @@ public static class TenantScopes
     // (TenantQueryScope.Serve). Every query and save of the part sees and may change that tenant's rows only; the read that lists the
     // tenants stands outside it and names itself (TenantQueryFilter.AcrossTenants). A context made with `new` has no scope: nothing changes.
     public static IDisposable? ServeTenant(this AppDbContext db, Guid tenant) => db.TenantScope?.Serve(tenant);
+
+    // The same for what a save starts by itself (a hook): inside a request, a job or a loop's part the scope stays the caller's; a save
+    // outside every scope, which may hold rows of several tenants, gives each tenant its own part.
+    public static IDisposable? ServeTenantIfNone(this AppDbContext db, Guid tenant) => db.TenantScopeId is null ? db.ServeTenant(tenant) : null;
 }
 
 // ARC-011 F2: the global tenant filter. With Database:TenantFilter:Enforce on, every root entity with a TenantId (the kinds "tenant"

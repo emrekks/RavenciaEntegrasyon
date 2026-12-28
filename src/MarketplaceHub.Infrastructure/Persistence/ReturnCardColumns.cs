@@ -111,7 +111,7 @@ public static class ReturnCardColumns
         if (claims.Count == 0) return;
         foreach (var own in claims.GroupBy(key => key.TenantId))
         {
-            using var part = db.TenantScopeId is null ? db.ServeTenant(own.Key) : null;
+            using var part = db.ServeTenantIfNone(own.Key);
             var (tenantId, claimIds) = (own.Key, own.Select(key => key.ClaimId).Distinct().ToArray());
             await RefreshAsync(db, db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.Id)), cancellationToken);
         }
@@ -178,7 +178,7 @@ public static class ReturnCardColumns
         var (written, lost) = (0, 0);
         foreach (var own in batch.GroupBy(x => x.TenantId))
         {
-            using var part = db.TenantScopeId is null ? db.ServeTenant(own.Key) : null;
+            using var part = db.ServeTenantIfNone(own.Key);
             var tenantId = own.Key;
             var claimIds = own.Select(x => x.Id).ToArray();
             var lines = (await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId))

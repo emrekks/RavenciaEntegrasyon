@@ -63,6 +63,7 @@ public static class RunningSendNotices
         var written = 0;
         foreach (var tenant in due.GroupBy(send => send.TenantId))
         {
+            using var part = db.ServeTenant(tenant.Key);
             var jobIds = tenant.SelectMany(send => send.JobIds).Distinct().ToArray();
             var rows = await RunningSendRows.Jobs(db, tenant.Key, jobIds).ToListAsync(cancellationToken);
             var refused = await RefusedAsync(db, tenant.Key, rows.Where(row => row.Status == "SUCCEEDED").Select(row => row.Id).ToArray(), cancellationToken);

@@ -26,7 +26,10 @@ public static class BackgroundRunSweep
                 && !openItems.Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
             .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
+        {
+            using var part = db.ServeTenant(run.TenantId);
             if (await BackgroundRuns.TryCompleteAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
+        }
         db.ChangeTracker.Clear();
         changed += await RefreshUnknownAsync(db, now, cancellationToken);
         // Z11: finished runs go after BackgroundRunPolicy.Retention (their items with them); a running one never.
@@ -47,6 +50,7 @@ public static class BackgroundRunSweep
         foreach (var run in runs)
         {
             db.ChangeTracker.Clear();
+            using var part = db.ServeTenant(run.TenantId);
             if (await InvoiceRuns.SettleAsync(db, run.TenantId, run.Id, now, cancellationToken)) changed++;
         }
         db.ChangeTracker.Clear();
@@ -66,6 +70,7 @@ public static class BackgroundRunSweep
         {
             // An item inserted a moment ago may not have its job id yet (the request sets it in the same transaction).
             if (item.JobId is null && now - item.CreatedAt < TimeSpan.FromMinutes(5)) continue;
+            using var part = db.ServeTenant(item.TenantId);
             var verdict = await BackgroundRuns.VerdictAsync(db, item, now, cancellationToken);
             var job = item.JobId is { } jobId
                 ? await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == item.TenantId && x.Id == jobId).Select(x => new { x.Status, x.LastErrorSummary }).SingleOrDefaultAsync(cancellationToken)
@@ -114,6 +119,7 @@ public static class BackgroundRunSweep
         var runs = new HashSet<(Guid TenantId, Guid RunId)>();
         foreach (var item in unknown)
         {
+            using var part = db.ServeTenant(item.TenantId);
             item.CheckedAt = now;
             item.BumpVersion();
             var verdict = await BackgroundRuns.VerdictAsync(db, item, now, cancellationToken);
@@ -124,6 +130,7 @@ public static class BackgroundRunSweep
         var notices = new List<ServerNotices.Notice>();
         foreach (var (tenantId, runId) in runs)
         {
+            using var part = db.ServeTenant(tenantId);
             var run = await db.Set<BackgroundRun>().SingleAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
             if (run.Status != BackgroundRunStatuses.Completed) continue;
             var key = BackgroundRunPolicy.NoticeKey(runId);
@@ -145,7 +152,11 @@ public static class BackgroundRunSweep
             db.ChangeTracker.Clear();
             return 0;
         }
-        foreach (var notice in notices) await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Restate, cancellationToken);
+        foreach (var notice in notices)
+        {
+            using var part = db.ServeTenant(notice.TenantId);
+            await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Restate, cancellationToken);
+        }
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return runs.Count;
     }

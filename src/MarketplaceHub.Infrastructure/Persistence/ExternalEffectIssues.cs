@@ -58,6 +58,7 @@ internal static class ExternalEffectIssues
         var closed = 0;
         foreach (var issue in open)
         {
+            using var part = db.ServeTenant(issue.TenantId);
             if (!await SettledAsync(db, issue, cancellationToken)) continue;
             // Only while it is still the record judged: one seen again meanwhile stays open.
             closed += await db.OperationalIssues
