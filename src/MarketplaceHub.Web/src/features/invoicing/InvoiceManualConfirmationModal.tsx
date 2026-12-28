@@ -65,7 +65,8 @@ export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch =
     : kind === 'replace'
       ? `${orderNumber} için ${item.invoiceNumber ?? 'mevcut'} numaralı faturayı E-Faturam portalında iptal ettiniz mi?`
       : kind === 'replaceRejected'
-        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. ${item.invoiceCreationEnabled ? 'Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?' : 'Bu kayıt kapatılsın mı?'}`
+        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. ${
+          item.invoiceCreationEnabled ? 'Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?' : 'Bu kayıt kapatılsın mı?'}`
       : kind === 'retryDelivery'
         ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
         : searchRequired
