@@ -747,6 +747,9 @@ describe('ReportsPage', () => {
     expect(page.querySelector('.reports-bridge-gaps')?.textContent).toContain('Shopify Sipariş Masrafları')
     expect(page.textContent).toContain('Sipariş Başına Kargo₺75,56')
     expect(page.textContent).toContain('Adet Başına Kargo—')
+    // No order's cargo is known: unknown in Masraf Kalemleri too, never ₺0,00.
+    const none = await open('', { ...withFinance, costs: { ...withFinance.costs!, cargo: { ...cargo, real: 0, billedOrders: 0, unbilledOrders: 0, estimated: 0, combined: 0, returnBilled: 0, platformOrders: 3, storeCostsMissingOrders: 3 }, unlinked: [] } })
+    expect(none.querySelector('.reports-card-costlines')?.textContent).toMatch(/Kargo—/u)
   })
 
   it('shows no profit while under 95 % of the kept units have a cost (94,9 %), and says how many lack one', async () => {

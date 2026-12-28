@@ -84,7 +84,7 @@ function stockProfitKpi(capital: number, rate: MonthlyProfitRate): Kpi {
     key: 'profit', label: value !== null && value < 0 ? 'Tahmini Zarar' : 'Tahmini Kâr', value, format: formatTl, tone: value === null ? undefined : value < 0 ? 'bad' : 'good',
     note: value === null ? (rate.loading ? 'Hesaplanıyor' : rate.failed ? 'Okunamadı' : 'Hesaplanamadı') : undefined,
     tip: `Stok, son ayların maliyete göre net kâr oranıyla satılırsa kalacak tahmini kâr.${rate.average === null
-      ? (rate.loading ? ' Aylık kâr oranları alınıyor.' : rate.failed ? ' Geçmiş ayların kâr oranı okunamadı; sayfayı yenileyip yeniden deneyin.' : ' Geçmiş aylarda kâr bilinmiyor: satılan adetlerin %95\'inden azının maliyeti girili.')
+      ? (rate.loading ? ' Aylık kâr oranları alınıyor.' : rate.failed ? ' Geçmiş ayların kâr oranı okunamadı; sayfayı yenileyip yeniden deneyin.' : ' Geçmiş aylarda kâr bilinmiyor: satılan adetlerin %95\'inden azının maliyeti ya da bir Shopify mağazasının sipariş masrafları girilmemiş.')
       : `\n${span}: ortalama ${formatPercent(rate.average)}`}`
   }
 }

@@ -237,7 +237,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
       note: `Reklam öncesi ${beforeAds === null ? empty ? '%0' : '—' : formatPercent(beforeAds)}`,
       tip: `Net kârın Net Ciro'ya oranı. Reklam öncesi oranda Trendyol reklamı düşülmez.${estimateLine(money)}\n${previousRate(earlier?.margin, then.ordersWithAmount > 0)}`, tone: (money?.margin ?? 0) < 0 ? 'bad' : undefined },
     { key: 'cost', label: 'Maliyete Göre Kâr', value: onCost, format: percent, delta: change(onCost, earlierOnCost, 'rate'),
-      note: `Ürün maliyeti ${money?.cost && money.profit !== null ? formatTl(money.cost) : '₺0'}`,
+      note: `Ürün maliyeti ${money?.cost && money.costUsable ? formatTl(money.cost) : '₺0'}`,
       tip: `Net kârın ürün maliyetine oranı: ürüne harcanan her liranın getirdiği kâr.${estimateLine(money)}\n${previousRate(earlierOnCost, then.ordersWithAmount > 0)}`, tone: (onCost ?? 0) < 0 ? 'bad' : undefined },
     { key: 'orders', label: 'Sipariş', value: now.orders, format: formatCount, delta: change(now.orders, then.orders), note: `${formatCount(now.cancelledOrders)} iptal\nsepet ${noAmount ? '₺0' : formatTl(now.averageOrderValue)}`,
       tip: `Dönemde gelen sipariş sayısı; iptal edilenler sayılmaz, tutarı okunmayan ve TL dışındaki siparişler sayılır. Ana sayfadaki Toplam Sipariş yalnız tutarı olanları sayar; sepet de tutarı olan siparişlere bölünür.\n${previousLine(formatCount(then.orders))}`,
@@ -273,7 +273,7 @@ function costLines(data: ReportSales, money: Money): OverviewCost[] {
     // The account's commission and cargo already hold what the period charged of them apart (moneyBreakdown).
     { key: 'commission', label: commission?.label ?? 'Komisyon', value: commission?.value ?? null, tone: 'commission',
       note: commission ? explain('commission', commissionGap(data)) : 'Pazaryerlerinin satışlardan aldığı komisyon. Siparişlerde komisyon bilgisi gelmedi.' },
-    { key: 'cargo', label: 'Kargo', value: finance ? cargo?.value ?? 0 : null, tone: 'cargo', note: explain('cargo', finance ? cargoGap(data) : notRead) },
+    { key: 'cargo', label: 'Kargo', value: finance && !(money.storeUncosted > 0 && !cargo?.value) ? cargo?.value ?? 0 : null, tone: 'cargo', note: explain('cargo', finance ? cargoGap(data) : notRead) },
     // The service fee and the withholding tax are on every order. The rest is listed only when the period carries one,
     // on an order or apart ("Diğer Kesintiler" and "Ödeme Komisyonu" also not when nothing is read).
     ...feeCategories.filter(fee => [
@@ -389,7 +389,7 @@ function orderMetrics(data: ReportSales, money: Money | null): Metric[] {
     // Pazaryeri Masrafları and Stopaj, from the same account.
     { key: 'fees', label: 'Sipariş Başına Kesinti', value: marketplaceTaken === null || noAmount ? '—' : formatTl(marketplaceTaken / now.ordersWithAmount),
       note: marketplaceTaken === null ? 'Pazaryerinin bir siparişten aldığı ortalama kesinti. Bu dönemde komisyon bilinmiyor.'
-        : finance ? 'Pazaryerinin bir siparişten aldığı ortalama komisyon, hizmet bedeli ve stopaj.' : 'Pazaryerinin bir siparişten aldığı ortalama komisyon; hizmet bedeli ve stopaj bu seçimde okunmadı.' },
+        : finance ? `Pazaryerinin bir siparişten aldığı ortalama komisyon, hizmet bedeli ve stopaj.${uncostedNote}` : 'Pazaryerinin bir siparişten aldığı ortalama komisyon; hizmet bedeli ve stopaj bu seçimde okunmadı.' },
     { key: 'units', label: 'Sipariş Başına Adet', value: now.orders > 0 ? formatNumber(now.soldQuantity / now.orders) : '—', note: 'Bir siparişteki ortalama ürün adedi.' },
     { key: 'repeat', label: 'Tekrar Gelen Müşteri', value: formatPercent(data.customers.repeatRate), detail: 'customers',
       note: 'Dönemde birden fazla sipariş veren müşterilerin oranı. Müşteri mağaza bazında tanınır.' }
