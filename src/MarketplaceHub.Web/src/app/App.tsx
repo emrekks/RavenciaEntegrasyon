@@ -427,11 +427,13 @@ export function App() {
   const holdWorkspace = useCallback((current: Me) => { heldMe.current ??= current; setSessionHold(true); setExpiredMe(previous => previous ?? current) }, [])
   const resumeWorkspace = useCallback(() => { heldMe.current = null; setSessionHold(false); setExpiredMe(null) }, [])
   // The session read itself heard 401 (a refetch on focus): the same window, held until the person signs in again.
-  const sessionReadSignedOut = me.isError && isSignedOut(me.error) && me.data?.state === 'ACTIVE'
+  const sessionReadSignedOut = me.isError && isSignedOut(me.error) && me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId)
   useEffect(() => { if (sessionReadSignedOut && me.data) holdWorkspace(me.data) }, [sessionReadSignedOut, me.data, holdWorkspace])
   useEffect(() => setUnauthorizedHandler(() => {
     const current = client.getQueryData<Me>(queryKeys.me())
     if (!current || current.state !== 'ACTIVE') return
+    // Signed in without a workspace: there is no unfinished work to hold, so the session is read again and the sign-in form shows.
+    if (!current.tenantId) { void client.invalidateQueries({ queryKey: queryKeys.me() }); return }
     // Nothing of the ended session stays in, or is written again to, this tab's reload snapshot until the next sign-in, and
     // the next load does not ask for its answers before the sign-in check.
     clearQuerySnapshot()

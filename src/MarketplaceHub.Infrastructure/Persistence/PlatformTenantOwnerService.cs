@@ -53,7 +53,9 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Held until the end: of two at once the second sees what the first one gave.
-        if (!await db.Tenants.FromSqlInterpolated($"SELECT * FROM iam.tenants WHERE \"Id\" = {tenantId} FOR UPDATE").AsNoTracking().AnyAsync(cancellationToken)) return new(PlatformOwnerOutcome.NotFound);
+        if (await db.Tenants.FromSqlInterpolated($"SELECT * FROM iam.tenants WHERE \"Id\" = {tenantId} FOR UPDATE").AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { } tenant) return new(PlatformOwnerOutcome.NotFound);
+        // Nobody signs in to a closed one, and an invitation to it cannot be accepted.
+        if (tenant.Status != RecordStatus.Active) return new(PlatformOwnerOutcome.Closed);
         if (await db.TenantMemberships.AnyAsync(member => member.TenantId == tenantId && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active, cancellationToken))
             return new(PlatformOwnerOutcome.HasOwner);
         var given = await GiveAsync(scope.ServiceProvider, tenantId, owner, actorUserId, now, cancellationToken);
@@ -72,14 +74,15 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         await using var scope = scopes.CreateTenantScope(tenantId);
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AppDbContext>();
-        if (!await db.TenantMemberships.AnyAsync(member => member.TenantId == tenantId && member.UserId == userId && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active, cancellationToken))
-            return new(PlatformOwnerOutcome.NotFound);
+        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Held until the end: nobody gets the password of a person who is losing the ownership at this moment.
+        if (await db.TenantMemberships.FromSqlInterpolated($"SELECT * FROM iam.tenant_memberships WHERE \"TenantId\" = {tenantId} AND \"UserId\" = {userId} FOR SHARE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { Role: MembershipRole.Owner, Status: RecordStatus.Active }) return new(PlatformOwnerOutcome.NotFound);
         // His own is changed in Güvenlik, or by the server's command.
         if (await services.GetRequiredService<TenantSecurityPolicy>().IsPlatformAdministratorAsync(userId, cancellationToken)) return new(PlatformOwnerOutcome.Administrator);
-        var users = services.GetRequiredService<UserManager<ApplicationUser>>();
         if (await users.FindByIdAsync(userId.ToString()) is not { } user) return new(PlatformOwnerOutcome.NotFound);
         var now = timeProvider.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var (password, ended, errors) = await OneTimePassword.ResetAsync(db, users, user, now, cancellationToken);
         if (password is null) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(errors));
         Record(db, tenantId, actorUserId, TenantLifecycleService.OwnerPasswordResetAction, reason, correlationId, now);
@@ -90,7 +93,11 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
             .Select(member => member.UserId).ToListAsync(cancellationToken);
         var bell = services.GetRequiredService<IPanelNotificationService>();
         foreach (var member in told)
-            await bell.SaveAsync(tenantId, member, [new PanelNotificationInput($"security:owner-password-reset:{user.Id:N}:{now.ToUnixTimeSeconds()}", PanelNotificationSeverities.Warning, "ACCOUNT", NoticeTitle, notice)], cancellationToken);
+        {
+            // A key belongs to one person in a workspace: a second person's notice with the same key is not written.
+            var key = $"security:owner-password-reset:{user.Id:N}:{now.ToUnixTimeSeconds()}:{member:N}";
+            await bell.SaveAsync(tenantId, member, [new PanelNotificationInput(key, PanelNotificationSeverities.Warning, "ACCOUNT", NoticeTitle, notice)], cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return new(PlatformOwnerOutcome.Done, tenantId, password, Notice: notice);
     }
@@ -112,13 +119,18 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         var correlation = Guid.NewGuid().ToString("N");
         if (await users.FindByEmailAsync(owner.Email) is not { } existing)
         {
-            var (user, password, created) = await OneTimePassword.CreateAccountAsync(db, users, owner.Email, owner.Name, now);
+            ApplicationUser user; string password; IdentityResult created;
+            try { (user, password, created) = await OneTimePassword.CreateAccountAsync(db, users, owner.Email, owner.Name, now); }
+            // Another request opened an account with this e-mail a moment ago; the next try finds it and invites it.
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) { return new(PlatformOwnerOutcome.EmailJustTaken); }
             if (!created.Succeeded) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(created.Errors));
             await WithdrawWaitingAsync(db, tenantId, null, cancellationToken);
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
             RecordUser(db, tenantId, actorUserId, user.Id, "USER_CREATED", "platform; role=OWNER; one-time-password", correlation, now);
             return new(PlatformOwnerOutcome.Done, tenantId, password);
         }
+        // He manages the workspaces without being a member of them; one he owned could no longer be closed from here.
+        if (await services.GetRequiredService<TenantSecurityPolicy>().IsPlatformAdministratorAsync(existing.Id, cancellationToken)) return new(PlatformOwnerOutcome.AdministratorAsOwner);
         if (await db.TenantMemberships.AnyAsync(member => member.TenantId == tenantId && member.UserId == existing.Id, cancellationToken)) return new(PlatformOwnerOutcome.AlreadyMember);
         await WithdrawWaitingAsync(db, tenantId, existing.Id, cancellationToken);
         var invitation = await db.TenantInvitations.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.UserId == existing.Id, cancellationToken);
@@ -148,6 +160,6 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 }
 
 public sealed record PlatformOwner(string Name, string Email);
-public enum PlatformOwnerOutcome { Done, OpeningIsOff, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator }
+public enum PlatformOwnerOutcome { Done, OpeningIsOff, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken }
 // Invited: the e-mail had an account, which joins when it accepts; else Password, once. Refusal: Identity's codes.
 public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null);

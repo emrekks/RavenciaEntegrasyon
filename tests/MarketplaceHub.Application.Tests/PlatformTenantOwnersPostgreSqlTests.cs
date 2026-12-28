@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MarketplaceHub.Api.Settings;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -84,14 +85,17 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(first.Client, first.Csrf, "/api/v1/auth/change-password", new { currentPassword = opened.Body.GetProperty("temporaryPassword").GetString(), newPassword = NewPassword })).Status);
             Assert.Equal((tenant, "OWNER"), await MeAsync(first.Client));
 
-            // Reset: his open session ends, the old password is over, and he finds a notice of it.
+            // Reset: his open session ends, the old password is over, and he and the workspace's administrator each find a notice of it.
             var owner = await InDb(db => db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync());
+            var second = await InDb(db => db.Users.Where(user => user.Email == fixture.Email(MembershipRole.Administrator)).Select(user => user.Id).SingleAsync());
+            await InDb(db => { db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenant, UserId = second, Role = MembershipRole.Administrator, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(); });
             var reset = await SendAsync(client, csrf, $"{Tenants}/{tenant}/owners/{owner}/password-reset", new { reason = "Parolasını unuttu", password = ApiEndToEndFixture.Password, recoveryCode = codes[1] });
             Assert.Equal(HttpStatusCode.OK, reset.Status);
             using (var ended = await first.Client.GetAsync("/api/v1/auth/me")) Assert.Equal(HttpStatusCode.Unauthorized, ended.StatusCode);
             Assert.Equal("", (await SignInAsync(email, NewPassword)).State);
             Assert.Equal("PASSWORD_CHANGE_REQUIRED", (await SignInAsync(email, reset.Body.GetProperty("temporaryPassword").GetString()!)).State);
-            Assert.True(await InDb(db => db.PanelNotifications.AnyAsync(row => row.TenantId == tenant && row.UserId == owner && row.Title == PlatformTenantOwnerService.NoticeTitle)));
+            Assert.Equal(new[] { owner, second }.Order(), (await InDb(db => db.PanelNotifications.Where(row => row.TenantId == tenant && row.Title == PlatformTenantOwnerService.NoticeTitle).Select(row => row.UserId!.Value).ToListAsync())).Order());
+            await InDb(db => db.TenantMemberships.Where(row => row.TenantId == tenant && row.UserId == second).ExecuteDeleteAsync());
             Assert.Equal([TenantLifecycleService.OwnerPasswordResetAction, TenantLifecycleService.OpenedAction],
                 (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("history").EnumerateArray().Select(row => row.GetProperty("action").GetString()!));
 
@@ -135,6 +139,39 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal((tenant, "OWNER"), await MeAsync(waiting.Client));
             using (var allowed = await waiting.Client.GetAsync("/api/v1/connections")) Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
+    }
+
+    // The administrator owns no workspace he opens, a closed one gets no owner, and where the administrator is a member the role there
+    // decides: a disabled one gives nothing.
+    [PostgreSqlFact]
+    public async Task TheAdministratorBecomesNoOwner_AndGivesNothingWhereADisabledMember()
+    {
+        using var opening = OpeningOn();
+        var (client, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            var shortName = ShortName();
+            var refused = await SendAsync(client, csrf, Tenants, Opening(shortName, fixture.Email(MembershipRole.Owner), codes[0]));
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR"), (refused.Status, refused.Body.GetProperty("code").GetString()));
+            Assert.False(await InDb(db => db.Tenants.AnyAsync(row => row.Code == shortName)));
+
+            var tenant = (await SendAsync(client, csrf, Tenants, Opening(shortName, fixture.Email(MembershipRole.Accounting), codes[1]))).Body.GetProperty("tenantId").GetGuid();
+            var administrator = await InDb(db => db.Users.Where(user => user.Email == fixture.Email(MembershipRole.Owner)).Select(user => user.Id).SingleAsync());
+            var invitation = await InDb(db => db.TenantInvitations.SingleAsync(row => row.TenantId == tenant));
+            Assert.True(await InDb(db => InviterMayAsync(db, invitation)));
+            await InDb(db => { db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenant, UserId = administrator, Role = MembershipRole.Owner, Status = RecordStatus.Disabled, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(); });
+            Assert.False(await InDb(db => InviterMayAsync(db, invitation)));
+            await InDb(db => db.TenantMemberships.Where(row => row.TenantId == tenant).ExecuteDeleteAsync());
+
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, csrf, $"{Tenants}/{tenant}/close", new { reason = "deneme", password = ApiEndToEndFixture.Password, recoveryCode = codes[2] })).Status);
+            Assert.Equal("PLATFORM_TENANT_CLOSED", (await SendAsync(client, csrf, $"{Tenants}/{tenant}/owner", Owner($"x-{shortName}@example.invalid", codes[3]))).Body.GetProperty("code").GetString());
+        }
+    }
+
+    private static async Task<bool> InviterMayAsync(AppDbContext db, TenantInvitation invitation)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        return await WorkspaceInvitationEndpoints.InviterMayStillGrantAsync(db, invitation, CancellationToken.None);
     }
 
     // Whoever lost the right gives nothing any more, and a workspace nobody joined can be given to somebody else.

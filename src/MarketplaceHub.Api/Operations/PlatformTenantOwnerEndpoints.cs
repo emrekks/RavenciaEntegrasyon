@@ -81,6 +81,9 @@ public static class PlatformTenantOwnerEndpoints
             PlatformOwnerOutcome.AlreadyMember => ApiProblems.Of(null, "USER_ALREADY_MEMBER", "Bu e-posta adresiyle bir kullanıcı bu çalışma alanında zaten var.", 409),
             PlatformOwnerOutcome.InvitationWaits => ApiProblems.Of(null, "INVITATION_PENDING", "Bu e-posta adresine bu çalışma alanından gönderilmiş, yanıt bekleyen bir davet var.", 409),
             PlatformOwnerOutcome.Administrator => ApiProblems.Of(null, "USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; parolası buradan sıfırlanamaz.", 409),
+            PlatformOwnerOutcome.AdministratorAsOwner => ApiProblems.Of(null, "PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; bir kiracının sahibi yapılamaz. Başka bir e-posta yazın.", 409),
+            PlatformOwnerOutcome.Closed => ApiProblems.Of(null, "PLATFORM_TENANT_CLOSED", "Bu çalışma alanı kapalı; önce Aktif Et, sonra sahip atayın.", 409),
+            PlatformOwnerOutcome.EmailJustTaken => ApiProblems.Of(null, "PLATFORM_TENANT_OWNER_EMAIL_TAKEN", "Bu e-postaya az önce bir hesap açıldı; yeniden deneyin, hesaba davet gider.", 409),
             PlatformOwnerOutcome.AccountRefused => Invalid("Hesap için parola oluşturulamadı: " + result.Refusal),
             _ => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Kiracı ya da sahibi bulunamadı.", 404)
         };

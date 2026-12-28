@@ -267,6 +267,19 @@ describe('an account without an open workspace', () => {
     expect(server.calls.some(call => call.url === '/api/v1/auth/invitations/i1/accept' && call.method === 'POST')).toBe(true)
   })
 
+  it('signs in again when its session ended meanwhile: no workspace is drawn behind the form', async () => {
+    server.me = [{ status: 200, body: { ...active, role: null, tenantId: null } }]
+    const ended = { status: 401, body: { code: 'AUTHENTICATION_REQUIRED' } }
+    server.auth = url => url.endsWith('/accept') ? ended : url.endsWith('/auth/invitations') ? { status: 200, body: [invitation] } : null
+    const { host } = mount()
+    await waitFor(() => host.textContent?.includes('X Tekstil'))
+    server.me = [ended]
+    act(() => button(host, 'Kabul Et')!.click())
+    await waitFor(() => host.querySelector('input[type="password"]'))
+    expect(shell(host)).toBeNull()
+    expect(document.body.textContent).not.toContain('Oturum Doldu')
+  })
+
   it('is told why nothing opens when no invitation waits any more', async () => {
     server.me = [{ status: 200, body: { ...active, role: null, tenantId: null } }]
     server.auth = url => url.endsWith('/auth/invitations') ? { status: 200, body: [] } : null
