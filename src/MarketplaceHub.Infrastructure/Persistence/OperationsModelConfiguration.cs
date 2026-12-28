@@ -31,7 +31,7 @@ internal static class OperationsModelConfiguration
             // One row per shared notice and person; it goes with its notice (retention, resets).
             entity.ToTable("panel_notification_user_states", "ops"); entity.HasKey(x => new { x.NotificationId, x.UserId });
             entity.HasIndex(x => new { x.TenantId, x.UserId });
-            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => new { x.TenantId, x.NotificationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<OrderQuarantineEntry>(entity =>

@@ -68,7 +68,7 @@ internal static class IntegrationModelConfiguration
             // serves the tenant foreign key, so the former single-column TenantId index is gone.
             entity.HasIndex(x => new { x.TenantId, x.StartedAt }).IncludeProperties(x => x.JobId);
             entity.Property(x => x.Lane).HasMaxLength(40);
-            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => new { x.TenantId, x.JobId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<JobVariantResult>(entity =>
@@ -78,7 +78,7 @@ internal static class IntegrationModelConfiguration
             entity.Property(x => x.Status).HasMaxLength(24); entity.Property(x => x.Reason).HasMaxLength(2000);
             entity.HasIndex(x => new { x.JobId, x.Barcode }).IsUnique();
             entity.HasIndex(x => x.TenantId);
-            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => new { x.TenantId, x.JobId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<ReconciliationCatch>(entity =>
@@ -90,7 +90,8 @@ internal static class IntegrationModelConfiguration
             entity.Property(x => x.Source).HasMaxLength(64);
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.InsertedAt });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.ConnectionId);
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<JobReadSummary>(entity =>
         {
@@ -98,7 +99,7 @@ internal static class IntegrationModelConfiguration
             entity.Property(x => x.Kind).HasMaxLength(32);
             entity.HasIndex(x => x.JobId).IsUnique();
             entity.HasIndex(x => x.TenantId);
-            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => new { x.TenantId, x.JobId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }
@@ -150,7 +151,7 @@ internal static class IntegrationModelConfiguration
             // One mark per job; it goes with its job (the retention, a reset or a connection's deletion removing it).
             entity.HasIndex(x => x.JobId).IsUnique();
             entity.HasIndex(x => x.TenantId);
-            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => new { x.TenantId, x.JobId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }
