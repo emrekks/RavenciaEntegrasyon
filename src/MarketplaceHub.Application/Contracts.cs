@@ -1,12 +1,5 @@
 namespace MarketplaceHub.Application;
 
-public sealed record TenantContext(Guid UserId, Guid TenantId, string Role);
-
-public interface ITenantContextAccessor
-{
-    TenantContext? Current { get; }
-}
-
 public interface IPrivateFileStorage
 {
     Task<string> SaveAsync(Guid tenantId, string relativeName, string mimeType, Stream content, long maximumBytes, CancellationToken cancellationToken);

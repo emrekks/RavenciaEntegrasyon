@@ -87,6 +87,7 @@ public static class PublicationJobSupersession
         var closed = 0;
         foreach (var profile in failed.GroupBy(x => (x.TenantId, x.ConnectionId, x.ProfileId)))
         {
+            using var part = db.ServeTenant(profile.Key.TenantId);
             var profileText = profile.Key.ProfileId.ToString("D");
             var earliest = profile.Min(x => x.CreatedAt);
             // The payload names the profile; the text match narrows the rows, the parsed id decides.
@@ -145,18 +146,26 @@ public static class PublicationJobSupersession
 
     private static async Task<int> SettleAsync(AppDbContext db, List<ExternalEffectRecord> effects, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var settled = 0;
+        foreach (var tenant in effects.GroupBy(x => x.TenantId))
+        {
+            using var part = db.ServeTenant(tenant.Key);
+            settled += await SettleTenantAsync(db, tenant.Key, [.. tenant], now, cancellationToken);
+        }
+        return settled;
+    }
+
+    private static async Task<int> SettleTenantAsync(AppDbContext db, Guid tenantId, List<ExternalEffectRecord> effects, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var keys = effects.Select(x => x.IdempotencyKey).Distinct(StringComparer.Ordinal).ToArray();
-        // On the records' tenants too (ARC-011): a job is matched by (TenantId, key) below, so the answer is the same.
-        var effectTenants = effects.Select(x => x.TenantId).Distinct().ToArray();
         var superseded = (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => effectTenants.Contains(x.TenantId) && x.JobType == MarketplaceJobTypes.ProductCreate && x.Status == JobStatus.Cancelled
+                .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.Status == JobStatus.Cancelled
                     && (x.LastErrorCode == Code || x.LastErrorCode == ProductWriteSupersession.Code)
                     && keys.Contains(x.EffectIdempotencyKey))
-                .Select(x => new { x.TenantId, x.EffectIdempotencyKey })
+                .Select(x => x.EffectIdempotencyKey)
                 .ToListAsync(cancellationToken))
-            .Select(x => (x.TenantId, x.EffectIdempotencyKey))
             .ToHashSet();
-        var settled = effects.Where(x => superseded.Contains((x.TenantId, x.IdempotencyKey))).ToList();
+        var settled = effects.Where(x => superseded.Contains(x.IdempotencyKey)).ToList();
         if (settled.Count == 0) return 0;
         foreach (var effect in settled)
         {
@@ -164,11 +173,10 @@ public static class PublicationJobSupersession
             effect.Outcome = ExternalEffectReconcilePolicy.SupersededOutcome;
         }
         var issueKeys = settled.Select(x => $"external-effect:{x.Id}").ToArray();
-        var tenantIds = settled.Select(x => x.TenantId).Distinct().ToArray();
         var issues = await db.OperationalIssues
-            .Where(x => x.TenantId != null && tenantIds.Contains(x.TenantId.Value) && issueKeys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved)
+            .Where(x => x.TenantId == tenantId && issueKeys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved)
             .ToListAsync(cancellationToken);
-        foreach (var issue in issues.Where(issue => settled.Any(effect => effect.TenantId == issue.TenantId && issue.DedupeKey == $"external-effect:{effect.Id}")))
+        foreach (var issue in issues)
         {
             issue.Status = IssueStatus.Resolved;
             issue.ResolvedAt = now;

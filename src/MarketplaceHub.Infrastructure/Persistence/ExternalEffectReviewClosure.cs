@@ -26,6 +26,7 @@ internal static class ExternalEffectReviewClosure
         var closed = new Dictionary<Guid, int>();
         foreach (var tenant in waiting.GroupBy(x => x.TenantId))
         {
+            using var part = db.ServeTenant(tenant.Key);
             var checks = tenant.Select(x => (x.Id, IssueKey: IssueKey(x.JobDedupKey))).Where(x => x.IssueKey is not null).ToList();
             var keys = checks.Select(x => x.IssueKey!).Distinct().ToArray();
             var settled = await db.OperationalIssues.AsNoTracking()
