@@ -259,7 +259,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         connection.LastSuccessAt = null;
         connection.LastErrorCode = null;
         connection.LastErrorClass = null;
-        connection.Status = "DRAFT";
+        // A store the reopening of its tenant left passive stays so, as at a credential save: only Aktifleştir reads its orders and holds the sends for them.
+        if (connection.Status != ConnectionStatus.Disabled || !await TenantReopening.ConcernsAsync(db, connection, cancellationToken)) connection.Status = "DRAFT";
         foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken))
         {
             capability.SupportLevel = CapabilitySupportLevel.Unknown;
@@ -344,10 +345,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             // reference snapshots can survive an operational data reset while the
             // connection is still missing orders/products/returns.
             // Under the reopening of its tenant, or left passive by it: the stock and product sends wait for this store's orders too.
-            joinsReopening = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode) && connection.Status is not ("ACTIVE" or "VERIFIED")
-                && (connection.ReopenState is not null || await db.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.SendHeldSince != null, cancellationToken));
             queueActivationBootstrap = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)
                 && connection.Status is not ("ACTIVE" or "VERIFIED");
+            // One that is active already keeps what it waits for.
+            joinsReopening = queueActivationBootstrap ? await TenantReopening.ConcernsAsync(db, connection, cancellationToken) : connection.ReopenState == ReopenStates.Reading;
             connection.Status = "ACTIVE";
         }
         else

@@ -298,6 +298,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
                 && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled || job.Status == JobStatus.ManualReview))
             .Select(job => new { job.JobDedupKey, job.PayloadJson, job.Status }).ToListAsync(cancellationToken);
+        var stoppedByClosing = await InvoiceDeliveryJobHygiene.StoppedByClosingAsync(db, tenantId, null, cancellationToken);
         var neverQueued = new List<(Guid InvoiceId, Guid ConnectionId)>();
         foreach (var invoice in acceptedNeverDelivered)
         {
@@ -345,7 +346,8 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             // cannot be read is taken as covering the whole invoice.
             var keyPrefix = $"{InvoicingJobTypes.MarketplaceDelivery}:{candidate.Id}:";
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal)
-                && InvoiceDeliveryJobHygiene.Holds(job.Status, job.PayloadJson, candidate.PackageId, reviewHolds: true))) continue;
+                && InvoiceDeliveryJobHygiene.Holds(job.Status, job.PayloadJson, candidate.PackageId, reviewHolds: true))
+                || InvoiceDeliveryJobHygiene.Holds(stoppedByClosing[candidate.Id], candidate.PackageId)) continue;
 
             var dedup = InvoiceDeliveryRecoveryRules.RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket);
             if (!queuedRecoveryKeys.Add(dedup)) continue;

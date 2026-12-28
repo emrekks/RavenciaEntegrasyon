@@ -28,6 +28,41 @@ internal static class InvoiceDeliveryJobHygiene
         (IsWaitingOrRunning(status) || reviewHolds && status == JobStatus.ManualReview)
         && (packageId is not { } package || InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage(payloadJson, package));
 
+    // The packages (null: every package) of the given delivery jobs of one invoice whose link the reopening of the tenant stopped unsent
+    // (TenantReopening.StoppedDeliveryMark) and that no later delivery job covers: no automatic trigger sends it, the owner does.
+    public static IReadOnlyList<Guid?> StoppedByClosing(IEnumerable<(JobStatus Status, string PayloadJson, DateTimeOffset CreatedAt)> jobsOfInvoice)
+    {
+        var jobs = jobsOfInvoice.Select(job => (job.Status, job.CreatedAt, Marked: job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark, StringComparison.Ordinal),
+            InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson)?.PackageId)).ToList();
+        return [.. jobs.Where(job => job.Status == JobStatus.Blocked && job.Marked
+            && !jobs.Any(later => later.CreatedAt > job.CreatedAt && (later.PackageId is null || later.PackageId == job.PackageId))).Select(job => job.PackageId).Distinct()];
+    }
+
+    // Per invoice of the tenant, or of one invoice; read only where such a job exists, which no usual day has.
+    public static async Task<ILookup<Guid, Guid?>> StoppedByClosingAsync(AppDbContext db, Guid tenantId, Guid? invoiceId, CancellationToken cancellationToken)
+    {
+        var deliveries = db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery);
+        var marked = deliveries.Where(job => job.Status == JobStatus.Blocked && job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark));
+        if (invoiceId is { } only)
+        {
+            var prefix = KeyPrefix(only);
+            marked = marked.Where(job => job.JobDedupKey.StartsWith(prefix));
+        }
+        var invoices = (await marked.Select(job => job.PayloadJson).ToListAsync(cancellationToken))
+            .Select(payload => InvoiceDeliveryRecoveryRules.DeliveryJobTarget(payload)?.InvoiceId).OfType<Guid>().Distinct().ToList();
+        var stopped = new List<(Guid InvoiceId, Guid? PackageId)>();
+        foreach (var invoice in invoices)
+        {
+            var prefix = KeyPrefix(invoice);
+            var jobs = await deliveries.Where(job => job.JobDedupKey.StartsWith(prefix)).Select(job => new { job.Status, job.PayloadJson, job.CreatedAt }).ToListAsync(cancellationToken);
+            stopped.AddRange(StoppedByClosing(jobs.Select(job => (job.Status, job.PayloadJson, job.CreatedAt))).Select(package => (invoice, package)));
+        }
+        return stopped.ToLookup(item => item.InvoiceId, item => item.PackageId);
+    }
+
+    // Whether a stopped link holds a new automatic delivery for this package (null: the whole invoice).
+    public static bool Holds(IEnumerable<Guid?> stoppedPackages, Guid? packageId) => stoppedPackages.Any(stopped => stopped is null || packageId is null || stopped == packageId);
+
     // Why a waiting delivery job of the invoice has nothing left to do, or null while it still has.
     public static (string Code, string Summary)? CloseReason(InvoiceStatus invoiceStatus, bool targetConfirmed, bool ownerConfirmed = false)
     {
@@ -129,7 +164,7 @@ internal static class InvoiceDeliveryJobHygiene
     }
 
     // Whether an automatic trigger must not add a delivery job for this invoice and package: the invoice is in review,
-    // or a job of its key series that covers the package is waiting, running or stopped for review. Jobs added to this
+    // or a job of its key series that covers the package is waiting, running, stopped for review or stopped by the closing. Jobs added to this
     // context and not yet saved count too.
     public static async Task<bool> AutomaticDeliveryHeldAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid? packageId, bool reviewHolds, CancellationToken cancellationToken)
     {
@@ -146,7 +181,8 @@ internal static class InvoiceDeliveryJobHygiene
                 && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled || job.Status == JobStatus.ManualReview))
             .Select(job => new { job.Status, job.PayloadJson })
             .ToListAsync(cancellationToken);
-        return jobs.Any(job => Holds(job.Status, job.PayloadJson, packageId, reviewHolds));
+        return jobs.Any(job => Holds(job.Status, job.PayloadJson, packageId, reviewHolds))
+            || reviewHolds && Holds((await StoppedByClosingAsync(db, tenantId, invoiceId, cancellationToken))[invoiceId], packageId);
     }
 
     // The invoice's waiting delivery job (Pending, Leased or RetryScheduled) of its key series, if any.

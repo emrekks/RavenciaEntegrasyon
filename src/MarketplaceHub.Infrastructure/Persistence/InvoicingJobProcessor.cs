@@ -131,7 +131,8 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         // a test the panel queued by itself, which nobody asked for: a passing fault of the sign-in must not stop the invoices by itself.
         else if (result.Error!.Class == AdapterErrorClass.Authentication && !IsOwnTest(payloadJson))
         {
-            connection.Status = "DRAFT";
+            // One the reopening of its tenant tests stays passive until the owner activates it: a draft would be tested, and activated, by itself.
+            if (connection.ReopenState is null) connection.Status = "DRAFT";
             connection.LastSuccessAt = null;
         }
         connection.BumpVersion();

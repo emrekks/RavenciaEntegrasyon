@@ -68,7 +68,7 @@ internal static class InvoiceDeliveryRetryReader
         var jobPrefixes = prefixOwners.Keys.ToArray();
         var jobRows = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && jobPrefixes.Any(prefix => job.JobDedupKey.StartsWith(prefix)))
-            .Select(job => new { job.JobDedupKey, job.JobType, job.Status, job.CreatedAt })
+            .Select(job => new { job.JobDedupKey, job.JobType, job.Status, job.CreatedAt, job.PayloadJson })
             .ToListAsync(cancellationToken);
         var jobsByInvoice = jobRows
             .Select(job => (Owner: OwnerOf(job.JobDedupKey, prefixOwners), Job: job))
@@ -91,6 +91,9 @@ internal static class InvoiceDeliveryRetryReader
             var orderCancelled = cancelledOrders.Contains(invoice.OrderId);
             var need = InvoiceDeliveryAutoRetryPolicy.Need(invoice.Status, true, documented.Contains(invoice.Id),
                 deliveryStates, latestEnded, invoice.LastErrorCode, latestDeliveryJobDead: latestDeliveryJob == JobStatus.Dead, uncertainRetried: retriesUncertain, orderCancelled: orderCancelled);
+            // A link the closing of the tenant left unsent is the owner's to send.
+            if (need == InvoiceDeliveryRetryNeed.Deliver && InvoiceDeliveryJobHygiene.StoppedByClosing(jobs.Where(job => job.JobType == InvoicingJobTypes.MarketplaceDelivery).Select(job => (job.Status, job.PayloadJson, job.CreatedAt))).Count > 0)
+                need = InvoiceDeliveryRetryNeed.None;
             // The owner's "Tekrar Gönder" stands for an issued invoice that did not reach the marketplace: a failed one
             // (also one the marketplace refused), a pending one that sent nothing once its delivery job ended, and on n11,
             // Pazarama and PTT AVM a pending one whose delivery is uncertain. An Accepted one keeps the scheduler's path

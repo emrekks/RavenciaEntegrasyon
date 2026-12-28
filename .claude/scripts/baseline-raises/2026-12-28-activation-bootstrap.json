@@ -1,0 +1,11 @@
+{
+  "raises": [
+    {
+      "file": "tests/MarketplaceHub.Application.Tests/ArchitectureTests/PlatformBranchBaseline.txt",
+      "metric": "src/MarketplaceHub.Infrastructure/Persistence/ActivationBootstrap.cs",
+      "from": 0,
+      "to": 1,
+      "reason": "The activation's queueing moved out of MarketplaceConnectionService.cs with its one platform branch; that file's number falls from 80 to 79."
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
@@ -26,6 +27,10 @@ internal static class TenantReopening
     internal const string InactiveSummary = "Bağlantı pasif olduğu için işlem çalıştırılmadı.";
     internal const string ResetSummary = "Çalışma alanı kapalıyken bekleyen sıfırlama iptal edildi; gerekiyorsa yeniden başlatın.";
     internal const string ReconcileSummary = "Çalışma alanı kapalıyken bekleyen kontrol iptal edildi; siparişler okununca yenisi başlar.";
+
+    // On the payload of a delivery job the reopening stopped: until the owner sends that link himself, no automatic recovery does
+    // (InvoiceDeliveryJobHygiene.StoppedByClosing).
+    internal const string StoppedDeliveryMark = "stoppedByClosing";
 
     internal const string StaleCardCode = "PRODUCT_CREATE_BEFORE_CLOSING";
     internal const string StaleCardSummary = "Bu kart çalışma alanı kapatılmadan önce gönderilecekti; fiyatı ve stoğu eskimiş olabilir. Ürünler ekranından yeniden Yayınla ile gönderin.";
@@ -69,6 +74,7 @@ internal static class TenantReopening
             else
             {
                 JobStateMachine.Stop(job, now, ReactivationCatchUpPolicy.InactiveCode, InactiveSummary);
+                if (job.JobType == InvoicingJobTypes.MarketplaceDelivery) MarkStoppedDelivery(job);
                 stopped++;
             }
         }
@@ -85,7 +91,8 @@ internal static class TenantReopening
     }
 
     // Only what its own stored state says was sent, and has nothing left to send but a product update's next part (StopAfterAnswer). A payload
-    // that cannot be read names no request.
+    // that cannot be read names no request. A delivery with an unclear outcome (DELIVERY_RESULT_UNKNOWN) and a cancellation the provider has
+    // not confirmed are not among them: their next run may send again.
     internal static bool AwaitsAnswer(IntegrationJob job)
     {
         try
@@ -97,15 +104,23 @@ internal static class TenantReopening
                 MarketplaceJobTypes.ProductUpdate => Read<ProductUpdateJobPayload>(job) is { } update
                     && (update.Phase is TrendyolUpdateGroups.DonePhase or TrendyolUpdateGroups.StoppedPhase || update is { ExternalOperationId.Length: > 0, SubmittedAt: not null } && Polls(update.Phase)),
                 MarketplaceJobTypes.ProductArchive when SaleStatusJobService.Applies(job.PayloadJson) => Read<SaleStatusJobPayload>(job) is { } sale
-                    && (sale.WrittenAt is not null || sale.Units is { Count: > 0 } units && units.All(unit => unit.Result is not null && unit.Unsent is null)),
+                    && (sale.WrittenAt is not null ? (sale.Units ?? []).Any(unit => SaleStatusJobService.ToRead(sale, unit))
+                        : sale.Units is { Count: > 0 } units && units.All(unit => unit.Result is not null && unit.Unsent is null)),
                 MarketplaceJobTypes.ProductArchive => Read<ProductArchiveJobPayload>(job) is { ExternalOperationId.Length: > 0 },
                 MarketplaceJobTypes.CommonLabel => Polls(Read<CommonLabelJobPayload>(job)?.Phase),
-                InvoicingJobTypes.MarketplaceDelivery => job.LastErrorCode is "DELIVERY_RESULT_UNKNOWN" or "DELIVERY_REMOTE_PENDING",
-                InvoicingJobTypes.InvoiceCancellation => job.LastErrorCode == "INVOICE_CANCELLATION_REMOTE_PENDING",
+                InvoicingJobTypes.MarketplaceDelivery => job.LastErrorCode == "DELIVERY_REMOTE_PENDING",
                 _ => false
             };
         }
         catch (JsonException) { return false; }
+    }
+
+    private static void MarkStoppedDelivery(IntegrationJob job)
+    {
+        if (JsonNode.Parse(job.PayloadJson) is not JsonObject payload) return;
+        payload[StoppedDeliveryMark] = true;
+        job.PayloadJson = payload.ToJsonString();
+        job.PayloadHash = IntegrationJobFactory.PayloadHash(job.PayloadJson);
     }
 
     // A product update goes in parts, each sent after the answer to the one before: the parts still to come were written before the closing.
@@ -135,6 +150,11 @@ internal static class TenantReopening
     internal static Task HoldAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.Tenants.Where(tenant => tenant.Id == tenantId).ExecuteUpdateAsync(set => set
             .SetProperty(tenant => tenant.SendHeldSince, tenant => tenant.SendHeldSince ?? now).SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
+
+    // Whether a store that is activated or changed now is one the reopening of its tenant deals with: under it, left passive by it, or passive
+    // since before the closing while the sends are held.
+    internal static async Task<bool> ConcernsAsync(AppDbContext db, PlatformConnection connection, CancellationToken cancellationToken) =>
+        connection.ReopenState is not null || await db.Tenants.AnyAsync(tenant => tenant.Id == connection.TenantId && tenant.SendHeldSince != null, cancellationToken);
 
     // Whether the answer to a request has been waited for longer than it may take. The time nobody could ask for it, from the closing of the
     // tenant to the end of the hold after the reopening, does not count; read only once the window looks passed.

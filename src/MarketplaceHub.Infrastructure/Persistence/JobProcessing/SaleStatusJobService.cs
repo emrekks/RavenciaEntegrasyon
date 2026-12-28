@@ -594,8 +594,10 @@ internal sealed class SaleStatusJobService(
 
     // Asked and not settled by an earlier read, or holding codes whose refused opening waits for the list (Recheck), and not read in
     // this round yet.
-    private static bool ToRead(State state, SaleStatusUnit unit) =>
-        unit.ReadCount <= state.Payload.ReadRound && (Asked(unit) && !Settled(unit) || unit.Recheck is { Count: > 0 });
+    private static bool ToRead(State state, SaleStatusUnit unit) => ToRead(state.Payload, unit);
+
+    internal static bool ToRead(SaleStatusJobPayload payload, SaleStatusUnit unit) =>
+        unit.ReadCount <= payload.ReadRound && (Asked(unit) && !Settled(unit) || unit.Recheck is { Count: > 0 });
 
     private async Task<JobExecutionResult> ReadBackAsync(State state, CancellationToken cancellationToken)
     {

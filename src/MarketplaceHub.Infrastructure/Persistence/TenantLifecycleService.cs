@@ -50,13 +50,16 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     // In one transaction, while nothing of the tenant can be leased yet: what waited to be sent is stopped (TenantReopening.StopQueuedAsync),
     // the send hold is set, and every connection the closing made passive gets its connection test. The connections stay passive until
     // TenantReopeningService has read the test's outcome; one that was passive before the closing is not touched.
-    // False: there is no such tenant, or it is not closed.
-    public async Task<bool> ReopenAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    // A write or a reset that was running at the closing is waited for (StillRunning): it may yet come back to the queue, and what is stopped
+    // here is only what waits in it. Nothing of a closed tenant is leased, so it is over within its lease.
+    public async Task<TenantReopenResult> ReopenAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var tenant = await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken);
-        if (tenant is not { Status: RecordStatus.Disabled }) return false;
+        if (tenant is not { Status: RecordStatus.Disabled }) return TenantReopenResult.NotClosed;
+        string[] sending = [.. JobTypeRegistry.WritingJobTypes, .. JobTypeRegistry.DestructiveJobTypes];
+        if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.Status == JobStatus.Leased && sending.Contains(job.JobType), cancellationToken)) return TenantReopenResult.StillRunning;
         var stores = await TenantReopening.LockedConnectionsAsync(db, tenantId, cancellationToken);
         await TenantReopening.StopQueuedAsync(db, tenantId, now, cancellationToken);
         foreach (var store in stores)
@@ -66,9 +69,10 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
                 (store.StatusBeforeTenantClose, store.Status, store.DisabledAt) = (store.Status, ConnectionStatus.Disabled, tenant.ClosedAt ?? now);
             // Hidden or deleted while the tenant was closed: it does not come back by itself.
             else if (store.Status != ConnectionStatus.Disabled) store.StatusBeforeTenantClose = null;
+            // Also one that stays passive: an activation of it that read it before the reopening fails on the version instead of missing the hold.
+            store.BumpVersion();
             if (store.StatusBeforeTenantClose is null) continue;
             store.ReopenState = ReopenStates.Testing;
-            store.BumpVersion();
             TenantReopeningService.QueueTest(db, store, now);
         }
         (tenant.Status, tenant.SendHeldSince, tenant.UpdatedAt) = (RecordStatus.Active, now, now);
@@ -77,7 +81,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         await db.SaveChangesAsync(cancellationToken);
         await JobStateMachine.RestartWaitsAsync(db.IntegrationJobs.Where(job => job.TenantId == tenantId), now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return TenantReopenResult.Reopened;
     }
 
     private void Audit(Guid tenantId, Guid actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
@@ -91,4 +95,13 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         CorrelationId = correlationId,
         CreatedAt = now
     });
+}
+
+public enum TenantReopenResult
+{
+    Reopened,
+    // There is no such tenant, or it is not closed.
+    NotClosed,
+    // A write of it that was running at the closing is not over yet; nothing was changed.
+    StillRunning
 }

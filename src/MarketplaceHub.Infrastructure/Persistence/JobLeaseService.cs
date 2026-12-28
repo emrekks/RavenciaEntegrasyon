@@ -226,7 +226,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                   -- A tenant being reopened (TenantReopening): no stock, price or product goes out while its hold lasts, and a store not back yet runs its test only.
                   AND NOT (candidate."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND candidate."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
                   AND NOT (candidate."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
-                      AND coalesce(candidate."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" IS NOT NULL AND back."Status" = 'DISABLED'), false))
+                      AND coalesce(candidate."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" = 'TESTING' AND back."Status" = 'DISABLED'), false))
                   AND ({onlyJobId}::uuid IS NULL OR candidate."Id" = {onlyJobId}::uuid)
                   AND NOT EXISTS (
                       SELECT 1 FROM busy

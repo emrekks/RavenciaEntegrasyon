@@ -106,13 +106,16 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         return true;
     }
 
-    // The first order read of the store as it is active now has succeeded: the activation's own, or a later Verileri Çek.
+    // The first order read of the store as it is active now has succeeded: the activation's own, or a later Verileri Çek. One folded into
+    // another read (CoalescedCode) read nothing.
     private async Task<bool> IsReadAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
-        if (connection.Status is not (ConnectionStatus.Active or ConnectionStatus.Verified)) return true;
+        // Taken out of use meanwhile: it is not waited for. A draft (its User-Agent changed) comes back with its next test and still is.
+        if (connection.Status is ConnectionStatus.Disabled or ConnectionStatus.Hidden or ConnectionStatus.Deleted) return true;
         var (activation, byHand) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:", $"manual-initial-sync:{connection.Id:N}:");
         var reads = await db.IntegrationJobs.AsNoTracking()
-            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders"))
+            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders")
+                && job.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode)
             .Select(job => new { job.JobDedupKey, job.CreatedAt, job.Status }).ToListAsync(cancellationToken);
         var latestActivation = reads.Where(read => read.JobDedupKey.StartsWith(activation, StringComparison.Ordinal)).Select(read => (DateTimeOffset?)read.CreatedAt).Max();
         return latestActivation is { } since && reads.Any(read => read.CreatedAt >= since && read.Status == JobStatus.Succeeded);

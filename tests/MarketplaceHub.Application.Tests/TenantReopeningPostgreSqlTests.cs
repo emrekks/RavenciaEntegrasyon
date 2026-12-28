@@ -199,6 +199,94 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(a); }
     }
 
+    // Only what has nothing left but its answer goes on; whatever may send again on its next run is the owner's to start.
+    [PostgreSqlFact]
+    public async Task What_may_send_again_is_stopped()
+    {
+        var a = await SeedAsync("tr-again-send-a");
+        try
+        {
+            string Sale(string result, string[] accepted) => JsonSerializer.Serialize(new SaleStatusJobPayload(Guid.CreateVersion7(), ["b"], true, fixture.Now,
+                [new SaleStatusUnit("k", "l", ["c"], "c", []) { Result = result, Accepted = accepted }], fixture.Now));
+            var unclear = await AddJobAsync(a.TenantId, a.StoreId, InvoicingJobTypes.MarketplaceDelivery, $"{{\"invoiceId\":\"{Guid.CreateVersion7()}\"}}");
+            var cancellation = await AddJobAsync(a.TenantId, a.StoreId, InvoicingJobTypes.InvoiceCancellation);
+            var confirmed = await AddJobAsync(a.TenantId, a.StoreId, InvoicingJobTypes.MarketplaceDelivery);
+            var refusedSale = await AddJobAsync(a.TenantId, a.StoreId, MarketplaceJobTypes.ProductArchive, Sale(SaleStatusUnitResults.Refused, []));
+            var askedSale = await AddJobAsync(a.TenantId, a.StoreId, MarketplaceJobTypes.ProductArchive, Sale(SaleStatusUnitResults.Accepted, ["c"]));
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = 'DELIVERY_RESULT_UNKNOWN' WHERE \"Id\" = {unclear}");
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = 'INVOICE_CANCELLATION_REMOTE_PENDING' WHERE \"Id\" = {cancellation}");
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = 'DELIVERY_REMOTE_PENDING' WHERE \"Id\" = {confirmed}");
+            await CloseAsync(a.TenantId);
+            Assert.True(await ReopenAsync(a.TenantId));
+
+            foreach (var stopped in new[] { unclear, cancellation, refusedSale }) Assert.Equal(JobStatus.Blocked, (await JobAsync(stopped)).Status);
+            foreach (var asked in new[] { confirmed, askedSale }) Assert.Equal(JobStatus.Pending, (await JobAsync(asked)).Status);
+            var marked = await JobAsync(unclear);
+            Assert.Contains(TenantReopening.StoppedDeliveryMark, marked.PayloadJson, StringComparison.Ordinal);
+        }
+        finally { await CleanupAsync(a); }
+    }
+
+    [PostgreSqlFact]
+    public async Task A_write_still_running_at_the_reopening_is_waited_for()
+    {
+        var a = await SeedAsync("tr-running-a");
+        try
+        {
+            var write = await AddJobAsync(a.TenantId, a.StoreId, MarketplaceJobTypes.PriceInventorySync);
+            await CloseAsync(a.TenantId);
+            await ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'LEASED', \"LeaseExpiresAt\" = now() + interval '1 minute' WHERE \"Id\" = {write}");
+            Assert.Equal(TenantReopenResult.StillRunning, await TryReopenAsync(a.TenantId));
+            Assert.Equal(RecordStatus.Disabled, (await TenantAsync(a.TenantId)).Status);
+
+            await EndAsync(write, "RETRY_SCHEDULED");
+            Assert.Equal(TenantReopenResult.Reopened, await TryReopenAsync(a.TenantId));
+            Assert.Equal(JobStatus.Blocked, (await JobAsync(write)).Status);
+        }
+        finally { await CleanupAsync(a); }
+    }
+
+    // A store on its way back keeps what is waited for, whatever is done to it; jobs of one that stays passive end as on any passive store.
+    [PostgreSqlFact]
+    public async Task What_the_owner_does_with_a_store_meanwhile_does_not_end_its_wait()
+    {
+        var a = await SeedAsync("tr-meanwhile-a");
+        try
+        {
+            var second = await AddStoreAsync(a.TenantId, PlatformCodes.N11, ConnectionStatus.Active);
+            var passive = await AddStoreAsync(a.TenantId, PlatformCodes.Shopify, ConnectionStatus.Disabled);
+            long passiveVersion;
+            await using (var db = fixture.CreateContext()) passiveVersion = await db.PlatformConnections.Where(x => x.Id == passive).Select(x => x.Version).SingleAsync();
+            await CloseAsync(a.TenantId);
+            await ReopenAsync(a.TenantId);
+            // An activation that read the store before the reopening fails on its version.
+            await using (var db = fixture.CreateContext()) Assert.NotEqual(passiveVersion, await db.PlatformConnections.Where(x => x.Id == passive).Select(x => x.Version).SingleAsync());
+
+            await EndAsync(await TestJobAsync(a.StoreId), "SUCCEEDED");
+            await EndAsync(await TestJobAsync(second), "BLOCKED");
+            var ofFailed = await AddJobAsync(a.TenantId, second, MarketplaceJobTypes.OrderSync);
+            Assert.False(await LeaseableAsync(ofFailed));
+            await AdvanceAsync(a.TenantId);
+            Assert.True(await LeaseableAsync(ofFailed));
+
+            // Aktifleştir on a store that is active already.
+            await MarkTestedAsync(a.TenantId, a.StoreId);
+            Assert.True((await SetActiveAsync(a.TenantId, a.StoreId, active: true)).Succeeded);
+            Assert.Equal((ConnectionStatus.Active, ReopenStates.Reading), await StateAsync(a.StoreId));
+            // A draft until its next test, and an order read folded into another one: neither has read the orders.
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"Status\" = 'DRAFT' WHERE \"Id\" = {a.StoreId}");
+            Assert.False(await AdvanceAsync(a.TenantId));
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"Status\" = 'ACTIVE' WHERE \"Id\" = {a.StoreId}");
+            var orders = await OrdersJobAsync(a.StoreId);
+            await EndAsync(orders, "SUCCEEDED");
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = {MarketplaceSyncExecutionLock.CoalescedCode} WHERE \"Id\" = {orders}");
+            Assert.False(await AdvanceAsync(a.TenantId));
+            await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = NULL WHERE \"Id\" = {orders}");
+            Assert.True(await AdvanceAsync(a.TenantId));
+        }
+        finally { await CleanupAsync(a); }
+    }
+
     // The time nobody could ask for an answer does not count toward how long it may take.
     [PostgreSqlFact]
     public async Task The_time_a_tenant_was_closed_is_no_part_of_the_wait_for_an_answer()
@@ -282,7 +370,9 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
         return await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(tenantId, Guid.CreateVersion7(), Correlation, CancellationToken.None);
     }
 
-    private async Task<bool> ReopenAsync(Guid tenantId)
+    private async Task<bool> ReopenAsync(Guid tenantId) => await TryReopenAsync(tenantId) == TenantReopenResult.Reopened;
+
+    private async Task<TenantReopenResult> TryReopenAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
         return await new TenantLifecycleService(db, TimeProvider.System).ReopenAsync(tenantId, Guid.CreateVersion7(), Correlation, CancellationToken.None);

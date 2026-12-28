@@ -56,7 +56,7 @@ internal sealed partial class ProductJobService
         // that run stops it (an unclear earlier request, or a newer update) without sending.
         var effectType = $"{MarketplaceJobTypes.ProductUpdate}:{phase}";
         var candidates = new List<GroupCard> { new(job, payload) };
-        foreach (var card in siblings.Where(card => TrendyolUpdateGroups.IsReady(card.Payload, phase)))
+        foreach (var card in siblings.Where(card => TrendyolUpdateGroups.IsReady(card.Payload, phase) && !card.Payload.StopAfterAnswer))
         {
             var key = $"{card.Job.EffectIdempotencyKey}:{phase}";
             if (await effectGuard.ExistsAsync(tenantId, effectType, key, cancellationToken)) continue;

@@ -60,11 +60,11 @@ public static class TenantGate
 
     // The connection a client of the scope just loaded, untracked. A closing makes the stores passive in the same transaction, and every client
     // refuses a passive store under a code of its own; within a write that is under way it gets the store as the write found it. A store
-    // somebody made passive by hand carries no such status and is refused as before.
+    // somebody made passive by hand carries no such status, one on its way back after the reopening a ReopenState: both are refused as before.
     [return: NotNullIfNotNull(nameof(connection))]
     public static PlatformConnection? AsTheWriteFoundIt(AppDbContext db, PlatformConnection? connection)
     {
-        if (db.WritesUnderWay > 0 && connection?.StatusBeforeTenantClose is { } before) connection.Status = before;
+        if (db.WritesUnderWay > 0 && connection is { ReopenState: null, StatusBeforeTenantClose: { } before }) connection.Status = before;
         return connection;
     }
 
