@@ -685,8 +685,8 @@ deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlü
 
 `Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,
 çakışma yalnız günlüğe düşer ("Store directory:" satırı). `enforce` sonradan bağlayan çalışma alanının bağlantı testini ve İşleme Al'ını
-`CONNECTION_USED_ELSEWHERE` ile bitirir; saatlik temizlik açık kalmış olanı pasife alır. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizindeki
-sayılar: Live check `store-claims` sorgusu. `enforce`'a geçmeden önce `missing`, `n11_without_number` ve `clashes` 0 olmalı: satıcı numarası bilinmeyen n11
+`CONNECTION_USED_ELSEWHERE` ile bitirir; saatlik temizlik açık kalmış olanı pasife alır. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizinin
+durumu: Live check `store-claims` sorgusu (her sütun 1 ya da 0). `enforce`'a geçmeden önce `any_missing`, `any_n11_without_number` ve `any_clash` 0 olmalı: satıcı numarası bilinmeyen n11
 bağlantısı bir kez elle test edilir, çakışan bağlantı önce pasife alınır (geçiş onu ilk saatlik temizlikte kendisi kapatır).
 
 ## WAL artıklarının Drive'a kopyası
@@ -1608,8 +1608,8 @@ denetler.
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
   ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
 - `tenancy` (`since`; kapı okuması için `24h` ya da daha uzun): kiracı ayrımı denetimlerinin sayaçları (`TenantIsolationChecks`), api ve worker ayrı.
-  Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayacın penceredeki en yüksek değeri, ilk ve son
-  satırın saati (UTC), sayılan yolların adı ve mağaza dizini çakışması (`StoreClashes`) yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
+  Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
+  (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
 - `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`, `platform-administrators`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
