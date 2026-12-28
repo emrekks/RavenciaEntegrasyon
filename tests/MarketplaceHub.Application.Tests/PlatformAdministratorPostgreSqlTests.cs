@@ -114,6 +114,8 @@ public sealed class PlatformAdministratorPostgreSqlTests(ApiEndToEndFixture fixt
                 Guid owner;
                 if (existing)
                 {
+                    // The model writes this column; at this migration it does not exist yet, so it is here for the seeding only.
+                    await db.Database.ExecuteSqlRawAsync("ALTER TABLE iam.tenants ADD COLUMN \"PackageId\" uuid");
                     var now = DateTimeOffset.UtcNow;
                     var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = "first", DisplayName = "First", CreatedAt = now, UpdatedAt = now };
                     db.Tenants.Add(tenant);
@@ -123,6 +125,7 @@ public sealed class PlatformAdministratorPostgreSqlTests(ApiEndToEndFixture fixt
                     db.TenantMemberships.AddRange(accounts.Select(account => new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenant.Id, UserId = account.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now }));
                     db.BootstrapStates.Add(new BootstrapState { Key = "initial-owner", CompletedAt = now, TenantId = tenant.Id, OwnerUserId = owner, ConfigurationFingerprint = "00" });
                     await db.SaveChangesAsync();
+                    await db.Database.ExecuteSqlRawAsync("ALTER TABLE iam.tenants DROP COLUMN \"PackageId\"");
                     await db.GetService<IMigrator>().MigrateAsync(all[added]);
                 }
                 else
