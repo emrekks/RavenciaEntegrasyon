@@ -65,6 +65,45 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
         }
     }
 
+    // One workspace alone: the figures are only shown.
+    [PostgreSqlFact]
+    public async Task WithoutAnotherOpenWorkspaceNothingIsTold()
+    {
+        var configuration = fixture.Host!.Services.GetRequiredService<IConfiguration>();
+        Directory.CreateDirectory(PrivateFileStorage.RootFrom(configuration));
+        var others = await InDb(db => db.Tenants.Where(row => row.Id != fixture.TenantId && row.Status == RecordStatus.Active).Select(row => row.Id).ToArrayAsync());
+        try
+        {
+            await InDb(async db => { await HostMarker.SetAsync(db, fixture.TenantId); return await db.Tenants.Where(row => others.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, RecordStatus.Disabled)); });
+            configuration[DiskLimit] = "0";
+            Assert.True((await RoomAsync()).Full);
+            Assert.Equal(0, await TellAsync());
+        }
+        finally
+        {
+            configuration[DiskLimit] = null;
+            await InDb(async db => { await HostMarker.ForgetAsync(db, fixture.TenantId); return await db.Tenants.Where(row => others.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, RecordStatus.Active)); });
+        }
+    }
+
+    // A database that is away, a files' folder that is not there and a limit that is no number: unknown figures, no failure and nothing over.
+    [Fact]
+    public async Task AFigureThatCannotBeReadIsUnknownAndStopsNothing()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Storage:Root"] = Path.Combine(Path.GetTempPath(), $"none-{Guid.NewGuid():N}"),
+            [DiskLimit] = "%70"
+        }).Build();
+        var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration).AddLogging().AddSingleton(TimeProvider.System)
+            .AddTestDb(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1").Options).AddSingleton<TenantHealthReader>();
+        await using var provider = services.BuildServiceProvider();
+        var room = await provider.GetRequiredService<TenantHealthReader>().RoomAsync(CancellationToken.None);
+        Assert.False(room.Full);
+        Assert.All(room.Measures, measure => Assert.Null(measure.Value));
+        Assert.Equal(70, room.Measures[0].Limit);
+    }
+
     // Unknown stays unknown: no Drive read, or one too old, is no figure; unlimited storage is never full.
     [Fact]
     public void TheBackupFigureIsOnlyWhatDriveSaidLately()
@@ -87,6 +126,8 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
         Assert.Null(TenantHealthReader.QueueSeconds([]));
         Assert.Equal(0, TenantHealthReader.QueueSeconds([Lane("toplu", null, null), Lane("webhook", 26.5, null)]));
         Assert.Equal(2.1, TenantHealthReader.QueueSeconds([Lane("siparis-okuma", 0.1, 40), Lane("iade", 2.1, null), Lane("katalog", 257.9, 300)]));
+        // 150 invoices approved at once wait in the bulk lane on purpose.
+        Assert.Equal(0.1, TenantHealthReader.QueueSeconds([Lane("siparis-okuma", 0.1, null), Lane("toplu", null, 400)]));
         Assert.Equal(900, TenantHealthReader.QueueSeconds([Lane("siparis-okuma", 0.1, null), Lane("arka-plan", null, 900)]));
     }
 
@@ -96,14 +137,26 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
         return await scope.ServiceProvider.GetRequiredService<TenantHealthReader>().TellHostAsync(CancellationToken.None);
     }
 
+    private async Task<InstallationRoom> RoomAsync()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<TenantHealthReader>().RoomAsync(CancellationToken.None);
+    }
+
     private async Task<int> SeenAsync(Guid userId)
     {
         await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
-        var bell = await ActivatorUtilities.GetServiceOrCreateInstance<PanelNotificationService>(scope.ServiceProvider).NewOrdersAsync(fixture.TenantId, userId, CancellationToken.None);
+        var notifications = ActivatorUtilities.GetServiceOrCreateInstance<PanelNotificationService>(scope.ServiceProvider);
+        var bell = await notifications.NewOrdersAsync(fixture.TenantId, userId, CancellationToken.None);
         var list = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var unread = await PanelNotificationService.UnreadInBellAsync(list, fixture.TenantId, userId, elevated: true, DateTimeOffset.UtcNow, CancellationToken.None);
         var shown = bell.Count(notice => notice.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix, StringComparison.Ordinal));
         Assert.True(unread >= shown);
+        // İşlem Takibi › Bildirimler goes by the same rule.
+        var keys = await list.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)).Select(row => row.ClientKey).ToListAsync();
+        Assert.Equal(shown, (await notifications.PageAsync(fixture.TenantId, userId, new(Search: "firmasında yeni sipariş okuması"), CancellationToken.None)).Value!.Items.Count * 2);
+        Assert.Equal(shown, await notifications.MarkReadAsync(fixture.TenantId, userId, new(ClientKeys: keys), CancellationToken.None));
+        Assert.Equal(shown, await notifications.DismissAsync(fixture.TenantId, userId, new(ClientKeys: keys), CancellationToken.None));
         return shown;
     }
 

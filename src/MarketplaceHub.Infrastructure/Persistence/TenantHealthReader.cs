@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -7,12 +8,13 @@ using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // How the installation carries its workspaces (tenant plan 5.3): the figures past which no new one is opened (InstallationRoomPolicy), and
 // what the installation's own bell says of the others.
-public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration)
+public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration, ILogger<TenantHealthReader> logger)
 {
     public static readonly TimeSpan QueueWindow = TimeSpan.FromMinutes(30);
     // The nightly copy reads Drive's storage; an older figure says nothing about today.
@@ -22,37 +24,48 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
 
     private sealed record ConnectionsRow(int Used, int Most);
 
+    // Each figure is read by itself: one that cannot be read is unknown, it neither stops an opening nor fails the page or the loop.
     public async Task<InstallationRoom> RoomAsync(CancellationToken cancellationToken)
     {
-        Guid? host;
-        ConnectionsRow connections;
-        await using (var scope = scopes.CreateAsyncScope())
+        // Every database of the server: they share its connection limit.
+        var connections = await ReadAsync(InstallationRoomPolicy.Connections, null, async (db, _, token) =>
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            host = await HostWorkspace.FindAsync(db, cancellationToken);
-            // Every database of the server: they share its connection limit.
-            connections = await db.Database.SqlQuery<ConnectionsRow>($"""SELECT sum(numbackends)::int AS "Used", current_setting('max_connections')::int AS "Most" FROM pg_stat_database""").SingleAsync(cancellationToken);
-        }
+            var row = await db.Database.SqlQuery<ConnectionsRow>($"""SELECT sum(numbackends)::int AS "Used", current_setting('max_connections')::int AS "Most" FROM pg_stat_database""").SingleAsync(token);
+            return 100d * row.Used / row.Most;
+        }, cancellationToken);
+        var (known, host) = await SideRead.TryAsync("Installation workspace", async token =>
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return await HostWorkspace.FindAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
+        }, logger, cancellationToken);
         double? backup = null, queue = null;
-        if (host is { } own)
+        if (known && host is { } own)
         {
-            await using var scope = scopes.CreateTenantScope(own);
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            backup = BackupPercent(OffsiteBackupSettingsService.ReadState(await db.TenantSettings.AsNoTracking()
-                .SingleOrDefaultAsync(row => row.TenantId == own && row.Key == OffsiteBackupSettingsService.StateKey, cancellationToken)), timeProvider.GetUtcNow());
-            queue = QueueSeconds(await new LaneWaitMonitor(db, timeProvider, configuration).SnapshotAsync(own, QueueWindow, cancellationToken));
+            backup = await ReadAsync(InstallationRoomPolicy.Backup, own, async (db, now, token) => BackupPercent(OffsiteBackupSettingsService.ReadState(await db.TenantSettings.AsNoTracking()
+                .SingleOrDefaultAsync(row => row.TenantId == own && row.Key == OffsiteBackupSettingsService.StateKey, token)), now), cancellationToken);
+            // The jobs any worker copy parked wait for a marketplace's quota, not for a slot.
+            queue = await ReadAsync(InstallationRoomPolicy.Queue, own, async (db, _, token) =>
+                QueueSeconds(await new LaneWaitMonitor(db, timeProvider, configuration).SnapshotAsync(own, QueueWindow, token, JobQuotaPark.SharedOnly)), cancellationToken);
         }
         return new([
             Measure(InstallationRoomPolicy.Disk, DiskPercent(PrivateFileStorage.RootFrom(configuration))),
             Measure(InstallationRoomPolicy.Backup, backup),
             Measure(InstallationRoomPolicy.Queue, queue),
-            Measure(InstallationRoomPolicy.Connections, 100d * connections.Used / connections.Most)
+            Measure(InstallationRoomPolicy.Connections, connections)
         ]);
     }
 
+    private async Task<double?> ReadAsync(string code, Guid? tenant, Func<AppDbContext, DateTimeOffset, CancellationToken, Task<double?>> read, CancellationToken cancellationToken) =>
+        (await SideRead.TryAsync($"Installation room {code}", async token =>
+        {
+            await using var scope = tenant is { } own ? scopes.CreateTenantScope(own) : scopes.CreateAsyncScope();
+            return await read(scope.ServiceProvider.GetRequiredService<AppDbContext>(), timeProvider.GetUtcNow(), token);
+        }, logger, cancellationToken)).Value;
+
     private InstallationRoomMeasure Measure(string code, double? value)
     {
-        var limit = configuration.GetValue($"{InstallationRoomPolicy.LimitKeyPrefix}{code}", InstallationRoomPolicy.DefaultLimitOf(code));
+        // A limit that is not a number is not used.
+        var limit = double.TryParse(configuration[$"{InstallationRoomPolicy.LimitKeyPrefix}{code}"], NumberStyles.Float, CultureInfo.InvariantCulture, out var set) ? set : InstallationRoomPolicy.DefaultLimitOf(code);
         double? shown = value is { } read ? Math.Round(read, 1) : null;
         return new(code, shown, limit, InstallationRoomPolicy.IsOver(shown, limit));
     }
@@ -75,11 +88,12 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
             : state.DriveQuotaLimit is not { } limit ? 0
             : limit > 0 && state.DriveQuotaUsage is { } used ? 100d * used / limit : null;
 
-    // A lane that started nothing in the window is told by its longest waiting job, so one that stands still is not taken for a quiet one.
+    // A lane that started nothing in the window is told by its longest waiting job, so one that stands still is not taken for a quiet one. Not the
+    // bulk lane: a person's bulk work (150 invoices approved at once) queues there on purpose and is in no p95 (LaneWaitTargets).
     internal static double? QueueSeconds(IReadOnlyList<LaneWaitMonitor.LaneWait> waits)
     {
         var judged = waits.Where(wait => JudgedLanes.Contains(wait.Lane)).ToList();
-        return judged.Count == 0 ? null : judged.Max(wait => wait.RecentP95WaitSeconds ?? wait.OldestWaitSeconds ?? 0);
+        return judged.Count == 0 ? null : judged.Max(wait => wait.RecentP95WaitSeconds ?? (wait.Lane == DispatcherLanes.Bulk ? null : wait.OldestWaitSeconds) ?? 0);
     }
 
     // The bell of the installation's own workspace: no room for a new one, and another workspace whose orders are not read. Once a day each;
