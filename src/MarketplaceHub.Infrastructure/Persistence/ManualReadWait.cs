@@ -35,7 +35,8 @@ internal static class ManualReadWait
         var initialSync = InitialSyncPrefix(connectionId);
         var earlier = (await db.IntegrationJobs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == jobType && (x.TriggerType == "user" || x.JobDedupKey.StartsWith(initialSync))
-                    && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled || x.Status == JobStatus.Succeeded && x.CreatedAt > since))
+                    && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled || x.Status == JobStatus.Succeeded && x.CreatedAt > since)
+                    && (x.LastErrorCode == null || x.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode))
                 .Select(x => new { x.Id, x.Status, x.CreatedAt, x.PayloadJson, x.JobDedupKey }).ToListAsync(cancellationToken))
             .Where(x => sameFlow(x.PayloadJson, x.JobDedupKey)).OrderByDescending(x => x.CreatedAt).ToList();
         // Still open, a retry put off to a later hour included: that job is the answer, never a second one beside it.

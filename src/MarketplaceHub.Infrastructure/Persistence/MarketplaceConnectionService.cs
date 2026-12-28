@@ -273,10 +273,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (inProgress is { } activeJobId) return ServiceResult<Guid>.Ok(activeJobId);
-        // It reads the lists and every order again: outside the installation's own workspace an hour lies between two.
+        // It reads the lists and every order again: outside the installation's own workspace an hour lies between two whose orders were
+        // read. One folded into another read (CoalescedCode) read nothing.
         var since = timeProvider.GetUtcNow() - ManualReadWait.Slow;
         if (!await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)
-            && await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(baseDedupPrefix) && x.Status == JobStatus.Succeeded && x.CreatedAt > since)
+            && await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(baseDedupPrefix) && x.JobDedupKey.EndsWith(":orders")
+                    && x.Status == JobStatus.Succeeded && x.CreatedAt > since && x.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode)
                 .MaxAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) is { } last)
             return ServiceResult<Guid>.Fail(ManualReadWait.Code, ManualReadWait.Message(connection.DisplayName, last - since), 409);
 

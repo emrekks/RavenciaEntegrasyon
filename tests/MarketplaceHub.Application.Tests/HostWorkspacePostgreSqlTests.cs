@@ -247,6 +247,11 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
                 return await new MarketplaceConnectionService(db, new CursorCodec(protection, fixture.TimeProvider), protection, fixture.TokenHasher, fixture.TimeProvider, new ConfigurationBuilder().Build())
                     .EnqueueInitialDataSyncAsync(tenantId, connectionId, key, version, "read-pace", CancellationToken.None);
             }
+            async Task OrdersEndedAsync(JobStatus status, string? code)
+            {
+                await using var db = fixture.CreateContext();
+                await db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.JobDedupKey.EndsWith(":orders")).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, status).SetProperty(x => x.LastErrorCode, code));
+            }
             async Task EndAllAsync(JobStatus status, TimeSpan ago)
             {
                 await using var db = fixture.CreateContext();
@@ -254,9 +259,17 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
             }
             Assert.Null((await ReadAllAsync("k1")).Error);
             await EndAllAsync(JobStatus.Dead, TimeSpan.FromMinutes(1));
+            Assert.Null((await ReadAllAsync("k1b")).Error);
+            // The lists came, the orders did not, or their read was folded into another one: it can be asked for again.
+            await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(1));
+            await OrdersEndedAsync(JobStatus.Succeeded, MarketplaceSyncExecutionLock.CoalescedCode);
+            Assert.Null((await ReadAllAsync("k1c")).Error);
+            await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(1));
+            await OrdersEndedAsync(JobStatus.Dead, "REMOTE_ERROR");
             var second = await ReadAllAsync("k2");
             Assert.Null(second.Error);
             await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(20));
+            await OrdersEndedAsync(JobStatus.Succeeded, null);
             Assert.Equal(second.Value, (await ReadAllAsync("k2")).Value);
             Assert.Contains("40 dakika sonra", (await ReadAllAsync("k3")).Error!.Message, StringComparison.Ordinal);
             Assert.Equal(ManualReadWait.Code, (await RunNowAsync(tenantId, connectionId, "REFERENCE_DATA")).Error?.Code);
