@@ -547,8 +547,6 @@ public sealed record InvoiceWorkspaceItemView(
     string PlatformCode = PlatformCodes.Trendyol,
     string PlatformDisplayName = "Trendyol",
     bool InvoiceCreationEnabled = true,
-    // A new invoice of the order may be issued in the panel: false for a Trendyol connection whose own setting is off.
-    bool PanelInvoices = true,
     string? MarketplaceInvoiceReadErrorCode = null,
     string? MarketplaceInvoiceReadErrorSummary = null,
     string Environment = "UNKNOWN",

@@ -245,13 +245,9 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
-  (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`). Trendyol'da ikinci bir ayar vardır, **Trendyol Siparişine Panelden
-  Fatura**: Trendyol ya da başka bir program satıcının faturasını zaten kesiyor olabileceği için kapalı başlar ve ancak ilk ayar
-  açıkken açılır. Kapalıyken Trendyol siparişine yeni satış faturası hazırlanamaz (`TRENDYOL_PANEL_INVOICES_OFF`). Ayar
-  hazırlanmış faturayı durdurmaz (onu **Bu Bağlantıda Fatura Oluşturma** durdurur); kesilmiş faturanın iletimi ve yeniden denemesi,
-  sağlayıcıda hiç oluşmamış faturanın yeni bilgilerle gönderilmesi değişmez. "Portalda İptal Ettim" ve "Sağlayıcı
-  Reddetti" kapalıyken yalnız eski kaydı kapatır (`PanelInvoicesPanel.tsx`;
-  `MarketplaceInvoiceCreationPolicy.cs` › `PanelInvoices`). İki ayarı da yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır.
+  (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`). Trendyol'da da tek anahtar budur: Trendyol ya da başka bir program satıcının faturasını
+  zaten kesiyorsa kapalı kalmalıdır, yeni bağlantıda kapalı gelir (`ConnectionCredentialWrites.cs`). "Portalda İptal Ettim" ve "Sağlayıcı Reddetti"
+  kapalıyken yalnız eski kaydı kapatır. Yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır.
 - **Masraflar** (yalnız Shopify): bir siparişin mağazaya maliyeti: Sipariş Başına Kargo, Kart Kesintisi (%), Kart İşlem Ücreti,
   Shopify Kesintisi (%) ve İade Kargosunu Ödeyen. Raporlar Shopify siparişlerinin kârını bunlarla hesaplar (5.3); beşi birlikte
   kaydedilir, yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır (`StoreOrderCostsService.cs` › `SaveAsync`; ekran
