@@ -101,6 +101,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         await db.SyncCursors.Where(x => x.ConnectionId == connectionId).ExecuteDeleteAsync();
         await db.OperationalIssues.Where(x => x.ConnectionId == connectionId).ExecuteDeleteAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"ConnectionId\" = {connectionId}");
+        await db.StoreClaims.Where(x => x.ConnectionId == connectionId).ExecuteDeleteAsync();
         await db.PlatformConnections.Where(x => x.Id == connectionId).ExecuteDeleteAsync();
     }
 
