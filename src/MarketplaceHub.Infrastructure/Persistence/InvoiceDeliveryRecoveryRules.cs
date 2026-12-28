@@ -24,8 +24,7 @@ internal static class InvoiceDeliveryRecoveryRules
         {
             using var document = JsonDocument.Parse(payloadJson);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("invoiceId", out var invoice) || invoice.ValueKind != JsonValueKind.String
-                || !invoice.TryGetGuid(out var invoiceId)) return null;
+            if (!root.TryGetProperty("invoiceId", out var invoice) || !invoice.TryGetGuid(out var invoiceId)) return null;
             Guid? packageId = root.TryGetProperty("packageId", out var package) && package.ValueKind == JsonValueKind.String && package.TryGetGuid(out var parsed) ? parsed : null;
             return (invoiceId, packageId);
         }
@@ -47,6 +46,15 @@ internal static class InvoiceDeliveryRecoveryRules
             : MarketplaceSalesService.CurrentShipmentPackages(db)
                 .Where(item => item.TenantId == tenantId && item.OrderId == invoice.OrderId && item.Status != ShipmentPackageStatus.Cancelled);
         return packages.OrderBy(item => item.Id);
+    }
+
+    // Whether a package the invoice's delivery targets has no delivery row yet: the row is written when its send begins, so the rows there are
+    // do not speak for it. packagesWithRow: the packages of the invoice's rows (null: a row of the whole invoice).
+    internal static async Task<bool> MissesTargetAsync(AppDbContext db, Guid tenantId, Guid invoiceId, IReadOnlyCollection<Guid?> packagesWithRow, CancellationToken cancellationToken)
+    {
+        if (packagesWithRow.Contains(null)
+            || await db.Invoices.AsNoTracking().SingleOrDefaultAsync(invoice => invoice.TenantId == tenantId && invoice.Id == invoiceId, cancellationToken) is not { } invoice) return false;
+        return (await DeliveryTargetPackages(db, tenantId, invoice).Select(package => package.Id).ToListAsync(cancellationToken)).Any(package => !packagesWithRow.Contains(package));
     }
 
     internal sealed record RecoveryTargetPackage(Guid Id, Guid OrderId, Guid ConnectionId, ShipmentPackageStatus Status);

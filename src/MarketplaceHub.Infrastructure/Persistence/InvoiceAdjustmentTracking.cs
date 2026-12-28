@@ -252,7 +252,7 @@ internal static class InvoiceAdjustmentTracking
                 : failed is not null ? (InvoiceStatus.MarketplaceFailed, failed.ErrorCode)
                 : (InvoiceStatus.MarketplacePending, open.FirstOrDefault()?.ErrorCode);
             // A tried link that was unsent when the tenant was closed is the owner's to send, from his review (TenantReopening).
-            var tried = deliveries.Where(state => TenantReopening.ResentStates.Contains(state.Status)).ToList();
+            var tried = deliveries.Where(state => TenantReopening.TriedStates.Contains(state.Status)).ToList();
             var held = tried.Count > 0 && await TenantReopening.LeftUnsentAsync(db, invoice, tried.Min(state => state.UpdatedAt), cancellationToken);
             if (held) TenantReopening.ToReview(invoice, now);
             else

@@ -454,13 +454,95 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
     }
 
+    // One job for an order of two packages, stopped before its second package had a row: the first package's confirmation is read on, and once
+    // it is confirmed the stopped job stays for the second, which was never sent. Cancelled, the invoice goes to the owner's review.
+    [PostgreSqlFact]
+    public async Task Recovery_AStoppedJobOfTwoPackages_KeepsTheOneThatWasNeverSent()
+    {
+        foreach (var firstState in new[] { "CONFIRMATION_RETRYABLE", "CONFIRMED" })
+        {
+            var world = NewWorld($"id-two-packages-{firstState.Length}");
+            var now = ScanNow();
+            var second = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-second", 60m);
+            var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-two-packages.pdf");
+            var first = DeliveryState(world, invoice, world.Package, firstState, now.AddMinutes(-30), version: 3);
+            var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1));
+            stopped.LastErrorCode = "REMOTE_RATE_LIMITED";
+            await WithWorldAsync(world, async () =>
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                    await db.SaveChangesAsync();
+                }
+                await DueScanAsync(world, now, OpenWrites);
+                var read = (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Where(job => job.Id != stopped.Id).ToList();
+                if (firstState == "CONFIRMED") Assert.Empty(read);
+                else Assert.Contains(world.Package.Id.ToString(), Assert.Single(read).PayloadJson, StringComparison.Ordinal);
+                await using (var db = fixture.CreateContext())
+                {
+                    await db.MarketplaceDeliveryStates.Where(row => row.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "CONFIRMED"));
+                    await db.IntegrationJobs.Where(job => job.TenantId == world.Tenant.Id && job.Status == JobStatus.Pending).ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Succeeded));
+                }
+                await DueScanAsync(world, now.AddMinutes(1), OpenWrites);
+                Assert.Equal(JobStatus.Blocked, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery), job => job.Id == stopped.Id).Status);
+
+                await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+                var stored = await StoredInvoiceAsync(invoice.Id);
+                Assert.Equal(InvoiceStatus.ManualReview, stored.Status);
+                Assert.True(InvoiceMarketplaceRetryPolicy.CanRetryDelivery(stored.Status, stored.LastErrorCode));
+            }, db =>
+            {
+                db.ShipmentPackages.Add(second);
+                db.Invoices.Add(invoice);
+                db.FileAssets.Add(asset);
+                db.InvoiceDocuments.Add(document);
+                db.MarketplaceDeliveryStates.Add(first);
+                db.IntegrationJobs.Add(stopped);
+            });
+        }
+    }
+
+    // Cancelling one package's stopped job while another package's confirmation is still read: the open job does not speak for the cancelled one.
+    [PostgreSqlFact]
+    public async Task Recovery_CancellingOnePackagesStoppedJob_GoesToReviewBesideAnotherPackagesOpenJob()
+    {
+        var world = NewWorld("id-other-open");
+        var now = ScanNow();
+        var second = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-second", 60m);
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-other-open.pdf");
+        var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1), world.Package.Id);
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Contains(second.Id.ToString(), Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery), job => job.Status == JobStatus.Pending).PayloadJson, StringComparison.Ordinal);
+            await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+            Assert.Equal(InvoiceStatus.ManualReview, (await StoredInvoiceAsync(invoice.Id)).Status);
+        }, db =>
+        {
+            db.ShipmentPackages.Add(second);
+            db.Invoices.Add(invoice);
+            db.FileAssets.Add(asset);
+            db.InvoiceDocuments.Add(document);
+            db.MarketplaceDeliveryStates.AddRange(DeliveryState(world, invoice, world.Package, "RETRYABLE_FAILURE", now.AddMinutes(-30), version: 3), DeliveryState(world, invoice, second, "CONFIRMATION_RETRYABLE", now.AddMinutes(-30), version: 3));
+            db.IntegrationJobs.Add(stopped);
+        });
+    }
+
     // A link that was tried before the closing and waited for its next automatic try without a job in the queue: the owner's too.
     [PostgreSqlFact]
     public async Task Recovery_ALinkThatWaitedForItsNextTryAtTheClosing_IsTheOwnersToSend()
     {
         foreach (var (stateStatus, jobStatus) in new[]
         {
-            ("UNKNOWN", JobStatus.Succeeded), ("RETRYABLE_FAILURE", JobStatus.Dead), ("CONFIRMATION_RETRYABLE", JobStatus.Succeeded), ("CONFIRMATION_RETRYABLE", JobStatus.Dead),
+            ("UNKNOWN", JobStatus.Succeeded), ("RETRYABLE_FAILURE", JobStatus.Dead), ("STARTED", JobStatus.Cancelled), ("CONFIRMATION_RETRYABLE", JobStatus.Succeeded), ("CONFIRMATION_RETRYABLE", JobStatus.Dead),
             ((string?)null, JobStatus.Dead), (null, JobStatus.Blocked), (null, JobStatus.Cancelled), (null, JobStatus.Succeeded)
         })
         {

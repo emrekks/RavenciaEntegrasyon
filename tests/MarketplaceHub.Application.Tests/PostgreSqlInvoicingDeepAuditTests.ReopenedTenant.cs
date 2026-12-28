@@ -18,6 +18,8 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     [InlineData("REVOKED", "DEAD", InvoiceStatus.CancellationRejected)]
     [InlineData("RETRYABLE_FAILURE", "DEAD", InvoiceStatus.AdjustmentRequired)]
     [InlineData("RETRYABLE_FAILURE", null, InvoiceStatus.AdjustmentRequired)]
+    [InlineData("STARTED", "DEAD", InvoiceStatus.AdjustmentRequired)]
+    [InlineData("UNKNOWN", "DEAD", InvoiceStatus.AdjustmentRequired)]
     [InlineData(null, "DEAD", InvoiceStatus.AdjustmentRequired)]
     [InlineData("CONFIRMED", "SUCCEEDED", InvoiceStatus.AdjustmentRequired)]
     public async Task AReturnTakenBackAfterTheReopening_LeavesTheUnsentLinkToTheOwner(string? delivery, string? job, InvoiceStatus withheld)
@@ -55,18 +57,52 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                 Assert.Equal((0, delivery is null ? InvoiceStatus.Accepted : InvoiceStatus.ManualReview), (await RunQueuedDeliveriesAsync(seed), (await InvoiceStateAsync(seed)).Status));
                 await using var db = fixture.CreateContext();
                 var service = NewBillingService(db, OpenWrites);
-                var sent = delivery is null
+                // One without an answer is sent from the invoice list (DELIVERY_ONLY), a refused or dropped one also by the invoice page's own button.
+                var sent = delivery is null or "STARTED" or "UNKNOWN"
                     ? await service.EnqueueDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "owner-sends", "owner-sends", CancellationToken.None)
                     : await service.RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "owner-sends", "owner-sends", CancellationToken.None);
                 Assert.True(sent.Succeeded, sent.Error?.Message);
             }
-            // The refused try of this seed has no request of its own to repeat (its hash is made up), so its job is only queued here.
-            if (delivery == "RETRYABLE_FAILURE")
+            // A try of this seed without an answer has no request of its own to repeat (its hash is made up), so its job is only queued here.
+            if (delivery is "RETRYABLE_FAILURE" or "STARTED" or "UNKNOWN")
             {
                 await using var db = fixture.CreateContext();
                 Assert.Equal(1, await db.IntegrationJobs.CountAsync(row => row.TenantId == seed.Tenant.Id && row.JobType == InvoicingJobTypes.MarketplaceDelivery && row.Status == JobStatus.Pending));
             }
             else Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
+
+    // The owner has sent it since the reopening, by a new job or by sending the old one again: a link dropped after that goes out by itself.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReturnTakenBackAfterTheOwnersOwnSend_SendsTheDroppedLink(bool newJob)
+    {
+        var seed = NewDeliveredSeed($"reopen-own-send-{newJob}", InvoiceStatus.AdjustmentRequired);
+        seed.Invoice.LastErrorCode = AdjustmentCode;
+        var state = await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            var closedAt = fixture.Now.AddMinutes(-30);
+            await using (var db = fixture.CreateContext())
+            {
+                await db.MarketplaceDeliveryStates.Where(row => row.Id == state.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "REVOKED").SetProperty(row => row.UpdatedAt, closedAt.AddHours(-1)));
+                await db.Tenants.Where(tenant => tenant.Id == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.ClosedAt, closedAt));
+                var own = NewDeliveryJob(seed, seed.Invoice.Id, "own-send", JobStatus.Dead, 0);
+                own.CreatedAt = newJob ? closedAt.AddMinutes(15) : closedAt.AddHours(-1);
+                db.IntegrationJobs.Add(own);
+                if (!newJob) db.JobAttempts.Add(new JobAttempt { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, JobId = own.Id, AttemptNumber = 2, StartedAt = closedAt.AddMinutes(15) });
+                await db.SaveChangesAsync();
+            }
+
+            await TakeReturnBackAsync(seed, "rejected");
+            await ScanAsync(seed);
+            Assert.Equal((1, (InvoiceStatus.Completed, (string?)null)), (await RunQueuedDeliveriesAsync(seed), await InvoiceStateAsync(seed)));
         }
         finally
         {
