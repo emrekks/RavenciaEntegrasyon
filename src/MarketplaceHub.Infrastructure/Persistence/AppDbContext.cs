@@ -41,6 +41,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // Only EF asks here; F5's scope requirement sees each filtered query by it (TenantIsolationChecks). Our own code asks TenantScopeId.
     internal Guid? TenantFilterTenantId => _tenantQueryScope is not { } scope ? null : scope.Checks is { } checks ? checks.OnFilteredQuery(scope.TenantId) : scope.TenantId;
 
+    internal TenantQueryScope? TenantScope => _tenantQueryScope;
+
     internal Guid? TenantScopeId => _tenantQueryScope?.TenantId;
 
     internal TenantIsolationChecks? TenantChecks => _tenantQueryScope?.Checks;

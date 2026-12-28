@@ -90,6 +90,7 @@ internal static class ApprovalCheckQueue
         {
             foreach (var card in waiting)
             {
+                using var part = db.ServeTenant(card.TenantId);
                 try
                 {
                     if (await SettleOrMissingCheckAsync(db, card, now, cancellationToken) is { } check

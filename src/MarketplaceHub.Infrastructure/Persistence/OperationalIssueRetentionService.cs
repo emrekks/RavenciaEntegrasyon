@@ -93,7 +93,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     public async Task<int> ResolveSupersededPackageQuantityIssuesAsync(TimeSpan absentAfter, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var open = await db.OperationalIssues
+        var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveSupersededPackageQuantityIssuesAsync")
             .Where(issue => issue.Status != IssueStatus.Resolved && issue.Code == PackageQuantityRejectedCode && issue.TenantId != null)
             .ToListAsync(cancellationToken);
         var resolved = 0;
@@ -101,6 +101,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         {
             if (ParsePackageQuantityIssueKey(issue.DedupeKey) is not { } key) continue;
             var tenantId = issue.TenantId!.Value;
+            using var part = db.ServeTenant(tenantId);
             var isTrendyol = await db.PlatformConnections.AnyAsync(connection => connection.TenantId == tenantId && connection.Id == key.ConnectionId && connection.PlatformCode == PlatformCodes.Trendyol, cancellationToken);
             if (!isTrendyol) continue;
             var superseded = await db.ShipmentPackages.AnyAsync(package => package.TenantId == tenantId && package.ConnectionId == key.ConnectionId
@@ -161,6 +162,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         var keep = new List<Guid>();
         foreach (var tenant in marked.GroupBy(issue => issue.TenantId))
         {
+            using var part = db.ServeTenant(tenant.Key);
             var connectionIds = tenant.Select(issue => issue.Key!.Value.ConnectionId).Distinct().ToArray();
             var variantIds = tenant.Select(issue => issue.Key!.Value.VariantId).Distinct().ToArray();
             var held = (await db.ChannelOffers.AsNoTracking()

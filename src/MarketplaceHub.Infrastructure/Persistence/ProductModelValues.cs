@@ -410,6 +410,7 @@ public static class ProductModelValues
         var tenants = await db.ProductModels.AcrossTenants("ProductModel@ProductModelValues.AlignStaleAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
         foreach (var tenantId in tenants)
         {
+            using var part = db.ServeTenant(tenantId);
             // A card the previous release linked during the deploy to a model of its own although it carries a code (its
             // insert of a second brand's model under the unique key was skipped): the whole tenant's reconcile links it to
             // its code's model unless it carries another brand (a blank brand is none), else leaves it alone and opens
@@ -425,10 +426,13 @@ public static class ProductModelValues
     public static async Task<(int Models, int Written, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenants = await db.ProductModels.AcrossTenants("ProductModel@ProductModelValues.RefreshAllAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
-        tenants.AddRange((await db.OperationalIssues.AsNoTracking().Where(x => x.Code == DifferCode && x.Status != IssueStatus.Resolved && x.TenantId != null).Select(x => x.TenantId!.Value).ToListAsync(cancellationToken)).Except(tenants));
+        var warned = await db.OperationalIssues.AcrossTenants("OperationalIssue@ProductModelValues.RefreshAllAsync").AsNoTracking()
+            .Where(x => x.Code == DifferCode && x.Status != IssueStatus.Resolved && x.TenantId != null).Select(x => x.TenantId!.Value).ToListAsync(cancellationToken);
+        tenants.AddRange(warned.Except(tenants));
         int models = 0, written = 0, spread = 0;
         foreach (var tenantId in tenants)
         {
+            using var part = db.ServeTenant(tenantId);
             var outcome = await RefreshTenantAsync(db, tenantId, now, cancellationToken);
             models += outcome.Models;
             written += outcome.Written;

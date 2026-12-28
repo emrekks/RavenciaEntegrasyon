@@ -265,6 +265,7 @@ internal static class WriteGateDecision
         var decided = new HashSet<Guid>(open);
         foreach (var tenant in catchUps.GroupBy(x => x.TenantId))
         {
+            using var part = db.ServeTenant(tenant.Key);
             var judged = tenant.Select(x => x.Id).ToList();
             decided.ExceptWith(judged);
             decided.UnionWith(await DecideManyAsync(db, configuration, WriteGateFamily.CatchUpSchedule, path, WriteGateStage.CatchUpSchedule, tenant.Key, judged, open, cancellationToken, [.. tenant]));

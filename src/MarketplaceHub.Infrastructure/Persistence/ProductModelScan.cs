@@ -20,6 +20,7 @@ public static class ProductModelScan
         var total = new Result(0, 0, 0, 0, 0);
         foreach (var tenantId in tenants)
         {
+            using var part = db.ServeTenant(tenantId);
             var result = await RunTenantAsync(db, tenantId, now, cancellationToken);
             total = new(total.Tenants + 1, total.UnlinkedCodedBefore + result.UnlinkedCodedBefore, total.UnlinkedCodedAfter + result.UnlinkedCodedAfter,
                 total.ModelsWritten + result.ModelsWritten, total.ModelsAttributesSpread + result.ModelsAttributesSpread);

@@ -1,4 +1,5 @@
 using MarketplaceHub.Api.Operations;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -13,7 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // after one of 17 starts). It only reads, one read after the other, and nothing it does can fail or delay the start.
 public sealed class ReadPathWarmupTests
 {
-    private static readonly IServiceScopeFactory Scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+    private static readonly IServiceScopeFactory Scopes = new ServiceCollection().AddScoped(_ => new TenantQueryScope(enforced: true)).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
     private static Func<IServiceProvider, CancellationToken, Task<IReadOnlyList<Guid>>> Tenants(params Guid[] ids) => (_, _) => Task.FromResult<IReadOnlyList<Guid>>(ids);
 
@@ -27,6 +28,7 @@ public sealed class ReadPathWarmupTests
         {
             ran.Add($"{name}:{tenantId:N}");
             providers.Add(services);
+            Assert.Equal(tenantId, services.GetRequiredService<TenantQueryScope>().TenantId);
             return Task.CompletedTask;
         });
 
