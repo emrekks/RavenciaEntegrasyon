@@ -15,7 +15,7 @@ public sealed class WebhookRouteLookup(AppDbContext db, OwnWebhookAddresses? own
     // The tenant whose active subscription, of a connection that may receive deliveries, this address belongs to; null for none.
     public async Task<Guid?> ActiveRouteTenantAsync(Guid connectionPublicId, string routeTokenHash, CancellationToken cancellationToken)
     {
-        if (own is not null) await own.RefreshAsync(db, cancellationToken);
+        if (own is not null) await own.RefreshAsync();
         return await (from connection in db.PlatformConnections.AcrossTenants("PlatformConnection@WebhookRouteLookup.ActiveRouteTenantAsync").AsNoTracking()
                       join subscription in db.WebhookSubscriptions.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { subscription.TenantId, subscription.ConnectionId }
                       where (subscription.RoutePublicId == connectionPublicId || (subscription.RoutePublicId == null && connection.PublicId == connectionPublicId))
