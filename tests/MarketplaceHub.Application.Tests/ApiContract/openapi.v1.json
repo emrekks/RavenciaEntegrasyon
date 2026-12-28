@@ -34602,7 +34602,8 @@
           "displayName",
           "state",
           "twoFactorEnabled",
-          "mfaRequired"
+          "mfaRequired",
+          "platformAdministrator"
         ],
         "type": "object",
         "properties": {
@@ -34645,6 +34646,9 @@
             "type": "boolean"
           },
           "mfaRequired": {
+            "type": "boolean"
+          },
+          "platformAdministrator": {
             "type": "boolean"
           }
         }
@@ -47380,6 +47384,7 @@
           "open",
           "closed",
           "failing",
+          "openingEnabled",
           "items"
         ],
         "type": "object",
@@ -47399,6 +47404,9 @@
           "failing": {
             "type": "integer",
             "format": "int32"
+          },
+          "openingEnabled": {
+            "type": "boolean"
           },
           "items": {
             "type": "array",
