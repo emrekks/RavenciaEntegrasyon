@@ -63,12 +63,14 @@ export function TenantPackageWindow({ detail, given, onClose, onDone }: { detail
   }
 
   return <Modal open title="Paketi Değiştir" description={detail.tenant.displayName} className="ss-modal is-md" onClose={() => { if (!busy) onClose() }}
-    footer={<><button type="button" className="ss-btn" disabled={busy} onClick={onClose}>Vazgeç</button><button type="submit" form="pt-tenant-package" className="ss-btn is-primary" disabled={busy || !item}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></>}>
+    footer={<><button type="button" className="ss-btn" disabled={busy} onClick={onClose}>Vazgeç</button>
+      <button type="submit" form="pt-tenant-package" className="ss-btn is-primary" disabled={busy || !item}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></>}>
     <form id="pt-tenant-package" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       <div className="ss-fld"><small>Paket</small><PanelSelect ariaLabel="Paket" value={chosen} options={(packages.data?.items ?? []).map(entry => ({ value: entry.id, label: entry.name }))} onChange={setChosen} /></div>
       <h3 className="ss-users-step pt-step">Bu Firmaya Özel<FieldHelp label="Bu Firmaya Özel">Boş bırakılan sınır paketinkidir. Yazılan sayı, paket sonradan değişse de bu firmada kalır.</FieldHelp></h3>
       {item && <div className="pt-limits is-two">{limitRows.map(row => <label key={row.key} className="ss-fld"><small>{row.label}</small>
-        <span className="pt-unit"><input {...notPersonalField} className="ss-in" type="number" min={1} value={own[row.key] ?? ''} placeholder={item.limits[row.key].toLocaleString('tr-TR')} onChange={event => setOwn({ ...own, [row.key]: event.target.value })} />{row.unit && <span>{row.unit}</span>}</span></label>)}</div>}
+        <span className="pt-unit"><input {...notPersonalField} className="ss-in" type="number" min={1} value={own[row.key] ?? ''} placeholder={item.limits[row.key].toLocaleString('tr-TR')}
+          onChange={event => setOwn({ ...own, [row.key]: event.target.value })} />{row.unit && <span>{row.unit}</span>}</span></label>)}</div>}
       {item && <p className="ss-faint pt-reads">Okuma hızları paketten gelir: {cadenceRows.map(row => `${row.label.toLocaleLowerCase('tr-TR')} ${cadenceSummary(item.cadences, row.type)}`).join(', ')}.</p>}
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
       <SettingsError>{error}</SettingsError>
