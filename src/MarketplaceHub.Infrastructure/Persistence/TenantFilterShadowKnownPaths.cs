@@ -178,6 +178,8 @@ internal static class TenantFilterShadowKnownPaths
         ["WebhookSubscription@InstantNotificationService.ReactivatePassiveAsync"] = (AllTenants, "The hourly webhook upkeep walks the active registrations of every tenant."),
         ["WebhookSubscription@WebhookHealthReads.HealthyConnectionsAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["PlatformCredential@ShopifyWebhookVerifier.VerifyAsync"] = (BeforeTenant, "A webhook delivery is verified before any tenant is known; the key is read by the tenant and connection of the matched subscription."),
+        ["PlatformConnection@StoreClaims.SettleAsync"] = (AllTenants, "The hourly pass enters every tenant's tested stores into the installation's store directory."),
+        ["StoreClaim@StoreClaims.Clashes"] = (AllTenants, "The store directory asks whether another tenant connected the store first; it reads which connections, never whose they are, into the answer."),
         ["WebhookSubscription@ShopifyWebhookVerifier.VerifyAsync"] = (BeforeTenant, "A webhook delivery is verified by its connection and subscription ids before any tenant is known."),
         ["WebhookSubscription@TrendyolWebhookVerifier.VerifyAsync"] = (BeforeTenant, "A webhook delivery is verified by its connection and subscription ids before any tenant is known."),
         ["Invoice@ScheduledJobProducer.EnqueueDueAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),

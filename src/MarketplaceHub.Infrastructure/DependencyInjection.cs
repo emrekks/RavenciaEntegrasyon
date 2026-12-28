@@ -159,6 +159,7 @@ public static class DependencyInjection
         services.AddScoped<CatalogLookupQueryService>();
         services.AddScoped<MarketplaceLookupQueryService>();
         services.AddScoped<ConnectionAuditTrail>();
+        services.AddScoped<StoreClaims>();
         services.AddScoped<LeftoverSweep>();
         services.AddScoped<ApiIdempotencySweep>();
         services.AddScoped<ReturnEvidenceStore>();

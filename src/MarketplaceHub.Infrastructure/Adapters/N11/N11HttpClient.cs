@@ -72,7 +72,7 @@ public sealed partial class N11HttpClient(
 
         var connection = account.Connection;
         return AdapterResult<ConnectionIdentity>.Success(
-            new("N11", connection.Environment, connection.ExternalStoreId, connection.ApiVersion, seller.Id ?? connection.ExternalStoreId),
+            new("N11", connection.Environment, connection.ExternalStoreId, connection.ApiVersion, seller.Id ?? connection.ExternalStoreId, seller.Id),
             result.RateLimit);
     }
 

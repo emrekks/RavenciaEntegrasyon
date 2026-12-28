@@ -45,6 +45,9 @@ export function credentialHelp(item: Connection) {
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
     : 'API bilgileri bekleniyor.'
 }
+/** The store is connected in another workspace of the panel (StoreClaims); which one is not told. */
+const usedElsewhereHelp = 'Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir. '
+  + 'Mağaza sizinse öteki çalışma alanındaki bağlantısı silinince yeniden test edin.'
 function shopifyTestHelp(item: Connection) {
   if (item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE') return 'Shopify uygulamasında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir.'
     + ' Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açıp uygulamayı mağazada onayladıktan sonra Bağlantıyı Test Et’e basın; bağlantı uygulama tokenıyla açıldıysa önce yeni tokenı kaydedin.'
@@ -55,6 +58,7 @@ function shopifyTestHelp(item: Connection) {
     : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
 }
 export function connectionTestHelp(item: Connection) {
+  if (item.lastErrorCode === 'CONNECTION_USED_ELSEWHERE') return usedElsewhereHelp
   if (
     item.platformCode === 'HEPSIBURADA' && (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED')
   ) return 'Hepsiburada HTTP 401 verdi. Satıcı Paneli’nde Bilgilerim → Entegrasyon → Entegratör Bilgileri bölümündeki aynı aktif kaydın kullanıcı adı ve canlı servis anahtarını kullanın; servis anahtarını yenilediyseniz burada tekrar şifreli kaydedin.'

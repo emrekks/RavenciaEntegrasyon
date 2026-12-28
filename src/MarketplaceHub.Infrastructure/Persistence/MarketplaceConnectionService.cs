@@ -311,6 +311,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                     "Bağlantıyı etkinleştirmeden önce bağlantı testinin başarılı olması gerekir; önce Bağlantıyı Test Et'e basın.", 422);
             if (!ConnectionActivationPolicy.HasTestSinceDisabled(connection.LastSuccessAt, connection.DisabledAt))
                 return ServiceResult<ConnectionView>.Fail("CONNECTION_TEST_REQUIRED", "Pasife alınan bağlantıyı yeniden etkinleştirmeden önce yeni bir bağlantı testi gerekir.", 422);
+            if (await StoreClaims.RefusesOpeningAsync(db, configuration, connection, cancellationToken))
+                return ServiceResult<ConnectionView>.Fail(StoreClaims.UsedElsewhereCode, StoreClaims.UsedElsewhereMessage, 409);
             // Re-activation after data was hidden or purged must always rebuild the
             // marketplace snapshot. Checking for remaining rows is not reliable:
             // reference snapshots can survive an operational data reset while the

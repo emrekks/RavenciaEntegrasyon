@@ -17,6 +17,8 @@ public sealed class TenantGateArchitectureTests
         ["ShopifyAppSecret.cs"] = 1,
         // The webhook's own secret; the registration itself goes through the store's client.
         ["InstantNotificationService.cs"] = 2,
+        // The key a store without a number of its own is known by in the installation's store directory; only its digest is kept.
+        ["StoreClaims.cs"] = 1,
         // The secrets to hide in a run's log text.
         ["InlineRunSecrets.cs"] = 1,
     };

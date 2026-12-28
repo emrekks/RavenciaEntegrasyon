@@ -23,6 +23,14 @@ internal static class MarketplaceModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.RevokedAt });
             entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        builder.Entity<StoreClaim>(entity =>
+        {
+            entity.ToTable("store_claims", "integration"); entity.HasKey(x => new { x.TenantId, x.ConnectionId, x.Kind });
+            entity.Property(x => x.Kind).HasMaxLength(16); entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.Fingerprint).HasMaxLength(64);
+            // Not unique: a workspace may connect one store twice, and who was first is judged by ClaimedAt (StoreClaims).
+            entity.HasIndex(x => x.Fingerprint);
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<PlatformCapability>(entity =>
         {
             entity.ToTable("platform_capabilities", "integration"); entity.HasKey(x => x.Id);

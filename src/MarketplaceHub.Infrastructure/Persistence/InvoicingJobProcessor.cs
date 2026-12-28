@@ -6,7 +6,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, TimeProvider timeProvider, InvoiceDueScan dueScan,
     ManualOrderInvoiceDelivery manualOrderDelivery, MarketplaceInvoiceDelivery marketplaceDelivery, InvoiceReconcileJob reconcileJob, InvoiceCancellationJob cancellationJob,
-    InvoiceSubmissionJob submissionJob, InvoiceDocumentFetchJob documentFetchJob, InvoiceStageProbeJob stageProbeJob) : IInvoicingJobProcessor
+    InvoiceSubmissionJob submissionJob, InvoiceDocumentFetchJob documentFetchJob, InvoiceStageProbeJob stageProbeJob,
+    StoreClaims storeClaims) : IInvoicingJobProcessor
 {
     public bool SubmissionNotSent(Guid invoiceId) => submissionJob.NotSentInvoiceId == invoiceId;
     // Why the run's method answered false (ARC-006); reset at the start of every ProcessAsync.
@@ -110,7 +111,13 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         var result = await provider.TestConnectionAsync(Context(tenantId, connectionId, correlationId, "connection-test"), cancellationToken);
         connection.LastErrorCode = result.Error?.Code;
         connection.LastErrorClass = result.Error?.Class.ToString();
-        if (result.IsSuccess)
+        // The account is this workspace's, or another one's (the installation's store directory).
+        if (result.IsSuccess && await storeClaims.AfterTestAsync(connection, null, cancellationToken) is { } usedElsewhere)
+        {
+            storeClaims.Refuse(connection);
+            result = AdapterResult<ConnectionIdentity>.Failure(usedElsewhere, result.RateLimit);
+        }
+        else if (result.IsSuccess)
         {
             connection.LastSuccessAt = now;
             // A passing test makes the provider ready to use. Creating an invoice stays a separate, confirmed action gated by the write switch.

@@ -98,10 +98,12 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         var refused = check.Kind is JobCompletionKind.Blocked or JobCompletionKind.Dead;
         // Another job held the connection: the marketplace was not asked at all.
         var busy = check.ErrorCode == "CONNECTION_OPERATION_BUSY";
+        // The marketplace took the keys; the panel does not take the store.
+        var usedElsewhere = check.ErrorCode == StoreClaims.UsedElsewhereCode;
         if (working)
         {
             await RollbackAsync(transaction);
-            return ServiceResult<ConnectionView>.Fail(refused ? CheckRefusedCode : CheckUnknownCode, Message(before.PlatformCode, refused, saved: false, check.ErrorSummary, busy), 422);
+            return ServiceResult<ConnectionView>.Fail(refused ? CheckRefusedCode : CheckUnknownCode, Message(before.PlatformCode, refused, saved: false, check.ErrorSummary, busy, usedElsewhere), 422);
         }
 
         // Nothing worked before: the new keys are kept, the connection is not active.
@@ -113,7 +115,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ServiceResult<ConnectionView>.Fail(SavedUnverifiedCode, Message(before.PlatformCode, refused, saved: true, check.ErrorSummary, busy), 422);
+        return ServiceResult<ConnectionView>.Fail(SavedUnverifiedCode, Message(before.PlatformCode, refused, saved: true, check.ErrorSummary, busy, usedElsewhere), 422);
     }
 
     private async Task RollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
@@ -122,13 +124,15 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         db.ChangeTracker.Clear();
     }
 
-    internal static string Message(string platformCode, bool refused, bool saved, string? reason, bool busy = false)
+    internal static string Message(string platformCode, bool refused, bool saved, string? reason, bool busy = false, bool usedElsewhere = false)
     {
         var platform = PlatformName(platformCode);
         if (busy)
             return saved
                 ? $"Kimlik bilgileri kaydedildi ama denenmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı doğrulanana kadar aktif değil. Süren işlem bitince yeniden kaydedin."
                 : $"Yeni kimlik bilgileri kaydedilmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı mevcut bilgilerle çalışmaya devam ediyor. Süren işlem bitince yeniden kaydedin.";
+        if (usedElsewhere)
+            return $"{StoreClaims.UsedElsewhereMessage} {(saved ? "Kimlik bilgileri kaydedildi, bağlantı aktif değil." : "Yeni kimlik bilgileri kaydedilmedi, bağlantı mevcut bilgilerle çalışmaya devam ediyor.")}";
         // Where the sentence itself says to save again, the answer's own "try again" is left out.
         if (saved == refused) reason = reason?.WithoutRetryPromise();
         var answer = string.IsNullOrWhiteSpace(reason) ? "" : $" Pazaryerinin yanıtı: {reason.Trim().TrimEnd('.')}.";

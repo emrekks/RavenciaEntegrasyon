@@ -14,7 +14,7 @@
 #                                                --deploy-verified: the commit's Deploy run succeeded, so a read-only login
 #                                                that never answers ends "live (deploy verified; ...)", not "not live yet"
 #   live-check.sh errors [--since 30m]           Error and Fatal lines of api and worker: counts per service and category
-#   live-check.sh tenancy [--since 24h]          the tenant isolation counters of api and worker over the window, releases before included
+#   live-check.sh tenancy [--since 24h]          which tenant isolation counters of api and worker saw something in the window, never how many
 #   live-check.sh sql <name>                     .github/live-checks/<name>.sql, a reviewed query whose every value is a number
 set -u
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -258,9 +258,10 @@ errors() {
 
 # The panel's own tenant isolation counters (TenantIsolationChecks, StoreClaims): every line of the window from the journal, which
 # keeps the containers before a deploy too. A process counts from its own start, so the highest value of a counter over the lines is
-# 0 only when no line saw one. Printed: the counters' names, numbers, modes, times and the counted methods' names.
+# 0 only when no line saw one. Printed: whether each counter saw one (none or seen, never how many), the modes, the times and the names
+# of the counted methods.
 tenancy() {
-  local since="24h" service out fields lines first last cap=20000 path count
+  local since="24h" service out fields lines first last cap=20000 path
   while (($#)); do
     case "$1" in --since) since="${2:-}"; shift 2 ;; *) usage ;; esac
   done
@@ -276,18 +277,18 @@ tenancy() {
       | ([$checks[] | ."@t" | moment] | sort) as $times
       | "\($checks | length) \($times[0] // "-") \($times[-1] // "-")",
         (["WriteMode", "ScopeMode"][] as $mode | "\($mode)=\([$checks[] | .[$mode] | select(. == "shadow" or . == "enforce")] | unique | join(","))"),
-        (["Rows", "Foreign", "Moved", "Registered", "Scoped", "Unscoped", "Failed"][] as $name | "\($name)=\([$checks[] | .[$name] | number] | max // "-")"),
-        "StoreClashes=\([$all[] | select((has("WriteMode") | not) and has("ConnectionId"))] | length)",
+        (["Rows", "Foreign", "Moved", "Registered", "Scoped", "Unscoped", "Failed"][] as $name | "\($name)=\([$checks[] | .[$name] | number] | max | if . == null then "-" elif . > 0 then "seen" else "none" end)"),
+        "StoreClashes=\(if any($all[]; (has("WriteMode") | not) and has("ConnectionId")) then "seen" else "none" end)",
         ([$checks[] | (.List // "") | tostring | split(", ")[]
           | capture("^(?<path>(ForeignRow|MovedRow|UnscopedQuery) ([A-Za-z0-9_.@]{1,160}|\\(not named\\))) (?<count>[0-9]{1,12})$")]
-          | group_by(.path) | map({path: .[0].path, count: (map(.count | tonumber) | max)}) | sort_by(-.count) | .[:40][] | "path\t\(.path)\t\(.count)")' "$out" 2>/dev/null)"
+          | group_by(.path) | map({path: .[0].path, count: (map(.count | tonumber) | max)}) | sort_by(-.count) | .[:40][] | "path\t\(.path)")' "$out" 2>/dev/null)"
     rm -f "$out"
     [[ -n "$fields" ]] || { say "tenancy $service: the answer could not be read"; return 1; }
     read -r lines first last <<<"$(head -n 1 <<<"$fields")"
-    say "tenancy $service since $since: $lines line(s), first $first, last $last (UTC)$( ((lines >= cap)) && echo " (the read stops at $cap)")"
-    ((lines)) && say "tenancy $service highest: $(sed -n '2,$p' <<<"$fields" | grep -v '^path' | paste -sd ' ' -)"
-    while IFS=$'\t' read -r _ path count; do
-      [[ -n "$path" ]] && say "tenancy $service path=$path highest=$count"
+    say "tenancy $service since $since: $( ((lines)) && echo read || echo "no line"), first $first, last $last (UTC)$( ((lines >= cap)) && echo " (the read stops at $cap)")"
+    ((lines)) && say "tenancy $service: $(sed -n '2,$p' <<<"$fields" | grep -v '^path' | paste -sd ' ' -)"
+    while IFS=$'\t' read -r _ path; do
+      [[ -n "$path" ]] && say "tenancy $service path=$path"
     done < <(grep '^path' <<<"$fields")
   done
 }

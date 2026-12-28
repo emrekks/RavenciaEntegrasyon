@@ -83,7 +83,7 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         if (test is null) QueueTest(db, connection, now);
         if (test is null || Open.Contains(test.Value)) return false;
         connection.BumpVersion();
-        if (test != JobStatus.Succeeded)
+        if (test != JobStatus.Succeeded || await StoreClaims.RefusesOpeningAsync(db, configuration, connection, cancellationToken))
         {
             connection.ReopenState = ReopenStates.Failed;
             return false;

@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and out of their rows, replaced keys, deleted connections' settings, uncommitted uploads and the picture archive's orphans.
 // The hosted service decides when each step runs, on its own scope, and logs the totals; the steps are installation-wide
 // housekeeping on purpose (no tenant filter, as the sweeps they call). A step on its own never needs the others.
-public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, ProductMediaArchiveStore archive, ProductMediaRenditions? renditions = null)
+public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, ProductMediaArchiveStore archive, ProductMediaRenditions? renditions = null, StoreClaims? storeClaims = null)
 {
     // Runs the steps unless another API copy is sweeping now (SingleCopyWork.LeftoverSweep). False: it is.
     public Task<bool> TryAloneAsync(Func<CancellationToken, Task> steps, CancellationToken cancellationToken) =>
@@ -35,6 +35,10 @@ public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, 
 
     public Task<int> RemoveDeletedConnectionsAsync(CancellationToken cancellationToken) =>
         ConnectionLeftovers.SweepDeletedConnectionsAsync(db, cancellationToken);
+
+    // The stores tested before the installation's store directory was there.
+    public async Task<int> SettleStoreClaimsAsync(CancellationToken cancellationToken) =>
+        storeClaims is null ? 0 : await storeClaims.SettleAsync(cancellationToken);
 
     // Old temporary upload files: a saved row's file whose rename failed is renamed (an Error, since the upload answered
     // while its file kept the temporary name), a never-saved one is removed. A file a row records is never deleted.

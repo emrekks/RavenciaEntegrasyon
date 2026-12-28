@@ -60,6 +60,7 @@ public static class ConnectionLeftovers
         if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status == DeletedStatus, cancellationToken)) return false;
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM integration.store_claims WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.platform_capabilities WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.connection_sync_policies WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.full_stock_reconcile_schedules WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
