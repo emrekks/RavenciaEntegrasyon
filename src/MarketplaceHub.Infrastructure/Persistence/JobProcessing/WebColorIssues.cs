@@ -44,7 +44,7 @@ internal sealed class WebColorIssues
         var after = Guid.Empty;
         for (var batch = 0; batch < maxBatches; batch++)
         {
-            var issues = await db.OperationalIssues.AsNoTracking()
+            var issues = await db.OperationalIssues.AcrossTenants("OperationalIssue@WebColorIssues.ResolveMappedAsync").AsNoTracking()
                 .Where(x => x.Status != IssueStatus.Resolved && x.TenantId != null && (tenantId == null || x.TenantId == tenantId)
                     && x.Code == MappingRequiredCode && x.DedupeKey.StartsWith(MappingPrefix) && x.Id > after)
                 .OrderBy(x => x.Id).Take(batchSize)
@@ -54,6 +54,7 @@ internal sealed class WebColorIssues
             after = issues[^1].Id;
             foreach (var tenant in issues.GroupBy(issue => issue.TenantId))
             {
+                using var part = db.ServeTenant(tenant.Key);
                 var keyed = tenant.Select(issue => (Issue: issue, Key: Parse(issue.DedupeKey))).Where(x => x.Key is not null).Select(x => (x.Issue, Key: x.Key!.Value)).ToList();
                 var mapped = await MappedAsync(db, tenant.Key, [.. keyed.Select(x => x.Key).Distinct()], cancellationToken);
                 foreach (var (issue, _) in keyed.Where(x => mapped.Contains(x.Key)))

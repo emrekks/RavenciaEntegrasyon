@@ -44,6 +44,7 @@ public static class ReferenceSnapshotBackfill
         var added = 0;
         foreach (var connection in connections.Where(x => !bootstrapping.Contains(x.Id)))
         {
+            using var part = db.ServeTenant(connection.TenantId);
             var includeCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada || MarketplaceConnectionService.ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, productionCatalog);
             var rootResources = ConnectionReferencePlan.RootResources(connection.PlatformCode, includeCatalog);
             if (rootResources.Count == 0) continue;

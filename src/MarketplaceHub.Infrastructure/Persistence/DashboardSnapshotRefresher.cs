@@ -78,7 +78,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var tenants = await (from tenant in TenantGate.OpenTenants(db)
+            var tenants = await (from tenant in TenantGate.OpenTenants(db).AcrossTenants("DashboardSnapshot@DashboardSnapshotRefresher.RefreshDueTenantsAsync")
                                  join snapshot in db.DashboardSnapshots.AsNoTracking() on tenant.Id equals snapshot.TenantId into snapshots
                                  from snapshot in snapshots.DefaultIfEmpty()
                                  select new
@@ -89,6 +89,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
             due = [];
             foreach (var tenant in tenants)
             {
+                using var part = db.ServeTenant(tenant.Id);
                 var changed = DashboardSnapshotRefreshPolicy.NeedsChangeCheck(tenant.UpdatedAt, now)
                     && await DashboardSnapshotRefreshPolicy.ChangesSince(db, tenant.Id, tenant.UpdatedAt!.Value).AnyAsync(cancellationToken);
                 if (DashboardSnapshotRefreshPolicy.IsDue(tenant.UpdatedAt, changed, now)) due.Add(tenant.Id);
@@ -100,7 +101,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
+                await using var scope = scopes.CreateTenantScope(tenantId);
                 await scope.ServiceProvider.GetRequiredService<IDashboardReadService>().RebuildTenantAsync(tenantId, cancellationToken);
                 rebuilt++;
             }

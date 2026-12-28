@@ -146,6 +146,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
         }
         foreach (var connection in connections)
         {
+            using var part = db.ServeTenant(connection.TenantId);
             var platformCode = connection.PlatformCode.Trim().ToUpperInvariant();
             Dictionary<Guid, (Guid JobId, PriceInventoryPushLine Line, DateTimeOffset SubmittedAt)> sending;
             try { sending = await InFlightLinesAsync(db, connection.TenantId, connection.Id, cancellationToken); }

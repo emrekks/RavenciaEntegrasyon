@@ -217,6 +217,7 @@ internal static class InvoiceProblemNotices
         foreach (var given in changes)
         {
             if (given.RecheckOrderId is not null) continue;
+            using var part = db.ServeTenantIfNone(given.TenantId);
             var change = await WithEarlierSendsAsync(db, given);
             // Owner's rule of 1 Dec 2026: an invoice stopped because its order needs no invoice rings no bell while the order's
             // current data still says so (InvoiceNoInvoiceDuePolicy); the code alone never silences it.
@@ -228,7 +229,10 @@ internal static class InvoiceProblemNotices
             if (change.InvoiceId != Guid.Empty) await GuardedAsync(db, () => RecordOneAsync(db, change));
         }
         foreach (var tenant in changes.Where(change => change.RecheckOrderId is not null).GroupBy(change => change.TenantId))
+        {
+            using var part = db.ServeTenantIfNone(tenant.Key);
             await GuardedAsync(db, () => RecheckNoInvoiceDueAsync(db, tenant.Key, tenant.Select(change => change.RecheckOrderId!.Value).Distinct().ToArray()));
+        }
     }
 
     // The save's state is read from the record alone; its attempts may say that an earlier send can have issued the invoice (StateOf): then

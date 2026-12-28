@@ -875,6 +875,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
             foreach (var lease in retiring)
             {
+                using var part = db.ServeTenant(lease.TenantId);
                 if (await JobStateMachine.RetireLeasedAsync(db, lease.TenantId, lease.Id, lease.Version, now, ReapFailedCode, ReapFailedSummary, cancellationToken) == 0) continue;
                 await db.JobAttempts
                     .Where(x => x.TenantId == lease.TenantId && x.JobId == lease.Id && x.AttemptNumber == lease.AttemptNumber && x.CompletedAt == null)

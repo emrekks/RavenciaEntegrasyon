@@ -27,7 +27,8 @@ internal static class ReactivationCatchUpNotice
     // The open pause rows (optionally of one tenant or one connection) with their connection, in one query.
     private static IQueryable<PendingActivation> Pending(AppDbContext db, Guid? tenantId = null, Guid? connectionId = null)
     {
-        var rows = db.SyncCursors.AsNoTracking().Where(row => row.ResourceType == ReactivationCatchUpPolicy.PauseResource && row.LastSuccessAt == null);
+        var stored = tenantId is null ? db.SyncCursors.AcrossTenants("SyncCursor@ReactivationCatchUpNotice.SweepAsync") : db.SyncCursors;
+        var rows = stored.AsNoTracking().Where(row => row.ResourceType == ReactivationCatchUpPolicy.PauseResource && row.LastSuccessAt == null);
         if (tenantId is { } tenant) rows = rows.Where(row => row.TenantId == tenant);
         if (connectionId is { } id) rows = rows.Where(row => row.ConnectionId == id);
         return from row in rows
@@ -58,6 +59,7 @@ internal static class ReactivationCatchUpNotice
     // clock: the scheduler's time, or null for the database's (a job run reads no clock of its own here).
     private static async Task<bool> EvaluateAsync(AppDbContext db, PendingActivation pending, DateTimeOffset? clock, CancellationToken cancellationToken, Guid? finishingJobId = null)
     {
+        using var part = db.ServeTenant(pending.TenantId);
         var (tenantId, connectionId) = (pending.TenantId, pending.ConnectionId);
         // Passive again, hidden or deleted: this activation is over without a note. A record that cannot be read gives none.
         if (pending.Status is not ("ACTIVE" or "VERIFIED") || ReactivationCatchUpPolicy.ReadPause(pending.Record) is not { } pause || pause.DisabledAt is not { } disabledAt)

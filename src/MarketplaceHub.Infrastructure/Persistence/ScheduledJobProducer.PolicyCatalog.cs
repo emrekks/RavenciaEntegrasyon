@@ -316,7 +316,7 @@ public sealed partial class ScheduledJobProducer
 
     private async Task DisableProductAutomationAsync(CancellationToken cancellationToken)
     {
-        var productPolicies = await (from policy in db.ConnectionSyncPolicies
+        var productPolicies = await (from policy in db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.DisableProductAutomationAsync")
                                      join connection in db.PlatformConnections
                                          on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
                                      where policy.ResourceType == "PRODUCTS" && policy.Enabled
@@ -424,7 +424,7 @@ public sealed partial class ScheduledJobProducer
                     || x.ResourceType == MarketplaceExternalWritePolicies.Return || x.ResourceType == MarketplaceExternalWritePolicies.Manual
                     || x.ResourceType == ListingVerificationPolicy.ResourceType))
             .ToListAsync(cancellationToken);
-        var obsoleteProductPolicies = await (from policy in db.ConnectionSyncPolicies
+        var obsoleteProductPolicies = await (from policy in db.ConnectionSyncPolicies.AcrossTenants("ConnectionSyncPolicy@ScheduledJobProducer.EnsureDefaultPoliciesAsync")
                                              join connection in db.PlatformConnections
                                                  on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
                                              where connectionIds.Contains(policy.ConnectionId)

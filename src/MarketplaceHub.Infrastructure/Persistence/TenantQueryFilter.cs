@@ -34,6 +34,28 @@ public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? requ
             throw new InvalidOperationException("This DI scope already serves another tenant; a job's scope is opened for its own tenant only (ARC-011).");
         tenantId = tenant;
     }
+
+    // One tenant's part of a loop that serves the tenants one after another in one scope: until the disposal the scope is that tenant's,
+    // then nobody's again, as it was. Within a scope that already serves this tenant (a request, a job) it changes nothing; within another
+    // tenant's it throws, as Use does.
+    public IDisposable Serve(Guid tenant)
+    {
+        if (TenantId == tenant) return Part.Nothing;
+        Use(tenant);
+        return new Part(this);
+    }
+
+    private sealed class Part(TenantQueryScope? scope) : IDisposable
+    {
+        internal static readonly Part Nothing = new(null);
+
+        public void Dispose()
+        {
+            if (scope is null) return;
+            scope.tenantId = null;
+            scope = null;
+        }
+    }
 }
 
 public static class TenantScopes
@@ -46,6 +68,15 @@ public static class TenantScopes
         scope.ServiceProvider.GetRequiredService<TenantQueryScope>().Use(tenant);
         return scope;
     }
+
+    // The part of a loop over every tenant that works on this one, for its context: `using (db.ServeTenant(tenantId)) { ... }`
+    // (TenantQueryScope.Serve). Every query and save of the part sees and may change that tenant's rows only; the read that lists the
+    // tenants stands outside it and names itself (TenantQueryFilter.AcrossTenants). A context made with `new` has no scope: nothing changes.
+    public static IDisposable? ServeTenant(this AppDbContext db, Guid tenant) => db.TenantScope?.Serve(tenant);
+
+    // The same for what a save starts by itself (a hook): inside a request, a job or a loop's part the scope stays the caller's; a save
+    // outside every scope, which may hold rows of several tenants, gives each tenant its own part.
+    public static IDisposable? ServeTenantIfNone(this AppDbContext db, Guid tenant) => db.TenantScopeId is null ? db.ServeTenant(tenant) : null;
 }
 
 // ARC-011 F2: the global tenant filter. With Database:TenantFilter:Enforce on, every root entity with a TenantId (the kinds "tenant"

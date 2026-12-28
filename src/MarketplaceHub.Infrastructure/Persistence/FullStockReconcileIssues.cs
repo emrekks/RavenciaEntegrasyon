@@ -109,6 +109,7 @@ internal static class FullStockReconcileIssues
     // record another writer changed at the same moment is read again, and one that still cannot be saved waits for the next upkeep.
     internal static async Task RefreshScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, bool globalWrites, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(tenantId);
         var key = Key(connectionId);
         for (var attempt = 1; attempt <= Attempts; attempt++)
         {

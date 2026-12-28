@@ -105,7 +105,10 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         // Decision A: a stock reconcile pass is queued only for a connection whose automatic price/stock writes are open.
         var openPriceStockConnections = new HashSet<Guid>();
         foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
+        {
+            using var part = db.ServeTenant(tenantGroup.Key);
             openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
+        }
         // Write gates, plan item 6 phase F2: WritePermission's CatchUpSchedule stage must also pass for the catch-up of each connection whose flow
         // is on (MarketplaceSync:WriteGates:CatchUpSchedule:UseWritePermission); the gates above are compared with it (WriteGateDecision).
         openPriceStockConnections = await WriteGateDecision.CatchUpAsync(db, configuration, [.. policies.Where(row => row.Policy.ResourceType == StockRetryPolicy).Select(row => row.Connection)], openPriceStockConnections, cancellationToken);
@@ -127,7 +130,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             log.LogWarning("Scheduler pass skipped {Failed} of {Total} sync policies that failed", failedPolicies, policies.Count);
         }
         // Tenants that have invoices (an EXISTS per tenant instead of a DISTINCT over every invoice).
-        var dueTenants = await TenantGate.OpenTenants(db)
+        var dueTenants = await TenantGate.OpenTenants(db).AcrossTenants("Invoice@ScheduledJobProducer.EnqueueDueAsync")
             .Where(tenant => db.Invoices.Any(invoice => invoice.TenantId == tenant.Id))
             .Select(tenant => tenant.Id)
             .ToListAsync(cancellationToken);
@@ -321,7 +324,9 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
                 // or Hepsiburada's notifications bring them (ReturnCadencePolicy, through the same idle rule).
                 var isReturns = idleKind == SyncCadencePolicy.IdleReturns;
                 var healthy = (idleKind == SyncCadencePolicy.IdleWebhook || isReturns && ReturnCadencePolicy.NotificationsCarryClaims(row.Connection.PlatformCode))
-                    && (webhookHealthy ??= await HealthyWebhookConnectionsAsync(now, cancellationToken)).Contains(row.Connection.Id);
+                    && (webhookHealthy ??= await WebhookHealthReads.HealthyConnectionsAsync(db, now, cancellationToken)).Contains(row.Connection.Id);
+                // From here on the policy's own tenant only (the notification health above is read once, for every tenant).
+                using var part = db.ServeTenant(row.Policy.TenantId);
                 var hasOpenReturns = !isReturns || openReturnConnections.Contains(row.Connection.Id);
                 var interval = SyncCadencePolicy.EffectiveSeconds(row.Connection.PlatformCode, row.Policy.ResourceType, row.Connection.Environment, row.Interval, idleKind is not null, row.Policy.IdleIntervalSeconds, healthy,
                     idleKind == SyncCadencePolicy.IdleQuiet ? lastQuestionAt.GetValueOrDefault(row.Connection.Id) : null, now, hasOpenReturns,
@@ -517,26 +522,6 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
                 || connection.PlatformCode == PlatformCodes.N11 || connection.PlatformCode == PlatformCodes.Pazarama || connection.PlatformCode == PlatformCodes.PttAvm)
             && !db.ConnectionSyncPolicies.Any(policy => policy.TenantId == connection.TenantId && policy.ConnectionId == connection.Id && policy.ResourceType == "ORDERS"), cancellationToken);
 
-    internal async Task<HashSet<Guid>> HealthyWebhookConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var subscriptions = await db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@ScheduledJobProducer.HealthyWebhookConnectionsAsync").AsNoTracking()
-            .Where(x => x.Status == "ACTIVE" && x.ExternalSubscriptionId != null)
-            .Select(x => new { x.TenantId, x.ConnectionId, x.LastReceivedAt, x.VerifiedAt })
-            .ToListAsync(cancellationToken);
-        var healthy = new HashSet<Guid>();
-        foreach (var subscription in subscriptions)
-        {
-            var health = await db.SyncCursors.AsNoTracking()
-                .Where(x => x.TenantId == subscription.TenantId && x.ConnectionId == subscription.ConnectionId && x.ResourceType == WebhookPollingPolicy.HealthCursorResource)
-                .Select(x => x.OpaqueCursor)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (WebhookPollingPolicy.IsHealthy(subscription.LastReceivedAt, subscription.VerifiedAt, WebhookGaps(health), now,
-                    await UnnotifiedOrderAsync(db, subscription.TenantId, subscription.ConnectionId, subscription.LastReceivedAt ?? subscription.VerifiedAt, now, cancellationToken)))
-                healthy.Add(subscription.ConnectionId);
-        }
-        return healthy;
-    }
-
     // The scheduler's notification health rule for one connection, so the panel judges a stretched poll by
     // the cadence it actually runs at.
     internal static async Task<bool> WebhookHealthyAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -673,7 +658,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             IQueryable<Guid>? union = null;
             foreach (var (tenantId, connectionId, platformCode) in batch)
             {
-                var one = ReturnReadService.ReturnLifecycleCandidates(db.ReturnClaims.AsNoTracking(), tenantId, connectionId, platformCode).Select(x => x.ConnectionId).Distinct();
+                var one = ReturnReadService.ReturnLifecycleCandidates(db.ReturnClaims.AcrossTenants("ReturnClaim@ScheduledJobProducer.OpenReturnClaimConnectionsAsync").AsNoTracking(), tenantId, connectionId, platformCode)
+                    .Select(x => x.ConnectionId).Distinct();
                 union = union is null ? one : union.Concat(one);
             }
             open.UnionWith(await union!.ToListAsync(cancellationToken));
@@ -699,7 +685,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         now = now.ToUniversalTime();
         var archiveBucket = now.ToUnixTimeSeconds() / ProductMediaArchiveIntervalSeconds;
         var verifyBucket = now.ToUnixTimeSeconds() / ProductMediaVerifyIntervalSeconds;
-        var tenants = await TenantGate.OpenTenants(db)
+        var tenants = await TenantGate.OpenTenants(db).AcrossTenants("FileAsset@ScheduledJobProducer.QueueProductMediaArchiveAsync", "FileAssetArchive@ScheduledJobProducer.QueueProductMediaArchiveAsync")
             // A tenant whose linked pictures are all gone (a reset) but that still has archive records gets its verification,
             // which removes them; the API's hourly sweep removes them too, also while the archive is switched off.
             .Where(tenant => (onlyTenant == null || tenant.Id == onlyTenant)
@@ -718,7 +704,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         candidates = candidates.Where(candidate => !taken.Contains(candidate)).ToList();
         if (candidates.Count == 0) return 0;
         var candidateTenants = candidates.Select(candidate => candidate.TenantId).Distinct().ToArray();
-        var busy = (await db.IntegrationJobs.AsNoTracking()
+        var busy = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.QueueProductMediaArchiveAsync").AsNoTracking()
             .Where(job => candidateTenants.Contains(job.TenantId) && (job.JobType == ProductMediaJobTypes.Archive || job.JobType == ProductMediaJobTypes.Verify)
                 && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled))
             .Select(job => job.TenantId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
@@ -726,6 +712,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         foreach (var (tenantId, jobType, dedup) in candidates)
         {
             if (busy.Contains(tenantId)) continue;
+            using var part = db.ServeTenant(tenantId);
             if (jobType == ProductMediaJobTypes.Archive)
             {
                 if (!await Files.ProductMediaArchiveService.DueAssets(db, tenantId, now).AnyAsync(cancellationToken))
@@ -752,7 +739,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             var tenantIds = batch.Select(x => x.TenantId).Distinct().ToArray();
             var jobTypes = batch.Select(x => x.JobType).Distinct().ToArray();
             var keys = batch.Select(x => x.Dedup).Distinct().ToArray();
-            var found = await db.IntegrationJobs.AsNoTracking()
+            var found = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.TakenDedupKeysAsync").AsNoTracking()
                 .Where(x => tenantIds.Contains(x.TenantId) && jobTypes.Contains(x.JobType) && keys.Contains(x.JobDedupKey))
                 .Select(x => new { x.TenantId, x.JobType, x.JobDedupKey })
                 .ToListAsync(cancellationToken);
@@ -789,6 +776,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var added = 0;
         foreach (var draft in drafts)
         {
+            using var part = db.ServeTenant(draft.TenantId);
             if (!ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
             var jobType = ActiveIntegrationScope.ConnectionTestJob(draft.PlatformCode);
             var dedupPrefix = $"scheduled:connection-retest:{draft.Id:N}:";
@@ -821,6 +809,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var added = 0;
         foreach (var connection in failing)
         {
+            using var part = db.ServeTenant(connection.TenantId);
             if (!ConnectionAutoRecoveryPolicy.IsEligible(connection.Status, connection.LastErrorCode)) continue;
             var jobType = ActiveIntegrationScope.ConnectionTestJob(connection.PlatformCode);
             var testWaiting = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id

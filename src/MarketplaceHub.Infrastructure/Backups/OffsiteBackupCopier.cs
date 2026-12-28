@@ -44,6 +44,7 @@ public sealed class OffsiteBackupCopier(
     public async Task<(OffsiteBackupRunResult? NotRun, OffsiteBackupRunContext? Context)> CheckDueAsync(CancellationToken cancellationToken)
     {
         if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return (OffsiteBackupRunResult.NotConfigured, null);
+        using var part = settingsService.Serve(tenantId);
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
         var now = timeProvider.GetUtcNow();
@@ -68,6 +69,7 @@ public sealed class OffsiteBackupCopier(
     public async Task<OffsiteBackupRunResult> RunAsync(OffsiteBackupRunContext context, CancellationToken cancellationToken)
     {
         var tenantId = context.TenantId;
+        using var part = settingsService.Serve(tenantId);
         var started = timeProvider.GetUtcNow();
         DateTimeOffset? previousAttempt = null;
         await settingsService.MutateStateAsync(tenantId, state =>

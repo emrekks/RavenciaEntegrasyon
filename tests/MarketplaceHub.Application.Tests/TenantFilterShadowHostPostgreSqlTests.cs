@@ -147,6 +147,9 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.PlatformConnections.Add(store);
         await db.SaveChangesAsync();
+        // F5: nor in a scope without a tenant.
+        var checks = fixture.Host.Services.GetRequiredService<TenantIsolationChecks>();
+        var findings = checks.Entries.ToDictionary(x => (x.Finding, x.Path), x => x.Count);
         try
         {
             var before = TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).ToHashSet(StringComparer.Ordinal);
@@ -156,6 +159,7 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
                 await run(pass.ServiceProvider);
             }
             Assert.Equal([], TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).Where(x => !before.Contains(x)).Distinct(StringComparer.Ordinal));
+            Assert.Equal([], checks.Entries.Where(x => x.Count > findings.GetValueOrDefault((x.Finding, x.Path))).Select(x => $"{x.Finding} {x.Path}"));
             // The shadow did look at them: the warm-up's tenant list and a sweep, each on its declared path.
             Assert.All(shadow.UnnamedEntries.Where(x => x.Caller is "ReadWarmupTenants.ListAsync" or "ApiIdempotencyRetention.SweepAsync"), x => Assert.True(x.Known));
             Assert.Contains(shadow.UnnamedEntries, x => x is { Entity: "PlatformConnection", Caller: "ReadWarmupTenants.ListAsync" });
