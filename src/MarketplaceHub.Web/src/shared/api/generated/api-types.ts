@@ -4987,6 +4987,7 @@ export type ReportCargoCostView = {
   returnOperationRecords: number
   platformReal: number
   platformBilledOrders: number
+  storeCostsMissingOrders: number
 }
 
 export type ReportCargoView = {

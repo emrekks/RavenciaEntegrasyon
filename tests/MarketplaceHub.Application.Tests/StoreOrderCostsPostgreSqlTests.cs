@@ -79,7 +79,7 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
         {
             await using var db = fixture.CreateContext();
             var day = DateOnly.FromDateTime(at.UtcDateTime);
-            var page = await new ReportsService(db, TimeProvider.System).OrderProfitabilityAsync(tenant.Id, new ReportOrderProfitQuery(day.AddDays(-1), day.AddDays(1), null, null, null, false, 1, 50), CancellationToken.None);
+            var page = await new ReportsService(db, TimeProvider.System).OrderProfitabilityAsync(tenant.Id, new ReportOrderProfitQuery(day.AddDays(-1), day.AddDays(1), null, null, null, false, 0, 50), CancellationToken.None);
             return page.Value!.Items.ToDictionary(order => order.OrderNumber, order => (order.Costs.Single(cost => cost.Key == "cargo").Amount,
                 order.Costs.SingleOrDefault(cost => cost.Key == "paymentFee") is { } fee ? fee.Amount : 0m));
         }

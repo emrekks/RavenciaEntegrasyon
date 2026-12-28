@@ -615,7 +615,8 @@ internal static class ReportCosts
         return used switch
         {
             [] => "",
-            [var costs] => $" Shopify'da sipariş başına {Number(costs.Cargo)} ₺ kargo ve kartlı ödemede %{Number(costs.CardPercent)} + {Number(costs.CardFixed)} ₺ kart, %{Number(costs.PlatformPercent)} Shopify kesintisi varsayıldı; havale ve kapıda ödemede bu iki kesinti yoktur.",
+            [var costs] => $" Shopify'da sipariş başına {Number(costs.Cargo)} ₺ kargo ve kartlı ödemede %{Number(costs.CardPercent)} + {Number(costs.CardFixed)} ₺ kart, "
+                + $"%{Number(costs.PlatformPercent)} Shopify kesintisi varsayıldı; havale ve kapıda ödemede bu iki kesinti yoktur.",
             _ => " Shopify siparişleri, her mağazanın kendi kargo ve kart masraflarıyla hesaplandı; havale ve kapıda ödemede kart ve Shopify kesintisi yoktur."
         };
     }
@@ -623,7 +624,8 @@ internal static class ReportCosts
     // The own stores' orders whose shop entered no order costs: every total is short of their cargo and payment fee.
     private static string? StoreCostsMissingNote(ReportCostsView costs, CultureInfo tr) =>
         costs.Cargo is { StoreCostsMissingOrders: > 0 and var missing }
-            ? $"Eksik: kargo ve ödeme kesintisi. {missing.ToString("N0", tr)} Shopify siparişinin mağazası sipariş masraflarını girmemiş; bu siparişlerin kargosu ve kart kesintisi masraflara girmedi, Net Kâr gerçekte olduğundan yüksek görünebilir."
+            ? $"Eksik: kargo ve ödeme kesintisi. {missing.ToString("N0", tr)} Shopify siparişinin mağazası sipariş masraflarını girmemiş; "
+                + "bu siparişlerin kargosu ve kart kesintisi masraflara girmedi, Net Kâr gerçekte olduğundan yüksek görünebilir."
             : null;
 
     // The orders whose commission the marketplace's own record gave (Trendyol's settlement, Hepsiburada's commission

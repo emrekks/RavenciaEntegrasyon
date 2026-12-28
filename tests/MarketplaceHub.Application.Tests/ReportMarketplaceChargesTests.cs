@@ -128,7 +128,8 @@ public sealed class ReportMarketplaceChargesTests
             extras ?? new Dictionary<Guid, ReportOrderExtra>(),
             [.. ids.Select(id => new ReportLineRow { Id = Guid.NewGuid(), OrderId = id, Title = "Bluz", Sku = "B", UnitPrice = paid / units, PlatformDiscount = discount / units, OrderedQuantity = units, ReturnedQuantity = returned, VatRate = 10m, CostPrice = 100m })],
             new Dictionary<Guid, ReportLineExtra>(), [], [.. ids.Select(id => new ReportPackageRow { Id = Guid.NewGuid(), OrderId = id, CargoProvider = carrier })],
-            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, finance, OrderCharges: charges);
+            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, finance, OrderCharges: charges,
+            StoreCosts: platform == "SHOPIFY" ? new Dictionary<Guid, StoreOrderCosts> { [store] = StoreOrderCosts.Host } : null);
     }
 
     // Two orders, one billed: the report's totals are the order profits' added up, and only the unbilled one is an estimate.

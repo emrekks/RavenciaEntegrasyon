@@ -53807,7 +53807,8 @@
           "returnOperationFees",
           "returnOperationRecords",
           "platformReal",
-          "platformBilledOrders"
+          "platformBilledOrders",
+          "storeCostsMissingOrders"
         ],
         "type": "object",
         "properties": {
@@ -53901,6 +53902,11 @@
             "default": 0
           },
           "platformBilledOrders": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "storeCostsMissingOrders": {
             "type": "integer",
             "format": "int32",
             "default": 0
