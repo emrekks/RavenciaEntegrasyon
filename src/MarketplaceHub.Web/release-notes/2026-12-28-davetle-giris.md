@@ -1,8 +1,8 @@
 Kategori: Ayarlar ve Güvenlik
-Tür: Yenilik
+Tür: Yeni
 Başlık: Davet Edilen Hesap Girişte Daveti Görür
 
-Açık bir çalışma alanı olmayan hesap, yanıt bekleyen daveti varsa giriş yapıp daveti kabul edebilir.
+Çalışma alanı olmayan bir hesap, bekleyen daveti varsa girip daveti kabul edebilir.
 Senin girişin ve çalışma alanın değişmedi.
 
 Ayrıntı:
