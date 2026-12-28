@@ -687,7 +687,7 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 ## Çalışma alanı sınırları
 
 `Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
-`TENANT_QUOTA_REACHED` ile durdurur. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
+`TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe). Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 

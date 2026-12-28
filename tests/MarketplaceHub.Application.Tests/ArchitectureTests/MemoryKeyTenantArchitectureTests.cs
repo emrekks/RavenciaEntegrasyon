@@ -85,6 +85,7 @@ public sealed partial class MemoryKeyTenantArchitectureTests
         [I + "Persistence/TenantFilterShadow.cs|entries"] = Nothing("The names of the code paths a count is kept for."),
         [I + "Persistence/TenantIsolationChecks.cs|found"] = Nothing("The names of the code paths a count is kept for."),
         [I + "Persistence/TenantQuotas.cs|_limits"] = Tenant("_limits[tenantId]"),
+        [I + "Persistence/TenantQuotas.cs|_told"] = Tenant("_told[(tenantId, lane)]"),
         [I + "Persistence/WebhookStatusCache.cs|Set(key"] = Tenant("record Key(Guid TenantId, Guid ConnectionId"),
         [I + "Persistence/WebhookWrongTokenSignal.cs|connections"] = Connection("connections.GetOrAdd(connectionId"),
         [I + "Persistence/WriteGateLog.cs|byPath"] = Nothing("The name of the code path."),

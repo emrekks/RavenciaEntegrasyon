@@ -257,10 +257,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                   AND class_running."Status" = 'LEASED' AND class_running."LeaseExpiresAt" > {now}
                   AND class_running."Priority" BETWEEN {bulkMinimum} AND {bulkMaximum}
                 GROUP BY class_running."TenantId", class_connection."PlatformCode", running_class.class_name)
-            SELECT held."JobType" AS "JobType", held."Priority" AS "Priority", held."ConnectionId" AS "ConnectionId", held.held_by AS "HeldBy"
+            SELECT held."JobType" AS "JobType", held."Priority" AS "Priority", held."ConnectionId" AS "ConnectionId", held.held_by AS "HeldBy", held."TenantId" AS "TenantId"
             FROM runnable
             CROSS JOIN LATERAL (
-                SELECT runnable."JobType", runnable."Priority", runnable."ConnectionId",
+                SELECT runnable."JobType", runnable."Priority", runnable."ConnectionId", runnable."TenantId",
                     CASE
                         WHEN runnable."ConnectionId" IS NULL THEN NULL
                         WHEN EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = runnable."ConnectionId" AND busy.lock_group = runnable.lock_group)
@@ -288,13 +288,13 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                                 AND class_holders."TenantId" = runnable."TenantId"
                                 AND class_holders.platform = runnable.platform)
                     END AS held_by) held
-            GROUP BY held."JobType", held."Priority", held."ConnectionId", held.held_by
+            GROUP BY held."JobType", held."Priority", held."ConnectionId", held.held_by, held."TenantId"
             """).ToListAsync(cancellationToken);
     }
 
     // HeldBy: the store whose running job alone keeps these runnable jobs of the kind and connection waiting (its lock group, the
     // store cap, its queued order read ahead, or a bulkhead class at its cap); null: free for a lease now.
-    public sealed record JobKindRow(string JobType, int Priority, Guid? ConnectionId, Guid? HeldBy);
+    public sealed record JobKindRow(string JobType, int Priority, Guid? ConnectionId, Guid? HeldBy, Guid TenantId);
 
     // The oldest AvailableAt among queued jobs a slot could take now, across every tenant, for /health/queues. Same
     // rule as RunnableDepthAsync (keep the two in step): a job waiting for its connection's busy lock group or a quota

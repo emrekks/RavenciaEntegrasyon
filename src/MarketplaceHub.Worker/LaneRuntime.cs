@@ -196,8 +196,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             async token =>
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var rows = await QueueHealthService.RunnableJobKindsAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token,
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var rows = await QueueHealthService.RunnableJobKindsAsync(db, DateTimeOffset.UtcNow, token,
                     connectionCap, MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferredRules(settings, hotPriorityCeiling), statusDeferral, bulkheads.For(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.OrderReads, hotPriorityCeiling));
+                rows = await TenantJobShare.WithBlockersAsync(db, rows, (jobType, priority) => MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.LaneFor(jobType, priority, hotPriorityCeiling), DateTimeOffset.UtcNow, token);
                 heartbeat.Touch();
                 return [.. rows.Select(row => new LaneDispatcher.CensusRow(row.JobType, row.Priority, row.ConnectionId, row.HeldBy))];
             },
