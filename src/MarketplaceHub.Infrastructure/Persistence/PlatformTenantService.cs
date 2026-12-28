@@ -1,0 +1,143 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// The installation's workspaces as the platform administrator sees and changes them (tenant plan 2.3): the one place behind the platform
+// endpoints and the server's `tenant` commands. It reads each workspace in a scope of its own (CreateTenantScope), so no query here passes the
+// tenant filter, and it says how a workspace runs, never what it sells or to whom: no product, order, customer or invoice, and of a failure
+// its code only, since an error text may hold an order number or a buyer's name.
+public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider)
+{
+    // The failures of the last days a workspace's detail counts.
+    public static readonly TimeSpan ErrorWindow = TimeSpan.FromDays(7);
+    private const int ErrorCodes = 10;
+    private const int HistoryRows = 50;
+
+    public async Task<PlatformTenantList> ListAsync(CancellationToken cancellationToken)
+    {
+        List<Guid> ids;
+        await using (var scope = scopes.CreateAsyncScope())
+            ids = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AsNoTracking().OrderBy(tenant => tenant.CreatedAt).ThenBy(tenant => tenant.Id).Select(tenant => tenant.Id).ToListAsync(cancellationToken);
+        var rows = new List<PlatformTenantRow>(ids.Count);
+        foreach (var id in ids)
+        {
+            await using var scope = scopes.CreateTenantScope(id);
+            if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
+        }
+        return new(rows.Count, rows.Count(row => row.State != PlatformTenantStates.Closed), rows.Count(row => row.State == PlatformTenantStates.Closed), rows.Count(row => row.FailingStores > 0), rows);
+    }
+
+    public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (await RowAsync(db, tenantId, cancellationToken) is not { } row) return null;
+        var now = timeProvider.GetUtcNow();
+        var connections = await Stores(db, tenantId).Select(connection => new { connection.Id, connection.PlatformCode, connection.DisplayName, connection.Status, connection.LastErrorCode }).ToListAsync(cancellationToken);
+        var reads = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource)
+            .Select(cursor => new { cursor.ConnectionId, cursor.LastSuccessAt }).ToDictionaryAsync(cursor => cursor.ConnectionId, cursor => cursor.LastSuccessAt, cancellationToken);
+        var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
+        var queue = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.Status != JobStatus.Succeeded && job.Status != JobStatus.Cancelled)
+            .GroupBy(job => job.Status).Select(group => new { Status = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
+        var since = now - ErrorWindow;
+        var errors = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.LastErrorCode != null && job.StartedAt >= since)
+            .GroupBy(job => job.LastErrorCode!).Select(group => new PlatformTenantError(group.Key, group.Count(), group.Max(job => job.StartedAt)))
+            .ToListAsync(cancellationToken);
+        var history = await (
+                from log in db.AuditLogs.AsNoTracking()
+                where log.TenantId == tenantId && log.TargetType == nameof(Tenant)
+                orderby log.CreatedAt descending
+                select new PlatformTenantEvent(log.Action, log.Reason, db.Users.Where(user => user.Id == log.ActorUserId).Select(user => user.DisplayName).FirstOrDefault(), log.CreatedAt))
+            .Take(HistoryRows).ToListAsync(cancellationToken);
+        return new(row,
+            [.. connections.OrderBy(store => store.PlatformCode, StringComparer.Ordinal).ThenBy(store => store.DisplayName, StringComparer.Ordinal)
+                .Select(store => new PlatformTenantStore(store.PlatformCode, store.DisplayName, store.Status, store.LastErrorCode, reads.GetValueOrDefault(store.Id), stalled.Contains(store.Id)))],
+            [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(entry.Status.ToString(), entry.Count))],
+            [.. errors.OrderByDescending(error => error.Count).ThenBy(error => error.Code, StringComparer.Ordinal).Take(ErrorCodes)],
+            history);
+    }
+
+    // The workspace a server command names by its code; its code is unique in the installation.
+    public async Task<Guid?> FindAsync(string code, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AsNoTracking().Where(tenant => tenant.Code == code.Trim()).Select(tenant => (Guid?)tenant.Id).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    // actorUserId: null for a server command. The reason stays in the installation's record; no screen of the workspace shows it.
+    public async Task<PlatformTenantChange> CloseAsync(Guid tenantId, Guid? actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (!await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return PlatformTenantChange.NotFound;
+        if (await IsOwnAsync(db, tenantId, cancellationToken)) return PlatformTenantChange.Own;
+        return await scope.ServiceProvider.GetRequiredService<TenantLifecycleService>().CloseAsync(tenantId, actorUserId, reason, correlationId, cancellationToken) ? PlatformTenantChange.Done : PlatformTenantChange.Already;
+    }
+
+    public async Task<PlatformTenantChange> ReopenAsync(Guid tenantId, Guid? actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        if (!await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return PlatformTenantChange.NotFound;
+        return await scope.ServiceProvider.GetRequiredService<TenantLifecycleService>().ReopenAsync(tenantId, actorUserId, reason, correlationId, cancellationToken) switch
+        {
+            TenantReopenResult.Reopened => PlatformTenantChange.Done,
+            TenantReopenResult.StillRunning => PlatformTenantChange.StillRunning,
+            _ => PlatformTenantChange.Already
+        };
+    }
+
+    // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
+    // workspace cannot sign in to open it again.
+    private static Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        db.TenantMemberships.AsNoTracking().AnyAsync(member => member.TenantId == tenantId && member.Status == RecordStatus.Active
+            && db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId && administrator.RevokedAt == null), cancellationToken);
+
+    private async Task<PlatformTenantRow?> RowAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (await db.Tenants.AsNoTracking().SingleOrDefaultAsync(tenant => tenant.Id == tenantId, cancellationToken) is not { } tenant) return null;
+        var now = timeProvider.GetUtcNow();
+        var members = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active)
+            .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new { member.Role, member.CreatedAt, user.DisplayName, user.Email, user.LastLoginAt }).ToListAsync(cancellationToken);
+        var owner = members.Where(member => member.Role == MembershipRole.Owner).OrderBy(member => member.CreatedAt).FirstOrDefault();
+        var stores = await Stores(db, tenantId).Select(connection => new { connection.Id, connection.Status, connection.LastErrorCode }).ToListAsync(cancellationToken);
+        var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
+        var lastOrderRead = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource).MaxAsync(cursor => cursor.LastSuccessAt, cancellationToken);
+        var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled), cancellationToken);
+        var state = tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
+        return new(tenant.Id, tenant.Code, tenant.DisplayName, state, await IsOwnAsync(db, tenantId, cancellationToken), owner?.DisplayName, owner?.Email, stores.Count,
+            stores.Count(store => stalled.Contains(store.Id) || store.Status is ConnectionStatus.Active or ConnectionStatus.Verified && store.LastErrorCode is not null),
+            members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt);
+    }
+
+    // The marketplace stores the workspace's own list shows; not the invoice provider, which reads no order.
+    private static IQueryable<PlatformConnection> Stores(AppDbContext db, Guid tenantId) => db.PlatformConnections.AsNoTracking()
+        .Where(connection => connection.TenantId == tenantId && connection.Status != ConnectionStatus.Hidden && connection.Status != ConnectionStatus.Deleted
+            && OrderReadStallPolicy.MarketplacePlatforms.Contains(connection.PlatformCode));
+
+    private static async Task<HashSet<Guid>> StalledAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        [.. (await OrderReadStalls.FindAsync(db, tenantId, now, cancellationToken)).Select(judged => judged.ConnectionId)];
+}
+
+public static class PlatformTenantStates
+{
+    public const string Active = "ACTIVE";
+    public const string Closed = "CLOSED";
+    // Open again; it sends no stock, price or product until its stores' orders are read (Tenant.SendHeldSince).
+    public const string ReadingOrders = "READING_ORDERS";
+}
+
+public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning }
+
+// Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
+// workspace. WaitingJobs: queued or waiting to retry.
+public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
+    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
+public sealed record PlatformTenantQueue(string Status, int Count);
+public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);
+public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
+public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);

@@ -195,6 +195,19 @@ Panel API açılana kadar kısa süre yanıt vermez. Arada çıkan bir alarm sun
 emaneti yenilemek gerekmez. Uygulama şifresinin de okunduğundan şüpheleniyorsanız onu Google hesabında iptal edip yenisini panelde
 Alarm Bildirimleri'ne yazın.
 
+### 2.9 Bir çalışma alanını (kiracıyı) kapat
+
+Kapatmak oturumlarını bitirir, işlerini durdurur, mağazalarını pasife alır; verisi durur (kılavuz 2. bölüm, "Kapalı çalışma alanı"). Panel açılıyorsa
+yönetici aynı işi panelin ucundan yapar; açılmıyorsa:
+
+```bash
+sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) \
+  dotnet api/MarketplaceHub.Api.dll tenant list
+# kapat: tenant disable <kod> "<neden>"   yeniden aç: tenant enable <kod> "<neden>"
+```
+
+Kod, listenin ilk sütunudur. Kurulum yöneticisinin üye olduğu çalışma alanı kapatılmaz (listede `(own)`): kapansa yönetici de giremezdi.
+
 ## 3. Kanıt saklama
 
 Kanıtlar sunucuda tek bir klasörde toplanır, sonra **şifreli** olarak sunucu dışına alınır. Kişisel veri

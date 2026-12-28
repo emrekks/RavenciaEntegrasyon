@@ -444,7 +444,7 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             var queued = Assert.Single((await StartAsync(seed, Approve)).Queued);
             await using var db = fixture.CreateContext();
-            Assert.True(await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(seed.TenantId, Guid.CreateVersion7(), "rb-closed", CancellationToken.None));
+            Assert.True(await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(seed.TenantId, Guid.CreateVersion7(), "test", "rb-closed", CancellationToken.None));
             await Assert.ThrowsAsync<TenantClosedException>(() => RunJobAsync(seed, port, queued.JobId));
             Assert.Empty(port.Commands);
             Assert.True(BackgroundRunItemStatuses.IsOpen((await db.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId)).Status));

@@ -561,6 +561,13 @@ export type ChangePasswordRequest = {
   newPassword: string
 }
 
+export type ChangeRequest = {
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
 export type ChannelOfferPanelFollowView = {
   updatedCount: number
 }
@@ -3539,6 +3546,66 @@ export type PlatformSaleRequestView = {
   request: string
   requestedAt: string
   outcome: string
+}
+
+export type PlatformTenantDetail = {
+  tenant: PlatformTenantRow
+  stores: PlatformTenantStore[]
+  queue: PlatformTenantQueue[]
+  errors: PlatformTenantError[]
+  history: PlatformTenantEvent[]
+}
+
+export type PlatformTenantError = {
+  code: string
+  count: number
+  lastAt?: null | string
+}
+
+export type PlatformTenantEvent = {
+  action: string
+  reason?: null | string
+  actorName?: null | string
+  at: string
+}
+
+export type PlatformTenantList = {
+  total: number
+  open: number
+  closed: number
+  failing: number
+  items: PlatformTenantRow[]
+}
+
+export type PlatformTenantQueue = {
+  status: string
+  count: number
+}
+
+export type PlatformTenantRow = {
+  id: string
+  code: string
+  displayName: string
+  state: string
+  own: boolean
+  ownerName?: null | string
+  ownerEmail?: null | string
+  stores: number
+  failingStores: number
+  lastLoginAt?: null | string
+  lastOrderReadAt?: null | string
+  waitingJobs: number
+  createdAt: string
+  closedAt?: null | string
+}
+
+export type PlatformTenantStore = {
+  platformCode: string
+  displayName: string
+  status: string
+  errorCode?: null | string
+  lastOrderReadAt?: null | string
+  orderReadStalled: boolean
 }
 
 export type PlusOfferView = {
@@ -8608,6 +8675,30 @@ export interface ApiOperations {
     response: OrderSummaryView
     errorStatus: 400 | 401 | 429 | 500
   }
+  getPlatformTenants: {
+    method: "GET"
+    path: "/api/v1/platform/tenants"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PlatformTenantList
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformTenantsById: {
+    method: "GET"
+    path: "/api/v1/platform/tenants/{id}"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PlatformTenantDetail
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
   getPriceStockMonitor: {
     method: "GET"
     path: "/api/v1/price-stock-monitor"
@@ -11733,6 +11824,42 @@ export interface ApiOperations {
     status: 200
     response: ShopifyOrderCsvImportResult
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdClose: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/close"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdReopen: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/reopen"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postPriceStockMonitorByConnectionIdInvalidOffersNoProblem: {
     method: "POST"

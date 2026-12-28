@@ -149,6 +149,7 @@ if (args is ["identity", "reset-password", var resetEmail, var resetReason])
     Console.Out.WriteLine($"Temporary password (change it at the next sign-in): {temporary}");
     return;
 }
+if (await PlatformTenantCommands.RunAsync(args, app.Services, Console.Out, CancellationToken.None)) return;
 
 app.UseForwardedHeaders();
 // Queue monitoring is for the server's own network (see FetchMetadata.IsFromServerNetwork). At the edge,
@@ -207,6 +208,7 @@ app.MapAiEndpoints();
 app.MapUserManagementEndpoints();
 app.MapSecurityPolicyEndpoints();
 app.MapWorkspaceInvitationEndpoints();
+app.MapPlatformTenantEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });

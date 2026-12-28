@@ -75,7 +75,7 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         static char Pick(string alphabet) => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
     }
 
-    private static void EnsureAuthorized(string reason)
+    internal static void EnsureAuthorized(string reason)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED"), "true", StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException("Break-glass OS authorization is absent.");

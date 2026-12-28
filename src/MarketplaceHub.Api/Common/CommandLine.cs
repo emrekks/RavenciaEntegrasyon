@@ -10,8 +10,10 @@ public static class CommandLine
     public static string? Refusal(string[] args) => args switch
     {
         ["identity", "reset-mfa" or "reset-password", { Length: > 0 }, { Length: > 0 }] => null,
+        ["tenant", "list"] or ["tenant", "disable" or "enable", { Length: > 0 }, { Length: > 0 }] => null,
         ["migrate"] or ["bootstrap"] or ["healthcheck"] => null,
         ["identity", ..] => "Usage: identity reset-password <e-mail> \"<reason>\" | identity reset-mfa <e-mail> \"<reason>\". Nothing was changed.",
+        ["tenant", ..] => "Usage: tenant list | tenant disable <code> \"<reason>\" | tenant enable <code> \"<reason>\". Nothing was changed.",
         ["migrate" or "bootstrap" or "healthcheck", ..] => $"Usage: {args[0]} (no arguments). Nothing was changed.",
         _ => null
     };

@@ -396,8 +396,14 @@ _Son doğrulama: 9 Aralık 2026._
   hesaba aittir, hiçbir rol vermez; Sahip olmak da yetmez. İlk satır, kurulumu yapan ilk Sahip'tir (`BootstrapService.cs`). `/api/v1/platform` altındaki
   her adres, okuma dahil, yalnız ona açıktır (`EndpointRules.cs` › `ApiGate.Platform`; `RoleAuthorizationMiddleware.cs` › `IsPlatformArea`): başkası 403
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
-  kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. O adreslerin altında henüz bir
-  uç, panelde de bir ekran yoktur.
+  kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Panelde henüz ekranı
+  yoktur; uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`):
+  - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
+    son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` mağazalarını, kuyruğunu, son 7 günün hata kodlarını ve kapatma geçmişini verir.
+    Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur.
+  - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
+    doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
+  - Panel açılmıyorsa aynı işi sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |
 |---|---|---|

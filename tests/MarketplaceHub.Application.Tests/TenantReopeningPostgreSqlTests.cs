@@ -369,7 +369,7 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
     private async Task<bool> CloseAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
-        return await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(tenantId, Guid.CreateVersion7(), Correlation, CancellationToken.None);
+        return await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(tenantId, Guid.CreateVersion7(), "test", Correlation, CancellationToken.None);
     }
 
     private async Task<bool> ReopenAsync(Guid tenantId) => await TryReopenAsync(tenantId) == TenantReopenResult.Reopened;
@@ -377,7 +377,7 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
     private async Task<TenantReopenResult> TryReopenAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
-        return await new TenantLifecycleService(db, TimeProvider.System).ReopenAsync(tenantId, Guid.CreateVersion7(), Correlation, CancellationToken.None);
+        return await new TenantLifecycleService(db, TimeProvider.System).ReopenAsync(tenantId, Guid.CreateVersion7(), "test", Correlation, CancellationToken.None);
     }
 
     private async Task<bool> AdvanceAsync(Guid tenantId, TimeProvider? clock = null)

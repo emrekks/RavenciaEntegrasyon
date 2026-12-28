@@ -104,7 +104,7 @@ public sealed class TenantClosingWriteUnderWayPostgreSqlTests(PostgreSqlTenantIs
     private async Task CloseAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
-        Assert.True(await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(tenantId, Guid.CreateVersion7(), "under-way", CancellationToken.None));
+        Assert.True(await new TenantLifecycleService(db, TimeProvider.System).CloseAsync(tenantId, Guid.CreateVersion7(), "test", "under-way", CancellationToken.None));
     }
 
     // Takes the link and shows the package as invoiced from then on.

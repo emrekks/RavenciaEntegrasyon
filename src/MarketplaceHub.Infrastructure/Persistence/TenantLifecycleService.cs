@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The one writer of Tenant.Status after a tenant exists. Nothing in the panel calls it yet.
+// The one writer of Tenant.Status after a tenant exists, called by PlatformTenantService.
 // The caller runs it in a scope of the tenant it closes (CreateTenantScope), never in the scope of whoever asked for it.
 public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timeProvider)
 {
@@ -17,7 +17,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     // ended (their phones go with the next push pass, PushDeviceStore.RemoveOfEndedSessionsAsync). No call to a marketplace: the webhooks stay
     // registered and their deliveries are answered, not processed, as for any passive store. Jobs are not touched: queued ones wait, a running one loses its lease at its next heartbeat.
     // False: there is no such tenant, or it is closed already.
-    public async Task<bool> CloseAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    public async Task<bool> CloseAsync(Guid tenantId, Guid? actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -41,7 +41,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         }
         await db.UserSessions.Where(session => session.TenantId == tenantId && session.State != SessionState.Revoked)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
-        Audit(tenantId, actorUserId, ClosedAction, "closed", correlationId, now);
+        Audit(tenantId, actorUserId, ClosedAction, reason, correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
@@ -52,7 +52,7 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     // TenantReopeningService has read the test's outcome; one that was passive before the closing is not touched.
     // A write or a reset that was running at the closing is waited for (StillRunning): it may yet come back to the queue, and what is stopped
     // here is only what waits in it. Nothing of a closed tenant is leased, so it is over within its lease.
-    public async Task<TenantReopenResult> ReopenAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    public async Task<TenantReopenResult> ReopenAsync(Guid tenantId, Guid? actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -77,14 +77,14 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         }
         (tenant.Status, tenant.SendHeldSince, tenant.UpdatedAt) = (RecordStatus.Active, now, now);
         tenant.BumpVersion();
-        Audit(tenantId, actorUserId, ReopenedAction, "reopened", correlationId, now);
+        Audit(tenantId, actorUserId, ReopenedAction, reason, correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         await JobStateMachine.RestartWaitsAsync(db.IntegrationJobs.Where(job => job.TenantId == tenantId), now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return TenantReopenResult.Reopened;
     }
 
-    private void Audit(Guid tenantId, Guid actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
+    private void Audit(Guid tenantId, Guid? actorUserId, string action, string reason, string correlationId, DateTimeOffset now) => db.AuditLogs.Add(new AuditLog
     {
         TenantId = tenantId,
         ActorUserId = actorUserId,

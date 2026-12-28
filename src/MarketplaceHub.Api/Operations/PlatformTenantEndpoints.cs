@@ -1,0 +1,58 @@
+using MarketplaceHub.Api.Common;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+
+namespace MarketplaceHub.Api.Operations;
+
+// The installation's workspaces, for the platform administrator alone (ApiGate.Platform; no screen calls it yet).
+//   GET  /api/v1/platform/tenants               every workspace with its state
+//   GET  /api/v1/platform/tenants/{id}          its stores, queue, error codes and what was done to it
+//   POST /api/v1/platform/tenants/{id}/close    Kapat (TenantLifecycleService.CloseAsync)
+//   POST /api/v1/platform/tenants/{id}/reopen   Aktif Et (TenantLifecycleService.ReopenAsync)
+// Closing and reopening ask for the password (and the code) again. The same work from the server: PlatformTenantCommands.
+public static class PlatformTenantEndpoints
+{
+    public const int ReasonLength = 512;
+
+    public sealed record ChangeRequest(string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
+
+    public static IEndpointRouteBuilder MapPlatformTenantEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/platform/tenants").WithGates(ApiGate.Platform, ApiGate.Platform);
+        group.MapGet("", async (PlatformTenantService tenants, HttpContext http) => Results.Ok(await tenants.ListAsync(http.RequestAborted))).Produces<PlatformTenantList>();
+        group.MapGet("/{id:guid}", async (Guid id, PlatformTenantService tenants, HttpContext http) =>
+            await tenants.DetailAsync(id, http.RequestAborted) is { } detail ? Results.Ok(detail) : Answer(PlatformTenantChange.NotFound)).Produces<PlatformTenantDetail>();
+        group.MapPost("/{id:guid}/close", (Guid id, ChangeRequest request, PlatformTenantService tenants, HttpContext http, UserManager<ApplicationUser> users,
+                IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+                ChangeAsync(request, http, users, protection, totp, hasher, time, (actor, reason) => tenants.CloseAsync(id, actor, reason, http.TraceIdentifier, http.RequestAborted)))
+            .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("closes an open workspace; a repeat finds it closed and changes nothing").Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/{id:guid}/reopen", (Guid id, ChangeRequest request, PlatformTenantService tenants, HttpContext http, UserManager<ApplicationUser> users,
+                IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+                ChangeAsync(request, http, users, protection, totp, hasher, time, (actor, reason) => tenants.ReopenAsync(id, actor, reason, http.TraceIdentifier, http.RequestAborted)))
+            .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("reopens a closed workspace; a repeat finds it open and changes nothing").Produces(StatusCodes.Status204NoContent);
+        return endpoints;
+    }
+
+    private static async Task<IResult> ChangeAsync(ChangeRequest request, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        Func<Guid, string, Task<PlatformTenantChange>> change)
+    {
+        if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is 0 or > ReasonLength) return ApiProblems.Of(null, "INVALID_REQUEST", $"Nedeni yazın (en çok {ReasonLength} karakter).", 400);
+        if (await AuthEndpoints.ReauthenticateAsync(new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time) is { } refusal) return refusal;
+        return Answer(await change(session.UserId, reason));
+    }
+
+    private static IResult Answer(PlatformTenantChange outcome) => outcome switch
+    {
+        PlatformTenantChange.NotFound => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Kiracı bulunamadı.", 404),
+        PlatformTenantChange.Own => ApiProblems.Of(null, "PLATFORM_TENANT_IS_OWN", "Kendi çalışma alanınız kapatılamaz.", 409),
+        PlatformTenantChange.StillRunning => ApiProblems.Of(null, "PLATFORM_TENANT_STILL_RUNNING", "Kapatılırken başlamış bir gönderim henüz bitmedi; birkaç dakika sonra yeniden deneyin.", 409),
+        _ => Results.NoContent()
+    };
+}

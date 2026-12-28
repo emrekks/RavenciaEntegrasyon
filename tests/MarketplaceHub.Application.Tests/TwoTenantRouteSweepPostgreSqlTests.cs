@@ -181,6 +181,10 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         [
             "POST /api/v1/auth/login", "POST /api/v1/auth/mfa/challenge", "POST /api/v1/auth/mfa/confirm", "DELETE /api/v1/auth/sessions/{id:guid}",
         ],
+        ["The platform administrator's alone, whatever the role; PlatformTenantsPostgreSqlTests hold who gets in and what the answers name"] =
+        [
+            "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "POST /api/v1/platform/tenants/{id:guid}/close", "POST /api/v1/platform/tenants/{id:guid}/reopen",
+        ],
         ["Takes an uploaded file"] =
         [
             "POST /api/v1/connections/{connectionId:guid}/ad-reports", "POST /api/v1/connections/{connectionId:guid}/commission-tariffs", "POST /api/v1/connections/{connectionId:guid}/promotion-offers", "POST /api/v1/invoices/{id:guid}/documents/manual",
