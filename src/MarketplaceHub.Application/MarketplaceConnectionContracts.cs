@@ -2,8 +2,7 @@ namespace MarketplaceHub.Application;
 
 // LastErrorCode is the last refused test or sync read (cleared by the next successful test); LastErrorAt is when the
 // last job attempt failed with that code (null when no such attempt is found). DisabledAt is when it was last disabled.
-// PanelInvoices: whether a Trendyol order's invoice may be issued in the panel (MarketplaceInvoiceCreationPolicy); null on every other platform.
-public sealed record ConnectionView(Guid Id, Guid PublicId, string PlatformCode, string Environment, string DisplayName, string ExternalStoreId, string Status, string ApiVersion, DateTimeOffset? LastTestedAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode, bool HasCredential, bool ExternalWritesEnabled, long Version, bool InvoiceCreationEnabled = true, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, DateTimeOffset? DisabledAt = null, DateTimeOffset? LastErrorAt = null, string? WebhookNotice = null, string? WebhookNoticeCode = null, bool? PanelInvoices = null);
+public sealed record ConnectionView(Guid Id, Guid PublicId, string PlatformCode, string Environment, string DisplayName, string ExternalStoreId, string Status, string ApiVersion, DateTimeOffset? LastTestedAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode, bool HasCredential, bool ExternalWritesEnabled, long Version, bool InvoiceCreationEnabled = true, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, DateTimeOffset? DisabledAt = null, DateTimeOffset? LastErrorAt = null, string? WebhookNotice = null, string? WebhookNoticeCode = null);
 // What WebhookNotice says of the webhook after Pasife Al or activation: it did not open or close with the connection (and is
 // tried again hourly), or Hepsiburada's, registered by hand, stays as it is.
 public static class WebhookNoticeCodes
@@ -24,7 +23,7 @@ public static class IntegratorIdentity
 public sealed record CreateConnectionCommand(string DisplayName, string Environment, string ExternalStoreId, string ApiVersion, string? PlatformCode = null, string? ShopifyAccessToken = null, string? HepsiburadaServiceKey = null, string? N11AppKey = null, string? N11AppSecret = null, string? PazaramaClientId = null, string? PazaramaClientSecret = null, string? PttAvmUsername = null, string? PttAvmPassword = null, string? ShopifyClientId = null, string? ShopifyClientSecret = null);
 // N11ShipmentTemplate and N11PreparingDay are the n11 product create settings; null keeps the
 // saved value and an empty template clears it.
-public sealed record UpdateConnectionCommand(string DisplayName, string? Environment = null, string? ExternalStoreId = null, bool? ExternalWritesEnabled = null, bool? InvoiceCreationEnabled = null, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, bool? PanelInvoices = null);
+public sealed record UpdateConnectionCommand(string DisplayName, string? Environment = null, string? ExternalStoreId = null, bool? ExternalWritesEnabled = null, bool? InvoiceCreationEnabled = null, string? N11ShipmentTemplate = null, int? N11PreparingDay = null);
 // Sipariş Masrafları of an own store (Shopify): what one order costs the shop. Null figures: none entered. Saved: the shop's own were saved
 // (the installation's own shop is costed at its built-in figures until then).
 public sealed record StoreOrderCostsView(decimal? Cargo, decimal? CardPercent, decimal? CardFixed, decimal? PlatformPercent, bool PaysReturnCargo, bool Saved, long Version);

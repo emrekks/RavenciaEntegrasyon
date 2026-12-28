@@ -24,7 +24,6 @@ export function testConnection(overrides: Partial<Connection> & Pick<Connection,
     lastErrorAt: null,
     webhookNotice: null,
     webhookNoticeCode: null,
-    panelInvoices: null,
     ...overrides
   }
 }

@@ -4,8 +4,6 @@ export type InvoiceCreationCandidate = {
   invoiceStatus: string
   canCreateInvoice: boolean
   invoiceCreationEnabled: boolean
-  /** A new invoice of the order may be issued in the panel: off for a Trendyol connection until its own setting is on. */
-  panelInvoices: boolean
 }
 
 export type InvoiceProviderConnection = { id: string; platformCode: string; environment: string; status: string; hasCredential: boolean }
@@ -18,14 +16,6 @@ const code = (value: string) => value.trim().toUpperCase()
 
 /** The connection's "Faturalama" switch's own text (MarketplaceInvoiceCreationPolicy.DisabledMessage on the server). */
 export const invoiceCreationSwitchOffReason = 'Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.'
-
-/** The same for Trendyol's own setting (MarketplaceInvoiceCreationPolicy.PanelInvoicesOffMessage). */
-export const panelInvoicesOffReason = 'Trendyol siparişine panelden fatura kesme bu bağlantının ayarlarında kapalı. Entegrasyonlar bölümünden, Trendyol’un Faturalama sekmesinden açılır.'
-
-/** Whether an order's new invoice may be issued in the panel, from its connection; a Trendyol connection that is not read yet reads off. */
-export function panelInvoicesOf(platformCode: string, connection: { panelInvoices?: boolean | null } | undefined) {
-  return connection ? connection.panelInvoices !== false : code(platformCode) !== 'TRENDYOL'
-}
 
 /** A resend to E-Faturam the connection's switch holds back, as the server's preview does; an issued invoice's delivery is not held. */
 export function isInvoiceRetryHeldBySwitch(item: InvoiceCreationCandidate) {
@@ -52,7 +42,7 @@ export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, provi
   // Existing invoices open a read-only preview. The server decides whether
   // delivery or fiscal retry is safe using the original provider and gates.
   if (item.invoiceId) return retryableInvoiceStatuses.has(code(item.invoiceStatus)) && !isInvoiceRetryHeldBySwitch(item)
-  if (!item.panelInvoices || !item.invoiceCreationEnabled) return false
+  if (!item.invoiceCreationEnabled) return false
   if (code(item.platformCode) === 'SHOPIFY') return item.canCreateInvoice
   if (!providerHasCredential) return false
   return item.canCreateInvoice
@@ -62,7 +52,6 @@ export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, provi
 export function isInvoiceCreationActionVisible(item: InvoiceCreationCandidate) {
   if (item.invoiceId) return retryableInvoiceStatuses.has(code(item.invoiceStatus)) && !isInvoiceRetryHeldBySwitch(item)
   return code(item.platformCode) !== 'SHOPIFY'
-    && item.panelInvoices
     && item.invoiceCreationEnabled
     && item.canCreateInvoice
 }

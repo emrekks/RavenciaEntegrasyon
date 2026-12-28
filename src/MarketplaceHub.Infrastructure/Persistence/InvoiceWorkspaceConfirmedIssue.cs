@@ -182,7 +182,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         var created = await drafts.CreateDraftAsync(tenantId,
             new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged,
                 InvoiceVatRateConflictPolicy.Choices(preview.VatRateConflicts), InvoiceRemovedUnitChoicePolicy.Choices(preview.RemovedUnits)),
-            orderDraftKey, cancellationToken, redraft: redraftedInvoiceId is not null);
+            orderDraftKey, cancellationToken);
         if (!created.Succeeded)
         {
             await transaction.RollbackAsync(cancellationToken);

@@ -8,7 +8,7 @@ import { type InvoiceWorkspace, displayInvoiceOrderNumber, invoiceCustomerDispla
 // Sentences the closing of a cancelled or refused invoice says with and without a new invoice after it.
 const cancelledOnly = 'Portalda iptal edilmemiş bir fatura için bunu yapmayın.'
 const readAgain = 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır'
-const notInPanel = 'Trendyol siparişine panelden fatura kesme kapalı olduğu için yenisi panelden kesilemez.'
+const notInPanel = 'Bu bağlantıda fatura oluşturma kapalı olduğu için yenisi panelden kesilemez.'
 
 const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; confirm: string; tone: 'primary' | 'warn' | 'danger'; note: string }> = {
   delivered: { title: 'Pazaryerinde Gördüm, Tamamla', confirm: 'Faturayı Tamamla', tone: 'primary' as const, note: 'Onaylarsanız fatura tamamlandı olarak işaretlenir ve tekrar gönderilmez.' },
@@ -40,7 +40,7 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
   },
 }
 
-// The same two for an order whose new invoice is not issued in the panel (Trendyol with its setting off): only the record closes.
+// The same two for an order whose new invoice is not issued in the panel (its connection's switch off): only the record closes.
 const closeOnlyCopy: Partial<typeof manualConfirmationCopy> = {
   replace: {
     title: 'Portalda İptal Ettim', confirm: 'İptal Edildi, Kaydı Kapat', tone: 'warn' as const,
@@ -54,7 +54,7 @@ const closeOnlyCopy: Partial<typeof manualConfirmationCopy> = {
 
 // The manual invoice confirmations, formerly browser dialogs: the order, the invoice and what the choice does.
 export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch = false, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean; onCancel: () => void; onConfirm: () => void }) {
-  const copy = (item.panelInvoices ? undefined : closeOnlyCopy[kind]) ?? manualConfirmationCopy[kind]
+  const copy = (item.invoiceCreationEnabled ? undefined : closeOnlyCopy[kind]) ?? manualConfirmationCopy[kind]
   const searchRequired = kind === 'noRemote' && (orderNumberSearch || needsOrderNumberSearch(item))
   const [searched, setSearched] = useState(false)
   const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
@@ -65,7 +65,7 @@ export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch =
     : kind === 'replace'
       ? `${orderNumber} için ${item.invoiceNumber ?? 'mevcut'} numaralı faturayı E-Faturam portalında iptal ettiniz mi?`
       : kind === 'replaceRejected'
-        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. ${item.panelInvoices ? 'Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?' : 'Bu kayıt kapatılsın mı?'}`
+        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. ${item.invoiceCreationEnabled ? 'Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?' : 'Bu kayıt kapatılsın mı?'}`
       : kind === 'retryDelivery'
         ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
         : searchRequired

@@ -1083,13 +1083,7 @@
 ~          "Refused": "IDEMPOTENCY_KEY_REUSED",
 =1
 ~          "Text": "Bu istek anahtarı başka bir siparişin faturası için kullanılmış; fatura taslağı oluşturulmadı. Sayfayı yenileyip yeniden deneyin.",
-=39
-@ 1931-1967 "invoice-creation-switched"→"trendyol-panel-invoices"  [trendyol-panel-invoices-off]
-=5
-~          "Refused": "TRENDYOL_PANEL_INVOICES_OFF",
-=1
-~          "Text": "Trendyol siparişine panelden fatura kesme bu bağlantının ayarlarında kapalı. Entegrasyonlar bölümünden, Trendyol’un Faturalama sekmesinden açılır.",
-=28
+=38
 ~  }
 +]
 +

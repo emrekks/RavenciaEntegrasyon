@@ -34167,12 +34167,6 @@
               "null",
               "string"
             ]
-          },
-          "panelInvoices": {
-            "type": [
-              "null",
-              "boolean"
-            ]
           }
         }
       },
@@ -37993,7 +37987,6 @@
           "platformCode",
           "platformDisplayName",
           "invoiceCreationEnabled",
-          "panelInvoices",
           "environment",
           "fiscalStatus",
           "platformInvoiceStatus",
@@ -38141,10 +38134,6 @@
             "default": "Trendyol"
           },
           "invoiceCreationEnabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "panelInvoices": {
             "type": "boolean",
             "default": true
           },
@@ -60419,12 +60408,6 @@
               "string"
             ],
             "format": "int32"
-          },
-          "panelInvoices": {
-            "type": [
-              "null",
-              "boolean"
-            ]
           }
         }
       },

@@ -14,7 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const connection: ApiAnswer<'getConnectionsById'> = {
     id: 'h1', publicId: 'h1', platformCode: 'HEPSIBURADA', environment: 'PRODUCTION', displayName: 'Hepsiburada Test', externalStoreId: '9999', status: 'ACTIVE', apiVersion: 'V1',
     lastTestedAt: null, lastSuccessAt: null, lastErrorCode: null, hasCredential: true, externalWritesEnabled: true, version: 1, invoiceCreationEnabled: false,
-    n11ShipmentTemplate: null, n11PreparingDay: null, disabledAt: null, lastErrorAt: null, webhookNotice: null, webhookNoticeCode: null, panelInvoices: null
+    n11ShipmentTemplate: null, n11PreparingDay: null, disabledAt: null, lastErrorAt: null, webhookNotice: null, webhookNoticeCode: null
   }
   const capability = (code: string, supportLevel: string, verifiedForConnection: boolean): ApiAnswer<'getConnectionsByIdCapabilities'>[number] => (
     { code, supportLevel, apiVersion: 'V1', environment: 'PRODUCTION', storeScope: '9999', sourceUrl: null, verifiedAt: at, constraintsJson: null, evidenceNote: null, version: 1, verifiedForConnection }

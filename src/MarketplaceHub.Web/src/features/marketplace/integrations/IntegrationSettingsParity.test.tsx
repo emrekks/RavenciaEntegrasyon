@@ -6,19 +6,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
-const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, panelInvoices: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, panelInvoices: apiState.platformCode === 'TRENDYOL' ? apiState.panelInvoices : null, version: 3 })
+  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
   const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_MEDIUM', true), policy('ORDER_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true), ...apiState.extraPolicies].map(item => ({ ...(item as Record<string, unknown>), ...apiState.overrides[(item as { resourceType: string }).resourceType] }))
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
     if (path === '/connections/c1' && method === 'PATCH') {
-      const body = JSON.parse(String(init?.body)) as { invoiceCreationEnabled?: boolean; panelInvoices?: boolean }
-      if (body.panelInvoices !== undefined) apiState.panelInvoices = body.panelInvoices
+      const body = JSON.parse(String(init?.body)) as { invoiceCreationEnabled?: boolean }
       if (body.invoiceCreationEnabled !== undefined) apiState.invoiceCreationEnabled = body.invoiceCreationEnabled
       return connection()
     }
@@ -57,7 +56,7 @@ const fullStockWindow = () => document.querySelector('.rr-modal.fsr-window')
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.calls = []
-  apiState.invoiceCreationEnabled = false; apiState.panelInvoices = false
+  apiState.invoiceCreationEnabled = false
   apiState.externalWritesEnabled = true
   apiState.groupConflict = false
   apiState.fullRun = null
@@ -295,16 +294,11 @@ describe('integration settings parity', () => {
     expect(JSON.parse(save.body!)).toMatchObject({ invoiceCreationEnabled: true })
   })
 
-  it('Trendyol asks apart whether its orders are invoiced in the panel, after the Faturalama switch', async () => {
+  it('Trendyol has the one switch too, with a warning about a second invoice', async () => {
     await renderFor('TRENDYOL')
     openSection('Faturalama')
-    const switches = () => [...container.querySelectorAll<HTMLInputElement>('.invoice-creation-setting-panel input[role="switch"]')]
-    expect(switches().map(toggle => [toggle.checked, toggle.disabled])).toEqual([[false, false], [false, true]])
-    await act(async () => { switches()[0].click() }); await settle()
+    expect(container.querySelectorAll('.invoice-creation-setting-panel input[role="switch"]')).toHaveLength(1)
     expect(container.textContent).toContain('yoksa aynı siparişe iki fatura çıkabilir')
-    await act(async () => { switches()[1].click() }); await settle()
-    expect(JSON.parse(apiState.calls.filter(call => call.method === 'PATCH').at(-1)!.body!)).toEqual({ displayName: 'TRENDYOL Mağaza', panelInvoices: true })
-    expect(switches().map(toggle => toggle.checked)).toEqual([true, true])
   })
 
   it('Shopify shows a Faturalama switch the seller can turn on', async () => {

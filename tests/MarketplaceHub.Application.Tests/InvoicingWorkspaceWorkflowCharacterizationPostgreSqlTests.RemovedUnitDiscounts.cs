@@ -56,7 +56,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     private World MappedWorld(string code, string platformCode, RemoteOrder remote)
     {
         var world = NewWorld(code, platformCode, remote.NetAmount);
-        world.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true,"PanelInvoices":true}""";
+        world.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true}""";
         world.Lines.Clear();
         foreach (var line in remote.Lines)
         {

@@ -548,8 +548,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 connection.PlatformCode,
                 connection.DisplayName,
                 MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson),
-                connection.Environment,
-                MarketplaceInvoiceCreationPolicy.PanelInvoices(connection.PlatformCode, connection.SettingsJson) != false));
+                connection.Environment));
     }
 
     // includeMarked: İncelenecekler also lists the rows marked handled for their current reason (its "Çözüldü Olarak
@@ -780,8 +779,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 InvoiceWorkspaceLabels.ResolveInvoiceNumber(invoice?.InvoiceNumber, package.MarketplaceInvoiceNumber), InvoiceLabelPolicy.IsAwaitingInvoiceLabel(invoiceStatus),
                 order.ShipmentAddressSnapshotJson, order.InvoiceAddressSnapshotJson, workspaceLines, invoice?.LastErrorCode, deliveryState?.Status ?? deliveryAttempt?.Status,
                 deliveryState?.ExternalReference ?? deliveryAttempt?.ExternalReference, invoice is not null && invoiceDocumentIds.Contains(invoice.Id), connection?.PlatformCode ?? PlatformCodes.Trendyol,
-                connection?.DisplayName ?? "Trendyol", connection is not null && MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson),
-                MarketplaceInvoiceCreationPolicy.PanelInvoices(connection?.PlatformCode, connection?.SettingsJson) != false, invoiceReadIssue?.Code,
+                connection?.DisplayName ?? "Trendyol", connection is not null && MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson), invoiceReadIssue?.Code,
                 invoiceReadIssue?.Summary, connection?.Environment ?? "UNKNOWN", package.MarketplaceInvoiceUrl, ManualInvoiceStatus: InvoiceLabelPolicy.HandSetInvoiceStatus(package.ManualInvoiceStatus),
                 InvoiceType: invoice?.InvoiceType);
         }).Where(x => x is not null).Select(x => x!).ToList();
