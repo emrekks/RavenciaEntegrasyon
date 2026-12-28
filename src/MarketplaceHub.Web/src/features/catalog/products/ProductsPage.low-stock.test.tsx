@@ -46,7 +46,7 @@ it('never shows the list of the last opening while the new one is read', async (
   state.LOW = [colour('Bej', 0)]
   show()
   await open()
-  await waitFor(() => text().includes('1 model, 1 katalog kaydı, 2 eksik varyant'))
+  await waitFor(() => text().includes('1 model, 1 renk, 2 eksik varyant'))
   await press('Kapat', modal()!)
   await waitFor(() => modal() === null)
 
@@ -57,7 +57,7 @@ it('never shows the list of the last opening while the new one is read', async (
   expect(text()).toContain('Düşük stok ürünleri yükleniyor…')
   expect(text()).not.toContain('eksik varyant')
   await release()
-  await waitFor(() => text().includes('1 model, 1 katalog kaydı, 2 eksik varyant'))
+  await waitFor(() => text().includes('1 model, 1 renk, 2 eksik varyant'))
   await openModel()
   expect(text()).toContain('Lacivert')
   expect(text()).not.toContain('Bej')
@@ -93,5 +93,29 @@ it('keeps the open window on screen while a stock change reads it again', async 
   await stockChanged()
   expect(text()).toContain('4 eksik varyant')
   await release()
-  await waitFor(() => text().includes('1 model, 1 katalog kaydı, 2 eksik varyant'))
+  await waitFor(() => text().includes('1 model, 1 renk, 2 eksik varyant'))
+})
+
+// A card that holds the whole model stood as one row named after its first colour, with the sold-out sizes of the other colours counted there.
+it('lists a card of many colours by its colours, each with its own sold-out sizes', async () => {
+  const whole = testProduct({ id: 'p-all', title: 'Triko Kazak', modelCode: 'RYP001', familyKey: 'model:b1:ryp001', primaryImageUrl: 'https://cdn.example.test/bej.jpg',
+    variants: ([['Bej', [1, 1, 1, 1]], ['Lacivert', [0, 0, 0, 1]], ['Pembe', [1, 1, 0, 1]]] as const).flatMap(([name, counts]) => counts.map((onHand, index) =>
+      testVariant({ id: `${name}-${index}`, productId: 'p-all', sku: `RYP001-${name}-${index}`, modelCode: 'RYP001', optionSignature: `Renk:${name}|Beden:${['L', 'XL', '2XL', '3XL'][index]}`, onHand }))) })
+  state.LOW = [whole]
+  state.GAP = [whole]
+  show()
+  await open()
+  await waitFor(() => text().includes('1 model, 1 renk, 3 eksik varyant'))
+  await openModel()
+  const rows = () => [...modal()!.querySelectorAll<HTMLElement>('.rr-lowc-h')].map(row => row.textContent)
+  expect(rows()).toEqual(['Lacivert3 eksik varyant'])
+  // No picture of its own: the neutral mark, never another colour's.
+  expect(modal()!.querySelector('.rr-lowc img')).toBeNull()
+  await act(async () => modal()!.querySelector<HTMLButtonElement>('.rr-lowc-h')!.click())
+  expect([...modal()!.querySelectorAll('.rr-lowv b')].map(size => size.textContent)).toEqual(['Beden: 2XL', 'Beden: L', 'Beden: XL'])
+
+  await press('Tükenen Varyantlar', modal()!)
+  await waitFor(() => text().includes('1 model, 2 renk, 4 eksik varyant'))
+  await openModel()
+  expect(rows()).toEqual(['Lacivert3 eksik varyant', 'Pembe1 eksik varyant'])
 })

@@ -121,9 +121,9 @@ public sealed class LowStockListViewsPostgreSqlTests(PostgreSqlTenantIsolationFi
         }
     }
 
-    // The live check that says what the window should show (.github/live-checks/low-stock.sql) counts what the window counts:
-    // the models, cards and sold-out variants of the LOW list; a draft adds nothing, and a sold-out variant whose model holds
-    // the same options again with stock is told apart.
+    // The live check that says what the window should show (.github/live-checks/low-stock.sql) counts what the window counts: the
+    // models, colours and sold-out variants of the LOW list; a draft adds nothing, a card of several colours counts by its low
+    // colours, and a sold-out variant whose model holds the same options again with stock is told apart.
     [PostgreSqlFact]
     public async Task TheLiveCheckCountsWhatTheWindowShows()
     {
@@ -138,22 +138,25 @@ public sealed class LowStockListViewsPostgreSqlTests(PostgreSqlTenantIsolationFi
         var low = await ListAllAsync(db, tenantId, "LOW", 200);
         var after = await LiveCheckAsync(db);
         Assert.NotEmpty(low);
-        Assert.Equal([low.Select(view => view.FamilyKey).Distinct().Count(), low.Count, low.SelectMany(view => view.Variants).Count(variant => variant.OnHand <= 0m), 0L],
-            after.Zip(before, (now, then) => now - then));
+        long soldOut = low.SelectMany(view => view.Variants).Count(variant => variant.OnHand <= 0m);
+        Assert.Equal([low.Select(view => view.FamilyKey).Distinct().Count(), low.Count, soldOut, low.Count, 0L, soldOut, 0L], after.Zip(before, (now, then) => now - then));
 
-        // A second card of a colour, its variants with the options of the first one's, all in stock.
-        var soldOut = low[0].Variants.Count(variant => variant.OnHand <= 0m);
+        // One more card of a low model: a colour of the first card again, all in stock, one sold out in every size and one in a single size.
         var source = await db.Products.AsNoTracking().SingleAsync(product => product.Id == low[0].Id);
-        var twin = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = source.Title, Description = "", BrandId = source.BrandId, FamilyId = source.FamilyId, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
-        db.Products.Add(twin);
-        foreach (var variant in low[0].Variants)
+        var signatures = low[0].Variants.Select(variant => (variant.OptionSignature, Stock: 1m))
+            .Concat([("Renk: Pudra | Beden: S", 0m), ("Renk: Pudra | Beden: M", 0m), ("Renk: Petrol | Beden: S", 0m), ("Renk: Petrol | Beden: M", 1m), ("Renk: Petrol | Beden: L", 1m)]);
+        var many = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = source.Title, Description = "", BrandId = source.BrandId, FamilyId = source.FamilyId, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+        db.Products.Add(many);
+        foreach (var (signature, stock) in signatures)
         {
-            var copy = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = twin.Id, Sku = $"{variant.Sku}-2", SkuNormalized = $"{variant.Sku}-2".ToUpperInvariant(), ModelCode = variant.ModelCode, OptionSignature = variant.OptionSignature, Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
-            db.ProductVariants.Add(copy);
-            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = copy.Id, LocationCode = "MAIN", OnHand = 1m, Available = 1m, ProjectionVersion = 1, Version = 1 });
+            var sku = $"MANY-{Guid.NewGuid():N}";
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = many.Id, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), ModelCode = low[0].ModelCode, OptionSignature = signature, Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = stock, Available = stock, ProjectionVersion = 1, Version = 1 });
         }
         await db.SaveChangesAsync();
-        Assert.Equal(soldOut, (await LiveCheckAsync(db))[3] - after[3]);
+        Assert.Equal([0L, 1L, 2L, 1L, 1L, 3L, low[0].Variants.Count(variant => variant.OnHand <= 0m)], (await LiveCheckAsync(db)).Zip(after, (now, then) => now - then));
+        Assert.Contains(many.Id, (await ListAllAsync(db, tenantId, "LOW", 200)).Select(view => view.Id));
     }
 
     private static async Task<long[]> LiveCheckAsync(AppDbContext db)

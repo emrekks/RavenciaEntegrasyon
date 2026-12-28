@@ -240,6 +240,7 @@ Süresi dolmuş (1 saat) sayfa adresi 1. sayfayı açar; yeni süzgeç yüklenir
 renk kartı; Taslak ve Satışa Kapalı model sayar.
 **Düşük Stok** kartı pencereyi açar: **Düşük Stok Renkleri** ve **Tükenen Varyantlar**. Liste her açılışta ve sekme değişince sunucudan yeniden
 okunur; okunana kadar "yükleniyor" yazar, önceki açılışın listesi gösterilmez (`LowStockDetailsModal.tsx` › `LowStockDetailsModal`).
+Satır renktir: birden çok renk taşıyan kart renklerine bölünür, yalnız kurala uyan renkler kendi biten bedenleriyle listelenir (`LowStockDetailsModal.tsx` › `colourRows`).
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
 iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kodu alana yazıp arar (`ProductSearchField.tsx` › `ProductSearchField`).

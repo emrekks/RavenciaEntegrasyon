@@ -10,7 +10,7 @@ import { RrError, RrIcon, RrLoading, RrModal, RrThumb } from '../../../shared/ui
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import { colourFirstOptions } from '../variant-option-matching'
-import { Product, Variant, formatCatalogOptionLabel, isColorOptionName, isVariantOptionName, preferredColorOption, variantOptionEntries } from '../shared'
+import { Product, Variant, formatCatalogOptionLabel, isColorOptionName, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
 import { groupByFamily } from './product-family-key'
 import { productGroupImage } from './product-group-image'
 import { variantAxisParts } from './ProductQuickEditModal'
@@ -25,6 +25,25 @@ type LowStockSort = 'NEWEST' | 'MODEL_ASC' | 'MODEL_DESC' | 'MISSING_DESC' | 'MI
 const trBase = new Intl.Collator('tr', { sensitivity: 'base' })
 const trNumeric = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' })
 
+// One row per colour. Most catalog cards hold one colour, but an imported card may hold several: as one row it would be
+// named after its first colour, with the sold-out sizes of every colour beside that name. It is split into its colours, and only those the
+// list is about stay: in Düşük Stok Renkleri the ones with at least half their variants sold out (the server's rule, ProductStockPolicy.IsLowStock), in Tükenen Varyantlar the
+// ones with any. A card of one colour is passed on as it is.
+function colourRows(products: Product[], mode: 'LOW' | 'GAP'): Product[] {
+  return products.flatMap(product => {
+    const byColour = new Map<string, Variant[]>()
+    for (const variant of product.variants) {
+      const colour = variantColorKey(variant) ?? ''
+      byColour.set(colour, [...byColour.get(colour) ?? [], variant])
+    }
+    if (byColour.size < 2) return [product]
+    return [...byColour].flatMap(([colour, variants]) => {
+      const soldOut = variants.filter(variant => variant.onHand <= 0).length
+      if (soldOut < (mode === 'LOW' ? Math.floor((variants.length + 1) / 2) : 1)) return []
+      return [{ ...product, id: `${product.id}:${colour}`, variants, primaryImageUrl: variants.flatMap(variant => variant.mediaUrls ?? [])[0] ?? null }]
+    })
+  })
+}
 // One card per model family: brand + model code, by the server's key (another brand's cards with the same code stay apart).
 function lowStockGroups(products: Product[]): LowStockGroup[] {
   return groupByFamily(products).map(({ id, members }) => ({
@@ -242,7 +261,8 @@ export function LowStockDetailsModal({ onClose, onImageClick }: { onClose: () =>
     gcTime: 0,
     refetchOnWindowFocus: true
   })
-  const products = query.data?.items ?? noProducts
+  const items = query.data?.items ?? noProducts
+  const products = useMemo(() => colourRows(items, mode), [items, mode])
   // The models are grouped and indexed once per answer.
   const indexed = useMemo(() => indexGroups(products), [products])
   const error = query.error
@@ -256,7 +276,7 @@ export function LowStockDetailsModal({ onClose, onImageClick }: { onClose: () =>
   const categoryOptions = useMemo(() => [...new Set(products.map(productCategoryLabel))].sort((left, right) => trBase.compare(left, right)), [products])
   const filteredGroups = useMemo(() => filterGroups(indexed, deferredSearch, categoryFilter, sort), [indexed, deferredSearch, categoryFilter, sort])
   const lowVariantCount = filteredGroups.reduce((sum, entry) => sum + entry.missing, 0)
-  const catalogRecordCount = filteredGroups.reduce((sum, entry) => sum + entry.group.products.length, 0)
+  const colourCount = filteredGroups.reduce((sum, entry) => sum + entry.group.products.length, 0)
   // Model cards start closed and sit two to a row.
   // One model and one colour are open at a time (an accordion): opening another closes the one that was open; the open
   // model takes a full row of the grid and opens where it is (use-held-head.ts).
@@ -340,7 +360,7 @@ export function LowStockDetailsModal({ onClose, onImageClick }: { onClose: () =>
           ]
         } />
       </div>
-      <p className="rr-lead">{filteredGroups.length} model, {catalogRecordCount} katalog kaydı, {lowVariantCount} eksik varyant</p>
+      <p className="rr-lead">{filteredGroups.length} model, {colourCount} renk, {lowVariantCount} eksik varyant</p>
       {!filteredGroups.length && <p className="rr-lead">Arama veya filtreye uyan ürün bulunamadı.</p>}
       <div className="rr-lowgrid" ref={gridRef}>
         {
