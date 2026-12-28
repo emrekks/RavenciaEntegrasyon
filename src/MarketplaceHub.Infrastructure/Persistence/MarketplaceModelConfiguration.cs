@@ -172,7 +172,8 @@ internal static class MarketplaceModelConfiguration
             entity.Property(x => x.Source).HasMaxLength(32); entity.Property(x => x.Checksum).HasMaxLength(128);
             entity.HasIndex(x => new { x.TenantId, x.PackageId, x.DocumentKind, x.DocumentVersion }).IsUnique();
             entity.HasOne<ShipmentPackage>().WithMany().HasForeignKey(x => new { x.TenantId, x.PackageId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.FileAssetId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.FileAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<ShipmentDocumentAttempt>(entity =>
         {
@@ -263,7 +264,8 @@ internal static class MarketplaceModelConfiguration
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ReturnDecision>().WithMany().HasForeignKey(x => new { x.TenantId, x.DecisionId })
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => x.FileAssetId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.FileAssetId);
+            entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<ReturnStockDisposition>(entity =>
         {

@@ -9390,7 +9390,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("MarketplaceHub.Domain.CommissionTariffRow", null)
                         .WithMany()
-                        .HasForeignKey("RowId")
+                        .HasForeignKey("TenantId", "RowId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -9534,16 +9535,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.IntegrationJobAcknowledgement", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
-                        .WithMany()
-                        .HasForeignKey("JobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "JobId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -9700,46 +9702,49 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.JobAttempt", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
-                        .WithMany()
-                        .HasForeignKey("JobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "JobId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.JobReadSummary", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
-                        .WithMany()
-                        .HasForeignKey("JobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "JobId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.JobVariantResult", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
-                        .WithMany()
-                        .HasForeignKey("JobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.IntegrationJob", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "JobId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -10130,16 +10135,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.PanelNotificationUserState", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
-                        .WithMany()
-                        .HasForeignKey("NotificationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "NotificationId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -10266,17 +10272,18 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.ProductMedia", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.FileAsset", null)
-                        .WithMany()
-                        .HasForeignKey("FileAssetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.ProductModel", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "FamilyId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MarketplaceHub.Domain.FileAsset", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "FileAssetId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("MarketplaceHub.Domain.Product", null)
                         .WithMany()
@@ -10340,7 +10347,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("MarketplaceHub.Domain.FileAsset", null)
                         .WithMany()
-                        .HasForeignKey("FileAssetId")
+                        .HasForeignKey("TenantId", "FileAssetId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("MarketplaceHub.Domain.ProductModel", null)
@@ -10392,12 +10400,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("MarketplaceHub.Domain.FileAsset", null)
                         .WithMany()
-                        .HasForeignKey("FileAssetId")
+                        .HasForeignKey("TenantId", "FileAssetId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("MarketplaceHub.Domain.FileAsset", null)
                         .WithMany()
-                        .HasForeignKey("LastGeneratedAssetId")
+                        .HasForeignKey("TenantId", "LastGeneratedAssetId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("MarketplaceHub.Domain.Product", null)
@@ -10445,37 +10455,40 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.PushClaim", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
-                        .WithOne()
-                        .HasForeignKey("MarketplaceHub.Domain.PushClaim", "NotificationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
+                        .WithOne()
+                        .HasForeignKey("MarketplaceHub.Domain.PushClaim", "TenantId", "NotificationId")
+                        .HasPrincipalKey("MarketplaceHub.Domain.PanelNotification", "TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.PushDelivery", b =>
                 {
+                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("MarketplaceHub.Domain.PushDevice", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("TenantId", "DeviceId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
                         .WithMany()
-                        .HasForeignKey("NotificationId")
+                        .HasForeignKey("TenantId", "NotificationId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -10511,15 +10524,16 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.ReconciliationCatch", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
-                        .WithMany()
-                        .HasForeignKey("ConnectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConnectionId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -10582,12 +10596,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.ReturnEvidence", b =>
                 {
-                    b.HasOne("MarketplaceHub.Domain.FileAsset", null)
-                        .WithMany()
-                        .HasForeignKey("FileAssetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("MarketplaceHub.Domain.ReturnClaim", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "ClaimId")
@@ -10598,6 +10606,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasOne("MarketplaceHub.Domain.ReturnDecision", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "DecisionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MarketplaceHub.Domain.FileAsset", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "FileAssetId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -10666,7 +10681,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("MarketplaceHub.Domain.FileAsset", null)
                         .WithMany()
-                        .HasForeignKey("FileAssetId")
+                        .HasForeignKey("TenantId", "FileAssetId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

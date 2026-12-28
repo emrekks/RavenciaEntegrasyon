@@ -15,7 +15,7 @@ internal static class OperationsModelConfiguration
         });
         builder.Entity<PanelNotification>(entity =>
         {
-            entity.ToTable("panel_notifications", "ops"); entity.HasKey(x => x.Id);
+            entity.ToTable("panel_notifications", "ops"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.ClientKey).HasMaxLength(120); entity.Property(x => x.Severity).HasMaxLength(16); entity.Property(x => x.Category).HasMaxLength(24);
             entity.Property(x => x.Title).HasMaxLength(200); entity.Property(x => x.Message).HasMaxLength(2000); entity.Property(x => x.Href).HasMaxLength(500);
             entity.Property(x => x.ActionLabel).HasMaxLength(80); entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.StoreName).HasMaxLength(160);
@@ -31,7 +31,7 @@ internal static class OperationsModelConfiguration
             // One row per shared notice and person; it goes with its notice (retention, resets).
             entity.ToTable("panel_notification_user_states", "ops"); entity.HasKey(x => new { x.NotificationId, x.UserId });
             entity.HasIndex(x => new { x.TenantId, x.UserId });
-            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => new { x.TenantId, x.NotificationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<OrderQuarantineEntry>(entity =>

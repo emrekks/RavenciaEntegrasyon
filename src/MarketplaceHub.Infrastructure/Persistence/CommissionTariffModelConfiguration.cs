@@ -20,7 +20,7 @@ internal static class CommissionTariffModelConfiguration
         });
         builder.Entity<CommissionTariffRow>(entity =>
         {
-            entity.ToTable("commission_tariff_rows", "catalog"); entity.HasKey(x => x.Id);
+            entity.ToTable("commission_tariff_rows", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.Barcode).HasMaxLength(160); entity.Property(x => x.SellerSku).HasMaxLength(160); entity.Property(x => x.ModelCode).HasMaxLength(160);
             entity.Property(x => x.ProductName).HasMaxLength(500); entity.Property(x => x.Size).HasMaxLength(80);
             entity.Property(x => x.TariffGroup).HasMaxLength(80); entity.Property(x => x.Category).HasMaxLength(160);
@@ -55,7 +55,7 @@ internal static class CommissionTariffModelConfiguration
             entity.HasIndex(x => x.RowId);
             // A pick goes with its tariff and with its row (a data reset deletes the rows first).
             entity.HasOne<CommissionTariff>().WithMany().HasForeignKey(x => new { x.TenantId, x.TariffId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<CommissionTariffRow>().WithMany().HasForeignKey(x => x.RowId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<CommissionTariffRow>().WithMany().HasForeignKey(x => new { x.TenantId, x.RowId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<PromotionOfferFile>(entity =>
         {

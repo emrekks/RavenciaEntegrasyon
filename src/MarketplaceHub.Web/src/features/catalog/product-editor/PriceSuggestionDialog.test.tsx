@@ -13,6 +13,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
 import { evaluatePrice, psychologicalPrice, roundLabel, suggestPrice } from './price-suggestion'
+import { setStorageScope } from '../../../shared/storage-scope'
 import { settleWhileBusy } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -65,7 +66,23 @@ function hint(label: string) {
   return text
 }
 
+const typed = (label: string) => [...document.querySelectorAll<HTMLInputElement>('.price-suggestion-field input')].find(input => document.querySelector(`label[for="${input.id}"]`)?.textContent === label)?.value
+
 describe('PriceSuggestionLink', () => {
+  it('opens with the commission typed before only for the account that typed it', async () => {
+    window.localStorage.setItem('rv.priceSuggestion.assumptions.v2', '{"commissionRate":"17","cargo":"63"}')
+    setStorageScope('tenant-a', 'user-1')
+    try {
+      await open()
+      expect(typed('Komisyon Oranı (%)')).toBe('17')
+      act(() => root.unmount())
+      root = createRoot(container)
+      setStorageScope('tenant-b', 'user-9')
+      await open()
+      expect(typed('Komisyon Oranı (%)')).toBe('21,5')
+    } finally { setStorageScope(null, null) }
+  })
+
   it('suggests nothing for a product without a KDV rate and says why', async () => {
     await open('200', '')
     expect(document.querySelector('[data-testid="price-suggestion-price"]')).toBeNull()

@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { addressBlockFields, defaultShippingLabelSettings, loadPrintedShippingLabels, markShippingLabelPrinted, normalizeShippingLabelSettings, shippingLabelPageCss } from './shipping-label'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setStorageScope } from '../../shared/storage-scope'
+import { addressBlockFields, defaultShippingLabelSettings, loadPrintedShippingLabels, markShippingLabelPrinted, normalizeShippingLabelSettings, shippingLabelPageCss, unmarkShippingLabelPrinted } from './shipping-label'
 
 describe('printed shipping labels (WEB-ALTYAPI-5)', () => {
-  afterEach(() => localStorage.clear())
+  beforeEach(() => setStorageScope('tenant-a', 'user-1'))
+  afterEach(() => { setStorageScope(null, null); localStorage.clear() })
 
   it('keeps the printed keys as a bounded recent list and still reads an old plain list', () => {
     localStorage.setItem('ravencia.printedShippingLabels', JSON.stringify(['old:a4']))
@@ -11,9 +13,26 @@ describe('printed shipping labels (WEB-ALTYAPI-5)', () => {
     expect(markShippingLabelPrinted('o1', 'sticker')).toBe('o1:sticker')
     expect(markShippingLabelPrinted('o1', 'sticker')).toBe('o1:sticker')
     expect(loadPrintedShippingLabels()).toEqual(['old:a4', 'o1:sticker'])
-    const stored = JSON.parse(localStorage.getItem('ravencia.printedShippingLabels') ?? '[]') as Array<{ key: string; at: number }>
-    expect(stored.map(entry => entry.key)).toEqual(['old:a4', 'o1:sticker'])
+    const stored = JSON.parse(localStorage.getItem('ravencia.printedShippingLabels@tenant-a') ?? '[]') as Array<{ key: string; at: number }>
+    expect(stored.map(entry => entry.key)).toEqual(['o1:sticker'])
     expect(stored.every(entry => Number.isFinite(entry.at))).toBe(true)
+    // A colleague at the same desk sees them.
+    setStorageScope('tenant-a', 'user-2')
+    expect(loadPrintedShippingLabels()).toEqual(['old:a4', 'o1:sticker'])
+  })
+
+  it('another account on the same browser sees none of them and removes none of them', () => {
+    localStorage.setItem('ravencia.printedShippingLabels', JSON.stringify(['old:a4']))
+    markShippingLabelPrinted('o1', 'sticker')
+    setStorageScope('tenant-b', 'user-9')
+    expect(loadPrintedShippingLabels()).toEqual([])
+    unmarkShippingLabelPrinted('old', 'a4')
+    unmarkShippingLabelPrinted('o1', 'sticker')
+
+    setStorageScope('tenant-a', 'user-1')
+    expect(loadPrintedShippingLabels()).toEqual(['old:a4', 'o1:sticker'])
+    unmarkShippingLabelPrinted('old', 'a4')
+    expect(loadPrintedShippingLabels()).toEqual(['o1:sticker'])
   })
 })
 
