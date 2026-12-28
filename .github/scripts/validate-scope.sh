@@ -45,6 +45,7 @@ shared_files=(
 # The deployment files C# tests outside doc-tests read. Not backend inputs of release-scope.sh: that list also decides whether a
 # release is web-only, and the app image is not built from them (tests/ops/test-ci-validate-scope.sh keeps the list complete).
 backend_test_files=(
+  deploy/backup/tenant-tables.txt
   deploy/compose
   deploy/backup/restore-drill.sh
   deploy/scripts/initialize-deployment.sh

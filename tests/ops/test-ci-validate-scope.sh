@@ -106,7 +106,7 @@ expect_keys false false deploy/scripts/lib.sh
 # The C# tests that read deploy/ outside doc-tests and the backup-chain job: a new one fails here until its file is in
 # backend_test_files. The release decision stays apart: none of these files makes the app image.
 deploy_readers="$(cd "$repository_root" && grep -rlE '"deploy[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
-assert_eq "BackupChainEndToEndTests.cs FileBackedSecretsTests.cs GuideBehaviourTests.cs HistoryRetentionPostgreSqlTests.cs ProductionLogLevelsShadowArchitectureTests.cs QueuePhase4ResilienceTests.cs ReadOnlyRoleSecretColumnsTests.cs RunbookReferenceTests.cs " \
+assert_eq "BackupChainEndToEndTests.cs FileBackedSecretsTests.cs GuideBehaviourTests.cs HistoryRetentionPostgreSqlTests.cs ProductionLogLevelsShadowArchitectureTests.cs QueuePhase4ResilienceTests.cs ReadOnlyRoleSecretColumnsTests.cs RunbookReferenceTests.cs TenantTablesFilePostgreSqlTests.cs " \
   "$deploy_readers" "the C# tests that read deploy/ are the known ones"
 docs_job="$(awk '/^  doc-tests:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/doc-tests/ { exit } inside { print }' "$ci")"
 for class in GuideStructureTests GuideBehaviourTests DocReferenceTests RunbookReferenceTests; do
