@@ -391,7 +391,7 @@ Bu bölüm, komisyon ve kargo tarifesi dışında sipariş ya da satış başın
   - Örnek: 1.000 TL'lik siparişte 62,90 + 0,25 + 120 = **183,15 TL** kesinti.
 - Havale/EFT ya da kapıda ödeme: yalnızca 120 TL kargo (iyzico ve Shopify işlem ücreti yok). Kapıda ödemede kargo firmasının tahsilat ücreti ayrıca eklenir.
 
-**Panelde:** Shopify siparişlerinde komisyon alanı yok. Ödeme yöntemi (kart mı havale mi) panel tarafından henüz okunmuyor. Kâr hesabı için yüzde ve kargo tutarının panele ayar olarak girilmesi gerekir.
+**Panelde:** Shopify siparişlerinde komisyon alanı yok. Ödeme yöntemi siparişten okunur: havale ve kapıda ödemede kart ve Shopify kesintisi düşülmez, ödeme yolu yazmayan sipariş kartlı sayılır (`StoreOrderCosts.cs` › `PaymentFee`). Kapıda ödemenin tahsilat ücreti hesaba girmez.
 
 ## 8. Komisyonun kaynağı
 
