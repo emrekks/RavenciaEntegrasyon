@@ -22,7 +22,7 @@ set -Eeuo pipefail
 #                the same as --apply, but for the disposable database of deploy/backup/restore-drill.sh (the deploy's
 #                migration rehearsal and the monthly drill), which restores the dump, sets the roles up as on live and
 #                migrates as the owner role. The target is explicit and checked: CONTAINER must be a drill container
-#                (marketplacehub_rehearsal_* / marketplacehub_restore_*, never the live marketplacehub-postgres-1) and
+#                (marketplacehub_rehearsal_* / marketplacehub_restore_* / marketplacehub_recover_*, never the live marketplacehub-postgres-1) and
 #                SECRETS_ROOT must not be the live deploy/secrets; RAVENCIA_POSTGRES_CONTAINER and RAVENCIA_SECRETS_ROOT
 #                are ignored. It can therefore never reach the live cluster or overwrite live secret files.
 #   --apply      create or refresh both roles, move ownership, grant, and write
@@ -40,7 +40,7 @@ repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 secrets_root="${RAVENCIA_SECRETS_ROOT:-$repository_root/deploy/secrets}"
 container="${RAVENCIA_POSTGRES_CONTAINER:-marketplacehub-postgres-1}"
 isolated_run=false
-isolated_pattern='^marketplacehub_(rehearsal|restore)_[0-9]{8}t[0-9]{6}z_db$'
+isolated_pattern='^marketplacehub_(rehearsal|restore|recover)_[0-9]{8}t[0-9]{6}z_db$'
 owner_role=marketplacehub_owner
 app_role=marketplacehub_app
 
@@ -139,7 +139,7 @@ case "$mode" in
     container="$2"
     secrets_root="$3"
     [[ "$container" =~ $isolated_pattern ]] \
-      || { echo "--apply-isolated only takes a restore-drill database container (marketplacehub_rehearsal_*_db or marketplacehub_restore_*_db), not '$container'." >&2; exit 2; }
+      || { echo "--apply-isolated only takes a restore-drill database container (marketplacehub_rehearsal_*_db, marketplacehub_restore_*_db or marketplacehub_recover_*_db), not '$container'." >&2; exit 2; }
     [[ -d "$secrets_root" ]] || { echo "--apply-isolated needs its own existing secrets directory." >&2; exit 2; }
     secrets_root="$(cd -- "$secrets_root" && pwd -P)"
     live_secrets="$(cd -- "$repository_root/deploy/secrets" 2>/dev/null && pwd -P || true)"

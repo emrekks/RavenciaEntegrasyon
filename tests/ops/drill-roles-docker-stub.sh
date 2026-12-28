@@ -21,7 +21,8 @@ case "$1" in
       create|rm) exit 0 ;;
       *) exit 2 ;;
     esac ;;
-  rm|inspect|logs) exit 0 ;;
+  rm) [[ -z "${DRILL_REMOVED:-}" ]] || printf '%s\n' "${@:2}" >> "$DRILL_REMOVED"; exit 0 ;;
+  inspect|logs) exit 0 ;;
   exec)
     shift
     [[ "$1" != -i ]] || shift
@@ -36,6 +37,8 @@ case "$1" in
     all="$*"
     if [[ "$all" == *"--entrypoint age "*" --decrypt "* ]]; then exec tail -c +23; fi # the test's escrow: age's header, then the plain tar
     if [[ "$all" == *"POSTGRES_PASSWORD_FILE"* || "$all" == *"sha256sum -c"* ]]; then exit 0; fi
+    # --keep-open: the private files come back into their own volume.
+    if [[ "$all" == *"tar -xzf private-volumes.tar.gz"* || "$all" == *"media-archive-restore.sh '"* ]]; then exit 0; fi
     if [[ "$all" == *"pg_restore --exit-on-error"* ]]; then
       exec "$DRILL_PG_BIN/pg_restore" --exit-on-error --no-owner -h 127.0.0.1 -p "$DRILL_PG_PORT" -U marketplacehub \
         -d marketplacehub "$(native "$DRILL_DUMP")"

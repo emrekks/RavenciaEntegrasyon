@@ -248,6 +248,32 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
   saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 
+### 3b. Tek firmanın verisini geri getir
+
+Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çalışırken yalnız onunki yedekten geri yazılır (`deploy/backup/extract-tenant.sh`). Kurulumun kendi çalışma alanında kullanılamaz, onun yolu bölüm 3'tür. Sunucuda çalışır ve canlıya yazar:
+`apply` ve `files` adımları sahibin onayıyla çalıştırılır.
+
+1. **Firmayı kapat:** Admin Paneli › Kiracılar › Yönet. Kapalı değilse yazma adımları reddeder.
+2. **Yeni bir yedek al** (`backup.sh`; şimdiki hale dönmenin tek yolu), sonra zarardan önceki seti yan veritabanına aç. Set, çalışan sürümün şemasına yükseltilir; dışarı çıkışı olmayan bir ağda durur, API ve Worker açılmaz:
+   ```bash
+   sudo bash deploy/backup/restore-drill.sh --keep-open <set> "$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1))" deploy/secrets
+   ```
+3. **Farkı say** (hiçbir şey yazmaz). Her tablo için eksik, değişmiş ve yedekten sonra gelen satır sayısını verir; listelenmeyen tablo aynıdır:
+   ```bash
+   sudo bash deploy/backup/extract-tenant.sh report <set> <firma kodu>
+   ```
+4. **Yalnız zarar gören tabloları geri yaz**, tek işlemde. Yedekten sonra gelen satırlar kalır. Bağlı olduğu satırı eksik kalan tablo varsa hiçbir şey yazılmaz ve eksik tablonun adı söylenir. Yalnız silinen satırlar dönecekse sona `--only-missing` eklenir:
+   ```bash
+   sudo bash deploy/backup/extract-tenant.sh apply <set> <firma kodu> sales.orders,sales.order_lines
+   sudo bash deploy/backup/extract-tenant.sh files <set> <firma kodu>     # yalnız eksik dosyalar
+   ```
+5. **Yan veritabanını kaldır:** `sudo bash deploy/backup/restore-drill.sh --discard <set>`
+6. **Firmayı yeniden aç** (Admin Paneli). Geri yazılan mağaza pasif durur; açılış mağazaları sınar, siparişleri ve stoğu pazaryerinden okur, gönderimi ondan sonra bırakır. Ayarlar tablosu ya da mağaza geri yazıldıysa otomatik gönderim anahtarları
+   da yedekteki haline dönmüştür: açmadan önce bak.
+
+Hangi tablonun firmaya ait olduğu ve nasıl geri yazıldığı `deploy/backup/tenant-tables.txt` dosyasındadır (`TenantTablesFilePostgreSqlTests` veritabanıyla karşılaştırır). **Hiç yazılmayanlar:** işler ve denemeleri, iç olaylar, gelen bildirimler, pazaryerine gönderim
+kayıtları, oturumlar, davetler ve telefonlar: eski bir iş uyanıp eski fiyatı, stoğu ya da faturayı gönderebilir. **Faturalar, kullanıcılar ve denetim kaydı** yalnız eksik satır kazanır, var olan satırları değişmez.
+
 ## 4. Sağlıksız API (elle müdahale)
 
 `ravencia-healthwatch` iki ardışık kontrolde `unhealthy` kalan API'yi (PostgreSQL sağlıklıysa)

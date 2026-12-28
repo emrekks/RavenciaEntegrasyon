@@ -1,0 +1,166 @@
+# Every table of the database and what one workspace has in it (tenant plan 6.1). extract-tenant.sh reads it on the server;
+# TenantTablesFileTests keeps it equal to the database: a new table needs its line here.
+# table|key|restore|note
+# key: how a row belongs to a workspace: tenant (its "TenantId"), connection or job (through "ConnectionId", "JobId"), user (a person
+#   who is a member), self (iam.tenants), none (the installation's own: in no workspace's extract and no deletion).
+# restore: all (missing rows are added, changed ones take the backup's values), missing (only missing rows are added), never.
+billing.invoice_documents|tenant|missing|
+billing.invoice_lines|tenant|missing|
+billing.invoice_party_snapshots|tenant|missing|
+billing.invoice_policies|tenant|all|
+billing.invoice_return_moves|tenant|missing|
+billing.invoice_review_marks|tenant|missing|
+billing.invoice_submission_attempts|tenant|missing|
+billing.invoices|tenant|missing|an invoice that went out is never taken back to an older state; a lost one must come back, or it would be issued twice
+billing.legal_entity_profiles|tenant|all|
+billing.manual_order_invoice_delivery_states|tenant|missing|
+billing.manual_order_invoice_documents|tenant|missing|
+billing.marketplace_deliveries|tenant|missing|
+billing.marketplace_delivery_states|tenant|missing|
+catalog.ad_report_files|tenant|all|
+catalog.attribute_definitions|tenant|all|
+catalog.attribute_mapping_templates|tenant|all|
+catalog.attribute_mappings|tenant|all|
+catalog.attribute_value_mapping_templates|tenant|all|
+catalog.attribute_value_mappings|tenant|all|
+catalog.attribute_values|tenant|all|
+catalog.brand_mappings|tenant|all|
+catalog.brands|tenant|all|
+catalog.catalog_structure_runs|tenant|never|a run would go on
+catalog.categories|tenant|all|
+catalog.category_attribute_requirements|tenant|all|
+catalog.category_mappings|tenant|all|
+catalog.channel_listing_profiles|tenant|all|
+catalog.channel_listing_variants|tenant|all|
+catalog.commission_tariff_picks|tenant|all|
+catalog.commission_tariff_rows|tenant|all|
+catalog.commission_tariff_selections|tenant|all|
+catalog.commission_tariff_source_files|tenant|all|
+catalog.commission_tariffs|tenant|all|
+catalog.connection_attribute_defaults|tenant|all|
+catalog.mapping_template_dismissals|tenant|all|
+catalog.marketplace_comparison_rows|tenant|never|goes with its run
+catalog.marketplace_comparison_runs|tenant|never|a run would go on
+catalog.marketplace_comparison_same_pages|tenant|never|goes with its run
+catalog.marketplace_known_listing_values|tenant|all|
+catalog.marketplace_listing_states|tenant|all|
+catalog.marketplace_model_links|tenant|all|
+catalog.marketplace_product_links|tenant|all|
+catalog.marketplace_variant_links|tenant|all|
+catalog.product_attribute_assignments|tenant|all|
+catalog.product_change_entries|tenant|all|
+catalog.product_field_copies_archive|tenant|all|only where it exists
+catalog.product_import_sessions|tenant|never|an import would go on
+catalog.product_import_staging_records|tenant|never|goes with its import
+catalog.product_media|tenant|all|
+catalog.product_model_attributes|tenant|all|
+catalog.product_model_size_charts|tenant|all|
+catalog.product_model_tags|tenant|all|
+catalog.product_models|tenant|all|
+catalog.product_option_values|tenant|all|
+catalog.product_options|tenant|all|
+catalog.product_size_charts|tenant|all|
+catalog.product_tags|tenant|all|
+catalog.product_variants|tenant|all|
+catalog.products|tenant|all|
+catalog.promotion_offer_files|tenant|all|
+catalog.variant_option_values|tenant|all|
+dashboard.snapshot|tenant|never|worked out again
+iam.bootstrap_state|tenant|never|the installation's own mark
+iam.package_cadences|none|never|the packages are the installation's
+iam.packages|none|never|the packages are the installation's
+iam.platform_administrators|none|never|who manages the installation; such an account is never removed with a workspace
+iam.recovery_codes|user|missing|
+iam.role_claims|none|never|roles
+iam.roles|none|never|roles
+iam.tenant_invitations|tenant|never|an old invitation must not open
+iam.tenant_memberships|tenant|missing|
+iam.tenant_quotas|tenant|all|
+iam.tenant_settings|tenant|all|
+iam.tenants|self|never|the workspace's name stays, also after a permanent deletion
+iam.user_claims|user|missing|
+iam.user_logins|user|missing|
+iam.user_roles|user|missing|
+iam.user_security|user|missing|
+iam.user_sessions|tenant|never|an old session must not open
+iam.user_tokens|user|missing|
+iam.users|user|missing|people whose membership is in the workspace
+integration.connection_backoffs|connection|never|expires by itself
+integration.connection_sync_policies|tenant|all|
+integration.external_effect_records|tenant|never|what was sent to a marketplace
+integration.failure_acknowledgements|tenant|never|about jobs
+integration.full_stock_reconcile_lines|tenant|never|goes with its run
+integration.full_stock_reconcile_runs|tenant|never|a run would go on
+integration.full_stock_reconcile_schedules|tenant|all|
+integration.inbox_messages|tenant|never|a delivery is told once
+integration.job_acknowledgements|tenant|never|goes with its job
+integration.job_attempts|tenant|never|goes with its job
+integration.job_quota_parks|job|never|goes with its job
+integration.job_read_summaries|tenant|never|goes with its job
+integration.job_variant_results|tenant|never|goes with its job
+integration.jobs|tenant|never|an old job would run and send old prices, stock or an invoice
+integration.marketplace_circuits|none|never|the whole installation's, by a hashed key; expires by itself
+integration.marketplace_finance_sync_states|tenant|all|
+integration.marketplace_question_sync_states|tenant|all|
+integration.outbox_events|tenant|never|an old event would run again
+integration.platform_capabilities|tenant|all|
+integration.platform_connections|tenant|all|
+integration.platform_credentials|tenant|all|
+integration.price_stock_send_log|tenant|never|what was sent to a marketplace
+integration.quota_full_buckets|none|never|by bucket; expires by itself
+integration.rate_limit_bucket_connections|connection|never|expires by itself
+integration.rate_limit_buckets|none|never|the whole installation's, by a key; expires by itself
+integration.rate_limit_usage|none|never|the whole installation's, by a key; expires by itself
+integration.reconciliation_catches|tenant|never|measures the reads
+integration.reference_items|tenant|all|
+integration.reference_snapshots|tenant|all|
+integration.shared_reference_items|none|never|a marketplace's public list
+integration.shared_reference_lists|none|never|a marketplace's public list
+integration.store_claims|tenant|all|
+integration.sync_cursors|tenant|never|the reopened stores read again from the start of their windows
+integration.webhook_subscriptions|tenant|all|
+inventory.channel_offers|tenant|all|
+inventory.channel_price_history|tenant|all|
+inventory.connection_inventory_policies|tenant|all|
+inventory.inventory_items|tenant|all|
+inventory.inventory_locations|tenant|all|
+inventory.offer_write_states|tenant|never|what is still to be sent to a marketplace
+inventory.stock_ledger_entries|tenant|all|
+inventory.stock_reservations|tenant|all|
+ops.ai_usage_logs|tenant|all|
+ops.api_idempotency_records|tenant|never|about requests already answered
+ops.audit_logs|tenant|missing|the trail is only added to
+ops.background_run_items|tenant|never|goes with its run
+ops.background_runs|tenant|never|a run would go on
+ops.file_asset_archives|tenant|all|
+ops.file_assets|tenant|all|
+ops.operational_issues|tenant|never|found again if still true
+ops.panel_notification_user_states|tenant|all|
+ops.panel_notifications|tenant|all|
+ops.push_claims|tenant|never|what a phone was told
+ops.push_deliveries|tenant|never|what a phone was told
+ops.push_devices|tenant|never|a phone registers itself again
+ops.push_kind_preferences|tenant|all|
+public.__EFMigrationsHistory|none|never|the schema
+sales.manual_resends|tenant|all|
+sales.marketplace_cargo_invoice_items|tenant|all|
+sales.marketplace_finance_transactions|tenant|all|
+sales.marketplace_invoice_reference_history|tenant|all|
+sales.marketplace_payout_orders|tenant|all|
+sales.marketplace_question_templates|tenant|all|
+sales.marketplace_questions|tenant|all|
+sales.order_financial_allocations|tenant|all|
+sales.order_lines|tenant|all|
+sales.order_quarantine|tenant|all|
+sales.order_status_history|tenant|all|
+sales.orders|tenant|all|
+sales.package_line_allocations|tenant|all|
+sales.return_claims|tenant|all|
+sales.return_decisions|tenant|missing|a decision that was sent is never taken back to an older state
+sales.return_evidence|tenant|all|
+sales.return_lines|tenant|all|
+sales.return_quarantine|tenant|all|
+sales.return_stock_dispositions|tenant|all|
+sales.shipment_document_attempts|tenant|all|
+sales.shipment_documents|tenant|all|
+sales.shipment_packages|tenant|all|

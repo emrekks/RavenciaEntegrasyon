@@ -175,6 +175,20 @@ for case_name in not_owned needs_superuser; do
   assert_not_contains "$output" "install-app-db-roles" "$case_name, roles not installed yet: no role setup is attempted"
 done
 
+# --keep-open: the set stays open for one workspace's recovery (extract-tenant.sh), at the release's schema and without API or Worker.
+start_cluster
+status=0
+output="$(PATH="$work/bin:$PATH" DRILL_PG_BIN="$bin" DRILL_PG_PORT="$port" DRILL_SUPER_PASSWORD="$super_password" DRILL_DUMP="$dump" DRILL_REMOVED="$work/removed" \
+  DRILL_MIGRATION_SQL="$normal" bash "$repository_root/deploy/backup/restore-drill.sh" --keep-open 20261211T000000Z "sha256:$(printf '0%.0s' {1..64})" "$(make_secrets role-layout)" 2>&1)" || status=$?
+[[ "$status" == 0 ]] || printf '%s\n' "$output" >&2
+assert_eq "0" "$status" "keep open: the set is opened"
+assert_contains "$output" "Backup set open: 20261211T000000Z in marketplacehub_recover_20261211t000000z_db" "keep open: it says where"
+assert_eq "1" "$(sql -c "select count(*) from public.\"__EFMigrationsHistory\" where \"MigrationId\" like '%_Fake'")" "keep open: the release's migrations ran"
+assert_not_contains "$(cat "$work/removed")" "_db" "keep open: its database is not removed at the end"
+status=0
+output="$(PATH="$work/bin:$PATH" bash "$repository_root/deploy/backup/restore-drill.sh" --discard 20261211T000000Z 2>&1)" || status=$?
+assert_contains "$status $output" "1 The backup set is not open" "discard: nothing is removed when the set is not open"
+
 # --escrow: a restore whose secrets come from the escrow. An escrow without the APNs key (made before one was installed) restores all the
 # same and says that it is missing; one with it says that it is there. The drill makes its own database password with openssl.
 # shellcheck disable=SC2016

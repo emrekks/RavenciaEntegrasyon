@@ -8,6 +8,7 @@ fi
 
 usage() {
   echo "usage: restore-drill.sh [--escrow ESCROW.tar.age AGE_IDENTITY_FILE] [--migration-only] BACKUP_SET APP_IMAGE [SECRETS_ROOT] [BACKUP_VOLUME]" >&2
+  echo "       restore-drill.sh --keep-open BACKUP_SET APP_IMAGE [SECRETS_ROOT] [BACKUP_VOLUME] | --discard BACKUP_SET" >&2
   echo "       restore-drill.sh --pitr '<time with offset>' | latest" >&2
   exit 2
 }
@@ -20,6 +21,25 @@ migration_only=false
 # --pitr <time>|latest: point-in-time drill from the WAL archive (restore-drill-pitr.sh, VERITABANI-DAGITIM-8).
 if [[ "${1:-}" == --pitr ]]; then
   exec bash "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/restore-drill-pitr.sh" "${@:2}"
+fi
+# --keep-open: the set stays open beside production for one workspace's recovery (extract-tenant.sh): database (migrated to
+# APP_IMAGE's schema) and private volumes only, no API or Worker, on a network without a way out. --discard removes it.
+keep_open=false
+kept=false
+if [[ "${1:-}" == --keep-open || "${1:-}" == --discard ]]; then
+  [[ $# -ge 2 && "$2" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || usage
+  if [[ "$1" == --discard ]]; then
+    [[ $# -eq 2 ]] || usage
+    opened="marketplacehub_recover_${2,,}"
+    sudo docker container inspect "${opened}_db" >/dev/null 2>&1 || { echo "The backup set is not open: $2" >&2; exit 1; }
+    sudo docker rm -f "${opened}_db" >/dev/null
+    sudo docker volume rm "${opened}_private" "${opened}_db_data" >/dev/null
+    sudo docker network rm "${opened}_network" >/dev/null
+    echo "The opened backup set $2 was removed."
+    exit 0
+  fi
+  keep_open=true
+  shift
 fi
 # --escrow <file> <identity>: boot from the secrets escrow instead of the live secret files (VERITABANI-DAGITIM-9), the
 # way a new server would after the old one is lost. The escrow (ravencia-secrets.tar.age, from a Drive copy's
@@ -89,6 +109,8 @@ done
 suffix="$(printf '%s' "$backup_set" | tr '[:upper:]' '[:lower:]')"
 if [[ "$migration_only" == true ]]; then
   resource_prefix="marketplacehub_rehearsal_${suffix}"
+elif [[ "$keep_open" == true ]]; then
+  resource_prefix="marketplacehub_recover_${suffix}"
 else
   resource_prefix="marketplacehub_restore_${suffix}"
 fi
@@ -108,6 +130,11 @@ certificate_password_file="$temporary_root/dp_certificate_password.txt"
 started_at="$(date -u +%s)"
 
 cleanup() {
+  if [[ "$kept" == true ]]; then
+    sudo docker rm -f "$migrate_container" >/dev/null 2>&1 || true
+    rm -rf -- "$temporary_root" ${escrow_root:+"$escrow_root"}
+    return
+  fi
   sudo docker rm -f "$worker_container" "$api_container" "$migrate_container" "$db_container" >/dev/null 2>&1 || true
   sudo docker volume rm "$private_volume" "$db_volume" >/dev/null 2>&1 || true
   sudo docker network rm "$network" >/dev/null 2>&1 || true
@@ -319,6 +346,13 @@ if [[ "$migration_only" == true ]]; then
   applied_count="$(sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory";')"
   printf 'Migration rehearsal passed: backup=%s migrationsBefore=%s migrationsAfter=%s roles=%s durationSeconds=%s\n' \
     "$backup_set" "$migration_count" "$applied_count" "$roles_label" "$(( $(date -u +%s) - started_at ))"
+  exit 0
+fi
+
+if [[ "$keep_open" == true ]]; then
+  kept=true
+  printf 'Backup set open: %s in %s (durationSeconds=%s). Remove it when done: restore-drill.sh --discard %s\n' \
+    "$backup_set" "$db_container" "$(( $(date -u +%s) - started_at ))" "$backup_set"
   exit 0
 fi
 
