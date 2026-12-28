@@ -16,9 +16,9 @@ const detail = {
   tenant: items[1],
   owners: [{ userId: 'u-ece', displayName: 'Ece Kara', email: 'ece@adamoda.example', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: ist('2026-10-19 18:40') }],
   invitedOwners: [],
-  stores: [store('HEPSIBURADA', 'Ada Moda Hepsiburada', ist('2026-10-20 09:27')), store('N11', 'Ada Moda n11', ist('2026-10-19 02:14'), 'AUTH_EXPIRED', true), store('TRENDYOL', 'Ada Moda Trendyol', ist('2026-10-20 09:26'))],
+  stores: [store('HEPSIBURADA', 'Ada Moda Hepsiburada', ist('2026-10-20 09:27')), store('N11', 'Ada Moda n11', ist('2026-10-19 02:14'), 'N11_CREDENTIALS_REJECTED', true), store('TRENDYOL', 'Ada Moda Trendyol', ist('2026-10-20 09:26'))],
   queue: [{ status: 'PENDING', count: 4 }, { status: 'RETRY_SCHEDULED', count: 1 }],
-  errors: [{ code: 'AUTH_EXPIRED', count: 12, lastAt: ist('2026-10-20 08:31') }, { code: 'REMOTE_TIMEOUT', count: 2, lastAt: ist('2026-10-18 14:05') }],
+  errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 12, lastAt: ist('2026-10-20 08:31') }, { code: 'TRENDYOL_TIMEOUT', count: 2, lastAt: ist('2026-10-18 14:05') }],
   history: [{ action: 'TENANT_OPENED', reason: 'Ekim 2026 anlaşması', actorName: 'Deniz Yılmaz', at: ist('2026-10-01 10:00') }],
 }
 

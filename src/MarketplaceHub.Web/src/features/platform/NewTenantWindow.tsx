@@ -57,12 +57,12 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
   }
 
   const label = tenant ? 'Sahip Ata' : 'Yeni Kiracı'
-  return <Modal open title={label} description={tenant?.displayName} hint={tenant ? undefined : 'Firma için boş bir çalışma alanı açılır. Senin ürünlerin, siparişlerin ve ayarların ona geçmez; onunkileri de sen görmezsin.'} className="ss-modal is-md" onClose={() => { if (!busy) onClose() }}
+  return <Modal open title={label} description={tenant?.displayName} hint={tenant ? undefined : 'Firma için boş bir çalışma alanı açılır. Sizin ürünleriniz, siparişleriniz ve ayarlarınız ona geçmez; onunkileri de siz görmezsiniz.'} className="ss-modal is-md" onClose={() => { if (!busy) onClose() }}
     footer={<>
       <button type="button" className="ss-btn" disabled={busy} onClick={onClose}>Vazgeç</button>
       <button type="submit" form="pt-new" className="ss-btn is-primary" disabled={busy}><SettingsIcon name={tenant ? 'user' : 'plus'} />{busy ? 'Kaydediliyor…' : tenant ? 'Sahibi Ata' : 'Kiracıyı Aç'}</button>
     </>}>
-    <form id="pt-new" className="ss-stack" onSubmit={event => void submit(event)}>
+    <form id="pt-new" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       {!tenant && <div className="ss-pair">
         <label className="ss-fld"><small>Firma Adı</small><input className="ss-in" required maxLength={160} autoComplete="off" value={displayName} onChange={event => setDisplayName(event.target.value)} placeholder="Ada Moda" data-autofocus /></label>
         <label className="ss-fld"><small>Kısa Ad<FieldHelp label="Kısa Ad">Kurulumda firmayı ayıran tek ad. Sonradan değişmez, firma görmez.</FieldHelp></small>

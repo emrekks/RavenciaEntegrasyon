@@ -1,4 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
+import { connectionProblem } from '../marketplace/integrations/connection-auth-alert'
 import type { SettingsGlyphState } from '../settings/settings-ui'
 
 export type TenantList = ApiAnswer<'getPlatformTenants'>
@@ -21,6 +22,14 @@ const eventLabels: Record<string, string> = {
   TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı'
 }
 export const eventLabel = (action: string) => eventLabels[action] ?? action
+
+/** What an error code means in the panel's words, or null for one without a plain name (the code is shown then). */
+export function errorLabel(code: string): string | null {
+  if (code === 'OTHER') return 'Diğer'
+  const problem = connectionProblem(code)
+  return problem === 'credentials' ? 'Kimlik bilgileri reddedildi' : problem === 'access' ? 'Pazaryeri erişim izni vermiyor'
+    : problem === 'gateway' ? 'Pazaryeri istekleri engelliyor' : problem === 'transient' ? 'Pazaryeri yanıt vermedi' : null
+}
 
 /** A short name made from the company's: "Ada Moda Tekstil" gives "ada-moda-tekstil". The server takes a-z, digits and single dashes between them. */
 export function shortNameFrom(displayName: string) {

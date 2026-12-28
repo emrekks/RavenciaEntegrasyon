@@ -12,17 +12,17 @@ import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
 import { formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
 import { reauthBody } from '../settings/user-management'
 import { NewTenantWindow } from './NewTenantWindow'
-import { eventLabel, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
+import { errorLabel, eventLabel, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
 type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'password'; owner: TenantOwner }
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
   close: {
-    title: 'Kapat', confirm: 'Çalışma Alanını Kapat', danger: true,
+    title: 'Çalışma Alanını Kapat', confirm: 'Çalışma Alanını Kapat', danger: true,
     warning: <><b>Kimse giremez ve bütün işleri durur.</b> Stok eşitlemesi de durduğu için pazaryerinde olmayan ürün satılabilir. Kayıtları silinmez; dilediğiniz an yeniden açabilirsiniz.</>
   },
   reopen: {
-    title: 'Aktif Et', confirm: 'Çalışma Alanını Aç',
+    title: 'Çalışma Alanını Aktif Et', confirm: 'Aktif Et',
     warning: 'Önce mağazaların bağlantısı denenir ve siparişleri okunur; bitene kadar stok, fiyat ve ürün gönderilmez. Kapanışta bekleyen gönderimleri sahibi kendisi yeniden gönderir.'
   },
   password: {
@@ -80,11 +80,11 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: { row: Tenant
       <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
     </> : <>
       {closed ? <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'reopen' })}>Aktif Et</button>
-        : !row.own && <button type="button" className="ss-btn is-danger" onClick={() => choose({ kind: 'close' })}>Kapat</button>}
+        : !row.own && <button type="button" className="ss-btn is-danger" onClick={() => choose({ kind: 'close' })}>Çalışma Alanını Kapat</button>}
       <span className="rr-note" />
-      <button type="button" className="ss-btn" onClick={onClose}>Pencereyi Kapat</button>
+      <button type="button" className="ss-btn" onClick={onClose}>Tamam</button>
     </>}>
-    {step && copy ? <form id="pt-step" className="ss-stack" onSubmit={event => void submit(event)}>
+    {step && copy ? <form id="pt-step" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       <h3 className="ss-users-step">{copy.title}{step.kind === 'password' ? `: ${step.owner.displayName}` : null}</h3>
       <SettingsCallout tone="warn">{copy.warning}</SettingsCallout>
       <label className="ss-fld"><small>Neden</small><input className="ss-in" required maxLength={512} autoComplete="off" value={reason} onChange={event => setReason(event.target.value)} data-autofocus /></label>
@@ -114,20 +114,20 @@ function TenantDetailView({ detail, own, onReset, onName }: { detail: TenantDeta
       {detail.invitedOwners.map(owner => <div key={owner.email}>
         <SettingsGlyph state="pending" /><span><b>{owner.displayName}</b><small>{owner.email}</small></span><span className="ss-sum-r">Davet Bekliyor, son gün {formatSettingsDate(owner.expiresAt)}</span>
       </div>)}
-      {detail.owners.length === 0 && <div><SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span><button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button></div>}
+      {detail.owners.length === 0 && <div><SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span>{detail.tenant.state !== 'CLOSED' && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}</div>}
     </Part>
     <Part title="Mağazalar" empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'}>
       {detail.stores.map(store => <div key={`${store.platformCode}-${store.displayName}`} className="pt-store">
         <PlatformSquareMark code={store.platformCode} size="sm" />
-        <span><b>{store.displayName}</b>{(store.errorCode || store.orderReadStalled) && <small className="pt-bad">{[store.orderReadStalled && 'Sipariş okuması durdu', store.errorCode].filter(Boolean).join(', ')}</small>}</span>
+        <span><b>{store.displayName}</b>{(store.errorCode || store.orderReadStalled) && <small className="pt-bad">{[store.orderReadStalled && 'Sipariş okuması durdu', store.errorCode && (errorLabel(store.errorCode)?.toLocaleLowerCase('tr-TR') ?? store.errorCode)].filter(Boolean).join(', ')}</small>}</span>
         <span className="ss-sum-r">{store.lastOrderReadAt ? `Sipariş Okuması: ${formatSettingsDate(store.lastOrderReadAt)}` : 'Sipariş Hiç Okunmadı'}</span>
       </div>)}
     </Part>
     <Part title="İş Kuyruğu" empty={detail.queue.length === 0 && 'Bekleyen iş yok.'}>
-      {detail.queue.map(entry => <div key={entry.status}><SettingsGlyph state={entry.status === 'DEAD' || entry.status === 'BLOCKED' ? 'bad' : 'pending'} /><span>{jobStatusLabel(entry.status)}</span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')}</span></div>)}
+      {detail.queue.map(entry => <div key={entry.status} className="pt-count"><SettingsGlyph state={entry.status === 'DEAD' || entry.status === 'BLOCKED' ? 'bad' : 'pending'} /><span>{jobStatusLabel(entry.status)}</span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')}</span></div>)}
     </Part>
     <Part title="Son 7 Günün Hataları" empty={detail.errors.length === 0 && 'Hatayla biten iş yok.'}>
-      {detail.errors.map(entry => <div key={entry.code}><SettingsGlyph state="bad" /><span><b>{entry.code === 'OTHER' ? 'Diğer' : entry.code}</b>{entry.lastAt && <small>Son: {formatSettingsDate(entry.lastAt)}</small>}</span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
+      {detail.errors.map(entry => <div key={entry.code}><SettingsGlyph state="bad" /><span><b>{errorLabel(entry.code) ?? entry.code}</b><small>{[errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')}</small></span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
     </Part>
     <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
       {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}><SettingsGlyph state="done" /><span><b>{eventLabel(entry.action)}</b>{entry.reason && <small>{entry.reason}</small>}</span><span className="ss-sum-r">{[entry.actorName ?? 'Sunucu', formatSettingsDate(entry.at)].join(', ')}</span></div>)}
