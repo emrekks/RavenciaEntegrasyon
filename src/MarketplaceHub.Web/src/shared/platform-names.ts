@@ -42,6 +42,10 @@ export const financeRecordOwner = (code: string): string | null => financeRecord
 const withoutPayoutAmount: ReadonlySet<string> = new Set(['PAZARAMA'])
 export const reportsNoPayoutAmount = (code: string): boolean => withoutPayoutAmount.has(code)
 
+/** The marketplaces that pay each of their regions (Türkiye-Körfez, Avrupa, Azerbaycan) in a payout of its own. */
+const regionalPayouts: ReadonlySet<string> = new Set(['TRENDYOL'])
+export const paysByRegion = (code: string): boolean => regionalPayouts.has(code)
+
 export const platformDisplayNames: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, string> = {
   TRENDYOL: 'Trendyol',
   HEPSIBURADA: 'Hepsiburada',
