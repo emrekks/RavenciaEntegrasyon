@@ -975,6 +975,7 @@ public sealed class OffsiteBackupEndToEndTests(ApiEndToEndFixture fixture) : ICl
     [PostgreSqlFact]
     public async Task Settings_AreReadByOwnersAndAdministrators_ChangedByTheOwnerAlone_TakeThePassword_AndNeverReturnTheSecret()
     {
+        await fixture.AsHostAsync();
         var (admin, csrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Owner);
         var (administrator, administratorCsrf, administratorSignIn) = await fixture.SignInAsync(MembershipRole.Administrator);
         var (operations, _, operationsSignIn) = await fixture.SignInAsync(MembershipRole.Operations);

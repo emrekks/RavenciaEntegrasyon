@@ -287,6 +287,13 @@ public sealed class ApiEndToEndFixture : IAsyncLifetime
         await db.SaveChangesAsync();
     }
 
+    // The tenant as the installation's own workspace: Yapay Zeka, Yedekleme and the size chart's writing are its alone (HostWorkspace).
+    public async Task AsHostAsync()
+    {
+        await using var scope = Host!.Services.CreateAsyncScope();
+        await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TenantId);
+    }
+
     public async Task<(HttpClient Client, string Csrf, HttpResponseMessage SignIn)> SignInAsync(MembershipRole role, bool ownNetwork = false)
     {
         var client = ownNetwork ? Host!.ClientFromOwnNetwork() : Host!.CreateClient();

@@ -19,6 +19,7 @@ public sealed class AiSettingsEndToEndTests(ApiEndToEndFixture fixture) : IClass
     [PostgreSqlFact]
     public async Task Settings_AreForOwnersAndAdministrators_TheKeyIsNeverReturned()
     {
+        await fixture.AsHostAsync();
         var (admin, csrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Administrator);
         var (operations, operationsCsrf, operationsSignIn) = await fixture.SignInAsync(MembershipRole.Operations);
         using (admin)
@@ -80,6 +81,7 @@ public sealed class AiSettingsEndToEndTests(ApiEndToEndFixture fixture) : IClass
     [PostgreSqlFact]
     public async Task A_new_key_forgets_the_uploaded_skills_and_the_same_key_keeps_them()
     {
+        await fixture.AsHostAsync();
         const string first = "sk-ant-api03-e2e-first-workspace-1111";
         const string second = "sk-ant-api03-e2e-other-workspace-2222";
         var (admin, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator);
@@ -132,6 +134,7 @@ public sealed class AiSettingsEndToEndTests(ApiEndToEndFixture fixture) : IClass
     [PostgreSqlFact]
     public async Task An_uploaded_skill_file_is_checked_and_sent_as_a_skill_then_as_its_new_version()
     {
+        await fixture.AsHostAsync();
         var fake = new FakeSkillsApi();
         using var host = fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.AddSingleton<IClaudeClient>(fake)));
         using var admin = host.CreateClient();
