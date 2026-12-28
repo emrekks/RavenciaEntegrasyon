@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Backups;
 using MarketplaceHub.Infrastructure.Files;
 using MarketplaceHub.Infrastructure.Jobs;
@@ -65,7 +66,8 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
             var used = drive.TotalSize - drive.TotalFreeSpace;
             return used + drive.AvailableFreeSpace > 0 ? 100d * used / (used + drive.AvailableFreeSpace) : null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     internal static double? BackupPercent(OffsiteBackupSettingsService.State? state, DateTimeOffset now) =>
@@ -87,7 +89,7 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
         var now = timeProvider.GetUtcNow();
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (await scope.ServiceProvider.GetRequiredService<TenantQuotas>().HostBesideOthersAsync(db, cancellationToken) is not { } host) return 0;
+        if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host || !await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id != host && tenant.Status == RecordStatus.Active, cancellationToken)) return 0;
         var notices = new List<ServerNotices.Notice>();
         foreach (var measure in (await RoomAsync(cancellationToken)).Measures)
             if (measure is { Over: true, Value: { } value })

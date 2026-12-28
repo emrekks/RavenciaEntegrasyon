@@ -36988,6 +36988,51 @@
           }
         }
       },
+      "InstallationRoom": {
+        "required": [
+          "measures",
+          "full"
+        ],
+        "type": "object",
+        "properties": {
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationRoomMeasure"
+            }
+          },
+          "full": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InstallationRoomMeasure": {
+        "required": [
+          "code",
+          "limit",
+          "over"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "limit": {
+            "type": "number",
+            "format": "double"
+          },
+          "over": {
+            "type": "boolean"
+          }
+        }
+      },
       "InstantNotificationCommand": {
         "type": "object",
         "properties": {
@@ -47832,6 +47877,7 @@
           "closed",
           "failing",
           "openingEnabled",
+          "room",
           "items"
         ],
         "type": "object",
@@ -47854,6 +47900,9 @@
           },
           "openingEnabled": {
             "type": "boolean"
+          },
+          "room": {
+            "$ref": "#/components/schemas/InstallationRoom"
           },
           "items": {
             "type": "array",

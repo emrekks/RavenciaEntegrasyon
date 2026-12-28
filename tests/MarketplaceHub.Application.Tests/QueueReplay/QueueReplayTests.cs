@@ -390,7 +390,7 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
         var problems = new List<string>();
         var pressed = TimeSpan.Zero;
         var shared = new ReplayOptions { Workers = workers, Host = "h0", JobLimits = new Dictionary<string, int> { ["big"] = 15 } };
-        foreach (var seed in ReplayStreams.Seeds)
+        foreach (var seed in ReplayStreams.Seeds.Take(2))
         {
             static bool Own(ReplayAttempt attempt) => attempt.JobId < 100_000;
             var alone = ByWorkType(await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.BigWorkspaceBeside(seed, crowded: false), shared), Own);

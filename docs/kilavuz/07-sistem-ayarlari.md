@@ -413,7 +413,11 @@ _Son doğrulama: 9 Aralık 2026._
   **Admin Paneli**'dir (`/admin`; `features/platform/PlatformPage.tsx`): menüde yalnız ona görünür; Toplam, Açık, Kapalı ve Sorunlu kartları, kiracı listesi,
   **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, sahibi
   yoksa **Sahip Ata**) ve **Yeni Kiracı** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma ve parola sıfırlama düğmesi yoktur. Bağlantısı ya da
-  sipariş okuması hata veren mağazası olan kiracı **Sorunlu** görünür. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
+  sipariş okuması hata veren mağazası olan kiracı **Sorunlu** görünür. Kartların altındaki satır sunucunun doluluğunu ve sınırını yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
+  Sunucu Diski (en çok %70), Yedek Alanı (Google Drive, en çok %70; son 3 günde okunmadıysa "Okunamadı"), Kuyruk Beklemesi (sahibin kendi sipariş okuma, iade, arka plan ve toplu işlerinin son 30 dakikadaki p95 beklemesinin
+  en kötüsü, en çok 5 saniye; hiç iş başlamamış türde en uzun bekleyen iş) ve Veritabanı Bağlantısı (en çok %80). Sınırlar `Platform:Room:<DISK|BACKUP|QUEUE|CONNECTIONS>` ayarıyla değişir. Biri aşılınca ekran uyarır, **Yeni Kiracı** kapanır ve sunucu yeni kiracıyı
+  409 `PLATFORM_TENANT_NO_ROOM` ile reddeder; açık kiracılara dokunulmaz, okunamayan değer hiçbir şeyi durdurmaz. Sahibinkinden başka açık çalışma alanı varsa kurulumun ziline iki uyarı düşer, her biri günde bir kez: **Yeni Kiracı Alımı Durdu** (aşılan sınır başına) ve
+  **Kiracının Siparişleri Okunmuyor** (firma başına; firmanın ve pazaryerinin adı yazar). İkisini de yalnız kurulumun yöneticisi görür, telefona gitmez. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
@@ -421,7 +425,7 @@ _Son doğrulama: 9 Aralık 2026._
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez.
-    `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sahibi hiç katılmamış çalışma
+    `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
     alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`,
     kapalıysa 409 `PLATFORM_TENANT_CLOSED`). Kurulumun yöneticisi sahip yapılamaz (409 `PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR`).
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını

@@ -692,6 +692,11 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 `Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
 `TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe), ekranlarının isteklerini kendi sınırında sıraya alır, uzun ekran sorgusunu keser (`PanelRequestShare.cs`) öteki çalışma alanlarının webhook bildirimlerini ayrı havuza geçirir ve Hepsiburada katalog isteklerini kendi payında ve birlikte dakikada 60'ta tutar (`HepsiburadaCatalogShare.cs`); bir pazaryeri sunucunun adresini engellerse öteki çalışma alanlarının mağazalarını birlikte bekletir (`PlatformBlocks.cs`). Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
 
+## Sunucu doluluğu: yeni çalışma alanı alımı
+
+`InstallationRoomPolicy.cs`: disk %70, Google Drive yedek alanı %70, kurulumun kendi işlerinin kuyruk beklemesi 5 saniye, veritabanı bağlantısı %80. Biri aşılınca yalnız yeni çalışma alanı açılmaz (409 `PLATFORM_TENANT_NO_ROOM`), değer inince kendiliğinden açılır.
+Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Kiracılar sekmesinde yazar.
+
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
 `Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,
