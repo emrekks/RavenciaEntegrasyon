@@ -11,15 +11,15 @@ export type PackageList = Omit<Answer, 'items'> & { items: Package[] }
 /** What a marketplace allows for one read: the shortest and longest interval, what a run costs and how many requests a minute the store has. */
 export type CadenceRule = Answer['cadenceRules'][number]
 
-export const limitRows: ReadonlyArray<{ key: LimitKey; label: string; unit?: string; hint: string }> = [
+export const limitRows: ReadonlyArray<{ key: LimitKey; label: string; shortLabel?: string; unit?: string; hint: string }> = [
   { key: 'stores', label: 'Mağaza', hint: 'Bağlayabileceği mağaza sayısı.' },
   { key: 'products', label: 'Ürün', hint: 'Bir renk kartı bir üründür. Ürün aktarımı sınıra sığmıyorsa hiç başlamaz.' },
   { key: 'users', label: 'Kullanıcı', hint: 'Sahibi dahil, çalışma alanına girebilen kişi sayısı.' },
   { key: 'storageGb', label: 'Dosya Alanı', unit: 'GB', hint: 'Dolunca yalnız yeni görsel eklenemez; fatura, etiket ve iade kanıtı her zaman kaydedilir.' },
   { key: 'jobs', label: 'Aynı Anda Çalışan İş', hint: 'Fazlası sırada bekler, hiçbiri silinmez. Son yer hep sipariş, iade, stok ve fiyata kalır.' },
-  { key: 'catalogRequests', label: 'Hepsiburada Katalog İsteği', unit: 'dakikada', hint: 'Hepsiburada bu isteği bütün firmalar için birlikte sayar; bu, firmanın payıdır.' },
+  { key: 'catalogRequests', label: 'Hepsiburada Katalog İsteği', shortLabel: 'Hepsiburada İsteği', unit: 'dakikada', hint: 'Hepsiburada bu isteği bütün firmalar için birlikte sayar; bu, firmanın payıdır.' },
   { key: 'panelRequests', label: 'Aynı Anda Panel İsteği', hint: 'Fazlası hata almaz, kısa süre sırada bekler.' },
-  { key: 'querySeconds', label: 'Ekran Sorgusu Süresi', unit: 'saniye', hint: 'Excel, PDF ve arka plan işleri bunun dışındadır.' }
+  { key: 'querySeconds', label: 'Ekran Sorgusu Süresi', shortLabel: 'Ekran Sorgusu', unit: 'saniye', hint: 'Excel, PDF ve arka plan işleri bunun dışındadır.' }
 ]
 export const limitText = (row: (typeof limitRows)[number], value: number) => {
   const number = value.toLocaleString('tr-TR')

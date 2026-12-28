@@ -2,12 +2,12 @@ Kategori: Ayarlar ve Güvenlik
 Tür: İyileştirme
 Başlık: Paketler Ekranı Derli Toplu, Hızlar Pakete Göre
 
-Paketler ekranında sınırlar ve okuma hızları artık yan yana iki tabloda.
+Paketler ekranında her paket artık bir kart: üçü yan yana duruyor.
 Yeni siparişler Büyük pakette 2, Orta'da 5, Küçük'te 8 dakikada bir okunuyor.
 Senin mağazalarının hızları değişmedi.
 
 Ayrıntı:
-Admin Paneli'ndeki Paketler sekmesinde her paket bir sütun oldu; üç paketi satır satır karşılaştırabiliyorsun. Telefonda tablolar alt alta geliyor.
+Admin Paneli'ndeki Paketler sekmesinde mağaza, ürün, kullanıcı ve dosya alanı kartın üstünde büyük yazıyor; öteki sınırlar ve okuma hızları altında. Telefonda kartlar alt alta geliyor.
 
 - Yeni Siparişler ve Sorular: Küçük 8, Orta 5, Büyük 2 dakikada bir.
 - İadeler: Küçük 30, Orta 20, Büyük 10 dakikada bir.
