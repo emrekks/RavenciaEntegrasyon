@@ -190,7 +190,9 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         var stopped = alerted ? sale : other;
         await ReadAsync(db => db.IntegrationJobs.Where(x => x.Id == sale.JobId || x.Id == other.JobId).ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, job => job.Id == stopped.JobId ? JobStatus.Dead : JobStatus.Succeeded)
             .SetProperty(job => job.CompletedAt, Now.AddMinutes(1)).SetProperty(job => job.LastErrorCode, "TEST_STOPPED")));
-        await using (var db = fixture.CreateContext()) Assert.Equal(1, await JobFailureAlerts.RaiseAsync(db, Now.AddMinutes(2), TimeSpan.FromMinutes(30), CancellationToken.None));
+        // The pass reads every workspace, also the stopped jobs other classes left in this database: only this one's bell is judged.
+        await using (var db = fixture.CreateContext()) await JobFailureAlerts.RaiseAsync(db, Now.AddMinutes(2), TimeSpan.FromMinutes(30), CancellationToken.None);
+        Assert.Equal("Arka Plan İşi Durdu", Assert.Single(await NoticesAsync(world)).Title);
         await SweepAsync(Now + InvoiceRunPolicy.QuietBeforeIssue + TimeSpan.FromMinutes(1));
         Assert.Null(await RowAsync(world, Now.AddHours(3)));
         var titles = (await NoticesAsync(world)).Select(notice => notice.Title).Order(StringComparer.Ordinal);
