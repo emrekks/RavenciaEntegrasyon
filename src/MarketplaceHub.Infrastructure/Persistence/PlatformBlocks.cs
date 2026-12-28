@@ -24,18 +24,18 @@ public static class PlatformBlocks
 
     // Asked when a refused job has been saved, on the side of it: a database that is slow or away costs the others this wait,
     // never the job, and neither does a caller that has stopped waiting: the job is ended.
-    internal static async Task SpreadAsync(AppDbContext db, IntegrationJob job, JobExecutionResult result, DateTimeOffset now, ILogger? logger)
+    internal static async Task SpreadAsync(AppDbContext db, TenantQuotas? quotas, IntegrationJob job, JobExecutionResult result, DateTimeOffset now, ILogger? logger)
     {
-        if (!result.BackOffConnection || job.ConnectionId is not { } store || !PlatformBlockPolicy.IsIpQuota(result.ErrorCode) && !PlatformBlockPolicy.IsGatewayBlock(result.ErrorCode)) return;
+        if (quotas is null || !result.BackOffConnection || job.ConnectionId is not { } store || !PlatformBlockPolicy.IsIpQuota(result.ErrorCode) && !PlatformBlockPolicy.IsGatewayBlock(result.ErrorCode)) return;
         await SideRead.TryAsync("A marketplace block shared by the workspaces",
-            async token => { await SpreadAsync(db, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token); return true; }, logger, CancellationToken.None, onCallersContext: true);
+            async token => { await SpreadAsync(db, quotas, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token); return true; }, logger, CancellationToken.None, onCallersContext: true);
     }
 
     // until: the refused store's own wait.
-    private static async Task SpreadAsync(AppDbContext db, Guid connectionId, string lockGroup, string? code, DateTimeOffset now, DateTimeOffset until, ILogger? logger, CancellationToken cancellationToken)
+    private static async Task SpreadAsync(AppDbContext db, TenantQuotas quotas, Guid connectionId, string lockGroup, string? code, DateTimeOffset now, DateTimeOffset until, ILogger? logger, CancellationToken cancellationToken)
     {
         var everybodys = PlatformBlockPolicy.IsIpQuota(code);
-        if (db.Quotas is not { } quotas || await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host) return;
+        if (await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host) return;
         var stores = await db.Database.SqlQuery<StoreRow>($"""
             SELECT other."Id" FROM integration.platform_connections refused
             JOIN integration.platform_connections other ON other."PlatformCode" = refused."PlatformCode" AND other."Environment" = refused."Environment"

@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // errorMask is required: every way of building the service (the container's, the worker's lease-control pool) must say how the error
 // text of a completed job is masked, so no path writes a marketplace's quoted keys into the queue (JobErrorMask).
-public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null) : IJobLeaseService
+public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null, TenantQuotas? quotas = null) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
     // pg_advisory_xact_lock key of the capped leases across worker copies (A4): "RVLEASEC" as ASCII.
@@ -584,7 +584,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             job.BumpVersion();
             AddOutboxEvent(job, now);
             await db.SaveChangesAsync(cancellationToken);
-            await PlatformBlocks.SpreadAsync(db, job, result, now, logger);
+            await PlatformBlocks.SpreadAsync(db, quotas, job, result, now, logger);
             return true;
         }
 
@@ -640,7 +640,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
-        await PlatformBlocks.SpreadAsync(db, job, result, now, logger);
+        await PlatformBlocks.SpreadAsync(db, quotas, job, result, now, logger);
         return true;
     }
 

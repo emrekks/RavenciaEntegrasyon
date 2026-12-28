@@ -190,7 +190,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var lease = await LeaseAsync(jobId, clock);
-            var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock, JobLeases.Mask());
+            var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock, JobLeases.Mask(), new TenantQuotas(enforces: false, clock));
             await using (var write = control.Open())
             {
                 Assert.True(await write.Jobs.HeartbeatAsync(lease.TenantId, jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));

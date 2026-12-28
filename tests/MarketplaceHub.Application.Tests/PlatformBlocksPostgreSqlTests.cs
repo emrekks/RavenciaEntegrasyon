@@ -231,8 +231,9 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         }
         Assert.Equal(who.Tenant, leased!.TenantId);
         if (meanwhile is not null) await meanwhile();
-        using var part = db.ServeTenant(who.Tenant);
-        Assert.True(await leases.CompleteAsync(leased.Id, leased.LeaseToken, new JobExecutionResult(JobCompletionKind.Retry, code, "Engellendi.", wait, null, RefundAttempt: true, BackOffConnection: true), CancellationToken.None));
+        // Ended as the worker ends it, over the lease writes' own pool: a context that carries no tenant scope.
+        await using var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options, fixture.TokenHasher, clock, JobLeases.Mask(), quotas).Open();
+        Assert.True(await control.Jobs.CompleteAsync(leased.Id, leased.LeaseToken, new JobExecutionResult(JobCompletionKind.Retry, code, "Engellendi.", wait, null, RefundAttempt: true, BackOffConnection: true), CancellationToken.None));
         await using var clean = fixture.CreateContext();
         await clean.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"JobType\" = {jobType}");
     }
