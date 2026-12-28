@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
@@ -11,12 +11,12 @@ vi.mock('../../shared/api/client', async importOriginal => {
   const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
   const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
   const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
-  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, row]
+  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state } }]
   const hubApi = async (path: string, init?: RequestInit) => {
     if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
-    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, items,
+    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items,
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
@@ -43,7 +43,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -83,6 +83,35 @@ it('closes a workspace only with a reason, the password and a code, and asks for
   await waitFor(() => !document.querySelector('#pt-step'))
   expect(server.sent.map(item => item.path)).toEqual(['/platform/tenants/t1/close', '/platform/tenants/t1/close'])
   expect(server.sent[1].body).toMatchObject({ reason: 'Ödeme yok', password: 'gizli', code: '654321' })
+})
+
+it('deletes a closed workspace for good only with its name typed, and lets it be taken back while it waits', async () => {
+  server.state = 'CLOSED'; server.deletionEnabled = false
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => button('Aktif Et'))
+  // Off: the archive is there, the deletion is not.
+  expect(button('Kalıcı Olarak Sil')).toBeUndefined()
+  expect((await waitFor(() => document.querySelector('a[download]'))).getAttribute('href')).toBe('/api/v1/platform/tenants/t1/export')
+  cleanup()
+  server.deletionEnabled = true
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Kalıcı Olarak Sil')))
+  type(field('Neden'), 'Ayrıldı'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456'); type(field('Onay için'), 'Ada')
+  expect(button('Kalıcı Olarak Sil')?.disabled).toBe(true)
+  type(field('Onay için'), 'Ada Moda ')
+  expect(button('Kalıcı Olarak Sil')?.disabled).toBe(false)
+  server.state = 'DELETION_WAITS'
+  send('#pt-step')
+  click(await waitFor(() => button('Silmekten Vazgeç')))
+  type(field('Neden'), 'Kalıyor'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '654321')
+  send('#pt-step')
+  await waitFor(() => server.sent.length === 2)
+  expect(server.sent).toMatchObject([{ path: '/platform/tenants/t1/deletion', body: { name: 'Ada Moda', reason: 'Ayrıldı', code: '123456' } }, { path: '/platform/tenants/t1/deletion/cancel', body: { reason: 'Kalıyor' } }])
+  cleanup()
+  server.state = 'DELETED'
+  await manage(open(), 'Ada Moda')
+  expect((await waitFor(() => document.querySelector('.pt-parts'))).querySelectorAll('.pt-part')).toHaveLength(1)
+  expect([button('Aktif Et'), button('Kalıcı Olarak Sil'), button('Çalışma Alanını Kapat')]).toEqual([undefined, undefined, undefined])
 })
 
 it('offers neither closing nor a password reset for the workspace of the administrator', async () => {

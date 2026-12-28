@@ -272,6 +272,9 @@ Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çal
    stok, fiyat, mağaza ya da ayar tablosu geri yazıldıysa **otomatik fiyat-stok gönderimi kapalı kalır** (`apply` söyler): geri gelen stok yedek günündedir, sonraki satışlar ondan düşülmemiştir. Firma stoğunu ve fiyatını gözden geçirir,
    sonra Entegrasyonlar › mağaza › Pazaryerine Yazma'dan açar. Mağaza ya da ayar tablosu geri yazıldıysa öteki yazma anahtarları (dış yazma, kargo, iade) yedekteki hâline dönmüştür. Yedekten sonra iptal edilmiş bir fatura geri geldiyse panelde onaylı görünür; açmadan önce bak.
 
+**Kalıcı olarak silinmiş firma** da aynı adımlarla döner: `report` bütün tablolarını eksik gösterir, `apply` ile hepsi ve `iam.users`, `iam.tenant_memberships` geri yazılır, `files` dosyalarını getirir. `apply` silinmiş işaretini kaldırır, firma yeniden kapalı görünür ve
+açılabilir. Silinmeyi bekleyen ya da silinmekte olan firmaya `apply` yazmaz. Silmeden önceki set, silmenin başladığı an sunucuda olan yedektir; saklama süresi bitince geri dönüş de biter. Pazaryerindeki webhook kayıtları silindiği için mağazada yeniden açılır.
+
 Hangi tablonun firmaya ait olduğu ve nasıl geri yazıldığı `deploy/backup/tenant-tables.txt` dosyasındadır (`TenantTablesFilePostgreSqlTests` veritabanıyla karşılaştırır). **Hiç yazılmayanlar:** işler ve denemeleri, iç olaylar, gelen bildirimler, pazaryerine gönderim
 kayıtları, oturumlar, davetler ve telefonlar: eski bir iş uyanıp eski fiyatı, stoğu ya da faturayı gönderebilir. **Faturalar, kullanıcılar ve denetim kaydı** yalnız eksik satır kazanır, var olan satırları değişmez.
 

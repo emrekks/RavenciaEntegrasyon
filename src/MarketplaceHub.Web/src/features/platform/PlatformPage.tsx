@@ -13,7 +13,7 @@ import { PackagesView } from './PackagesView'
 import type { PackageList } from './platform-packages'
 import { NewTenantWindow } from './NewTenantWindow'
 import { TenantWindow } from './TenantWindow'
-import { roomFigure, roomLabel, roomValue, tenantState, type TenantList, type TenantRow } from './platform-tenants'
+import { isClosed, roomFigure, roomLabel, roomValue, tenantState, type TenantList, type TenantRow } from './platform-tenants'
 import '../settings/settings-sade.css'
 import './platform.css'
 
@@ -78,7 +78,7 @@ export function PlatformPage() {
             </div></div>
             </>}
           </>}
-    {openedRow && <TenantWindow row={openedRow} onClose={() => setOpened(null)} onDone={setNotice} onPassword={setOneTime} />}
+    {openedRow && <TenantWindow row={openedRow} canDelete={list?.deletionEnabled ?? false} onClose={() => setOpened(null)} onDone={setNotice} onPassword={setOneTime} />}
     {adding && <NewTenantWindow onClose={() => setAdding(false)} onDone={setNotice} onPassword={setOneTime} />}
     <OneTimePasswordModal oneTime={oneTime} onCopy={() => void copyOneTime()} onClose={() => setOneTime(null)} />
   </section>
@@ -86,7 +86,7 @@ export function PlatformPage() {
 
 function Row({ row, onOpen }: { row: TenantRow; onOpen: () => void }) {
   const state = tenantState(row)
-  return <tr className={row.state === 'CLOSED' ? 'is-off' : undefined}>
+  return <tr className={isClosed(row.state) ? 'is-off' : undefined}>
     <td className="ss-users-name"><span><b title={row.displayName}>{row.displayName}</b>{row.own && <span className="ss-tag is-me">Siz</span>}</span><small>{row.code}</small></td>
     <td data-label="Sahip" className="pt-owner">{row.ownerName ? <span><b title={row.ownerName}>{row.ownerName}</b><small title={row.ownerEmail ?? undefined}>{row.ownerEmail}</small></span> : <span className="ss-faint">Henüz Yok</span>}</td>
     <td data-label="Paket">{!row.packageName ? <span className="ss-faint">Paket Dışı</span> : row.packageName}</td>

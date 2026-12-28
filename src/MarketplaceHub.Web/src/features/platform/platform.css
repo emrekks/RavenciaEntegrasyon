@@ -31,6 +31,7 @@
   .pt-rows > div + div { border-top: 1px solid var(--rv-color-border); }
   .pt-rows > .pt-store { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .pt-rows > div > span { min-width: 0; overflow-wrap: anywhere; }
+  .pt-rows a.ss-btn { text-decoration: none; }
   .pt-name { display: block; font-weight: 500; }
   .pt-sub { display: block; color: var(--rv-color-muted); font-size: 12px; }
   .pt-sub.is-bad { color: var(--rv-color-danger); }

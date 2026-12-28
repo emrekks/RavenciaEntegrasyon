@@ -110,7 +110,7 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         await using var scope = scopes.CreateTenantScope(tenantId);
         var tenantDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (await tenantDb.WorkspacePackages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == packageId, cancellationToken) is not { } package) return new(WorkspacePackageOutcome.NotFound);
-        if (await tenantDb.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { } tenant) return new(WorkspacePackageOutcome.NotFound);
+        if (await tenantDb.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { DeletionStartedAt: null } tenant) return new(WorkspacePackageOutcome.NotFound);
         if (await HostWorkspace.FindAsync(tenantDb, cancellationToken) is not { } host || host == tenantId) return new(WorkspacePackageOutcome.Host);
         if (tenant.Version != version) return new(WorkspacePackageOutcome.Stale);
         var limits = own.Over(package.Limits);

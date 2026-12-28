@@ -14,9 +14,9 @@ import { formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, Setti
 import { reauthBody } from '../settings/user-management'
 import { NewTenantWindow } from './NewTenantWindow'
 import { PackagePart, TenantPackageWindow } from './TenantPackage'
-import { errorLabel, eventLabel, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
+import { errorLabel, eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
-type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'password'; owner: TenantOwner }
+type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password'; owner: TenantOwner }
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
   close: {
@@ -27,22 +27,37 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
     title: 'Çalışma Alanını Aktif Et', confirm: 'Aktif Et',
     warning: 'Önce mağazaların bağlantısı denenir ve siparişleri okunur; bitene kadar stok, fiyat ve ürün gönderilmez. Kapanışta bekleyen gönderimleri sahibi kendisi yeniden gönderir.'
   },
+  delete: {
+    title: 'Kalıcı Olarak Sil', confirm: 'Kalıcı Olarak Sil', danger: true,
+    warning: <><b>Bütün kayıtları, fatura PDF’leri, ürün resimleri ve kullanıcıları silinir; panelden geri alınamaz.</b> Kapanıştan sonraki ilk yedek doğrulanınca başlar, o ana kadar vazgeçebilirsiniz.
+      Pazaryerlerine verilen fatura bağlantıları ve resim adresleri açılmaz olur. Yedeklerdeki kopyaları bir yıl kadar kalır. Silmeden önce verisini indirip firmaya verin.</>
+  },
+  keep: {
+    title: 'Silmekten Vazgeç', confirm: 'Silmekten Vazgeç',
+    warning: 'Çalışma alanı kapalı kalır ve kayıtları durur; sonra yeniden açabilir ya da silebilirsiniz.'
+  },
   password: {
     title: 'Sahip Parolasını Sıfırla', confirm: 'Parolayı Sıfırla', danger: true,
     warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
   }
 }
 
-type Props = { row: TenantRow; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
+const stepDone: Record<Exclude<Step['kind'], 'password'>, string> = {
+  close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
+}
+
+// canDelete: Platform:TenantDeletionEnabled.
+type Props = { row: TenantRow; canDelete: boolean; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
 
 /** Yönet: how one workspace runs, and what the administrator can do to it. */
-export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
+export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Props) {
   const client = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.platformTenant(row.id), queryFn: ({ signal }) => hubApi<TenantDetail>(`/platform/tenants/${row.id}`, { signal }), retry: false })
   const [step, setStep] = useState<Step | null>(null)
   const [naming, setNaming] = useState(false)
   const [packaging, setPackaging] = useState(false)
   const [reason, setReason] = useState('')
+  const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [factor, setFactor] = useState('')
   const [error, setError] = useState('')
@@ -50,22 +65,24 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
   const detail = query.data
   const state = tenantState(row)
   const copy = step ? stepCopy[step.kind] : null
-  const closed = row.state === 'CLOSED'
 
-  function choose(next: Step | null) { setStep(next); setReason(''); setPassword(''); setFactor(''); setError('') }
+  const unnamed = step?.kind === 'delete' && name.trim() !== row.displayName.trim()
+
+  function choose(next: Step | null) { setStep(next); setReason(''); setName(''); setPassword(''); setFactor(''); setError('') }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!step) return
     setBusy(true); setError('')
-    const body = JSON.stringify({ reason: reason.trim(), ...reauthBody(password, factor) })
+    const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : {}), reason: reason.trim(), ...reauthBody(password, factor) })
     try {
       if (step.kind === 'password') {
         const given = await hubApi<ApiAnswer<'postPlatformTenantsByIdOwnersByUserIdPasswordReset'>>(`/platform/tenants/${row.id}/owners/${step.owner.userId}/password-reset`, { method: 'POST', body })
         onPassword({ title: 'Sahip Parolası Sıfırlandı', email: step.owner.email, password: given.temporaryPassword })
       } else {
-        await hubApi(`/platform/tenants/${row.id}/${step.kind}`, { method: 'POST', body })
-        onDone({ kind: 'success', message: step.kind === 'close' ? `${row.displayName} kapatıldı.` : `${row.displayName} açıldı; mağazalarının siparişleri okunuyor.` })
+        const path = step.kind === 'delete' ? 'deletion' : step.kind === 'keep' ? 'deletion/cancel' : step.kind
+        await hubApi(`/platform/tenants/${row.id}/${path}`, { method: 'POST', body })
+        onDone({ kind: 'success', message: `${row.displayName} ${stepDone[step.kind]}` })
       }
       await client.invalidateQueries({ queryKey: queryKeys.platformTenants() })
       await client.invalidateQueries({ queryKey: queryKeys.platformTenant(row.id) })
@@ -83,18 +100,23 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
     foot={step ? <>
       <span className="rr-note" />
       <button type="button" className="ss-btn" disabled={busy} onClick={() => choose(null)}><SettingsIcon name="back" />Geri</button>
-      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
+      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || unnamed} title={unnamed ? 'Firma adını göründüğü gibi yazın.' : undefined}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
     </> : <>
-      {closed ? <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'reopen' })}>Aktif Et</button>
-        : !row.own && <button type="button" className="ss-btn is-danger" onClick={() => choose({ kind: 'close' })}>Çalışma Alanını Kapat</button>}
+      {row.state === 'CLOSED' ? <>
+        <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'reopen' })}>Aktif Et</button>
+        {canDelete && <button type="button" className="ss-btn is-danger" onClick={() => choose({ kind: 'delete' })}>Kalıcı Olarak Sil</button>}
+      </> : row.state === 'DELETION_WAITS' ? <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'keep' })}>Silmekten Vazgeç</button>
+        : !row.own && !isClosed(row.state) && <button type="button" className="ss-btn is-danger" onClick={() => choose({ kind: 'close' })}>Çalışma Alanını Kapat</button>}
       <span className="rr-note" />
       <button type="button" className="ss-btn" onClick={onClose}>Tamam</button>
     </>}>
     {step && copy ? <form id="pt-step" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       <h3 className="ss-users-step">{copy.title}{step.kind === 'password' ? `: ${step.owner.displayName}` : null}</h3>
       <SettingsCallout tone="warn">{copy.warning}</SettingsCallout>
+      {step.kind === 'delete' && <label className="ss-fld"><small>Onay için firma adını yazın: <b>{row.displayName}</b></small>
+        <input {...notPersonalField} className="ss-in" required value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
       <label className="ss-fld"><small>Neden</small>
-        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus /></label>
+        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={step.kind !== 'delete' || undefined} /></label>
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
       <SettingsError>{error}</SettingsError>
     </form> : <>
@@ -121,7 +143,18 @@ const errorNote = (entry: TenantDetail['errors'][number]) =>
   [errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')
 
 function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void; onPackage: () => void }) {
+  const history = <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
+    {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
+      <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>
+      <span className="pt-side">{[entry.actorName ?? 'Sunucu', formatSettingsDate(entry.at)].join(', ')}</span></div>)}
+  </Part>
+  // Being deleted: what is left is going, and at the end only the history is.
+  if (['DELETING', 'DELETED'].includes(detail.tenant.state)) return <div className="pt-parts">{history}</div>
   return <div className="pt-parts">
+    {isClosed(detail.tenant.state) && <Part title="Firmanın Verisi"><div>
+      <SettingsIcon name="save" /><span><span className="pt-name">Tek Dosyada İndir</span><span className="pt-sub">Ürün, sipariş ve fatura listeleri (Excel) ile fatura PDF’leri. Müşteri adları içerir.</span></span>
+      <a className="ss-btn is-xs" href={`/api/v1/platform/tenants/${detail.tenant.id}/export`} download>İndir</a>
+    </div></Part>}
     <Part title="Sahip">
       {detail.owners.map(owner => <div key={owner.userId}>
         <SettingsGlyph state={owner.lockedOut ? 'bad' : owner.passwordChangePending ? 'pending' : 'done'} />
@@ -135,7 +168,7 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail:
       </div>)}
       {detail.owners.length === 0 && <div>
         <SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span>
-        {detail.tenant.state !== 'CLOSED' && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}
+        {!isClosed(detail.tenant.state) && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}
       </div>}
     </Part>
     {detail.package && <PackagePart given={detail.package} onEdit={onPackage} />}
@@ -155,10 +188,6 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail:
         <SettingsGlyph state="bad" /><span><span className="pt-name">{errorLabel(entry.code) ?? entry.code}</span><span className="pt-sub">{errorNote(entry)}</span></span>
         <span className="pt-side">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
     </Part>
-    <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
-      {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
-        <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>
-        <span className="pt-side">{[entry.actorName ?? 'Sunucu', formatSettingsDate(entry.at)].join(', ')}</span></div>)}
-    </Part>
+    {history}
   </div>
 }

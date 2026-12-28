@@ -418,7 +418,7 @@ _Son doğrulama: 9 Aralık 2026._
   en kötüsü, en çok 5 saniye; sipariş okuma, iade ve arka planda hiç iş başlamadıysa en uzun bekleyen iş; elle başlatılan toplu işler bilerek sırada beklediği için sayılmaz) ve Veritabanı Bağlantısı (en çok %80). Sınırlar `Platform:Room:<DISK|BACKUP|QUEUE|CONNECTIONS>` ayarıyla değişir. Biri aşılınca ekran uyarır, **Yeni Kiracı** kapanır ve sunucu yeni kiracıyı
   409 `PLATFORM_TENANT_NO_ROOM` ile reddeder; açık kiracılara dokunulmaz, okunamayan değer hiçbir şeyi durdurmaz. Sahibinkinden başka açık çalışma alanı varsa kurulumun ziline iki uyarı düşer, her biri günde bir kez: **Yeni Kiracı Alımı Durdu** (aşılan sınır başına) ve
   **Kiracının Siparişleri Okunmuyor** (firma başına; firmanın ve pazaryerinin adı yazar). İkisini de yalnız kurulumun yöneticisi görür, telefona gitmez. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
-  - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
+  - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`; kalıcı silmede `DELETION_WAITS`, `DELETING`, `DELETED`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
@@ -428,6 +428,12 @@ _Son doğrulama: 9 Aralık 2026._
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
     alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`,
     kapalıysa 409 `PLATFORM_TENANT_CLOSED`). Kurulumun yöneticisi sahip yapılamaz (409 `PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR`).
+  - **Kalıcı silme** yalnız kapalı çalışma alanı içindir (`PlatformTenantDeletionEndpoints.cs`, `TenantDeletionService.cs`) ve `Platform:TenantDeletionEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_DELETION`) açılana kadar düğmesi
+    görünmez, uç 409 `PLATFORM_TENANT_DELETION_OFF` verir (varsayılan kapalı). `POST …/{id}/deletion` firmanın adını, nedeni, parolayı ve kodu ister; durum `DELETION_WAITS` olur, firma yeniden açılamaz. Worker beş dakikada bir bakar
+    (`RunTenantDeletionAsync`) ve kapanıştan sonra başlamış, doğrulanmış, en çok 26 saatlik bir yedek varsa başlar (`DELETING`); o ana kadar `POST …/{id}/deletion/cancel` (**Silmekten Vazgeç**) isteği geri alır. Önce webhook kayıtları pazaryerlerinden
+    kaldırılır (kaldırılamayan mağaza işlem geçmişine yazılır, silmeyi durdurmaz), sonra `deploy/backup/tenant-tables.txt` listesindeki tablolar tek tek, üyelikler, başka yerde kaydı olmayan hesaplar ve firmanın dosya klasörü silinir. Yarıda kalan silme sonraki
+    turda baştan sürer. Bitince durum `DELETED` olur ve kurulumun ziline **Kiracı kalıcı olarak silindi** düşer; firmanın adı ve işlem geçmişi kalır. Geri dönüşün tek yolu yedektir (`docs/RUNBOOK-GERI-ALMA.md` bölüm 3b).
+  - `GET …/{id}/export` (**Firmanın Verisi › İndir**, `TenantExport.cs`) kapalı firmanın ürün, sipariş ve fatura listelerini (Excel) ve fatura PDF'lerini tek zip'te verir; indirme işlem geçmişine yazılır.
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
     Yöneticinin kendi hesabı buradan sıfırlanmaz.

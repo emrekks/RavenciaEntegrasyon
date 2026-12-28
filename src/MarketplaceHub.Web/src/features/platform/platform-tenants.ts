@@ -10,8 +10,14 @@ export type TenantOwner = TenantDetail['owners'][number]
 export type OwnerGiven = ApiAnswer<'postPlatformTenants'>
 
 // PlatformTenantStates.
+// A closed one that is to be deleted for good stays closed; only its row and its history are left at the end.
+export const isClosed = (state: string) => ['CLOSED', 'DELETION_WAITS', 'DELETING', 'DELETED'].includes(state)
+
 export function tenantState(row: Pick<TenantRow, 'state' | 'failingStores'>): { label: string; tone: '' | ' is-ok' | ' is-warn' | ' is-bad'; glyph: SettingsGlyphState; hint?: string } {
   if (row.state === 'CLOSED') return { label: 'Kapalı', tone: '', glyph: 'none', hint: 'Kimse giremez, hiçbir işi çalışmaz.' }
+  if (row.state === 'DELETION_WAITS') return { label: 'Silinmeyi Bekliyor', tone: ' is-warn', glyph: 'pending', hint: 'Kapanıştan sonraki ilk yedek doğrulanınca silinir; o ana kadar vazgeçebilirsiniz.' }
+  if (row.state === 'DELETING') return { label: 'Siliniyor', tone: ' is-bad', glyph: 'pending', hint: 'Kayıtları, dosyaları ve kullanıcıları siliniyor.' }
+  if (row.state === 'DELETED') return { label: 'Silindi', tone: '', glyph: 'none', hint: 'Kayıtları, dosyaları ve kullanıcıları silindi; adı ve işlem geçmişi kaldı.' }
   if (row.state === 'READING_ORDERS') return { label: 'Siparişler Okunuyor', tone: ' is-warn', glyph: 'pending', hint: 'Yeni açıldı. Mağazalarının siparişleri okununca stok, fiyat ve ürün gönderimi başlar.' }
   if (row.failingStores > 0) return { label: 'Sorunlu', tone: ' is-bad', glyph: 'bad', hint: `${row.failingStores} mağazanın bağlantısı ya da sipariş okuması hata veriyor.` }
   return { label: 'Açık', tone: ' is-ok', glyph: 'done' }
@@ -30,7 +36,8 @@ export const roomValue = (measure: RoomMeasure) => measure.value == null ? 'Okun
 
 // TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
 const eventLabels: Record<string, string> = {
-  TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_PACKAGE_SET: 'Paket Değişti'
+  TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_PACKAGE_SET: 'Paket Değişti',
+  TENANT_EXPORTED: 'Verisi İndirildi', TENANT_DELETION_REQUESTED: 'Kalıcı Silme İstendi', TENANT_DELETION_CANCELLED: 'Kalıcı Silmeden Vazgeçildi', TENANT_WEBHOOKS_LEFT: 'Pazaryerinde Bildirimi Kalan Mağazalar', TENANT_DELETED: 'Kalıcı Olarak Silindi'
 }
 export const eventLabel = (action: string) => eventLabels[action] ?? action
 

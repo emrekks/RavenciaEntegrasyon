@@ -122,5 +122,6 @@ silinmez. Faturalar, sipariş satırları, hakediş ve finans hareketleri bu lis
   yeniden yazılırdı). Canlıda (16 Kasım 2026) **her satırın olay kimliği dolu**: tablo açılsa da pratikte hiçbir satır
   silinmez. Bu yüzden varsayılan "hiç silinmez"dir.
 - Silinen satır yedeklerde kalır (yedek saklama planı: `docs/RUNBOOK-GERI-ALMA.md` bölüm 3).
+- Kalıcı olarak silinen firmanın bütün satırları ve dosyaları süreye bakılmadan gider; yalnız adı (`iam.tenants`) ve denetim kaydı kalır (Admin Paneli, `docs/kilavuz/07-sistem-ayarlari.md`).
 - Testler: `tests/MarketplaceHub.Application.Tests/HistoryRetentionPostgreSqlTests.cs` (sınırın iki yanı, son 50 fiyat,
   siparişin son satırı, varsayılanlar ve `0`).
