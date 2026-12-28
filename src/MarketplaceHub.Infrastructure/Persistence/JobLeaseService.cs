@@ -86,8 +86,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // whole candidate list and keep the other tenants out of it. The status, availability and attempt conditions are repeated on
         // the locked row so a row another slot leased meanwhile is re-checked after its lock is taken.
         // Whose jobs wait now for the installation's share of the slots or for their own limit (TenantJobShare).
-        var share = await TenantJobShare.OfAsync(db, attemptStart?.Lane, now, cancellationToken);
-        var job = !await JobFleetSlots.HasRoomAsync(db, laneSlots, now, cancellationToken) ? null : await db.IntegrationJobs.FromSqlInterpolated($"""
+        var share = await JobFleetSlots.HasRoomAsync(db, laneSlots, now, cancellationToken) ? await TenantJobShare.OfAsync(db, attemptStart?.Lane, now, cancellationToken) : null;
+        var job = share is null ? null : await db.IntegrationJobs.FromSqlInterpolated($"""
             WITH busy AS (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
@@ -346,7 +346,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             LIMIT 1
             """).AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").SingleOrDefaultAsync(cancellationToken);
         if (job is null) { await transaction.CommitAsync(cancellationToken); return null; }
-        return await TakeLeaseAsync(job, leaseDuration, attemptStart, share, now, transaction, cancellationToken);
+        return await TakeLeaseAsync(job, leaseDuration, attemptStart, share!, now, transaction, cancellationToken);
     }
 
     // The lease's READ COMMITTED transaction. Second worker A4: with more than one worker copy (acrossProcesses: the lease applies

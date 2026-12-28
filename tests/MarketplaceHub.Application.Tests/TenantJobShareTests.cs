@@ -45,17 +45,23 @@ public sealed class TenantJobShareTests
         Assert.Equal(20, settings.Total);
     }
 
-    // Its own limit: the last place is never a long job's, and what a person waits for does not wait for it.
+    // Its own limit: its long jobs never take the last place, and what a person waits for does not wait for it.
     [Fact]
-    public void AWorkspaceAtItsLimitWaits_ItsLongJobsOneEarlier_ItsPeopleNever()
+    public void AWorkspaceAtItsLimitWaits_ItsLongJobsLeaveOnePlace_ItsPeopleNever()
     {
         var (one, two) = (Others[0], Others[1]);
         List<(Guid, string)> running = [(one, DispatcherLanes.OrderReads), (one, DispatcherLanes.Catalog), (two, DispatcherLanes.Returns)];
         var limits = new Dictionary<Guid, int> { [one] = 3, [two] = 3 };
         Assert.False(Decide(DispatcherLanes.OrderReads).Holds(one));
-        Assert.True(Decide(DispatcherLanes.Catalog).Holds(one));
+        Assert.False(Decide(DispatcherLanes.Catalog).Holds(one));
+        limits[one] = 2;
+        Assert.True(Decide(DispatcherLanes.Background).Holds(one));
+        // Short jobs alone keep no long one waiting while a place is free, also with the smallest package's two.
+        limits[two] = 2;
         Assert.False(Decide(DispatcherLanes.Catalog).Holds(two));
-        running.Add((one, DispatcherLanes.Writes));
+        limits[one] = 3;
+        running.Add((one, DispatcherLanes.Background));
+        Assert.True(Decide(DispatcherLanes.Catalog).Holds(one));
         Assert.True(Decide(DispatcherLanes.OrderReads).Holds(one));
         Assert.False(Decide(DispatcherLanes.User).Holds(one));
         // A workspace whose package could not be read has no limit of its own; the installation's share still holds.
@@ -82,7 +88,7 @@ public sealed class TenantJobShareTests
         Assert.Equal((Host, Others[0]), (Assert.Single(share.Only), Assert.Single(share.Waits)));
     }
 
-    private static List<Running> Rows(IEnumerable<(Guid Tenant, string Lane)> running) => [.. running.GroupBy(row => row).Select(rows => new Running(rows.Key.Tenant, rows.Key.Lane, rows.Count()))];
+    private static List<Running> Rows(IEnumerable<(Guid Tenant, string Lane)> running) => [.. running.GroupBy(row => row).Select(rows => new Running(rows.Key.Tenant, rows.Key.Lane, rows.Count(), []))];
 }
 
 // The same through the lease itself: two workspaces beside the installation's own.
@@ -104,7 +110,7 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             await MarkAsync(host);
             var quotas = new TenantQuotas(enforced, clock);
             for (var i = 0; i < 3; i++) await AddAsync(one);
-            // The bulk lane leaves the last place of the two free; the next lane takes it.
+            // The long job leaves the last place of the two free; the next lane takes it.
             Assert.Equal(one, await LeaseAsync(quotas, DispatcherLanes.Catalog));
             Assert.Equal(enforced ? null : one, await LeaseAsync(quotas, DispatcherLanes.Catalog));
             Assert.Equal(one, await LeaseAsync(quotas, DispatcherLanes.OrderReads));
@@ -156,12 +162,45 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             await AddAsync(one);
             Assert.Equal(one, await LeaseAsync(quotas, DispatcherLanes.OrderReads));
             await using var db = Context(quotas);
-            var waits = (await TenantJobShare.WaitsForOwnLimitAsync(db, clock.Now, CancellationToken.None))!;
+            var waits = (await TenantJobShare.WaitsByRuleAsync(db, clock.Now, CancellationToken.None))!;
             Assert.Equal((true, false, false), (waits(one, DispatcherLanes.OrderReads), waits(one, DispatcherLanes.User), waits(host, DispatcherLanes.OrderReads)));
             await using var counting = Context(new TenantQuotas(enforces: false, clock));
-            Assert.Null(await TenantJobShare.WaitsForOwnLimitAsync(counting, clock.Now, CancellationToken.None));
+            Assert.Null(await TenantJobShare.WaitsByRuleAsync(counting, clock.Now, CancellationToken.None));
         }
         finally { await CleanupAsync(host, one); }
+    }
+
+    // The dispatcher's census: a job the share holds waits for the stores of those that hold it, the installation's own stays free. Only
+    // counted, the census says what it said.
+    [PostgreSqlFact]
+    public async Task TheCensusListsAHeldJobAsHeldByTheStoresThatHoldIt()
+    {
+        var (host, one) = (await SeedAsync(null), await SeedAsync(1));
+        try
+        {
+            await MarkAsync(host);
+            var store = Guid.CreateVersion7();
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.PlatformConnections.Add(new PlatformConnection { Id = store, TenantId = one, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Pay", ExternalStoreId = store.ToString("N"), Status = "ACTIVE", ApiVersion = "V1" });
+                await seed.SaveChangesAsync();
+            }
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await AddAsync(one, store);
+            Assert.Equal(one, await LeaseAsync(quotas, DispatcherLanes.OrderReads));
+            await AddAsync(one);
+            await AddAsync(host);
+            Assert.Equal([(host, null), (one, store)], await CensusAsync(quotas));
+            Assert.Equal([(host, null), (one, (Guid?)null)], await CensusAsync(new TenantQuotas(enforces: false, clock)));
+        }
+        finally { await CleanupAsync(host, one); }
+
+        async Task<List<(Guid, Guid?)>> CensusAsync(TenantQuotas quotas)
+        {
+            await using var db = Context(quotas);
+            var rows = await TenantJobShare.WithBlockersAsync(db, await QueueHealthService.RunnableJobKindsAsync(db, clock.Now, CancellationToken.None), (_, _) => DispatcherLanes.OrderReads, clock.Now, CancellationToken.None);
+            return [.. rows.Where(row => row.JobType == jobType).Select(row => (row.TenantId, row.HeldBy)).OrderBy(row => row.TenantId == host ? 0 : 1)];
+        }
     }
 
     private async Task<Guid?> LeaseAsync(TenantQuotas quotas, string? lane)
@@ -172,8 +211,9 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         return leased?.TenantId;
     }
 
+    // As the worker's dispatcher: no workspace of its own, and a query that names none is refused.
     private AppDbContext Context(TenantQuotas quotas) => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
-        clock, new TenantQueryScope(TestDb.TenantFilterOn, checks: TestDb.Checks, quotas: quotas));
+        clock, new TenantQueryScope(TestDb.TenantFilterOn, checks: new TenantIsolationChecks(enforceWrites: true, enforceScope: true), quotas: quotas));
 
     // A workspace; with a number, one that may run so many jobs at once.
     private async Task<Guid> SeedAsync(int? jobs)
@@ -192,11 +232,11 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await HostMarker.SetAsync(db, host);
     }
 
-    private async Task AddAsync(Guid tenantId)
+    private async Task AddAsync(Guid tenantId, Guid? store = null)
     {
         await using var db = fixture.CreateContext();
         var id = Guid.CreateVersion7();
-        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, null, jobType, "{}", $"share:{id:N}", "share-test", clock.Now.AddMinutes(-5)) { Id = id, Priority = 1 });
+        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, store, jobType, "{}", $"share:{id:N}", "share-test", clock.Now.AddMinutes(-5)) { Id = id, Priority = 1 });
         await db.SaveChangesAsync();
     }
 
@@ -210,6 +250,7 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.outbox_events WHERE \"TenantId\" = {tenant}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"TenantId\" = {tenant}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iam.tenant_quotas WHERE \"TenantId\" = {tenant}");
+            await db.PlatformConnections.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
             await db.Tenants.Where(row => row.Id == tenant).ExecuteDeleteAsync();
         }
     }

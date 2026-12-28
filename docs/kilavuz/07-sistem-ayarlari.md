@@ -445,9 +445,9 @@ _Son doğrulama: 9 Aralık 2026._
     sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
     fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
   - **Aynı anda çalışan iş ve kurulumun payı** (`TenantJobShare.cs`, aynı anahtar): Worker'ın 20 iş yerinden öteki çalışma alanları birlikte en çok 12'sini tutar, 8'i hep kurulumun kendi alanına kalır. Bunun içinde bir çalışma alanı
-    kendi sınırı kadar iş çalıştırır; uzun işleri (toplu gönderim, katalog, arka plan, ilk çekim) bir eksiğini kullanır, son yer sipariş, iade, stok ve fiyata kalır. Kullanıcının düğmeye basıp beklediği iş kendi sınırına takılmaz.
+    kendi sınırı kadar iş çalıştırır; uzun işleri (toplu gönderim, katalog, arka plan, ilk çekim) en çok bir eksiğini tutar, son yer sipariş, iade, stok ve fiyata kalır. Kullanıcının düğmeye basıp beklediği iş kendi sınırına takılmaz.
     İlk çekimi aynı anda tek çalışma alanı yapar. Hiçbir iş silinmez: sırada bekler. Sayım bütün Worker kopyalarını kapsar; istek içinde çalışan işler sayılmaz. `shadow` bekleteceği işi yine başlatır ve günlüğe yazar
-    ("Workspace limits (counting only): a job of lane …", çalışma alanı ve şerit başına en çok 5 dakikada bir). Başka açık çalışma alanı yoksa hiçbir şey sorulmaz. Kendi sınırını bekleyen iş şerit bekleme alarmı açmaz.
+    ("Workspace limits (counting only): a job of lane …", her worker kopyasında çalışma alanı ve şerit başına en çok 5 dakikada bir). Başka açık çalışma alanı yoksa hiçbir şey sorulmaz. Kendi sınırını ya da ilk çekim sırasını bekleyen iş şerit bekleme alarmı açmaz.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |

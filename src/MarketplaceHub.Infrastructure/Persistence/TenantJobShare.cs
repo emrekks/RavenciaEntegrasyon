@@ -8,11 +8,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // these workspaces' jobs may start (null: everybody's); Held: none of these workspaces'. The dispatcher's 20 slots (DispatcherSettings) are
 // split without moving one: the other workspaces hold at most 12 of them together, so 8 are always the installation's (one each of the
 // user, order read and status scan lanes' own slots, and five of the shared ones). In a lane the others hold at most its reserved number
-// below and, beyond it, a part of the six shared slots that all their lanes have together. Within that a workspace runs at most its own limit (WorkspaceLimits.Jobs), its long jobs (the bulk lanes) one fewer, so
+// below and, beyond it, a part of the six shared slots that all their lanes have together. Within that a workspace runs at most its own limit (WorkspaceLimits.Jobs), its long jobs (the bulk lanes) in one place fewer, so
 // the last place is always for an order, a return, stock or a price. What a person pressed and waits for (the user lane) is not held by the
 // workspace's own limit. One workspace at a time makes its first import. Nothing is dropped: a held job waits in the queue. While the limits
 // are only counted (Tenants:Quotas) the lease holds nobody (Only and Waits are empty) and tells what it would have held.
-internal sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced = false)
+public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced = false)
 {
     public static readonly TenantJobShare None = new(null, []);
     internal const int SharedSlots = 6;
@@ -53,22 +53,46 @@ internal sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforce
         return new(allowed, [.. running.Select(row => row.TenantId).Distinct().Where(tenantId => AtOwnLimit(lane, tenantId, running, limits))]);
     }
 
-    internal static bool AtOwnLimit(string lane, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits) =>
-        lane != DispatcherLanes.User && limits.TryGetValue(tenantId, out var limit)
-        && running.Where(row => row.TenantId == tenantId).Sum(row => row.Jobs) >= (DispatcherLanes.IsBulk(lane) ? limit - 1 : limit);
+    // Its long jobs leave the last place free however many short ones run: only long jobs count against that place, so a run of short ones
+    // (one write a product) does not keep a long one waiting while a place is free.
+    internal static bool AtOwnLimit(string lane, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits)
+    {
+        if (lane == DispatcherLanes.User || !limits.TryGetValue(tenantId, out var limit)) return false;
+        var own = running.Where(row => row.TenantId == tenantId).ToList();
+        return own.Sum(row => row.Jobs) >= limit
+            || DispatcherLanes.IsBulk(lane) && own.Where(row => DispatcherLanes.IsBulk(row.Lane)).Sum(row => row.Jobs) >= Math.Max(1, limit - 1);
+    }
 
-    // For the queue-wait alarm: whether a workspace's jobs of a lane wait for its own limit now, not for a slot. Null while nothing is held.
-    public static async Task<Func<Guid, string, bool>?> WaitsForOwnLimitAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // For the queue-wait alarm: whether a workspace's jobs of a lane wait now for its own limit or for another's first import, not for a slot.
+    // A full share of all workspaces is a want of slots and stays an alarm. Null while nothing is held.
+    public static async Task<Func<Guid, string, bool>?> WaitsByRuleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await HeldNowAsync(db, now, cancellationToken) is not { } held ? null : (tenantId, lane) => AtOwnLimit(lane, tenantId, held.Running, held.Limits)
+            || lane == DispatcherLanes.InitialSync && Decide(lane, held.Host, held.Running, held.Limits) is { Allowed.Length: > 1 } turn && turn.Holds(tenantId);
+
+    // The dispatcher's census (QueueHealthService.RunnableJobKindsAsync) lists what a lease could take. A job this share holds is not free: it
+    // waits for the running jobs of the workspaces that hold it, so it is listed as held by their stores. Listed as free it made its lane
+    // retry once a second at most, the installation's own jobs of that lane with it.
+    public static async Task<IReadOnlyList<QueueHealthService.JobKindRow>> WithBlockersAsync(AppDbContext db, IReadOnlyList<QueueHealthService.JobKindRow> rows,
+        Func<string, int, string> laneOf, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (rows.All(row => row.HeldBy is not null) || await HeldNowAsync(db, now, cancellationToken) is not { } held) return rows;
+        var stores = held.Running.SelectMany(row => row.Stores).Distinct().ToArray();
+        var shares = DispatcherLanes.Names.ToDictionary(lane => lane, lane => Decide(lane, held.Host, held.Running, held.Limits), StringComparer.Ordinal);
+        return stores.Length == 0 ? rows : [.. rows.SelectMany(row =>
+            row.HeldBy is null && shares[laneOf(row.JobType, row.Priority)].Holds(row.TenantId) ? stores.Select(store => row with { HeldBy = store }) : [row])];
+    }
+
+    private static async Task<(Guid Host, List<Running> Running, Dictionary<Guid, int> Limits)?> HeldNowAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (db.Quotas is not { Enforces: true } quotas || await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host) return null;
         var running = await RunningAsync(db, host, now, cancellationToken);
-        var limits = await LimitsAsync(db, quotas, running, cancellationToken);
-        return (tenantId, lane) => AtOwnLimit(lane, tenantId, running, limits);
+        return (host, running, await LimitsAsync(db, quotas, running, cancellationToken));
     }
 
     private static async Task<List<Running>> RunningAsync(AppDbContext db, Guid host, DateTimeOffset now, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<Running>($"""
-            SELECT job."TenantId" AS "TenantId", attempt."Lane" AS "Lane", count(*)::int AS "Jobs"
+            SELECT job."TenantId" AS "TenantId", attempt."Lane" AS "Lane", count(*)::int AS "Jobs",
+                   array_remove(array_agg(DISTINCT job."ConnectionId"), NULL) AS "Stores"
             FROM integration.jobs job
             JOIN integration.job_attempts attempt ON attempt."JobId" = job."Id" AND attempt."AttemptNumber" = job."AttemptCount"
             WHERE job."Status" = 'LEASED'
@@ -89,5 +113,5 @@ internal sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforce
         return limits;
     }
 
-    internal sealed record Running(Guid TenantId, string Lane, int Jobs);
+    internal sealed record Running(Guid TenantId, string Lane, int Jobs, Guid[] Stores);
 }
