@@ -28,16 +28,17 @@
   .pt-rows .pt-side { display: flex; align-items: center; gap: 12px; color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
   .pt-tabs { margin-bottom: 16px; }
-  /* Paketler: the packages side by side, one limit or read a row. */
-  .pt-packages { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
-  .pt-packages :is(th, td) { padding: 10px 16px; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; }
-  .pt-packages thead th { padding-block: 12px; vertical-align: middle; white-space: nowrap; }
-  .pt-packages thead th > span { display: inline-grid; margin-right: 12px; vertical-align: middle; }
-  .pt-packages thead b { font-size: 14px; font-weight: 600; }
-  .pt-packages thead small { color: var(--rv-color-muted); font-size: 12px; }
+  /* Paketler: two tables beside each other, a package a column; under each other where they no longer fit. */
+  .pt-packages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); align-items: start; gap: 16px; }
+  .pt-packages > .pt-list { background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .pt-packages table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pt-packages :is(th, td) { height: 40px; padding: 0 12px; text-align: center; font-weight: 500; }
+  .pt-packages :is(th, td) + :is(th, td) { border-left: 1px solid var(--rv-color-border); }
+  .pt-packages th:first-child { width: 34%; padding-left: 16px; text-align: left; }
+  .pt-packages thead th { height: 48px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .pt-packages tbody tr { border-top: 1px solid var(--rv-color-border); }
-  .pt-packages tbody th[scope="row"] { width: 34%; color: var(--rv-color-muted); }
-  .pt-packages .pt-group th { padding-block: 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); font-size: 12px; font-weight: 600; }
+  .pt-packages tbody th { color: var(--rv-color-muted); font-weight: 400; }
+  .pt-packages td:has(.ss-btn) { height: 52px; }
 
   .pt-step { display: flex; align-items: center; gap: 6px; }
   .pt-package-name { max-width: 260px; }
@@ -62,8 +63,8 @@
   .pt-reads { margin: 0; font-size: 12px; }
 
   @media (max-width: 640px) {
-    .pt-packages :is(th, td) { padding-inline: 10px; }
-    .pt-packages tbody th[scope="row"] { width: auto; }
+    .pt-packages :is(th, td) { padding-inline: 4px; font-size: 12px; }
+    .pt-packages th:first-child { width: 31%; padding-left: 12px; }
     .pt-limits, .pt-rows > .pt-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-rows > div:not(.pt-count, .pt-uses) { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }

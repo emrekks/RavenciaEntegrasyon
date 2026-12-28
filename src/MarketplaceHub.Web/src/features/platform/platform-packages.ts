@@ -31,7 +31,7 @@ export const cadenceRows = [
 ] as const
 export const cadencePlatforms = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'] as const
 
-const steps = [60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200, 14_400, 21_600]
+const steps = [60, 120, 180, 300, 480, 600, 900, 1200, 1800, 3600, 7200, 14_400, 21_600]
 export const secondsText = (seconds: number) => seconds % 3600 === 0 ? `${seconds / 3600} saat` : `${seconds / 60} dk`
 /** The intervals the marketplace allows for the read, the saved one among them. */
 export const cadenceChoices = (rule: CadenceRule, saved: number) =>
