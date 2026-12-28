@@ -159,7 +159,8 @@ public static partial class InvoicingEndpoints
             var result = await service.PreviewWorkspaceInvoicesAsync(tenant.TenantId, request, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).Produces<IReadOnlyList<InvoiceWorkspacePreviewItem>>().Idempotent(WriteReasons.ReadOnly);
-        api.MapPost("/invoice-workspace/confirm", ConfirmWorkspaceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceWorkspaceConfirmResult>();
+        // It keeps a budget of its own around the runs (ConfirmWorkspaceAsync); the mark says that a person waits for it.
+        api.MapPost("/invoice-workspace/confirm", ConfirmWorkspaceAsync).WithMetadata(new ServerBudget()).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceWorkspaceConfirmResult>();
     }
 
     // One invoice: create, read, validate, its jobs, the link revocation, its documents and the Shopify status.

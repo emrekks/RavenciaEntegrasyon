@@ -70,16 +70,27 @@ public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced 
             || lane == DispatcherLanes.InitialSync && Decide(lane, held.Host, held.Running, held.Limits) is { Allowed.Length: > 1 } turn && turn.Holds(tenantId);
 
     // The dispatcher's census (QueueHealthService.RunnableJobKindsAsync) lists what a lease could take. A job this share holds is not free: it
-    // waits for the running jobs of the workspaces that hold it, so it is listed as held by their stores. Listed as free it made its lane
-    // retry once a second at most, the installation's own jobs of that lane with it.
+    // waits for running jobs, so it is listed as held by their stores (Blockers). Listed as free it made its lane retry once a second at
+    // most, the installation's own jobs of that lane with it.
     public static async Task<IReadOnlyList<QueueHealthService.JobKindRow>> WithBlockersAsync(AppDbContext db, IReadOnlyList<QueueHealthService.JobKindRow> rows,
         Func<string, int, string> laneOf, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (rows.All(row => row.HeldBy is not null) || await HeldNowAsync(db, now, cancellationToken) is not { } held) return rows;
-        var stores = held.Running.SelectMany(row => row.Stores).Distinct().ToArray();
         var shares = DispatcherLanes.Names.ToDictionary(lane => lane, lane => Decide(lane, held.Host, held.Running, held.Limits), StringComparer.Ordinal);
-        return stores.Length == 0 ? rows : [.. rows.SelectMany(row =>
-            row.HeldBy is null && shares[laneOf(row.JobType, row.Priority)].Holds(row.TenantId) ? stores.Select(store => row with { HeldBy = store }) : [row])];
+        return [.. rows.SelectMany(row =>
+        {
+            var lane = laneOf(row.JobType, row.Priority);
+            return row.HeldBy is null && shares[lane].Holds(row.TenantId) && Blockers(lane, held.Host, row.TenantId, held.Running, held.Limits) is { Count: > 0 } stores
+                ? stores.Select(store => row with { HeldBy = store }) : [row];
+        })];
+    }
+
+    // The stores whose job's end lets the held job start; everybody's when it takes more than one job's.
+    internal static IReadOnlyCollection<Guid> Blockers(string lane, Guid host, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits)
+    {
+        var freeing = running.Where(row => !Decide(lane, host, [.. running.Select(other => ReferenceEquals(other, row) ? other with { Jobs = other.Jobs - 1 } : other).Where(other => other.Jobs > 0)], limits).Holds(tenantId))
+            .SelectMany(row => row.Stores).Distinct().ToList();
+        return freeing.Count > 0 ? freeing : [.. running.SelectMany(row => row.Stores).Distinct()];
     }
 
     private static async Task<(Guid Host, List<Running> Running, Dictionary<Guid, int> Limits)?> HeldNowAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)

@@ -12,6 +12,7 @@ namespace MarketplaceHub.Api.Security;
 //   - a save that met another one on the same rows (40001, 40P01, or 55P03 when the model-row lock wait ran out, review
 //     18 Nov 2026): 409 SAVE_CONFLICT_RETRY, try again (its transaction was rolled back);
 //   - a tenant that was closed while its request ran (TenantGate): 403 TENANT_CLOSED;
+//   - a screen's query cut by its workspace's limit (PanelRequestShare): 503 SCREEN_QUERY_TOO_LONG;
 //   - an ArgumentException, in every endpoint group (RequestArgumentError): 400, and logged unless it is the panel's own check of the request;
 //   - anything else: logged here with its stack trace and answered 500 INTERNAL_ERROR, without the exception's text.
 // A request the client abandoned and a response already started keep the framework's handling.
@@ -53,6 +54,10 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler>? logger = n
                 return true;
             case TenantClosedException:
                 await ApiProblems.WriteAsync(httpContext, TenantGate.ClosedCode, TenantGate.ClosedSummary, StatusCodes.Status403Forbidden);
+                return true;
+            case not null when httpContext.RequestServices?.GetService<PanelRequestShare>() is { } share && share.Cut(exception):
+                logger?.LogWarning(exception, "A query of {Method} {Path} ran longer than the workspace's {Seconds} s.", httpContext.Request.Method, httpContext.Request.Path.Value, share.QuerySeconds);
+                await ApiProblems.WriteAsync(httpContext, PanelRequestShare.TooLongCode, share.TooLongMessage, StatusCodes.Status503ServiceUnavailable);
                 return true;
             case ArgumentException argument:
                 if (!RequestArgumentError.IsRequestCheck(argument))

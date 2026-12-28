@@ -38,7 +38,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         if (cache is not null && await cache.GetAsync(db, tenantId, key, cancellationToken) is { } cached) return ServiceResult<ReportSalesView>.Ok(cached);
 
         var view = await SalesViewAsync(tenantId, timezone, period, granularity, query.IncludeTest, platformFilter, connectionFilter, cancellationToken);
-        cache?.Set(key, new ReportCache.Entry(view, now, period.PreviousStart.ToUniversalTime(), period.CurrentEnd.ToUniversalTime(), !period.PartialDay));
+        cache?.Set(tenantId, key, new ReportCache.Entry(view, now, period.PreviousStart.ToUniversalTime(), period.CurrentEnd.ToUniversalTime(), !period.PartialDay),
+            db.Quotas is { } quotas && await quotas.LimitsAsync(db, tenantId, cancellationToken) is not null ? ReportCache.LimitedEntries : ReportCache.Entries);
         return ServiceResult<ReportSalesView>.Ok(view);
     }
 

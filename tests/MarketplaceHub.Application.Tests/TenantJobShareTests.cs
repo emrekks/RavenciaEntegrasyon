@@ -71,6 +71,33 @@ public sealed class TenantJobShareTests
         TenantJobShare Decide(string lane) => TenantJobShare.Decide(lane, Host, Rows(running), limits);
     }
 
+    // A held job is tried again when one of these stores' jobs ends: only those that can let it start.
+    [Fact]
+    public void AHeldJobWaitsForTheStoresThatHoldIt()
+    {
+        var (one, two, storeOne, storeTwo, storeImport) = (Others[0], Others[1], Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        List<Running> running = [new(one, DispatcherLanes.OrderReads, 1, [storeOne]), new(two, DispatcherLanes.Writes, 1, [storeTwo]), new(two, DispatcherLanes.InitialSync, 1, [storeImport])];
+        var limits = new Dictionary<Guid, int> { [one] = 1, [two] = 8 };
+        Assert.Equal([storeOne], TenantJobShare.Blockers(DispatcherLanes.Returns, Host, one, running, limits));
+        Assert.Equal([storeImport], TenantJobShare.Blockers(DispatcherLanes.InitialSync, Host, Others[2], running, limits));
+        Assert.Equal([storeOne, storeTwo, storeImport], TenantJobShare.Blockers(DispatcherLanes.Returns, Host, Others[2], running, limits));
+    }
+
+    // Its own second import waits for a shared slot, not for its first one's end: any of the shared slots' jobs frees it.
+    [Fact]
+    public void AStoreWhoseEndFreesTheHeldJobIsAlwaysListed()
+    {
+        var (one, two, import, reading, returns) = (Others[0], Others[1], Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        List<Running> running = [new(one, DispatcherLanes.InitialSync, 1, [import]), new(two, DispatcherLanes.OrderReads, 2, [reading]), new(two, DispatcherLanes.Returns, 5, [returns])];
+        var limits = new Dictionary<Guid, int> { [one] = 5, [two] = 9 };
+        Assert.True(TenantJobShare.Decide(DispatcherLanes.InitialSync, Host, running, limits).Holds(one));
+        // The order reads stand in their lane's own slots: their end frees nothing here.
+        Assert.Equal([import, returns], TenantJobShare.Blockers(DispatcherLanes.InitialSync, Host, one, running, limits));
+        // Held for two reasons at once: no single end frees it, so everybody is listed.
+        limits[one] = 1;
+        Assert.Equal([import, reading, returns], TenantJobShare.Blockers(DispatcherLanes.Returns, Host, one, [.. running, new(two, DispatcherLanes.Writes, 2, [returns])], limits));
+    }
+
     [Fact]
     public void OneWorkspaceAtATimeMakesItsFirstImport()
     {

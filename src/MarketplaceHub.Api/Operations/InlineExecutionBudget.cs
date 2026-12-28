@@ -97,5 +97,8 @@ public sealed class InlineExecutionBudget : IDisposable
 public static class InlineExecutionBudgetExtensions
 {
     public static TBuilder WithServerBudget<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(InlineExecutionBudget.FilterAsync);
+        builder.AddEndpointFilter(InlineExecutionBudget.FilterAsync).WithMetadata(new ServerBudget());
 }
+
+// Marks an endpoint whose work a person pressed for and waits on: it takes no place of the workspace's requests (PanelRequestShareMiddleware).
+public sealed class ServerBudget;

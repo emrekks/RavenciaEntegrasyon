@@ -84,7 +84,7 @@ internal sealed partial class OrderQueryService
             // A request that waited behind an identical one takes its answer.
             if (OrderSummaryCache.TryGetValue(key, out cached) && cached.Stamp == stamp && DateTimeOffset.UtcNow - cached.At < OrderSummaryCacheLifetime) return cached.View;
             var view = await CountOrderSummaryAsync(tenantId, options, requested, includeMicro, cancellationToken, summaryOrders);
-            if (OrderSummaryCache.Count > 1000) OrderSummaryCache.Clear();
+            TenantMemory.MakeRoom(OrderSummaryCache, tenantId, kept => DateTimeOffset.UtcNow - kept.At >= OrderSummaryCacheLifetime);
             OrderSummaryCache[key] = (DateTimeOffset.UtcNow, stamp, view);
             return view;
         }
@@ -265,7 +265,7 @@ internal sealed partial class OrderQueryService
             .Where(package => package.TenantId == tenantId && package.CargoProviderExternalId != null && package.CargoProviderExternalId != ""
                 && byCargo.Any(order => order.Id == package.OrderId)), cancellationToken);
         var view = new OrderFacetsView(platforms, cargos);
-        if (OrderFacetsCache.Count > 1000) OrderFacetsCache.Clear();
+        TenantMemory.MakeRoom(OrderFacetsCache, tenantId, kept => DateTimeOffset.UtcNow - kept.At >= OrderSummaryCacheLifetime);
         OrderFacetsCache[key] = (DateTimeOffset.UtcNow, stamp, view);
         return view;
     }

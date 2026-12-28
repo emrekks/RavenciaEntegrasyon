@@ -212,6 +212,28 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         Assert.Equal(DispatcherCore.LaneHint.Ready, core.Hint(6));
     }
 
+    // A job another workspace's limit holds (TenantJobShare) beside one that waits for its own store: the lane tries again at once when
+    // either's job ends.
+    [Fact]
+    public void ALaneHeldByAShareAndAStoreIsRetriedAtOnceWhenEitherEnds()
+    {
+        var (own, others) = (Guid.NewGuid(), Guid.NewGuid());
+        foreach (var ended in new[] { own, others })
+        {
+            var core = new DispatcherCore(DefaultLanes());
+            for (var lane = 0; lane < 11; lane++)
+            {
+                var (epoch, _) = core.BeginLease(lane);
+                if (lane == 4) core.Leased(lane);
+                else core.LeaseFoundNothing(lane, epoch, Start);
+            }
+            core.ApplyCensus(Census(11, (6, new DispatcherCore.LaneCensus(false, [own, others]))), core.CensusStart(), false, Start);
+            Assert.Equal(-1, core.Next(Start));
+            core.Ended(4, ended, Start);
+            Assert.Equal(6, core.Next(Start));
+        }
+    }
+
     // C1 of the review: a lane held by one store waits for that store's job end; other stores' job ends cost nothing.
     [Fact]
     public void ALaneHeldByAStoreWaitsForThatStoresJobEndOnly()

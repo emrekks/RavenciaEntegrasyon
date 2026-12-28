@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -18,10 +19,13 @@ public sealed class ReportCache
     public static readonly TimeSpan OpenLifetime = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan ClosedLifetime = TimeSpan.FromHours(1);
     public static readonly TimeSpan CommitSlack = TimeSpan.FromMinutes(1);
-    // A few dozen reports of a few MB each at most; the oldest go first.
-    private const int Entries = 48;
+    // A few dozen reports of a few MB each at most; the oldest go first. Each workspace has a memory of its own, so none empties another's;
+    // one with a package's limits (TenantQuotas) keeps fewer, and fewer still once all of those together would keep more than AllLimitedEntries.
+    public const int Entries = 48;
+    public const int LimitedEntries = 12;
+    public const int AllLimitedEntries = 96;
 
-    private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = Entries });
+    private readonly ConcurrentDictionary<Guid, (MemoryCache Memory, bool Limited)> caches = new();
 
     // The aggregates whose events say nothing to a report on their own: a job's state (a finance read is told by its
     // job type below), and those checked against the report's days. Every other data change drops the entry.
@@ -42,22 +46,32 @@ public sealed class ReportCache
     // The entry still good for the tenant now, else null (and it is dropped).
     public async Task<ReportSalesView?> GetAsync(AppDbContext db, Guid tenantId, string key, CancellationToken cancellationToken)
     {
-        if (!cache.TryGetValue(key, out Entry? entry) || entry is null) return null;
+        if (!caches.TryGetValue(tenantId, out var cache) || !cache.Memory.TryGetValue(key, out Entry? entry) || entry is null) return null;
         if (!entry.Closed) return entry.View;
         if (!await ChangedSinceAsync(db, tenantId, entry, cancellationToken)) return entry.View;
-        cache.Remove(key);
+        cache.Memory.Remove(key);
         return null;
     }
 
-    public void Set(string key, Entry entry) =>
-        cache.Set(key, entry, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = entry.Closed ? ClosedLifetime : OpenLifetime });
+    public void Set(Guid tenantId, string key, Entry entry, int kept = Entries)
+    {
+        // A memory drops what ran out only when it is used: the workspaces that ask for nothing now are cleared of it here.
+        foreach (var other in caches.Values) other.Memory.Compact(0);
+        var cache = caches.GetOrAdd(tenantId, _ => (new MemoryCache(new MemoryCacheOptions { SizeLimit = kept }), kept < Entries));
+        if (cache.Limited)
+        {
+            var part = Math.Max(1, AllLimitedEntries / Math.Max(1, caches.Count(other => other.Value.Limited && (other.Key == tenantId || other.Value.Memory.Count > 0))));
+            foreach (var (workspace, other) in caches.Where(other => other.Value.Limited))
+                if (other.Memory.Count - (workspace == tenantId ? part - 1 : part) is var over and > 0) other.Memory.Compact((double)over / other.Memory.Count);
+        }
+        cache.Memory.Set(key, entry, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = entry.Closed ? ClosedLifetime : OpenLifetime });
+    }
 
     // Drops the tenant's reports at once, the open periods' too, whose entries GetAsync hands out unchecked: its shop costs were just
     // changed and every period is worked out with them.
     public void Forget(Guid tenantId)
     {
-        var own = $"sales|{tenantId:N}|";
-        foreach (var key in cache.Keys.OfType<string>().Where(key => key.StartsWith(own, StringComparison.Ordinal)).ToList()) cache.Remove(key);
+        if (caches.TryGetValue(tenantId, out var cache)) cache.Memory.Clear();
     }
 
     // Whether a change since the entry was worked out can move its figures (see the class comment). The time is written

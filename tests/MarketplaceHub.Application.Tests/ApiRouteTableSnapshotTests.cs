@@ -53,6 +53,14 @@ public sealed class ApiRouteTableSnapshotTests(ApiRouteProbeHost fixture) : ICla
             "The route table changed.\nExpected (snapshot) lines not produced:\n" + string.Join("\n", missing) + "\nProduced lines not in the snapshot:\n" + string.Join("\n", added));
     }
 
+    // What a person presses and waits for never stands in line for a place of its workspace (PanelRequestShareMiddleware).
+    [Theory]
+    [InlineData("POST", "/api/v1/invoice-workspace/confirm")]
+    [InlineData("POST", "/api/v1/connections/{id:guid}/test-jobs")]
+    [InlineData("POST", "/api/v1/shipments/{id:guid}/instant-process")]
+    public void AnActionThatRunsInsideItsRequestTakesNoPlace(string method, string pattern) =>
+        Assert.NotNull(Assert.Single(ApiRouteTable.Routes(fixture.Host), route => route.Method == method && route.Pattern == pattern).Endpoint.Metadata.GetMetadata<MarketplaceHub.Api.Operations.ServerBudget>());
+
     // The snapshot lives next to this file in the repository.
     private static string SnapshotPath() => Path.Combine(TestRepository.TestProject(), SnapshotFile);
 }
@@ -167,8 +175,15 @@ public sealed class ApiRouteProbeHost : IDisposable
             {
                 services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(new NoDatabase()));
                 services.AddTransient<IStartupFilter, ProbeUserStartupFilter>();
+                services.AddScoped<PanelRequestShare, NoLimits>();
             });
         }
+    }
+
+    // A workspace's limits are read before its request reaches the handler; without them the probe goes on to it.
+    private sealed class NoLimits(AppDbContext db, TenantQuotas quotas) : PanelRequestShare(db, quotas)
+    {
+        public override ValueTask<(int Requests, int QuerySeconds)?> OfAsync(Guid tenantId, CancellationToken cancellationToken) => default;
     }
 
     private sealed class NoDatabase : DbConnectionInterceptor
