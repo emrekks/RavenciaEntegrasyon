@@ -54,7 +54,7 @@ statements 119 sha 6136DB7C67763077
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 69 sha 4AE84BA7D5071F38
+statements 69 sha 9B1BF2B3A494BAD2
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

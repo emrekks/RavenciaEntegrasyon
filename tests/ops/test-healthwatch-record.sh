@@ -100,6 +100,19 @@ case "$1" in
     esac ;;
 esac
 EOF
+# The journal: "<epoch>|<field>|<message>" lines of the file "journal" (none without it), filtered by --since, --until and the
+# asked fields as journalctl does; a failure while "journal-down" exists, no answer in time while "journal-slow" does.
+cat > "$work/bin/journalctl" <<EOF
+#!/usr/bin/env bash
+[[ ! -e "$work/journal-down" ]] || exit 1
+[[ ! -e "$work/journal-slow" ]] || sleep 20
+[[ -e "$work/journal" ]] || exit 0
+since=0 until=99999999999 fields=" "
+while ((\$#)); do case "\$1" in --since) since="\${2#@}"; shift ;; --until) until="\${2#@}"; shift ;; *=*) fields+="\$1 " ;; esac; shift; done
+while IFS='|' read -r at field message; do
+  if (( at >= since && at < until )) && [[ "\$fields" == *" \$field "* ]]; then printf '%s\n' "\$message"; fi
+done < "$work/journal"
+EOF
 chmod +x "$work/bin/"*
 # fail2ban: a stub client (so `command -v` finds it and the host's own fail2ban is never touched) and a stub of the --check script
 # that answers from F2B_RC / F2B_LINE (the real script has its own test, test-fail2ban-sshd.sh).
@@ -430,5 +443,46 @@ printf 'x' > "$work/state/last.txt"
 rm -f "$work/state/last.txt"
 output="$(PATH="$work/ro-bin:$PATH" bash "$work/entrypoint.sh" "host 1h" 2>&1)" || true
 assert_contains "$output" "no record yet" "without a record it says so"
+
+# 9. Operations the tenant isolation refused: told at once, then at most hourly with the ones that came meanwhile; only the refusals count,
+# each once, of the api and of every worker copy; a journal that cannot be read is a note, after an hour a problem.
+rm -rf "$work/state" "$work/volatile"; mkdir -p "$work/state"; rm -f "$work/alert-down" "$work/alerts"
+at="$(date +%s)"
+isolation_watch() { RAVENCIA_HEALTHWATCH_NOW="$1" RAVENCIA_JOURNAL_TIMEOUT=1 alert_watch; }
+entry() { printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$work/journal"; }
+api=COM_DOCKER_COMPOSE_SERVICE=api
+# As RenderedCompactJsonFormatter writes them.
+counted='{"@t":"2026-12-29T08:00:00.0000000Z","@m":"Tenant isolation (counting only): \"UnscopedQuery\", asked by \"Order@A.B\"","@i":"1","@l":"Information"}'
+refused='{"@t":"2026-12-29T08:00:00.0000000Z","@m":"Tenant isolation: UnscopedQuery refused, asked by \"Order@A.B\"","@i":"2","@l":"Error"}'
+entry "$(( at - 60 ))" "$api" "$counted"; entry "$(( at - 60 ))" CONTAINER_NAME=marketplacehub-caddy-1 "$refused"
+status=0; output="$(isolation_watch "$at")" || status=$?
+assert_eq "0 0" "$status $(sent 'Kiracı ayrımı')" "a counted path is no refusal ($output)"
+entry "$(( at + 10 ))" "$api" "$refused"; entry "$(( at + 20 ))" CONTAINER_NAME=marketplacehub-worker-2 "$refused"
+entry "$(( at + 301 ))" CONTAINER_NAME=marketplacehub-worker-1 "$refused"
+status=0; output="$(isolation_watch "$(( at + 300 ))")" || status=$?
+assert_eq "0" "$status" "a refusal is an incident of its own, not a problem of the server ($output)"
+assert_eq "1" "$(sent 'Kiracı ayrımı bir işlemi durdurdu (günlükte 2 kayıt)')" "the refusals of the api and a worker copy are told at once"
+assert_contains "$(last)" "note: tenant isolation refused, 2 journal line(s)" "and noted in last.txt"
+isolation_watch "$(( at + 600 ))" >/dev/null || true
+assert_eq "1" "$(sent 'Kiracı ayrımı')" "within the hour the next one waits"
+isolation_watch "$(( at + 3900 ))" >/dev/null || true
+assert_eq "1" "$(sent 'Kiracı ayrımı bir işlemi durdurdu (günlükte 1 kayıt)')" "and is told after it, the first ones not again"
+isolation_watch "$(( at + 9000 ))" >/dev/null || true
+assert_eq "2" "$(sent 'Kiracı ayrımı')" "once"
+entry "$(( at + 9100 ))" "$api" "$refused"; touch "$work/alert-down"
+isolation_watch "$(( at + 9300 ))" >/dev/null 2>&1 || true
+rm -f "$work/alert-down"
+isolation_watch "$(( at + 9600 ))" >/dev/null || true
+assert_eq "3" "$(sent 'Kiracı ayrımı')" "an alert that reached nobody is told by the next run"
+entry "$(( at + 9700 ))" "$api" "$refused"; touch "$work/journal-slow"
+status=0; output="$(isolation_watch "$(( at + 9900 ))")" || status=$?
+assert_contains "$(last)" "note: the journal could not be read" "a journal that does not answer in time is noted"
+assert_eq "0 $(( at + 9600 ))" "$status $(cat "$work/state/tenant_refusals_since")" "the run goes on, and the next one reads from the same moment"
+rm -f "$work/journal-slow"; touch "$work/journal-down"
+isolation_watch "$(( at + 13200 ))" >/dev/null || true
+assert_contains "$(last)" "- tenant isolation refusals not read from the journal for 60 min" "after an hour it is a problem"
+rm -f "$work/journal-down"
+isolation_watch "$(( at + 200000 ))" >/dev/null || true
+assert_eq "4" "$(sent 'Kiracı ayrımı bir')" "however long the stop, what it left unread is told"
 
 finish "healthwatch record and off-site ages"

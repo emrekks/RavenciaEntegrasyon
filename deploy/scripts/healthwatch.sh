@@ -12,6 +12,7 @@ set -Eeuo pipefail
 #     default 80) and the newest backup set's age (RAVENCIA_BACKUP_MAX_AGE_HOURS,
 #     default 30);
 #   - the fail2ban sshd jail (install-fail2ban-sshd.sh --check; a missing/stopped jail is a problem, no fail2ban a note);
+#   - operations the tenant isolation refused (TenantIsolationChecks on "enforce"), from the journal of the api and the worker;
 #   - failed ravencia-* systemd units, the age of the WAL archive published for the off-site copy
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
 #     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26), and while the worker's WAL delta switch is on, archived WAL that no
@@ -392,6 +393,38 @@ if [[ "$api_health" == "unhealthy" ]]; then
   fi
 else
   write_state api_unhealthy_runs 0
+fi
+
+# A save or a query the tenant isolation refused (TenantIsolationChecks with a switch on "enforce": an Error line "Tenant isolation: …
+# refused, asked by …"). One refusal means an operation of the panel did not happen, so it alerts at once, at most hourly while they go
+# on, and tells no recovery (nobody can tell that it will not come back). Read from the journal, which keeps the containers a deploy
+# replaced, from where the last read ended to this run's start: the api by its Compose service field, the worker's copies by name (only
+# the api's entries carry the field, compose.production.yaml). A journal that cannot be read in half a minute is a note, and after an
+# hour a problem, never "none". The last check, so a slow journal delays none of the others.
+refusals_since="$(read_state tenant_refusals_since "$(( now - 300 ))")"
+[[ "$refusals_since" =~ ^[0-9]+$ ]] && (( refusals_since <= now )) || refusals_since="$(( now - 300 ))"
+if refused_now="$("${sudo_cmd[@]}" timeout "${RAVENCIA_JOURNAL_TIMEOUT:-30}" journalctl --no-pager --quiet --output cat --since "@$refusals_since" --until "@$now" \
+    CONTAINER_NAME=marketplacehub-worker-{1..9} + COM_DOCKER_COMPOSE_SERVICE=api 2>/dev/null \
+  | { grep -cE 'Tenant isolation: .{1,60} refused, asked by' || [[ $? == 1 ]]; })"; then
+  refusals="$(( $(read_state tenant_refusals_untold 0) + refused_now ))"
+  # The count first, then the moment: a run that ends in between tells a refusal twice, never not at all.
+  write_state tenant_refusals_untold "$refusals"
+  write_state tenant_refusals_since "$now"
+  if (( refusals > 0 )); then
+    notes+=("tenant isolation refused, $refusals journal line(s) not alerted before (prod-logs journal api / journal worker name the paths)")
+    echo "Note: ${notes[-1]}"
+    if { (( now - $(read_state tenant_refusals_alerted_at 0) >= 3600 )) && [[ "$remembered" == true ]]; } || alert_without_state_due; then
+      if alert "Kiracı ayrımı bir işlemi durdurdu (günlükte $refusals kayıt). Panel bu işlemi yapmadı, çünkü kaydın hangi firmaya ait olduğu tutmuyordu; verilerin karışmadı ama işlem tamamlanmadı. Ravencia projesine \"kiracı ayrımı bir işlemi durdurdu\" yaz: nedeni günlükten bulunur, gerekirse denetim yeniden yalnız sayar duruma alınır."; then
+        write_state tenant_refusals_alerted_at "$now"
+        write_state tenant_refusals_untold 0
+      fi
+    fi
+  fi
+elif (( now - refusals_since >= 3600 )); then
+  problems+=("tenant isolation refusals not read from the journal for $(( (now - refusals_since) / 60 )) min")
+else
+  notes+=("the journal could not be read: refusals of the tenant isolation are not judged")
+  echo "Note: ${notes[-1]}"
 fi
 
 failing_runs="$(read_state failing_runs 0)"
