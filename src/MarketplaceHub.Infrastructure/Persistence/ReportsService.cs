@@ -107,6 +107,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         // Only what its packages' costs need: the platform cargo at the carrier's tariff and Trendyol's fee per package.
         var previousCarriers = reads.Run(service => service.PackageCarriersAsync(tenantId, allowedIds, previous, cancellationToken));
         var learnedDesi = reads.Run(service => service.LearnedDesiAsync(tenantId, cancellationToken));
+        var storeCosts = reads.Run(service => service.StoreCostsAsync(tenantId, allowed, cancellationToken));
         var questionTimes = reads.Run(service => service.QuestionTimesAsync(tenantId, allowed, current, cancellationToken));
         // Both periods' brand and category names: a product sold only in the previous period (Düşenler) is named too.
         var names = reads.After(lines, previousLines, (service, rows, previousRows) => service.CatalogNamesAsync(tenantId, [.. rows, .. previousRows], cancellationToken));
@@ -119,10 +120,10 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         await reads.AllAsync();
 
         var input = new ReportInput(current, granularity, timezone, allowed, orders.Result, orderExtras.Result, lines.Result, lineExtras.Result, claims.Result, packages.Result,
-            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges);
+            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result);
         var previousInput = new ReportInput(previous, granularity, timezone, allowed, previousOrders.Result, previousOrderExtras.Result, previousLines.Result,
             previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCharged.Result?.Commissions,
-            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges);
+            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result);
         var stockVariants = ReportBuilder.StockCandidates(input);
         var stock = stockVariants.Length == 0
             ? new Dictionary<Guid, decimal>()
@@ -300,7 +301,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             await PackageRowsAsync(tenantId, allowedIds, current, cancellationToken), await CatalogNamesAsync(tenantId, lines, cancellationToken), false,
             await FinanceAsync(tenantId, allowed, orders, current, cancellationToken),
             charged?.Commissions,
-            new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges);
+            new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges,
+            await StoreCostsAsync(tenantId, allowed, cancellationToken));
     }
 
     // Fiyat Hesapla's hints: each live store's commission, cargo and service fee on the clothing orders of the last 60
@@ -560,6 +562,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                select new ReportPackageRow { OrderId = package.OrderId, Number = package.ExternalPackageId, Status = package.Status, CargoProvider = package.CargoProviderExternalId })
             .ToListAsync(cancellationToken);
 
+    private Task<IReadOnlyDictionary<Guid, StoreOrderCosts>> StoreCostsAsync(Guid tenantId, Dictionary<Guid, ReportChannelView> allowed, CancellationToken cancellationToken) =>
+        StoreOrderCosts.ForAsync(db, tenantId, allowed.Values, cancellationToken);
+
     // City, district and a one-way customer key from the order's JSON snapshots, read in the database. A snapshot that
     // is not valid JSON reads as empty. The customer key is the store's own customer id, else the e-mail, else the
     // last ten digits of the phone, each as an MD5 digest; the text itself is never returned. ClaimBuilt: the customer
@@ -596,7 +601,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                    coalesce(c->>'_ravenciaReadModelSource' = 'RETURN_CLAIM'
                        OR (c->>'claimId' IS NOT NULL AND c->>'claimDate' IS NOT NULL
                            AND (c->>'orderOutboundPackageId' IS NOT NULL OR c->>'orderShipmentPackageId' IS NOT NULL)), false) AS "ClaimBuilt",
-                   CASE WHEN c->>'fastDeliveryType' = 'SameDayShipping' THEN {TrendyolPlatformFee.SnapshotFields} END AS "SameDaySnapshot"
+                   CASE WHEN c->>'fastDeliveryType' = 'SameDayShipping' THEN {TrendyolPlatformFee.SnapshotFields} END AS "SameDaySnapshot",
+                   c->>'paymentGatewayNames' AS "PaymentGateways"
             FROM keys
             """;
         var rows = await db.Database.SqlQueryRaw<ReportOrderExtra>(sql, PeriodParameters(tenantId, allowedIds, period))

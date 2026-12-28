@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { TitleHint } from '../../../shared/components'
+import { useIsHostWorkspace } from '../../host-workspace'
 import { ownsDeviceCopies, scopedStorageKey } from '../../../shared/storage-scope'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
@@ -72,6 +73,8 @@ export function PriceSuggestionLink({ fields, variantCount = 0, onApply }: { fie
 }
 
 export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApply }: { fields: PriceSuggestionFields; variantCount?: number; onClose: () => void; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
+  // The hints are the figures of the installation's own shop (its cargo contract, its card processor): no other shop is shown them.
+  const ownFigures = useIsHostWorkspace()
   const [basis, setBasis] = useState<PriceTargetBasis>('cost')
   const [cost, setCost] = useState(fields.cost)
   const costValue = cost === fields.cost ? loadedNumber(cost) : numberOf(cost)
@@ -122,18 +125,14 @@ export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApp
         ? <label>Hedef Kâr Oranı (%)<input value={targetRate} onChange={event => setTargetRate(event.target.value)} type="text" inputMode="decimal" /></label>
         : <label>Hedef Kâr Tutarı (₺)<input value={targetAmount} onChange={event => setTargetAmount(event.target.value)} type="text" inputMode="decimal" /></label>}
       <Field label="Komisyon Oranı (%)"
-        hint={
-        <AssumptionHint content={commissionHint} />
-      }>
+        hint={ownFigures && <AssumptionHint content={commissionHint} />}>
         {id => <input id={id} value={assumptions.commissionRate} aria-invalid={commissionRate === null} onChange={event => updateAssumption('commissionRate', event.target.value)} type="text" inputMode="decimal" />}
       </Field>
-      <Field label="Kargo Ücreti (₺)" hint={<AssumptionHint content={cargoHint} />}>
+      <Field label="Kargo Ücreti (₺)" hint={ownFigures && <AssumptionHint content={cargoHint} />}>
         {id => <input id={id} value={assumptions.cargo} aria-invalid={cargo === null} onChange={event => updateAssumption('cargo', event.target.value)} type="text" inputMode="decimal" />}
       </Field>
       <Field label="Hizmet Bedeli (₺ ya da %)"
-        hint={
-        <AssumptionHint content={serviceFeeHint} />
-      }>
+        hint={ownFigures && <AssumptionHint content={serviceFeeHint} />}>
         {id => <input id={id} value={assumptions.serviceFee} aria-invalid={!fee} onChange={event => updateAssumption('serviceFee', event.target.value)} type="text" inputMode="decimal" />}
       </Field>
     </div>

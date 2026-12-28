@@ -32,7 +32,9 @@ internal sealed record ReportInput(
     ReportDesiInput? Desi = null,
     // By Hepsiburada, n11 or Pazarama order: the cargo, service fee and withholding tax those same records charged
     // (ReportMarketplaceCharges); what is not here keeps its tariff estimate.
-    IReadOnlyDictionary<Guid, ReportOrderCharges>? OrderCharges = null);
+    IReadOnlyDictionary<Guid, ReportOrderCharges>? OrderCharges = null,
+    // What an order costs each own store (Shopify); a store that is not here entered none and its costs are unknown.
+    IReadOnlyDictionary<Guid, StoreOrderCosts>? StoreCosts = null);
 
 internal sealed class ReportOrderRow
 {
@@ -82,6 +84,8 @@ internal sealed class ReportOrderExtra
     public bool ClaimBuilt { get; init; }
     // Of an order whose package is marked SameDayShipping: the fields (TrendyolPlatformFee.SnapshotFields) its platform service fee is told by (TrendyolPlatformFee.Of).
     public string? SameDaySnapshot { get; init; }
+    // The payment gateways a Shopify order names, a JSON array of names: what its payment cost is told by (StoreOrderCosts).
+    public string? PaymentGateways { get; init; }
 }
 
 internal sealed class ReportLineRow

@@ -80,8 +80,8 @@ public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsol
             Assert.True(result.Succeeded);
             var costs = result.Value!.Costs!;
             Assert.Equal((3, 1, 91.19m), (costs.Cargo!.PlatformOrders, costs.Cargo.PlatformBilledOrders, costs.Cargo.PlatformReal));
-            // The other Hepsiburada order at the 1 desi price, and Shopify's 120 TL.
-            Assert.Equal(98.39m + 120m, costs.Cargo.PlatformEstimated);
+            // The other Hepsiburada order at the 1 desi price; the Shopify shop entered no costs, so its order's are unknown.
+            Assert.Equal((98.39m, 1), (costs.Cargo.PlatformEstimated, costs.Cargo.StoreCostsMissingOrders));
             var fee = costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.ServiceFee);
             Assert.Equal((7.57m, 13.19m), (fee.OrderLinked, fee.Estimated));
             // The two Hepsiburada sales carry VAT; the one sent to Germany none.

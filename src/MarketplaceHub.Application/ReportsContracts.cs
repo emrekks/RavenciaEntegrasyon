@@ -335,10 +335,12 @@ public sealed record ReportRealCommissionView(decimal Real, int RealOrders, deci
 // and how many orders they cover, part of Real. ReturnOperationFees / ReturnOperationRecords: Trendyol's "Yurtdışı
 // Operasyon İade Bedeli" statement records dated in the period; they name no order, so they are counted by their date
 // among the deductions tied to no order, never by an order's period.
+// StoreCostsMissingOrders: the orders of an own store (Shopify) that entered no order costs, part of PlatformOrders: neither their
+// cargo nor their payment fee is known, and every total is short of them.
 public sealed record ReportCargoCostView(decimal Real, int BilledOrders, int UnbilledOrders, decimal? AveragePerOrder, int SampleOrders, decimal? Estimated, decimal Combined,
     int PlatformOrders = 0, decimal PlatformEstimated = 0m, ReportDesiSourcesView? DesiSources = null, int UnbilledReturns = 0, int UnestimatedOrders = 0,
     decimal ReturnBilled = 0m, int ReturnBilledOrders = 0, decimal ReturnOperationFees = 0m, int ReturnOperationRecords = 0,
-    decimal PlatformReal = 0m, int PlatformBilledOrders = 0);
+    decimal PlatformReal = 0m, int PlatformBilledOrders = 0, int StoreCostsMissingOrders = 0);
 
 public sealed record ReportDesiSourcesView(int Marketplace, int Manual, int Measured, int Default, int MeasuredParcels);
 

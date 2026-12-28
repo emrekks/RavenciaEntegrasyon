@@ -43,7 +43,8 @@ public sealed class ReportOrderCommissionTests
             new Dictionary<Guid, ReportOrderExtra>(),
             [new() { Id = line, OrderId = order, Title = "Bluz", Sku = "B-1", UnitPrice = 500m, OrderedQuantity = 1m, VatRate = 10m, CostPrice = 150m }],
             new Dictionary<Guid, ReportLineExtra> { [line] = commissionOnLine ? new() { Id = line, CommissionType = "number", CommissionRate = "18" } : new() { Id = line } }, [], [],
-            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false);
+            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false,
+            StoreCosts: new Dictionary<Guid, StoreOrderCosts> { [store] = StoreOrderCosts.Host });
     }
 
     [Fact]

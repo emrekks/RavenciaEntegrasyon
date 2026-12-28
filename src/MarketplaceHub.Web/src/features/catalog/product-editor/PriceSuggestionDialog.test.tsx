@@ -13,6 +13,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
 import { evaluatePrice, psychologicalPrice, roundLabel, suggestPrice } from './price-suggestion'
+import { queryKeys } from '../../../shared/api/query-keys'
 import { setStorageScope } from '../../../shared/storage-scope'
 import { settleWhileBusy } from '../../../test/render'
 
@@ -171,6 +172,14 @@ describe('PriceSuggestionDialog costs', () => {
     box(label).dispatchEvent(new Event('input', { bubbles: true }))
   })
   const salePrice = () => container.querySelector<HTMLInputElement>('input[aria-label="Satış Fiyatı"]')!.value
+
+  it('shows the hints, the installation’s own figures, to no other workspace', async () => {
+    client.setQueryData(queryKeys.me(), { hostWorkspace: false })
+    await open()
+    expect(document.querySelector('.price-suggestion-modal, [role="dialog"]')).not.toBeNull()
+    expect(document.querySelector('button.title-hint[aria-label="Kargo Ücreti (₺) hakkında"]')).toBeNull()
+    expect(document.querySelector('button.title-hint[aria-label="Komisyon Oranı (%) hakkında"]')).toBeNull()
+  })
 
   // L41-10: the hint says N11 %2 and PttAVM %1,5, and the box took lira only.
   it('takes the service fee as a share of the price', async () => {

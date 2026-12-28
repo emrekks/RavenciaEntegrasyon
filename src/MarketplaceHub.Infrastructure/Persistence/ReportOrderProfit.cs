@@ -102,8 +102,8 @@ internal static class ReportOrderProfit
                 : trendyol ? "Siparişten gelen oran; Trendyol indirimli komisyonu sipariş işleme alınınca bildirir, oran o zaman güncellenir"
                 : "Siparişteki komisyon oranından"));
 
-            decimal? orderCargo;
-            decimal serviceFee, stoppage, paymentFee = 0m, vatFees;
+            decimal? orderCargo, paymentFee = 0m;
+            decimal serviceFee, stoppage, vatFees;
             if (trendyol)
             {
                 var perOrder = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
@@ -137,18 +137,21 @@ internal static class ReportOrderProfit
                 var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
                 var estimate = costed.Cost;
                 var record = ReportMarketplaceCharges.SourceLabel(order.PlatformCode);
-                orderCargo = MoneyRounding.Round(estimate.Cargo);
+                // An own store that entered no costs: its cargo and payment fee are unknown, and so the profit.
+                orderCargo = costed.StoreCostsMissing ? null : MoneyRounding.Round(estimate.Cargo);
                 serviceFee = MoneyRounding.Round(estimate.ServiceFee);
                 stoppage = MoneyRounding.Round(estimate.Stoppage);
-                paymentFee = MoneyRounding.Round(estimate.PaymentFee);
+                paymentFee = costed.StoreCostsMissing ? null : MoneyRounding.Round(estimate.PaymentFee);
                 vatFees = order.PlatformCode == PlatformCodes.Shopify ? 0m : estimate.ServiceFee;
                 costs.Add(new("cargo", "Kargo", orderCargo, costed.Real.Cargo is null, costed.Real.Cargo is not null ? record
+                    : costed.StoreCostsMissing ? "Mağazanın sipariş masrafları girilmemiş"
+                    : order.PlatformCode == PlatformCodes.Shopify ? "Mağazanın sipariş başına kargo ücretinden"
                     : costed.UnknownCarrier ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
                     : costed.UnstatedDesi ? "Bu desi için tarifede kesin fiyat yok; en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
                     : "Platformun 2026 kargo tarifesinden"));
                 costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is null ? "Platformun 2026 tarifesinden" : record));
                 costs.Add(new("stoppage", "Stopaj", stoppage, costed.Real.Stoppage is null, costed.Real.Stoppage is null ? "KDV hariç satışın %1'i" : record));
-                if (paymentFee != 0m) costs.Add(new("paymentFee", "Ödeme Komisyonu", paymentFee, true, "Ödeme kuruluşunun oranından"));
+                if (paymentFee != 0m) costs.Add(new("paymentFee", "Ödeme Komisyonu", paymentFee, true, paymentFee is null ? "Mağazanın sipariş masrafları girilmemiş" : "Ödeme kuruluşunun oranından"));
             }
             // Other charges Trendyol tied to the order (a penalty, an early payment fee…).
             var other = MoneyRounding.Round(fees.Where(fee => fee.Key.Order == id && fee.Key.Category is not (MarketplaceFinanceCategories.ServiceFee or MarketplaceFinanceCategories.Stoppage)).Sum(fee => fee.Value));
@@ -168,8 +171,8 @@ internal static class ReportOrderProfit
                 : orderCargo is null ? "Kargo bilinmediği için hesaplanamadı" : "Komisyon bilinmediği için hesaplanamadı"));
 
             var amount = MoneyRounding.Round(order.Kept);
-            decimal? profit = productCost is { } knownCost && orderCargo is { } cargoCost && orderCommission is { } commissionCost && netVat is { } vat
-                ? MoneyRounding.Round(amount - knownCost - commissionCost - cargoCost - serviceFee - stoppage - paymentFee - other - vat) : null;
+            decimal? profit = productCost is { } knownCost && orderCargo is { } cargoCost && orderCommission is { } commissionCost && netVat is { } vat && paymentFee is { } paymentCost
+                ? MoneyRounding.Round(amount - knownCost - commissionCost - cargoCost - serviceFee - stoppage - paymentCost - other - vat) : null;
             var state = order.Back > 0 && order.Kept == 0m ? "RETURNED" : order.Back > 0 ? "PARTLY_RETURNED" : "SOLD";
             views.Add(new ReportOrderProfitView(id, order.Order.OrderNumber, order.PlatformCode, input.Channels.TryGetValue(store, out var channel) ? channel.DisplayName : "",
                 order.Order.StoreFrontCode, abroad, order.Order.RealAt, state, amount, productCost, profit,

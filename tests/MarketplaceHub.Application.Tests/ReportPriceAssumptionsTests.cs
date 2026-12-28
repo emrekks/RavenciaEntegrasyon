@@ -20,6 +20,7 @@ public sealed class ReportPriceAssumptionsTests
         public Dictionary<Guid, ReportLineExtra> Extras { get; } = [];
         public List<ReportPackageRow> Packages { get; } = [];
         public Dictionary<Guid, decimal> RealCommissions { get; } = [];
+        public bool StoreCostsEntered { get; init; } = true;
 
         public Guid Store(string platform, bool test = false)
         {
@@ -55,7 +56,8 @@ public sealed class ReportPriceAssumptionsTests
         public ReportInput Input(ReportFinance? finance = null) =>
             new(new ReportPeriod(new DateOnly(2026, 9, 8), new DateOnly(2026, 11, 6), new DateTimeOffset(2026, 9, 7, 21, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 6, 12, 0, 0, TimeSpan.Zero)),
                 ReportBuckets.Day, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul"), Channels, Orders, new Dictionary<Guid, ReportOrderExtra>(), Lines, Extras, [], Packages,
-                new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, finance, RealCommissions);
+                new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, finance, RealCommissions,
+                StoreCosts: Channels.Values.Where(channel => channel.PlatformCode == "SHOPIFY" && StoreCostsEntered).ToDictionary(channel => channel.Id, _ => StoreOrderCosts.Host));
     }
 
     private static readonly ReportLineExtra Trendyol20 = new() { Commission = "20" };
@@ -147,6 +149,11 @@ public sealed class ReportPriceAssumptionsTests
         Assert.Equal((120m, "assumption"), (view.Cargo!.Value, view.CargoSource));
         Assert.Equal((6.29m, 0.25m), (view.PaymentFeeRate!.Value, view.PaymentFeeFixed!.Value));
         Assert.Equal((0m, 0m), (view.ServiceFee, view.ServiceFeeRate));
+
+        var unentered = new Seed { StoreCostsEntered = false };
+        unentered.Store("SHOPIFY");
+        view = Assert.Single(Build(unentered).Stores);
+        Assert.Equal((null, null, null, null), (view.Cargo, view.CargoSource, view.PaymentFeeRate, view.PaymentFeeFixed));
     }
 
     [Fact]

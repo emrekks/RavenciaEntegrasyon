@@ -106,7 +106,7 @@ export type ReportCosts = {
     desiSources?: ReportDesiSources | null
     // unbilledReturns: returned orders whose return cargo is estimated; unestimatedOrders: orders whose cargo could not be
     // estimated (store without a tariff), so estimated and combined are short of them.
-    unbilledReturns?: number; unestimatedOrders?: number
+    unbilledReturns?: number; unestimatedOrders?: number; storeCostsMissingOrders?: number
     // returnBilled: the billed return cargo of returnBilledOrders of the period's orders (part of real); returnOperationFees:
     // Trendyol's "Yurtdışı Operasyon İade Bedeli" records dated in the period (they name no order).
     returnBilled?: number; returnBilledOrders?: number; returnOperationFees?: number; returnOperationRecords?: number } | null

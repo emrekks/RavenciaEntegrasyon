@@ -78,17 +78,18 @@ internal static class ReportPriceAssumptions
                 ? PercentRounding.Percent(charged / ReportBuckets.HepsiburadaCommissionVat) : null;
             var real = sample.Count(view => !view.Costs.First(cost => cost.Key == "commission").Estimated);
 
+            // An own store's figures are the ones it entered (StoreOrderCosts); none entered is none shown.
+            var storeCosts = input.StoreCosts?.GetValueOrDefault(channel.Id);
             var (cargo, cargoSource) = channel.PlatformCode switch
             {
                 // Trendyol's current tariff from its cargo invoices (ReportCargoSample.Tariff: 98.34 TL in Oct 2026).
                 PlatformCodes.Trendyol => (input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? MoneyRounding.Round(perOrder) : (decimal?)null, "invoice"),
-                PlatformCodes.Shopify => (ReportPlatformCosts.ShopifyCargo, "assumption"),
+                PlatformCodes.Shopify => (storeCosts?.Cargo, "assumption"),
                 _ => (Mode(own.Where(order => order.Amount > 0).Select(order => MoneyRounding.Round(OneWayCargo(order, carriers, desiInput)))), "tariff")
             };
 
             var fee = ReportPlatformCosts.ServiceFee(channel.PlatformCode);
             var trendyol = channel.PlatformCode == PlatformCodes.Trendyol;
-            var shopify = channel.PlatformCode == PlatformCodes.Shopify;
             var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
                 PercentRounding.Percent(fee.OfSale * 100m), "tariff", 0);
             // Hepsiburada: the mean of what its records charged the clothing orders it has billed (a commission record of
@@ -102,7 +103,7 @@ internal static class ReportPriceAssumptions
             stores.Add(new PriceAssumptionStoreView(channel.Id, channel.PlatformCode, channel.DisplayName, sample.Count, MoneyRounding.Round(sales), rate, beforeVat, takesCommission, real,
                 cargo, cargo is null ? null : cargoSource, serviceFee, serviceFeeRate, feeSource, feeOrders,
                 trendyol ? ReportCosts.AzerbaijanServiceFeePerOrder : null, trendyol ? ReportCosts.InternationalServiceFeeRate * 100m : null,
-                shopify ? (ReportPlatformCosts.IyzicoRate + ReportPlatformCosts.ShopifyFeeRate) * 100m : null, shopify ? ReportPlatformCosts.IyzicoFixed : null));
+                storeCosts is null ? null : storeCosts.CardPercent + storeCosts.PlatformPercent, storeCosts?.CardFixed));
         }
         return new PriceAssumptionsView(input.Period.From, input.Period.To, input.Period.Days, clothing is not null, MinimumOrders, stores);
     }

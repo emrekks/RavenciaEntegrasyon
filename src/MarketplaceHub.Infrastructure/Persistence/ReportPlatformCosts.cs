@@ -14,18 +14,14 @@ internal static class ReportPlatformCosts
     // A product without a desi entered counts as one desi.
     internal const decimal DefaultDesi = 1m;
     internal const decimal StoppageRate = 0.01m;
-    // The own store (24 Oct 2026, owner): Shopify Basic (2 % of every card payment taken outside Shopify Payments),
-    // iyzico 4.29 % + 0.25 TL (BSMV included) and about 120 TL of cargo an order, paid by the store.
-    internal const decimal ShopifyCargo = 120m;
-    internal const decimal ShopifyFeeRate = 0.02m;
-    internal const decimal IyzicoRate = 0.0429m;
-    internal const decimal IyzicoFixed = 0.25m;
 
     public static bool Covers(string platformCode) => platformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify;
 
     // The costs of one order: amount is the order's (paid: without the marketplace's own discount, when it gave one), keptVatFree the kept sale without its VAT, desi the
-    // parcel's (null when no line has one entered), carrier the package's carrier name.
-    public static Estimate For(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier, decimal? paid = null)
+    // parcel's (null when no line has one entered), carrier the package's carrier name. An own store's order takes store, what that shop
+    // entered (StoreOrderCosts; null: nothing entered), and payment, the gateways the order names.
+    public static Estimate For(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier, decimal? paid = null,
+        StoreOrderCosts? store = null, string? payment = null)
     {
         var parcel = desi is > 0 ? desi.Value : DefaultDesi;
         switch (platformCode)
@@ -78,8 +74,9 @@ internal static class ReportPlatformCosts
                     return new(Shipping(price, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m, stated);
                 }
             case PlatformCodes.Shopify:
-                // The own store: no marketplace, so no withholding tax; the customer pays a return's cargo.
-                return new(ShopifyCargo, 0m, 0m, amount > 0 ? amount * (IyzicoRate + ShopifyFeeRate) + IyzicoFixed : 0m);
+                // The own store: no marketplace, so no withholding tax.
+                return store is null ? new(0m, 0m, 0m, 0m, StoreCostsMissing: true)
+                    : new(Shipping(store.Cargo, returned && store.PaysReturnCargo), 0m, 0m, store.PaymentFee(amount, payment));
             default:
                 return new(0m, 0m, 0m, 0m);
         }
@@ -226,6 +223,7 @@ internal static class ReportPlatformCosts
 
     // One order's costs, VAT included: Cargo (out, and back for a return), ServiceFee (the platform's fees), Stoppage,
     // PaymentFee (the own store's card payment fees: BSMV, no VAT to deduct).
-    // CargoStated: false where the tariff has no price for the parcel's desi (UnstatedDesi).
-    internal sealed record Estimate(decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal PaymentFee, bool CargoStated = true);
+    // CargoStated: false where the tariff has no price for the parcel's desi (UnstatedDesi). StoreCostsMissing: an own store that
+    // entered no costs, whose Cargo and PaymentFee are unknown and not the 0 they carry.
+    internal sealed record Estimate(decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal PaymentFee, bool CargoStated = true, bool StoreCostsMissing = false);
 }

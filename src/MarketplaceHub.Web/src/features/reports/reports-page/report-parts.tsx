@@ -663,10 +663,12 @@ function commissionNote(costs: ReportCosts) {
 
 function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
   const recorded = cargo.platformBilledOrders ?? 0
-  const priced = (cargo.platformOrders ?? 0) - recorded
+  const uncosted = cargo.storeCostsMissingOrders ?? 0
+  const priced = (cargo.platformOrders ?? 0) - recorded - uncosted
   const others = (orders: number, from: string, amount = 0) => orders > 0 ? ` Diğer platformların ${formatCount(orders)} siparişi ${from}: ${formatTl(amount)}.` : ''
   const platforms = others(recorded, 'pazaryeri kaydından', cargo.platformReal) + others(priced, '2026 tarifelerinden tahmini', cargo.platformEstimated)
     + (priced > 0 ? desiSourcesNote(cargo.desiSources) : '')
+    + (uncosted > 0 ? ` ${formatCount(uncosted)} Shopify siparişinin kargosu ve kart kesintisi bilinmiyor (mağazanın sipariş masrafları girilmemiş).` : '')
   const returns = cargo.unbilledReturns ?? 0
   const unestimated = cargo.unestimatedOrders ?? 0
   if (cargo.billedOrders === 0 && cargo.unbilledOrders === 0 && returns === 0) return platforms.trim()
@@ -683,7 +685,7 @@ function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
 // The orders whose cargo is neither billed nor could be estimated: the period's figures are short of them, said where the
 // figures are.
 function cargoMissing(cargo: NonNullable<ReportCosts['cargo']>) {
-  return Math.max(cargo.unestimatedOrders ?? 0, cargo.estimated === null ? cargo.unbilledOrders || (cargo.unbilledReturns ?? 0) : 0)
+  return Math.max(cargo.unestimatedOrders ?? 0, cargo.estimated === null ? cargo.unbilledOrders || (cargo.unbilledReturns ?? 0) : 0) + (cargo.storeCostsMissingOrders ?? 0)
 }
 const cargoPartial = (cargo: NonNullable<ReportCosts['cargo']>) => cargoMissing(cargo) > 0
 

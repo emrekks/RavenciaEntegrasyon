@@ -325,13 +325,20 @@ internal static class ReportCosts
             // The other platforms' orders: what their finance records charged, else their tariffs (ReportPlatformOrderCost).
             var carriers = Carriers(input);
             decimal platformCargo = 0m, platformReal = 0m, platformVatFees = 0m;
-            var platformBilled = 0;
+            var (platformBilled, storeCostsMissing) = (0, 0);
             var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var order in platformOrders)
             {
                 var keptVatFree = ReportBuckets.Abroad(order.Country) ? 0m : order.Lines.Sum(VatFree);
                 var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
                 var (cost, chargedReal) = (costed.Cost, costed.Real);
+                // An own store that entered no costs is not costed at 0: its orders are counted and the totals are short of them.
+                if (costed.StoreCostsMissing)
+                {
+                    storeCostsMissing++;
+                    financeStores.Add(order.Order.ConnectionId);
+                    continue;
+                }
                 // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct. The VAT base is the unrounded
                 // fee, as the order profit's is.
                 if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
@@ -370,11 +377,11 @@ internal static class ReportCosts
             var cargoView = new ReportCargoCostView(realCargo, financeOrders.Count(order => billed.Contains(order.Order.Id)), unbilledShipments.Count,
                 sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null, sampleOrders,
                 cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + platformReal + allEstimated, platformOrders.Count, platformCargo,
-                platformOrders.Count == platformBilled ? null : new ReportDesiSourcesView(
+                platformOrders.Count == platformBilled + storeCostsMissing ? null : new ReportDesiSourcesView(
                     desiSources.GetValueOrDefault(ReportParcelDesi.Marketplace), desiSources.GetValueOrDefault(ReportParcelDesi.Manual),
                     desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), (input.Desi ?? ReportDesiInput.None).Learned.Parcels),
                 unbilledReturns.Count, unestimatedOrders,
-                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords, platformReal, platformBilled);
+                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords, platformReal, platformBilled, storeCostsMissing);
             return (cargoView, estimatedCargo, platformVatFees);
         }
 
@@ -494,6 +501,7 @@ internal static class ReportCosts
     public static IEnumerable<string> Notes(ReportCostsView costs, ReportInput input, IReadOnlyList<ReportBuilder.OrderFact>? orders = null)
     {
         foreach (var note in NotesOfCosts(costs, input)) yield return note;
+        if (StoreCostsMissingNote(costs, CultureInfo.GetCultureInfo("tr-TR")) is { } storeCosts) yield return storeCosts;
         if (orders is not null && UnknownCarrierNote(input, orders) is { } unknownCarrier) yield return unknownCarrier;
         if (orders is not null && UnstatedDesiNote(input, orders) is { } unstatedDesi) yield return unstatedDesi;
     }
@@ -541,13 +549,13 @@ internal static class ReportCosts
                 : input.Finance!.States.Values.All(state => state?.CoveredThrough is null)
                     ? "Gerçek masraf verisi yok: Trendyol finans kayıtları henüz okunmadı; masraflar ve pazaryeri kaydı olmayan siparişlerin komisyonu tahminidir."
                     : "Trendyol finans kayıtlarında bu döneme ait kayıt yok; masraflar ve pazaryeri kaydı olmayan siparişlerin komisyonu tahminidir.";
-            if (PlatformNote(costs, tr) is { } unread) yield return unread;
+            if (PlatformNote(costs, input, tr) is { } unread) yield return unread;
             if (RealCommissionNote(costs, tr) is { } read) yield return read;
             if (CommissionGapNote(costs, tr) is { } unknownCommission) yield return unknownCommission;
             if (UnreadStoreNote(costs, input, tr) is { } unreadStore) yield return unreadStore;
             yield break;
         }
-        if (PlatformNote(costs, tr) is { } platforms) yield return platforms;
+        if (PlatformNote(costs, input, tr) is { } platforms) yield return platforms;
         yield return $"Gerçek masraflar Trendyol cari hesap ekstresinden okunur{(costs.LastSyncedAt is { } synced ? $" (son okuma {Time(synced)})" : " (okuma sürüyor)")}: siparişe bağlı kalemler siparişin dönemine yazılır. Trendyol hizmet bedelini ve stopajı ödeme günü faturasıyla keser; bu faturalar ödemenin siparişlerine paylaştırılır (hizmet bedeli paket başına, uluslararası hizmet bedeli yurt dışı satışa, stopaj satışa göre) ve o siparişlerle kâra girer. Faturası henüz gelmeyen siparişlerin hizmet bedeli ve stopajı tahmin edilir. Dönemin siparişlerine bağlı olmayan kesintiler (reklam, ceza) işlem tarihine göre sayılır ve Net Kâr'dan kendi satırında düşülür{(costs.UnlinkedTotal != 0m ? $" ({Money(costs.UnlinkedTotal)})" : "")}.";
         // The per-sale fee invoices left with no order: their payout's orders are not read yet, or they name no payout.
         var unsplit = input.Finance!.Rows.Where(ReportFeeAllocation.IsFeeInvoice).ToList();
@@ -593,9 +601,29 @@ internal static class ReportCosts
     }
 
     // What the other platforms' cargo and fees rest on.
-    private static string? PlatformNote(ReportCostsView costs, CultureInfo tr) =>
-        costs.Cargo is { PlatformOrders: > 0 } cargo
-            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {cargo.PlatformOrders.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır. Shopify'da sipariş başına 120 ₺ kargo ve kartlı ödeme (iyzico %4,29 + 0,25 ₺, Shopify %2) varsayıldı."
+    private static string? PlatformNote(ReportCostsView costs, ReportInput input, CultureInfo tr) =>
+        costs.Cargo is { PlatformOrders: > 0 } cargo && cargo.PlatformOrders - cargo.StoreCostsMissingOrders is > 0 and var costed
+            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {costed.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır.{StoreCostsNote(input, tr)}"
+            : null;
+
+    // What the own stores' orders were costed at: the store's own figures, said when the stores with orders share them.
+    private static string StoreCostsNote(ReportInput input, CultureInfo tr)
+    {
+        var sold = input.Orders.Select(order => order.ConnectionId).ToHashSet();
+        var used = (input.StoreCosts ?? new Dictionary<Guid, StoreOrderCosts>()).Where(store => sold.Contains(store.Key)).Select(store => store.Value).Distinct().ToList();
+        string Number(decimal value) => value.ToString("0.##", tr);
+        return used switch
+        {
+            [] => "",
+            [var costs] => $" Shopify'da sipariş başına {Number(costs.Cargo)} ₺ kargo ve kartlı ödemede %{Number(costs.CardPercent)} + {Number(costs.CardFixed)} ₺ kart, %{Number(costs.PlatformPercent)} Shopify kesintisi varsayıldı; havale ve kapıda ödemede bu iki kesinti yoktur.",
+            _ => " Shopify siparişleri, her mağazanın kendi kargo ve kart masraflarıyla hesaplandı; havale ve kapıda ödemede kart ve Shopify kesintisi yoktur."
+        };
+    }
+
+    // The own stores' orders whose shop entered no order costs: every total is short of their cargo and payment fee.
+    private static string? StoreCostsMissingNote(ReportCostsView costs, CultureInfo tr) =>
+        costs.Cargo is { StoreCostsMissingOrders: > 0 and var missing }
+            ? $"Eksik: kargo ve ödeme kesintisi. {missing.ToString("N0", tr)} Shopify siparişinin mağazası sipariş masraflarını girmemiş; bu siparişlerin kargosu ve kart kesintisi masraflara girmedi, Net Kâr gerçekte olduğundan yüksek görünebilir."
             : null;
 
     // The orders whose commission the marketplace's own record gave (Trendyol's settlement, Hepsiburada's commission

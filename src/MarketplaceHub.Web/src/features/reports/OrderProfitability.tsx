@@ -50,7 +50,7 @@ export function summaryKpis(data: OrderProfitPage): Kpi[] {
     { key: 'margin', label: 'Sipariş Kâr Marjı', value: data.margin, format: value => percent(value), icon: 'percent', note: `${money(data.profitAmount)} tutar üzerinden`,
       tip: 'Kârı bilinen siparişlerin kârının, aynı siparişlerin tutarına oranı; reklam ve cezalar düşülmez. Genel Bakış\'taki Kâr Marjı ise Net Kâr\'ın iadeler düşülmüş Net Ciro\'ya oranıdır.' },
     ...missing('cost', 'Maliyeti Eksik', data.missingCost, 'Ürün maliyeti girilmemiş siparişler; kârları hesaplanmaz.'),
-    ...missing('cargo', 'Kargosu Bilinmeyen', data.missingCargo, 'Kargo faturası gelmeyen ve tarifeyle tahmin edilemeyen siparişler; kârları hesaplanmaz.'),
+    ...missing('cargo', 'Kargosu Bilinmeyen', data.missingCargo, 'Kargo faturası gelmeyen ve tahmin edilemeyen siparişler ile sipariş masrafı girilmemiş mağazanın siparişleri; kârları hesaplanmaz.'),
     ...missing('commission', 'Komisyonu Eksik', data.missingCommission ?? 0, 'Komisyon oranı bilinmeyen siparişler; kârları hesaplanmaz.')
   ]
 }

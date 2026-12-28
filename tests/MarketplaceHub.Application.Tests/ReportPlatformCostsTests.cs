@@ -188,13 +188,13 @@ public sealed class ReportPlatformCostsTests
     [Fact]
     public void Shopify_pays_120_tl_of_cargo_and_the_card_fees_but_no_withholding_tax()
     {
-        var shopify = ReportPlatformCosts.For("SHOPIFY", 1000m, 833.33m, false, null, null);
+        var shopify = ReportPlatformCosts.For("SHOPIFY", 1000m, 833.33m, false, null, null, store: StoreOrderCosts.Host);
         Assert.Equal(120m, shopify.Cargo);
         Assert.Equal(42.9m + 20m + 0.25m, shopify.PaymentFee);
         Assert.Equal(0m, shopify.Stoppage);
         Assert.Equal(0m, shopify.ServiceFee);
         // The customer pays a Shopify return; a marketplace return's cargo comes back at the seller's cost.
-        Assert.Equal(120m, ReportPlatformCosts.For("SHOPIFY", 1000m, 0m, true, null, null).Cargo);
+        Assert.Equal(120m, ReportPlatformCosts.For("SHOPIFY", 1000m, 0m, true, null, null, store: StoreOrderCosts.Host).Cargo);
         Assert.Equal(2m * 78.75m, ReportPlatformCosts.For("PTTAVM", 400m, 0m, true, null, null).Cargo);
     }
 
@@ -262,7 +262,7 @@ public sealed class ReportPlatformCostsTests
             ],
             new Dictionary<Guid, ReportLineExtra> { [lineA] = new() { Id = lineA, CommissionType = "object", Commission = "108", CommissionRate = "18" } },
             [], [new() { Id = Guid.NewGuid(), OrderId = a, CargoProvider = "hepsiJET" }],
-            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false);
+            new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, StoreCosts: new Dictionary<Guid, StoreOrderCosts> { [shop] = StoreOrderCosts.Host });
         var previous = new ReportInput(input.Period, input.Granularity, input.Timezone, input.Channels, [], new Dictionary<Guid, ReportOrderExtra>(), [],
             new Dictionary<Guid, ReportLineExtra>(), [], [], input.Names, false);
 
