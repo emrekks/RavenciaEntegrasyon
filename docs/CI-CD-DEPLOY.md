@@ -690,7 +690,7 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 ## Çalışma alanı sınırları
 
 `Tenants:Quotas` (`TenantQuotas.cs`, compose `MARKETPLACEHUB_TENANT_QUOTAS`), varsayılanı `shadow`: paketteki mağaza, ürün, kullanıcı ve dosya alanı sınırını aşan ekleme yalnız günlüğe yazılır ("Workspace limits"). `enforce` eklemeyi
-`TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe), ekranlarının isteklerini kendi sınırında sıraya alır, uzun ekran sorgusunu keser (`PanelRequestShare.cs`) öteki çalışma alanlarının webhook bildirimlerini ayrı havuza geçirir ve Hepsiburada katalog isteklerini kendi payında ve birlikte dakikada 60'ta tutar (`HepsiburadaCatalogShare.cs`). Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
+`TENANT_QUOTA_REACHED` ile durdurur, çalışma alanının işini de kendi sınırında ve kurulumun payı dolduğunda sırada bekletir (`TenantJobShare.cs`; `shadow`'da yalnız günlüğe), ekranlarının isteklerini kendi sınırında sıraya alır, uzun ekran sorgusunu keser (`PanelRequestShare.cs`) öteki çalışma alanlarının webhook bildirimlerini ayrı havuza geçirir ve Hepsiburada katalog isteklerini kendi payında ve birlikte dakikada 60'ta tutar (`HepsiburadaCatalogShare.cs`); bir pazaryeri sunucunun adresini engellerse öteki çalışma alanlarının mağazalarını birlikte bekletir (`PlatformBlocks.cs`). Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Kurallar: kılavuz 7. bölüm, "Sınırların sorulması".
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 

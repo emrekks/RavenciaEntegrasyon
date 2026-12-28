@@ -296,6 +296,8 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   processed. 8 deliveries came within one second at 14 Nov 00:23:50Z, ~6 min after reactivation (likely the retries).
 - A 403 HTML page is a gateway block (HEPSIBURADA_GATEWAY_BLOCKED, RateLimit, 15 min); a 403 that is not a page stays
   HEPSIBURADA_ACCESS_FORBIDDEN (`MarketplaceErrorRules`, report item 16, 5 Nov 2026).
+- A 429 of the catalog host (mpop) is named HEPSIBURADA_IP_RATE_LIMITED, because that quota is counted per IP and not per
+  account (`HepsiburadaCatalogShare.NamedForCatalog`); the other hosts' 429 keeps the account's own code.
 - Price/stock results list only the refused SKUs, so a SKU left out was applied: the one marketplace where an unnamed
   line counts as applied (the others settle it UNKNOWN, report item 14).
 - Product images: order and package lines give `productImageUrlFormat`
