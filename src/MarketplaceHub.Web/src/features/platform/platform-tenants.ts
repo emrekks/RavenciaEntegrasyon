@@ -17,6 +17,17 @@ export function tenantState(row: Pick<TenantRow, 'state' | 'failingStores'>): { 
   return { label: 'Açık', tone: ' is-ok', glyph: 'done' }
 }
 
+type RoomMeasure = TenantList['room']['measures'][number]
+// InstallationRoomPolicy's codes: past a limit no new workspace is opened.
+const roomLabels: Record<string, string> = { DISK: 'Sunucu Diski', BACKUP: 'Yedek Alanı', QUEUE: 'Kuyruk Beklemesi', CONNECTIONS: 'Veritabanı Bağlantısı' }
+export const roomLabel = (code: string) => roomLabels[code] ?? code
+/** "%41,2", or "0,1 sn" for the queue's wait. */
+export function roomFigure(code: string, value: number) {
+  const figure = value.toLocaleString('tr-TR', { maximumFractionDigits: 1 })
+  return code === 'QUEUE' ? `${figure} sn` : `%${figure}`
+}
+export const roomValue = (measure: RoomMeasure) => measure.value == null ? 'Okunamadı' : roomFigure(measure.code, measure.value)
+
 // TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
 const eventLabels: Record<string, string> = {
   TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_PACKAGE_SET: 'Paket Değişti'

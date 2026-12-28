@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MarketplaceHub.Api.Settings;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Files;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +33,30 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.False(await InDb(db => db.Tenants.AnyAsync(tenant => tenant.Code == shortName)));
             foreach (var path in new[] { Tenants, $"{Tenants}/{Guid.NewGuid()}/owner" })
                 Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", (await SendAsync(client, csrf, path, Owner("someone@example.invalid", codes[1]), key: "")).Body.GetProperty("code").GetString());
+        }
+    }
+
+    // Past a limit of the room (tenant plan 5.3) no new workspace is opened; the list says which.
+    [PostgreSqlFact]
+    public async Task AFullServerOpensNoNewWorkspace()
+    {
+        using var opening = OpeningOn();
+        var configuration = fixture.Host!.Services.GetRequiredService<IConfiguration>();
+        Directory.CreateDirectory(PrivateFileStorage.RootFrom(configuration));
+        const string disk = InstallationRoomPolicy.LimitKeyPrefix + InstallationRoomPolicy.Disk;
+        var (client, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            async Task<JsonElement> RoomAsync() => (await client.GetFromJsonAsync<JsonElement>(Tenants)).GetProperty("room");
+            Assert.False((await RoomAsync()).GetProperty("full").GetBoolean());
+            configuration[disk] = "0";
+            var room = await RoomAsync();
+            Assert.True(room.GetProperty("full").GetBoolean());
+            Assert.Equal([InstallationRoomPolicy.Disk], room.GetProperty("measures").EnumerateArray().Where(measure => measure.GetProperty("over").GetBoolean()).Select(measure => measure.GetProperty("code").GetString()!));
+            var shortName = ShortName();
+            var refused = await SendAsync(client, csrf, Tenants, Opening(shortName, $"{shortName}@example.invalid", codes[0]));
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_NO_ROOM"), (refused.Status, refused.Body.GetProperty("code").GetString()));
+            Assert.False(await InDb(db => db.Tenants.AnyAsync(tenant => tenant.Code == shortName)));
         }
     }
 
@@ -227,8 +253,21 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
     private sealed class Switch : IDisposable
     {
         private readonly IConfiguration configuration;
-        public Switch(IConfiguration configuration) { this.configuration = configuration; configuration[PlatformTenantOwnerService.OpeningKey] = "true"; }
-        public void Dispose() => configuration[PlatformTenantOwnerService.OpeningKey] = "false";
+        // The machine the tests run on may be fuller than a server may be.
+        private static readonly string[] Room = [InstallationRoomPolicy.LimitKeyPrefix + InstallationRoomPolicy.Disk, InstallationRoomPolicy.LimitKeyPrefix + InstallationRoomPolicy.Connections];
+
+        public Switch(IConfiguration configuration)
+        {
+            this.configuration = configuration;
+            configuration[PlatformTenantOwnerService.OpeningKey] = "true";
+            foreach (var key in Room) configuration[key] = "1000";
+        }
+
+        public void Dispose()
+        {
+            configuration[PlatformTenantOwnerService.OpeningKey] = "false";
+            foreach (var key in Room) configuration[key] = null;
+        }
     }
 
     private async Task<T> InDb<T>(Func<AppDbContext, Task<T>> read)

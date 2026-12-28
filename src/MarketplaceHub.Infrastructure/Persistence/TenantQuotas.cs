@@ -59,6 +59,12 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
             logger?.LogInformation("Workspace limits (counting only): {Route} took {Seconds:0} s for workspace {TenantId}; a query over {Limit} s would have been cut", route, took.TotalSeconds, tenantId, seconds);
     }
 
+    // Counting only: a Hepsiburada catalog request that would have waited for the workspace's allowance or for all workspaces' together.
+    internal void TellWouldWaitForCatalog(Guid tenantId, string bucket, TimeSpan wait)
+    {
+        if (TellNow(tenantId, bucket)) logger?.LogInformation("Workspace limits (counting only): a Hepsiburada catalog request of workspace {TenantId} would have waited {Seconds:0.0} s for {Bucket}", tenantId, wait.TotalSeconds, bucket);
+    }
+
     private bool TellNow(Guid tenantId, string what)
     {
         if (enforces || _told.TryGetValue((tenantId, what), out var last) && timeProvider.GetElapsedTime(last) < TimeSpan.FromMinutes(5)) return false;

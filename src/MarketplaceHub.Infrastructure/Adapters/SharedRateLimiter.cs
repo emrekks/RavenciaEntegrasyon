@@ -45,6 +45,38 @@ public static class SharedRateLimits
         return (capacity, Math.Max(0.001, (safeLimit - capacity) / seconds));
     }
 
+    // When the shared limiter cannot be reached a request does not go out unthrottled: this process spaces the requests of the bucket to a
+    // third of its rate, so the API and the workers together stay under it (Hepsiburada's catalog did so since D17).
+    public static async Task WaitLocallyAsync(string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var spacing = TimeSpan.FromSeconds(3 / Math.Max(0.001, bucket.TokensPerSecond));
+        var wait = TakeLocalSlot(key, spacing, timeProvider.GetUtcNow());
+        if (wait <= TimeSpan.Zero) return;
+        var started = timeProvider.GetTimestamp();
+        try
+        {
+            // Asked again after each wait, so a request that gave up leaves no gap behind.
+            for (; wait > TimeSpan.Zero; wait = TakeLocalSlot(key, spacing, timeProvider.GetUtcNow())) await Task.Delay(wait, timeProvider, cancellationToken);
+        }
+        finally { Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(started)); }
+    }
+
+    internal const int MaximumLocalBuckets = 4096;
+    private static readonly Dictionary<string, DateTimeOffset> LocalSlots = new(StringComparer.Ordinal);
+
+    // Zero: this request goes now. Else how long until the next one may, and nothing is taken.
+    internal static TimeSpan TakeLocalSlot(string key, TimeSpan spacing, DateTimeOffset now)
+    {
+        lock (LocalSlots)
+        {
+            if (LocalSlots.Count >= MaximumLocalBuckets)
+                foreach (var past in LocalSlots.Where(slot => slot.Value <= now).Select(slot => slot.Key).ToList()) LocalSlots.Remove(past);
+            if (LocalSlots.TryGetValue(key, out var next) && next > now) return next - now;
+            LocalSlots[key] = now + spacing;
+            return TimeSpan.Zero;
+        }
+    }
+
     // At most one request per `spacing`.
     public static (double Capacity, double TokensPerSecond) ForSpacing(TimeSpan spacing) =>
         (1, 1 / Math.Max(0.001, spacing.TotalSeconds));

@@ -269,7 +269,7 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
             Assert.False(await scopedToB.IntegrationJobs.AnyAsync(x => x.Id == first.Id));
 
         var pool = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
-            fixture.TokenHasher, TimeProvider.System, JobLeases.Mask());
+            fixture.TokenHasher, TimeProvider.System, JobLeases.Mask(), new TenantQuotas(enforces: false, TimeProvider.System));
         async Task<bool> WriteAsync(Func<IJobLeaseService, Task<bool>> write)
         {
             await using var control = pool.Open();

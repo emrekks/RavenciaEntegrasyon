@@ -1319,6 +1319,18 @@ export type HepsiburadaListingPageProbeResult = {
   startedAt: string
 }
 
+export type InstallationRoom = {
+  measures: InstallationRoomMeasure[]
+  full: boolean
+}
+
+export type InstallationRoomMeasure = {
+  code: string
+  value?: null | number
+  limit: number
+  over: boolean
+}
+
 export type InstantNotificationCommand = {
   clientSecret?: null | string
   restorePrevious?: boolean
@@ -3623,6 +3635,7 @@ export type PlatformTenantList = {
   closed: number
   failing: number
   openingEnabled: boolean
+  room: InstallationRoom
   items: PlatformTenantRow[]
 }
 

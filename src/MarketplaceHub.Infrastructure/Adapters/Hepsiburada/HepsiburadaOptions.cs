@@ -24,6 +24,9 @@ public sealed class HepsiburadaOptions
     // also holds back what is over it. Anything else counts only.
     public string ProductUpdateQuota { get; init; } = "shadow";
     internal static bool EnforcesProductUpdateQuota(string? value) => string.Equals(value?.Trim(), "enforce", StringComparison.OrdinalIgnoreCase);
+    // How the catalog quota (180 a minute per IP) is handed out: "burst" as always, "even" one request every 0.4 s.
+    public string CatalogPacing { get; init; } = "burst";
+    internal static bool PacesCatalogEvenly(string? value) => string.Equals(value?.Trim(), "even", StringComparison.OrdinalIgnoreCase);
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
     public int PageSize { get; init; } = 10;
     // The most listings a request of the unfiltered listing walk may ask for (1..100). What it asks is the size proven on

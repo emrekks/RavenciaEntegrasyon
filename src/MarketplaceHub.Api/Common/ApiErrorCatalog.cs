@@ -143,6 +143,7 @@ public static class ApiErrorCatalog
         new("PLATFORM_TENANT_HAS_OWNER", 409, "Bu çalışma alanının sahibi var; yeni sahibi oradaki sahip ekler."),
         new("PLATFORM_TENANT_IS_OWN", 409, "Kendi çalışma alanınız kapatılamaz."),
         new("PLATFORM_TENANT_NOT_FOUND", 404, "Kiracı ya da sahibi bulunamadı."),
+        new("PLATFORM_TENANT_NO_ROOM", 409, "Sunucu doluluk sınırını aştı; yeni kiracı açılamıyor. Aşılan sınır Admin Paneli'nde yazar."),
         new("PLATFORM_TENANT_OPENING_OFF", 409, "Yeni kiracı açma bu kurulumda kapalı."),
         new("PLATFORM_TENANT_OWNER_EMAIL_TAKEN", 409, "Bu e-postaya az önce bir hesap açıldı; yeniden deneyin, hesaba davet gider."),
         new("PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR", 409, "Bu hesap Admin Paneli'ni yönetiyor; bir kiracının sahibi yapılamaz. Başka bir e-posta yazın."),

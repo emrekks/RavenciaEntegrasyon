@@ -497,7 +497,19 @@ public sealed class HepsiburadaContractTests
         var sent = await Client(handler).UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
 
         Assert.False(sent.IsSuccess);
-        Assert.Equal(AdapterErrorClass.RateLimit, sent.Error!.Class);
+        Assert.Equal((AdapterErrorClass.RateLimit, "HEPSIBURADA_RATE_LIMITED"), (sent.Error!.Class, sent.Error.Code));
+    }
+
+    // The catalog host counts per IP, so its refusal is every workspace's and says so (PlatformBlocks); the listing host's above is the account's.
+    [Fact]
+    public async Task AQuotaRefusalOfTheCatalogHostIsNamedForTheAddress()
+    {
+        var refused = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = Json("""{"message":"Too many requests"}""") };
+        refused.Headers.RetryAfter = new(TimeSpan.FromSeconds(40));
+
+        var result = await Client(new Script(refused)).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-2", CancellationToken.None);
+
+        Assert.Equal((AdapterErrorClass.RateLimit, "HEPSIBURADA_IP_RATE_LIMITED", TimeSpan.FromSeconds(40)), (result.Error!.Class, result.Error.Code, result.Error.RetryAfter));
     }
 
     // A half whose send ends unclear after the other half was taken: the request reads as that failure, and the retry sends

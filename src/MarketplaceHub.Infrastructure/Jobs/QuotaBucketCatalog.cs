@@ -4,6 +4,7 @@ using MarketplaceHub.Infrastructure.Adapters.N11;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
+using MarketplaceHub.Infrastructure.Persistence;
 
 namespace MarketplaceHub.Infrastructure.Jobs;
 
@@ -72,11 +73,16 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
 
     private TimeSpan GroupInterval => trendyol.GroupRequestInterval <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : trendyol.GroupRequestInterval;
 
-    // hepsiburada:{account}:{oms|listing|asktoseller|finance}, hepsiburada:egress:{catalog|product-update} (one per server IP, every account).
+    // hepsiburada:{account}:{oms|listing|asktoseller|finance}, hepsiburada:egress:{catalog|product-update} (one per server IP, every account),
+    // hepsiburada:{workspaces|workspace-<id>}:catalog (HepsiburadaCatalogShare: the workspaces beside the installation's own, together and one by one).
     private static Bucket Hepsiburada(string[] parts)
     {
         var name = parts[^1];
         var shared = parts.Length >= 3 && parts[1] == HepsiburadaRateLimitHandler.EgressScope;
+        if (parts[1] == HepsiburadaCatalogShare.AllBucket)
+            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)", WorkspacePackageService.CatalogRequestPool, Shared: true);
+        if (parts[1].StartsWith(HepsiburadaCatalogShare.OwnBucket, StringComparison.Ordinal))
+            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACE", "Katalog (Paketin Payı)", null);
         int? limit = HepsiburadaRateLimitHandler.LimitPerMinute(name);
         var label = name switch
         {

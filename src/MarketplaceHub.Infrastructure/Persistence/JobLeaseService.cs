@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // errorMask is required: every way of building the service (the container's, the worker's lease-control pool) must say how the error
 // text of a completed job is masked, so no path writes a marketplace's quoted keys into the queue (JobErrorMask).
-public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null) : IJobLeaseService
+public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null, TenantQuotas? quotas = null) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
     // pg_advisory_xact_lock key of the capped leases across worker copies (A4): "RVLEASEC" as ASCII.
@@ -453,11 +453,15 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     {
         var until = now.Add(ConnectionBackoffWait(result));
         var reason = result.ErrorCode is { Length: > 128 } code ? code[..128] : result.ErrorCode;
+        // A wait shared with others (PlatformBlocks) is not lengthened into a refusal of this store's own: a gateway page takes its place with
+        // its own time, anything shorter leaves it as it is.
+        var blocked = PlatformBlockPolicy.IsGatewayBlock(reason);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO integration.connection_backoffs ("ConnectionId", "LockGroup", "Until", "Reason")
+            INSERT INTO integration.connection_backoffs AS held ("ConnectionId", "LockGroup", "Until", "Reason")
             VALUES ({connectionId}, {lockGroup}, {until}, {reason})
             ON CONFLICT ("ConnectionId", "LockGroup") DO UPDATE
-            SET "Until" = GREATEST(integration.connection_backoffs."Until", EXCLUDED."Until"), "Reason" = EXCLUDED."Reason"
+            SET "Until" = CASE WHEN {blocked} AND starts_with(held."Reason", {PlatformBlockPolicy.SharedPrefix}) THEN EXCLUDED."Until" ELSE GREATEST(held."Until", EXCLUDED."Until") END,
+                "Reason" = CASE WHEN NOT {blocked} AND starts_with(held."Reason", {PlatformBlockPolicy.SharedPrefix}) AND held."Until" > EXCLUDED."Until" THEN held."Reason" ELSE EXCLUDED."Reason" END
             """, cancellationToken);
     }
 
@@ -578,6 +582,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             job.BumpVersion();
             AddOutboxEvent(job, now);
             await db.SaveChangesAsync(cancellationToken);
+            await PlatformBlocks.SpreadAsync(db, quotas, job, result, now, logger);
             return true;
         }
 
@@ -633,6 +638,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
+        await PlatformBlocks.SpreadAsync(db, quotas, job, result, now, logger);
         return true;
     }
 

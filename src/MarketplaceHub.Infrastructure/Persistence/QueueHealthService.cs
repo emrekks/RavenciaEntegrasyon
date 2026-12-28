@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -358,7 +359,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // Queue phase 0: every quota bucket a connection of the tenant took tokens from (QuotaBucketOwners, seen in the last 30
     // days), with its last hour from the per-minute counts, in one grouped query (it used to be one LIKE query per Trendyol
     // connection and lane). The tenant scope comes from the connection: rate_limit_usage has no tenant column. A bucket every
-    // account shares (Hepsiburada's catalogue, per server IP) counts every account's requests, as the quota does.
+    // account shares (Hepsiburada's catalogue, per server IP) counts every account's requests, as the quota does; only the
+    // installation's own workspace sees it.
     public async Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var since = QuotaWindowStart(timeProvider.GetUtcNow());
@@ -376,7 +378,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 FROM integration.platform_connections connection
                 CROSS JOIN unnest({hosts}::text[]) AS host(name)
                 CROSS JOIN (VALUES ('orders', ':fg'), ('orders', ':bg'), ('orders', ':spacing'), ('orders', ':spacing:start'), ('finance', ''), ('claim-actions', '')) AS kind(bucket, suffix)
-                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''),
+                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''
+                UNION ALL
+                SELECT {HepsiburadaCatalogShare.AllKey}, connection."Id" FROM integration.platform_connections connection
+                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'HEPSIBURADA'),
             owners AS (
                 SELECT recorded."Key", recorded."ConnectionId" FROM integration.rate_limit_bucket_connections recorded
                 UNION
@@ -394,10 +399,12 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             WHERE connection."TenantId" = {tenantId}
             GROUP BY owner."ConnectionId", connection."DisplayName", owner."Key"
             """).ToListAsync(cancellationToken);
+        // What every workspace's requests add up to is the installation's own to see (tenant plan 5.2), also what only the others take (AllKey).
+        var seesShared = await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await HostWorkspace.FindAsync(db, cancellationToken) is null;
         // One row per bucket: a bucket two connections of the tenant share (one seller behind both) is listed once.
         return [.. rows.GroupBy(row => row.Key, StringComparer.Ordinal)
             .Select(group => (Bucket: buckets.Describe(group.Key), Rows: group.ToList()))
-            .Where(item => item.Bucket is not null)
+            .Where(item => item.Bucket is { } bucket && (seesShared || !bucket.Shared))
             .Select(item => new QuotaUsageView(item.Bucket!.PlatformCode, string.Join(", ", item.Rows.Select(row => row.StoreName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
                 item.Bucket.Code, item.Bucket.Label, item.Bucket.LimitPerMinute, item.Rows[0].Requests, item.Rows[0].Peak, Math.Round(item.Rows[0].Requests / 60.0, 1), item.Bucket.Shared, item.Bucket.BaseLimit))
             .OrderBy(view => PlatformRank(view.PlatformCode)).ThenBy(view => view.StoreName, StringComparer.Ordinal).ThenBy(view => view.Bucket, StringComparer.Ordinal)];

@@ -142,6 +142,7 @@ public static class DependencyInjection
         services.AddScoped<OperationalIssueRetentionService>();
         services.AddScoped<OperationalIssueSync>();
         services.AddScoped<TenantLifecycleService>();
+        services.AddScoped<TenantHealthReader>();
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<PlatformTenantOwnerService>();
         services.AddScoped<WorkspacePackageService>();
@@ -249,6 +250,7 @@ public static class DependencyInjection
         services.AddScoped<ShopifyAuthenticationHandler>();
         services.AddScoped<ShopifyHttpClient>();
         services.AddScoped<ShopifyWebhookVerifier>();
+        services.AddSingleton<HepsiburadaCatalogShare>();
         services.AddTransient<HepsiburadaRateLimitHandler>();
         services.AddHttpClient("Hepsiburada", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
@@ -473,7 +475,8 @@ public static class DependencyInjection
         var connection = WithMaxPoolSize(WithoutJit(RequiredSecret(configuration, "ConnectionStrings:AppDb")), configuration["Database:MaxPoolSize"]);
         services.AddSingleton(provider => new LeaseControlDatabase(
             new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(connection), npgsql => npgsql.CommandTimeout(30)).Options,
-            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<JobErrorMask>()));
+            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<JobErrorMask>(),
+            provider.GetRequiredService<TenantQuotas>(), provider.GetService<Microsoft.Extensions.Logging.ILogger<JobLeaseService>>()));
         return services;
     }
 
