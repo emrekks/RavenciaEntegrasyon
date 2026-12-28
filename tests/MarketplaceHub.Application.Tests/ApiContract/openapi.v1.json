@@ -45889,6 +45889,21 @@
                 "$ref": "#/components/schemas/WorkspaceLimits"
               }
             ]
+          },
+          "cadences": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReadPace"
+            }
+          },
+          "fullStockFrequency": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -61973,7 +61988,8 @@
       },
       "WorkspacePackageList": {
         "required": [
-          "items"
+          "items",
+          "cadenceRules"
         ],
         "type": "object",
         "properties": {
@@ -61981,6 +61997,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspacePackageView"
+            }
+          },
+          "cadenceRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReadRule"
             }
           }
         }
@@ -61991,7 +62013,9 @@
           "name",
           "tenants",
           "version",
-          "limits"
+          "limits",
+          "cadences",
+          "fullStockFrequency"
         ],
         "type": "object",
         "properties": {
@@ -62012,6 +62036,83 @@
           },
           "limits": {
             "$ref": "#/components/schemas/WorkspaceLimits"
+          },
+          "cadences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReadPace"
+            }
+          },
+          "fullStockFrequency": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceReadPace": {
+        "required": [
+          "platformCode",
+          "resourceType",
+          "seconds"
+        ],
+        "type": "object",
+        "properties": {
+          "platformCode": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": "string"
+          },
+          "seconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "WorkspaceReadRule": {
+        "required": [
+          "platformCode",
+          "resourceType",
+          "minimumSeconds",
+          "maximumSeconds",
+          "defaultSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "platformCode": {
+            "type": "string"
+          },
+          "resourceType": {
+            "type": "string"
+          },
+          "minimumSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maximumSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "defaultSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestsPerRun": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "requestsPerMinute": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

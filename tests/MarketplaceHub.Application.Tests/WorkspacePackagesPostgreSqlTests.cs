@@ -170,7 +170,7 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         PlatformConnection Store(string platform) => new()
         {
-            Id = Guid.CreateVersion7(), TenantId = tenant, PlatformCode = platform, DisplayName = platform, Status = ConnectionStatus.Active, Environment = "PRODUCTION", SettingsJson = "{}", ExternalStoreId = Guid.NewGuid().ToString("N")[..12],
+            Id = Guid.CreateVersion7(), PublicId = Guid.CreateVersion7(), TenantId = tenant, PlatformCode = platform, DisplayName = platform, Status = ConnectionStatus.Active, Environment = "PRODUCTION", SettingsJson = "{}", ExternalStoreId = Guid.NewGuid().ToString("N")[..12],
             ApiVersion = "v1"
         };
         var (trendyol, ptt) = (Store(PlatformCodes.Trendyol), Store(PlatformCodes.PttAvm));
@@ -228,8 +228,16 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         return (used.Stores, used.Products, used.Users, used.StorageBytes);
     }
 
-    private static async Task<HttpStatusCode> SaveAsync(HttpClient client, string csrf, Guid package, long version, string name, WorkspaceLimits limits, object? cadences = null, string fullStockFrequency = FullStockReconcilePolicy.Daily)
+    // The package's own, so a save of something else leaves it; daily where the list cannot be read or does not hold it.
+    private static async Task<string> FrequencyAsync(HttpClient client, Guid package)
     {
+        using var read = await client.GetAsync(Packages);
+        return read.IsSuccessStatusCode ? (await read.Content.ReadFromJsonAsync<WorkspacePackageList>())!.Items.SingleOrDefault(item => item.Id == package)?.FullStockFrequency ?? FullStockReconcilePolicy.Daily : FullStockReconcilePolicy.Daily;
+    }
+
+    private static async Task<HttpStatusCode> SaveAsync(HttpClient client, string csrf, Guid package, long version, string name, WorkspaceLimits limits, object? cadences = null, string? fullStockFrequency = null)
+    {
+        fullStockFrequency ??= await FrequencyAsync(client, package);
         using var request = ApiTestHost.Json(HttpMethod.Put, $"{Packages}/{package}", csrf, new { name, limits, cadences = cadences ?? Array.Empty<object>(), fullStockFrequency });
         request.Headers.TryAddWithoutValidation("If-Match", $"\"v{version}\"");
         using var response = await client.SendAsync(request);
