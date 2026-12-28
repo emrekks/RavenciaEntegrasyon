@@ -19238,6 +19238,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version read (\"v{version}\", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -19269,8 +19278,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -60372,7 +60387,8 @@
           "packageName",
           "own",
           "limits",
-          "used"
+          "used",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -60391,6 +60407,10 @@
           },
           "used": {
             "$ref": "#/components/schemas/WorkspaceUse"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -6312,6 +6312,7 @@ export type TenantPackageView = {
   own: WorkspaceLimitOverrides
   limits: WorkspaceLimits
   used: WorkspaceUse
+  version: number
 }
 
 export type TenantUsersView = {
@@ -13746,11 +13747,13 @@ export interface ApiOperations {
       "X-CSRF-TOKEN": string
       /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
       "Idempotency-Key"?: string
+      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
+      "If-Match": string
     }
     body: TenantPackageRequest
     status: 204
     response: void
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putProductsByIdListingProfilesByConnectionId: {
     method: "PUT"

@@ -75,6 +75,7 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         {
             var packages = await ListAsync(client);
             var last = packages[^1];
+            var records = await RecordsAsync(last.Id);
             foreach (var limits in new[] { last.Limits with { Jobs = 1 }, last.Limits with { Jobs = 13 }, last.Limits with { CatalogRequests = 61 }, last.Limits with { Stores = 0 }, last.Limits with { QuerySeconds = 121 }, last.Limits with { PanelRequests = 3 } })
                 Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, last.Id, last.Version, last.Name, limits));
             Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, last.Id, last.Version, " ", last.Limits));
@@ -87,8 +88,7 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             // The same save again was made over the older version.
             Assert.Equal(HttpStatusCode.PreconditionFailed, await SaveAsync(client, csrf, last.Id, last.Version, last.Name, last.Limits with { Stores = last.Limits.Stores + 1 }));
             Assert.Equal((last.Version + 1, last.Limits.Stores + 1), ((await ListAsync(client))[^1].Version, (await ListAsync(client))[^1].Limits.Stores));
-            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
-                Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.CountAsync(row => row.Action == WorkspacePackageService.PackageChangedAction && row.TenantId == null && row.TargetId == last.Id.ToString("D")));
+            Assert.Equal(records + 1, await RecordsAsync(last.Id));
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, last.Id, last.Version + 1, last.Name, last.Limits));
         }
     }
@@ -105,6 +105,12 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal(HttpStatusCode.Forbidden, await SaveAsync(client, csrf, Guid.CreateVersion7(), 1, "x", new(1, 1, 1, 1, 2, 1, 4, 5)));
             Assert.Equal((HttpStatusCode.Forbidden, false), await GiveAsync(client, csrf, other, new { packageId = Guid.CreateVersion7(), password = ApiEndToEndFixture.Password }));
         }
+    }
+
+    private async Task<int> RecordsAsync(Guid package)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.CountAsync(row => row.Action == WorkspacePackageService.PackageChangedAction && row.TenantId == null && row.TargetId == package.ToString("D"));
     }
 
     private static async Task<List<WorkspacePackageView>> ListAsync(HttpClient client) => [.. (await client.GetFromJsonAsync<WorkspacePackageList>(Packages))!.Items];
