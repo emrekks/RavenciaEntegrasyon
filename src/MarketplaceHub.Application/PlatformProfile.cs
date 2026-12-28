@@ -206,6 +206,12 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme takes the barcode first and a stock code that is a model code (Shopify, whose products name no model).</summary>
     public bool MapsByBarcodeFirst { get; init; }
 
+    /// <summary>
+    /// Whether the shop enters what an order costs it (cargo, card and platform fee): its own store, which no marketplace bills
+    /// (Shopify; StoreOrderCosts, the Masraflar tab of the connection).
+    /// </summary>
+    public bool ShopEntersOrderCosts { get; init; }
+
     /// <summary>How "Eşleştirmeyi Dene" asks for one unmatched panel model without reading the catalog (ModelListingReader).</summary>
     public required ModelLookupProfile ModelLookup { get; init; }
 
@@ -281,7 +287,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", AddressNamesCountry = true, ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true,
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true, ShopEntersOrderCosts = true,
             ModelLookup = new() { ModelCode = ProductLookupSlot.StockCode, StockCode = ProductLookupSlot.StockCode }
         }
     ];

@@ -36,8 +36,11 @@ public sealed class StoreOrderCostsService(AppDbContext db, ConnectionAuditTrail
         return ServiceResult<StoreOrderCostsView>.Ok(await ViewAsync(connection, cancellationToken));
     }
 
-    private static Task<PlatformConnection?> ShopAsync(IQueryable<PlatformConnection> connections, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        connections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Shopify && x.Status != "DELETED", cancellationToken);
+    private static async Task<PlatformConnection?> ShopAsync(IQueryable<PlatformConnection> connections, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var connection = await connections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken);
+        return PlatformProfile.TryOf(connection?.PlatformCode)?.ShopEntersOrderCosts == true ? connection : null;
+    }
 
     private async Task<StoreOrderCostsView> ViewAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {

@@ -40,7 +40,8 @@
     "ReturnOperationFees": 0,
     "ReturnOperationRecords": 0,
     "PlatformReal": 0,
-    "PlatformBilledOrders": 0
+    "PlatformBilledOrders": 0,
+    "StoreCostsMissingOrders": 0
   },
   "Lines": [
     {
@@ -297,7 +298,8 @@
     "ReturnOperationFees": 0,
     "ReturnOperationRecords": 0,
     "PlatformReal": 0,
-    "PlatformBilledOrders": 0
+    "PlatformBilledOrders": 0,
+    "StoreCostsMissingOrders": 0
   },
   "Lines": [
     {

@@ -127,6 +127,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/connections/{id:guid}/full-reset Elevated",
         "POST   /api/v1/connections/{id:guid}/full-reset Elevated",
         "POST   /api/v1/connections/{id:guid}/initial-data-sync-jobs Operations",
+        "GET    /api/v1/connections/{id:guid}/order-costs SignedIn",
+        "PUT    /api/v1/connections/{id:guid}/order-costs Elevated",
         "GET    /api/v1/connections/{id:guid}/panel-price-offers SignedIn",
         "POST   /api/v1/connections/{id:guid}/panel-price-offers Elevated",
         "GET    /api/v1/connections/{id:guid}/instant-notifications Working",
