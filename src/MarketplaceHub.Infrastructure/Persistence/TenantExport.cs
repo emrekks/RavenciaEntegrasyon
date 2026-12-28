@@ -124,7 +124,8 @@ public sealed class TenantExport(IServiceScopeFactory scopes, TimeProvider timeP
             yield return [MarketplaceDisplayNames.Of(row.PlatformCode, row.PlatformCode), row.DisplayName, row.OrderNumber, JobExportWorkbook.Time(row.OrderedAt),
                 OrderStatus(row.DerivedStatus), OrderSnapshotReader.ResolveCustomerName(row.CustomerSnapshotJson, row.InvoiceAddressSnapshotJson, row.ShipmentAddressSnapshotJson),
                 row.TitleSnapshot, row.Sku, row.Barcode,
-                JobExportWorkbook.Quantity(row.OrderedQuantity), JobExportWorkbook.Quantity(row.CancelledQuantity), JobExportWorkbook.Quantity(row.ReturnedQuantity), row.UnitPrice, JobExportWorkbook.Quantity(row.VatRate), row.NetAmount, row.Currency];
+                JobExportWorkbook.Quantity(row.OrderedQuantity), JobExportWorkbook.Quantity(row.CancelledQuantity), JobExportWorkbook.Quantity(row.ReturnedQuantity),
+                row.UnitPrice, JobExportWorkbook.Quantity(row.VatRate), row.NetAmount, row.Currency];
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<object?>> Invoices(AppDbContext db, Guid tenantId)
