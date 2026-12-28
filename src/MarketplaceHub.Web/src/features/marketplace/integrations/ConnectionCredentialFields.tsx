@@ -48,7 +48,8 @@ const shopifyWays: Array<{ value: ShopifyWay; label: string }> = [
   { value: 'client', label: 'Client ID ve Client Secret' },
   { value: 'token', label: 'Uygulama Tokenı (Eski Uygulamalar)' }
 ]
-const shopifyScopes = 'read_products, read_inventory, read_orders, read_locations; yazma için write_products, write_inventory, '
+const shopifyScopes = 'read_products, read_inventory, read_orders, read_customers, read_locations; yazma için write_products, write_inventory, '
+  + 'fatura linki için write_orders, '
   + 'read/write_publications, read/write_returns ve fulfillment izinleri. Mağaza kullanıcısında fulfill_and_ship_orders yetkisi de olmalı.'
 
 export function ShopifyCredentialFields({ idPrefix, hasCredential = false }: FieldsProps) {

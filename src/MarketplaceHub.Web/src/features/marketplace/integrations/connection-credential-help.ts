@@ -85,7 +85,14 @@ export function connectionTestHelp(item: Connection) {
   ) return 'Giriş başarılı; sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API’sinde geçersiz veya süresi dolmuş olarak reddetti.'
   if (
     item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE'
-  ) return 'Shopify uygulama tokenında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir. Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açtıktan sonra yeni token oluşturup burada şifreli kaydedin.'
+  ) return 'Shopify uygulamasında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir.'
+    + ' Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açıp uygulamayı mağazada onayladıktan sonra Bağlantıyı Test Et’e basın; bağlantı uygulama tokenıyla açıldıysa önce yeni tokenı kaydedin.'
+  if (
+    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_SHOP_NOT_PERMITTED'
+  ) return 'Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalı.'
+  if (
+    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_APP_NOT_FOUND'
+  ) return 'Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard’daki uygulamanın Settings ekranından Client ID ve Client Secret değerlerini yeniden kopyalayıp kaydedin.'
   if (item.platformCode === 'SHOPIFY') return item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY'
     ? 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
     : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'

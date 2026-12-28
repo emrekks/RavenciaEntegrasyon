@@ -101,9 +101,10 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
 - N11: ürün ve sipariş listesinden birer kayıt; anahtarın mağazaya ait olduğunu denetler.
 - Pazarama: ürün, sipariş ve marka listesinden birer kayıt.
 - PttAVM: mağaza bilgisi, ana kategori listesi, son iki günün siparişleri, stok listesinin ilk sayfası.
-- Shopify: mağaza, izinler (`read_products`, `read_inventory`, `read_orders`, `read_locations`; yazma için
-  `write_products`, `write_inventory`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
-  (`IntegrationPages.tsx` › `connectionTestHelp`).
+- Shopify: mağaza, izinler (`read_products`, `read_inventory`, `read_orders`, `read_customers`, `read_locations`; yazma için
+  `write_products`, `write_inventory`, fatura linki için `write_orders`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
+  (`IntegrationPages.tsx` › `connectionTestHelp`). Test, Client ID ile açılmış bağlantıda önce yeni token ister; testten eski token
+  hiçbir işte kullanılmaz (`ShopifyTokenCache.cs`), yani Shopify'da açılan izin testten sonra her yerde geçerlidir.
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`TrendyolAndConnectionPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
   E-Faturam bağlantısı da aynı kuralla yeniden test edilir (`ScheduledJobProducer.cs` › `RetestFailedOperationalConnectionsAsync`,
   `RetestTransientDraftsAsync`): test oturum açar, sonra var olmayan bir faturanın durumunu okur (`TrendyolEFaturamHttpClient.cs` ›

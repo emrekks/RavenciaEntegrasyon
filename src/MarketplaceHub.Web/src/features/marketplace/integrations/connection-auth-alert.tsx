@@ -11,7 +11,7 @@ type AuthAlertConnection = { status: string; lastErrorCode: string | null; lastE
 
 // The codes a refused test or sync read leaves on the connection (adapter errors of the authentication class, plus the
 // Pazarama gateway block). Webhook signature errors are about one incoming call and do not count.
-const credentialCodes = /(_CREDENTIALS?_(REJECTED|INVALID|FORMAT_INVALID)|_AUTHENTICATION_FAILED|_ACCESS_TOKEN_REJECTED|_CONFIGURATION_UNAVAILABLE|_QUESTION_CREDENTIALS|_AUTH_USERNAME_SAVE_FAILED)$/
+const credentialCodes = /(_CREDENTIALS?_(REJECTED|INVALID|FORMAT_INVALID)|_AUTHENTICATION_FAILED|_ACCESS_TOKEN_REJECTED|_CONFIGURATION_UNAVAILABLE|_QUESTION_CREDENTIALS|_AUTH_USERNAME_SAVE_FAILED|_SHOP_NOT_PERMITTED|_APP_NOT_FOUND)$/
 const accessCodes = /(_ACCESS_DENIED|_ACCESS_FORBIDDEN|_SCOPE_DENIED|_OPERATION_FORBIDDEN|_REQUIRED_READ_SCOPE)$/
 
 export function connectionAuthProblem(code: string | null | undefined): ConnectionAuthProblem | null {

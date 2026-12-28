@@ -50,7 +50,7 @@ public sealed class ShopifyWebhookVerifier(AppDbContext db, IDataProtectionProvi
         var secret = payload?.ClientSecret ?? payload?.ApiKey;
         var signature = Header(headers, "X-Shopify-Hmac-Sha256");
         var routeOnly = subscription.AuthenticationType == "ROUTE_TOKEN" && string.IsNullOrWhiteSpace(secret);
-        if (!routeOnly && (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(signature) || !VerifySignature(rawBody.Span, signature, secret)))
+        if (!routeOnly && !await SignedAsync())
             return AdapterResult<VerifiedWebhookEnvelope>.Failure(new(AdapterErrorClass.Authentication, SignatureInvalidCode, SignatureInvalidMessage, 401, null, null));
 
         // Only the body is signed (and on a ROUTE_TOKEN subscription nothing is): X-Shopify-Webhook-Id and the other
@@ -75,6 +75,17 @@ public sealed class ShopifyWebhookVerifier(AppDbContext db, IDataProtectionProvi
 
         var payloadHash = Convert.ToHexString(SHA256.HashData(rawBody.Span));
         return AdapterResult<VerifiedWebhookEnvelope>.Success(new(externalMessageId, payloadHash, ResourceType(topic), Encoding.UTF8.GetString(rawBody.Span)));
+
+        // The secret the webhook was opened with, else the Client Secret the connection holds now: after a rotation Shopify goes on
+        // signing with the old one until it is revoked, and with the new one from then on (ShopifyAppSecret).
+        async Task<bool> SignedAsync()
+        {
+            if (string.IsNullOrWhiteSpace(signature)) return false;
+            if (!string.IsNullOrWhiteSpace(secret) && VerifySignature(rawBody.Span, signature, secret)) return true;
+            var current = await ShopifyAppSecret.StoredAsync(db.PlatformCredentials.AcrossTenants("PlatformCredential@ShopifyWebhookVerifier.VerifyAsync"),
+                dataProtection, subscription.TenantId, subscription.ConnectionId, cancellationToken);
+            return current is not null && VerifySignature(rawBody.Span, signature, current);
+        }
     }
 
     // A topic the panel does not subscribe to: MarketplaceWebhookService answers it 200, records it and does not process it.

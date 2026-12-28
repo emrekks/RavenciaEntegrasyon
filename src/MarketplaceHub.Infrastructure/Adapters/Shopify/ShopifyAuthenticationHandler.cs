@@ -65,15 +65,15 @@ public sealed class ShopifyAuthenticationHandler(
             return null;
         }
 
-        var token = await AccessTokenAsync((connectionId, credential.Id), shop, payload, cancellationToken);
+        var token = await AccessTokenAsync((connectionId, credential.Id), shop, payload, connection.LastTestedAt, cancellationToken);
         if (token is null) return null;
         return new(connection, shop, apiVersion, token.Token, token.ExpiresAt);
     }
 
     // The process-wide token of a credential (ShopifyTokenCache): kept until a minute before it expires; concurrent jobs
     // of one credential wait for a single token request; a failed request is not kept.
-    private Task<ShopifyTokenCache.CachedToken?> AccessTokenAsync((Guid ConnectionId, Guid CredentialId) key, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken) =>
-        tokens.GetAsync(key, token => RequestTokenAsync(key.ConnectionId, shop, payload, token), cancellationToken);
+    private Task<ShopifyTokenCache.CachedToken?> AccessTokenAsync((Guid ConnectionId, Guid CredentialId) key, string shop, ShopifyCredentialPayload payload, DateTimeOffset? lastTestedAt, CancellationToken cancellationToken) =>
+        tokens.GetAsync(key, token => RequestTokenAsync(key.ConnectionId, shop, payload, token), cancellationToken, lastTestedAt);
 
     internal async Task<ShopifyTokenCache.IssuedToken?> RequestTokenAsync(Guid connectionId, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken)
     {
@@ -152,7 +152,7 @@ public sealed class ShopifyAuthenticationHandler(
             : new(AdapterErrorClass.Remote5xx, TokenServiceUnavailableCode, "Shopify oturum servisi geçici olarak yanıt vermiyor.", status, retryAfter, null);
     }
 
-    // Drops the cached client-credentials tokens of a connection after Shopify refused one (401).
+    // Drops the cached client-credentials tokens of a connection: after Shopify refused one (401), and before a connection test.
     internal void Forget(Guid connectionId) => tokens.Forget(connectionId);
 
     private static bool IsValidShop(string shop) => shop.Length is >= 3 and <= 100

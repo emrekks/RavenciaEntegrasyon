@@ -14,8 +14,9 @@ public sealed class TenantGateArchitectureTests
         ["ShopifyWebhookVerifier.cs"] = 1,
         ["TrendyolWebhookVerifier.cs"] = 1,
         ["HepsiburadaWebhookVerifier.cs"] = 1,
-        // The webhook's own secret and the store's stored form; the registration itself goes through the store's client.
-        ["InstantNotificationService.cs"] = 3,
+        ["ShopifyAppSecret.cs"] = 1,
+        // The webhook's own secret; the registration itself goes through the store's client.
+        ["InstantNotificationService.cs"] = 2,
         // The secrets to hide in a run's log text.
         ["InlineRunSecrets.cs"] = 1,
     };
