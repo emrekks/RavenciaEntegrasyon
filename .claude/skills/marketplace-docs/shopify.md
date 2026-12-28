@@ -8,10 +8,14 @@ Code: `Adapters/Shopify/` — `ShopifyHttpClient.cs` (+ the `ShopifyHttpClient.*
 
 ## Connection
 - `https://{shop}.myshopify.com/admin/api/{ApiVersion}/graphql.json`, ApiVersion `2026-10`.
-- `X-Shopify-Access-Token`. New connections store an app token; legacy rows use client credentials
+- `X-Shopify-Access-Token`. A connection stores either the lasting token of an older app or the Client ID and Client Secret of a
+  Dev Dashboard app (new apps get no lasting token); with the latter the code asks for a token
   (POST `https://{shop}.myshopify.com/admin/oauth/access_token`, `grant_type=client_credentials`, cached). A 429 there is
   `SHOPIFY_TOKEN_RATE_LIMITED` (no request of the action left the panel), a 5xx `SHOPIFY_TOKEN_SERVICE_UNAVAILABLE`
-  (`ShopifyAuthenticationHandler.TokenServiceFailure`).
+  (`ShopifyAuthenticationHandler.TokenServiceFailure`). The token lives 86399 s and carries the scopes the store granted the app
+  (no scope parameter). It works only for a store of the app's own Shopify organization: else 400 `shop_not_permitted`
+  (`SHOPIFY_SHOP_NOT_PERMITTED`); an unknown Client ID answers `application_cannot_be_found` (`SHOPIFY_APP_NOT_FOUND`).
+  Source: shopify.dev, "Client credentials grant", read 28 Dec 2026. Not yet seen with a real store of another organization.
 
 ## Limits
 - GraphQL cost: on `THROTTLED` wait (requested − currentlyAvailable) / restoreRate, ≥ 1 s, default 5 s.

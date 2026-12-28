@@ -12,10 +12,18 @@ public static class WebhookNoticeCodes
     public const string ByHand = "WEBHOOK_BY_HAND";
 }
 public sealed record CapabilityView(string Code, string SupportLevel, string ApiVersion, string Environment, string StoreScope, string? SourceUrl, DateTimeOffset? VerifiedAt, string? ConstraintsJson, string? EvidenceNote, long Version, bool VerifiedForConnection = false);
-public sealed record CreateConnectionCommand(string DisplayName, string Environment, string ExternalStoreId, string ApiVersion, string? UserAgentIdentity, string? PlatformCode = null, string? ShopifyAccessToken = null, string? HepsiburadaServiceKey = null, string? HepsiburadaIntegratorUsername = null, string? N11AppKey = null, string? N11AppSecret = null, string? PazaramaClientId = null, string? PazaramaClientSecret = null, string? PttAvmUsername = null, string? PttAvmPassword = null);
+// What the software itself is to a marketplace, the same for every tenant and never typed: the name after the seller id in Trendyol's
+// User-Agent, and the integrator user a Hepsiburada seller authorises on his own panel (Entegratör Ekle).
+public static class IntegratorIdentity
+{
+    public const string TrendyolName = "Ravencia";
+    public const string HepsiburadaUsername = "ravencia_dev";
+}
+// Shopify: the app's Client ID and Client Secret (Dev Dashboard), or the Admin API token of an app opened before those.
+public sealed record CreateConnectionCommand(string DisplayName, string Environment, string ExternalStoreId, string ApiVersion, string? PlatformCode = null, string? ShopifyAccessToken = null, string? HepsiburadaServiceKey = null, string? N11AppKey = null, string? N11AppSecret = null, string? PazaramaClientId = null, string? PazaramaClientSecret = null, string? PttAvmUsername = null, string? PttAvmPassword = null, string? ShopifyClientId = null, string? ShopifyClientSecret = null);
 // N11ShipmentTemplate and N11PreparingDay are the n11 product create settings; null keeps the
 // saved value and an empty template clears it.
-public sealed record UpdateConnectionCommand(string DisplayName, string? UserAgentIdentity, string? Environment = null, string? ExternalStoreId = null, bool? ExternalWritesEnabled = null, bool? InvoiceCreationEnabled = null, string? N11ShipmentTemplate = null, int? N11PreparingDay = null);
+public sealed record UpdateConnectionCommand(string DisplayName, string? Environment = null, string? ExternalStoreId = null, bool? ExternalWritesEnabled = null, bool? InvoiceCreationEnabled = null, string? N11ShipmentTemplate = null, int? N11PreparingDay = null);
 public sealed record CredentialCommand(
     string? ApiKey,
     string? ApiSecret,
@@ -23,9 +31,10 @@ public sealed record CredentialCommand(
     string? Password = null,
     string? ShopifyAccessToken = null,
     string? HepsiburadaServiceKey = null,
-    string? HepsiburadaIntegratorUsername = null,
     string? PttAvmUsername = null,
-    string? PttAvmPassword = null);
+    string? PttAvmPassword = null,
+    string? ShopifyClientId = null,
+    string? ShopifyClientSecret = null);
 public sealed record SyncPolicyView(
     Guid Id,
     string ResourceType,

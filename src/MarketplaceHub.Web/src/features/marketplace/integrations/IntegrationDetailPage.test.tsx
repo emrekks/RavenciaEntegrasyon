@@ -323,19 +323,57 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(go.disabled).toBe(false)
   })
 
-  it('blocks a new Trendyol connection only for an identity that cannot be sent; another format is a warning', async () => {
+  const openCreateForm = async (platform: string) => {
     await renderList('/integrations')
     act(() => { container.querySelector<HTMLButtonElement>('.integration-add-button')!.click() })
-    const identity = container.querySelector<HTMLInputElement>('input[data-field="userAgentIdentity"]')!
-    const submit = () => container.querySelector<HTMLButtonElement>('.im-foot button[type="submit"]')!
+    act(() => { Array.from(container.querySelectorAll<HTMLButtonElement>('.im-platforms button')).find(button => button.textContent === platform)!.click() })
+    const readOnlyValues = () => Array.from(container.querySelectorAll<HTMLInputElement>('.im-fields input[readonly]')).map(input => input.value)
+    const fill = (fields: Record<string, string>) => {
+      for (const [name, value] of Object.entries(fields)) act(() => setValue(container.querySelector<HTMLInputElement>(`.im-fields :is(input[name="${name}"], input[data-field="${name}"])`)!, value))
+    }
+    const submit = async () => {
+      await act(async () => { container.querySelector<HTMLFormElement>('form.integration-modal')!.requestSubmit() })
+      await settle()
+      const call = apiState.calls.find(request => request.path === '/connections' && request.method === 'POST')!
+      return JSON.parse(call.body!) as Record<string, unknown>
+    }
+    return { readOnlyValues, fill, submit }
+  }
 
-    act(() => setValue(identity, '123456 - Gümüş'))
-    expect(submit().disabled).toBe(true)
-    expect(container.querySelector('.im-field-notice.is-error')).not.toBeNull()
+  it('writes a new Trendyol connection\'s User-Agent from the store number and does not send one', async () => {
+    const form = await openCreateForm('Trendyol')
+    expect(form.readOnlyValues()).toEqual([''])
+    form.fill({ displayName: 'Trendyol Canlı', externalStoreId: '123456' })
+    expect(form.readOnlyValues()).toEqual(['123456 - Ravencia'])
+    const body = await form.submit()
+    expect(body).toMatchObject({ platformCode: 'TRENDYOL', externalStoreId: '123456' })
+    expect(body).not.toHaveProperty('userAgentIdentity')
+  })
 
-    act(() => setValue(identity, 'Firma Entegrasyon'))
-    expect(submit().disabled).toBe(false)
-    expect(container.querySelector('.im-field-notice.is-warning')).not.toBeNull()
+  it('shows the Hepsiburada integrator user with the steps that authorise it, and sends only the service key', async () => {
+    const form = await openCreateForm('Hepsiburada')
+    expect(form.readOnlyValues()).toEqual(['ravencia_dev'])
+    expect(container.querySelector('.connection-steps')!.textContent).toContain('Entegratör Ekle')
+    expect(container.querySelector('.connection-steps')!.textContent).toContain('2 saat sonra yeniden deneyin')
+    form.fill({ displayName: 'Hepsiburada', externalStoreId: 'magaza-1', hepsiburadaServiceKey: 'anahtar' })
+    const body = await form.submit()
+    expect(body).toMatchObject({ hepsiburadaServiceKey: 'anahtar' })
+    expect(body).not.toHaveProperty('hepsiburadaIntegratorUsername')
+  })
+
+  it('asks a new Shopify connection for Client ID and Client Secret, or the token of an older app', async () => {
+    const form = await openCreateForm('Shopify')
+    expect(container.querySelector('input[name="shopifyAccessToken"]')).toBeNull()
+    expect(container.querySelector('.connection-steps')!.textContent).toContain('aynı Shopify organizasyonunda')
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-label^="Bağlantı Yolu"]')!.click() })
+    act(() => { document.querySelectorAll<HTMLButtonElement>('[role="option"]')[1]!.click() })
+    expect(container.querySelector('input[name="shopifyClientId"]')).toBeNull()
+    expect(container.querySelector('input[name="shopifyAccessToken"]')).not.toBeNull()
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-label^="Bağlantı Yolu"]')!.click() })
+    act(() => { document.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]!.click() })
+    form.fill({ displayName: 'Shopify', externalStoreId: 'magaza', shopifyClientId: 'kimlik', shopifyClientSecret: 'gizli' })
+    const body = await form.submit()
+    expect(body).toMatchObject({ shopifyClientId: 'kimlik', shopifyClientSecret: 'gizli', shopifyAccessToken: null })
   })
 
   it('opens a new connection on the live environment, listed first, for every platform that has a test one', async () => {

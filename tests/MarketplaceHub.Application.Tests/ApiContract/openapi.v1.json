@@ -34109,12 +34109,6 @@
           "apiVersion": {
             "type": "string"
           },
-          "userAgentIdentity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "platformCode": {
             "type": [
               "null",
@@ -34128,12 +34122,6 @@
             ]
           },
           "hepsiburadaServiceKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "hepsiburadaIntegratorUsername": {
             "type": [
               "null",
               "string"
@@ -34170,6 +34158,18 @@
             ]
           },
           "pttAvmPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shopifyClientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shopifyClientSecret": {
             "type": [
               "null",
               "string"
@@ -34565,12 +34565,6 @@
               "string"
             ]
           },
-          "hepsiburadaIntegratorUsername": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "pttAvmUsername": {
             "type": [
               "null",
@@ -34578,6 +34572,18 @@
             ]
           },
           "pttAvmPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shopifyClientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "shopifyClientSecret": {
             "type": [
               "null",
               "string"
@@ -60074,12 +60080,6 @@
         "properties": {
           "displayName": {
             "type": "string"
-          },
-          "userAgentIdentity": {
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "environment": {
             "type": [

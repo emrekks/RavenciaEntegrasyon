@@ -18,7 +18,7 @@
     content: ""; display: block; flex: none; width: 36px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--rv-color-border-strong);
   }
   :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history):not(#sheet) > :is(header, .rr-m-head, .rr-sheet-h, .integration-modal-header, .jobs-reference-drawer-header) { flex: none; position: static; }
-  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history):not(#sheet) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .invoice-detail-footer) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history):not(#sheet) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .im-platforms, .invoice-detail-footer) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
   :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) {
     flex: none; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: stretch; gap: 8px; margin: 0;
     padding: 12px 12px calc(12px + var(--m-safe-bottom)); border-radius: 0;

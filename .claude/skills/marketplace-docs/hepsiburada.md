@@ -18,7 +18,9 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
 
 - `Authorization: Basic base64(integratorUsername:serviceKey)`, `User-Agent` = integrator name, merchantId =
   `ExternalStoreId` in the path. If the username fails the code retries with merchantId as username and saves it.
-- Service key: Satıcı Paneli › Bilgilerim › Entegrasyon › Entegratör Bilgileri.
+- Service key: Satıcı Paneli › Hesabım › Bilgilerim › Entegrasyon › Entegratör Bilgileri. The integrator user is the software's, the
+  same for every store (`IntegratorIdentity.HepsiburadaUsername`): the seller authorises it there with Entegratör Ekle and gets a
+  service key for it; the authorisation takes up to 2 hours. Whether Hepsiburada lets any seller add it is not known (28 Dec 2026).
 - `Hepsiburada:AuthenticationMode` defaults to `UNVERIFIED` (blocks calls); production sets `BASIC`.
 - ticket-api (product update) names Bearer auth; a 401 there is `HEPSIBURADA_PRODUCT_UPDATE_AUTH_REJECTED`.
 - SIT (a STAGE connection) writes only while the write switches are on (owner decision, 10 Dec 2026): the server's

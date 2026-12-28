@@ -7,6 +7,9 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 // letter or a control character cannot be sent at all, so such an identity is a configuration error (C12).
 public static partial class TrendyolUserAgentPolicy
 {
+    // The identity of a new connection: written by the panel from the seller id, so each store counts against its own quota.
+    public static string For(string sellerId) => $"{sellerId} - {MarketplaceHub.Application.IntegratorIdentity.TrendyolName}";
+
     public static bool IsHeaderSafe(string? identity) =>
         !string.IsNullOrWhiteSpace(identity) && identity.All(character => character is >= ' ' and <= '~');
 

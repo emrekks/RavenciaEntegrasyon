@@ -815,17 +815,17 @@ export type CreateConnectionCommand = {
   environment: string
   externalStoreId: string
   apiVersion: string
-  userAgentIdentity?: null | string
   platformCode?: null | string
   shopifyAccessToken?: null | string
   hepsiburadaServiceKey?: null | string
-  hepsiburadaIntegratorUsername?: null | string
   n11AppKey?: null | string
   n11AppSecret?: null | string
   pazaramaClientId?: null | string
   pazaramaClientSecret?: null | string
   pttAvmUsername?: null | string
   pttAvmPassword?: null | string
+  shopifyClientId?: null | string
+  shopifyClientSecret?: null | string
 }
 
 export type CreateInvoiceCommand = {
@@ -894,9 +894,10 @@ export type CredentialCommand = {
   password?: null | string
   shopifyAccessToken?: null | string
   hepsiburadaServiceKey?: null | string
-  hepsiburadaIntegratorUsername?: null | string
   pttAvmUsername?: null | string
   pttAvmPassword?: null | string
+  shopifyClientId?: null | string
+  shopifyClientSecret?: null | string
 }
 
 export type CsrfTokenView = {
@@ -6334,7 +6335,6 @@ export type UpdateChannelOfferCommand = {
 
 export type UpdateConnectionCommand = {
   displayName: string
-  userAgentIdentity?: null | string
   environment?: null | string
   externalStoreId?: null | string
   externalWritesEnabled?: null | boolean

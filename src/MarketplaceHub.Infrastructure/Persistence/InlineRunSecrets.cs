@@ -56,7 +56,8 @@ internal static class InlineRunSecrets
     // PttAvmPasswordValue for the PttAVM password, a trim for the Hepsiburada, Shopify and E-Faturam values (MarketplaceConnectionService.RotateCredentialAsync).
     private static void AddTyped(CredentialCommand command, List<string?> values, List<(string? First, string? Second)> pairs)
     {
-        var raw = new[] { command.ApiKey, command.ApiSecret, command.Email, command.Password, command.ShopifyAccessToken, command.HepsiburadaServiceKey, command.HepsiburadaIntegratorUsername, command.PttAvmUsername, command.PttAvmPassword };
+        var raw = new[] { command.ApiKey, command.ApiSecret, command.Email, command.Password, command.ShopifyAccessToken, command.ShopifyClientId, command.ShopifyClientSecret,
+            command.HepsiburadaServiceKey, command.PttAvmUsername, command.PttAvmPassword };
         foreach (var value in raw)
         {
             values.Add(value);
@@ -68,7 +69,7 @@ internal static class InlineRunSecrets
         foreach (var pair in new (string? First, string? Second)[]
         {
             (command.ApiKey, command.ApiSecret),
-            (command.HepsiburadaIntegratorUsername ?? command.ApiKey, command.HepsiburadaServiceKey ?? command.ApiSecret),
+            (IntegratorIdentity.HepsiburadaUsername, command.HepsiburadaServiceKey ?? command.ApiSecret),
             (command.PttAvmUsername ?? command.ApiKey, command.PttAvmPassword ?? command.ApiSecret),
             (command.Email, command.Password)
         })

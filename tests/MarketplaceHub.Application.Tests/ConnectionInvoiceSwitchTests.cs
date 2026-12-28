@@ -75,27 +75,27 @@ public sealed class PostgreSqlConnectionInvoiceSwitchTests(PostgreSqlTenantIsola
             Assert.True(legacy.Succeeded, legacy.Error?.Message);
             Assert.True(legacy.Value!.InvoiceCreationEnabled);
 
-            var off = await service.UpdateAsync(tenant.Id, hepsiburada.Id, legacy.Value.Version, new UpdateConnectionCommand("Hepsiburada", null, InvoiceCreationEnabled: false), CancellationToken.None);
+            var off = await service.UpdateAsync(tenant.Id, hepsiburada.Id, legacy.Value.Version, new UpdateConnectionCommand("Hepsiburada", InvoiceCreationEnabled: false), CancellationToken.None);
             Assert.True(off.Succeeded, off.Error?.Message);
             Assert.False(off.Value!.InvoiceCreationEnabled);
             var stored = await db.PlatformConnections.AsNoTracking().Where(x => x.Id == hepsiburada.Id).Select(x => x.SettingsJson).SingleAsync();
             Assert.False(MarketplaceInvoiceCreationPolicy.IsEnabled("HEPSIBURADA", stored));
 
             // An unrelated save (the store name) keeps the switch where the seller left it.
-            var renamed = await service.UpdateAsync(tenant.Id, hepsiburada.Id, off.Value.Version, new UpdateConnectionCommand("Hepsiburada Mağaza", null), CancellationToken.None);
+            var renamed = await service.UpdateAsync(tenant.Id, hepsiburada.Id, off.Value.Version, new UpdateConnectionCommand("Hepsiburada Mağaza"), CancellationToken.None);
             Assert.True(renamed.Succeeded, renamed.Error?.Message);
             Assert.False(renamed.Value!.InvoiceCreationEnabled);
 
-            var on = await service.UpdateAsync(tenant.Id, hepsiburada.Id, renamed.Value.Version, new UpdateConnectionCommand("Hepsiburada Mağaza", null, InvoiceCreationEnabled: true), CancellationToken.None);
+            var on = await service.UpdateAsync(tenant.Id, hepsiburada.Id, renamed.Value.Version, new UpdateConnectionCommand("Hepsiburada Mağaza", InvoiceCreationEnabled: true), CancellationToken.None);
             Assert.True(on.Succeeded, on.Error?.Message);
             Assert.True(on.Value!.InvoiceCreationEnabled);
 
-            var shopifyOn = await service.UpdateAsync(tenant.Id, shopify.Id, shopify.Version, new UpdateConnectionCommand("Shopify", null, InvoiceCreationEnabled: true), CancellationToken.None);
+            var shopifyOn = await service.UpdateAsync(tenant.Id, shopify.Id, shopify.Version, new UpdateConnectionCommand("Shopify", InvoiceCreationEnabled: true), CancellationToken.None);
             Assert.True(shopifyOn.Succeeded, shopifyOn.Error?.Message);
             Assert.True(shopifyOn.Value!.InvoiceCreationEnabled);
 
             // N11 kept its stored value on every save, so the switch could be turned off but never on again.
-            var n11On = await service.UpdateAsync(tenant.Id, n11.Id, n11.Version, new UpdateConnectionCommand("N11", null, InvoiceCreationEnabled: true), CancellationToken.None);
+            var n11On = await service.UpdateAsync(tenant.Id, n11.Id, n11.Version, new UpdateConnectionCommand("N11", InvoiceCreationEnabled: true), CancellationToken.None);
             Assert.True(n11On.Succeeded, n11On.Error?.Message);
             Assert.True(n11On.Value!.InvoiceCreationEnabled);
             var n11Stored = await db.PlatformConnections.AsNoTracking().Where(x => x.Id == n11.Id).Select(x => x.SettingsJson).SingleAsync();
@@ -105,10 +105,10 @@ public sealed class PostgreSqlConnectionInvoiceSwitchTests(PostgreSqlTenantIsola
                 Assert.Equal("Aras", n11Document.RootElement.GetProperty("N11ShipmentTemplate").GetString());
                 Assert.False(n11Document.RootElement.GetProperty("ExternalWritesEnabled").GetBoolean());
             }
-            var n11Renamed = await service.UpdateAsync(tenant.Id, n11.Id, n11On.Value.Version, new UpdateConnectionCommand("N11 Mağaza", null), CancellationToken.None);
+            var n11Renamed = await service.UpdateAsync(tenant.Id, n11.Id, n11On.Value.Version, new UpdateConnectionCommand("N11 Mağaza"), CancellationToken.None);
             Assert.True(n11Renamed.Succeeded, n11Renamed.Error?.Message);
             Assert.True(n11Renamed.Value!.InvoiceCreationEnabled);
-            var n11Off = await service.UpdateAsync(tenant.Id, n11.Id, n11Renamed.Value.Version, new UpdateConnectionCommand("N11 Mağaza", null, InvoiceCreationEnabled: false), CancellationToken.None);
+            var n11Off = await service.UpdateAsync(tenant.Id, n11.Id, n11Renamed.Value.Version, new UpdateConnectionCommand("N11 Mağaza", InvoiceCreationEnabled: false), CancellationToken.None);
             Assert.True(n11Off.Succeeded, n11Off.Error?.Message);
             Assert.False(n11Off.Value!.InvoiceCreationEnabled);
         }

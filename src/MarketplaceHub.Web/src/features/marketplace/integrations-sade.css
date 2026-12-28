@@ -103,14 +103,14 @@
 
 @layer features { /* New connection popup: head, platform tiles, two-column fields, footer actions. */
 .integrations-reference-page .integration-modal-backdrop { background: rgb(5 6 12 / 55%); backdrop-filter: none; } }
-.app-shell.stitch-shell main .integrations-reference-page .integration-modal.im-sade { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; width: min(640px, 100%); padding: 0; overflow: hidden;
+.app-shell.stitch-shell main .integrations-reference-page .integration-modal.im-sade { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 0; width: min(640px, 100%); padding: 0; overflow: hidden;
   background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-modal, 0 16px 40px rgb(0 0 0 / 24%)); }
 @layer features { .app-shell.stitch-shell main .im-sade .integration-modal-header { align-items: center; padding: 20px 24px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .im-sade .integration-modal-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .app-shell.stitch-shell main .im-sade .modal-close { display: grid; width: 32px; min-width: 32px; height: 32px; min-height: 32px; place-items: center; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px;
   box-shadow: none; } }
 .app-shell.stitch-shell main .im-sade .modal-close:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
-@layer features { .app-shell.stitch-shell main .im-sade .im-platforms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 20px 24px 0; } }
+@layer features { .app-shell.stitch-shell main .im-sade .im-platforms { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 20px 24px 0; } }
 .app-shell.stitch-shell main .im-sade .im-platforms > button { display: flex; align-items: center; justify-content: flex-start !important; gap: 10px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); text-align: left;
   background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .im-sade .im-platforms > button:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
@@ -124,8 +124,6 @@
 .app-shell.stitch-shell main .im-sade .im-fields input[readonly] { color: var(--rv-color-muted); background-color: var(--rv-color-surface-raised); }
 .app-shell.stitch-shell main .im-sade .im-fields :is(input, select):focus { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); outline: none; }
 @layer features { .app-shell.stitch-shell main .im-sade .im-fields small { color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; line-height: 1.45; } }
-.app-shell.stitch-shell main .im-sade .im-fields small.im-field-notice.is-warning { color: var(--rv-color-warning); }
-.app-shell.stitch-shell main .im-sade .im-fields small.im-field-notice.is-error { color: var(--rv-color-danger); }
 @layer features { .app-shell.stitch-shell main .im-sade .im-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--rv-color-border); } }
 .app-shell.stitch-shell main .im-sade .im-foot > button { width: auto; height: 36px; min-height: 36px; padding: 0 14px; border-radius: 7px; font-size: 14px; text-transform: none; }
 
@@ -149,3 +147,10 @@
   .app-shell.stitch-shell main .integrations-reference-page .integration-filter-wrap { display: grid; min-width: 0; }
   .app-shell.stitch-shell main .integrations-reference-page :is(.integration-filter-button, .integration-add-button) { justify-content: center; width: 100%; }
 } }
+/* Where the seller finds or sets up what the form asks for (ConnectionCredentialFields), across both columns of either form. */
+@layer features {
+  .connection-steps { grid-column: 1 / -1; padding: 12px 16px; border: 1px solid var(--rv-color-border); border-radius: 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); font-size: 13px; line-height: 1.5; }
+  .connection-steps strong { color: var(--rv-color-ink); font-weight: 600; }
+  .connection-steps ol { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+  .connection-steps p { margin: 8px 0 0; }
+}

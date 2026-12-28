@@ -7429,14 +7429,14 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
             foreach (var connection in new[] { withData, empty })
             {
-                var environment = await service.UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, null, Environment: "PRODUCTION"), CancellationToken.None);
+                var environment = await service.UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, Environment: "PRODUCTION"), CancellationToken.None);
                 Assert.Equal("CONNECTION_SCOPE_IMMUTABLE", environment.Error?.Code);
                 Assert.Equal("Ortam ya da mağaza değiştirilemez; yeni bir bağlantı ekleyin.", environment.Error?.Message);
-                var store = await service.UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, null, ExternalStoreId: "another-seller"), CancellationToken.None);
+                var store = await service.UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, ExternalStoreId: "another-seller"), CancellationToken.None);
                 Assert.Equal("CONNECTION_SCOPE_IMMUTABLE", store.Error?.Code);
             }
 
-            var renamed = await service.UpdateAsync(tenant.Id, empty.Id, empty.Version, new UpdateConnectionCommand("Yeni ad", null, Environment: empty.Environment, ExternalStoreId: empty.ExternalStoreId), CancellationToken.None);
+            var renamed = await service.UpdateAsync(tenant.Id, empty.Id, empty.Version, new UpdateConnectionCommand("Yeni ad", Environment: empty.Environment, ExternalStoreId: empty.ExternalStoreId), CancellationToken.None);
             Assert.Null(renamed.Error);
             Assert.Equal(("Yeni ad", "STAGE", "seller-empty"), (renamed.Value!.DisplayName, renamed.Value.Environment, renamed.Value.ExternalStoreId));
             Assert.True(renamed.Value.HasCredential);

@@ -162,9 +162,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             ?? pazaramaSettings?.ExternalWritesEnabled ?? pttAvmSettings?.ExternalWritesEnabled ?? false;
         if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled))
             return ServiceResult<ConnectionView>.Fail("PERMISSION_DENIED", "Dış yazma ve fatura oluşturma ayarlarını yalnız sahip veya yönetici değiştirebilir.", 403);
-        var requestedUserAgent = string.IsNullOrWhiteSpace(command.UserAgentIdentity) ? null : command.UserAgentIdentity.Trim();
-        if (connection.PlatformCode == PlatformCodes.Trendyol && requestedUserAgent is not null && !TrendyolUserAgentPolicy.IsHeaderSafe(requestedUserAgent))
-            return Invalid<ConnectionView>("userAgentIdentity", UnsendableUserAgentMessage);
         var externalWritesRequested = (command.ExternalWritesEnabled ?? currentExternalWrites)
             && (currentSettings is not null || hepsiburadaSettings is not null || shopifySettings is not null || efaturamSettings is not null || n11Settings is not null || pazaramaSettings is not null || pttAvmSettings is not null);
         if (command.ExternalWritesEnabled == true && !configuration.GetValue<bool>("FeatureFlags:ExternalWrites"))
@@ -209,12 +206,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                         "Shopify ürün yayınlama ve fiyat-stok dış yazması için tokenında write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.",
                         422);
         }
-        var userAgentChanged = currentSettings is not null && requestedUserAgent is not null && !string.Equals(currentSettings.UserAgentIdentity, requestedUserAgent, StringComparison.Ordinal);
         connection.DisplayName = command.DisplayName.Trim();
         if (connection.PlatformCode == PlatformCodes.Trendyol)
         {
             var current = currentSettings ?? new ConnectionSettings("", false, invoiceCreationEnabled);
-            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(requestedUserAgent ?? current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
+            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
         }
         else if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(requestedExternalWrites));
@@ -240,8 +236,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         else
             connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
 
-        if (userAgentChanged) await ResetConnectionTestAsync(tenantId, id, connection, cancellationToken);
-
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && currentExternalWrites && !requestedExternalWrites)
             await syncPolicies.DisableExternalWriteAutomationAsync(tenantId, id, cancellationToken);
         // B: switching the master on never sends what changed while it was off.
@@ -250,29 +244,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
-    }
-
-    // A changed User-Agent: the connection is a draft again and every capability's evidence is dropped until a new connection test.
-    private async Task ResetConnectionTestAsync(Guid tenantId, Guid id, PlatformConnection connection, CancellationToken cancellationToken)
-    {
-        connection.LastTestedAt = null;
-        connection.LastSuccessAt = null;
-        connection.LastErrorCode = null;
-        connection.LastErrorClass = null;
-        // A store the reopening of its tenant left passive stays so, as at a credential save: only Aktifleştir reads its orders and holds the sends for them.
-        if (connection.Status != ConnectionStatus.Disabled || !await TenantReopening.ConcernsAsync(db, connection, cancellationToken)) connection.Status = "DRAFT";
-        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken))
-        {
-            capability.SupportLevel = CapabilitySupportLevel.Unknown;
-            capability.SourceUrl = null;
-            capability.SourceVersion = null;
-            capability.RequiredScope = null;
-            capability.ConstraintsJson = null;
-            capability.EvidenceNote = "User-Agent değişti; yeniden bağlantı testi gerekiyor.";
-            capability.FixtureChecksum = null;
-            capability.VerifiedAt = null;
-            capability.BumpVersion();
-        }
     }
 
     public async Task<ServiceResult<Guid>> EnqueueInitialDataSyncAsync(Guid tenantId, Guid id, string idempotencyKey, long expectedVersion, string correlationId, CancellationToken cancellationToken)
@@ -691,14 +662,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         && shop[^1] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
         && shop.All(value => value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
     internal static string MaskEmail(string value) { var separator = value.IndexOf('@'); return separator <= 1 ? "***" : value[..1] + "***" + value[separator..]; }
-    internal const string UnsendableUserAgentMessage = "User-Agent kimliğinde Türkçe karakter (ç, ğ, ı, İ, ö, ş, ü) veya özel/kontrol karakteri kullanılamaz; bu kimlikle Trendyol’a hiçbir istek gönderilemez. Örn. “123456 - Ravencia”.";
 
     internal static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
     internal static ServiceResult<T> Deferred<T>() => ServiceResult<T>.Fail("PLATFORM_OUT_OF_SCOPE", "Bu platform için işlem henüz desteklenmiyor.", 409);
     internal static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     internal static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     internal sealed record CredentialPayload(string ApiKey, string ApiSecret);
-    internal sealed record ShopifyCredentialPayload(string AccessToken);
     internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
     internal sealed record ShopifyConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
     // Hepsiburada settings stored before this switch existed carry no InvoiceCreationEnabled; the invoicing flow has

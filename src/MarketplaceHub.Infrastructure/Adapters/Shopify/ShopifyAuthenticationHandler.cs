@@ -58,11 +58,10 @@ public sealed class ShopifyAuthenticationHandler(
             return new(connection, shop, apiVersion, payload.AccessToken.Trim(), DateTimeOffset.MaxValue);
         }
 
-        // Existing client-credentials records remain readable during the credential
-        // transition; all newly saved Shopify credentials use the app token above.
+        // An app of the Dev Dashboard: a token of 24 hours is asked for with its Client ID and Client Secret.
         if (string.IsNullOrWhiteSpace(payload.ResolvedClientId) || string.IsNullOrWhiteSpace(payload.ResolvedClientSecret))
         {
-            logger.LogWarning("Shopify uygulama tokenı bulunamadı. ConnectionId: {ConnectionId}", connectionId);
+            logger.LogWarning("Shopify uygulama bilgisi bulunamadı. ConnectionId: {ConnectionId}", connectionId);
             return null;
         }
 
@@ -100,7 +99,7 @@ public sealed class ShopifyAuthenticationHandler(
                 logger.LogWarning("Shopify token alınamadı. ConnectionId: {ConnectionId}, Status: {Status}", connectionId, (int)response.StatusCode);
                 // ADAPTOR-DIGER-2: a throttled or failing token service is a passing failure, not invalid credentials;
                 // only a refusal (400/401/403 and the like) is answered as SHOPIFY_CREDENTIAL_INVALID by the caller.
-                TokenRequestFailure = TokenServiceFailure(response);
+                TokenRequestFailure = TokenServiceFailure(response) ?? TokenRefusal((int)response.StatusCode, body);
                 return null;
             }
             using var json = JsonDocument.Parse(body);
@@ -129,6 +128,18 @@ public sealed class ShopifyAuthenticationHandler(
     // L91-3: a 429 of the token service. Without a token no request of the action leaves the panel, so a bulk return decision that gets it
     // is sent again (ReturnBulkActionPolicy.IsProvablyNotSent reads the _RATE_LIMITED ending).
     internal const string TokenRateLimitedCode = "SHOPIFY_TOKEN_RATE_LIMITED";
+
+    // Two refusals name what the seller has to change, where "invalid credentials" would send him to copy the keys again. The rest
+    // (a wrong Client ID or Secret) is answered as SHOPIFY_CREDENTIAL_INVALID by the caller.
+    // Source: shopify.dev, "Client credentials grant" (28 Dec 2026).
+    internal static AdapterError? TokenRefusal(int status, string body) =>
+        body.Contains("shop_not_permitted", StringComparison.Ordinal)
+            ? new(AdapterErrorClass.Authentication, "SHOPIFY_SHOP_NOT_PERMITTED",
+                "Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalıdır.", status, null, null)
+            : body.Contains("application_cannot_be_found", StringComparison.Ordinal)
+                ? new(AdapterErrorClass.Authentication, "SHOPIFY_APP_NOT_FOUND",
+                    "Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard'daki uygulamanın Client ID bilgisini yeniden kopyalayın.", status, null, null)
+                : null;
 
     // The error of a token answer that is a passing failure (429 or 5xx); null for any other status.
     internal static AdapterError? TokenServiceFailure(HttpResponseMessage response)
