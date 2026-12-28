@@ -15,7 +15,7 @@ internal static class OperationsModelConfiguration
         });
         builder.Entity<PanelNotification>(entity =>
         {
-            entity.ToTable("panel_notifications", "ops"); entity.HasKey(x => x.Id);
+            entity.ToTable("panel_notifications", "ops"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.ClientKey).HasMaxLength(120); entity.Property(x => x.Severity).HasMaxLength(16); entity.Property(x => x.Category).HasMaxLength(24);
             entity.Property(x => x.Title).HasMaxLength(200); entity.Property(x => x.Message).HasMaxLength(2000); entity.Property(x => x.Href).HasMaxLength(500);
             entity.Property(x => x.ActionLabel).HasMaxLength(80); entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.StoreName).HasMaxLength(160);

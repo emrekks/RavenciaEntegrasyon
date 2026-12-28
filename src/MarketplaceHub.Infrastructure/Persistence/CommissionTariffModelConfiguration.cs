@@ -20,7 +20,7 @@ internal static class CommissionTariffModelConfiguration
         });
         builder.Entity<CommissionTariffRow>(entity =>
         {
-            entity.ToTable("commission_tariff_rows", "catalog"); entity.HasKey(x => x.Id);
+            entity.ToTable("commission_tariff_rows", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.Barcode).HasMaxLength(160); entity.Property(x => x.SellerSku).HasMaxLength(160); entity.Property(x => x.ModelCode).HasMaxLength(160);
             entity.Property(x => x.ProductName).HasMaxLength(500); entity.Property(x => x.Size).HasMaxLength(80);
             entity.Property(x => x.TariffGroup).HasMaxLength(80); entity.Property(x => x.Category).HasMaxLength(160);

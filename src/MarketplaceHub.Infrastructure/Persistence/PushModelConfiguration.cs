@@ -13,7 +13,7 @@ internal static class PushModelConfiguration
         builder.Entity<PushDevice>(entity =>
         {
             entity.ToTable("push_devices", "ops", table => table.HasCheckConstraint("ck_push_devices_environment", "\"Environment\" IN ('PRODUCTION','SANDBOX')"));
-            entity.HasKey(x => x.Id);
+            entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.DeviceToken).HasMaxLength(200); entity.Property(x => x.Environment).HasMaxLength(16); entity.Property(x => x.LastErrorCode).HasMaxLength(64);
             // One owner per phone (PushDeviceStore.RegisterAsync).
             entity.HasIndex(x => new { x.DeviceToken, x.Environment }).IsUnique();
