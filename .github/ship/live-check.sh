@@ -24,6 +24,7 @@ source "$here/common.sh"
 prod_logs="${LIVE_CHECK_PROD_LOGS:-$root/.claude/skills/prod-logs/run.sh}"
 prod_sql="${LIVE_CHECK_PROD_SQL:-$root/.claude/skills/prod-sql/run.sh}"
 queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
+api_contract="$root/tests/MarketplaceHub.Application.Tests/ApiContract/openapi.v1.json"
 
 usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | tenancy [--since 24h] | sql <name>" >&2; exit 2; }
 
@@ -221,11 +222,13 @@ images() {
 }
 
 errors() {
-  local since="30m" service out lines total cap=20000 count level source exception job route at
+  local since="30m" service out lines total cap=20000 count level source exception job route at words
   while (($#)); do
     case "$1" in --since) since="${2:-}"; shift 2 ;; *) usage ;; esac
   done
   [[ "$since" =~ ^[0-9]{1,4}[mhd]$ ]] || usage
+  words="$(jq -c '[.paths | keys[] | split("/")[] | select(test("^[a-z][a-z0-9-]*$")) | {key: ., value: true}] | from_entries' "$api_contract" 2>/dev/null)" || words=""
+  [[ -n "$words" ]] || words="{}"
   for service in api worker; do
     out="$(mktemp)"
     read_live "$out" bash "$prod_logs" logs "$service" --since "$since" --grep '"@l":"(Error|Fatal)"' --max "$cap" || { rm -f "$out"; return 1; }
@@ -233,15 +236,15 @@ errors() {
     say "errors $service since $since: $total line(s)$( ((total >= cap)) && echo " (the read stops at $cap)")"
     # Each line: a docker timestamp and a Serilog compact JSON object. Only these fields are read, each kept only when it has
     # the shape of what it names; anything else becomes "-" or "other".
-    lines="$(sed -E 's/^[^ {]+ //' "$out" | jq -R -r '
+    lines="$(sed -E 's/^[^ {]+ //' "$out" | jq -R -r --argjson words "$words" '
       ((fromjson? | objects) // {}) as $e
       | [ ($e["@l"] // "-"),
           ($e.SourceContext // "-"),
           ((($e["@x"] // "") | tostring | capture("^(?<t>[A-Za-z_][A-Za-z0-9_.]*)") | .t)? // "-"),
           ($e.JobType // "-"),
-          # The request of an unhandled exception: every segment that is not a plain word of a route becomes {}.
+          # The request of an unhandled exception: a segment that is no fixed word of the API contract becomes {}.
           ((if $e.Method and $e.Path then ($e.Method | tostring) + ":" + ($e.Path | tostring | split("/")
-             | map(if . == "" or test("^(api|v[0-9]|[a-z]{2,20}(-[a-z]{2,20}){0,5})$") then . else "{}" end) | join("/")) else "-" end)? // "-"),
+             | map(if . == "" or $words[.] then . else "{}" end) | join("/")) else "-" end)? // "-"),
           # The first method of the panel in the stack trace.
           ((($e["@x"] // "") | tostring | capture("\n +at (?<f>MarketplaceHub\\.[A-Za-z0-9_.]+)") | .f)? // "-") ]
       | map(tostring | if . == "" then "-" else . end) | @tsv' 2>/dev/null)"

@@ -166,10 +166,8 @@ export function InvoicesPage() {
   const replaceInvoice = useMutation({
     mutationFn: async (item: InvoiceWorkspace) => hubApi<ApiAnswer<'postInvoiceWorkspaceOrdersByOrderIdReplaceCancelledInvoice'>>(`/invoice-workspace/orders/${item.orderId}/replace-cancelled-invoice`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } }),
     onSuccess: async (_result, item) => {
-      const next = item.invoiceCreationEnabled ? ' Yeni fatura kesebilirsiniz.' : ''
-      setMessage(isProviderRejectedInvoice(item)
-        ? `#${item.orderNumber} nolu siparişin E-Faturam’ın reddettiği faturası kapatıldı.${next}`
-        : `#${item.orderNumber} nolu siparişin eski faturası iptal olarak kapatıldı.${next}`, 'success', invoiceOrderContext(item, 'Eski Fatura Kapatıldı', 'İptal edilen faturayı değiştirme'))
+      setMessage(`#${item.orderNumber} nolu siparişin ${isProviderRejectedInvoice(item) ? 'E-Faturam’ın reddettiği faturası' : 'eski faturası iptal olarak'} kapatıldı.${
+        item.invoiceCreationEnabled ? ' Yeni fatura kesebilirsiniz.' : ''}`, 'success', invoiceOrderContext(item, 'Eski Fatura Kapatıldı', 'İptal edilen faturayı değiştirme'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
     onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Eski fatura kapatılamadı.', 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
