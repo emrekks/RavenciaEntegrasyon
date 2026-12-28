@@ -14,7 +14,8 @@ native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else pri
 
 case "$1" in
   container|network)
-    case "$2" in inspect) exit 1 ;; create|rm) exit 0 ;; *) exit 2 ;; esac ;;
+    # DRILL_STANDS: a container that is there already.
+    case "$2" in inspect) [[ -n "${DRILL_STANDS:-}" && "$3" == "$DRILL_STANDS" ]] ;; create|rm) exit 0 ;; *) exit 2 ;; esac ;;
   volume)
     case "$2" in
       inspect) [[ "$3" == marketplacehub_backup_staging ]] ;;

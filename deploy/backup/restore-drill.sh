@@ -141,11 +141,8 @@ cleanup() {
   rm -rf -- "$temporary_root"
   if [[ -n "$escrow_root" ]]; then rm -rf -- "$escrow_root"; fi
 }
-trap cleanup EXIT
-# A caller's timeout (fast-deploy.sh) sends TERM: exit through the EXIT trap so
-# the disposable containers, volumes and network are still removed.
-trap 'exit 143' TERM INT
-
+# One that stands open already (--keep-open) is not this run's to remove: until these checks passed only its own files are.
+trap 'rm -rf -- "$temporary_root" ${escrow_root:+"$escrow_root"}' EXIT
 for container in "$db_container" "$migrate_container" "$api_container" "$worker_container"; do
   ! sudo docker container inspect "$container" >/dev/null 2>&1 || { echo "Restore drill container already exists: $container" >&2; exit 1; }
 done
@@ -153,6 +150,11 @@ for volume in "$db_volume" "$private_volume"; do
   ! sudo docker volume inspect "$volume" >/dev/null 2>&1 || { echo "Restore drill volume already exists: $volume" >&2; exit 1; }
 done
 ! sudo docker network inspect "$network" >/dev/null 2>&1 || { echo "Restore drill network already exists: $network" >&2; exit 1; }
+trap cleanup EXIT
+# A caller's timeout (fast-deploy.sh) sends TERM: exit through the EXIT trap so
+# the disposable containers, volumes and network are still removed.
+trap 'exit 143' TERM INT
+
 sudo docker volume inspect "$backup_volume" >/dev/null
 
 umask 077

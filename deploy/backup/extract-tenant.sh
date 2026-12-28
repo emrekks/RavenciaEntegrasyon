@@ -30,8 +30,11 @@ live_db="$(sudo docker ps -q --filter label=com.docker.compose.project=marketpla
 sudo docker container inspect "$side_db" >/dev/null 2>&1 || fail "the backup set is not open (restore-drill.sh --keep-open $backup_set <image>)"
 
 db() { sudo docker exec -i "$1" psql -X -q -At -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub "${@:2}"; }
-side() { db "$side_db" "$@"; }
-live() { db "$live_db" "$@"; }
+# "docker exec -i" takes everything its caller's input still holds, the list a loop reads included: only the *_from calls get any.
+side() { db "$side_db" "$@" </dev/null; }
+live() { db "$live_db" "$@" </dev/null; }
+side_from() { db "$side_db" "$@"; }
+live_from() { db "$live_db" "$@"; }
 
 # A row is carried by its columns' names: both databases must be at the same migration.
 schema_sql='select md5(string_agg("MigrationId", chr(10) order by "MigrationId")) from public."__EFMigrationsHistory"'
@@ -71,7 +74,7 @@ report() {
     exists "$table" || continue
     where="$(rows_of "$table" "$key")" columns="$(columns_of "$table")"
     side -c "create table recover_live.\"$table\" (like $table)"
-    live -c "copy (select $columns from $table where $where) to stdout" | side -c "copy recover_live.\"$table\" ($columns) from stdin"
+    live -c "copy (select $columns from $table where $where) to stdout" | side_from -c "copy recover_live.\"$table\" ($columns) from stdin"
     local counts
     counts="$(side -F ' ' -c "select count(*) filter (where b is null), count(*) filter (where a is not null and b is not null and a::text is distinct from b::text), count(*) filter (where a is null)
       from (select $columns from $table where $where) a full join (select $columns from recover_live.\"$table\") b on $(same_key "$table")")"
@@ -85,7 +88,7 @@ report() {
 }
 
 apply() {
-  local wanted="$1" only_missing="$2" table key restore note columns where match list=() index=0
+  local wanted="$1" only_missing="$2" table key restore note columns where match list=() index=0 hold=false
   require_closed
   [[ "$wanted" =~ ^[a-z_.,]+$ ]] || fail "tables: schema.table[,schema.table...]"
   while IFS='|' read -r table key restore note; do
@@ -96,6 +99,9 @@ apply() {
     list+=("$table|$key|$restore")
   done < "$tables_file"
   (( ${#list[@]} == $(tr ',' '\n' <<<"$wanted" | sort -u | grep -c .) )) || fail "a named table is not in tenant-tables.txt"
+
+  # An old amount or price, or a switch that was open then, would go to the marketplaces with the stock check the reopening ends with.
+  [[ ! ",$wanted" =~ ,(catalog|inventory|integration)\. ]] || hold=true
 
   # One transaction, written by the database's superuser with triggers and foreign keys off (nothing is announced, the order of the
   # tables does not matter); every foreign key of a written table is checked before the commit. A read that breaks off ends the stream
@@ -133,12 +139,15 @@ end \$\$;
 -- A store that comes back stays passive: only the reopening tests it and makes it active (as TenantLifecycleService.CloseAsync leaves it).
 update integration.platform_connections set "StatusBeforeTenantClose" = "Status", "Status" = 'DISABLED', "DisabledAt" = now(), "ReopenState" = null, "Version" = "Version" + 1
   where "TenantId" = '$tenant' and "Status" in ('ACTIVE', 'VERIFIED');
+with closed as (update integration.connection_sync_policies set "Enabled" = false, "Version" = "Version" + 1
+  where $hold and "TenantId" = '$tenant' and "ResourceType" in ('PRICE_WRITE', 'STOCK_WRITE') and "Enabled" returning "ConnectionId")
+  select 'Automatic price and stock sending closed for ' || count(distinct "ConnectionId") || ' stores: open it once their stock and prices are checked.' from closed where $hold having count(*) > 0;
 insert into ops.audit_logs ("TenantId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
   values ('$tenant', 'TENANT_ROWS_RESTORED', 'Tenant', '$tenant', left('$backup_set: $wanted', 512), 'extract-tenant', now());
 commit;
 select 'Written back.';
 SQL
-  } | live -f -
+  } | live_from -f -
 }
 
 files() {

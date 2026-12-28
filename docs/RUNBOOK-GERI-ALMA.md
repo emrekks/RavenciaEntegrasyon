@@ -268,8 +268,9 @@ Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çal
    sudo bash deploy/backup/extract-tenant.sh files <set> <firma kodu>     # yalnız eksik dosyalar
    ```
 5. **Yan veritabanını kaldır:** `sudo bash deploy/backup/restore-drill.sh --discard <set>`
-6. **Firmayı yeniden aç** (Admin Paneli). Geri yazılan mağaza pasif durur; açılış mağazaları sınar, siparişleri ve stoğu pazaryerinden okur, gönderimi ondan sonra bırakır. Ayarlar tablosu ya da mağaza geri yazıldıysa otomatik gönderim anahtarları
-   da yedekteki haline dönmüştür: açmadan önce bak.
+6. **Firmayı yeniden aç** (Admin Paneli). Geri yazılan mağaza pasif durur; açılış mağazaları sınar, siparişleri ve iadeleri pazaryerinden okur, gönderimi ondan sonra bırakır. Stoğu pazaryerinden okumaz, panelin sayısını gönderir. Bu yüzden ürün,
+   stok, fiyat, mağaza ya da ayar tablosu geri yazıldıysa **otomatik fiyat-stok gönderimi kapalı kalır** (`apply` söyler): geri gelen stok yedek günündedir, sonraki satışlar ondan düşülmemiştir. Firma stoğunu ve fiyatını gözden geçirir,
+   sonra Entegrasyonlar › mağaza › Pazaryerine Yazma'dan açar. Yedekten sonra iptal edilmiş bir fatura geri geldiyse panelde onaylı görünür; açmadan önce bak.
 
 Hangi tablonun firmaya ait olduğu ve nasıl geri yazıldığı `deploy/backup/tenant-tables.txt` dosyasındadır (`TenantTablesFilePostgreSqlTests` veritabanıyla karşılaştırır). **Hiç yazılmayanlar:** işler ve denemeleri, iç olaylar, gelen bildirimler, pazaryerine gönderim
 kayıtları, oturumlar, davetler ve telefonlar: eski bir iş uyanıp eski fiyatı, stoğu ya da faturayı gönderebilir. **Faturalar, kullanıcılar ve denetim kaydı** yalnız eksik satır kazanır, var olan satırları değişmez.

@@ -185,6 +185,12 @@ assert_eq "0" "$status" "keep open: the set is opened"
 assert_contains "$output" "Backup set open: 20261211T000000Z in marketplacehub_recover_20261211t000000z_db" "keep open: it says where"
 assert_eq "1" "$(sql -c "select count(*) from public.\"__EFMigrationsHistory\" where \"MigrationId\" like '%_Fake'")" "keep open: the release's migrations ran"
 assert_not_contains "$(cat "$work/removed")" "_db" "keep open: its database is not removed at the end"
+: > "$work/removed"
+status=0
+output="$(PATH="$work/bin:$PATH" DRILL_SUPER_PASSWORD=x DRILL_PG_BIN="$bin" DRILL_REMOVED="$work/removed" DRILL_STANDS=marketplacehub_recover_20261211t000000z_db \
+  bash "$repository_root/deploy/backup/restore-drill.sh" --keep-open 20261211T000000Z "sha256:$(printf '0%.0s' {1..64})" "$(make_secrets role-layout)" 2>&1)" || status=$?
+assert_contains "$status $output" "1 Restore drill container already exists" "keep open: a second opening of the same set is refused"
+assert_eq "" "$(cat "$work/removed")" "keep open: and leaves the first one standing"
 status=0
 output="$(PATH="$work/bin:$PATH" bash "$repository_root/deploy/backup/restore-drill.sh" --discard 20261211T000000Z 2>&1)" || status=$?
 assert_contains "$status $output" "1 The backup set is not open" "discard: nothing is removed when the set is not open"

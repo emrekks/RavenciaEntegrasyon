@@ -57,7 +57,10 @@ case "$1 $2" in
     [[ "$3" == live ]] && database=live || database=side
     shift 4; args=()
     while (($#)); do if [[ "$1" == -d ]]; then args+=(-d "$database"); shift 2; else args+=("$1"); shift; fi; done
-    exec "$EXTRACT_PG_BIN/psql" -h 127.0.0.1 -p "$EXTRACT_PG_PORT" "${args[@]}" ;;
+    # As the real one: all of the caller's input goes to the container, whether its program reads it or not.
+    cat > "$EXTRACT_WORK/stdin.$$"
+    "$EXTRACT_PG_BIN/psql" -h 127.0.0.1 -p "$EXTRACT_PG_PORT" "${args[@]}" < "$EXTRACT_WORK/stdin.$$" || { code=$?; rm -f "$EXTRACT_WORK/stdin.$$"; exit "$code"; }
+    rm -f "$EXTRACT_WORK/stdin.$$" ;;
   "run --rm") script="${*: -1}"; script="${script//\/from/$EXTRACT_WORK/side-files}"; exec sh -ceu "${script//\/to/$EXTRACT_WORK/live-files}" ;;
   *) echo "docker stand-in: unexpected $*" >&2; exit 2 ;;
 esac
@@ -74,6 +77,7 @@ create table iam.bootstrap_state ("Key" text primary key, "TenantId" uuid);
 create table iam.users ("Id" uuid primary key, "Email" text);
 create table iam.tenant_memberships ("TenantId" uuid, "UserId" uuid references iam.users, primary key ("TenantId", "UserId"));
 create table integration.platform_connections ("Id" uuid primary key, "TenantId" uuid, "Status" text, "StatusBeforeTenantClose" text, "DisabledAt" timestamptz, "ReopenState" text, "Version" bigint);
+create table integration.connection_sync_policies ("Id" uuid primary key, "TenantId" uuid, "ConnectionId" uuid, "ResourceType" text, "Enabled" boolean, "Version" bigint);
 create table integration.jobs ("Id" uuid primary key, "TenantId" uuid);
 create table sales.orders ("Id" uuid primary key, "TenantId" uuid, "Name" text, "Data" jsonb, "Upper" text generated always as (upper("Name")) stored);
 create table sales.order_lines ("Id" uuid primary key, "TenantId" uuid, "OrderId" uuid references sales.orders);
@@ -84,6 +88,7 @@ insert into iam.bootstrap_state values ('initial-owner', '$own');
 insert into iam.users values ('$ada', 'ece@example.invalid'), ('$bora', 'can@example.invalid');
 insert into iam.tenant_memberships values ('$ada', '$ada'), ('$bora', '$bora');
 insert into integration.platform_connections values (gen_random_uuid(), '$ada', 'ACTIVE', null, null, null, 1);
+insert into integration.connection_sync_policies select gen_random_uuid(), owner::uuid, owner::uuid, resource, true, 1 from unnest(array['$ada', '$bora']) owner, unnest(array['PRICE_WRITE', 'STOCK_WRITE', 'ORDERS']) resource;
 insert into integration.jobs values (gen_random_uuid(), '$ada');
 insert into sales.orders select md5(n::text)::uuid, case when n <= 5 then '$ada'::uuid else '$bora'::uuid end, E'sipariş\t' || n || E'\\\\ \n', '{"a": 1}' from generate_series(1, 8) n;
 insert into sales.order_lines select md5('l' || n)::uuid, case when n <= 5 then '$ada'::uuid else '$bora'::uuid end, md5(n::text)::uuid from generate_series(1, 8) n;
@@ -105,7 +110,7 @@ sql live -c "
 set_name=20261228T203000Z
 run() { # sets status and output
   status=0
-  output="$(PATH="$work/bin:$PATH" EXTRACT_PG_BIN="$bin" EXTRACT_PG_PORT="$port" EXTRACT_WORK="$work" bash "$repository_root/deploy/backup/extract-tenant.sh" "$@" 2>&1)" || status=$?
+  output="$(PATH="$work/bin:$PATH" EXTRACT_PG_BIN="$bin" EXTRACT_PG_PORT="$port" EXTRACT_WORK="$work" bash "$repository_root/deploy/backup/extract-tenant.sh" "$@" 2>&1 </dev/null)" || status=$?
 }
 state() { sql live -c "select string_agg(md5(t::text), ',' order by t::text) from (select * from sales.orders) t; select count(*) from sales.order_lines; select count(*) from ops.audit_logs"; }
 
@@ -144,6 +149,8 @@ assert_eq "1|bozuk" "$(sql live -c "select (select count(*) from sales.orders wh
 assert_eq "ISSUED,ISSUED" "$(sql live -c "select string_agg(\"Status\", ',') from billing.invoices")" "an invoice that went out is not taken back"
 assert_eq "DISABLED|ACTIVE" "$(sql live -c "select \"Status\", \"StatusBeforeTenantClose\" from integration.platform_connections")" "the store comes back passive, for the reopening to test"
 assert_eq "0" "$(sql live -c "select count(*) from integration.jobs")" "no job came back"
+assert_contains "$output" "sending closed for 1 stores" "the automatic price and stock sending is closed, and told"
+assert_eq "$ada ORDERS,$bora ORDERS,$bora PRICE_WRITE,$bora STOCK_WRITE" "$(sql live -c "select string_agg(\"TenantId\" || ' ' || \"ResourceType\", ',' order by \"TenantId\", \"ResourceType\") from integration.connection_sync_policies where \"Enabled\"")" "only those two switches of that workspace"
 assert_eq "TENANT_ROWS_RESTORED" "$(sql live -c "select \"Action\" from ops.audit_logs")" "the trail tells it"
 run report "$set_name" ada-moda
 squeezed="$(tr -s ' ' <<<"$output")"
