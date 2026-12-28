@@ -29,12 +29,13 @@ internal static class InvoiceDeliveryJobHygiene
         && (packageId is not { } package || InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage(payloadJson, package));
 
     // The packages (null: every package) of the given delivery jobs of one invoice whose link the reopening of the tenant stopped unsent
-    // (TenantReopening.StoppedDeliveryMark) and that no later delivery job covers: no automatic trigger sends it, the owner does.
+    // (TenantReopening.StoppedDeliveryMark) and that no later delivery job covers: no automatic trigger sends it, the owner does. Also after he
+    // cancelled the stopped job; his Tekrar Gönder takes the mark off.
     public static IReadOnlyList<Guid?> StoppedByClosing(IEnumerable<(JobStatus Status, string PayloadJson, DateTimeOffset CreatedAt)> jobsOfInvoice)
     {
         var jobs = jobsOfInvoice.Select(job => (job.Status, job.CreatedAt, Marked: job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark, StringComparison.Ordinal),
             InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson)?.PackageId)).ToList();
-        return [.. jobs.Where(job => job.Status == JobStatus.Blocked && job.Marked
+        return [.. jobs.Where(job => job.Marked && !IsWaitingOrRunning(job.Status)
             && !jobs.Any(later => later.CreatedAt > job.CreatedAt && (later.PackageId is null || later.PackageId == job.PackageId))).Select(job => job.PackageId).Distinct()];
     }
 
@@ -42,7 +43,7 @@ internal static class InvoiceDeliveryJobHygiene
     public static async Task<ILookup<Guid, Guid?>> StoppedByClosingAsync(AppDbContext db, Guid tenantId, Guid? invoiceId, CancellationToken cancellationToken)
     {
         var deliveries = db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery);
-        var marked = deliveries.Where(job => job.Status == JobStatus.Blocked && job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark));
+        var marked = deliveries.Where(job => job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark));
         if (invoiceId is { } only)
         {
             var prefix = KeyPrefix(only);

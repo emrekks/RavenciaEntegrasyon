@@ -278,6 +278,8 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
             Assert.False(await AdvanceAsync(a.TenantId));
             await ExecuteAsync($"UPDATE integration.platform_connections SET \"Status\" = 'ACTIVE' WHERE \"Id\" = {a.StoreId}");
             var orders = await OrdersJobAsync(a.StoreId);
+            // The read of the store's first activation, long ago, stands for nothing.
+            await EndAsync(await AddJobAsync(a.TenantId, a.StoreId, MarketplaceJobTypes.OrderSync, key: $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{a.StoreId:N}:1:orders", createdAt: DateTimeOffset.UtcNow.AddDays(-90)), "SUCCEEDED");
             await EndAsync(orders, "SUCCEEDED");
             await ExecuteAsync($"UPDATE integration.jobs SET \"LastErrorCode\" = {MarketplaceSyncExecutionLock.CoalescedCode} WHERE \"Id\" = {orders}");
             Assert.False(await AdvanceAsync(a.TenantId));
@@ -355,11 +357,11 @@ public sealed class TenantReopeningPostgreSqlTests(PostgreSqlTenantIsolationFixt
         return id;
     }
 
-    private async Task<Guid> AddJobAsync(Guid tenantId, Guid storeId, string type, string payload = "{}")
+    private async Task<Guid> AddJobAsync(Guid tenantId, Guid storeId, string type, string payload = "{}", string? key = null, DateTimeOffset? createdAt = null)
     {
         var id = Guid.CreateVersion7();
         await using var db = fixture.CreateContext();
-        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, storeId, type, payload, $"tr:{id:N}", Correlation, DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = id, Priority = 1 });
+        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, storeId, type, payload, key ?? $"tr:{id:N}", Correlation, DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = id, Priority = 1, CreatedAt = createdAt });
         await db.SaveChangesAsync();
         return id;
     }
