@@ -24,9 +24,11 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
     private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET";
     private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
+    public static bool IsOpeningOn(IConfiguration configuration) => configuration.GetValue(OpeningKey, false);
+
     public async Task<PlatformOwnerResult> OpenAsync(Guid actorUserId, string displayName, string code, PlatformOwner owner, string reason, string correlationId, CancellationToken cancellationToken)
     {
-        if (!configuration.GetValue(OpeningKey, false)) return new(PlatformOwnerOutcome.OpeningIsOff);
+        if (!IsOpeningOn(configuration)) return new(PlatformOwnerOutcome.OpeningIsOff);
         var now = timeProvider.GetUtcNow();
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = code, DisplayName = displayName, CreatedAt = now, UpdatedAt = now };
         await using var scope = scopes.CreateTenantScope(tenant.Id);

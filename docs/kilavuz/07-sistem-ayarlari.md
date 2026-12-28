@@ -403,8 +403,11 @@ _Son doğrulama: 9 Aralık 2026._
   hesaba aittir, hiçbir rol vermez; Sahip olmak da yetmez. İlk satır, kurulumu yapan ilk Sahip'tir (`BootstrapService.cs`). `/api/v1/platform` altındaki
   her adres, okuma dahil, yalnız ona açıktır (`EndpointRules.cs` › `ApiGate.Platform`; `RoleAuthorizationMiddleware.cs` › `IsPlatformArea`): başkası 403
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
-  kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Panelde henüz ekranı
-  yoktur; uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
+  kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Ekranı
+  **Admin Paneli**'dir (`/admin`; `features/platform/PlatformPage.tsx`): menüde yalnız ona görünür; Toplam, Açık, Kapalı ve Sorunlu kartları, kiracı listesi,
+  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, sahibi
+  yoksa **Sahip Ata**) ve **Yeni Kiracı** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma ve parola sıfırlama düğmesi yoktur. Bağlantısı ya da
+  sipariş okuması hata veren mağazası olan kiracı **Sorunlu** görünür. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
