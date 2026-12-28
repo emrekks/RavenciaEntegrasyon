@@ -24,6 +24,7 @@ vi.mock('../shared/query-snapshot', async importOriginal => {
 vi.mock('../features/dashboard/DashboardPage', () => ({ DashboardPage: () => <h1>Genel bakış ekranı</h1> }))
 
 import { App } from './App'
+import { hasSessionHint } from '../shared/boot'
 import { confirmQuerySnapshotScope, forgetPreviousSession, querySnapshotKey, restoreQuerySnapshot, saveQuerySnapshot } from '../shared/query-snapshot'
 import { setStorageScope } from '../shared/storage-scope'
 import { keepDeviceToken } from '../shared/native-push-device'
@@ -259,6 +260,8 @@ describe('an account without an open workspace', () => {
     const { host } = mount('/orders')
     await waitFor(() => host.textContent?.includes('X Tekstil'))
     expect(host.textContent).toContain('Hesap Sahibi')
+    // The next load of the page asks for nothing before the sign-in check either.
+    expect(hasSessionHint()).toBe(false)
     expect(shell(host)).toBeNull()
     expect(server.calls.map(call => call.url).filter(url => !url.startsWith('/api/v1/auth/'))).toEqual([])
     server.me = [{ status: 200, body: active }]

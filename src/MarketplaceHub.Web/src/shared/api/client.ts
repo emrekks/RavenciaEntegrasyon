@@ -293,8 +293,9 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
       if (resent) refusal.resent = true
       throw refusal
     }
-    // The person is using the panel and the session answered: the next load may ask for its answers at once.
-    if (isUserRecentlyActive()) touchSessionHint()
+    // The person is using the panel and the session answered: the next load may ask for its answers at once. The sign-in's own
+    // addresses also answer a session without a workspace, which has nothing to ask for.
+    if (isUserRecentlyActive() && !path.startsWith('/auth/')) touchSessionHint()
     if (response.status === 204) return undefined as T
     return await readSuccessJson<T>(response)
   } catch (error) {
