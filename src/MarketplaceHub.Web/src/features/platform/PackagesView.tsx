@@ -4,28 +4,28 @@ import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import { PackageWindow } from './PackageWindow'
 import { cadenceRows, cadenceSummary, fullStockLabel, limitRows, limitText, type PackageList } from './platform-packages'
 
-/** Paketler: the three packages side by side, a limit or a read a row. */
+type Item = PackageList['items'][number]
+
+const readPaces = (item: Item) => [...cadenceRows.map(read => ({ label: read.label, text: cadenceSummary(item.cadences, read.type) })), { label: 'Stok ve Fiyat Kontrolü', text: fullStockLabel(item.fullStockFrequency) }]
+const rows = (entries: ReadonlyArray<{ label: string; text: string }>) => entries.map(entry => <div key={entry.label}><dt>{entry.label}</dt><dd>{entry.text}</dd></div>)
+
+/** Paketler: a card a package, beside each other; the four limits a customer asks for stand large on top. */
 export function PackagesView({ list, onDone }: { list: PackageList; onDone: (notice: SettingsNoticeState) => void }) {
   const [opened, setOpened] = useState<string | null>(null)
   const editing = list.items.find(item => item.id === opened)
-  const cells = (text: (item: PackageList['items'][number]) => string) => list.items.map(item => <td key={item.id} data-label={item.name}>{text(item)}</td>)
+  const limits = (item: Item) => limitRows.map(limit => ({ label: limit.shortLabel ?? limit.label, text: limitText(limit, item.limits[limit.key]) }))
   return <>
-    <div className="ss-body is-flush"><div className="pt-list">
-      <table className="pt-packages">
-        <thead><tr><th scope="col" aria-label="Sınır" />{list.items.map(item => <th key={item.id} scope="col">
-          <span><b>{item.name}</b><small>{item.tenants === 0 ? 'Firma Yok' : `${item.tenants} Firma`}</small></span>
-          <button type="button" className="ss-btn is-xs" onClick={() => setOpened(item.id)} aria-label={`${item.name} paketini düzenle`}>Düzenle</button></th>)}</tr></thead>
-        <tbody>
-          <tr className="pt-group"><th scope="rowgroup" colSpan={list.items.length + 1}>Sınırlar</th></tr>
-          {limitRows.map(row => <tr key={row.key}><th scope="row">{row.label}</th>{cells(item => limitText(row, item.limits[row.key]))}</tr>)}
-        </tbody>
-        <tbody>
-          <tr className="pt-group"><th scope="rowgroup" colSpan={list.items.length + 1}>Okuma Hızları</th></tr>
-          {cadenceRows.map(row => <tr key={row.type}><th scope="row">{row.label}</th>{cells(item => cadenceSummary(item.cadences, row.type))}</tr>)}
-          <tr><th scope="row">Stok ve Fiyat Kontrolü</th>{cells(item => fullStockLabel(item.fullStockFrequency))}</tr>
-        </tbody>
-      </table>
-    </div></div>
+    <div className="pt-packages">{list.items.map(item => <article key={item.id} className="pt-package" aria-label={`${item.name} paketi`}>
+      <header>
+        <div><h3>{item.name}</h3><small>{item.tenants === 0 ? 'Firma Yok' : `${item.tenants} Firma`}</small></div>
+        <button type="button" className="ss-btn is-xs" onClick={() => setOpened(item.id)} aria-label={`${item.name} paketini düzenle`}>Düzenle</button>
+      </header>
+      <dl className="pt-package-main">{rows(limits(item).slice(0, 4))}</dl>
+      <div className="pt-package-rest">
+        <section><h4>Öteki Sınırlar</h4><dl>{rows(limits(item).slice(4))}</dl></section>
+        <section><h4>Okuma Hızları</h4><dl>{rows(readPaces(item))}</dl></section>
+      </div>
+    </article>)}</div>
     <SettingsCallout icon="info">Kendi çalışma alanınız pakete bağlı değildir: sınırı yoktur, hızları Entegrasyonlar’da kaydettiğiniz gibi kalır.</SettingsCallout>
     {editing && <PackageWindow item={editing} rules={list.cadenceRules} onClose={() => setOpened(null)} onDone={onDone} />}
   </>
