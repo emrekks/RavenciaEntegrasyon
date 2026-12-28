@@ -3,6 +3,7 @@ using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -137,6 +138,13 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
             Assert.Equal((true, false), await AskedAndBegunAsync());
             // It has, but later than the backup began: the backup lacks it.
             await EndRunningJobsAsync(closedAt.AddHours(29).AddMinutes(1));
+            await service.AdvanceAsync(closedAt.AddHours(29), default);
+            Assert.Equal((true, false), await AskedAndBegunAsync());
+            // One that went back to the queue instead has no end, only its event.
+            var back = await db.IntegrationJobs.AsNoTracking().FirstAsync(job => job.TenantId == Leaving);
+            await db.IntegrationJobs.Where(job => job.TenantId == Leaving).ExecuteUpdateAsync(set => set.SetProperty(job => job.CompletedAt, (DateTimeOffset?)null));
+            JobStateMachine.Publish(db, back, closedAt.AddHours(29).AddMinutes(1));
+            await db.SaveChangesAsync();
             await service.AdvanceAsync(closedAt.AddHours(29), default);
             Assert.Equal((true, false), await AskedAndBegunAsync());
             Assert.True(await db.Orders.AnyAsync(order => order.TenantId == Leaving));

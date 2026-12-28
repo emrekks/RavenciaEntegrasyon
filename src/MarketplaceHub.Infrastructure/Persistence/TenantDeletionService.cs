@@ -108,7 +108,8 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         // A write that was running at the closing records its answer after it (ClosedTenantJobs): the backup has to be newer than that as well.
         if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.Status == JobStatus.Leased, cancellationToken)) return false;
         if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.CompletedAt >= newestBackup, cancellationToken)
-            || await db.JobAttempts.AnyAsync(attempt => attempt.TenantId == tenantId && attempt.CompletedAt >= newestBackup, cancellationToken)) return false;
+            // A run the closing stopped goes back to the queue with no end of its own; every change of a job, an order or an invoice is told here.
+            || await db.IntegrationOutboxEvents.AnyAsync(told => told.TenantId == tenantId && told.CreatedAt >= newestBackup, cancellationToken)) return false;
         // Its archive may still be on its way to the administrator; the export takes the same lock.
         var exporting = now - ExportTakes;
         if (await db.AuditLogs.AnyAsync(entry => entry.TenantId == tenantId && entry.Action == TenantLifecycleService.ExportedAction && entry.CreatedAt > exporting, cancellationToken)) return false;
