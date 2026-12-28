@@ -392,6 +392,68 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state); db.IntegrationJobs.Add(stopped); });
     }
 
+    // The owner's own newer send settles the link: cancelling the old stopped job next to it takes nothing back.
+    [PostgreSqlFact]
+    public async Task Recovery_CancellingTheStoppedJob_LeavesTheOwnersNewerSendAlone()
+    {
+        foreach (var newer in new[] { JobStatus.RetryScheduled, JobStatus.Dead })
+        {
+            var world = NewWorld($"id-closing-newer-{newer}");
+            var now = ScanNow();
+            var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-closing-newer.pdf");
+            var state = DeliveryState(world, invoice, world.Package, "RETRYABLE_FAILURE", now.AddMinutes(-30), version: 3);
+            var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1), world.Package.Id);
+            var own = DeliveryJob(world, invoice.Id, newer, now.AddMinutes(-3));
+            await WithWorldAsync(world, async () =>
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                    db.IntegrationJobs.Add(own);
+                    await db.SaveChangesAsync();
+                }
+                await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+                await DueScanAsync(world, now, OpenWrites);
+                Assert.Equal(InvoiceStatus.MarketplacePending, (await StoredInvoiceAsync(invoice.Id)).Status);
+                Assert.Equal(newer, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery), job => job.Id == own.Id).Status);
+            }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state); db.IntegrationJobs.Add(stopped); });
+        }
+    }
+
+    // A waiting job whose link was sent and only needed its confirmation (its read failed): stopped with the rest, but the recovery reads the
+    // confirmation, also after the owner cancelled the stopped job. One broken off in its send goes to his review when he cancels it.
+    [PostgreSqlFact]
+    public async Task Recovery_AStoppedJobThatHadSentItsLink_LeavesAWayOn()
+    {
+        foreach (var (stateStatus, cancels) in new[] { ("CONFIRMATION_RETRYABLE", false), ("CONFIRMATION_RETRYABLE", true), ("STARTED", true) })
+        {
+            var world = NewWorld($"id-closing-sent-{stateStatus[..4]}-{cancels}");
+            var now = ScanNow();
+            var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-closing-sent.pdf");
+            var state = DeliveryState(world, invoice, world.Package, stateStatus, now.AddMinutes(-30), version: 3);
+            var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1), world.Package.Id);
+            stopped.LastErrorCode = "REMOTE_RATE_LIMITED";
+            await WithWorldAsync(world, async () =>
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                    await db.SaveChangesAsync();
+                }
+                Assert.Equal(JobStatus.Blocked, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Status);
+                if (cancels)
+                    await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+                await DueScanAsync(world, now, OpenWrites);
+                var stored = await StoredInvoiceAsync(invoice.Id);
+                var queued = (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Count(job => job.Status == JobStatus.Pending);
+                Assert.Equal(stateStatus == "STARTED" ? (InvoiceStatus.ManualReview, 0) : (InvoiceStatus.MarketplacePending, 1), (stored.Status, queued));
+                if (stateStatus == "STARTED") Assert.True(InvoiceMarketplaceRetryPolicy.CanRetryDelivery(stored.Status, stored.LastErrorCode));
+            }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state); db.IntegrationJobs.Add(stopped); });
+        }
+    }
+
     // A link that was tried before the closing and waited for its next automatic try without a job in the queue: the owner's too.
     [PostgreSqlFact]
     public async Task Recovery_ALinkThatWaitedForItsNextTryAtTheClosing_IsTheOwnersToSend()

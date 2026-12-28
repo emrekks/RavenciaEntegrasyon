@@ -28,7 +28,7 @@ internal static class TenantReopening
     internal const string ResetSummary = "Çalışma alanı kapalıyken bekleyen sıfırlama iptal edildi; gerekiyorsa yeniden başlatın.";
     internal const string ReconcileSummary = "Çalışma alanı kapalıyken bekleyen kontrol iptal edildi; siparişler okununca yenisi başlar.";
 
-    // On the payload of a delivery job the reopening stopped: until the owner sends that link himself, no automatic recovery does
+    // On the payload of a delivery job whose link the reopening left unsent: until the owner sends that link himself, no automatic recovery does
     // (InvoiceDeliveryJobHygiene.StoppedByClosing).
     internal const string StoppedDeliveryMark = "stoppedByClosing";
 
@@ -74,7 +74,6 @@ internal static class TenantReopening
             else
             {
                 JobStateMachine.Stop(job, now, ReactivationCatchUpPolicy.InactiveCode, InactiveSummary);
-                if (job.JobType == InvoicingJobTypes.MarketplaceDelivery) MarkStoppedDelivery(job);
                 stopped++;
             }
         }
@@ -118,11 +117,11 @@ internal static class TenantReopening
 
     // The links that were tried before the closing and wait for an automatic try with no job of their own in the queue. A delivery the recovery
     // would send again (InvoiceDueScan.QueuePendingMarketplaceDeliveryRecovery) goes to the owner's review, as one whose tries are used up;
-    // the ended job a retry follows (InvoiceDeliveryAutoRetryPolicy.Need: any end while nothing was sent) gets the mark. One whose link was
-    // sent and only waits for its confirmation, or has it, goes on: reading it back sends nothing.
+    // the job just stopped and the ended job a retry follows (InvoiceDeliveryAutoRetryPolicy.Need: any end while nothing was sent) get the
+    // mark. One whose link was sent and only waits for its confirmation, or has it, goes on: reading it back sends nothing.
     private static async Task HoldTriedLinksAsync(AppDbContext db, Guid tenantId, List<IntegrationJob> waiting, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await MarkEndedDeliveriesAsync(db, tenantId, cancellationToken);
+        await MarkUnsentDeliveriesAsync(db, tenantId, waiting, cancellationToken);
         var tried = await db.MarketplaceDeliveryStates.Where(state => state.TenantId == tenantId && ResentStates.Contains(state.Status))
             .Join(db.Invoices.Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE"
                 && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)), state => state.InvoiceId, invoice => invoice.Id, (state, invoice) => new { Invoice = invoice, state.PackageId })
@@ -138,9 +137,9 @@ internal static class TenantReopening
     }
 
     // The delivery states the automatic recovery sends again.
-    private static readonly string[] ResentStates = ["REVOKED", "UNKNOWN", "RETRYABLE_FAILURE"];
+    internal static readonly string[] ResentStates = ["REVOKED", "UNKNOWN", "RETRYABLE_FAILURE"];
 
-    private static void ToReview(Invoice invoice, DateTimeOffset now)
+    internal static void ToReview(Invoice invoice, DateTimeOffset now)
     {
         InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted);
         InvoiceStatusTransition.SetDeliveryRetryNextAt(invoice, null);
@@ -148,35 +147,56 @@ internal static class TenantReopening
         invoice.BumpVersion();
     }
 
-    // The last ended delivery job of each link that has not reached the marketplace, whatever its end.
-    private static async Task MarkEndedDeliveriesAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    // The mark on every delivery job whose link has not reached the marketplace: the ones just stopped, and the last ended one of each link,
+    // whatever its end. An invoice that waits for its adjustment or its cancellation is among them: a withdrawn return or a refused
+    // cancellation makes its link due again (InvoiceAdjustmentTracking.LiftAdjustmentsAsync).
+    private static async Task MarkUnsentDeliveriesAsync(AppDbContext db, Guid tenantId, List<IntegrationJob> waiting, CancellationToken cancellationToken)
     {
-        InvoiceStatus[] undelivered = [InvoiceStatus.Accepted, InvoiceStatus.MarketplacePending, InvoiceStatus.MarketplaceFailed];
+        InvoiceStatus[] undelivered = [InvoiceStatus.Accepted, InvoiceStatus.MarketplacePending, InvoiceStatus.MarketplaceFailed,
+            InvoiceStatus.AdjustmentRequired, InvoiceStatus.CancellationPending, InvoiceStatus.CancellationRejected];
         var invoices = (await db.Invoices.Where(invoice => invoice.TenantId == tenantId && undelivered.Contains(invoice.Status)).Select(invoice => invoice.Id).ToListAsync(cancellationToken)).ToHashSet();
         var states = (await db.MarketplaceDeliveryStates.Where(state => state.TenantId == tenantId).Join(db.Invoices.Where(invoice => invoice.TenantId == tenantId && undelivered.Contains(invoice.Status)),
             state => state.InvoiceId, invoice => invoice.Id, (state, invoice) => new { state.InvoiceId, state.PackageId, state.Status }).ToListAsync(cancellationToken)).ToLookup(state => state.InvoiceId);
+        bool Unsent((Guid InvoiceId, Guid? PackageId) link)
+        {
+            var own = states[link.InvoiceId].Where(state => link.PackageId is not { } package || state.PackageId is null || state.PackageId == package).ToList();
+            return own.Count == 0 || own.Any(state => state.Status is not ("CONFIRMED" or "CONFIRMATION_RETRYABLE"));
+        }
         var ended = (await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
                 && job.Status != JobStatus.Pending && job.Status != JobStatus.RetryScheduled && job.Status != JobStatus.Leased)
             .Select(job => new { job.Id, job.PayloadJson, job.CreatedAt }).ToListAsync(cancellationToken))
             .Select(job => (job.Id, job.CreatedAt, Target: InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson)))
             .Where(job => job.Target is { } target && invoices.Contains(target.InvoiceId));
-        var last = ended.GroupBy(job => job.Target).Where(link =>
-        {
-            var own = states[link.Key!.Value.InvoiceId].Where(state => link.Key.Value.PackageId is not { } package || state.PackageId is null || state.PackageId == package).ToList();
-            return own.Count == 0 || own.Any(state => state.Status is not ("CONFIRMED" or "CONFIRMATION_RETRYABLE"));
-        }).Select(link => link.MaxBy(job => job.CreatedAt).Id).ToList();
-        foreach (var job in await db.IntegrationJobs.Where(job => job.TenantId == tenantId && last.Contains(job.Id)).ToListAsync(cancellationToken)) MarkStoppedDelivery(job);
+        var last = ended.GroupBy(job => job.Target).Where(link => Unsent(link.Key!.Value)).Select(link => link.MaxBy(job => job.CreatedAt).Id).ToList();
+        var stopped = waiting.Where(job => job.JobType == InvoicingJobTypes.MarketplaceDelivery && job.Status == JobStatus.Blocked
+            && (InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson) is not { } link || Unsent(link)));
+        foreach (var job in (await db.IntegrationJobs.Where(job => job.TenantId == tenantId && last.Contains(job.Id)).ToListAsync(cancellationToken)).Concat(stopped)) MarkStoppedDelivery(job);
     }
 
-    // The owner cancels a delivery job the reopening stopped: it stays unsent (the mark), and a link that was tried before goes to his review,
-    // from where he can still send it; as MarketplacePending no button would take it (InvoiceDeliveryAutoRetryPolicy.Need).
+    // The owner cancels a delivery job the reopening stopped: it stays unsent (the mark), and a link that was tried before, or broken off in
+    // its send, goes to his review, from where he can still send it; as MarketplacePending no button would take it
+    // (InvoiceDeliveryAutoRetryPolicy.Need). Not while a later delivery job runs or has taken the link over: that one settles it.
     internal static async Task ReviewCancelledDeliveryAsync(AppDbContext db, IntegrationJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (job.JobType != InvoicingJobTypes.MarketplaceDelivery || !job.PayloadJson.Contains(StoppedDeliveryMark, StringComparison.Ordinal)
             || InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson) is not { } target) return;
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == job.TenantId && x.Id == target.InvoiceId && x.Status == InvoiceStatus.MarketplacePending, cancellationToken);
-        if (invoice is not null && await db.MarketplaceDeliveryStates.AnyAsync(state => state.TenantId == job.TenantId && state.InvoiceId == invoice.Id && ResentStates.Contains(state.Status), cancellationToken))
+        if (invoice is null || await InvoiceDeliveryJobHygiene.OpenJobAsync(db, job.TenantId, invoice.Id, cancellationToken) is not null
+            || !(await InvoiceDeliveryJobHygiene.StoppedByClosingAsync(db, job.TenantId, invoice.Id, cancellationToken))[invoice.Id].Contains(target.PackageId)) return;
+        if (await db.MarketplaceDeliveryStates.AnyAsync(state => state.TenantId == job.TenantId && state.InvoiceId == invoice.Id
+                && (state.Status == "STARTED" || ResentStates.Contains(state.Status)), cancellationToken))
             ToReview(invoice, now);
+    }
+
+    // Whether a tried link of this invoice was unsent when its tenant was closed and nobody has sent it since: when the invoice becomes
+    // deliverable again, the owner decides. By the states themselves, which outlive the marked jobs (JobRetentionService).
+    internal static async Task<bool> LeftUnsentAsync(AppDbContext db, Invoice invoice, DateTimeOffset firstStateChange, CancellationToken cancellationToken)
+    {
+        if (await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == invoice.TenantId).Select(tenant => tenant.ClosedAt).SingleOrDefaultAsync(cancellationToken) is not { } closedAt) return false;
+        if ((await InvoiceDeliveryJobHygiene.StoppedByClosingAsync(db, invoice.TenantId, invoice.Id, cancellationToken))[invoice.Id].Any()) return true;
+        var prefix = InvoiceDeliveryJobHygiene.KeyPrefix(invoice.Id);
+        return firstStateChange <= closedAt && !await db.IntegrationJobs.AnyAsync(job => job.TenantId == invoice.TenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
+            && job.JobDedupKey.StartsWith(prefix) && job.CreatedAt > closedAt, cancellationToken);
     }
 
     private static void MarkStoppedDelivery(IntegrationJob job) => Mark(job, payload => payload[StoppedDeliveryMark] = true);

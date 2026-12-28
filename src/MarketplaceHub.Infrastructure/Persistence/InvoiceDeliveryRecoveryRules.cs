@@ -24,7 +24,8 @@ internal static class InvoiceDeliveryRecoveryRules
         {
             using var document = JsonDocument.Parse(payloadJson);
             var root = document.RootElement;
-            if (!root.TryGetProperty("invoiceId", out var invoice) || !invoice.TryGetGuid(out var invoiceId)) return null;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("invoiceId", out var invoice) || invoice.ValueKind != JsonValueKind.String
+                || !invoice.TryGetGuid(out var invoiceId)) return null;
             Guid? packageId = root.TryGetProperty("packageId", out var package) && package.ValueKind == JsonValueKind.String && package.TryGetGuid(out var parsed) ? parsed : null;
             return (invoiceId, packageId);
         }
