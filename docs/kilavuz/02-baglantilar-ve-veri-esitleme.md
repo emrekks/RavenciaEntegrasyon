@@ -193,14 +193,13 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Gönderimleri) ile **Manuel Dış Yazmalar** (Kargo ve Etiket İşlemleri + İade Kararları; PttAVM'de kendi **Manuel Dış
   Yazmalar** akışı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Yarısı açık kalan grup, açmak engelliyken de anahtarından
   kapatılır (`external-write-group-state.ts` › `externalWriteGroupState`). E-Faturam'da bu sekme "E-Faturam'a Dış Yazma" anahtarıdır:
-  kapalıyken fatura kesilmez. Pazaryeri bağlantılarında sekmenin altında salt okunur **Yazma Durumu** kartı durur: dokuz satırın
-  (Fiyat ve Stok · Anlık Gönderim, · Bekleyen Gönderim Taraması, · Saatlik Kontrol, · Gece Kontrolü, · Platformlarda Güncelle;
-  Ürün Yayını; Fatura Linki; Kargo İşlemleri; İade Kararları) her biri o yazmanın şu an gidip gitmeyeceğini söyler: **Açık** yalnız
-  bütün kapılar şu an geçiyorsa yazılır; gönderim anına bağlı bir kontrol varsa (ör. sipariş okumasının bitmiş olması)
-  **Gönderim Anında Kontrol Edilir**; tutan her anahtar **Kapalı** satırında tek tek adıyla sayılır. Kart hiçbir şeyi değiştirmez ve
-  hiçbir gönderim yolunun kapısına bağlı değildir: kapıları var olan kodlar karar verir, kart onları bir arada okur (`WritePermission.cs` › `WritePermission`;
-  `WritePermissionService.cs` › `Lines`; `WritePermissionCard.tsx` › `WritePermissionCard`; uç `GET /connections/{id}/write-permission`).
-  Ürün, sipariş ve fatura bazındaki koşullar kartın dışındadır.
+  kapalıyken fatura kesilmez. Pazaryeri bağlantılarında sekme, yazmalar giderken durum
+  yazmaz; yazmayı ekranda başka yerde görünmeyen bir neden tutuyorsa en üstte tek satırlık uyarı çıkar ("Gönderim durdu: …"):
+  sunucunun genel gönderim ya da fatura iletme anahtarı kapalı, kayıtlı API bilgisi yok, Trendyol bağlantı bilgisi eksik, Hepsiburada
+  giriş ayarı yanlış, Ürün Yayını ya da Fatura Linki için yazma izni doğrulanmamış, nedeni bulunamayan bir kapı. Kapalı bir anahtar, akış
+  ya da zamanlama, duraklatılmış kontrol ve pasif bağlantı uyarı vermez; onlar kendi yerlerinde yazar (`write-hold.ts` › `writeHoldMessages`;
+  `WriteHoldNotice.tsx` › `WriteHoldNotice`). Uyarı dokuz yazmanın teşhisini okur ve hiçbir şeyi değiştirmez (`WritePermission.cs` ›
+  `WritePermission`; `WritePermissionService.cs` › `Lines`; uç `GET /connections/{id}/write-permission`).
   **Yazma kapıları: yolun kendi kapısı VE `WritePermission` (ARC-012).** Her gönderim yolunun yazma kapısı bir ailedir; yazma ancak
   yolun kendi kapısı da `WritePermission.cs` › `EvaluateStage` da izin verirse gider (`WriteGateDecision.cs` › `WriteGateDecision`).
   Kural yalnız daraltır: bugün reddedilen hiçbir yazma sonra geçmez. On iki aile: değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim

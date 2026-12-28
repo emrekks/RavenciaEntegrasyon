@@ -26,7 +26,6 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Stok ve Fiyat Kontrolü (gece turu)** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Bekleyen Stok ve Fiyat Gönderimi ile karıştırmak |
 | **Sipariş Geçmişi Taraması** | Kaçan siparişleri arayan okuma | "recovery" |
 | Webhook (anlık bildirim) | Pazaryerinin panele anında attığı bildirim; doğruluk kaynağı yine okumadır | "anlık senkron"; zildeki bildirimle karıştırmak |
-| **Yazma Durumu** | Entegrasyonlar › bağlantı › Pazaryerine Yazma altındaki salt okunur kart: dokuz yazmanın her biri **Açık** / **Gönderim Anında Kontrol Edilir** / **Kapalı** ve tutan anahtarlar (2.5) | karar veren anahtar sanmak |
 | **Alıcı Reddetti** | E-Faturam 105: ticari fatura kesilmiş, alıcı reddetmiş; yenisi yalnız Sahip ya da Yönetici'nin manuel belgesiyle (4.4) | "Fatura Oluşturulamadı" |
 | **Dış Yazma Ana Anahtarı** | Bağlantı başına her türlü pazaryeri yazmasının ana kapısı | sunucu genel yazma bayrağıyla karıştırmak; "otomatik gönderim" |
 | **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok Gönderimleri) | Panel değişince kendiliğinden fiyat/stok gönderimi; **açık** (30 Kas 2026) | "stok senkronu" |

@@ -207,7 +207,7 @@ describe('IntegrationDetailPage credentials (W10)', () => {
     expect(apiState.calls.some(call => call.path === '/connections/c1' && call.method === 'PATCH')).toBe(true)
     const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
     expect(keys).toContain(JSON.stringify(['price-stock-monitor']))
-    // Yazma Durumu (ARC-012) is read again too: the card never keeps saying what the switch no longer allows.
+    // The write diagnosis (ARC-012) is read again too: its warning never outlives what it warns about.
     expect(keys).toContain(JSON.stringify(queryKeys.writePermission('c1')))
   })
 
