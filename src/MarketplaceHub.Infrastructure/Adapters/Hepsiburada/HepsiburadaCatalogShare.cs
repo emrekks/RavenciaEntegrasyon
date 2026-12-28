@@ -26,7 +26,9 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
     // The buckets the workspace asks before the common one, its own first; empty: none.
     internal async ValueTask<IReadOnlyList<(string Key, int PerMinute)>> BucketsAsync(Guid workspace, CancellationToken cancellationToken) =>
         await PerMinuteAsync(workspace, cancellationToken) is { } perMinute
-            ? [(KeyOf($"{OwnBucket}{workspace:N}"), perMinute), (KeyOf(AllBucket), WorkspacePackageService.CatalogRequestPool)] : [];
+            ? [(KeyOf($"{OwnBucket}{workspace:N}"), perMinute), (AllKey, WorkspacePackageService.CatalogRequestPool)] : [];
+
+    internal static string AllKey { get; } = KeyOf(AllBucket);
 
     // A refused quota of the catalog host is the IP's, so every workspace's (PlatformBlocks): its own code says so.
     internal static AdapterError NamedForCatalog(AdapterError error, Uri? uri) =>
@@ -36,25 +38,20 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
 
     internal void TellWouldWait(Guid workspace, string key, TimeSpan wait) => quotas.TellWouldWaitForCatalog(workspace, key, wait);
 
-    // Null: no allowance of its own.
+    // Null: no allowance of its own. A reading that fails or takes long stops no request: what was known last goes on for another minute, and
+    // the common quota is asked in any case.
     internal virtual async ValueTask<int?> PerMinuteAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         if (kept.TryGetValue(tenantId, out var known) && timeProvider.GetElapsedTime(known.ReadAt) < KeptFor) return known.PerMinute;
         var readAt = timeProvider.GetTimestamp();
-        try
+        var (read, perMinute) = await SideRead.TryAsync($"The Hepsiburada catalog share of workspace {tenantId}", async time =>
         {
             await using var scope = scopes.CreateTenantScope(tenantId);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var perMinute = await quotas.HostBesideOthersAsync(db, cancellationToken) is { } host && host != tenantId
-                && await quotas.LimitsAsync(db, tenantId, cancellationToken) is { } limits ? limits.CatalogRequests : (int?)null;
-            kept[tenantId] = (perMinute, readAt);
-            return perMinute;
-        }
-        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException)
-        {
-            // What was known last goes on; the common quota is asked in any case.
-            logger?.LogWarning(exception, "The Hepsiburada catalog share of workspace {TenantId} could not be read", tenantId);
-            return known.PerMinute;
-        }
+            return await quotas.HostBesideOthersAsync(db, time) is { } host && host != tenantId && await quotas.LimitsAsync(db, tenantId, time) is { } limits ? limits.CatalogRequests : (int?)null;
+        }, logger, cancellationToken);
+        if (!read) perMinute = known.PerMinute;
+        kept[tenantId] = (perMinute, readAt);
+        return perMinute;
     }
 }

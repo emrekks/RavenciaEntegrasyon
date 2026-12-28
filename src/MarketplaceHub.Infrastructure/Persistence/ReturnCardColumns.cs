@@ -66,19 +66,23 @@ public static class ReturnCardColumns
             touched.ExceptWith(claims.Keys);
             if (claims.Count == 0) return touched;
 
-            var tenantIds = claims.Keys.Select(key => key.TenantId).Distinct().ToArray();
-            var claimIds = claims.Keys.Select(key => key.ClaimId).ToArray();
-            var lines = (await db.ReturnLines.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.ClaimId))
-                    .Select(x => new { x.Id, x.TenantId, x.ClaimId, x.RawStatus }).ToListAsync(cancellationToken))
-                .ToDictionary(x => x.Id, x => (x.TenantId, x.ClaimId, x.RawStatus));
+            var lines = new Dictionary<Guid, (Guid TenantId, Guid ClaimId, string? RawStatus)>();
+            var approvals = new Dictionary<Guid, (Guid TenantId, Guid ClaimId, DateTimeOffset? CompletedAt)>();
+            // A save outside every scope may hold claims of several tenants: each tenant's rows are read in its own part.
+            foreach (var own in claims.Keys.GroupBy(key => key.TenantId))
+            {
+                using var part = db.ServeTenantIfNone(own.Key);
+                var (tenantId, claimIds) = (own.Key, own.Select(key => key.ClaimId).ToArray());
+                foreach (var row in await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId))
+                    .Select(x => new { x.Id, x.ClaimId, x.RawStatus }).ToListAsync(cancellationToken)) lines[row.Id] = (tenantId, row.ClaimId, row.RawStatus);
+                foreach (var row in await db.ReturnDecisions.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId) && x.Action == ApproveAction && x.Status == Succeeded)
+                    .Select(x => new { x.Id, x.ClaimId, x.CompletedAt }).ToListAsync(cancellationToken)) approvals[row.Id] = (tenantId, row.ClaimId, row.CompletedAt);
+            }
             foreach (var entry in lineEntries)
             {
                 lines.Remove(entry.Entity.Id);
                 if (entry.State != EntityState.Deleted) lines[entry.Entity.Id] = (entry.Entity.TenantId, entry.Entity.ClaimId, entry.Entity.RawStatus);
             }
-            var approvals = (await db.ReturnDecisions.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.ClaimId) && x.Action == ApproveAction && x.Status == Succeeded)
-                    .Select(x => new { x.Id, x.TenantId, x.ClaimId, x.CompletedAt }).ToListAsync(cancellationToken))
-                .ToDictionary(x => x.Id, x => (x.TenantId, x.ClaimId, x.CompletedAt));
             foreach (var entry in decisionEntries)
             {
                 approvals.Remove(entry.Entity.Id);

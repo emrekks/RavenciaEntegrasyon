@@ -125,6 +125,8 @@ problem_text_tr() {
     printf 'Sunucu dışına gidecek veritabanı ara yedeği %s saattir yenilenmedi (uyarı sınırı %s saat)' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   elif [[ "$line" =~ ^archived\ WAL\ has\ waited\ ([0-9]+)\ min.*\(limit\ ([0-9]+) ]]; then
     printf 'Veritabanının 15 dakikalık yedeği %s dakikadır bekliyor (uyarı sınırı %s dakika)' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  elif [[ "$line" =~ ^tenant\ isolation\ refusals\ not\ read\ from\ the\ journal\ for\ ([0-9]+)\ min ]]; then
+    printf 'Kiracı ayrımının durdurduğu işlem olup olmadığı %s dakikadır okunamıyor' "${BASH_REMATCH[1]}"
   else
     printf 'Sunucu denetimi şu sorunu bildirdi: %s' "$line"
   fi

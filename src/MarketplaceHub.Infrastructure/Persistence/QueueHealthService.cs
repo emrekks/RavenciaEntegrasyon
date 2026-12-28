@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
@@ -377,7 +378,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 FROM integration.platform_connections connection
                 CROSS JOIN unnest({hosts}::text[]) AS host(name)
                 CROSS JOIN (VALUES ('orders', ':fg'), ('orders', ':bg'), ('orders', ':spacing'), ('orders', ':spacing:start'), ('finance', ''), ('claim-actions', '')) AS kind(bucket, suffix)
-                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''),
+                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''
+                UNION ALL
+                SELECT {HepsiburadaCatalogShare.AllKey}, connection."Id" FROM integration.platform_connections connection
+                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'HEPSIBURADA'),
             owners AS (
                 SELECT recorded."Key", recorded."ConnectionId" FROM integration.rate_limit_bucket_connections recorded
                 UNION
@@ -395,7 +399,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             WHERE connection."TenantId" = {tenantId}
             GROUP BY owner."ConnectionId", connection."DisplayName", owner."Key"
             """).ToListAsync(cancellationToken);
-        // What every workspace's requests add up to is the installation's own to see (tenant plan 5.2).
+        // What every workspace's requests add up to is the installation's own to see (tenant plan 5.2), also what only the others take (AllKey).
         var seesShared = await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await HostWorkspace.FindAsync(db, cancellationToken) is null;
         // One row per bucket: a bucket two connections of the tenant share (one seller behind both) is listed once.
         return [.. rows.GroupBy(row => row.Key, StringComparer.Ordinal)

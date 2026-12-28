@@ -16,7 +16,7 @@ public sealed partial class BroadCatchRatchetTests(Xunit.Abstractions.ITestOutpu
 {
     private static readonly Dictionary<string, int> Baseline = new()
     {
-        ["catch (Exception"] = 323, // 28 Dec 2026, +1: StoreClaims.AfterTestAsync, database faults only: EF wraps a timeout, so DbException alone let it fail a connection test
+        ["catch (Exception"] = 324, // 28 Dec 2026, +1: SideRead.TryAsync, database faults and its own time limit: a request must not fail for a reading beside it. Before, 28 Dec 2026, +1: StoreClaims.AfterTestAsync, database faults only: EF wraps a timeout, so DbException alone let it fail a connection test
         ["broad"] = 114, // 27 Dec 2026, +1: TenantIsolationChecks.Counted, a check that only counts and must never fail the save or query it looks at
         ["bare catch"] = 20,
     };
