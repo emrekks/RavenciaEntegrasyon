@@ -12,7 +12,8 @@ import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
 import { formatCount, formatTl, formatTlWhole, platformName } from '../report-format'
 import { transactionLabel } from '../transaction-labels'
-import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, summedPayoutNote, upcomingWithToday, type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
+import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, summedPayoutNote, upcomingWithToday,
+  type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
 import { readUrlChoice, readUrlList, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
 import { RrAnchor, RrFilterCard, RrIcon } from '../../../shared/ui/rr-components'
 import { RETURN_NO_PLATFORM, ReturnColumnPop, ReturnPlatformPop } from '../../marketplace/shared'
@@ -159,7 +160,8 @@ ${otherText}` : ''}` },
   ]
   // A group netting to nothing pays nothing and is left out; one below zero (a marketplace's deductions) is no payout day:
   // the marketplace takes it off a later payout, so it waits apart, as the overdue records do.
-  const listed = filterGroups(tab === 'upcoming' ? upcomingWithToday(upcoming, past, data?.today ?? '') : past, { ...applied, region: 'ALL' }).filter(group => Math.abs(group.amount) >= 0.005)
+  const shown = tab === 'upcoming' ? upcomingWithToday(upcoming, past, data?.today ?? '') : past
+  const listed = filterGroups(shown, { ...applied, region: 'ALL' }).filter(group => Math.abs(group.amount) >= 0.005)
   const byDate = applied.sort === 'date'
   const deducting = (group: PayoutGroup) => tab === 'upcoming' && !isWaitingPayout(group) && group.amount < 0
   const waiting = byDate ? listed.filter(group => group.kind === 'OVERDUE') : []

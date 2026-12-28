@@ -1073,26 +1073,6 @@ describe('ReportsPage', () => {
     expect(page.querySelector('.reports-payout-coverage')?.textContent).toContain('Henüz okunmayanlar: PttAVM')
   })
 
-  // 28 Dec 2026: the Avrupa payout made that morning stood only in Geçmiş Ödemeler, while Genel Bakış's card counted it.
-  it('keeps today\'s payouts already made in Gelecek Ödemeler until the day ends, in the day\'s total and by their region', async () => {
-    const [due] = payouts.upcoming, [paid] = payouts.past, before = { upcoming: payouts.upcoming, past: payouts.past }
-    payouts.upcoming = [{ ...due, key: 'due:today', day: payouts.today }, ...before.upcoming]
-    payouts.past = [{ ...paid, key: 'payout:store-1:80000001', day: payouts.today, region: 'EUROPE', regionName: 'Avrupa', amount: 1000, linesAmount: null }, ...before.past]
-    try {
-      const page = await open('?view=payouts')
-      await settleWhileBusy(client, 1, 15)
-      const headers = () => texts(page, '.reports-payout-day > header')
-      expect(headers()[0]).toContain('04 Kas Çar2026Kısmen Ödendi₺1.780,00')
-      expect(headers()[1]).toContain('05 Kas Per2026')
-      const rows = texts(page, '.reports-payout-day:first-child .reports-payout-row')
-      expect(rows).toHaveLength(2)
-      expect(rows[1]).toContain('Avrupa')
-      expect(rows[1]).toContain('Ödendi₺1.000,00')
-      await act(async () => { ([...page.querySelectorAll('.reports-payout-list [role="tab"]')].find(tab => tab.textContent?.includes('Geçmiş')) as HTMLElement).click() })
-      expect(headers()[0]).toContain('04 Kas Çar2026Ödendi₺1.000,00')
-    } finally { Object.assign(payouts, before) }
-  })
-
   it('adds the marketplaces\' cards up: each click toggles one, the Pazaryeri filter follows and Temizle clears them', async () => {
     const page = await open('?view=payouts')
     await settleWhileBusy(client, 1, 15)

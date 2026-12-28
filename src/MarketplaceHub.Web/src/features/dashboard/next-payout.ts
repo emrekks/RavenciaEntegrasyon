@@ -1,4 +1,5 @@
 import { formatIstanbul } from '../../shared/format-date'
+import { paysByRegion } from '../../shared/platform-names'
 import { nextPayout, regionLabel, regionLabels, type Payouts } from '../reports/payouts'
 
 // The Gelecek Hakediş card (owner, 1 Dec 2026): the nearest payout to come across every marketplace, the very figure
@@ -29,7 +30,7 @@ export function paidOnDay(data: Pick<Payouts, 'past'>, day: string, pending: num
 // Trendyol pays each region apart, so its pending amount of the day is told region by region, as its paid payouts are (owner, 28 Dec 2026:
 // "Trendyol" beside "Trendyol Avrupa" did not say what it held). Only when the regions paying that day add up to it; else one unnamed part.
 function pendingParts(data: Pick<Payouts, 'regions'>, day: string, code: string, amount: number): PendingPart[] {
-  const regions = code === 'TRENDYOL' ? data.regions.filter(item => item.nextDay === day && (item.nextAmount ?? 0) > 0) : []
+  const regions = paysByRegion(code) ? data.regions.filter(item => item.nextDay === day && (item.nextAmount ?? 0) > 0) : []
   const kurus = (value: number) => Math.round(value * 100)
   if (!regions.length || regions.reduce((sum, item) => sum + kurus(item.nextAmount ?? 0), 0) !== kurus(amount)) return [{ key: code, code, label: '', amount }]
   return regions.map(item => ({ key: `${code}:${item.region}`, code, label: regionLabels[item.region], amount: item.nextAmount ?? 0 })).sort((left, right) => right.amount - left.amount)
