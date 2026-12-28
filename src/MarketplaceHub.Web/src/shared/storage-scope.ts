@@ -2,6 +2,7 @@
 // of its tenant and user, so a colleague signing in on the same browser, or the same person in another tenant, never
 // sees it. Signing out removes it altogether.
 let scope = 'anonymous'
+let tenant: string | null = null
 
 /** The scope of one tenant and user (`anonymous` when either is missing). */
 export function storageScopeOf(tenantId: string | null | undefined, userId: string | null | undefined) {
@@ -9,7 +10,12 @@ export function storageScopeOf(tenantId: string | null | undefined, userId: stri
 }
 
 export function setStorageScope(tenantId: string | null | undefined, userId: string | null | undefined) {
-  scope = storageScopeOf(tenantId, userId)
+  const next = storageScopeOf(tenantId, userId)
+  if (next === scope) return
+  scope = next
+  tenant = tenantId && userId ? tenantId : null
+  // Claimed at sign-in, not when a page first asks: on a browser used before, the account that comes next is the one that used it.
+  if (tenant) claimDeviceCopies(tenant)
 }
 
 export function currentStorageScope() {
@@ -19,6 +25,28 @@ export function currentStorageScope() {
 /** The browser-storage key of `base` for the signed-in tenant and user. */
 export function scopedStorageKey(base: string) {
   return `${base}@${scope}`
+}
+
+/** The browser-storage key of `base` for the signed-in tenant: what colleagues at the same desk share. */
+export function tenantStorageKey(base: string) {
+  return `${base}@${tenant ?? 'anonymous'}`
+}
+
+// What a browser kept before it was kept per account (label settings and templates, the Hızlı Güncelle choice, printed labels, price
+// assumptions) says nowhere whose it is. It belongs to the first account seen on the browser, and only that account sees it or
+// takes it over: the sender's name and address on another shop's label would be a leak. The key carries the templates' name because they had it first.
+const deviceCopiesOwnerKey = 'ravencia.shippingLabelTemplatesOwner'
+
+function claimDeviceCopies(tenantId: string): string | null {
+  try {
+    if (localStorage.getItem(deviceCopiesOwnerKey) === null) localStorage.setItem(deviceCopiesOwnerKey, tenantId)
+    return localStorage.getItem(deviceCopiesOwnerKey)
+  } catch { return null }
+}
+
+/** Whether this browser's copies without a name are the signed-in tenant's; false before sign-in and when the store is blocked. */
+export function ownsDeviceCopies() {
+  return tenant !== null && claimDeviceCopies(tenant) === tenant
 }
 
 // Every key that holds one person's view, removed at sign-out; the unscoped keys of earlier versions start with the same
@@ -52,12 +80,15 @@ export const personalStorageKeyPrefixes = [
 // labels printed on this device, and the answered idempotency keys (a resend after sign-in must not repeat an answered
 // request). The label templates live on the account since 26 Nov 2026 (GET/PUT settings/shipping-label-templates):
 // ravencia.shippingLabelTemplates is the list a browser kept before, moved to the account once and never deleted, and
-// ravencia.shippingLabelTemplatesMoved marks that move, ravencia.shippingLabelTemplatesOwner the account the list belongs to
-// (shipping-label-templates.ts).
+// ravencia.shippingLabelTemplatesMoved marks that move (shipping-label-templates.ts), ravencia.shippingLabelTemplatesOwner the
+// account every copy without a name in its key belongs to (ownsDeviceCopies, above).
+// The remembered e-mail is read before anyone has signed in, so it cannot carry an account: only the person who ticked "Beni Hatırla"
+// left it, and unticking it at the next sign-in removes it.
 // ravencia.printedShippingLabels is kept here although the 15 Nov 2026 scan (WEB-ALTYAPI-9) proposed clearing it at
 // sign-out: it records which labels this device printed (order ids and a format, no buyer data, a bounded recent list)
 // and only backs up the server's labelPrintedAt when the label-printed call failed (label-printed.ts); clearing it would
-// drop that backup for the next person at the same packing desk. Open owner question: personal or device record.
+// drop that backup for the next person at the same packing desk. It carries the tenant in its key, so another shop's list is
+// never read; the price window's last commission and cargo carry tenant and user.
 export const deviceStorageKeyPrefixes = [
   'ravencia.sidebarPinned', 'ravencia.rememberedEmail', 'ravencia.rememberMe', 'ravencia.visualTheme',
   'ravencia.shippingLabelSettings', 'ravencia.shippingLabelTemplates', 'ravencia.printedShippingLabels',

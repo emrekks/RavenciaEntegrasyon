@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, settingsIfMatch, type Me } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
+import { ownsDeviceCopies } from '../../shared/storage-scope'
 import { lacksElevatedRole } from '../elevated-role'
 import { normalizeShippingLabelSettings, type ShippingLabelSettings } from './shipping-label'
 
@@ -14,14 +15,12 @@ import { normalizeShippingLabelSettings, type ShippingLabelSettings } from './sh
 // it as "<ad> (Bu Cihaz)". A template the account already holds as it is is not added twice. The device remembers the
 // tenant it moved them to (ravencia.shippingLabelTemplatesMoved), so a template deleted later is not brought back. While
 // the account's list cannot be read, the device's own copy is shown and nothing is written to the account. The list
-// moves only to the account it belongs to (ravencia.shippingLabelTemplatesOwner): the first account seen on the browser.
+// moves only to the account it belongs to (ownsDeviceCopies), and only that account sees it.
 
 export type ShippingLabelTemplate = { id: string; name: string; savedAt: string; settings: ShippingLabelSettings }
 
 export const deviceShippingLabelTemplatesKey = 'ravencia.shippingLabelTemplates'
 export const deviceShippingLabelTemplatesMovedKey = 'ravencia.shippingLabelTemplatesMoved'
-// The account (tenant id) the device list belongs to: the first one seen on this browser, whatever the role.
-export const deviceShippingLabelTemplatesOwnerKey = 'ravencia.shippingLabelTemplatesOwner'
 export const shippingLabelTemplatesQueryKey = queryKeys.shippingLabelTemplates()
 const templatesPath = '/settings/shipping-label-templates'
 const maximumNameLength = 80
@@ -45,18 +44,6 @@ export function loadDeviceShippingLabelTemplates(): ShippingLabelTemplate[] {
 
 function movedToTenant(): string | null {
   try { return localStorage.getItem(deviceShippingLabelTemplatesMovedKey) } catch { return null }
-}
-
-function deviceListOwner(): string | null {
-  try { return localStorage.getItem(deviceShippingLabelTemplatesOwnerKey) } catch { return null }
-}
-
-// Records the account the device list belongs to; a store that refuses the write leaves it unclaimed, so nothing moves.
-function claimDeviceList(tenantId: string): string | null {
-  try {
-    localStorage.setItem(deviceShippingLabelTemplatesOwnerKey, tenantId)
-    return localStorage.getItem(deviceShippingLabelTemplatesOwnerKey)
-  } catch { return null }
 }
 
 function markMoved(tenantId: string) {
@@ -153,7 +140,7 @@ export async function moveDeviceTemplatesToAccount(client: QueryClient, read: Te
   // The device list belongs to the first account seen on this browser, whatever the role (its sender name and address
   // are that account's): a list without a known owner is claimed by the first account signed in, and only that account
   // ever takes it. Another account signing in later on the same browser gets nothing from it.
-  if ((deviceListOwner() ?? claimDeviceList(tenantId)) !== tenantId) return 0
+  if (!ownsDeviceCopies()) return 0
   const device = loadDeviceShippingLabelTemplates()
   if (device.length === 0) { markMoved(tenantId); return 0 }
   // Only the owner and administrators write the account's templates; another role keeps the device's copy for later.
@@ -184,7 +171,7 @@ export function useShippingLabelTemplates() {
     moveTried.current = true
     void moveDeviceTemplatesToAccount(client, read, client.getQueryData<Me>(queryKeys.me())).catch(() => { moveTried.current = false })
   }, [client, read])
-  const deviceTemplates = useMemo(() => read ? [] : loadDeviceShippingLabelTemplates(), [read])
+  const deviceTemplates = useMemo(() => read || !ownsDeviceCopies() ? [] : loadDeviceShippingLabelTemplates(), [read])
   const templates = useMemo(() => read ? readTemplateList(read.settings) : deviceTemplates, [read, deviceTemplates])
 
   // A save needs the account's list read: without it nothing is written, so a device that cannot read the account
