@@ -44,7 +44,12 @@ async function placeState(page, state, max) {
   const down = Math.min(820, Math.floor(max * 0.8))
   await page.evaluate(y => window.scrollTo(0, y), down)
   await page.waitForTimeout(450)
-  if (state === 'shown') { await page.evaluate(y => window.scrollTo(0, y), down - 60); await page.waitForTimeout(700) }
+  if (state === 'shown') {
+    await page.evaluate(y => window.scrollTo(0, y), down - 60)
+    await page.waitForTimeout(700)
+    // On a busy machine the bar can still be on its last pixels: waited for (3 s at most); one that stays away is reported by the caller.
+    await page.waitForFunction(() => Math.round(document.querySelector('.rv-topbar')?.getBoundingClientRect().top ?? 0) === 0, undefined, { timeout: 3000 }).catch(() => {})
+  }
 }
 
 const modeSetter = async (context, page) => {
