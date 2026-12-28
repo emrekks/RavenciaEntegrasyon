@@ -199,7 +199,7 @@ function Login({ notice }: { notice?: string }) {
           <form className="rv-auth-form" onSubmit={submit}>
             {notice && !error && <div className="rv-auth-error" role="status"><i /><span>{notice}</span></div>}
             <div className="rv-auth-field"><label htmlFor="login-email">E-posta Adresi</label><div className="rv-auth-control"><UiIcon name="mail" size={18} /><input id="login-email" name="email" type="email" value={email}
-              onChange={event => setEmail(event.target.value)} required autoComplete="username" placeholder="ornek@ravencia.com" ref={focusOnMount} /></div></div>
+              onChange={event => setEmail(event.target.value)} required autoComplete="username" placeholder="ornek@example.com" ref={focusOnMount} /></div></div>
             <div className="rv-auth-field"><div className="rv-auth-label-row"><label htmlFor="login-password">Parola</label><button type="button"
               onClick={() => setError('Parola sıfırlama için sistem yöneticinizle iletişime geçin.')}>Parolamı Unuttum</button></div><div className="rv-auth-control"><UiIcon name="lock" size={18} /><input id="login-password" name="password"
               type={showPw ? 'text' : 'password'} required autoComplete="current-password" placeholder="Parolanızı girin" /><button type="button" className="rv-auth-password-toggle" aria-label={showPw ? 'Parolayı gizle' : 'Parolayı göster'}

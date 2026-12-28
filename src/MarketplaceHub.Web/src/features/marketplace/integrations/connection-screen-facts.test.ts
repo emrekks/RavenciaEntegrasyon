@@ -23,7 +23,7 @@ const oldScreenBranches = (code: string) => {
       : code === 'HEPSIBURADA' ? 'Hepsiburada Entegratör Bilgileri ekranındaki mağaza ID’yi girin. SIT ve canlı bağlantılar için ayrı kayıt oluşturun.' : undefined,
     createStoreDescribedBy: ['PAZARAMA', 'PTTAVM', 'N11', 'SHOPIFY', 'HEPSIBURADA'].includes(code) ? 'im-help-store' : undefined,
     createStorePlaceholder: code === 'TRENDYOL' ? 'Mağaza ID' : code === 'SHOPIFY' ? 'magazaniz.myshopify.com' : code === 'HEPSIBURADA' ? 'Mağaza ID' : code === 'N11' ? 'N11’deki mağaza adınız'
-      : code === 'PAZARAMA' ? 'Pazarama’daki mağaza adınız' : code === 'PTTAVM' ? 'Örn. 123456' : 'Ravencia - Ravencia',
+      : code === 'PAZARAMA' ? 'Pazarama’daki mağaza adınız' : code === 'PTTAVM' ? 'Örn. 123456' : 'Firma Adı - Mağaza Adı',
     createStoreNumeric: code === 'PTTAVM',
     settingsStoreLabel: code === 'TRENDYOL_EFATURAM' ? 'VKN / TCKN' : code === 'SHOPIFY' ? 'Shopify Mağaza Adresi' : code === 'HEPSIBURADA' ? 'Hepsiburada Mağaza ID' : code === 'N11' ? 'N11 Mağaza Adı'
       : code === 'PAZARAMA' ? 'Pazarama Mağaza Adı' : code === 'PTTAVM' ? 'PttAVM Mağaza ID' : 'Mağaza Kimliği (Seller ID)',

@@ -43,7 +43,7 @@ export interface ConnectionScreenFacts {
 
 const otherScreenFacts: ConnectionScreenFacts = {
   cardStoreLabel: 'Mağaza Kimliği (Seller ID)', storeFactLabel: 'Mağaza Kimliği', namedByStore: false, createStoreLabel: 'Yerel Bağlantı Kapsamı',
-  createStorePlaceholder: 'Ravencia - Ravencia', createStoreNumeric: false, productionOnly: false, settingsStoreLabel: 'Mağaza Kimliği (Seller ID)',
+  createStorePlaceholder: 'Firma Adı - Mağaza Adı', createStoreNumeric: false, productionOnly: false, settingsStoreLabel: 'Mağaza Kimliği (Seller ID)',
   credentialTitle: 'API Bilgileri', apiKeyLabel: 'API Key', apiSecretLabel: 'API Secret', instantNotifications: false, connectionTools: false, stockCheckSendsWholeProduct: false,
   financeFlowDescription: 'Trendyol’dan komisyon, kargo, hizmet bedeli ve stopaj kayıtları günde birkaç kez okunur; Trendyol’a hiçbir şey yazılmaz.',
   flowDescriptions: {}

@@ -154,7 +154,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
               maxLength={
               254
             }
-              placeholder="ornek@ravencia.com"
+              placeholder="ornek@example.com"
               onChange={
               event => setRecipients(current => current.map((value, position) => position === index ? event.target.value : value))
             } />

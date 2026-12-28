@@ -266,7 +266,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Kargo Ayarları** (`ShippingLabelSection.tsx`):
 
-- **Gönderici ve Yazdırma**: Gönderici Adı, Varsayılan Kargo Çıktısı (A4 / Sticker), Gönderici Adresi, A4 Sayfa Düzeni (1, 2
+- **Gönderici ve Yazdırma**: Gönderici Adı (bir ad kaydedilene kadar çalışma alanının adı), Varsayılan Kargo Çıktısı (A4 / Sticker), Gönderici Adresi, A4 Sayfa Düzeni (1, 2
   ya da 4 etiket), **A4 Yazdırma Butonunu Göster** / **Sticker Yazdırma Butonunu Göster**.
 - **Etiket Ölçüleri**: Sticker genişlik/yükseklik 40–300 mm; Bloklar Arası Boşluk 0–20 mm; **Müşteri İletişim Alanını Göster**.
 - **Etiket Tasarımı**: sürükle-bırak tasarım alanı. Bloklar: Takip Barkodu, Teslimat Adresi, Paket / Sipariş Bilgileri, Paket

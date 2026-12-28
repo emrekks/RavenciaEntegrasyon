@@ -41,6 +41,7 @@ import { connectionIdentityFromCache } from '../shared/notification-connections'
 import { startNotificationCenterSink } from '../shared/notification-center'
 import { orderNavigationCount, pendingOrdersQuery } from '../shared/order-navigation-count'
 import { scopedStorageKey, setStorageScope } from '../shared/storage-scope'
+import { setWorkspaceName } from '../shared/workspace'
 import { signOut, takeSignOutFailure } from '../shared/sign-out'
 import { withPush } from '../shared/native-push-device'
 import { clearQuerySnapshot, confirmQuerySnapshotScope, leaveForAnotherAccount } from '../shared/query-snapshot'
@@ -480,6 +481,7 @@ export function App() {
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
   setStorageScope(me.data.tenantId, me.data.id)
+  setWorkspaceName(me.data.workspaceName)
   if (me.data.state === 'REVOKED') return signIn('login', sessionExpiredNotice)
   if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')
   if (me.data.state === 'MFA_CHALLENGE') return signIn('mfa')

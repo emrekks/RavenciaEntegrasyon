@@ -1,5 +1,6 @@
 import { forgetRecentKey, readRecentKeys, rememberRecentKey } from '../../shared/recent-keys-storage'
 import { ownsDeviceCopies, tenantStorageKey } from '../../shared/storage-scope'
+import { workspaceName } from '../../shared/workspace'
 
 export type ShippingLabelBlockKind ='trackingBarcode' | 'address' | 'orderInfo' | 'packageBarcode' | 'sender' | 'custom'
 export type ShippingLabelField = 'trackingNumber' | 'packageNumber' | 'orderNumber' | 'customerName' | 'address' | 'cargoProvider' | 'senderName' | 'senderAddress' | 'customerEmail'
@@ -203,7 +204,7 @@ export function defaultShippingLabelBlockPosition(kind: ShippingLabelBlockKind, 
 }
 
 export const defaultShippingLabelSettings: ShippingLabelSettings = {
-  senderName: 'Ravencia MarketplaceHub',
+  senderName: '', // the workspace's own name until one is saved (normalizeShippingLabelSettings)
   senderAddress: '',
   defaultFormat: 'a4',
   showA4Button: true,
@@ -307,7 +308,7 @@ export function normalizeShippingLabelSettings(raw: unknown): ShippingLabelSetti
   const value = raw && typeof raw === 'object' ? raw as Partial<ShippingLabelSettings> : {}
   const a4LabelsPerPage = value.a4LabelsPerPage === 2 || value.a4LabelsPerPage === 4 ? value.a4LabelsPerPage : 1
   return {
-    senderName: typeof value.senderName === 'string' ? value.senderName.slice(0, 120) : defaultShippingLabelSettings.senderName,
+    senderName: typeof value.senderName === 'string' ? value.senderName.slice(0, 120) : workspaceName().slice(0, 120),
     senderAddress: typeof value.senderAddress === 'string' ? value.senderAddress.slice(0, 500) : defaultShippingLabelSettings.senderAddress,
     defaultFormat: value.defaultFormat === 'sticker' ? 'sticker' : 'a4',
     showA4Button: value.showA4Button !== false,

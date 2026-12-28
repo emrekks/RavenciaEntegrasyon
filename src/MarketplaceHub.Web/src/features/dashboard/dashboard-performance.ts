@@ -9,6 +9,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { dateRangePresets } from '../../shared/date-range'
 import { newChangeText } from '../../shared/components/ChangePill'
 import { roundPercent } from '../../shared/percent-rounding'
+import { fileNamePart, workspaceFileName } from '../../shared/workspace'
 
 export type PerformanceRow = { day: string; connectionId: string; currency: string; amount: number; orderCount: number; productQuantity: number; packageCount: number; returnedAmount: number; returnedOrderCount: number }
 export type Performance = ApiAnswer<'getDashboardPerformance'>
@@ -116,7 +117,6 @@ export function channelTotals(performance: Performance, currency: string): Chann
 
 const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`
 const amountText = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const slug = (value: string) => value.toLocaleLowerCase('tr-TR').replace(/[ıİ]/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'magaza'
 
 /** The report file: one row per day and currency of the chosen period and store, the day exactly as the server sent it. */
 export function revenueReport(performance: Performance, channel: string, channelName: string) {
@@ -127,7 +127,7 @@ export function revenueReport(performance: Performance, channel: string, channel
     .map(point => [point.day.slice(0, 10), currency, amountText(point.amount), point.orderCount, point.productQuantity, point.packageCount, amountText(point.returnedAmount), point.returnedOrderCount]))
   rows.sort((left, right) => String(left[0]).localeCompare(String(right[0])) || String(left[1]).localeCompare(String(right[1])))
   const content = String.fromCharCode(0xfeff) + `${[header, ...rows].map(row => row.map(csvCell).join(';')).join('\r\n')}`
-  const name = `ravencia-ciro-${performance.from}_${performance.to}-${channel === 'ALL' ? 'tum-platformlar' : slug(channelName)}.csv`
+  const name = workspaceFileName(`ciro-${performance.from}_${performance.to}-${channel === 'ALL' ? 'tum-platformlar' : fileNamePart(channelName, 'magaza')}.csv`)
   return { name, content, columns: header }
 }
 

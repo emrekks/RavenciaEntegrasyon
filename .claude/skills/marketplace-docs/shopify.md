@@ -208,4 +208,4 @@ _ORDER_INVOICE_RECONCILIATION, _WEBHOOK_INGEST, _ORDER_CSV_IMPORT. Returns use t
 
 ## Model link (Model Kaydı Faz 2, 14 Nov 2026)
 - Model-level id = the Shopify product id (a multi-colour model is one product, which no colour card's link holds).
-  Live: 190 rows. Publication still upserts by handle (`ShopifyHandle`); the model link is not read by the writer.
+  Live: 190 rows. Publication still upserts by handle (`ShopifyHandle`: the workspace's code, then the model or the card; the vendor of a card without a brand is the workspace's name); the model link is not read by the writer.

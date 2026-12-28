@@ -684,7 +684,7 @@ Marka Eşleme'de de geçerlidir; 13 Kas, `mapping-workspace.css`):\n
    satır. Durum: **Aktif**, **Kontrol Bekliyor**, **Zorunlu Alan Eksik**. **Aktif** yalnız zorunlu **alan** eşlemesine
    bakar, değer eşlemesine bakmaz; "yayına hazır" demek değildir (`ReferenceDataService.cs` › `ListMappingsAsync`).
 
-**Dışa Aktar / İçe Aktar**: kategori, seçenek, özellik ve eşlemeleri JSON yedeği olarak `ravencia-eslestirme-yedegi.json`
+**Dışa Aktar / İçe Aktar**: kategori, seçenek, özellik ve eşlemeleri JSON yedeği olarak `<çalışma alanı>-eslestirme-yedegi.json`
 dosyasına yazar ve geri yükler. İçe aktarma penceresinin seçenekleri: Kategoriler, Ürün Seçenekleri, Ürün Özellikleri,
 Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`). Yedek üç okumadan yazılır: kayıtlı eşleştirmeler, panel
 kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığında **Dışa Aktar** kapalıdır ve nedeni düğmenin

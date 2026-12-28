@@ -145,7 +145,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
                     event => updateField('baseSku', event.target.value)
                   }
                     placeholder={
-                    automaticBarcodeGeneration ? '' : 'RAV-BLUZ'
+                    automaticBarcodeGeneration ? '' : 'BLUZ-001'
                   }
                     disabled={
                     automaticBarcodeGeneration

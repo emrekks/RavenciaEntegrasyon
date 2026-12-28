@@ -105,12 +105,12 @@ describe('dashboard performance', () => {
   it('exports the chosen period and store with its counts and the day as sent', () => {
     const report = revenueReport(performance([row('2026-10-20', 'ty-2', 1234.5, { orderCount: 3, productQuantity: 4, packageCount: 2, returnedAmount: 10, returnedOrderCount: 1 })]), 'ty-2', 'Trendyol İkinci')
 
-    expect(report.name).toBe('ravencia-ciro-2026-10-19_2026-10-20-trendyol-ikinci.csv')
+    expect(report.name).toBe('panel-ciro-2026-10-19_2026-10-20-trendyol-ikinci.csv')
     expect(report.content.charCodeAt(0)).toBe(0xfeff)
     const lines = report.content.slice(1).split('\r\n')
     expect(lines[0]).toBe('"Tarih";"Para Birimi";"Ciro (İadeler Dahil)";"Sipariş (İadeler Dahil)";"Ürün Adedi";"Paket";"İade Tutarı";"İade Sipariş"')
     expect(lines[2]).toBe('"2026-10-20";"TRY";"1.244,50";"3";"4";"2";"10,00";"1"')
-    expect(revenueReport(performance([]), 'ALL', '').name).toBe('ravencia-ciro-2026-10-19_2026-10-20-tum-platformlar.csv')
+    expect(revenueReport(performance([]), 'ALL', '').name).toBe('panel-ciro-2026-10-19_2026-10-20-tum-platformlar.csv')
   })
 })
 

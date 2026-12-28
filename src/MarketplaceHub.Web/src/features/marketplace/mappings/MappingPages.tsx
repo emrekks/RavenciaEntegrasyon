@@ -47,6 +47,7 @@ import { useMappingNotificationConnection, MappingDeleteIcon, type LocalCategory
 import { CategoryAttributeWorkspaceModal, SavedCategoryCell, PanelAttributeLibraryBuilder, CategoryAttributeWorkspace } from './mapping-pages/CategoryAttributeWorkspace'
 import { BrandMappingPage } from './mapping-pages/BrandMappingPage'
 import { ReferenceListShrinkNotices } from './brand-list-shrink'
+import { workspaceFileName } from '../../../shared/workspace'
 export { SearchableSelect } from './mapping-pages/mapping-shared'
 export { ProductCategoryFieldsDialog } from './mapping-pages/CategoryAttributeWorkspace'
 export { OptionMappingCard, WebColorMappingCard } from './mapping-pages/ValueMappingEditors'
@@ -250,7 +251,7 @@ function CategoryMappingWorkspace() {
       const allAttributes = localAttributes.data?.items ?? []
       const selectedAttributes = allAttributes.filter(attribute => exportSelection.options && isOptionAttribute(attribute) || exportSelection.attributes && !isOptionAttribute(attribute))
       const bundle: MappingTransferBundle = { format: 'RAVENCIA_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), platformCode: selectedPlatformCode, categories: exportSelection.categories ? activeCategories : [], attributes: selectedAttributes, categoryMappings: exportSelection.mappings ? savedMappings : [], attributeMappings, attributeValueMappings }
-      await saveText(JSON.stringify(bundle, null, 2), 'ravencia-eslestirme-yedegi.json', 'application/json;charset=utf-8')
+      await saveText(JSON.stringify(bundle, null, 2), workspaceFileName('eslestirme-yedegi.json'), 'application/json;charset=utf-8')
       setExportOpen(false)
       setNotice(`${bundle.categories.length} kategori, ${bundle.attributes.length} özellik ve ${bundle.categoryMappings.length + bundle.attributeMappings.length + bundle.attributeValueMappings.length} eşleşme dışa aktarıldı.`, 'success')
     } catch (reason) { if (!saveCancelled(reason)) setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setTransferBusy(false) }
@@ -281,7 +282,7 @@ function CategoryMappingWorkspace() {
     if (!file) return
     void file.text().then(text => {
       const parsed = JSON.parse(text) as Partial<MappingTransferBundle>
-      if (parsed.format !== 'RAVENCIA_MAPPING_BUNDLE' || parsed.version !== 1 || !Array.isArray(parsed.categories) || !Array.isArray(parsed.attributes)) throw new Error('Geçerli bir Ravencia eşleştirme yedeği seçin.')
+      if (parsed.format !== 'RAVENCIA_MAPPING_BUNDLE' || parsed.version !== 1 || !Array.isArray(parsed.categories) || !Array.isArray(parsed.attributes)) throw new Error('Panelden indirilen bir eşleştirme yedeği seçin.')
       setTransferBundle({ format: 'RAVENCIA_MAPPING_BUNDLE', version: 1, exportedAt: parsed.exportedAt ?? new Date().toISOString(), platformCode: parsed.platformCode, categories: parsed.categories, attributes: parsed.attributes, categoryMappings: parsed.categoryMappings ?? [], attributeMappings: parsed.attributeMappings ?? [], attributeValueMappings: parsed.attributeValueMappings ?? [] })
       setTransferOpen(true)
     }).catch(reason => setNotice(reason instanceof Error ? reason.message : 'Eşleştirme yedeği okunamadı.', 'error'))

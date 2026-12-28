@@ -279,7 +279,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
           <label className="ss-fld"><small>Ad Soyad</small><input className="ss-in" required maxLength={160} autoComplete="off" value={displayName} onChange={event => setDisplayName(event.target.value)} data-autofocus /></label>
           <label className="ss-fld">
             <small>E-posta</small>
-            <input className="ss-in" type="email" inputMode="email" required maxLength={256} autoComplete="off" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="ad@ravencia.com" />
+            <input className="ss-in" type="email" inputMode="email" required maxLength={256} autoComplete="off" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="ad@example.com" />
           </label>
         </div>
         <div className="ss-fld"><small>Rol</small><PanelSelect ariaLabel="Rol" value={role} onChange={setRole} options={roles.map(value => ({ value, label: userRoleLabels[value] }))} /><span className="ss-help">{userRoleHints[role]}</span></div>

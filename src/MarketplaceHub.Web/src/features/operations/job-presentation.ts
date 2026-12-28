@@ -187,7 +187,7 @@ export function jobPresentation(jobType: string, resource?: string | null): JobP
   return reference ? { ...base, ...reference } : base
 }
 
-// The platform the job talks to, as the server names it; "Ravencia" is the panel's own work.
+// The platform the job talks to, as the server names it; "Panel" is the panel's own work.
 const platformFromType = (jobType: string) => {
   const type = jobType.toUpperCase()
   if (type.includes('EFATURAM') || /^INVOICE_(SUBMIT|RECONCILE|DOCUMENT_FETCH|CANCELLATION)$/.test(type)) return platformDisplayNames.TRENDYOL_EFATURAM
@@ -197,7 +197,7 @@ const platformFromType = (jobType: string) => {
 
 /** "N11 Yeni Siparişler", "Trendyol Marka Listesi"; the panel's own jobs carry no platform: "Görsel Arşivi". */
 export function jobTitle(jobType: string, platform?: string | null, resource?: string | null) {
-  const name = platform && platform !== 'Ravencia' ? platform : platformFromType(jobType)
+  const name = platform && platform !== 'Panel' ? platform : platformFromType(jobType)
   const { title } = jobPresentation(jobType, resource)
   return name ? `${name} ${title}` : title
 }

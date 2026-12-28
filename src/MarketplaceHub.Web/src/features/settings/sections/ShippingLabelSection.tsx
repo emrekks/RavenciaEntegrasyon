@@ -414,5 +414,5 @@ function designerPaperStyle(layout: ShippingLabelBlock[], size: { width: number;
 const shippingPreviewValues: ShippingLabelValues = {
   trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '#11700000009',
   customerName: 'Örnek Müşteri', address: 'Örnek Mah. Uzun Deneme Cad. Test Sok. No:1 D:2\nÖrnek Semt / Örnek İlçe / İstanbul',
-  cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '403. Cad. No:24/2\nKarşıyaka / İzmir', customerEmail: 'musteri@example.com'
+  cargoProvider: 'Trendyol Express', senderName: 'Örnek Mağaza', senderAddress: 'Deneme Cad. No:12/3\nÖrnek İlçe / İzmir', customerEmail: 'musteri@example.com'
 }
