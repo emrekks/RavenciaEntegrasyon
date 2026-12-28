@@ -132,8 +132,11 @@ public sealed class HepsiburadaCatalogShareTests
     {
         var asked = 0;
         var services = new ServiceCollection();
-        services.AddTestDbContext(options => { asked++; options.UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1", npgsql => npgsql.EnableRetryOnFailure(1, TimeSpan.FromMilliseconds(1), null)); });
+        services.AddTestDbContext(options => { asked++; options.UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1"); });
         await using var provider = services.BuildServiceProvider();
+        // The model is built first: its time would run out the read's own, and the refused connection would never be met.
+        await using (var scope = provider.CreateAsyncScope()) _ = scope.ServiceProvider.GetRequiredService<AppDbContext>().Model;
+        asked = 0;
         var share = new HepsiburadaCatalogShare(provider.GetRequiredService<IServiceScopeFactory>(), new TenantQuotas(true, TimeProvider.System), TimeProvider.System);
         Assert.Empty(await share.BucketsAsync(Host, CancellationToken.None));
         Assert.Empty(await share.BucketsAsync(Host, CancellationToken.None));
