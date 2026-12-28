@@ -85,6 +85,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // eligible row), and the tenant fairness order is applied to those: one tenant's hundreds of older jobs can no longer fill the
         // whole candidate list and keep the other tenants out of it. The status, availability and attempt conditions are repeated on
         // the locked row so a row another slot leased meanwhile is re-checked after its lock is taken.
+        // Whose jobs wait now for the installation's share of the slots or for their own limit (TenantJobShare).
+        var share = await TenantJobShare.OfAsync(db, attemptStart?.Lane, now, cancellationToken);
         var job = !await JobFleetSlots.HasRoomAsync(db, laneSlots, now, cancellationToken) ? null : await db.IntegrationJobs.FromSqlInterpolated($"""
             WITH busy AS (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
@@ -157,7 +159,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             queued_tenants AS (
                 SELECT DISTINCT queued."TenantId", CASE WHEN {fair} THEN queued."ConnectionId" END AS "ConnectionId"
                 FROM integration.jobs queued
-                WHERE queued."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND queued."AvailableAt" <= {now}
+                WHERE queued."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND queued."AvailableAt" <= {now} AND queued."TenantId" <> ALL({share.Waits}::uuid[]) AND (cardinality({share.Only}::uuid[]) = 0 OR queued."TenantId" = ANY({share.Only}::uuid[]))
                   AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = queued."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})),
             picks AS (
                 SELECT tenant_pick.*
@@ -344,7 +346,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             LIMIT 1
             """).AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").SingleOrDefaultAsync(cancellationToken);
         if (job is null) { await transaction.CommitAsync(cancellationToken); return null; }
-        return await TakeLeaseAsync(job, leaseDuration, attemptStart, now, transaction, cancellationToken);
+        return await TakeLeaseAsync(job, leaseDuration, attemptStart, share, now, transaction, cancellationToken);
     }
 
     // The lease's READ COMMITTED transaction. Second worker A4: with more than one worker copy (acrossProcesses: the lease applies
@@ -362,9 +364,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
     // The row the lease query locked becomes this run's lease: its state, its attempt row (with the waits measured for it) and, on
     // its first lease, its "started" event, saved and committed in the lease's transaction. Moved out of TryLeaseAsync as is.
-    private async Task<LeasedJob> TakeLeaseAsync(IntegrationJob job, TimeSpan leaseDuration, JobAttemptStart? attemptStart, DateTimeOffset now,
+    private async Task<LeasedJob> TakeLeaseAsync(IntegrationJob job, TimeSpan leaseDuration, JobAttemptStart? attemptStart, TenantJobShare share, DateTimeOffset now,
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
+        db.Quotas?.TellWouldWait(share, job.TenantId, attemptStart?.Lane);
         var token = TokenHasher.NewToken();
         var firstLease = job.StartedAt is null;
         var queueWait = QueueWait(job, now);

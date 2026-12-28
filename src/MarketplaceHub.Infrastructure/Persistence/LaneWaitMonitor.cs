@@ -102,11 +102,13 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
 
         var recorder = new IssueRecorder(db);
         var changed = 0;
+        // A workspace whose jobs wait for its own limit (TenantJobShare) waits for that, not for a slot.
+        var ownLimit = await TenantJobShare.WaitsForOwnLimitAsync(db, now, cancellationToken);
         foreach (var lane in looked)
         {
             using var part = db.ServeTenant(lane.TenantId);
             var key = LaneWaitTargets.IssueKey(lane.Lane);
-            switch (alarm.Observe(lane.TenantId, lane.Lane, lane.Breached, open.Contains((lane.TenantId, key)), now))
+            switch (alarm.Observe(lane.TenantId, lane.Lane, lane.Breached && ownLimit?.Invoke(lane.TenantId, lane.Lane) != true, open.Contains((lane.TenantId, key)), now))
             {
                 case LaneAlarmTransition.Open:
                     await recorder.RecordAsync(lane.TenantId, key, LaneWaitTargets.IssueCode,

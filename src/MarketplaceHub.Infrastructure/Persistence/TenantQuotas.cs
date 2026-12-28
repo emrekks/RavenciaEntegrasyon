@@ -21,17 +21,43 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(1);
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
-    private readonly ConcurrentDictionary<Guid, (WorkspaceLimits? Limits, DateTimeOffset ReadAt)> _limits = new();
+    private readonly ConcurrentDictionary<Guid, (WorkspaceLimits? Limits, long ReadAt)> _limits = new();
+    private readonly ConcurrentDictionary<(Guid TenantId, string Lane), long> _told = new();
+    private volatile HostBesideOthers? _besideOthers;
+
+    private sealed record HostBesideOthers(Guid? Host, long ReadAt);
+
+    internal bool Enforces => enforces;
+
+    // The installation's own workspace, when another one is open beside it; null: there is nobody to keep a share from.
+    internal async ValueTask<Guid?> HostBesideOthersAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        if (_besideOthers is { } kept && timeProvider.GetElapsedTime(kept.ReadAt) < KeptFor) return kept.Host;
+        var readAt = timeProvider.GetTimestamp();
+        var host = await HostWorkspace.FindAsync(db, cancellationToken);
+        if (host is not null && !await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id != host && tenant.Status == RecordStatus.Active, cancellationToken)) host = null;
+        _besideOthers = new(host, readAt);
+        return host;
+    }
+
+    // Counting only: a job started that the share would have kept waiting. Told at most every five minutes for a workspace and a lane.
+    internal void TellWouldWait(TenantJobShare share, Guid tenantId, string? lane)
+    {
+        if (enforces || lane is null || !share.Holds(tenantId)
+            || _told.TryGetValue((tenantId, lane), out var last) && timeProvider.GetElapsedTime(last) < TimeSpan.FromMinutes(5)) return;
+        _told[(tenantId, lane)] = timeProvider.GetTimestamp();
+        logger?.LogInformation("Workspace limits (counting only): a job of lane {Lane} of workspace {TenantId} started that would have waited for its share", lane, tenantId);
+    }
 
     // Null: no limit.
     internal async Task<WorkspaceLimits?> LimitsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
-        if (_limits.TryGetValue(tenantId, out var kept) && now - kept.ReadAt < KeptFor) return kept.Limits;
+        if (_limits.TryGetValue(tenantId, out var kept) && timeProvider.GetElapsedTime(kept.ReadAt) < KeptFor) return kept.Limits;
+        var readAt = timeProvider.GetTimestamp();
         var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
         var limits = tenant is null || await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken) is not { } package ? null
             : (await OwnAsync(db, tenantId, cancellationToken)).Over(package.Limits);
-        _limits[tenantId] = (limits, now);
+        _limits[tenantId] = (limits, readAt);
         return limits;
     }
 
