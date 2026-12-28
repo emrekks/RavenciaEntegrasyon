@@ -226,6 +226,7 @@ public static class ProductModelLinkCapture
             && pending.FieldChanges.Count == 0 && pending.CodeChanges.Count == 0) return;
         foreach (var tenantId in pending.FieldChanges.Keys.Concat(pending.CodeChanges.Keys).Distinct().Order())
         {
+            using var part = db.ServeTenantIfNone(tenantId);
             var productIds = (pending.FieldChanges.GetValueOrDefault(tenantId)?.Keys ?? Enumerable.Empty<Guid>())
                 .Concat(pending.CodeChanges.GetValueOrDefault(tenantId)?.Keys ?? Enumerable.Empty<Guid>())
                 .Concat(pending.ProductIds.GetValueOrDefault(tenantId) ?? []).Distinct().ToArray();
@@ -282,6 +283,7 @@ public static class ProductModelLinkCapture
         foreach (var (model, _) in pending.FreshPairs) db.Entry(model).State = EntityState.Detached;
         foreach (var tenant in pending.FreshPairs.GroupBy(x => x.Card.TenantId))
         {
+            using var part = db.ServeTenantIfNone(tenant.Key);
             var ids = tenant.Select(x => x.Card.Id).ToArray();
             var links = await db.Products.AsNoTracking().Where(x => x.TenantId == tenant.Key && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.FamilyId, cancellationToken);
             foreach (var (_, card) in tenant)

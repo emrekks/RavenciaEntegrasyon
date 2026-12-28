@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha 7003047BA359E88F
+statements 90 sha 5108498018D967B6
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

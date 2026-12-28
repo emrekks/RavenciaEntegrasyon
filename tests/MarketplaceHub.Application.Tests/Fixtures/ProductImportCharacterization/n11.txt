@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 229 sha 9FE065D678BC3E00
+statements 229 sha ED584E55681368DA
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -68,7 +68,7 @@ statements 141 sha 5B49F16CEBF008CA
 payload {"newOnly":true}
 result Succeeded - -
 reads 0~
-statements 159 sha 27561FBD970B0B2C
+statements 159 sha E11C215F471C4E33
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

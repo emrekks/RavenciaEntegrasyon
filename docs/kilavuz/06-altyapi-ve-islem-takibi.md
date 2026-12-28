@@ -535,6 +535,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Düzeldi" gider, saatlik 
 yeniden denenir; disk dolup durum yazılamasa da alarm aynı kurallarla gider (sayaçlar bellekte tutulur). Okuması hiç tamamlanmamış yeni mağazada
 süre, ilk aktarımının bittiği andan sayılır; aktarım sürerken uyarı verilmez (`OrderReadStalls.cs` › `JudgeAsync`). Stok ve fiyat kontrolünün durması
 healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
+Kiracı ayrımının durdurduğu işlem de ayrı bir olaydır: ilk turda alarm gider, sürdükçe en çok saatte bir (`docs/CI-CD-DEPLOY.md`, `enforce`).
 
 **Yedekler**
 

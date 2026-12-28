@@ -89,8 +89,15 @@ internal static class ChannelOfferSendMarks
 
     // What the save step did until phase F5a, unchanged: the offers of the targets, loaded in one query, are unsent unless the same
     // unit of work wrote their marks itself.
-    private static async Task ResetAsync(AppDbContext db, HashSet<(Guid TenantId, Guid ConnectionId, Guid VariantId)> targets, CancellationToken cancellationToken) =>
-        ResetLoaded(db, await Candidates(db, targets).ToListAsync(cancellationToken), targets);
+    // A save outside every scope may hold links of several tenants: each tenant's offers are read in its own part.
+    private static async Task ResetAsync(AppDbContext db, HashSet<(Guid TenantId, Guid ConnectionId, Guid VariantId)> targets, CancellationToken cancellationToken)
+    {
+        foreach (var own in targets.GroupBy(target => target.TenantId))
+        {
+            using var part = db.ServeTenantIfNone(own.Key);
+            ResetLoaded(db, await Candidates(db, [.. own]).ToListAsync(cancellationToken), targets);
+        }
+    }
 
     internal static IQueryable<ChannelOffer> Candidates(AppDbContext db, IReadOnlyCollection<(Guid TenantId, Guid ConnectionId, Guid VariantId)> targets)
     {
