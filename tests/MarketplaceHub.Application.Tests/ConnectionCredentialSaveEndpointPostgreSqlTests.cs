@@ -125,6 +125,7 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         await db.OperationalIssues.Where(x => x.ConnectionId == seed.ConnectionId).ExecuteDeleteAsync();
         await db.PlatformCredentials.Where(x => x.ConnectionId == seed.ConnectionId).ExecuteDeleteAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"ConnectionId\" = {seed.ConnectionId}");
+        await db.StoreClaims.Where(x => x.ConnectionId == seed.ConnectionId).ExecuteDeleteAsync();
         await db.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteDeleteAsync();
     }
 
