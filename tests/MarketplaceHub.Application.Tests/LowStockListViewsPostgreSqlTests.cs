@@ -120,4 +120,52 @@ public sealed class LowStockListViewsPostgreSqlTests(PostgreSqlTenantIsolationFi
             }
         }
     }
+
+    // The live check that says what the window should show (.github/live-checks/low-stock.sql) counts what the window counts:
+    // the models, cards and sold-out variants of the LOW list; a draft adds nothing, and a sold-out variant whose model holds
+    // the same options again with stock is told apart.
+    [PostgreSqlFact]
+    public async Task TheLiveCheckCountsWhatTheWindowShows()
+    {
+        await using var db = fixture.CreateContext();
+        var before = await LiveCheckAsync(db);
+        var tenantId = await SeedAsync(db);
+        var draft = await db.Products.Where(product => product.TenantId == tenantId && product.Title == "LS200 Vizon").SingleAsync();
+        draft.Status = ProductStatus.Draft;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var low = await ListAllAsync(db, tenantId, "LOW", 200);
+        var after = await LiveCheckAsync(db);
+        Assert.NotEmpty(low);
+        Assert.Equal([low.Select(view => view.FamilyKey).Distinct().Count(), low.Count, low.SelectMany(view => view.Variants).Count(variant => variant.OnHand <= 0m), 0L],
+            after.Zip(before, (now, then) => now - then));
+
+        // A second card of a colour, its variants with the options of the first one's, all in stock.
+        var soldOut = low[0].Variants.Count(variant => variant.OnHand <= 0m);
+        var source = await db.Products.AsNoTracking().SingleAsync(product => product.Id == low[0].Id);
+        var twin = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = source.Title, Description = "", BrandId = source.BrandId, FamilyId = source.FamilyId, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+        db.Products.Add(twin);
+        foreach (var variant in low[0].Variants)
+        {
+            var copy = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = twin.Id, Sku = $"{variant.Sku}-2", SkuNormalized = $"{variant.Sku}-2".ToUpperInvariant(), ModelCode = variant.ModelCode, OptionSignature = variant.OptionSignature, Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+            db.ProductVariants.Add(copy);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = copy.Id, LocationCode = "MAIN", OnHand = 1m, Available = 1m, ProjectionVersion = 1, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+        Assert.Equal(soldOut, (await LiveCheckAsync(db))[3] - after[3]);
+    }
+
+    private static async Task<long[]> LiveCheckAsync(AppDbContext db)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MarketplaceHub.sln"))) directory = directory.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, ".github", "live-checks", "low-stock.sql"));
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetInt64)];
+    }
 }

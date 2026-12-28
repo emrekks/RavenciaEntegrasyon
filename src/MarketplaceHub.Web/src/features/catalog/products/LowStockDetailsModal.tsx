@@ -225,24 +225,28 @@ const LowStockModelCard = memo(function LowStockModelCard({
 
 // Two lists: Düşük Stok Renkleri (a colour with at least half its variants sold out, a whole colour too, while the model
 // still has stock: the products page's low-stock count)
-// and Tükenen Varyantlar (any variant sold out, a whole colour too, while the model still has stock, read when its tab is opened).
-export function LowStockDetailsModal({ products: lowProducts, loading: lowLoading, error: lowError, onClose, onImageClick }: { products: Product[]; loading: boolean; error: unknown; onClose: () => void; onImageClick: ImageClick }) {
+// and Tükenen Varyantlar (any variant sold out, a whole colour too, while the model still has stock).
+// A list is read when its tab is opened and dropped when the tab or the window closes (gcTime 0): a list kept from the last
+// opening stood on screen as today's until the new one arrived, a colour that has stock again listed as sold out.
+const lists = {
+  LOW: { queryKey: queryKeys.products('low-stock-details'), path: '/products?stock=LOW' },
+  GAP: { queryKey: queryKeys.products('sold-out-variant-details'), path: '/products?stock=GAP' }
+}
+export function LowStockDetailsModal({ onClose, onImageClick }: { onClose: () => void; onImageClick: ImageClick }) {
   const [mode, setMode] = useState<'LOW' | 'GAP'>('LOW')
-  const gapQuery = useQuery({
-    queryKey: queryKeys.products('sold-out-variant-details'),
-    queryFn: ({ signal }) => loadAllPages<ProductListItem>('/products?stock=GAP', { limit: 200, signal }).then(readProductListPage),
-    enabled: mode === 'GAP',
-    staleTime: 15_000
-  })
-  const gapProducts = gapQuery.data?.items
-  // Each tab's models are grouped and indexed once per answer, so switching back to a tab reuses them.
-  const lowIndex = useMemo(() => indexGroups(lowProducts), [lowProducts])
-  const gapIndex = useMemo(() => indexGroups(gapProducts ?? noProducts), [gapProducts])
   const low = mode === 'LOW'
-  const products = low ? lowProducts : gapProducts ?? noProducts
-  const indexed = low ? lowIndex : gapIndex
-  const loading = low ? lowLoading : gapQuery.isLoading
-  const error = low ? lowError : gapQuery.error
+  const query = useQuery({
+    queryKey: lists[mode].queryKey,
+    queryFn: ({ signal }) => loadAllPages<ProductListItem>(lists[mode].path, { limit: 200, signal }).then(readProductListPage),
+    staleTime: 15_000,
+    gcTime: 0,
+    refetchOnWindowFocus: true
+  })
+  const products = query.data?.items ?? noProducts
+  // The models are grouped and indexed once per answer.
+  const indexed = useMemo(() => indexGroups(products), [products])
+  const error = query.error
+  const loading = query.isPending && !error
   const [search, setSearchValue] = useState('')
   const [categoryFilter, setCategoryValue] = useState('')
   // The list comes newest first (like the products page), so a model's rank is its newest card's place in it.

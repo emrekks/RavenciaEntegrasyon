@@ -72,9 +72,10 @@ const cards = () => [...document.querySelectorAll<HTMLElement>('.rr-lowgrid > .r
 const settle = () => settleWhileBusy(busyClient, 1, 10)
 async function renderModal(products: Product[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['products', 'low-stock-details'], { items: products })
   busyClient = client
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={products} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
   await settle()
 }
 async function type(value: string) {

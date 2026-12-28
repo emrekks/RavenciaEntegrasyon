@@ -22,7 +22,7 @@ on:
       query:
         description: "sql: which checked-in query (.github/live-checks)"
         type: choice
-        options: [jobs-by-status, open-issues, platform-administrators, store-claims, tenant-links, tenant-names]
+        options: [jobs-by-status, low-stock, open-issues, platform-administrators, store-claims, tenant-links, tenant-names]
         default: jobs-by-status
 
 permissions:
