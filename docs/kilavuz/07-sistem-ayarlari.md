@@ -429,7 +429,7 @@ _Son doğrulama: 9 Aralık 2026._
     Yöneticinin kendi hesabı buradan sıfırlanmaz.
   - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
     kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
-    dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. İlk dördü aşağıdaki "Sınırların sorulması" ile okunur; öteki dördü yalnız kayıtlıdır.
+    dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. İlk dördü aşağıdaki "Sınırların sorulması", aynı anda çalışan iş onun altındaki kural ile okunur; öteki üçü yalnız kayıtlıdır.
     `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
     değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
     geçer, okunan sürümün üstüne yazılır, parola ve doğrulama kodu yeniden sorulur, işlem geçmişinde görünür. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
@@ -444,6 +444,10 @@ _Son doğrulama: 9 Aralık 2026._
     kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda yapılan iki ekleme son yeri birlikte kullanabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
     sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
     fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
+  - **Aynı anda çalışan iş ve kurulumun payı** (`TenantJobShare.cs`, aynı anahtar): Worker'ın 20 iş yerinden öteki çalışma alanları birlikte en çok 12'sini tutar, 8'i hep kurulumun kendi alanına kalır. Bunun içinde bir çalışma alanı
+    kendi sınırı kadar iş çalıştırır; uzun işleri (toplu gönderim, katalog, arka plan, ilk çekim) bir eksiğini kullanır, son yer sipariş, iade, stok ve fiyata kalır. Kullanıcının düğmeye basıp beklediği iş kendi sınırına takılmaz.
+    İlk çekimi aynı anda tek çalışma alanı yapar. Hiçbir iş silinmez: sırada bekler. Sayım bütün Worker kopyalarını kapsar; istek içinde çalışan işler sayılmaz. `shadow` bekleteceği işi yine başlatır ve günlüğe yazar
+    ("Workspace limits (counting only): a job of lane …", çalışma alanı ve şerit başına en çok 5 dakikada bir). Başka açık çalışma alanı yoksa hiçbir şey sorulmaz. Kendi sınırını bekleyen iş şerit bekleme alarmı açmaz.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |
