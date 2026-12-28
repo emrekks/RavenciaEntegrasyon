@@ -120,4 +120,55 @@ public sealed class LowStockListViewsPostgreSqlTests(PostgreSqlTenantIsolationFi
             }
         }
     }
+
+    // The live check that says what the window should show (.github/live-checks/low-stock.sql) counts what the window counts: the
+    // models, colours and sold-out variants of the LOW list; a draft adds nothing, a card of several colours counts by its low
+    // colours, and a sold-out variant whose model holds the same options again with stock is told apart.
+    [PostgreSqlFact]
+    public async Task TheLiveCheckCountsWhatTheWindowShows()
+    {
+        await using var db = fixture.CreateContext();
+        var before = await LiveCheckAsync(db);
+        var tenantId = await SeedAsync(db);
+        var draft = await db.Products.Where(product => product.TenantId == tenantId && product.Title == "LS200 Vizon").SingleAsync();
+        draft.Status = ProductStatus.Draft;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var low = await ListAllAsync(db, tenantId, "LOW", 200);
+        var after = await LiveCheckAsync(db);
+        Assert.NotEmpty(low);
+        long soldOut = low.SelectMany(view => view.Variants).Count(variant => variant.OnHand <= 0m);
+        Assert.Equal([low.Select(view => view.FamilyKey).Distinct().Count(), low.Count, soldOut, low.Count, 0L, soldOut, 0L], after.Zip(before, (now, then) => now - then));
+
+        // One more card of a low model: a colour of the first card again, all in stock, one sold out in every size and one in a single size.
+        var source = await db.Products.AsNoTracking().SingleAsync(product => product.Id == low[0].Id);
+        var signatures = low[0].Variants.Select(variant => (variant.OptionSignature, Stock: 1m))
+            .Concat([("Renk: Pudra | Beden: S", 0m), ("Renk: Pudra | Beden: M", 0m), ("Renk: Petrol | Beden: S", 0m), ("Renk: Petrol | Beden: M", 1m), ("Renk: Petrol | Beden: L", 1m)]);
+        var many = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = source.Title, Description = "", BrandId = source.BrandId, FamilyId = source.FamilyId, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+        db.Products.Add(many);
+        foreach (var (signature, stock) in signatures)
+        {
+            var sku = $"MANY-{Guid.NewGuid():N}";
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = many.Id, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), ModelCode = low[0].ModelCode, OptionSignature = signature, Status = ProductStatus.Active, CreatedAt = source.CreatedAt, UpdatedAt = source.CreatedAt, Version = 1 };
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = stock, Available = stock, ProjectionVersion = 1, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+        Assert.Equal([0L, 1L, 2L, 1L, 1L, 3L, low[0].Variants.Count(variant => variant.OnHand <= 0m)], (await LiveCheckAsync(db)).Zip(after, (now, then) => now - then));
+        Assert.Contains(many.Id, (await ListAllAsync(db, tenantId, "LOW", 200)).Select(view => view.Id));
+    }
+
+    private static async Task<long[]> LiveCheckAsync(AppDbContext db)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MarketplaceHub.sln"))) directory = directory.Parent;
+        var sql = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, ".github", "live-checks", "low-stock.sql"));
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetInt64)];
+    }
 }
