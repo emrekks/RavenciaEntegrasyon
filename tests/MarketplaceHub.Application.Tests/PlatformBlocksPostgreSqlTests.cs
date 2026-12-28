@@ -1,0 +1,205 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Tenant plan 5.2 (PlatformBlocks): a marketplace that blocks the server's one address holds every workspace's stores, one account's own
+// refusal holds only that store, and nobody holds the installation's own.
+[Collection("postgres-integration")]
+public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Blocked = "PAZARAMA_GATEWAY_BLOCKED";
+    private const string Group = "orders";
+    private static readonly TimeSpan Quarter = TimeSpan.FromMinutes(15);
+
+    // Its own time, years ahead: a wait another test left behind is over by then.
+    private readonly PushClock clock = new(DateTimeOffset.UtcNow.AddYears(6));
+    private readonly string jobType = $"BLOCK_{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASecondWorkspacesRefusalHoldsTheOthers_NeverTheInstallation_OnlyOnceEnforced(bool enforced)
+    {
+        var (host, one, two, three) = (await SeedAsync(), await SeedAsync(), await SeedAsync(), await SeedAsync("PTTAVM"));
+        var third = await AddStoreAsync(three.Tenant, "PAZARAMA");
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforced, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            Assert.Null(await WaitAsync(third));
+            // The same work of another kind proves nothing.
+            await RefuseAsync(quotas, two, Blocked, Quarter, "products");
+            Assert.Null(await WaitAsync(third, "products"));
+
+            clock.Now += TimeSpan.FromMinutes(3);
+            await RefuseAsync(quotas, two, Blocked, Quarter);
+            Assert.Equal(enforced ? (clock.Now + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked) : null, await WaitAsync(third));
+            // The first one waits with them and stays evidence; the second keeps its own wait.
+            Assert.Equal((clock.Now + (enforced ? Quarter + PlatformBlockPolicy.OthersLater : Quarter - TimeSpan.FromMinutes(3)), Blocked), await WaitAsync(one.Store));
+            Assert.Equal((clock.Now + Quarter, Blocked), await WaitAsync(two.Store));
+            Assert.Null(await WaitAsync(host.Store));
+            Assert.Null(await WaitAsync(three.Store));
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
+    }
+
+    // The installation's own store asks first after its wait; refused again, the others go on waiting. A wait taken over from others is no
+    // evidence: a store refused after everybody's wait is over is alone again.
+    [PostgreSqlFact]
+    public async Task TheInstallationsOwnReadDecidesWhetherTheOthersWaitLonger()
+    {
+        var (host, one, two) = (await SeedAsync(), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            await RefuseAsync(quotas, host, Blocked, Quarter);
+            var first = clock.Now;
+            Assert.Equal((first + Quarter, Blocked), await WaitAsync(host.Store));
+            Assert.Equal((first + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked), await WaitAsync(two.Store));
+
+            clock.Now += Quarter + TimeSpan.FromMinutes(1);
+            await RefuseAsync(quotas, host, Blocked, Quarter);
+            Assert.Equal(clock.Now + Quarter + PlatformBlockPolicy.OthersLater, (await WaitAsync(two.Store))!.Value.Until);
+
+            clock.Now += TimeSpan.FromMinutes(30);
+            await RefuseAsync(quotas, two, Blocked, Quarter);
+            Assert.True((await WaitAsync(one.Store))!.Value.Until < clock.Now);
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant); }
+    }
+
+    [PostgreSqlFact]
+    public async Task AQuotaCountedPerAddressHoldsEverybodyForItsOwnTime()
+    {
+        var (host, one) = (await SeedAsync("HEPSIBURADA"), await SeedAsync("HEPSIBURADA"));
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await RefuseAsync(quotas, one, "HEPSIBURADA_RATE_LIMITED", TimeSpan.FromSeconds(40));
+            Assert.Null(await WaitAsync(host.Store));
+            await RefuseAsync(quotas, one, "HEPSIBURADA_IP_RATE_LIMITED", TimeSpan.FromSeconds(50));
+            Assert.Equal((clock.Now.AddSeconds(50), "SHARED:HEPSIBURADA_IP_RATE_LIMITED"), await WaitAsync(host.Store));
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant); }
+    }
+
+    // Alone, the installation's stores wait as they always did and the bell says it once a day; a block of everybody is said once more.
+    [PostgreSqlFact]
+    public async Task TheInstallationHearsOfABlockOncePerDayAndKind()
+    {
+        var (host, one, two) = (await SeedAsync(), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            Assert.Equal(0, await TellAsync());
+            await RefuseAsync(quotas, host, "PAZARAMA_RATE_LIMITED", Quarter, "products");
+            Assert.Equal(0, await TellAsync());
+            await RefuseAsync(new TenantQuotas(enforces: false, clock), host, Blocked, Quarter);
+            Assert.Equal(1, await TellAsync());
+            Assert.Equal(0, await TellAsync());
+            await RefuseAsync(quotas, host, Blocked, Quarter);
+            Assert.Equal(1, await TellAsync());
+            await using var db = fixture.CreateContext();
+            var told = await db.PanelNotifications.AsNoTracking().Where(row => row.TenantId == host.Tenant).OrderBy(row => row.ClientKey).ToListAsync();
+            Assert.Equal(["all", "own"], told.Select(row => row.ClientKey.Split(':')[^1]));
+            Assert.All(told, row => Assert.Contains("Pazarama destek ekibine", row.Message, StringComparison.Ordinal));
+            Assert.All(told, row => Assert.Equal(PushKinds.JobErrors, PushKinds.Of(row.ClientKey)));
+            Assert.False(await db.PanelNotifications.AnyAsync(row => row.TenantId == one.Tenant || row.TenantId == two.Tenant));
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant); }
+    }
+
+    private async Task<int> TellAsync()
+    {
+        await using var db = Context(new TenantQuotas(enforces: true, clock));
+        return await PlatformBlocks.TellHostAsync(db, clock.Now, CancellationToken.None);
+    }
+
+    // A job of the store's, leased and ended with the marketplace's refusal, as the worker does it.
+    private async Task RefuseAsync(TenantQuotas quotas, (Guid Tenant, Guid Store) who, string code, TimeSpan wait, string group = Group)
+    {
+        await using (var seed = fixture.CreateContext())
+        {
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.connection_backoffs WHERE "ConnectionId" = {who.Store} AND "Reason" LIKE 'SHARED:%'""");
+            var id = Guid.CreateVersion7();
+            JobEnqueuer.Add(seed, new IntegrationJobRequest(who.Tenant, who.Store, jobType, "{}", $"block:{id:N}", "block-test", clock.Now.AddMinutes(-1)) { Id = id, Priority = 1, LockGroup = group });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = Context(quotas);
+        var leases = JobLeases.For(db, fixture.TokenHasher, clock);
+        var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobType: jobType);
+        if (leased is null)
+        {
+            // Its own earlier wait still runs: the same refusal met by a request that was under way.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.connection_backoffs WHERE "ConnectionId" = {who.Store} AND "LockGroup" = {group}""");
+            leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobType: jobType);
+        }
+        Assert.Equal(who.Tenant, leased!.TenantId);
+        Assert.True(await leases.CompleteAsync(leased.Id, leased.LeaseToken, new JobExecutionResult(JobCompletionKind.Retry, code, "Engellendi.", wait, null, RefundAttempt: true, BackOffConnection: true), CancellationToken.None));
+        await using var clean = fixture.CreateContext();
+        await clean.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"JobType\" = {jobType}");
+    }
+
+    private sealed record WaitRow(DateTimeOffset Until, string? Reason);
+
+    private async Task<(DateTimeOffset Until, string? Reason)?> WaitAsync(Guid store, string group = Group)
+    {
+        await using var db = fixture.CreateContext();
+        var row = (await db.Database.SqlQuery<WaitRow>($"""SELECT "Until", "Reason" FROM integration.connection_backoffs WHERE "ConnectionId" = {store} AND "LockGroup" = {group}""").ToListAsync()).SingleOrDefault();
+        return row is null ? null : (row.Until, row.Reason);
+    }
+
+    private AppDbContext Context(TenantQuotas quotas) => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
+        clock, new TenantQueryScope(TestDb.TenantFilterOn, checks: new TenantIsolationChecks(enforceWrites: true, enforceScope: true), quotas: quotas));
+
+    private async Task<(Guid Tenant, Guid Store)> SeedAsync(string platform = "PAZARAMA")
+    {
+        await using var db = fixture.CreateContext();
+        var tenant = ScheduledPolicyIsolationTests.NewTenant($"block-{Guid.NewGuid():N}"[..20]);
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync();
+        return (tenant.Id, await AddStoreAsync(tenant.Id, platform));
+    }
+
+    private async Task<Guid> AddStoreAsync(Guid tenantId, string platform)
+    {
+        await using var db = fixture.CreateContext();
+        var id = Guid.CreateVersion7();
+        db.PlatformConnections.Add(new PlatformConnection { Id = id, TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = "Engel", ExternalStoreId = id.ToString("N"), Status = "ACTIVE", ApiVersion = "V1" });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    private async Task MarkAsync(Guid host)
+    {
+        await using var db = fixture.CreateContext();
+        await HostMarker.SetAsync(db, host);
+    }
+
+    private async Task CleanupAsync(params Guid[] tenants)
+    {
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.connection_backoffs WHERE "ConnectionId" IN (SELECT "Id" FROM integration.platform_connections WHERE "TenantId" = ANY({tenants})) OR "Reason" LIKE 'SHARED:%'""");
+        foreach (var tenant in tenants)
+        {
+            await HostMarker.ForgetAsync(db, tenant);
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_attempts WHERE \"TenantId\" = {tenant}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.outbox_events WHERE \"TenantId\" = {tenant}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"TenantId\" = {tenant}");
+            await db.PanelNotifications.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
+            await db.PlatformConnections.Where(row => row.TenantId == tenant).ExecuteDeleteAsync();
+            await db.Tenants.Where(row => row.Id == tenant).ExecuteDeleteAsync();
+        }
+    }
+}

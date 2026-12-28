@@ -35,6 +35,7 @@ internal static class RawSqlTenantInventory
         new(P + "OrphanedOperationalIssues.cs", "tenant", 22, "The rules' conditions on the warning i: each looks for rows of i's own tenant."),
         new(P + "OrphanedOperationalIssues.cs", "all", 3, "The pass itself, over every tenant's warnings with each compared with its own tenant's rows, and the two read-only reports a person runs by hand."),
         new(P + "PanelFactoryResetService.cs", "tenant", 3, "The table's name is filled in; the filter beside it begins with the tenant, and the file check compares with the file's own tenant."),
+        new(P + "PlatformBlocks.cs", "all", 3, "A marketplace that blocks the server's address blocks every workspace: a refusal puts a wait on the others' stores (ids and times, no row of theirs is read out), and the installation's own workspace is told which marketplace does it."),
         new(P + "ProductActivityService.cs", "tenant", 4, "The FROM parts of the activity list; the Where of the same branch begins with the tenant and every join stays inside it."),
         new(P + "QueueHealthService.cs", "all", 2, "The free job kinds the lanes wake for and the age of the oldest waiting job: the one queue of the installation, no row of a tenant."),
         new(P + "ReferenceEntries.cs", "tenant", 1, "The entity's own query: its readers start from ReferenceEntriesOf(tenantId), and both of its parts stay inside the snapshot's tenant."),

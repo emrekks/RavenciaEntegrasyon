@@ -44,7 +44,7 @@ public sealed partial class HepsiburadaHttpClient
                 : response.StatusCode == HttpStatusCode.Unauthorized && IsProductUpdatePath(path)
                 ? ProductUpdateAuthenticationRejected(requestId)
                 : MarketplaceErrorRules.GatewayBlocked(response.StatusCode, body, "Hepsiburada", "HEPSIBURADA", requestId)
-                    ?? Error(response.StatusCode, retryAfter ?? rate?.RetryAfter, requestId);
+                    ?? HepsiburadaCatalogShare.NamedForCatalog(Error(response.StatusCode, retryAfter ?? rate?.RetryAfter, requestId), request.RequestUri);
             var invoiceErrorDetails = method == HttpMethod.Put
                 && path.EndsWith("/invoice", StringComparison.OrdinalIgnoreCase)
                 ? SafeInvoiceErrorDetails(body)

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -26,6 +27,10 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
     internal async ValueTask<IReadOnlyList<(string Key, int PerMinute)>> BucketsAsync(Guid workspace, CancellationToken cancellationToken) =>
         await PerMinuteAsync(workspace, cancellationToken) is { } perMinute
             ? [(KeyOf($"{OwnBucket}{workspace:N}"), perMinute), (KeyOf(AllBucket), WorkspacePackageService.CatalogRequestPool)] : [];
+
+    // A refused quota of the catalog host is the IP's, so every workspace's (PlatformBlocks): its own code says so.
+    internal static AdapterError NamedForCatalog(AdapterError error, Uri? uri) =>
+        error.Class == AdapterErrorClass.RateLimit && HepsiburadaRateLimitHandler.BucketFor(uri)?.Name == HepsiburadaRateLimitHandler.CatalogBucket ? error with { Code = "HEPSIBURADA" + PlatformBlockPolicy.IpQuotaSuffix } : error;
 
     private static string KeyOf(string who) => $"hepsiburada:{who}:{HepsiburadaRateLimitHandler.CatalogBucket}";
 

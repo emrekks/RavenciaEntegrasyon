@@ -169,6 +169,8 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             // per problem and open (OperationalIssueAlerts). Failed jobs keep ringing through the job alerts.
             var raised = await OperationalIssueAlerts.RaiseAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
             if (raised > 0) logger.LogInformation("Issue alerts: {Raised} bell notification(s) raised", raised);
+            var blocked = await PlatformBlocks.TellHostAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
+            if (blocked > 0) logger.LogWarning("Marketplace block: {Count} bell notice(s) written", blocked);
             // The morning report of what the hourly stock check closed yesterday, once a day (ReconcileDigestNotices). The pass's last
             // step, in a scope of its own: a failure takes nothing from the steps above and is tried again in the next pass.
             await using var digestScope = scopeFactory.CreateAsyncScope();
