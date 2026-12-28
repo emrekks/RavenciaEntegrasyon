@@ -934,18 +934,20 @@ internal static class FullStockReconcileRuns
         var environment = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.Environment).SingleOrDefaultAsync(cancellationToken);
         if (environment != "PRODUCTION" && !string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)) return;
         var (hour, minute) = FullStockReconcilePolicy.DefaultTime(platformCode);
+        var (frequency, cycleMode) = await WorkspaceReadPaces.FullStockAsync(db, tenantId, platformCode, cancellationToken) ?? (FullStockReconcilePolicy.Daily, null);
         // Never the slot that already passed today: it counts as used, the first run comes at the next slot.
         db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
             ConnectionId = connectionId,
-            Frequency = FullStockReconcilePolicy.Daily,
+            Frequency = frequency,
+            CycleMode = cycleMode,
             Hour = hour,
             Minute = minute,
             DayOfWeek = 1,
             UpdatedAt = now,
-            LastStartedAt = FullStockReconcilePolicy.DueSlot(FullStockReconcilePolicy.Daily, hour, 1, null, now, minute)
+            LastStartedAt = FullStockReconcilePolicy.NewestPassedSlot(frequency, hour, 1, now, minute)
         });
     }
 

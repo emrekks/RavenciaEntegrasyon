@@ -32,7 +32,14 @@ internal static class IdentityModelConfiguration
         {
             entity.ToTable("packages", "iam"); entity.HasKey(x => x.Id); entity.Ignore(x => x.Limits);
             entity.Property(x => x.Name).HasMaxLength(WorkspacePackageService.NameLength); entity.HasIndex(x => x.Name).IsUnique();
+            entity.Property(x => x.FullStockFrequency).HasMaxLength(16);
             entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+        builder.Entity<WorkspacePackageCadence>(entity =>
+        {
+            entity.ToTable("package_cadences", "iam"); entity.HasKey(x => new { x.PackageId, x.PlatformCode, x.ResourceType });
+            entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.ResourceType).HasMaxLength(64);
+            entity.HasOne<WorkspacePackage>().WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<TenantQuota>(entity =>
         {

@@ -213,7 +213,7 @@ public static class PanelFactoryResetInventory
         K("iam.user_claims", "kullanıcı"), K("iam.user_logins", "kullanıcı"), K("iam.user_tokens", "kullanıcı (doğrulayıcı anahtarı)"),
         K("iam.user_security", "iki adımlı doğrulama"), K("iam.recovery_codes", "kurtarma kodları"),
         K("iam.platform_administrators", "Admin Paneli yetkisi hesaba aittir, çalışma alanına değil"),
-        K("iam.packages", "paketler kurulumundur, çalışma alanının değil"), K("iam.tenant_quotas", "çalışma alanına verilen özel sınırlar"),
+        K("iam.packages", "paketler kurulumundur, çalışma alanının değil"), K("iam.package_cadences", "paketlerin okuma hızları kurulumundur"), K("iam.tenant_quotas", "çalışma alanına verilen özel sınırlar"),
 
         // Out of the application's model: EF's own history.
         K("public.__EFMigrationsHistory", "veritabanı sürüm geçmişi"),

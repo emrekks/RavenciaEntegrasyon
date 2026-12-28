@@ -517,7 +517,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // and moves its hour and day. Switched on again it is what it was closed with.
         if (!await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken))
         {
-            var given = FullStockReconcilePolicy.GivenPace(row);
+            var package = row is null ? await WorkspaceReadPaces.FullStockAsync(db, tenantId, platformCode, cancellationToken) : null;
+            var given = FullStockReconcilePolicy.GivenPace(row, package?.Frequency, package?.CycleMode);
             if (frequency != FullStockReconcilePolicy.Off && frequency != given.Frequency || mode is not null && mode != given.Mode
                 || frequency != FullStockReconcilePolicy.Off && command.CycleMode is not null && FullStockReconcileModes.ParseCycle(command.CycleMode) != given.CycleMode)
                 return ServiceResult<FullStockReconcileScheduleView>.Fail(ConnectionSyncPolicies.CadenceLockedCode, FullStockReconcilePolicy.PaceLockedMessage, 403);

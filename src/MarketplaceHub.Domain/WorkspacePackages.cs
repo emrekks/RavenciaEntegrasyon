@@ -29,6 +29,8 @@ public sealed class WorkspacePackage : IConcurrencyVersioned
     public int CatalogRequests { get; set; }
     public int PanelRequests { get; set; }
     public int QuerySeconds { get; set; }
+    // How often Stok ve Fiyat Kontrolü reads every listing again (FullStockReconcilePolicy.Frequencies, never OFF: closing it is the workspace's own).
+    public required string FullStockFrequency { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; }
 
@@ -37,6 +39,15 @@ public sealed class WorkspacePackage : IConcurrencyVersioned
         get => new(Stores, Products, Users, StorageGb, Jobs, CatalogRequests, PanelRequests, QuerySeconds);
         set => (Stores, Products, Users, StorageGb, Jobs, CatalogRequests, PanelRequests, QuerySeconds) = value;
     }
+}
+
+// How often a marketplace's read runs in the package's workspaces; no row: the application's default.
+public sealed class WorkspacePackageCadence
+{
+    public Guid PackageId { get; set; }
+    public required string PlatformCode { get; set; }
+    public required string ResourceType { get; set; }
+    public int IntervalSeconds { get; set; }
 }
 
 // A workspace's own limits; no row: all of its package's.

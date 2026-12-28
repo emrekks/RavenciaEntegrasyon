@@ -105,10 +105,10 @@ public static class FullStockReconcilePolicy
     public static bool SubDaily(string? frequency) => IntervalHours(frequency) is not null;
 
     // What the schedule runs at while it is on: its own frequency, or what it was closed with; daily when neither is stored.
-    public static (string Frequency, string Mode, string? CycleMode) GivenPace(FullStockReconcileSchedule? schedule)
+    public static (string Frequency, string Mode, string? CycleMode) GivenPace(FullStockReconcileSchedule? schedule, string? startsAt = null, string? startsWith = null)
     {
         var mode = FullStockReconcileModes.Parse(schedule?.Mode) ?? FullStockReconcileModes.Full;
-        return schedule is null ? (Daily, mode, null)
+        return schedule is null ? (startsAt ?? Daily, mode, startsWith)
             : schedule.Frequency != Off ? (schedule.Frequency, mode, schedule.CycleMode)
             : (schedule.ClosedFrequency ?? Daily, mode, schedule.ClosedCycleMode);
     }

@@ -152,3 +152,4 @@ UserSession|iam.user_sessions|tenant-nullable|A session is the user's; its Tenan
 VariantOptionValue|catalog.variant_option_values|tenant|
 WebhookSubscription|integration.webhook_subscriptions|tenant|
 WorkspacePackage|iam.packages|global|A package of the installation, the same for every workspace that has it.
+WorkspacePackageCadence|iam.package_cadences|global|A package's own read intervals, the same for every workspace that has it.

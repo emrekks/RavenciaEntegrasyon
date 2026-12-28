@@ -306,7 +306,8 @@ public static class HepsiburadaPackagePolicy
 // panel both read the cadence from here, so the panel shows the interval the worker actually keeps.
 public static class SyncCadencePolicy
 {
-    public sealed record Bounds(int MinimumSeconds, int MaximumSeconds, string Basis);
+    // RequestsPerRun, RequestsPerMinute: what one run costs and what the marketplace accepts a minute from one store, where Basis states both.
+    public sealed record Bounds(int MinimumSeconds, int MaximumSeconds, string Basis, int? RequestsPerRun = null, int? RequestsPerMinute = null);
 
     // Thins out while the marketplace's order notifications are healthy (polling is then only the safety net).
     public const string IdleWebhook = "WEBHOOK";
@@ -327,14 +328,14 @@ public static class SyncCadencePolicy
         if (MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType) || resourceType is "LISTING_VERIFY" or "PRODUCTS") return null;
         return (platform, resourceType) switch
         {
-            (PlatformCodes.Trendyol, "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12."),
+            (PlatformCodes.Trendyol, "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12.", 4, 30),
             (PlatformCodes.Trendyol, "ORDER_LIFECYCLE" or "ORDER_CARGO_INFO") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_RECOVERY") => new(900, 21_600, "Sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_INVOICE_RECONCILIATION") => new(900, 21_600, "Bir tur sipariş kotasını dakikalarca kullanır; daha sık çalışırsa yeni sipariş okumalarını geciktirir."),
             (PlatformCodes.Trendyol, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT") => new(1800, 21_600, "Son günü baştan okur; sipariş kotasının arka plan payını kullanır."),
             (PlatformCodes.Trendyol, "QUESTIONS") => new(60, 3600, "Trendyol soru servisi dakikada 1.000 okuma kabul eder."),
-            (PlatformCodes.Hepsiburada, "ORDERS") => new(60, 3600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; yeni sipariş turu yaklaşık 2 istek."),
-            (PlatformCodes.Hepsiburada, "ORDER_LIFECYCLE") => new(60, 21_600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; açık sipariş turu yaklaşık 22 istek."),
+            (PlatformCodes.Hepsiburada, "ORDERS") => new(60, 3600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; yeni sipariş turu yaklaşık 2 istek.", 2, 60_000),
+            (PlatformCodes.Hepsiburada, "ORDER_LIFECYCLE") => new(60, 21_600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; açık sipariş turu yaklaşık 22 istek.", 22, 60_000),
             (PlatformCodes.Hepsiburada, "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Eksik fatura listesi ve teslim edilen siparişler 1-2 istekle okunur."),
             (PlatformCodes.N11, "ORDERS") => new(60, 3600, "N11 sipariş servisi dakikada 1.000 istek kabul eder."),
             (PlatformCodes.N11, "QUESTIONS") => new(120, 3600, "N11 soru listesi dakikada yalnız 1 kez okunabilir."),
@@ -343,7 +344,7 @@ public static class SyncCadencePolicy
             (PlatformCodes.Pazarama, "QUESTIONS") => new(120, 3600, "Pazarama sipariş dışı okumaları dakikada 30 istekle sınırlı tutulur."),
             (PlatformCodes.PttAvm, "ORDERS") => new(60, 3600, "PttAVM okuma kotası belgelemiyor; bir istek tüm sipariş tarihi penceresini döndürür."),
             (PlatformCodes.PttAvm, "ORDER_LIFECYCLE") => new(300, 21_600, "PttAVM açık siparişleri 40 günlük pencerelerle tümden okunur."),
-            (PlatformCodes.Shopify, "ORDERS") => new(60, 3600, "Shopify saniyede 2 istek kabul eder; yeni sipariş turu 1 istek."),
+            (PlatformCodes.Shopify, "ORDERS") => new(60, 3600, "Shopify saniyede 2 istek kabul eder; yeni sipariş turu 1 istek.", 1, 120),
             // The worker reads returns every ten minutes at most (ReturnCadencePolicy.BaseSeconds) on every marketplace.
             (_, "RETURNS") => new(ReturnCadencePolicy.BaseSeconds, 3600, "İade talepleri en sık 10 dakikada bir okunur; seyrek gelirler ve açık iade yokken okuma ayrıca seyrekleşir."),
             (_, "ORDERS" or "QUESTIONS") => new(60, 3600, "Yeni kayıtlar en geç bir saatte okunur."),

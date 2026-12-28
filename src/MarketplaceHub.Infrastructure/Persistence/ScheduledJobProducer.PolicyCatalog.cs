@@ -164,6 +164,16 @@ public sealed partial class ScheduledJobProducer
         or "RETURNS"
         or ListingVerificationPolicy.ResourceType;
 
+    internal static bool SupportsScheduledPolicy(string platformCode, string resourceType) => platformCode switch
+    {
+        PlatformCodes.Shopify => SupportsShopifyPolicy(resourceType),
+        PlatformCodes.Hepsiburada => SupportsHepsiburadaScheduledPolicy(resourceType),
+        PlatformCodes.N11 => SupportsN11ScheduledPolicy(resourceType),
+        PlatformCodes.Pazarama => SupportsPazaramaScheduledPolicy(resourceType),
+        PlatformCodes.PttAvm => SupportsPttAvmScheduledPolicy(resourceType),
+        _ => true
+    };
+
     internal static bool SupportsShopifyPolicy(string resourceType) =>
         IsShopifyReadPolicy(resourceType) || IsStockReconcilePolicy(resourceType) || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 
@@ -437,20 +447,13 @@ public sealed partial class ScheduledJobProducer
             policy.Enabled = false;
             policy.BumpVersion();
         }
+        var host = await HostWorkspace.FindAsync(db, cancellationToken);
         foreach (var connection in operationalConnections)
         {
             var defaultsForConnection = DefaultPolicies(configuration)
                 // MANUAL_WRITE is PTT AVM's "Manuel Dış Yazmalar" switch; the others use SHIPMENT_WRITE/RETURN_WRITE.
                 .Where(defaults => defaults.ResourceType != MarketplaceExternalWritePolicies.Manual || connection.PlatformCode == PlatformCodes.PttAvm)
-                .Where(defaults => connection.PlatformCode switch
-                {
-                    PlatformCodes.Shopify => SupportsShopifyPolicy(defaults.ResourceType),
-                    PlatformCodes.Hepsiburada => SupportsHepsiburadaScheduledPolicy(defaults.ResourceType),
-                    PlatformCodes.N11 => SupportsN11ScheduledPolicy(defaults.ResourceType),
-                    PlatformCodes.Pazarama => SupportsPazaramaScheduledPolicy(defaults.ResourceType),
-                    PlatformCodes.PttAvm => SupportsPttAvmScheduledPolicy(defaults.ResourceType),
-                    _ => true
-                })
+                .Where(defaults => SupportsScheduledPolicy(connection.PlatformCode, defaults.ResourceType))
                 .Select(defaults =>
                 {
                     var cadence = ScheduledOrderPollingCadencePolicy.ForPlatform(
@@ -466,8 +469,8 @@ public sealed partial class ScheduledJobProducer
                 if (current is not null)
                 {
                     // Upgrade only exact application defaults. A policy a user saved is never touched, even
-                    // when its values equal a historical default.
-                    if (ShouldUpgradeToDefault(current, connection.PlatformCode)
+                    // when its values equal a historical default. Another workspace's pace is its package's (below).
+                    if ((host is null || connection.TenantId == host) && ShouldUpgradeToDefault(current, connection.PlatformCode)
                         && (current.IntervalSeconds != defaults.IntervalSeconds
                             || current.OverlapSeconds != defaults.OverlapSeconds
                             || current.JitterSeconds != defaults.JitterSeconds))
@@ -496,6 +499,15 @@ public sealed partial class ScheduledJobProducer
         }
         if (db.ChangeTracker.Entries<ConnectionSyncPolicy>().Any(x => x.State is EntityState.Added or EntityState.Modified))
             await db.SaveChangesAsync(cancellationToken);
+        // The rows just made start at the application's defaults; a workspace that is not the installation's own runs at its package's pace.
+        // One workspace's failure never stops the pass, which queues every workspace's reads; the next hour tries again.
+        if (host is null) return;
+        foreach (var tenantId in operationalConnections.Select(connection => connection.TenantId).Distinct().Where(tenantId => tenantId != host))
+        {
+            using var part = db.ServeTenant(tenantId);
+            try { await WorkspaceReadPaces.ApplyAsync(db, tenantId, configuration, timeProvider.GetUtcNow(), cancellationToken); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); db.ChangeTracker.Clear(); }
+        }
     }
 
     private bool WritesEnabled(string settingsJson)

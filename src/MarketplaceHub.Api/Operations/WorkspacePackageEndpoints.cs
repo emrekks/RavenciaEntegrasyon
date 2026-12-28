@@ -11,19 +11,19 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Operations;
 
 // The packages and what a workspace runs with, for the platform administrator alone (WorkspacePackageService; no screen calls it yet).
-//   GET /api/v1/platform/packages                the packages with their limits and how many workspaces have them
-//   PUT /api/v1/platform/packages/{id}           a package's name and limits, over the version that was read (If-Match)
+//   GET /api/v1/platform/packages                the packages with their limits, their read intervals and how many workspaces have them
+//   PUT /api/v1/platform/packages/{id}           a package's name, limits and read intervals, over the version that was read (If-Match)
 //   PUT /api/v1/platform/tenants/{id}/package    the workspace's package and the limits given to it alone; asks for the password (and the code) again
 public static class WorkspacePackageEndpoints
 {
-    public sealed record PackageRequest(string? Name, WorkspaceLimits? Limits);
+    public sealed record PackageRequest(string? Name, WorkspaceLimits? Limits, IReadOnlyList<WorkspaceReadPace>? Cadences, string? FullStockFrequency);
     // Own: null or an empty number leaves the package's.
     public sealed record TenantPackageRequest(Guid PackageId, WorkspaceLimitOverrides? Own, string? Password, string? Code = null, string? RecoveryCode = null);
 
     public static IEndpointRouteBuilder MapWorkspacePackageEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/platform").WithGates(ApiGate.Platform, ApiGate.Platform);
-        group.MapGet("/packages", async (WorkspacePackageService packages, HttpContext http) => Results.Ok(new WorkspacePackageList(await packages.ListAsync(http.RequestAborted)))).Produces<WorkspacePackageList>();
+        group.MapGet("/packages", async (WorkspacePackageService packages, HttpContext http) => Results.Ok(await packages.ListAsync(http.RequestAborted))).Produces<WorkspacePackageList>();
         group.MapPut("/packages/{id:guid}", SaveAsync).IfMatch().Idempotent(WriteReasons.VersionGuarded).Produces(StatusCodes.Status204NoContent);
         group.MapPut("/tenants/{id:guid}/package", GiveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the workspace's package and limits; a repeat finds them set and changes nothing")
             .Produces(StatusCodes.Status204NoContent);
@@ -36,8 +36,8 @@ public static class WorkspacePackageEndpoints
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
         var name = request.Name?.Trim() ?? string.Empty;
         if (name.Length is 0 or > WorkspacePackageService.NameLength) return Invalid($"Paketin adı 1-{WorkspacePackageService.NameLength} karakter olmalıdır.");
-        if (request.Limits is null) return Invalid("Paketin sınırlarını yazın.");
-        return Answer(await packages.SaveAsync(id, version, name, request.Limits, session.UserId, http.TraceIdentifier, http.RequestAborted));
+        if (request.Limits is null || request.Cadences is null || request.FullStockFrequency is null) return Invalid("Paketin sınırlarını ve okuma hızlarını yazın.");
+        return Answer(await packages.SaveAsync(id, version, new(name, request.Limits, request.Cadences, request.FullStockFrequency), session.UserId, http.TraceIdentifier, http.RequestAborted));
     }
 
     private static async Task<IResult> GiveAsync(Guid id, TenantPackageRequest request, WorkspacePackageService packages, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp,
