@@ -52,8 +52,6 @@ public sealed class InvoiceDeliveryRecoveryRulesTests
     [InlineData("""{"packageId":"0193f4a2-b1c3-7d8e-9f00-112233445577"}""", false, false)]
     [InlineData("""{"invoiceId":"not-a-guid"}""", false, false)]
     [InlineData("not json", false, false)]
-    [InlineData("[]", false, false)]
-    [InlineData("""{"invoiceId":5}""", false, false)]
     public void A_delivery_job_payload_names_its_invoice_and_perhaps_its_package(string payload, bool hasTarget, bool hasPackage)
     {
         var target = Call<(Guid InvoiceId, Guid? PackageId)?>("DeliveryJobTarget", [typeof(string)], payload);

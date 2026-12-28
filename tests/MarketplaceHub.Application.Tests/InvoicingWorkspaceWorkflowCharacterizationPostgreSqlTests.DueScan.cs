@@ -459,16 +459,17 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     [PostgreSqlFact]
     public async Task Recovery_AStoppedJobOfTwoPackages_KeepsTheOneThatWasNeverSent()
     {
-        foreach (var firstState in new[] { "CONFIRMATION_RETRYABLE", "CONFIRMED" })
+        // DELIVERY_REMOTE_PENDING: the job itself waited for the first package's confirmation; run again it would go on to the second.
+        foreach (var (firstState, lastError) in new[] { ("CONFIRMATION_RETRYABLE", "REMOTE_RATE_LIMITED"), ("CONFIRMED", "REMOTE_RATE_LIMITED"), ("CONFIRMATION_RETRYABLE", "DELIVERY_REMOTE_PENDING") })
         {
-            var world = NewWorld($"id-two-packages-{firstState.Length}");
+            var world = NewWorld($"id-two-packages-{firstState.Length}-{lastError.Length}");
             var now = ScanNow();
             var second = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-second", 60m);
             var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
             var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-two-packages.pdf");
             var first = DeliveryState(world, invoice, world.Package, firstState, now.AddMinutes(-30), version: 3);
             var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1));
-            stopped.LastErrorCode = "REMOTE_RATE_LIMITED";
+            stopped.LastErrorCode = lastError;
             await WithWorldAsync(world, async () =>
             {
                 await using (var db = fixture.CreateContext())
@@ -502,6 +503,28 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                 db.IntegrationJobs.Add(stopped);
             });
         }
+    }
+
+    // A job whose every link was sent and that waits for the marketplace to show them goes on at the reopening: it only reads.
+    [PostgreSqlFact]
+    public async Task Recovery_AJobThatOnlyWaitsForItsConfirmation_GoesOnAtTheReopening()
+    {
+        var world = NewWorld("id-only-confirms");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var state = DeliveryState(world, invoice, world.Package, "CONFIRMATION_RETRYABLE", now.AddMinutes(-30), version: 3);
+        var waiting = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1));
+        waiting.LastErrorCode = "DELIVERY_REMOTE_PENDING";
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal((JobStatus.RetryScheduled, false), (job.Status, job.PayloadJson.Contains(TenantReopening.StoppedDeliveryMark, StringComparison.Ordinal)));
+        }, db => { db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(state); db.IntegrationJobs.Add(waiting); });
     }
 
     // Cancelling one package's stopped job while another package's confirmation is still read: the open job does not speak for the cancelled one.
