@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { legacyPlatformUpdatePreferencesKey, legacyPlatformUpdateStoresKey, platformUpdateChoiceRecord, type PlatformUpdateChoiceRecord } from './platform-update-fields'
+import { setStorageScope } from '../../../shared/storage-scope'
 import { settleWhileBusy, until as sharedUntil } from '../../../test/render'
 
 const hubApi = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>()
@@ -48,6 +49,7 @@ const puts = () => hubApi.mock.calls.filter(([, init]) => init?.method === 'PUT'
 beforeEach(() => {
   hubApi.mockReset()
   window.localStorage.clear()
+  setStorageScope('tenant-1', 'user-1')
 })
 
 afterEach(() => {
@@ -56,9 +58,23 @@ afterEach(() => {
   root = undefined
   host = undefined
   current = undefined
+  setStorageScope(null, null)
 })
 
 describe('usePlatformUpdateChoice (9.1.16)', () => {
+  it('another account on the same browser neither uses, moves nor removes the copy of the account before it', async () => {
+    window.localStorage.setItem(legacyPlatformUpdatePreferencesKey, legacyPreferences)
+    window.localStorage.setItem(legacyPlatformUpdateStoresKey, '{"selected":["ty"]}')
+    setStorageScope('tenant-1', 'user-2')
+    setStorageScope('tenant-2', 'user-9')
+    hubApi.mockImplementation(async (_path, init) => init?.method === 'PUT' ? { settings: JSON.parse(String(init.body)) as PlatformUpdateChoiceRecord, version: 1 } : { settings: null, version: 0 })
+    await mount()
+    expect(current?.record).toBeNull()
+    expect(puts()).toHaveLength(0)
+    await act(async () => { await current?.save(platformUpdateChoiceRecord({ fields: ['DESI'], openGroups: [] }, null)) })
+    expect(window.localStorage.getItem(legacyPlatformUpdatePreferencesKey)).toBe(legacyPreferences)
+  })
+
   it('uses the server choice, the same on every device, and leaves a local copy alone when the server has one', async () => {
     const saved = platformUpdateChoiceRecord({ fields: ['DESI'], openGroups: [] }, ['ty'])
     window.localStorage.setItem(legacyPlatformUpdatePreferencesKey, legacyPreferences)
