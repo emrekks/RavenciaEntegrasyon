@@ -64,11 +64,19 @@ public static partial class CatalogEndpoints
 
     // The products list leaves out its empty (null) fields: a 20-family page carried ~29,500 of them. The list screens
     // read every optional field with ?? / ?. / != null, so a missing one reads as null there; GET /products/{id} keeps
-    // them (the editor tells null from a value).
-    public static readonly System.Text.Json.JsonSerializerOptions ProductListJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    // them (the editor tells null from a value). Locked with its resolver here: Results.Json sets a missing one on unlocked
+    // options, and two first lists after a restart met there (one had locked them, the other answered 500).
+    public static readonly System.Text.Json.JsonSerializerOptions ProductListJson = LockedProductListJson();
+
+    private static System.Text.Json.JsonSerializerOptions LockedProductListJson()
     {
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    };
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+        {
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+        };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
+    }
 
     public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder endpoints)
     {
