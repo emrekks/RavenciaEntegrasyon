@@ -48,7 +48,7 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         catch (DbException exception) when (!Enforces)
         {
             if (transaction is not null) await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
-            logger.LogWarning(exception, "Store directory: connection {ConnectionId} could not be entered; its test goes on", connection.Id);
+            logger.LogWarning(exception, "The store directory could not enter connection {ConnectionId}; its test goes on", connection.Id);
             return null;
         }
         logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", connection.Id, connection.PlatformCode, Outcome("the connection is not opened"));
