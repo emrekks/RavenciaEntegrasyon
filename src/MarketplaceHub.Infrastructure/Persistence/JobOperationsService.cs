@@ -289,6 +289,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         var wasLeased = job.Status == JobStatus.Leased;
         await JobStateMachine.CloseRunningAttemptAsync(db, job, now, "CANCELLED_BY_OPERATOR", RunningStoppedNote, cancellationToken);
         JobStateMachine.Cancel(db, job, now, "CANCELLED_BY_OPERATOR", wasLeased ? RunningStoppedNote : CancelledNote, JobEvent.Publish, clearLease: true);
+        await TenantReopening.ReviewCancelledDeliveryAsync(db, job, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<JobDetailView>.Ok(await details.DetailAsync(job, cancellationToken));
     }

@@ -365,15 +365,46 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.IntegrationJobs.Add(stopped); });
     }
 
+    // One that was tried before: after the cancel he can still send it from his review, and nothing else does.
+    [PostgreSqlFact]
+    public async Task Recovery_ATriedLinkStoppedByTheClosing_CanStillBeSentAfterTheOwnerCancelledItsJob()
+    {
+        var world = NewWorld("id-closing-cancel-tried");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-closing-cancel-tried.pdf");
+        var state = DeliveryState(world, invoice, world.Package, "RETRYABLE_FAILURE", now.AddMinutes(-30), version: 3);
+        var stopped = DeliveryJob(world, invoice.Id, JobStatus.RetryScheduled, now.AddHours(-1), world.Package.Id);
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await TenantReopening.StopQueuedAsync(db, world.Tenant.Id, now.AddMinutes(-5), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(InvoiceStatus.MarketplacePending, (await StoredInvoiceAsync(invoice.Id)).Status);
+            await using (var db = fixture.CreateContext()) Assert.True((await new JobOperationsService(db, TimeProvider.System).CancelAsync(world.Tenant.Id, stopped.Id, CancellationToken.None)).Succeeded);
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Equal(JobStatus.Cancelled, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Status);
+            var stored = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted), (stored.Status, stored.LastErrorCode));
+            Assert.Equal(InvoiceDeliveryRetryNeed.Deliver, InvoiceDeliveryAutoRetryPolicy.Need(stored.Status, true, true, ["RETRYABLE_FAILURE"], true, stored.LastErrorCode, owner: true));
+        }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state); db.IntegrationJobs.Add(stopped); });
+    }
+
     // A link that was tried before the closing and waited for its next automatic try without a job in the queue: the owner's too.
     [PostgreSqlFact]
     public async Task Recovery_ALinkThatWaitedForItsNextTryAtTheClosing_IsTheOwnersToSend()
     {
-        foreach (var (stateStatus, jobStatus) in new[] { ("UNKNOWN", JobStatus.Succeeded), ("RETRYABLE_FAILURE", JobStatus.Dead), ("CONFIRMATION_RETRYABLE", JobStatus.Succeeded), ((string?)null, JobStatus.Dead) })
+        foreach (var (stateStatus, jobStatus) in new[]
         {
-            var world = NewWorld($"id-tried-{stateStatus ?? "none"}");
+            ("UNKNOWN", JobStatus.Succeeded), ("RETRYABLE_FAILURE", JobStatus.Dead), ("CONFIRMATION_RETRYABLE", JobStatus.Succeeded), ("CONFIRMATION_RETRYABLE", JobStatus.Dead),
+            ((string?)null, JobStatus.Dead), (null, JobStatus.Blocked), (null, JobStatus.Cancelled), (null, JobStatus.Succeeded)
+        })
+        {
+            var world = NewWorld($"tried-{(stateStatus ?? "none")[..4]}{stateStatus?.Length}-{jobStatus}");
             var now = ScanNow();
-            var invoice = NewInvoice(world, stateStatus is null ? InvoiceStatus.Accepted : InvoiceStatus.MarketplacePending);
+            var invoice = NewInvoice(world, stateStatus is null && jobStatus == JobStatus.Dead ? InvoiceStatus.Accepted : InvoiceStatus.MarketplacePending);
             var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-tried.pdf");
             var ended = DeliveryJob(world, invoice.Id, jobStatus, now.AddHours(-1), world.Package.Id);
             await WithWorldAsync(world, async () =>
@@ -388,7 +419,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                 var queued = (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Count(job => job.Id != ended.Id);
                 // One that only waits for its confirmation goes on: reading it back sends nothing.
                 if (stateStatus == "CONFIRMATION_RETRYABLE") Assert.Equal((InvoiceStatus.MarketplacePending, 1), (stored.Status, queued));
-                else Assert.Equal((stateStatus is null ? InvoiceStatus.Accepted : InvoiceStatus.ManualReview, 0), (stored.Status, queued));
+                else Assert.Equal((stateStatus is null ? invoice.Status : InvoiceStatus.ManualReview, 0), (stored.Status, queued));
             }, db =>
             {
                 db.Invoices.Add(invoice);
