@@ -10,7 +10,7 @@ import { RrError, RrIcon, RrLoading, RrModal, RrThumb } from '../../../shared/ui
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import { colourFirstOptions } from '../variant-option-matching'
-import { Product, Variant, formatCatalogOptionLabel, isColorOptionName, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
+import { Product, Variant, compareOptionValues, formatCatalogOptionLabel, isColorOptionName, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
 import { groupByFamily } from './product-family-key'
 import { productGroupImage } from './product-group-image'
 import { variantAxisParts } from './ProductQuickEditModal'
@@ -80,12 +80,25 @@ function lowStockProductImage(product: Product) {
 }
 // The variant's own options (size and the like) without the colour, which already heads the list; the long attribute
 // list is only a fallback for variants that carry no options.
-function lowStockSizeLabel(variant: Variant) {
+function lowStockSizes(variant: Variant) {
   const parts = variantAxisParts(variant.optionSignature).filter(part => !isColorOptionName(part.name))
-  if (parts.length) return parts.map(part => `${part.name}: ${part.value}`).join(', ')
+  if (parts.length) return parts
   // Imported variants may carry every product attribute; only the variant-defining ones (size) name the variant.
-  const sizes = variantOptionEntries(variant).filter(option => isVariantOptionName(option.name) && !isColorOptionName(option.name))
-  return sizes.length ? sizes.map(option => `${formatCatalogOptionLabel(option.name)}: ${option.value}`).join(', ') : variant.sku
+  return variantOptionEntries(variant).filter(option => isVariantOptionName(option.name) && !isColorOptionName(option.name))
+    .map(option => ({ name: formatCatalogOptionLabel(option.name), value: option.value }))
+}
+function lowStockSizeLabel(variant: Variant) {
+  return lowStockSizes(variant).map(part => `${part.name}: ${part.value}`).join(', ') || variant.sku
+}
+// Small to large (L, XL, 2XL), as the list's stock table orders its sizes; by name "2XL" stood before "L" (owner, 28 Dec 2026).
+function compareLowStockSizes(left: Variant, right: Variant) {
+  const others = lowStockSizes(right)
+  for (const [index, part] of lowStockSizes(left).entries()) {
+    const other = others[index]
+    const order = other?.name === part.name ? compareOptionValues(part.name, part.value, other.value) : 0
+    if (order) return order
+  }
+  return trNumeric.compare(lowStockSizeLabel(left), lowStockSizeLabel(right)) || trNumeric.compare(left.sku, right.sku)
 }
 function lowStockMissingVariantCount(group: LowStockGroup) {
   return group.variants.filter(item => item.variant.onHand <= 0).length
@@ -193,7 +206,7 @@ const LowStockModelCard = memo(function LowStockModelCard({
             lowStockProductColor(left),
             lowStockProductColor(right)
           )).map(product => {
-            const lowVariants = product.variants.filter(variant => variant.onHand <= 0).sort((left, right) => trNumeric.compare(lowStockSizeLabel(left), lowStockSizeLabel(right)));
+            const lowVariants = product.variants.filter(variant => variant.onHand <= 0).sort(compareLowStockSizes);
             const colorOpen = openColorId === product.id;
             const color = lowStockProductColor(product);
             const colorImage = lowStockProductImage(product);
