@@ -18,6 +18,8 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
     public const string EnabledKey = "Platform:TenantDeletionEnabled";
     // The night's backup, with room for the next one's running.
     internal static readonly TimeSpan BackupGoodFor = TimeSpan.FromHours(26);
+    // The time an archive (TenantExport) has to be written before the rows and files it is made of may go.
+    internal static readonly TimeSpan ExportTakes = TimeSpan.FromHours(1);
     private static readonly TimeSpan StatementTimeout = TimeSpan.FromMinutes(10);
 
     private sealed record LinkRow(string Child, string Parent);
@@ -71,7 +73,25 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
             asked = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AsNoTracking().Where(tenant => tenant.DeletionRequestedAt != null && tenant.DeletedAt == null)
                 .OrderBy(tenant => tenant.DeletionRequestedAt).Select(tenant => tenant.Id).ToListAsync(cancellationToken);
         foreach (var tenant in asked)
-            if (await BeginAsync(tenant, newestBackup, cancellationToken)) await DeleteAsync(tenant, cancellationToken);
+            // One that breaks off is not in the way of the others.
+            await TryAsync(tenant, "the pass", async () =>
+            {
+                if (await BeginAsync(tenant, newestBackup, cancellationToken)) await DeleteAsync(tenant, cancellationToken);
+            }, cancellationToken);
+    }
+
+    private async Task<bool> TryAsync(Guid tenantId, string what, Func<Task> step, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await step();
+            return true;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "The permanent deletion of tenant {TenantId}: {What} broke off", tenantId, what);
+            return false;
+        }
     }
 
     // False: it still waits. One that has begun goes on whatever the switch and the backup say now.
@@ -81,12 +101,17 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { Status: RecordStatus.Disabled, DeletionRequestedAt: not null, DeletedAt: null } tenant) return false;
+        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return false;
         if (tenant.DeletionStartedAt is not null) return true;
         var now = timeProvider.GetUtcNow();
         if (!IsOn(configuration) || !IsBackedUp(newestBackup, tenant.ClosedAt, now)) return false;
-        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return false;
-        // A write that was running at the closing records its answer first.
-        if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.Status == JobStatus.Leased && job.LeaseExpiresAt > now, cancellationToken)) return false;
+        // A write that was running at the closing records its answer after it (ClosedTenantJobs): the backup has to be newer than that as well.
+        if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.Status == JobStatus.Leased, cancellationToken)) return false;
+        if (await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.CompletedAt >= newestBackup, cancellationToken)
+            || await db.JobAttempts.AnyAsync(attempt => attempt.TenantId == tenantId && attempt.CompletedAt >= newestBackup, cancellationToken)) return false;
+        // Its archive may still be on its way to the administrator; the export takes the same lock.
+        var exporting = now - ExportTakes;
+        if (await db.AuditLogs.AnyAsync(entry => entry.TenantId == tenantId && entry.Action == TenantLifecycleService.ExportedAction && entry.CreatedAt > exporting, cancellationToken)) return false;
         (tenant.DeletionStartedAt, tenant.UpdatedAt) = (now, now);
         tenant.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -95,7 +120,7 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         return true;
     }
 
-    // Nothing of a closed workspace changes, so a set that began after the closing holds all of it.
+    // Nothing begins in a closed workspace any more. What was still running at the closing is asked separately (BeginAsync).
     internal static bool IsBackedUp(DateTimeOffset? newestBackup, DateTimeOffset? closedAt, DateTimeOffset now) =>
         newestBackup is { } began && closedAt is { } closed && began > closed && now - began <= BackupGoodFor;
 
@@ -131,7 +156,7 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
 
     // While the stores' passwords are still there. One that cannot be removed does not stop the deletion: the record names the store, and the
     // marketplace gets no answer at that address any more.
-    private static async Task RemoveWebhooksAsync(IServiceProvider services, AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    private async Task RemoveWebhooksAsync(IServiceProvider services, AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
         var stores = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId && connection.Status != ConnectionStatus.Deleted
             && db.WebhookSubscriptions.Any(webhook => webhook.TenantId == tenantId && webhook.ConnectionId == connection.Id)).OrderBy(connection => connection.Id).ToListAsync(cancellationToken);
@@ -141,7 +166,9 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         using (TenantGate.BeginFarewell(db))
             foreach (var store in stores)
             {
-                if (await maintenance.CloseMarketplaceWebhookAsync(store, "tenant-deletion", cancellationToken) is not null) left.Add(store.DisplayName);
+                string? notice = null;
+                var asked = await TryAsync(tenantId, $"the webhook of connection {store.Id}", async () => notice = await maintenance.CloseMarketplaceWebhookAsync(store, "tenant-deletion", cancellationToken), cancellationToken);
+                if (!asked || notice is not null) left.Add(store.DisplayName);
                 db.ChangeTracker.Clear();
             }
         if (left.Count == 0) return;
@@ -164,9 +191,10 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
             JOIN pg_class parent ON parent.oid = link.confrelid JOIN pg_namespace parent_space ON parent_space.oid = parent.relnamespace
             WHERE link.contype = 'f' AND link.conrelid <> link.confrelid
             """).ToListAsync(cancellationToken);
-        // Those told by their store or job come first: without it nobody knows whose they are.
+        // Those told by their store or job come first: without it nobody knows whose they are. Then the webhooks, before the stores' passwords: a pass
+        // that goes on after one that broke off does not find a webhook it could no longer remove.
         var waiting = TenantTables.All.Where(table => table.Key is "tenant" or "connection" or "job" && table.Name is not (TenantTables.Memberships or TenantTables.AuditLogs) && existing.Contains(table.Name))
-            .OrderBy(table => table.Key == "tenant").ToList();
+            .OrderBy(table => table.Key == "tenant").ThenBy(table => table.Name != TenantTables.Webhooks).ToList();
         var ordered = new List<TenantTables.Table>(waiting.Count);
         while (waiting.Count > 0)
         {
@@ -199,6 +227,10 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
     private static async Task<int> DeletePeopleAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Another workspace that invites or adds one of them meanwhile is waited for, and is seen by the question that follows.
+        await db.Database.SqlQuery<Guid>($"""
+            SELECT person."Id" AS "Value" FROM iam.users person WHERE person."Id" IN (SELECT member."UserId" FROM iam.tenant_memberships member WHERE member."TenantId" = {tenantId}) ORDER BY person."Id" FOR UPDATE
+            """).ToListAsync(cancellationToken);
         var people = await db.Database.SqlQuery<Guid>($"""
             SELECT member."UserId" AS "Value" FROM iam.tenant_memberships member WHERE member."TenantId" = {tenantId}
               AND NOT EXISTS (SELECT 1 FROM iam.tenant_memberships elsewhere WHERE elsewhere."UserId" = member."UserId" AND elsewhere."TenantId" <> {tenantId})

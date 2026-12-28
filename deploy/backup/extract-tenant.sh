@@ -145,8 +145,8 @@ update integration.platform_connections set "StatusBeforeTenantClose" = "Status"
 with closed as (update integration.connection_sync_policies set "Enabled" = false, "Version" = "Version" + 1
   where $hold and "TenantId" = '$tenant' and "ResourceType" in ('PRICE_WRITE', 'STOCK_WRITE') and "Enabled" returning "ConnectionId")
   select 'Automatic price and stock sending closed for ' || count(distinct "ConnectionId") || ' stores: open it once their stock and prices are checked.' from closed where $hold having count(*) > 0;
--- One that was deleted for good is a closed workspace again: it can be reopened.
-update iam.tenants set "DeletionRequestedAt" = null, "DeletionStartedAt" = null, "DeletedAt" = null, "Version" = "Version" + 1 where "Id" = '$tenant' and "DeletedAt" is not null;
+-- One that was deleted for good is a closed workspace again: it can be reopened. Closed as of now: a backup from before this holds nothing of it.
+update iam.tenants set "DeletionRequestedAt" = null, "DeletionStartedAt" = null, "DeletedAt" = null, "ClosedAt" = now(), "Version" = "Version" + 1 where "Id" = '$tenant' and "DeletedAt" is not null;
 insert into ops.audit_logs ("TenantId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
   values ('$tenant', 'TENANT_ROWS_RESTORED', 'Tenant', '$tenant', left('$backup_set: $wanted', 512), 'extract-tenant', now());
 commit;

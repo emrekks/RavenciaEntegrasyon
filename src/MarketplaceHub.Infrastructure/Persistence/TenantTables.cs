@@ -4,7 +4,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // goes by on the server (extract-tenant.sh), embedded so that its permanent deletion goes by the same one (tenant plan 6.1 and 6.2).
 internal static class TenantTables
 {
-    internal const string Tenants = "iam.tenants", Memberships = "iam.tenant_memberships", AuditLogs = "ops.audit_logs";
+    internal const string Tenants = "iam.tenants", Memberships = "iam.tenant_memberships", AuditLogs = "ops.audit_logs", Webhooks = "integration.webhook_subscriptions";
 
     // Key: tenant, connection, job, user, self or none (the file explains them).
     internal sealed record Table(string Name, string Key);

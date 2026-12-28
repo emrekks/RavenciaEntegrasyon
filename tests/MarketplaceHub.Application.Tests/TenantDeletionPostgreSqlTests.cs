@@ -70,6 +70,7 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
         var (hook, shopifyHook) = await WebhooksAsync();
         var (theirs, others) = (await FileAsync(Leaving), await FileAsync(Host));
         await CloseAsync();
+        await EndRunningJobsAsync(time.GetUtcNow());
         var before = await OthersAsync();
         var service = Service();
         Assert.Equal(PlatformTenantChange.Done, await service.RequestAsync(Leaving, Host, " GidenFirma ", "Sözleşme bitti", "test", default));
@@ -131,7 +132,11 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
         // A write that began before the closing is still to record its answer.
         await using (var db = NewDb())
         {
-            await db.IntegrationJobs.Where(job => job.TenantId == Leaving && job.Status == JobStatus.Leased).ExecuteUpdateAsync(set => set.SetProperty(job => job.LeaseExpiresAt, time.GetUtcNow().AddMinutes(1)));
+            Assert.True(await db.IntegrationJobs.AnyAsync(job => job.TenantId == Leaving && job.Status == JobStatus.Leased));
+            await service.AdvanceAsync(closedAt.AddHours(29), default);
+            Assert.Equal((true, false), await AskedAndBegunAsync());
+            // It has, but later than the backup began: the backup lacks it.
+            await EndRunningJobsAsync(closedAt.AddHours(29).AddMinutes(1));
             await service.AdvanceAsync(closedAt.AddHours(29), default);
             Assert.Equal((true, false), await AskedAndBegunAsync());
             Assert.True(await db.Orders.AnyAsync(order => order.TenantId == Leaving));
@@ -143,9 +148,70 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
         time.Advance(TimeSpan.FromMinutes(5));
         await service.AdvanceAsync(closedAt.AddHours(29), default);
         Assert.Equal((false, false), await AskedAndBegunAsync());
-        await using (var db = NewDb())
-            await db.IntegrationJobs.Where(job => job.TenantId == Leaving && job.Status == JobStatus.Leased).ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Succeeded));
         Assert.Equal(TenantReopenResult.Reopened, await ReopenAsync());
+
+        // What an earlier deletion left on the workspace (a release that was rolled back does not know the columns) is not carried by a closing.
+        await using (var db = NewDb())
+            await db.Tenants.Where(row => row.Id == Leaving).ExecuteUpdateAsync(set => set.SetProperty(row => row.DeletionRequestedAt, closedAt).SetProperty(row => row.DeletionStartedAt, closedAt));
+        await CloseAsync();
+        Assert.Equal((false, false), await AskedAndBegunAsync());
+        // Nor does it ever reach the installation's own.
+        await using (var db = NewDb())
+        {
+            await db.Tenants.Where(row => row.Id == Host).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, RecordStatus.Disabled).SetProperty(row => row.DeletionRequestedAt, closedAt).SetProperty(row => row.DeletionStartedAt, closedAt));
+            await service.AdvanceAsync(time.GetUtcNow(), default);
+            Assert.True(await db.Orders.AnyAsync(order => order.TenantId == Host));
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AnAccountAnotherWorkspaceInvitesMeanwhileStays()
+    {
+        await AskAsync();
+        await using var other = NewDb();
+        await using var inviting = await other.Database.BeginTransactionAsync();
+        other.TenantInvitations.Add(new TenantInvitation { Id = Guid.CreateVersion7(), TenantId = Host, UserId = Leaving, Role = MembershipRole.ReadOnly, Email = "davet@example.invalid", DisplayName = "Davetli", InvitedByUserId = Host, CreatedAt = DateTimeOffset.UtcNow });
+        await other.SaveChangesAsync();
+
+        var deletion = Service().AdvanceAsync(time.GetUtcNow().AddHours(-1), default);
+        await using (var watch = NewDb())
+            for (var turn = 0; !deletion.IsCompleted && turn < 300 && await watch.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE NOT granted").SingleAsync() == 0; turn++) await Task.Delay(100);
+        Assert.False(deletion.IsCompleted);
+        await inviting.CommitAsync();
+        await deletion;
+
+        Assert.Contains(Leaving, await UsersAsync());
+        await using var db = NewDb();
+        Assert.True(await db.TenantInvitations.AnyAsync(row => row.TenantId == Host && row.UserId == Leaving));
+        Assert.NotNull(await db.Tenants.AsNoTracking().Where(row => row.Id == Leaving).Select(row => row.DeletedAt).SingleAsync());
+    }
+
+    [PostgreSqlFact]
+    public async Task ItWaitsForAnArchiveOnItsWay_AndOneThatTookTooLongDoesNotEndAsAWholeOne()
+    {
+        await AskAsync();
+        await using var scope = host.Services.CreateAsyncScope();
+        var export = scope.ServiceProvider.GetRequiredService<TenantExport>();
+        Assert.Equal(PlatformTenantChange.Done, (await export.BeginAsync(Leaving, Host, "test", default)).Outcome);
+        await using (var db = NewDb())
+            await db.AuditLogs.Where(row => row.TenantId == Leaving && row.Action == TenantLifecycleService.ExportedAction).ExecuteUpdateAsync(set => set.SetProperty(row => row.CreatedAt, time.GetUtcNow()));
+        time.Advance(TenantDeletionService.ExportTakes - TimeSpan.FromMinutes(1));
+        await Service().AdvanceAsync(time.GetUtcNow(), default);
+        Assert.Equal((true, false), await AskedAndBegunAsync());
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        await Service().AdvanceAsync(time.GetUtcNow(), default);
+        Assert.Equal((true, true), await AskedAndBegunAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => export.WriteAsync(Leaving, new MemoryStream(), default));
+        Assert.Equal(PlatformTenantChange.BeingDeleted, (await export.BeginAsync(Leaving, Host, "test", default)).Outcome);
+    }
+
+    [PostgreSqlFact]
+    public async Task TheWebhooksGoBeforeTheStoresPasswords()
+    {
+        await using var db = NewDb();
+        var order = (await TenantDeletionService.InOrderAsync(db, default)).Select(table => table.Name).ToList();
+        Assert.InRange(order.IndexOf(TenantTables.Webhooks), 0, order.IndexOf("integration.platform_credentials") - 1);
     }
 
     [PostgreSqlFact]
@@ -208,6 +274,21 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
     {
         await using var scope = host.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(Leaving);
         await new TenantLifecycleService(scope.ServiceProvider.GetRequiredService<AppDbContext>(), time).CloseAsync(Leaving, Host, "Ayrıldı", "test", default);
+    }
+
+    // Closed and asked to be deleted, eight hours ago.
+    private async Task AskAsync()
+    {
+        await CloseAsync();
+        await EndRunningJobsAsync(time.GetUtcNow());
+        Assert.Equal(PlatformTenantChange.Done, await Service().RequestAsync(Leaving, Host, "GidenFirma", "deneme", "test", default));
+        time.Advance(TimeSpan.FromHours(8));
+    }
+
+    private async Task EndRunningJobsAsync(DateTimeOffset at)
+    {
+        await using var db = NewDb();
+        await db.IntegrationJobs.Where(job => job.TenantId == Leaving && job.Status == JobStatus.Leased).ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Succeeded).SetProperty(job => job.CompletedAt, at));
     }
 
     private async Task<TenantReopenResult> ReopenAsync()

@@ -430,9 +430,10 @@ _Son doğrulama: 9 Aralık 2026._
     kapalıysa 409 `PLATFORM_TENANT_CLOSED`). Kurulumun yöneticisi sahip yapılamaz (409 `PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR`).
   - **Kalıcı silme** yalnız kapalı çalışma alanı içindir (`PlatformTenantDeletionEndpoints.cs`, `TenantDeletionService.cs`) ve `Platform:TenantDeletionEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_DELETION`) açılana kadar düğmesi
     görünmez, uç 409 `PLATFORM_TENANT_DELETION_OFF` verir (varsayılan kapalı). `POST …/{id}/deletion` firmanın adını, nedeni, parolayı ve kodu ister; durum `DELETION_WAITS` olur, firma yeniden açılamaz. Worker beş dakikada bir bakar
-    (`RunTenantDeletionAsync`) ve kapanıştan sonra başlamış, doğrulanmış, en çok 26 saatlik bir yedek varsa başlar (`DELETING`); o ana kadar `POST …/{id}/deletion/cancel` (**Silmekten Vazgeç**) isteği geri alır. Önce webhook kayıtları pazaryerlerinden
+    (`RunTenantDeletionAsync`) ve kapanıştan ve kapanışta süren işlerin bitişinden sonra başlamış, doğrulanmış, en çok 26 saatlik bir yedek varsa başlar (`DELETING`); verisi son bir saatte indirildiyse o saatin dolmasını bekler. O ana kadar `POST …/{id}/deletion/cancel` (**Silmekten Vazgeç**) isteği geri alır. Önce webhook kayıtları pazaryerlerinden
     kaldırılır (kaldırılamayan mağaza işlem geçmişine yazılır, silmeyi durdurmaz), sonra `deploy/backup/tenant-tables.txt` listesindeki tablolar tek tek, üyelikler, başka yerde kaydı olmayan hesaplar ve firmanın dosya klasörü silinir. Yarıda kalan silme sonraki
-    turda baştan sürer. Bitince durum `DELETED` olur ve kurulumun ziline **Kiracı kalıcı olarak silindi** düşer; firmanın adı ve işlem geçmişi kalır. Geri dönüşün tek yolu yedektir (`docs/RUNBOOK-GERI-ALMA.md` bölüm 3b).
+    turda baştan sürer. Bitince durum `DELETED` olur ve kurulumun ziline **Kiracı kalıcı olarak silindi** düşer; firmanın adı ve işlem geçmişi kalır. Geri dönüşün tek yolu yedektir (`docs/RUNBOOK-GERI-ALMA.md` bölüm 3b);
+    yedek diski doluyken kopyalanamayan ürün resimleri yedekte olmayabilir (`MEDIA_ARCHIVE_WARNING`).
   - `GET …/{id}/export` (**Firmanın Verisi › İndir**, `TenantExport.cs`) kapalı firmanın ürün, sipariş ve fatura listelerini (Excel) ve fatura PDF'lerini tek zip'te verir; indirme işlem geçmişine yazılır.
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.

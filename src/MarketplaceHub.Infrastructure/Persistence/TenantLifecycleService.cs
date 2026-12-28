@@ -35,7 +35,10 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var closed = await db.Tenants.Where(tenant => tenant.Id == tenantId && tenant.Status == RecordStatus.Active)
             .ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Status, RecordStatus.Disabled).SetProperty(tenant => tenant.ClosedAt, now)
-                .SetProperty(tenant => tenant.SendHeldSince, (DateTimeOffset?)null).SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
+                .SetProperty(tenant => tenant.SendHeldSince, (DateTimeOffset?)null)
+                // A closing never carries a deletion that was asked for earlier.
+                .SetProperty(tenant => tenant.DeletionRequestedAt, (DateTimeOffset?)null).SetProperty(tenant => tenant.DeletionStartedAt, (DateTimeOffset?)null).SetProperty(tenant => tenant.DeletedAt, (DateTimeOffset?)null)
+                .SetProperty(tenant => tenant.UpdatedAt, now).SetProperty(tenant => tenant.Version, tenant => tenant.Version + 1), cancellationToken);
         if (closed == 0) return false;
         var stores = await TenantReopening.LockedConnectionsAsync(db, tenantId, cancellationToken);
         // Closed again before its reopening was over: a store still under test keeps the status it had before the first closing.

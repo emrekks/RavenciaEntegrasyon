@@ -20,12 +20,15 @@ public sealed class TenantExport(IServiceScopeFactory scopes, TimeProvider timeP
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (await db.Tenants.AsNoTracking().SingleOrDefaultAsync(tenant => tenant.Id == tenantId, cancellationToken) is not { } tenant) return (PlatformTenantChange.NotFound, "");
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // The deletion begins under the same lock and waits for an archive asked for a short while ago (TenantDeletionService.ExportTakes).
+        if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return (PlatformTenantChange.NotFound, "");
         if (tenant.Status != RecordStatus.Disabled) return (PlatformTenantChange.NotClosed, "");
         if (tenant.DeletionStartedAt is not null) return (PlatformTenantChange.BeingDeleted, "");
         var now = timeProvider.GetUtcNow();
         TenantLifecycleService.Audit(db, tenantId, actorUserId, TenantLifecycleService.ExportedAction, "Ürün, sipariş ve fatura listeleri ile fatura PDF'leri", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (PlatformTenantChange.Done, $"{tenant.Code}-{now.ToOffset(TurkeyClock.Offset):yyyyMMdd}.zip");
     }
 
@@ -43,6 +46,9 @@ public sealed class TenantExport(IServiceScopeFactory scopes, TimeProvider timeP
             await AddAsync(archive, "Faturalar.xlsx", await JobExportWorkbook.WriteAsync("Faturalar", InvoiceHeader, InvoiceWidths, Invoices(db, tenantId), cancellationToken), CompressionLevel.NoCompression, cancellationToken);
             await AddPdfsAsync(archive, db, scope.ServiceProvider.GetRequiredService<IPrivateFileStorage>(), tenantId, cancellationToken);
         }
+        // Written for so long that the deletion has begun: the archive may lack what is gone, so the download breaks off instead of ending as a whole one.
+        if (await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionStartedAt != null, cancellationToken))
+            throw new InvalidOperationException($"The archive of tenant {tenantId} was still being written when its deletion began.");
     }
 
     private static async Task AddPdfsAsync(ZipArchive archive, AppDbContext db, IPrivateFileStorage storage, Guid tenantId, CancellationToken cancellationToken)
@@ -115,8 +121,9 @@ public sealed class TenantExport(IServiceScopeFactory scopes, TimeProvider timeP
                 order.Currency
             };
         await foreach (var row in rows.AsAsyncEnumerable())
-            yield return [MarketplaceDisplayNames.Of(row.PlatformCode, row.PlatformCode), row.DisplayName, row.OrderNumber, JobExportWorkbook.Time(row.OrderedAt), OrderStatus(row.DerivedStatus),
-                OrderSnapshotReader.ResolveCustomerName(row.CustomerSnapshotJson, row.InvoiceAddressSnapshotJson, row.ShipmentAddressSnapshotJson), row.TitleSnapshot, row.Sku, row.Barcode,
+            yield return [MarketplaceDisplayNames.Of(row.PlatformCode, row.PlatformCode), row.DisplayName, row.OrderNumber, JobExportWorkbook.Time(row.OrderedAt),
+                OrderStatus(row.DerivedStatus), OrderSnapshotReader.ResolveCustomerName(row.CustomerSnapshotJson, row.InvoiceAddressSnapshotJson, row.ShipmentAddressSnapshotJson),
+                row.TitleSnapshot, row.Sku, row.Barcode,
                 JobExportWorkbook.Quantity(row.OrderedQuantity), JobExportWorkbook.Quantity(row.CancelledQuantity), JobExportWorkbook.Quantity(row.ReturnedQuantity), row.UnitPrice, JobExportWorkbook.Quantity(row.VatRate), row.NetAmount, row.Currency];
     }
 

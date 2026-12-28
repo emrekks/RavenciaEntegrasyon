@@ -72,7 +72,7 @@ cat > "$work/schema.sql" <<SQL
 create schema iam; create schema integration; create schema sales; create schema billing; create schema ops;
 create table public."__EFMigrationsHistory" ("MigrationId" text primary key);
 insert into public."__EFMigrationsHistory" values ('20261228_One');
-create table iam.tenants ("Id" uuid primary key, "Code" text, "Status" text, "Version" bigint default 1, "DeletionRequestedAt" timestamptz, "DeletionStartedAt" timestamptz, "DeletedAt" timestamptz);
+create table iam.tenants ("Id" uuid primary key, "Code" text, "Status" text, "Version" bigint default 1, "ClosedAt" timestamptz default '2026-01-01', "DeletionRequestedAt" timestamptz, "DeletionStartedAt" timestamptz, "DeletedAt" timestamptz);
 create table iam.bootstrap_state ("Key" text primary key, "TenantId" uuid);
 create table iam.users ("Id" uuid primary key, "Email" text);
 create table iam.tenant_memberships ("TenantId" uuid, "UserId" uuid references iam.users, primary key ("TenantId", "UserId"));
@@ -158,6 +158,7 @@ assert_eq "0" "$(sql live -c "select count(*) from integration.jobs")" "no job c
 assert_contains "$output" "sending closed for 1 stores" "the automatic price and stock sending is closed, and told"
 assert_eq "$ada ORDERS,$bora ORDERS,$bora PRICE_WRITE,$bora STOCK_WRITE" "$(sql live -c "select string_agg(\"TenantId\" || ' ' || \"ResourceType\", ',' order by \"TenantId\", \"ResourceType\") from integration.connection_sync_policies where \"Enabled\"")" "only those two switches of that workspace"
 assert_eq "0" "$(sql live -c "select count(*) from iam.tenants where \"DeletionRequestedAt\" is not null or \"DeletionStartedAt\" is not null or \"DeletedAt\" is not null")" "its deletion is taken back"
+assert_eq "t" "$(sql live -c "select \"ClosedAt\" > now() - interval '1 hour' from iam.tenants where \"Id\" = '$ada'")" "it counts as closed now, so an earlier backup is not good enough to delete it again"
 assert_eq "TENANT_ROWS_RESTORED" "$(sql live -c "select \"Action\" from ops.audit_logs")" "the trail tells it"
 run report "$set_name" ada-moda
 squeezed="$(tr -s ' ' <<<"$output")"
