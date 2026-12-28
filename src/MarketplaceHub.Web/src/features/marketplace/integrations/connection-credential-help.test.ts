@@ -16,4 +16,9 @@ describe('connectionTestHelp, Shopify', () => {
     expect(connectionTestHelp(shopify('SHOPIFY_SHOP_NOT_PERMITTED'))).toContain('aynı Shopify organizasyonunda')
     expect(connectionTestHelp(shopify('SHOPIFY_APP_NOT_FOUND'))).toContain('Client ID')
   })
+
+  it('says that the store is used in another workspace, on every platform', () => {
+    for (const platformCode of ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY', 'TRENDYOL_EFATURAM'])
+      expect(connectionTestHelp({ ...shopify('CONNECTION_USED_ELSEWHERE'), platformCode })).toContain('başka bir çalışma alanına bağlı')
+  })
 })

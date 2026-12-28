@@ -116,7 +116,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
         // The keys are this store's: it is entered in the installation's directory, or refused when another workspace holds it.
         if (storeClaims is not null && await storeClaims.AfterTestAsync(connection, result.Value!.SellerNumber, cancellationToken) is { } usedElsewhere)
         {
-            storeClaims.Refuse(connection, usedElsewhere);
+            storeClaims.Refuse(connection);
             connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(usedElsewhere);

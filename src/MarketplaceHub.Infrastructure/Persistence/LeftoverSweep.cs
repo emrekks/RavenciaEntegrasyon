@@ -37,8 +37,8 @@ public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, 
         ConnectionLeftovers.SweepDeletedConnectionsAsync(db, cancellationToken);
 
     // The stores tested before the installation's store directory was there.
-    public async Task<int> EnterTestedStoresAsync(CancellationToken cancellationToken) =>
-        storeClaims is null ? 0 : await storeClaims.EnterTestedStoresAsync(cancellationToken);
+    public async Task<int> SettleStoreClaimsAsync(CancellationToken cancellationToken) =>
+        storeClaims is null ? 0 : await storeClaims.SettleAsync(cancellationToken);
 
     // Old temporary upload files: a saved row's file whose rename failed is renamed (an Error, since the upload answered
     // while its file kept the temporary name), a never-saved one is removed. A file a row records is never deleted.

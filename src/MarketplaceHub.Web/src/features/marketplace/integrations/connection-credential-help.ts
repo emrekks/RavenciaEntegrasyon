@@ -45,7 +45,11 @@ export function credentialHelp(item: Connection) {
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
     : 'API bilgileri bekleniyor.'
 }
+/** The store is connected in another workspace of the panel (StoreClaims); which one is not told. */
+const usedElsewhereHelp = 'Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir. '
+  + 'Mağaza sizinse öteki çalışma alanındaki bağlantısı silinince yeniden test edin.'
 export function connectionTestHelp(item: Connection) {
+  if (item.lastErrorCode === 'CONNECTION_USED_ELSEWHERE') return usedElsewhereHelp
   if (
     item.platformCode === 'HEPSIBURADA' && (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED')
   ) return 'Hepsiburada HTTP 401 verdi. Satıcı Paneli’nde Bilgilerim → Entegrasyon → Entegratör Bilgileri bölümündeki aynı aktif kaydın kullanıcı adı ve canlı servis anahtarını kullanın; servis anahtarını yenilediyseniz burada tekrar şifreli kaydedin.'

@@ -684,8 +684,10 @@ deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlü
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
 `Database:TenantStoreClaims` (`StoreClaims.cs`, compose `MARKETPLACEHUB_TENANT_STORE_CLAIMS`), varsayılanı `shadow`: canlı mağazalar dizine yazılır,
-çakışma yalnız günlüğe düşer ("Store directory:" satırı). `enforce` ikinci çalışma alanının bağlantı testini `CONNECTION_USED_ELSEWHERE` ile bitirir ve
-bağlantısını açmaz. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizindeki sayılar: Live check `store-claims` sorgusu.
+çakışma yalnız günlüğe düşer ("Store directory:" satırı). `enforce` sonradan bağlayan çalışma alanının bağlantı testini ve İşleme Al'ını
+`CONNECTION_USED_ELSEWHERE` ile bitirir; saatlik temizlik açık kalmış olanı pasife alır. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizindeki
+sayılar: Live check `store-claims` sorgusu. `enforce`'a geçmeden önce `missing`, `n11_without_number` ve `clashes` 0 olmalı: satıcı numarası bilinmeyen n11
+bağlantısı bir kez elle test edilir, çakışan bağlantı önce pasife alınır (geçiş onu ilk saatlik temizlikte kendisi kapatır).
 
 ## WAL artıklarının Drive'a kopyası
 
@@ -1605,7 +1607,7 @@ denetler.
 - `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
   ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`, `platform-administrators`, `tenant-links`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`, `platform-administrators`, `store-claims`, `tenant-links`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.

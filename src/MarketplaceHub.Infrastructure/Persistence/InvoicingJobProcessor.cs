@@ -114,7 +114,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         // The account is this workspace's, or another one's (the installation's store directory).
         if (result.IsSuccess && await storeClaims.AfterTestAsync(connection, null, cancellationToken) is { } usedElsewhere)
         {
-            storeClaims.Refuse(connection, usedElsewhere);
+            storeClaims.Refuse(connection);
             result = AdapterResult<ConnectionIdentity>.Failure(usedElsewhere, result.RateLimit);
         }
         else if (result.IsSuccess)

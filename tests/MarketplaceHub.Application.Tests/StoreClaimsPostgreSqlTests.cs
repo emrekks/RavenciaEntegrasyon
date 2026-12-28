@@ -59,11 +59,11 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             var again = await ConnectAsync(first, "PAZARAMA", Unique("iki"), store);
             Assert.Null(await TestedAsync(owner, enforce: true));
             Assert.Null(await TestedAsync(again, enforce: true));
-            Assert.Equal([owner.Id], await HoldersAsync(first));
+            Assert.Equal(new[] { owner.Id, again.Id }.Order(), (await HoldersAsync(first)).Order());
 
             foreach (var tenant in new[] { first, second })
                 Assert.Null(await TestedAsync(await ConnectAsync(tenant, "TRENDYOL", "2738", null, environment: "STAGE"), enforce: true));
-            Assert.Equal([owner.Id], await HoldersAsync(first, second));
+            Assert.Equal(new[] { owner.Id, again.Id }.Order(), (await HoldersAsync(first, second)).Order());
         });
     }
 
@@ -93,7 +93,7 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
     }
 
     // An n11 store without a product has no number yet: two workspaces with two keys of one store meet at its first product, and the
-    // one connected later is stopped, whichever of the two is tested then.
+    // one connected later is stopped by the hourly pass, whichever of the two is tested then.
     [PostgreSqlTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -109,6 +109,7 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             Assert.Null(await TestedAsync(later, enforce, number));
 
             Assert.Null(await TestedAsync(owner, enforce, number));
+            await SettleAsync(enforce);
             await using (var db = fixture.CreateContext())
             {
                 var stopped = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id);
@@ -129,8 +130,9 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             var store = Unique("magaza");
             var connections = new[] { await ConnectAsync(first, "TRENDYOL", store, null), await ConnectAsync(second, "TRENDYOL", store, null) };
             var answers = await Task.WhenAll(connections.Select(x => Task.Run(() => TestedAsync(x, enforce: true))));
-            Assert.Single(answers, x => x is null);
-            Assert.Single(answers, x => x?.Code == UsedElsewhere);
+            Assert.Contains(answers, x => x is null);
+            Assert.All(answers, x => Assert.True(x is null || x.Code == UsedElsewhere));
+            await SettleAsync(enforce: true);
             Assert.Single(await HoldersAsync(first, second));
         });
     }
@@ -147,14 +149,12 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             _ = await ConnectAsync(first, "HEPSIBURADA", Unique("hb"), null, tested: false);
             var clash = await ConnectAsync(second, "TRENDYOL", store, null);
             for (var pass = 0; pass < 2; pass++)
-            {
-                await using var db = fixture.CreateContext();
-                await Claims(db, enforce: true).EnterTestedStoresAsync(CancellationToken.None);
-            }
+                await SettleAsync(enforce: true);
             Assert.Equal(new[] { tested.Id, byKey.Id }.Order(), (await HoldersAsync(first, second)).Order());
             Assert.Contains(_log.Warnings, x => x.Contains(clash.Id.ToString(), StringComparison.Ordinal));
             await using var after = fixture.CreateContext();
-            Assert.Equal("ACTIVE", (await after.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == clash.Id)).Status);
+            var stopped = await after.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == clash.Id);
+            Assert.Equal(("DISABLED", UsedElsewhere, true), (stopped.Status, stopped.LastErrorCode, stopped.LastSuccessAt is null));
         });
     }
 
@@ -189,6 +189,156 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         });
     }
 
+    // ---- review probes: each states the rule; a failure proves the finding ----
+    [PostgreSqlFact]
+    public async Task TheFirstToConnectAnN11StoreKeepsIt()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(owner, true));
+            await Task.Delay(20);
+            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(later, true));
+            await Task.Delay(20);
+            Assert.Null(await TestedAsync(owner, true, number));
+            await Task.Delay(20);
+            var answer = await TestedAsync(later, true, number);
+            await using var db = fixture.CreateContext();
+            Assert.Equal((UsedElsewhere, "ACTIVE"), (answer?.Code, (await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == owner.Id)).Status));
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task AConnectionTestedWhileCountingIsNotActivatedOnceRefusing()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var store = "7" + Random.Shared.NextInt64(1_000_000_000, 9_000_000_000);
+            Assert.Null(await TestedAsync(await ConnectAsync(first, "TRENDYOL", store, null), true));
+            var later = await ConnectAsync(second, "TRENDYOL", store, "k", status: "VERIFIED");
+            Assert.Null(await TestedAsync(later, false));
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = second, ConnectionId = later.Id, Code = MarketplaceCapabilities.ConnectionTest, SupportLevel = CapabilitySupportLevel.Supported, ApiVersion = "V1", Environment = "PRODUCTION", StoreScope = store, EvidenceNote = "x", Version = 1 });
+                await seed.SaveChangesAsync();
+            }
+            await using var db = fixture.CreateContext();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [StoreClaims.SwitchKey] = "enforce" }).Build();
+            var service = new MarketplaceConnectionService(db, null!, _dataProtection, fixture.TokenHasher, fixture.TimeProvider, configuration);
+            var version = await db.PlatformConnections.Where(x => x.Id == later.Id).Select(x => x.Version).SingleAsync();
+            var result = await service.SetActiveAsync(second, later.Id, version, true, CancellationToken.None);
+            Assert.Equal((false, UsedElsewhere), (result.Succeeded, result.Error?.Code));
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task TheWorkspacesSecondConnectionKeepsTheStoreWhenItsFirstIsDeleted()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var key = Unique("k");
+            var one = await ConnectAsync(first, "PAZARAMA", Unique("bir"), key);
+            var two = await ConnectAsync(first, "PAZARAMA", Unique("iki"), key);
+            Assert.Null(await TestedAsync(one, true));
+            Assert.Null(await TestedAsync(two, true));
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PlatformConnections.Where(x => x.Id == one.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DELETED"));
+                await ConnectionLeftovers.PurgeAsync(db, first, one.Id, CancellationToken.None);
+            }
+            var other = await ConnectAsync(second, "PAZARAMA", Unique("uc"), key);
+            var otherAnswer = await TestedAsync(other, true);
+            var ownAnswer = await TestedAsync(two, true);
+            Assert.Equal((UsedElsewhere, null), (otherAnswer?.Code, ownAnswer?.Code));
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task ADeletedConnectionHoldsNothing_BeforeItsRowsAreSwept()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var store = Unique("m");
+            var one = await ConnectAsync(first, "TRENDYOL", store, null);
+            Assert.Null(await TestedAsync(one, true));
+            await using (var db = fixture.CreateContext())
+                await db.PlatformConnections.Where(x => x.Id == one.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DELETED"));
+            Assert.Null((await TestedAsync(await ConnectAsync(second, "TRENDYOL", store, null), true))?.Code);
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task AReopeningWorkspaceDoesNotOpenAStoreUsedElsewhere()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(owner, true));
+            await Task.Delay(20);
+            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(later, true, number));
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Tenants.Where(x => x.Id == second).ExecuteUpdateAsync(s => s.SetProperty(x => x.SendHeldSince, now.AddMinutes(-1)));
+                await db.PlatformConnections.Where(x => x.Id == later.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DISABLED").SetProperty(x => x.StatusBeforeTenantClose, "ACTIVE").SetProperty(x => x.ReopenState, ReopenStates.Testing).SetProperty(x => x.LastSuccessAt, now));
+                TenantReopeningService.QueueTest(db, await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id), now);
+                await db.SaveChangesAsync();
+                await db.IntegrationJobs.Where(x => x.TenantId == second).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, JobStatus.Succeeded));
+            }
+            Assert.Null(await TestedAsync(owner, true, number));
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal("DISABLED", (await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id)).Status);
+                var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [StoreClaims.SwitchKey] = "enforce" }).Build();
+                await new TenantReopeningService(db, new FullStockReconcileService(db, fixture.TimeProvider, configuration), fixture.TimeProvider, configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger<TenantReopeningService>.Instance).AdvanceAsync(second, CancellationToken.None);
+            }
+            await using var after = fixture.CreateContext();
+            var judged = await after.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id);
+            Assert.Equal(("DISABLED", ReopenStates.Failed), (judged.Status, judged.ReopenState));
+        });
+    }
+
+    // Counting: inside a caller's transaction, a clash with another tenant's store throws nothing and leaves the transaction usable.
+    [PostgreSqlFact]
+    public async Task CountingInsideATransactionLeavesItUsable()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var store = Unique("m");
+            Assert.Null(await TestedAsync(await ConnectAsync(first, "TRENDYOL", store, null), false));
+            var later = await ConnectAsync(second, "TRENDYOL", store, null);
+            await using var db = fixture.CreateContext();
+            await using var tx = await db.Database.BeginTransactionAsync();
+            var tracked = await db.PlatformConnections.SingleAsync(x => x.Id == later.Id);
+            tracked.DisplayName = "degisti";
+            Assert.Null(await Claims(db, false).AfterTestAsync(tracked, null, CancellationToken.None));
+            Assert.Equal(EntityState.Modified, db.Entry(tracked).State);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task ARenewedN11KeyKeepsItsPlaceInTime()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(owner, true));
+            await Task.Delay(20);
+            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(later, true, number));
+            await Task.Delay(20);
+            await SaveKeyAsync(owner, Unique("yeni"));
+            Assert.Null((await TestedAsync(owner, true, number))?.Code);
+        });
+    }
+
     private static string Unique(string name) => $"{name}-{Guid.NewGuid():N}";
 
     private StoreClaims Claims(AppDbContext db, bool enforce) => new(db, fixture.TokenHasher, _dataProtection,
@@ -198,6 +348,12 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
     {
         await using var db = fixture.CreateContext();
         return await Claims(db, enforce).AfterTestAsync(connection, sellerNumber, CancellationToken.None);
+    }
+
+    private async Task SettleAsync(bool enforce)
+    {
+        await using var db = fixture.CreateContext();
+        await Claims(db, enforce).SettleAsync(CancellationToken.None);
     }
 
     private async Task<Guid[]> HoldersAsync(params Guid[] tenants)

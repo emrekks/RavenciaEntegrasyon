@@ -8476,8 +8476,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasKey("TenantId", "ConnectionId", "Kind");
 
-                    b.HasIndex("Fingerprint")
-                        .IsUnique();
+                    b.HasIndex("Fingerprint");
 
                     b.ToTable("store_claims", "integration");
                 });

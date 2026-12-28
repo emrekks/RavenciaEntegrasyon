@@ -39,8 +39,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 name: "IX_store_claims_Fingerprint",
                 schema: "integration",
                 table: "store_claims",
-                column: "Fingerprint",
-                unique: true);
+                column: "Fingerprint");
         }
 
         /// <inheritdoc />

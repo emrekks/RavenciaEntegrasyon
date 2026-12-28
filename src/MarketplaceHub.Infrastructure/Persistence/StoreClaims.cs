@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text.Json;
 using MarketplaceHub.Application;
@@ -10,22 +11,25 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The installation's directory of stores (integration.store_claims): one store, or one marketplace account, belongs to one workspace.
-// Two workspaces on the same store would overwrite each other's stock and prices. A store is entered when its connection test passes,
-// never when its number is typed: anybody could type somebody else's number. Kept as keyed digests, no store name or key.
+// The installation's directory of stores (integration.store_claims): one store, or one marketplace account, belongs to one workspace,
+// the one that connected it first. Two workspaces on one store would overwrite each other's stock and prices. A store is entered when
+// its connection test passes, never when its number is typed: anybody could type somebody else's number. Kept as keyed digests.
 //   - Trendyol, Hepsiburada, Shopify and PTT AVM are known by the store id (the test corrects the last two);
 //   - n11 by its App Key, and by the seller number once the store has a product (N11HttpClient.TestAsync answers it from the first one);
 //   - Pazarama names no store, so by the Client Id; E-Faturam by the account's e-mail.
 // Only live stores: a marketplace's test store is shared by everybody who develops against it. A workspace may connect one store twice.
-// Database:TenantStoreClaims: "shadow" (the default: stores are entered, a clash is only written to the log) or "enforce" (the test of
-// the later one fails with CONNECTION_USED_ELSEWHERE and its connection does not open). The other workspace is never named.
+// Database:TenantStoreClaims: "shadow" (the default: stores are entered, a clash is only written to the log) or "enforce" (the test and
+// the opening of the later one fail with CONNECTION_USED_ELSEWHERE, and the hourly pass takes one that is open out of use: two n11 keys
+// of one store meet only when it gets its first product, and two tests of one moment may both pass). The other workspace is never named.
 public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtectionProvider dataProtection, IConfiguration configuration, TimeProvider timeProvider, ILogger<StoreClaims> logger)
 {
     public const string SwitchKey = "Database:TenantStoreClaims";
     public const string UsedElsewhereCode = "CONNECTION_USED_ELSEWHERE";
     internal const string StoreKind = "STORE";
     internal const string KeyKind = "KEY";
-    private const int CatchUpBatch = 200;
+    internal const string UsedElsewhereMessage = "Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir.";
+    private const string Savepoint = "store_claims";
+    private const int Batch = 200;
 
     private bool Enforces { get; } = TenantIsolationChecks.Enforces(configuration[SwitchKey]);
 
@@ -33,55 +37,72 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
     // sellerNumber: what n11 answered; null where the marketplace gives none.
     public async Task<AdapterError?> AfterTestAsync(PlatformConnection connection, string? sellerNumber, CancellationToken cancellationToken)
     {
-        var claims = await ClaimsOfAsync(connection, sellerNumber, cancellationToken);
-        if (claims.Count == 0) return null;
-        var clash = await EnterAsync(connection, claims, cancellationToken);
-        if (clash is null) return null;
-        // Known here before the other one entered: an n11 store without products is known by its key only until its first product.
-        // The one connected later is stopped.
-        if (clash.ThisOneWasFirst)
+        // Counting only, a fault of the directory must not fail the test, nor the transaction a credential save runs it in.
+        var transaction = Enforces ? null : db.Database.CurrentTransaction;
+        if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
+        try
         {
-            logger.LogWarning("Store directory: connection {ConnectionId} ({Platform}) was here before the one of another workspace that holds its store; {Outcome}", connection.Id, connection.PlatformCode, Outcome("the later one is stopped"));
-            if (Enforces) await TakeOverAsync(connection, claims, clash.HolderConnectionId, cancellationToken);
+            await EnterAsync(connection, sellerNumber, cancellationToken);
+            if (!await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken)) return null;
+        }
+        catch (DbException exception) when (!Enforces)
+        {
+            if (transaction is not null) await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
+            logger.LogWarning(exception, "Store directory: connection {ConnectionId} could not be entered; its test goes on", connection.Id);
             return null;
         }
         logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", connection.Id, connection.PlatformCode, Outcome("the connection is not opened"));
         if (!Enforces) return null;
-        // One that is not opened holds nothing here, not even the key of its own it was entered with a moment ago.
-        await db.StoreClaims.Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id).ExecuteDeleteAsync(cancellationToken);
-        return new(AdapterErrorClass.BusinessConflict, UsedElsewhereCode, "Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir; bağlantı açılmadı.", null, null, null);
+        await ForgetAsync(connection, cancellationToken);
+        return new(AdapterErrorClass.BusinessConflict, UsedElsewhereCode, UsedElsewhereMessage, null, null, null);
     }
 
-    // Stores whose test passed before the directory was there are entered from what is saved, the oldest first; a healthy connection is
-    // not tested again by itself. Returns how many were entered.
-    public async Task<int> EnterTestedStoresAsync(CancellationToken cancellationToken)
+    // Asked again when a tested connection is opened: its test may have passed while a clash was only counted.
+    internal static async Task<bool> RefusesOpeningAsync(AppDbContext db, IConfiguration configuration, PlatformConnection connection, CancellationToken cancellationToken) =>
+        TenantIsolationChecks.Enforces(configuration[SwitchKey]) && await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken);
+
+    // The hourly pass. Stores whose test passed before the directory was there are entered from what is saved, the oldest first (a
+    // healthy connection is not tested again by itself); then every open connection whose store another workspace connected first is
+    // taken out of use, or only written down. Returns how many were entered.
+    public async Task<int> SettleAsync(CancellationToken cancellationToken)
     {
         var entered = 0;
         for (var after = Guid.Empty; ;)
         {
-            var missing = await db.PlatformConnections.AcrossTenants("PlatformConnection@StoreClaims.EnterTestedStoresAsync").AsNoTracking()
+            var missing = await db.PlatformConnections.AcrossTenants("PlatformConnection@StoreClaims.SettleAsync").AsNoTracking()
                 .Where(x => x.Id > after && x.Environment == "PRODUCTION" && x.Status != ConnectionStatus.Deleted && x.LastSuccessAt != null
                     && (x.LastErrorCode == null || x.LastErrorCode != UsedElsewhereCode)
                     && !db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id))
-                .OrderBy(x => x.Id).Take(CatchUpBatch).ToListAsync(cancellationToken);
+                .OrderBy(x => x.Id).Take(Batch).ToListAsync(cancellationToken);
             foreach (var connection in missing)
             {
                 using var part = db.ServeTenant(connection.TenantId);
-                var claims = await ClaimsOfAsync(connection, null, cancellationToken);
-                if (claims.Count == 0) continue;
-                if (await EnterAsync(connection, claims, cancellationToken) is null) entered++;
-                else logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; only written down here", connection.Id, connection.PlatformCode);
+                if (await EnterAsync(connection, null, cancellationToken)) entered++;
             }
-            if (missing.Count < CatchUpBatch) return entered;
+            if (missing.Count < Batch) break;
             after = missing[^1].Id;
         }
+
+        var later = await Clashes(db).Where(x => db.PlatformConnections.Any(c => c.TenantId == x.TenantId && c.Id == x.ConnectionId
+                && (c.Status == ConnectionStatus.Active || c.Status == ConnectionStatus.Verified)))
+            .Select(x => new { x.TenantId, x.ConnectionId, x.PlatformCode }).Distinct().OrderBy(x => x.ConnectionId).Take(Batch).ToListAsync(cancellationToken);
+        foreach (var claim in later)
+        {
+            logger.LogWarning("Store directory: the store of open connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", claim.ConnectionId, claim.PlatformCode, Outcome("it is taken out of use"));
+            if (!Enforces) continue;
+            using var part = db.ServeTenant(claim.TenantId);
+            if (await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == claim.TenantId && x.Id == claim.ConnectionId, cancellationToken) is not { } connection) continue;
+            Refuse(connection);
+            connection.BumpVersion();
+            await db.SaveChangesAsync(cancellationToken);
+            await ForgetAsync(connection, cancellationToken);
+        }
+        return entered;
     }
 
     private string Outcome(string enforced) => Enforces ? enforced : "counting only, nothing is refused";
 
     private sealed record Claim(string Kind, string Fingerprint);
-
-    private sealed record Clash(Guid HolderConnectionId, bool ThisOneWasFirst);
 
     private async Task<IReadOnlyList<Claim>> ClaimsOfAsync(PlatformConnection connection, string? sellerNumber, CancellationToken cancellationToken)
     {
@@ -113,50 +134,56 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         catch (JsonException) { return null; }
     }
 
-    // Takes what is free. Two tests of one store at the same time: the unique index lets one in, the other reads it as the holder.
-    private async Task<Clash?> EnterAsync(PlatformConnection connection, IReadOnlyList<Claim> claims, CancellationToken cancellationToken)
+    // Writes down what the connection is known by now. The time decides who was first, so it is carried over: from the workspace's own
+    // other connection to the store, and for a store whose number the marketplace answered from the connection itself, whose key may
+    // have been renewed or whose number may have been unknown until now.
+    private async Task<bool> EnterAsync(PlatformConnection connection, string? sellerNumber, CancellationToken cancellationToken)
     {
-        var (tenantId, connectionId, now) = (connection.TenantId, connection.Id, timeProvider.GetUtcNow());
-        // What this connection was known by before its key or store changed.
-        foreach (var claim in claims)
-            await db.StoreClaims.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Kind == claim.Kind && x.Fingerprint != claim.Fingerprint).ExecuteDeleteAsync(cancellationToken);
+        var claims = await ClaimsOfAsync(connection, sellerNumber, cancellationToken);
+        if (claims.Count == 0) return false;
+        var (tenantId, connectionId) = (connection.TenantId, connection.Id);
         var fingerprints = claims.Select(x => x.Fingerprint).ToArray();
-        var since = await db.StoreClaims.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && fingerprints.Contains(x.Fingerprint))
-            .MinAsync(x => (DateTimeOffset?)x.ClaimedAt, cancellationToken);
+        var known = await db.StoreClaims.AsNoTracking().Where(x => x.TenantId == tenantId && (x.ConnectionId == connectionId || fingerprints.Contains(x.Fingerprint))
+                && db.PlatformConnections.Any(c => c.TenantId == tenantId && c.Id == x.ConnectionId && c.Status != ConnectionStatus.Deleted))
+            .Select(x => new { x.ConnectionId, x.Kind, x.Fingerprint, x.ClaimedAt }).ToListAsync(cancellationToken);
+        var own = known.Where(x => x.ConnectionId == connectionId).ToList();
+        var store = claims.FirstOrDefault(x => x.Kind == StoreKind);
+        var sameStore = sellerNumber is not null && own.All(x => x.Kind != StoreKind || x.Fingerprint == store?.Fingerprint);
         foreach (var claim in claims)
+        {
+            var since = known.Where(x => x.Fingerprint == claim.Fingerprint || (sameStore && x.ConnectionId == connectionId)).Select(x => x.ClaimedAt).Append(timeProvider.GetUtcNow()).Min();
+            if (own.Any(x => x.Kind == claim.Kind && x.Fingerprint == claim.Fingerprint && x.ClaimedAt == since)) continue;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.store_claims ("TenantId", "ConnectionId", "Kind", "PlatformCode", "Fingerprint", "ClaimedAt")
-                SELECT c."TenantId", c."Id", {claim.Kind}, c."PlatformCode", {claim.Fingerprint}, {now}
+                SELECT c."TenantId", c."Id", {claim.Kind}, c."PlatformCode", {claim.Fingerprint}, {since}
                 FROM integration.platform_connections c WHERE c."TenantId" = {tenantId} AND c."Id" = {connectionId}
-                ON CONFLICT DO NOTHING
+                ON CONFLICT ("TenantId", "ConnectionId", "Kind") DO UPDATE SET "Fingerprint" = EXCLUDED."Fingerprint", "ClaimedAt" = EXCLUDED."ClaimedAt"
                 """, cancellationToken);
-        var holder = await db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.EnterAsync").AsNoTracking()
-            .Where(x => x.TenantId != tenantId && fingerprints.Contains(x.Fingerprint))
-            .OrderBy(x => x.ClaimedAt).Select(x => new { x.ConnectionId, x.ClaimedAt }).FirstOrDefaultAsync(cancellationToken);
-        return holder is null ? null : new(holder.ConnectionId, since < holder.ClaimedAt);
+        }
+        return true;
     }
 
-    private async Task TakeOverAsync(PlatformConnection connection, IReadOnlyList<Claim> claims, Guid holderConnectionId, CancellationToken cancellationToken)
+    // The entries of a store that another workspace's connection, not deleted, was entered for earlier.
+    private static IQueryable<StoreClaim> Clashes(AppDbContext db)
     {
-        var now = timeProvider.GetUtcNow();
-        await db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.TakeOverAsync").Where(x => x.ConnectionId == holderConnectionId).ExecuteDeleteAsync(cancellationToken);
-        // Passive from now on: opening it again asks for a test newer than this (ConnectionActivationPolicy), which refuses it.
-        await db.PlatformConnections.AcrossTenants("PlatformConnection@StoreClaims.TakeOverAsync")
-            .Where(x => x.Id == holderConnectionId && x.Status != ConnectionStatus.Deleted)
-            .ExecuteUpdateAsync(set => set
-                .SetProperty(x => x.DisabledAt, now)
-                .SetProperty(x => x.Status, x => x.Status == ConnectionStatus.Hidden ? x.Status : ConnectionStatus.Disabled)
-                .SetProperty(x => x.LastErrorCode, UsedElsewhereCode)
-                .SetProperty(x => x.LastErrorClass, nameof(AdapterErrorClass.BusinessConflict))
-                .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
-        await EnterAsync(connection, claims, cancellationToken);
+        var claims = db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.Clashes").AsNoTracking();
+        return claims.Where(mine => claims.Any(other => other.Fingerprint == mine.Fingerprint && other.TenantId != mine.TenantId
+            && (other.ClaimedAt < mine.ClaimedAt || (other.ClaimedAt == mine.ClaimedAt && other.ConnectionId < mine.ConnectionId))
+            && db.PlatformConnections.Any(c => c.TenantId == other.TenantId && c.Id == other.ConnectionId && c.Status != ConnectionStatus.Deleted)));
     }
 
-    // What the refused test leaves on the connection: the code, and one that was in use is taken out of it.
-    internal void Refuse(PlatformConnection connection, AdapterError error)
+    private static Task<bool> UsedElsewhereAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        Clashes(db).AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
+
+    // One that is not opened holds nothing here.
+    private Task<int> ForgetAsync(PlatformConnection connection, CancellationToken cancellationToken) =>
+        db.StoreClaims.Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id).ExecuteDeleteAsync(cancellationToken);
+
+    // What the refusal leaves on the connection: the code, and one that was in use is taken out of it.
+    internal void Refuse(PlatformConnection connection)
     {
-        connection.LastErrorCode = error.Code;
-        connection.LastErrorClass = error.Class.ToString();
+        connection.LastErrorCode = UsedElsewhereCode;
+        connection.LastErrorClass = nameof(AdapterErrorClass.BusinessConflict);
         connection.LastSuccessAt = null;
         if (!ConnectionStatus.IsOperational(connection)) return;
         connection.Status = ConnectionStatus.Disabled;
