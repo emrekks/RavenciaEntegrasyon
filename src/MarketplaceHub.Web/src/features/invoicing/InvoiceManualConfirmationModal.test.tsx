@@ -38,11 +38,11 @@ describe('Sağlayıcıda Fatura Yok, Yeniden Gönder', () => {
     expect(document.body.textContent).not.toContain('E-Faturam’da baktım')
   })
 
-  it('promises a new invoice after closing the old one only where the panel issues it', async () => {
-    for (const panelInvoices of [true, false]) for (const kind of ['replace', 'replaceRejected'] as const) {
-      await act(async () => { root.render(<InvoiceManualConfirmationModal kind={kind} item={{ ...item, panelInvoices }} onCancel={() => {}} onConfirm={() => {}} />) })
-      expect(document.body.textContent?.includes('yeni fatura kesebilirsiniz')).toBe(panelInvoices)
-      expect(document.body.textContent?.includes('yenisi panelden kesilemez')).toBe(!panelInvoices)
+  it('promises a new invoice after closing the old one only while the invoice switch is on', async () => {
+    for (const invoiceCreationEnabled of [true, false]) for (const kind of ['replace', 'replaceRejected'] as const) {
+      await act(async () => { root.render(<InvoiceManualConfirmationModal kind={kind} item={{ ...item, invoiceCreationEnabled }} onCancel={() => {}} onConfirm={() => {}} />) })
+      expect(document.body.textContent?.includes('yeni fatura kesebilirsiniz')).toBe(invoiceCreationEnabled)
+      expect(document.body.textContent?.includes('yenisi panelden kesilemez')).toBe(!invoiceCreationEnabled)
     }
   })
 

@@ -24,6 +24,7 @@ source "$here/common.sh"
 prod_logs="${LIVE_CHECK_PROD_LOGS:-$root/.claude/skills/prod-logs/run.sh}"
 prod_sql="${LIVE_CHECK_PROD_SQL:-$root/.claude/skills/prod-sql/run.sh}"
 queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
+api_contract="$root/tests/MarketplaceHub.Application.Tests/ApiContract/openapi.v1.json"
 
 usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | tenancy [--since 24h] | sql <name>" >&2; exit 2; }
 
@@ -221,37 +222,46 @@ images() {
 }
 
 errors() {
-  local since="30m" service out lines total cap=20000 count level source exception job
+  local since="30m" service out lines total cap=20000 count level source exception job route at words
   while (($#)); do
     case "$1" in --since) since="${2:-}"; shift 2 ;; *) usage ;; esac
   done
   [[ "$since" =~ ^[0-9]{1,4}[mhd]$ ]] || usage
+  words="$(jq -c '[.paths | keys[] | split("/")[] | select(test("^[a-z][a-z0-9-]*$")) | {key: ., value: true}] | from_entries' "$api_contract" 2>/dev/null)" || words=""
+  [[ -n "$words" ]] || words="{}"
   for service in api worker; do
     out="$(mktemp)"
     read_live "$out" bash "$prod_logs" logs "$service" --since "$since" --grep '"@l":"(Error|Fatal)"' --max "$cap" || { rm -f "$out"; return 1; }
     total="$(grep -c . "$out")"
     say "errors $service since $since: $total line(s)$( ((total >= cap)) && echo " (the read stops at $cap)")"
-    # Each line: a docker timestamp and a Serilog compact JSON object. Only four fields are read, each kept only when it has
+    # Each line: a docker timestamp and a Serilog compact JSON object. Only these fields are read, each kept only when it has
     # the shape of what it names; anything else becomes "-" or "other".
-    lines="$(sed -E 's/^[^ {]+ //' "$out" | jq -R -r '
+    lines="$(sed -E 's/^[^ {]+ //' "$out" | jq -R -r --argjson words "$words" '
       ((fromjson? | objects) // {}) as $e
       | [ ($e["@l"] // "-"),
           ($e.SourceContext // "-"),
           ((($e["@x"] // "") | tostring | capture("^(?<t>[A-Za-z_][A-Za-z0-9_.]*)") | .t)? // "-"),
-          ($e.JobType // "-") ]
+          ($e.JobType // "-"),
+          # The request of an unhandled exception: a segment that is no fixed word of the API contract becomes {}.
+          ((if $e.Method and $e.Path then ($e.Method | tostring) + ":" + ($e.Path | tostring | split("/")
+             | map(if . == "" or $words[.] then . else "{}" end) | join("/")) else "-" end)? // "-"),
+          # The first method of the panel in the stack trace.
+          ((($e["@x"] // "") | tostring | capture("\n +at (?<f>MarketplaceHub\\.[A-Za-z0-9_.]+)") | .f)? // "-") ]
       | map(tostring | if . == "" then "-" else . end) | @tsv' 2>/dev/null)"
     rm -f "$out"
     # A here-string of nothing is still one empty line, which would be counted as an error of its own.
     [[ -n "$lines" ]] || continue
-    while IFS=$'\t' read -r count level source exception job; do
+    while IFS=$'\t' read -r count level source exception job route at; do
       [[ -n "$count" ]] || continue
-      say "errors $service count=$count level=$level source=$source exception=$exception job=$job"
-    done < <(while IFS=$'\t' read -r level source exception job; do
+      say "errors $service count=$count level=$level source=$source exception=$exception job=$job route=$route at=$at"
+    done < <(while IFS=$'\t' read -r level source exception job route at; do
         [[ "$level" =~ ^(Error|Fatal)$ ]] || level=other
         [[ "$source" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){0,12}$ ]] || source=other
         [[ "$exception" =~ ^[A-Za-z_][A-Za-z0-9_.]*Exception$ ]] || exception=-
         [[ "$job" =~ ^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$ ]] || job=-
-        printf '%s\t%s\t%s\t%s\n' "$level" "$source" "$exception" "$job"
+        [[ "$route" =~ ^[A-Z]{3,7}:(/([a-z][a-z0-9-]*|\{\})){1,12}$ ]] || route=-
+        [[ "$at" =~ ^MarketplaceHub(\.+[A-Za-z_][A-Za-z0-9_]*){1,12}$ ]] || at=-
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$level" "$source" "$exception" "$job" "$route" "$at"
       done <<<"$lines" | sort | uniq -c | sort -rn | head -n 20 | sed -E 's/^ *([0-9]+) /\1\t/')
   done
 }

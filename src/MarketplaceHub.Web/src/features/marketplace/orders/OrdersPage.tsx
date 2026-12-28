@@ -39,7 +39,6 @@ import { Connection, IntegrationFeedback, Order, Page, ReturnColumnPop, ReturnHe
 import { insideSelector, useDismissable } from '../../../shared/hooks/useDismissable'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { panelInvoicesOf } from '../../invoicing/invoice-creation-availability'
 import { invoiceCreationDisabledHelp, type ProductImagePreview, isMicroExportLabelBlocked, labelBlockedByInvoiceReason, isPendingAction, type IntegrationFeedbackHandler, orderNotificationContext, canChangeOrderCargo } from './orders-page/order-page-helpers'
 import { ProductImagePreviewModal, InvoiceInfoModal, InvoiceDraftModal, InvoiceViewerModal, InvoiceUploadModal } from './orders-page/OrderInvoiceModals'
 import { CourierChangeModal, ShippingLabelModal, ShippingLabelBatchModal, SingleOrderSyncModal } from './orders-page/OrderShippingModals'
@@ -132,7 +131,7 @@ async function loadAllOrderPages(filters: OrderFilters): Promise<Page<Order> & {
 }
 
 // A row of the page with its store's invoice setting, as a pick keeps it (useListSelection).
-type SelectableOrder = Order & { invoiceCreationEnabled: boolean; panelInvoices: boolean }
+type SelectableOrder = Order & { invoiceCreationEnabled: boolean }
 
 function patchOrderShipment(order: Order, updatedShipment: Shipment): Order {
   const packages = (order.packages?.map(packageItem => packageItem.id === updatedShipment.id ? { ...packageItem, ...updatedShipment } : packageItem) ?? [updatedShipment]).sort((left, right) => new Date(right.statusOccurredAt).getTime() - new Date(left.statusOccurredAt).getTime())
@@ -297,10 +296,7 @@ export function OrdersPage() {
   const totalPages = Math.max(1, Math.ceil(totalOrderCount / pageSize))
   const connectionItems = connections.data?.items
   // Built once per answer (and connection list), not per render: each row keeps the same order object until its data changes.
-  const pageItems = useMemo(() => items.map(item => {
-    const connection = connectionItems?.find(candidate => candidate.id === item.connectionId)
-    return { ...item, invoiceCreationEnabled: connection?.invoiceCreationEnabled ?? false, panelInvoices: panelInvoicesOf(item.platformCode, connection) }
-  }), [items, connectionItems]); const selectablePageItems = pageItems.filter(item => item.derivedStatus.toUpperCase() !== 'CANCELLED'); const allPageSelected = selectablePageItems.length > 0 && selectablePageItems.every(item => selectedIds.includes(item.id)); const selectedOrders = selection.selectedRows(pageItems, item => item.id); const shopifySelectedOrders = selectedOrders.filter(item => item.platformCode === 'SHOPIFY'); const cargoEditableOrders = selectedOrders.filter(canChangeOrderCargo); const cargoChangeHelp = cargoEditableOrders.length < selectedOrders.length ? `Kargo firması yalnız kargoya verilmemiş Trendyol paketlerinde değiştirilebilir; seçili ${selectedOrders.length - cargoEditableOrders.length} sipariş atlanır.` : undefined; const shopifyInvoiceCreationBlocked = shopifySelectedOrders.some(item => !item.invoiceId && !item.invoiceCreationEnabled); const labelBatchItems = selectedOrders.filter(item => Boolean(labelCargoNumber(orderDisplayShipment(item), item.cargoTrackingNumber, item.cargoProviderName)) && !isMicroExportLabelBlocked(item))
+  const pageItems = useMemo(() => items.map(item => ({ ...item, invoiceCreationEnabled: connectionItems?.find(connection => connection.id === item.connectionId)?.invoiceCreationEnabled ?? false })), [items, connectionItems]); const selectablePageItems = pageItems.filter(item => item.derivedStatus.toUpperCase() !== 'CANCELLED'); const allPageSelected = selectablePageItems.length > 0 && selectablePageItems.every(item => selectedIds.includes(item.id)); const selectedOrders = selection.selectedRows(pageItems, item => item.id); const shopifySelectedOrders = selectedOrders.filter(item => item.platformCode === 'SHOPIFY'); const cargoEditableOrders = selectedOrders.filter(canChangeOrderCargo); const cargoChangeHelp = cargoEditableOrders.length < selectedOrders.length ? `Kargo firması yalnız kargoya verilmemiş Trendyol paketlerinde değiştirilebilir; seçili ${selectedOrders.length - cargoEditableOrders.length} sipariş atlanır.` : undefined; const shopifyInvoiceCreationBlocked = shopifySelectedOrders.some(item => !item.invoiceId && !item.invoiceCreationEnabled); const labelBatchItems = selectedOrders.filter(item => Boolean(labelCargoNumber(orderDisplayShipment(item), item.cargoTrackingNumber, item.cargoProviderName)) && !isMicroExportLabelBlocked(item))
   const hasNextPage = Boolean(ordersQuery.data?.nextCursor)
   function goToPreviousPage() { setPage(current => Math.max(1, current - 1)) }
   function goToNextPage() { if (!hasNextPage) return; const next = ordersQuery.data?.nextCursor; if (next) rememberCursor(page + 1, next); setPage(current => current + 1) }

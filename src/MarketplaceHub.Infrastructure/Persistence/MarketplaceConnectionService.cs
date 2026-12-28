@@ -118,8 +118,6 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (string.IsNullOrWhiteSpace(command.DisplayName)) return Invalid<ConnectionView>("connection", "Bağlantı adı zorunludur.");
         if (MarketplaceInvoiceCreationPolicy.UpdateRefusal(connection.PlatformCode, command.InvoiceCreationEnabled) is { } invoiceRefusal)
             return Invalid<ConnectionView>("invoiceCreationEnabled", invoiceRefusal);
-        if (MarketplaceInvoiceCreationPolicy.PanelInvoicesUpdateRefusal(connection.PlatformCode, command.PanelInvoices) is { } panelInvoiceRefusal)
-            return Invalid<ConnectionView>("panelInvoices", panelInvoiceRefusal);
         if ((command.N11ShipmentTemplate is not null || command.N11PreparingDay.HasValue) && connection.PlatformCode != PlatformCodes.N11)
             return Invalid<ConnectionView>("n11ShipmentTemplate", "Kargo şablonu ve hazırlık süresi yalnız N11 bağlantısında kullanılır.");
         if (command.N11ShipmentTemplate is not null && command.N11ShipmentTemplate.Trim().Length > N11ProductPublicationComposer.MaxShipmentTemplateLength)
@@ -163,7 +161,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var currentExternalWrites = currentSettings?.ExternalWritesEnabled ?? hepsiburadaSettings?.ExternalWritesEnabled
             ?? shopifySettings?.ExternalWritesEnabled ?? efaturamSettings?.ExternalWritesEnabled ?? n11Settings?.ExternalWritesEnabled
             ?? pazaramaSettings?.ExternalWritesEnabled ?? pttAvmSettings?.ExternalWritesEnabled ?? false;
-        if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled, currentSettings?.PanelInvoices ?? false))
+        if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled))
             return ServiceResult<ConnectionView>.Fail("PERMISSION_DENIED", "Dış yazma ve fatura oluşturma ayarlarını yalnız sahip veya yönetici değiştirebilir.", 403);
         var externalWritesRequested = (command.ExternalWritesEnabled ?? currentExternalWrites)
             && (currentSettings is not null || hepsiburadaSettings is not null || shopifySettings is not null || efaturamSettings is not null || n11Settings is not null || pazaramaSettings is not null || pttAvmSettings is not null);
@@ -213,8 +211,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection.PlatformCode == PlatformCodes.Trendyol)
         {
             var current = currentSettings ?? new ConnectionSettings("", false, invoiceCreationEnabled);
-            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
-                command.PanelInvoices ?? current.PanelInvoices));
+            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
         }
         else if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(requestedExternalWrites));
@@ -681,8 +678,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     internal static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     internal static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     internal sealed record CredentialPayload(string ApiKey, string ApiSecret);
-    // PanelInvoices: a Trendyol order's new invoice is issued in the panel (MarketplaceInvoiceCreationPolicy), off until the seller turns it on.
-    internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true, bool PanelInvoices = false);
+    internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
     // OrderCosts: what an order of the store costs its shop (StoreOrderCosts), saved from Sipariş Masrafları; every other save keeps it.
     internal sealed record ShopifyConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? OrderCosts = null);
