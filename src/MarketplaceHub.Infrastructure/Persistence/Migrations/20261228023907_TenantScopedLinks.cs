@@ -67,21 +67,22 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             migrationBuilder.Sql(Retried($"ALTER TABLE {link.Table} DROP CONSTRAINT IF EXISTS \"{from}\";"), suppressTransaction: true);
         }
 
-        // ADD and DROP lock the child and then its parent; a lease writes the job and then its attempt, the other way round. So the wait stays
-        // under PostgreSQL's deadlock check (1 s): this statement gives its locks up and tries again, and no running write is ended for it.
-        // Every fifth try waits longer, because only a waiter that reaches that check makes an autovacuum of the table step aside.
+        // ADD and DROP lock the child and then its parent; a lease writes the job and then its attempt, the other way round. The timeout counts
+        // for each lock, so two waits of 400 ms stay under PostgreSQL's deadlock check (1 s): this statement gives its locks up and tries again
+        // before a running write can be ended for it. Every fifth try waits longer, because only a waiter that reaches that check makes an
+        // autovacuum of the table step aside; a write that meets such a try can still be ended as a deadlock's victim, and its job runs again.
         private static string Retried(string statement) => $"""
             DO $$
             DECLARE attempt int := 0;
             BEGIN
                 LOOP
                     attempt := attempt + 1;
-                    PERFORM set_config('lock_timeout', CASE WHEN attempt % 5 = 0 THEN '3s' ELSE '800ms' END, false);
+                    PERFORM set_config('lock_timeout', CASE WHEN attempt % 5 = 0 THEN '3s' ELSE '400ms' END, false);
                     BEGIN
                         {statement}
                         EXIT;
                     EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
-                        IF attempt >= 30 THEN RAISE; END IF;
+                        IF attempt >= 40 THEN RAISE; END IF;
                     END;
                     PERFORM pg_sleep(0.2);
                 END LOOP;
