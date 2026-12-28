@@ -2,7 +2,7 @@ Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: Yeni
 Başlık: Shopify Sipariş Masrafları Ayarlardan Girilir
 
-Shopify siparişinin kargo ve kart kesintisi artık Shopify ayarlarındaki Masraflar bölümünden girilir.
+Shopify siparişinin kargosu ve kart kesintisi artık ayarlardan değişir.
 
 Ayrıntı:
 Entegrasyonlar, Shopify, Yönet penceresinde "Masraflar" bölümü açıldı. Raporlar Shopify siparişlerinin kârını buradaki tutarlarla hesaplar.
