@@ -240,7 +240,7 @@ internal static class InvoiceAdjustmentTracking
             var packageIds = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(package => package.Id).ToListAsync(cancellationToken);
             var deliveries = await db.MarketplaceDeliveryStates.AsNoTracking()
                 .Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.PackageId != null && packageIds.Contains(state.PackageId.Value))
-                .Select(state => new { PackageId = state.PackageId!.Value, state.Status, state.ErrorCode }).ToListAsync(cancellationToken);
+                .Select(state => new { PackageId = state.PackageId!.Value, state.Status, state.ErrorCode, state.UpdatedAt }).ToListAsync(cancellationToken);
             var revoked = deliveries.Any(state => state.Status == "REVOKED");
             if (invoice.Status == InvoiceStatus.CancellationRejected && !revoked) continue;
             var open = deliveries.Where(state => state.Status != "CONFIRMED").ToList();
@@ -251,12 +251,19 @@ internal static class InvoiceAdjustmentTracking
                 : deliveries.Count == 0 ? (InvoiceStatus.Accepted, null)
                 : failed is not null ? (InvoiceStatus.MarketplaceFailed, failed.ErrorCode)
                 : (InvoiceStatus.MarketplacePending, open.FirstOrDefault()?.ErrorCode);
-            InvoiceStatusTransition.Move(invoice, status, code);
-            invoice.UpdatedAt = now;
-            invoice.BumpVersion();
+            // A tried link that was unsent when the tenant was closed is the owner's to send, from his review (TenantReopening).
+            var tried = deliveries.Where(state => TenantReopening.TriedStates.Contains(state.Status)).ToList();
+            var held = tried.Count > 0 && await TenantReopening.LeftUnsentAsync(db, invoice, tried.Min(state => state.UpdatedAt), cancellationToken);
+            if (held) TenantReopening.ToReview(invoice, now);
+            else
+            {
+                InvoiceStatusTransition.Move(invoice, status, code);
+                invoice.UpdatedAt = now;
+                invoice.BumpVersion();
+            }
             var orderNumber = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == invoice.OrderId).Select(order => order.OrderNumber).SingleAsync(cancellationToken);
             await NoteReturnedPartAsync(db, invoice, orderNumber, sale, now, cancellationToken);
-            if (revoked) dropped.Add(invoice);
+            if (revoked && !held) dropped.Add(invoice);
         }
         return dropped;
     }
