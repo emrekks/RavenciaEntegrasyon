@@ -17,7 +17,7 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     private static readonly TimeSpan Quarter = TimeSpan.FromMinutes(15);
 
     // Its own time, years ahead: a wait another test left behind is over by then.
-    private readonly PushClock clock = new(DateTimeOffset.UtcNow.AddYears(6));
+    private readonly PushClock clock = new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddYears(6).ToUnixTimeSeconds()));
     private readonly string jobType = $"BLOCK_{Guid.NewGuid():N}"[..20].ToUpperInvariant();
 
     [PostgreSqlTheory]
@@ -146,6 +146,7 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobType: jobType);
         }
         Assert.Equal(who.Tenant, leased!.TenantId);
+        using var part = db.ServeTenant(who.Tenant);
         Assert.True(await leases.CompleteAsync(leased.Id, leased.LeaseToken, new JobExecutionResult(JobCompletionKind.Retry, code, "Engellendi.", wait, null, RefundAttempt: true, BackOffConnection: true), CancellationToken.None));
         await using var clean = fixture.CreateContext();
         await clean.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"JobType\" = {jobType}");
