@@ -110,8 +110,16 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         {
             var list = (await client.GetFromJsonAsync<WorkspacePackageList>(Packages))!;
             var second = list.Items[1];
-            // Every read a marketplace has is in every package, at the application's interval until another is given.
-            Assert.Equal(list.CadenceRules.Select(rule => new WorkspaceReadPace(rule.PlatformCode, rule.ResourceType, rule.DefaultSeconds)), list.Items[0].Cadences);
+            // Every read a marketplace has is in every package: the smaller the package, the longer its interval; the application's where none is given.
+            foreach (var (package, orders, open, openPtt, returns, questions) in new[] { (0, 480, 900, 1800, 1800, 480), (1, 300, 600, 900, 1200, 300), (2, 120, 300, 900, 600, 120) })
+                Assert.Equal(list.CadenceRules.Select(rule => new WorkspaceReadPace(rule.PlatformCode, rule.ResourceType, rule.ResourceType switch
+                {
+                    "ORDERS" => orders,
+                    "RETURNS" => returns,
+                    "QUESTIONS" => questions,
+                    _ => rule.PlatformCode switch { PlatformCodes.Hepsiburada or PlatformCodes.Pazarama => open, PlatformCodes.PttAvm => openPtt, _ => 1800 }
+                })), list.Items[package].Cadences);
+            Assert.DoesNotContain(list.Items.SelectMany(item => item.Cadences), pace => list.CadenceRules.Single(rule => (rule.PlatformCode, rule.ResourceType) == (pace.PlatformCode, pace.ResourceType)) is var rule && (pace.Seconds < rule.MinimumSeconds || pace.Seconds > rule.MaximumSeconds));
             Assert.DoesNotContain(list.CadenceRules, rule => rule.DefaultSeconds < rule.MinimumSeconds || rule.DefaultSeconds > rule.MaximumSeconds);
             Assert.DoesNotContain(list.CadenceRules, rule => (rule.PlatformCode, rule.ResourceType) is (PlatformCodes.PttAvm, "QUESTIONS") or (PlatformCodes.Shopify, "QUESTIONS") or (PlatformCodes.N11, "ORDER_LIFECYCLE"));
             Assert.Equal((FullStockReconcilePolicy.Daily, FullStockReconcilePolicy.Every4Hours, FullStockReconcilePolicy.Every2Hours), (list.Items[0].FullStockFrequency, second.FullStockFrequency, list.Items[2].FullStockFrequency));
@@ -119,7 +127,7 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             // The package given: what the workspace had saved gives way, the control it closed stays closed.
             Assert.Equal((HttpStatusCode.NoContent, true), await GiveAsync(client, csrf, other, new { packageId = second.Id, password = ApiEndToEndFixture.Password, recoveryCode = codes[0] }));
             var rows = await RowsAsync(other);
-            Assert.Equal((120, 600, 5, true, (int?)null), rows.Orders[store]);
+            Assert.Equal((300, 600, 5, true, (int?)null), rows.Orders[store]);
             Assert.Equal((FullStockReconcilePolicy.Off, null, FullStockReconcilePolicy.Every4Hours, FullStockReconcileModes.Diff), rows.Schedules[store]);
             Assert.Equal((FullStockReconcilePolicy.Daily, null, null, null), rows.Schedules[ptt]);
             Assert.Equal((1800, false), await StockWriteAsync(store));
@@ -159,13 +167,14 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
                 Assert.Equal(rows.Versions, (await RowsAsync(other)).Versions);
             }
             finally { await fixture.AsHostAsync(); }
-            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version + 1, list.Items[0].Name, list.Items[0].Limits, Pace(120), list.Items[0].FullStockFrequency));
+            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version + 1, list.Items[0].Name, list.Items[0].Limits, Pace(480), list.Items[0].FullStockFrequency));
 
             // Back at the application's interval nothing is stored for it.
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version + 1, second.Name, second.Limits, Pace(120), second.FullStockFrequency));
             Assert.Equal((120, 600, 5, true, (int?)null), (await RowsAsync(other)).Orders[store]);
             await using var last = fixture.Host!.Services.CreateAsyncScope();
-            Assert.False(await last.ServiceProvider.GetRequiredService<AppDbContext>().WorkspacePackageCadences.AnyAsync(row => row.PackageId == second.Id));
+            Assert.False(await last.ServiceProvider.GetRequiredService<AppDbContext>().WorkspacePackageCadences.AnyAsync(row => row.PackageId == second.Id && row.PlatformCode == PlatformCodes.Trendyol && row.ResourceType == "ORDERS"));
+            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version + 2, second.Name, second.Limits, Pace(300), second.FullStockFrequency));
         }
     }
 
