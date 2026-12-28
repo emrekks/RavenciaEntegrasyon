@@ -320,7 +320,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
     }
 
     // The seller renews the app's Client Secret and saves it here: Shopify signs with the old one until it is revoked and with the new
-    // one from then on. Both are accepted, and a webhook opened anew is verified with the one the connection holds now.
+    // one from then on. Both are accepted, also after the webhook is opened anew.
     [PostgreSqlFact]
     public async Task AReplacedShopifyClientSecret_KeepsTheWebhookVerifying()
     {
@@ -348,7 +348,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             context.Port.ShopifyRemovedAll = true;
             await using (var db = fixture.CreateContext())
                 Assert.Equal(1, await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None));
-            Assert.Equal((false, true), (await VerifiesAsync("shpss_old"), await VerifiesAsync("shpss_new")));
+            Assert.Equal((true, true, false), (await VerifiesAsync("shpss_old"), await VerifiesAsync("shpss_new"), await VerifiesAsync("shpss_other")));
         }
         finally
         {

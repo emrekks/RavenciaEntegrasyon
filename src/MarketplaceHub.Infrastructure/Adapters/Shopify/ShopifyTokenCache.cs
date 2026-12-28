@@ -15,11 +15,12 @@ public sealed class ShopifyTokenCache(TimeProvider timeProvider)
     // issue answers Shopify's token and the lifetime it gave (expires_in); the expiry is counted from the moment the
     // answer arrived. issuedSince: a token older than the connection's last test is asked for again. A token carries the
     // permissions the app had when it was issued, and the seller tests after granting one that was missing; every copy of the
-    // API and the worker holds its own tokens, so each of them reads the moment from the connection.
+    // API and the worker holds its own tokens, so each of them reads the moment from the connection. A moment still ahead of this
+    // clock is ignored: no token could satisfy it.
     internal async Task<CachedToken?> GetAsync((Guid ConnectionId, Guid CredentialId) key, Func<CancellationToken, Task<IssuedToken?>> issue, CancellationToken cancellationToken, DateTimeOffset? issuedSince = null)
     {
         var token = await CachedAsync();
-        if (token is null || issuedSince is null || token.IssuedAt >= issuedSince) return token;
+        if (token is null || issuedSince is null || token.IssuedAt >= issuedSince || issuedSince > timeProvider.GetUtcNow()) return token;
         tokens.ForgetWhere(held => held == key);
         return await CachedAsync();
 
