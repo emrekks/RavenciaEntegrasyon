@@ -247,6 +247,10 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`).
+- **Masraflar** (yalnız Shopify): bir siparişin mağazaya maliyeti: Sipariş Başına Kargo, Kart Kesintisi (%), Kart İşlem Ücreti,
+  Shopify Kesintisi (%) ve İade Kargosunu Ödeyen. Raporlar Shopify siparişlerinin kârını bunlarla hesaplar (5.3); beşi birlikte
+  kaydedilir, yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır (`StoreOrderCostsService.cs` › `SaveAsync`; ekran
+  `OrderCostsPanel.tsx`). Kurulumun kendi mağazası kaydetmedikçe raporların kullandığı tutarları gösterir; başka mağazada alanlar boştur.
 - **Mağaza ve Kimlik**: mağaza bilgileri (yalnız Kayıt Adı / Hepsiburada'da Mağaza Adı değişir) ve kimlik yenileme formu
   ("API Bilgileri" / "Hepsiburada Servis Kimlik Bilgileri" / "Shopify Uygulama Yetkisi") + **Bağlantıyı Test Et**. Kimlik
   yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).

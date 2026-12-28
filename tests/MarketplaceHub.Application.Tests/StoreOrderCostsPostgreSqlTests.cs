@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -84,7 +85,15 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
                 order.Costs.SingleOrDefault(cost => cost.Key == "paymentFee") is { } fee ? fee.Amount : 0m));
         }
 
+        async Task<T> WithCostsAsync<T>(Func<StoreOrderCostsService, Task<T>> use)
+        {
+            await using var db = fixture.CreateContext();
+            return await use(new StoreOrderCostsService(db, new ConnectionAuditTrail(db, TimeProvider.System)));
+        }
+
         var unentered = await CostsAsync();
+        var none = (await WithCostsAsync(service => service.GetAsync(tenant.Id, shop.Id, CancellationToken.None))).Value!;
+        Assert.Equal((null, null, false), (none.Cargo, none.CardPercent, none.Saved));
         Assert.Equal((null, null), unentered[card.OrderNumber]);
         Assert.Equal((null, null), unentered[door.OrderNumber]);
 
@@ -98,8 +107,27 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await using (var db = fixture.CreateContext())
             {
                 var stored = await db.PlatformConnections.FindAsync(shop.Id);
-                stored!.SettingsJson = """{"ExternalWritesEnabled":false,"OrderCosts":{"Cargo":80,"CardPercent":3,"CardFixed":1,"PlatformPercent":0,"PaysReturnCargo":false}}""";
+                stored!.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":false}""";
                 await db.SaveChangesAsync();
+            }
+
+            // Saved in Masraflar: against the version the screen read, by this workspace only, and nothing else of the settings changes.
+            var command = new StoreOrderCostsCommand(80m, 3m, 1m, 0m, false);
+            Task<ServiceResult<StoreOrderCostsView>> SaveAsync(Guid tenantId, StoreOrderCostsCommand costs, long version = 1) => WithCostsAsync(service => service.SaveAsync(tenantId, Guid.CreateVersion7(), shop.Id, version, costs, "sc", CancellationToken.None));
+            var shown = (await WithCostsAsync(service => service.GetAsync(tenant.Id, shop.Id, CancellationToken.None))).Value!;
+            Assert.Equal((120m, 4.29m, 0.25m, 2m, false, false, 1L), (shown.Cargo, shown.CardPercent, shown.CardFixed, shown.PlatformPercent, shown.PaysReturnCargo, shown.Saved, shown.Version));
+            Assert.Equal(404, (await SaveAsync(Guid.CreateVersion7(), command)).Error!.Status);
+            Assert.False((await SaveAsync(tenant.Id, command, version: 7)).Succeeded);
+            Assert.False((await SaveAsync(tenant.Id, command with { CardFixed = null })).Succeeded);
+            Assert.False((await SaveAsync(tenant.Id, command with { CardPercent = 60m, PlatformPercent = 40m })).Succeeded);
+            var saved = (await SaveAsync(tenant.Id, command)).Value!;
+            Assert.Equal((80m, true, 2L), (saved.Cargo, saved.Saved, saved.Version));
+            await using (var db = fixture.CreateContext())
+            {
+                var stored = (await db.PlatformConnections.FindAsync(shop.Id))!;
+                Assert.Equal(new MarketplaceConnectionService.ShopifyConnectionSettings(true, false), MarketplaceConnectionService.ReadShopifySettings(stored) with { OrderCosts = null });
+                var trail = Assert.Single(await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == StoreOrderCostsService.Changed).ToListAsync());
+                Assert.Contains("kargo 80 ₺, kart %3 + 1 ₺, Shopify %0, iade kargosu müşteride", trail.Reason, StringComparison.Ordinal);
             }
             var own = await CostsAsync();
             Assert.Equal((80m, 31m), own[card.OrderNumber]);
