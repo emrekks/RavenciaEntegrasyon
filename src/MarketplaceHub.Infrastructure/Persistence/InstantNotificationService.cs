@@ -872,10 +872,10 @@ public sealed class InstantNotificationService(
     private Task<string?> StoredShopifySecretAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyAppSecret.StoredAsync(db.PlatformCredentials, dataProtection, tenantId, connectionId, cancellationToken);
 
-    // A reopened webhook is verified with the Client Secret the connection holds now (it may have been replaced since); a connection
-    // on an access token has none, and keeps the one typed when the webhook was opened.
+    // A reopened webhook keeps the Client Secret it was opened with: Shopify signs with that one until the seller revokes it, and the
+    // verifier also accepts the one the connection holds now, so a replaced secret verifies on both sides of the change.
     private async Task<string?> ReopeningSecretAsync(WebhookSubscription closed, CancellationToken cancellationToken) =>
-        closed.AuthenticationType != "HMAC_SHA256" ? null : await StoredShopifySecretAsync(closed.TenantId, closed.ConnectionId, cancellationToken) ?? PausedClientSecret(closed);
+        closed.AuthenticationType != "HMAC_SHA256" ? null : PausedClientSecret(closed) ?? await StoredShopifySecretAsync(closed.TenantId, closed.ConnectionId, cancellationToken);
 
     // The Shopify app secret a paused webhook was signed with, so the reopened one verifies the same way.
     private string? PausedClientSecret(WebhookSubscription paused)

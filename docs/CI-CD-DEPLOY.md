@@ -1607,6 +1607,10 @@ denetler.
 - `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
   ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
+- `tenancy` (`since`; kapı okuması için `24h` ya da daha uzun): kiracı ayrımı denetimlerinin sayaçları (`TenantIsolationChecks`), api ve worker ayrı.
+  Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayacın penceredeki en yüksek değeri, ilk ve son
+  satırın saati (UTC), sayılan yolların adı ve mağaza dizini çakışması (`StoreClashes`) yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
+  kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
 - `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`, `platform-administrators`, `store-claims`, `tenant-links`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve

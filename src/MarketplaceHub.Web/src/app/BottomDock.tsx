@@ -33,7 +33,7 @@ const phoneSections: Array<{ label: string; to: string[] }> = [
   { label: 'Genel', to: ['/dashboard', '/reports'] },
   { label: 'Satış', to: ['/orders', '/returns', '/invoices', '/questions'] },
   { label: 'Katalog', to: ['/products', '/promotions', '/mappings/categories'] },
-  { label: 'Sistem', to: ['/integrations', '/jobs', '/settings'] },
+  { label: 'Sistem', to: ['/integrations', '/jobs', '/admin', '/settings'] },
 ]
 export function phoneMenuLayout(groups: MenuGroup[]): MenuGroup[] {
   const entries = groups.flatMap(group => group.entries)

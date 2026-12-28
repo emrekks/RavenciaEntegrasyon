@@ -1,0 +1,35 @@
+/* Admin Paneli: the settings page's parts (settings-sade.css) with four summary cards, a wider list and the detail window's sections. */
+@layer features {
+  .pt-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-bottom: 16px; }
+  .pt-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+  .pt-cards > div { display: grid; gap: 4px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .pt-cards dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; }
+  .pt-cards dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .pt-cards .is-bad dd { color: var(--rv-color-danger); }
+  .pt-list { overflow-x: auto; }
+  .pt-owner b { display: block; max-width: 220px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; }
+  .pt-owner small { display: block; max-width: 240px; margin-top: 2px; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; }
+
+  /* A label with a help mark and one without stand on one line. */
+  .pt-form .ss-pair small { height: 15px; line-height: 15px; }
+  .pt-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 16px; }
+  .pt-parts { display: grid; gap: 18px; }
+  .pt-part { display: grid; gap: 8px; }
+  .pt-part h3 { font-size: 13px; font-weight: 600; }
+  .pt-rows { overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .pt-rows > div { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; font-size: 13px; }
+  .pt-rows > div + div { border-top: 1px solid var(--rv-color-border); }
+  .pt-rows > .pt-store { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .pt-rows > div > span { min-width: 0; overflow-wrap: anywhere; }
+  .pt-name { display: block; font-weight: 500; }
+  .pt-sub { display: block; color: var(--rv-color-muted); font-size: 12px; }
+  .pt-sub.is-bad { color: var(--rv-color-danger); }
+  .pt-rows .pt-side { display: flex; align-items: center; gap: 12px; color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 640px) {
+    .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pt-rows > div:not(.pt-count) { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
+    .pt-rows > .pt-store:not(.pt-count) { grid-template-columns: 20px minmax(0, 1fr); }
+    .pt-rows > div:not(.pt-count) > :nth-child(3) { grid-column: 2; justify-self: start; }
+  }
+}

@@ -8,14 +8,11 @@ namespace MarketplaceHub.Infrastructure.Adapters.Shopify;
 public sealed partial class ShopifyHttpClient
 {
     // A test asks for a new token first: the one held may have been issued before the seller granted a missing permission.
-    public Task<AdapterResult<ConnectionIdentity>> TestAsync(AdapterContext context, CancellationToken cancellationToken)
-    {
-        authentication.Forget(context.ConnectionId);
-        return IdentityAsync(context, cancellationToken);
-    }
+    public Task<AdapterResult<ConnectionIdentity>> TestAsync(AdapterContext context, CancellationToken cancellationToken) => IdentityAsync(context, cancellationToken, newToken: true);
 
-    private async Task<AdapterResult<ConnectionIdentity>> IdentityAsync(AdapterContext context, CancellationToken cancellationToken)
+    private async Task<AdapterResult<ConnectionIdentity>> IdentityAsync(AdapterContext context, CancellationToken cancellationToken, bool newToken = false)
     {
+        if (newToken) authentication.Forget(context.ConnectionId);
         var shop = await authentication.LoadAsync(context.TenantId, context.ConnectionId, settings.ApiVersion, cancellationToken);
         if (shop is null) return CredentialFailure(Fail<ConnectionIdentity>(AdapterErrorClass.Authentication, "SHOPIFY_CREDENTIAL_INVALID", "Shopify mağaza bilgileri veya yetkilendirmesi geçersiz.", HttpStatusCode.Unauthorized));
         var result = await QueryAsync(shop, "query { shop { name primaryDomain { host } currencyCode } locations(first: 50) { nodes { id name isActive } } }", cancellationToken: cancellationToken);

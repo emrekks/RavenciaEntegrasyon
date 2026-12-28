@@ -914,6 +914,7 @@ export type CurrentUserView = {
   workspaceName?: null | string
   twoFactorEnabled: boolean
   mfaRequired: boolean
+  platformAdministrator: boolean
 }
 
 export type DashboardBootstrapView = {
@@ -3611,6 +3612,7 @@ export type PlatformTenantList = {
   open: number
   closed: number
   failing: number
+  openingEnabled: boolean
   items: PlatformTenantRow[]
 }
 

@@ -151,7 +151,7 @@ UTC, ISO with Z.
   made so far are removed (`ShopifyHttpClient.CreateWebhookAsync`, 13 Nov 2026). The panel settles an address left
   unclear against the list: every topic there is adopted, an incomplete set is removed.
 - Shopify signs webhooks with the oldest Client Secret of the app that is not revoked. A delivery is accepted with the secret its
-  webhook was opened with or the one the connection holds now, and a webhook opened anew takes the latter (`ShopifyAppSecret`).
+  webhook was opened with or the one the connection holds now, and a webhook opened anew keeps the former (`ShopifyAppSecret`).
   Source: shopify.dev, "Manage your app credentials", read 28 Dec 2026.
 - No passive state for webhook subscriptions: with the external writes on, Pasife Al removes them and activation makes them again (with the secret
   they were signed with). Because 8 failed deliveries in a row remove a subscription, activation and the hourly upkeep

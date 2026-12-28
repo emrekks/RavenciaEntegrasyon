@@ -11,12 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       preset:
-        description: "status: containers; images: the release; errors: error counts; sql: a checked-in count query"
+        description: "status: containers; images: the release; errors: error counts; tenancy: tenant isolation counters; sql: a checked-in count query"
         type: choice
-        options: [status, images, errors, sql]
+        options: [status, images, errors, tenancy, sql]
         default: status
       since:
-        description: "errors: the window (30m, 2h, 1d)"
+        description: "errors and tenancy: the window (30m, 2h, 1d)"
         type: string
         default: 30m
       query:
