@@ -10,6 +10,8 @@ using System.Text.RegularExpressions;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Identity;
@@ -243,6 +245,42 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             using var response = await session.SendAsync(new HttpRequestMessage(HttpMethod.Get, Address("GET", pattern, endpoint, Empty)));
             if ((int)response.StatusCode >= 500) problems.Add($"{pattern}: {(int)response.StatusCode}");
         }
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    // A store's password and its webhook secret, readable for the server as on live, are in no answer: neither the words nor what is stored.
+    [PostgreSqlFact]
+    public async Task No_read_shows_a_stores_password()
+    {
+        const string secret = "SIFREXQXQ";
+        var problems = new List<string>();
+        await using var scope = world.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var protection = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
+        using var part = db.ServeTenant(Own);
+        var payload = JsonSerializer.Serialize(new[] { "ApiKey", "ApiSecret", "AccessToken", "RefreshToken", "ClientSecret", "Username", "Password", "HeaderName" }.ToDictionary(name => name, name => $"{secret}{name}"));
+        var credential = await db.PlatformCredentials.AsNoTracking().SingleAsync(x => x.TenantId == Own && x.ConnectionId == Own);
+        var webhook = await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == Own && x.ConnectionId == Own);
+        var stored = BoundSecret.ProtectForConnection(protection.CreateProtector(BoundSecret.CredentialPurpose), Own, Own, payload);
+        var verifier = BoundSecret.ProtectForConnection(protection.CreateProtector("MarketplaceHub.WebhookVerifier.v1"), Own, Own, payload);
+        async Task PutAsync(string credentialPayload, string verifierSecret)
+        {
+            await db.PlatformCredentials.Where(x => x.TenantId == Own && x.Id == credential.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ProtectedPayload, credentialPayload));
+            await db.WebhookSubscriptions.Where(x => x.TenantId == Own && x.Id == webhook.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ProtectedVerifierSecret, verifierSecret));
+        }
+        await PutAsync(stored, verifier);
+        try
+        {
+            using var session = await world.SignInAsync(OwnMark);
+            foreach (var (_, pattern, endpoint) in Swept(world.Host!).Where(x => x.Method == "GET"))
+            {
+                using var response = await session.SendAsync(new HttpRequestMessage(HttpMethod.Get, Address("GET", pattern, endpoint, Own)));
+                var texts = Contents(await response.Content.ReadAsByteArrayAsync()).ToList();
+                if (texts.Any(text => text.Contains(secret, StringComparison.OrdinalIgnoreCase))) problems.Add($"{pattern}: shows a password");
+                if (texts.Any(text => text.Contains(stored[..40], StringComparison.Ordinal) || text.Contains(verifier[..40], StringComparison.Ordinal))) problems.Add($"{pattern}: shows a stored secret");
+            }
+        }
+        finally { await PutAsync(credential.ProtectedPayload, webhook.ProtectedVerifierSecret); }
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
