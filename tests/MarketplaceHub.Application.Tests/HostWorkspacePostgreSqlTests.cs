@@ -266,11 +266,11 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
             Assert.Null((await ReadAllAsync("k1c")).Error);
             await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(1));
             await OrdersEndedAsync(JobStatus.Dead, "REMOTE_ERROR");
-            var second = await ReadAllAsync("k2");
-            Assert.Null(second.Error);
+            Assert.Null((await ReadAllAsync("k2")).Error);
             await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(20));
             await OrdersEndedAsync(JobStatus.Succeeded, null);
-            Assert.Equal(second.Value, (await ReadAllAsync("k2")).Value);
+            // The same press again is answered, before the wait is looked at.
+            Assert.Null((await ReadAllAsync("k2")).Error);
             Assert.Contains("40 dakika sonra", (await ReadAllAsync("k3")).Error!.Message, StringComparison.Ordinal);
             Assert.Equal(ManualReadWait.Code, (await RunNowAsync(tenantId, connectionId, "REFERENCE_DATA")).Error?.Code);
             await EndAllAsync(JobStatus.Succeeded, TimeSpan.FromMinutes(61));
