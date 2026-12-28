@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha 3D02B822363157B1
+statements 90 sha 7003047BA359E88F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -108,7 +108,7 @@ statements 16 sha 9ADBAFE916885E16
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 79 sha E9C8F4FCE8BDE29E
+statements 79 sha 7A6FA1E2F8ACB717
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

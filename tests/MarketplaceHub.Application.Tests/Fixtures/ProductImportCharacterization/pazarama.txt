@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 281 sha A12AFE4EE5751F58
+statements 281 sha 03F0123FB97BAE68
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

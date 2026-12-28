@@ -104,6 +104,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
         var changed = 0;
         foreach (var lane in looked)
         {
+            using var part = db.ServeTenant(lane.TenantId);
             var key = LaneWaitTargets.IssueKey(lane.Lane);
             switch (alarm.Observe(lane.TenantId, lane.Lane, lane.Breached, open.Contains((lane.TenantId, key)), now))
             {
@@ -125,6 +126,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
         foreach (var (tenant, key) in openIssues.Where(issue => !lanes.Any(lane => LaneWaitTargets.IssueKey(lane) == issue.DedupeKey)
             && (dispatcherModel || DispatcherLanes.Names.Any(lane => LaneWaitTargets.IssueKey(lane) == issue.DedupeKey))))
         {
+            using var part = db.ServeTenant(tenant);
             await recorder.ResolveAsync(tenant, key, now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);
             changed++;
         }
@@ -142,13 +144,16 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
         if (openIssues.Count == 0) return 0;
         var recorder = new IssueRecorder(db);
         foreach (var issue in openIssues)
+        {
+            using var part = db.ServeTenant(issue.TenantId);
             await recorder.ResolveAsync(issue.TenantId, issue.DedupeKey, now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);
+        }
         await db.SaveChangesAsync(cancellationToken);
         return openIssues.Count;
     }
 
     private async Task<List<(Guid TenantId, string DedupeKey)>> OpenIssuesAsync(CancellationToken cancellationToken) =>
-        [.. (await db.OperationalIssues.AsNoTracking()
+        [.. (await db.OperationalIssues.AcrossTenants("OperationalIssue@LaneWaitMonitor.OpenIssuesAsync").AsNoTracking()
             .Where(issue => issue.TenantId != null && issue.Code == LaneWaitTargets.IssueCode && issue.Status == IssueStatus.Open)
             .Select(issue => new { TenantId = issue.TenantId!.Value, issue.DedupeKey })
             .ToListAsync(cancellationToken)).Select(issue => (issue.TenantId, issue.DedupeKey))];

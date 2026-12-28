@@ -175,6 +175,7 @@ public static class PriceInventoryJobSupersession
         var settledBefore = (now - PriceInventoryOutboxPolicy.AutomaticResendAfter).ToUniversalTime();
         foreach (var group in page.GroupBy(x => (x.TenantId, x.ConnectionId)))
         {
+            using var part = db.ServeTenant(group.Key.TenantId);
             var (tenantId, connectionId) = group.Key;
             var ids = group.Select(x => x.Id).ToArray();
             var jobs = await db.IntegrationJobs.AsNoTracking()

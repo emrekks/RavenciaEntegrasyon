@@ -238,6 +238,9 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
                where marker.Key == HostBootstrapKey && tenant.Status == RecordStatus.Active
                select (Guid?)marker.TenantId).SingleOrDefaultAsync(cancellationToken);
 
+    // The worker's copy works as the host tenant (its settings, its state and its notices) once it knows it.
+    internal IDisposable? Serve(Guid hostTenantId) => db.ServeTenant(hostTenantId);
+
     public async Task<(Settings? Settings, State State)> LoadAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var rows = await db.TenantSettings.AsNoTracking().Where(x => x.TenantId == tenantId && (x.Key == SettingKey || x.Key == StateKey)).ToListAsync(cancellationToken);

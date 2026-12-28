@@ -144,6 +144,7 @@ public sealed class OffsiteWalDeltaCopier(
     public async Task<WalDeltaRunResult> RunAsync(CancellationToken cancellationToken)
     {
         if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return WalDeltaRunResult.NotConfigured;
+        using var part = settingsService.Serve(tenantId);
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         if (settings?.Enabled != true || state.AuthInvalidAt is not null) return WalDeltaRunResult.NotConfigured;
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
@@ -152,6 +153,7 @@ public sealed class OffsiteWalDeltaCopier(
 
     public async Task<WalDeltaRunResult> RunAsync(OffsiteBackupRunContext context, CancellationToken cancellationToken)
     {
+        using var part = settingsService.Serve(context.TenantId);
         if (sets.ExtraRoot is not { } extraRoot) return WalDeltaRunResult.NotConfigured;
         var directory = Path.Combine(extraRoot, WalDeltaRules.PartName);
         WalDeltaHostFolder? host;
@@ -353,6 +355,7 @@ public sealed class OffsiteWalDeltaCopier(
     public async Task<bool> CheckFreshnessAsync(DateTimeOffset watchingSince, CancellationToken cancellationToken)
     {
         if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return false;
+        using var part = settingsService.Serve(tenantId);
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         if (settings?.Enabled != true || state.AuthInvalidAt is not null) return false;
         var now = timeProvider.GetUtcNow();

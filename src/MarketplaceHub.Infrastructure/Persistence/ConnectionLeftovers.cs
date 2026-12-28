@@ -55,6 +55,7 @@ public static class ConnectionLeftovers
     // One deleted connection; true when its row went too. A connection that is not DELETED is left untouched.
     public static async Task<bool> PurgeAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
+        using var part = db.ServeTenant(tenantId);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status == DeletedStatus, cancellationToken)) return false;
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
