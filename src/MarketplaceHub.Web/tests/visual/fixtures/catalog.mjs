@@ -670,7 +670,7 @@ export const catalog = [
   ['^/connections/([^/]+)/sync-policies$', syncPolicies],
   // Sipariş Masrafları of the Shopify shop (OrderCostsPanel).
   ['^/connections/([^/]+)/order-costs$', { cargo: 95, cardPercent: 3.5, cardFixed: 0.25, platformPercent: 2, paysReturnCargo: false, saved: true, version: 3 }],
-  // Yazma Durumu (ARC-012): what the live connections said on 8 Dec 2026, with one closed line of two reasons.
+  // The write diagnosis (ARC-012): what the live connections said on 8 Dec 2026; nothing here is a hold the screen warns about.
   ['^/connections/([^/]+)/write-permission$', ({ url }) => ({
     connectionId: url.pathname.split('/').at(-2), platformCode: 'TRENDYOL', evaluatedAt: '2026-10-20T06:30:00Z',
     note: 'Satırlar bağlantı düzeyindeki kapıları gösterir. Ürün ve sipariş bazındaki koşullar (etkin teklif, eşleşme, geçerli fiyat, hazır fatura belgesi, paketin durumu) gönderim anında ayrıca denetlenir.',
