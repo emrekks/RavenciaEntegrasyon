@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
@@ -144,6 +146,56 @@ public sealed class TenantDeletionPostgreSqlTests : IAsyncLifetime
         await using (var db = NewDb())
             await db.IntegrationJobs.Where(job => job.TenantId == Leaving && job.Status == JobStatus.Leased).ExecuteUpdateAsync(set => set.SetProperty(job => job.Status, JobStatus.Succeeded));
         Assert.Equal(TenantReopenResult.Reopened, await ReopenAsync());
+    }
+
+    [PostgreSqlFact]
+    public async Task ItsArchiveHoldsItsOrdersItsInvoicesAndTheirPdfs()
+    {
+        var content = "%PDF-1.4 fatura"u8.ToArray();
+        var storage = host.Services.GetRequiredService<IPrivateFileStorage>();
+        var path = await storage.SaveAsync(Leaving, "fatura.pdf", "application/pdf", new MemoryStream(content), 1024, default);
+        await using (var db = NewDb())
+        {
+            await db.Orders.Where(row => row.TenantId == Leaving).ExecuteUpdateAsync(set => set.SetProperty(row => row.OrderNumber, "TY-1001").SetProperty(row => row.DerivedStatus, "READY_TO_SHIP").SetProperty(row => row.CustomerSnapshotJson, """{"customerFirstName":"Ayşe","customerLastName":"Deneme"}"""));
+            await db.OrderLines.Where(row => row.TenantId == Leaving).ExecuteUpdateAsync(set => set.SetProperty(row => row.TitleSnapshot, "Keten Gömlek"));
+            await db.Invoices.Where(row => row.TenantId == Leaving).ExecuteUpdateAsync(set => set.SetProperty(row => row.InvoiceNumber, "ABC2026000000001"));
+            var document = await db.InvoiceDocuments.SingleAsync(row => row.TenantId == Leaving);
+            var file = await db.FileAssets.SingleAsync(row => row.Id == document.FileAssetId);
+            (file.MimeType, file.RelativePath, file.Sha256) = ("application/pdf", path, "first");
+            // A document whose file is not on the disk any more is told, and does not end the archive.
+            var lost = (FileAsset)db.Entry(file).CurrentValues.ToObject();
+            (lost.Id, lost.RelativePath, lost.Sha256) = (Guid.CreateVersion7(), path + "x", "second");
+            var second = (InvoiceDocument)db.Entry(document).CurrentValues.ToObject();
+            (second.Id, second.FileAssetId, second.DocumentType, second.Sha256) = (Guid.CreateVersion7(), lost.Id, "XML", "second");
+            db.AddRange(lost, second);
+            await db.SaveChangesAsync();
+        }
+        await using var scope = host.Services.CreateAsyncScope();
+        var export = scope.ServiceProvider.GetRequiredService<TenantExport>();
+        Assert.Equal(PlatformTenantChange.NotClosed, (await export.BeginAsync(Leaving, Host, "test", default)).Outcome);
+        await CloseAsync();
+        Assert.Equal(PlatformTenantChange.Done, (await export.BeginAsync(Leaving, Host, "test", default)).Outcome);
+        using var output = new MemoryStream();
+        await export.WriteAsync(Leaving, output, default);
+
+        using var archive = new ZipArchive(output);
+        Assert.Equal(["Dosyası Bulunamayan Faturalar.txt", "Fatura PDF/ABC2026000000001.pdf", "Faturalar.xlsx", "Siparişler.xlsx", "Ürünler.xlsx"], archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+        Assert.Equal(content, await BytesAsync(archive.GetEntry("Fatura PDF/ABC2026000000001.pdf")!));
+        foreach (var (book, cells) in new[] { ("Siparişler.xlsx", new[] { "TY-1001", "Ayşe Deneme", "Kargoya Hazır", "Keten Gömlek" }), ("Faturalar.xlsx", ["ABC2026000000001", "TY-1001", "Trendyol"]) })
+        {
+            using var parts = new ZipArchive(new MemoryStream(await BytesAsync(archive.GetEntry(book)!)));
+            var text = "";
+            foreach (var part in parts.Entries.Where(part => part.FullName.EndsWith(".xml", StringComparison.Ordinal))) text += Encoding.UTF8.GetString(await BytesAsync(part));
+            Assert.All(cells, cell => Assert.Contains(cell, text, StringComparison.Ordinal));
+            Assert.DoesNotContain("Kalan", text, StringComparison.Ordinal);
+        }
+    }
+
+    private static async Task<byte[]> BytesAsync(ZipArchiveEntry entry)
+    {
+        using var copy = new MemoryStream();
+        await using (var stream = await entry.OpenAsync()) await stream.CopyToAsync(copy);
+        return copy.ToArray();
     }
 
     private TenantDeletionService Service(bool on = true) => new(host.Services.GetRequiredService<IServiceScopeFactory>(), time,

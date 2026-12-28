@@ -1045,6 +1045,14 @@ export type DeleteProductMediaItemsCommand = {
   mediaIds?: null | string[]
 }
 
+export type DeletionRequest = {
+  name?: null | string
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
 export type ExternalWriteGroupPolicy = {
   resourceType: string
   version: number | string
@@ -3635,6 +3643,7 @@ export type PlatformTenantList = {
   closed: number
   failing: number
   openingEnabled: boolean
+  deletionEnabled: boolean
   room: InstallationRoom
   items: PlatformTenantRow[]
 }
@@ -8891,6 +8900,19 @@ export interface ApiOperations {
     response: PlatformTenantDetail
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
+  getPlatformTenantsByIdExport: {
+    method: "GET"
+    path: "/api/v1/platform/tenants/{id}/export"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: unknown
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
   getPriceStockMonitor: {
     method: "GET"
     path: "/api/v1/price-stock-monitor"
@@ -12047,6 +12069,42 @@ export interface ApiOperations {
   postPlatformTenantsByIdClose: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/close"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdDeletion: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/deletion"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: DeletionRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdDeletionCancel: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/deletion/cancel"
     pathParams: {
       id: string
     }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# A new tenant can be opened from the panel only after the switch is set on the server: compose passes it to the api, off without a value.
+# A new tenant can be opened, and a closed one deleted for good, only after its switch is set on the server: compose passes it to the api and the
+# worker, off without a value.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -12,9 +13,14 @@ compose="$repository_root/deploy/compose/compose.production.yaml"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/PlatformTenantOwnerService.cs")" '"Platform:TenantOpeningEnabled"' "opening key matches the compose variable"
 # shellcheck disable=SC2016
 assert_contains "$(cat "$compose")" 'Platform__TenantOpeningEnabled: "${MARKETPLACEHUB_TENANT_OPENING:-false}"' "opening a tenant is off without a value"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantDeletionService.cs")" '"Platform:TenantDeletionEnabled"' "deletion key matches the compose variable"
+# shellcheck disable=SC2016
+assert_contains "$(cat "$compose")" 'Platform__TenantDeletionEnabled: "${MARKETPLACEHUB_TENANT_DELETION:-false}"' "deleting a tenant is off without a value"
 # Inside the list the api merges (<<: *production_environment), before the api service starts.
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
-line="$(grep -n 'Platform__TenantOpeningEnabled' "$compose" | head -n 1 | cut -d: -f1)"
-assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
+for key in Platform__TenantOpeningEnabled Platform__TenantDeletionEnabled; do
+  line="$(grep -n "$key" "$compose" | head -n 1 | cut -d: -f1)"
+  assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$key is in the shared environment list"
+done
 
 finish "tenant opening env"

@@ -45,6 +45,10 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(countSql)"] =
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
+        ["src/MarketplaceHub.Infrastructure/Persistence/TenantDeletionService.cs|$\"DELETE FROM {table.Name} WHERE {RowsOf(table)}\""] =
+            "the table's name from the list embedded in the assembly (tenant-tables.txt), the condition one of RowsOf's three constants; the tenant is {0}, a parameter",
+        ["src/MarketplaceHub.Infrastructure/Persistence/TenantDeletionService.cs|$\"SELECT EXISTS (SELECT 1 FROM {table.Name} WHERE {RowsOf(table)}) AS \\\"Value\\\"\""] =
+            "as the deletion beside it: a name of the embedded list and one of three constant conditions; the tenant is {0}, a parameter",
         ["src/MarketplaceHub.Infrastructure/Adapters/SharedCircuitStore.cs|sql"] =
             "ExecuteAsync's text: every caller in the class passes a raw literal without holes; key, owner and times are parameters",
     };

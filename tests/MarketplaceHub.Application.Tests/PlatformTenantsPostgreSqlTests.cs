@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -146,6 +148,51 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
         finally { Environment.SetEnvironmentVariable(authorization, null); }
     }
+
+    // Kalıcı Olarak Sil from the panel: only a closed workspace, only with its name typed and the password asked again, and it can be taken back;
+    // what the workspace takes with it is one archive with its invoices' PDFs in it. The deletion itself: TenantDeletionPostgreSqlTests.
+    [PostgreSqlFact]
+    public async Task AClosedWorkspaceIsAskedToBeDeleted_AndItsArchiveIsTaken()
+    {
+        var other = await SeedOtherAsync();
+        var (client, csrf, codes) = await AdministratorAsync(fixture);
+        using (client)
+        {
+            object Body(int code, string name = "Öteki Firma") => new { name, reason = "Ayrıldı", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] };
+            // Off until the installation says otherwise.
+            Assert.False((await client.GetFromJsonAsync<JsonElement>(Tenants)).GetProperty("deletionEnabled").GetBoolean());
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_DELETION_OFF"), await PostAsync(client, csrf, other.Tenant, "deletion", Body(6)));
+            var configuration = fixture.Host!.Services.GetRequiredService<IConfiguration>();
+            configuration[TenantDeletionService.EnabledKey] = "true";
+            Assert.True((await client.GetFromJsonAsync<JsonElement>(Tenants)).GetProperty("deletionEnabled").GetBoolean());
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_NOT_CLOSED"), await PostAsync(client, csrf, other.Tenant, "deletion", Body(0)));
+            using (var open = await client.GetAsync($"{Tenants}/{other.Tenant}/export")) Assert.Equal(HttpStatusCode.Conflict, open.StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await PostAsync(client, csrf, other.Tenant, "close", Body(1))).Status);
+            Assert.Equal((HttpStatusCode.BadRequest, "PLATFORM_TENANT_NAME_MISMATCH"), await PostAsync(client, csrf, other.Tenant, "deletion", Body(2, "Öteki")));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PostAsync(client, csrf, other.Tenant, "deletion", new { name = "Öteki Firma", reason = "Ayrıldı", password = ApiEndToEndFixture.Password })).Status);
+            Assert.Equal("CLOSED", await StateOfAsync(client, other.Tenant));
+            Assert.Equal(HttpStatusCode.NoContent, (await PostAsync(client, csrf, other.Tenant, "deletion", Body(3))).Status);
+            Assert.Equal("DELETION_WAITS", await StateOfAsync(client, other.Tenant));
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_BEING_DELETED"), await PostAsync(client, csrf, other.Tenant, "reopen", Body(4)));
+
+            using (var export = await client.GetAsync($"{Tenants}/{other.Tenant}/export"))
+            {
+                Assert.Equal((HttpStatusCode.OK, "application/zip"), (export.StatusCode, export.Content.Headers.ContentType?.MediaType));
+                Assert.StartsWith(other.Code, export.Content.Headers.ContentDisposition?.FileNameStar, StringComparison.Ordinal);
+                using var archive = new ZipArchive(await export.Content.ReadAsStreamAsync());
+                Assert.Equal(["Faturalar.xlsx", "Siparişler.xlsx"], archive.Entries.Select(entry => entry.FullName).Where(name => name != "Ürünler.xlsx").Order(StringComparer.Ordinal));
+            }
+
+            Assert.Equal(HttpStatusCode.NoContent, (await PostAsync(client, csrf, other.Tenant, "deletion/cancel", Body(5))).Status);
+            Assert.Equal("CLOSED", await StateOfAsync(client, other.Tenant));
+            var history = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("history").EnumerateArray().Select(entry => entry.GetProperty("action").GetString()!).ToList();
+            configuration[TenantDeletionService.EnabledKey] = null;
+            Assert.Equal([TenantLifecycleService.DeletionCancelledAction, TenantLifecycleService.ExportedAction, TenantLifecycleService.DeletionRequestedAction, TenantLifecycleService.ClosedAction], history);
+        }
+    }
+
+    private static async Task<string?> StateOfAsync(HttpClient client, Guid tenant) =>
+        (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("tenant").GetProperty("state").GetString();
 
     private static JsonElement Row(List<JsonElement> rows, Guid tenant) => rows.Single(row => row.GetProperty("id").GetGuid() == tenant);
 

@@ -42,6 +42,7 @@ internal static class RawSqlTenantInventory
         new(P + "RunningSendNotices.cs", "all", 1, "One pass over the finished sends of every tenant, grouped by tenant; each notice is written to its own."),
         new(P + "SharedReferenceBackfill.cs", "all", 1, "Copies the marketplaces' public lists into the store every tenant shares; only a test names a tenant."),
         new(P + "SharedReferenceHolders.cs", "all", 1, "Whether any other connection, of any tenant, still reads this version of a shared list: that is what keeps one tenant's read from moving another's list."),
+        new(P + "TenantDeletionService.cs", "tenant", 2, "The condition RowsOf gives: the row's TenantId, or its store's or its job's, is the closed tenant that is deleted for good."),
         new("src/MarketplaceHub.Worker/LaneWakeLoops.cs", "all", 2, "When the next job of the one queue falls due and of which kinds: it only wakes the lanes, the lease then picks."),
     ];
 

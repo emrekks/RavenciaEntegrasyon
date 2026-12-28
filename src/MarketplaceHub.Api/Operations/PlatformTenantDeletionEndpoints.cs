@@ -5,6 +5,7 @@ using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 
 namespace MarketplaceHub.Api.Operations;
@@ -29,6 +30,8 @@ public static class PlatformTenantDeletionEndpoints
             var (outcome, fileName) = await export.BeginAsync(id, session.UserId, http.TraceIdentifier, http.RequestAborted);
             if (outcome is not PlatformTenantChange.Done) return PlatformTenantEndpoints.Answer(outcome);
             http.Response.Headers.CacheControl = "private, no-store";
+            // ZipArchive ends every entry with a few bytes written synchronously, also when it is used asynchronously; the content itself goes out asynchronously.
+            if (http.Features.Get<IHttpBodyControlFeature>() is { } body) body.AllowSynchronousIO = true;
             return Results.Stream(output => export.WriteAsync(id, output, http.RequestAborted), "application/zip", fileName);
         }).Produces(StatusCodes.Status200OK, contentType: "application/zip");
         group.MapPost("/{id:guid}/deletion", (Guid id, DeletionRequest request, TenantDeletionService deletion, HttpContext http, UserManager<ApplicationUser> users,
