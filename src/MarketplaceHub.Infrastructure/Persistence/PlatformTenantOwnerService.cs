@@ -124,6 +124,8 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
             try { (user, password, created) = await OneTimePassword.CreateAccountAsync(db, users, owner.Email, owner.Name, now); }
             // Another request opened an account with this e-mail a moment ago; the next try finds it and invites it.
             catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) { return new(PlatformOwnerOutcome.EmailJustTaken); }
+            // The same, seen by Identity's own check a moment earlier.
+            if (created.Errors.Any(error => error.Code is nameof(IdentityErrorDescriber.DuplicateEmail) or nameof(IdentityErrorDescriber.DuplicateUserName))) return new(PlatformOwnerOutcome.EmailJustTaken);
             if (!created.Succeeded) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(created.Errors));
             await WithdrawWaitingAsync(db, tenantId, null, cancellationToken);
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
