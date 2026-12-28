@@ -46,6 +46,10 @@ export const scenarios = [
   { name: 'questions', path: '/questions' },
   { name: 'integrations', path: '/integrations' },
   { name: 'settings', path: '/settings' },
+  // Admin Paneli (features/platform): the list, a workspace in trouble and the window that opens one. Only the installation's administrator has it.
+  { name: 'platform', path: '/admin', me: { platformAdministrator: true } },
+  { name: 'platform-tenant', path: '/admin', me: { platformAdministrator: true }, act: async page => { await page.getByRole('button', { name: 'Ada Moda çalışma alanını yönet' }).click(); await page.locator('.pt-parts').waitFor() } },
+  { name: 'platform-new', path: '/admin', me: { platformAdministrator: true }, act: async page => { await page.locator('.pt-head button').click(); await page.locator('#pt-new').waitFor() } },
   { name: 'jobs', path: '/jobs' },
   // Windows and tools that only open on request.
   { name: 'label-designer', path: '/settings?tab=designer' },

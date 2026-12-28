@@ -5,6 +5,7 @@ import { hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
 import { jobStatusLabel } from '../../shared/job-status-labels'
+import { notPersonalField } from '../../shared/not-personal-field'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { RrModal } from '../../shared/ui/rr-modal'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
@@ -31,8 +32,10 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
   }
 }
 
+type Props = { row: TenantRow; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
+
 /** Yönet: how one workspace runs, and what the administrator can do to it. */
-export function TenantWindow({ row, onClose, onDone, onPassword }: { row: TenantRow; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }) {
+export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
   const client = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.platformTenant(row.id), queryFn: ({ signal }) => hubApi<TenantDetail>(`/platform/tenants/${row.id}`, { signal }), retry: false })
   const [step, setStep] = useState<Step | null>(null)
@@ -87,11 +90,13 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: { row: Tenant
     {step && copy ? <form id="pt-step" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       <h3 className="ss-users-step">{copy.title}{step.kind === 'password' ? `: ${step.owner.displayName}` : null}</h3>
       <SettingsCallout tone="warn">{copy.warning}</SettingsCallout>
-      <label className="ss-fld"><small>Neden</small><input className="ss-in" required maxLength={512} autoComplete="off" value={reason} onChange={event => setReason(event.target.value)} data-autofocus /></label>
+      <label className="ss-fld"><small>Neden</small>
+        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus /></label>
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
       <SettingsError>{error}</SettingsError>
     </form> : <>
-      <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>{state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
+      <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
+        {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
         : <TenantDetailView detail={detail} own={row.own} onReset={owner => choose({ kind: 'password', owner })} onName={() => setNaming(true)} />}
     </>}
@@ -99,38 +104,57 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: { row: Tenant
 }
 
 function Part({ title, empty, children }: { title: string; empty?: string | false; children?: ReactNode }) {
-  return <section className="pt-part"><h3>{title}</h3>{empty ? <p className="ss-faint">{empty}</p> : <div className="ss-sum">{children}</div>}</section>
+  return <section className="pt-part"><h3>{title}</h3>{empty ? <span className="ss-faint">{empty}</span> : <div className="pt-rows">{children}</div>}</section>
 }
+
+const ownerNote = (owner: TenantOwner) => owner.lockedOut ? 'Kilitli' : owner.passwordChangePending ? 'Parola Bekliyor'
+  : `Son Giriş: ${owner.lastLoginAt ? formatSettingsDate(owner.lastLoginAt) : 'Hiç Girmedi'}`
+
+const storeProblem = (store: TenantDetail['stores'][number]) =>
+  [store.orderReadStalled && 'Sipariş okuması durdu', store.errorCode && (errorLabel(store.errorCode)?.toLocaleLowerCase('tr-TR') ?? store.errorCode)].filter(Boolean).join(', ')
+
+// The code stands under its plain name, for whoever looks it up.
+const errorNote = (entry: TenantDetail['errors'][number]) =>
+  [errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')
 
 function TenantDetailView({ detail, own, onReset, onName }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void }) {
   return <div className="pt-parts">
     <Part title="Sahip">
       {detail.owners.map(owner => <div key={owner.userId}>
         <SettingsGlyph state={owner.lockedOut ? 'bad' : owner.passwordChangePending ? 'pending' : 'done'} />
-        <span><b>{owner.displayName}</b><small>{owner.email}</small></span>
-        <span className="ss-sum-r pt-side"><span>{owner.lockedOut ? 'Kilitli' : owner.passwordChangePending ? 'Parola Bekliyor' : `Son Giriş: ${owner.lastLoginAt ? formatSettingsDate(owner.lastLoginAt) : 'Hiç Girmedi'}`}</span>
+        <span><span className="pt-name">{owner.displayName}</span><span className="pt-sub">{owner.email}</span></span>
+        <span className="pt-side"><span>{ownerNote(owner)}</span>
           {!own && <button type="button" className="ss-btn is-xs" onClick={() => onReset(owner)}>Parolasını Sıfırla</button>}</span>
       </div>)}
       {detail.invitedOwners.map(owner => <div key={owner.email}>
-        <SettingsGlyph state="pending" /><span><b>{owner.displayName}</b><small>{owner.email}</small></span><span className="ss-sum-r">Davet Bekliyor, son gün {formatSettingsDate(owner.expiresAt)}</span>
+        <SettingsGlyph state="pending" /><span><span className="pt-name">{owner.displayName}</span><span className="pt-sub">{owner.email}</span></span>
+        <span className="pt-side">Davet Bekliyor, son gün {formatSettingsDate(owner.expiresAt)}</span>
       </div>)}
-      {detail.owners.length === 0 && <div><SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span>{detail.tenant.state !== 'CLOSED' && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}</div>}
+      {detail.owners.length === 0 && <div>
+        <SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span>
+        {detail.tenant.state !== 'CLOSED' && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}
+      </div>}
     </Part>
     <Part title="Mağazalar" empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'}>
       {detail.stores.map(store => <div key={`${store.platformCode}-${store.displayName}`} className="pt-store">
         <PlatformSquareMark code={store.platformCode} size="sm" />
-        <span><b>{store.displayName}</b>{(store.errorCode || store.orderReadStalled) && <small className="pt-bad">{[store.orderReadStalled && 'Sipariş okuması durdu', store.errorCode && (errorLabel(store.errorCode)?.toLocaleLowerCase('tr-TR') ?? store.errorCode)].filter(Boolean).join(', ')}</small>}</span>
-        <span className="ss-sum-r">{store.lastOrderReadAt ? `Sipariş Okuması: ${formatSettingsDate(store.lastOrderReadAt)}` : 'Sipariş Hiç Okunmadı'}</span>
+        <span><span className="pt-name">{store.displayName}</span>{storeProblem(store) && <span className="pt-sub is-bad">{storeProblem(store)}</span>}</span>
+        <span className="pt-side">{store.lastOrderReadAt ? `Sipariş Okuması: ${formatSettingsDate(store.lastOrderReadAt)}` : 'Sipariş Hiç Okunmadı'}</span>
       </div>)}
     </Part>
     <Part title="İş Kuyruğu" empty={detail.queue.length === 0 && 'Bekleyen iş yok.'}>
-      {detail.queue.map(entry => <div key={entry.status} className="pt-count"><SettingsGlyph state={entry.status === 'DEAD' || entry.status === 'BLOCKED' ? 'bad' : 'pending'} /><span>{jobStatusLabel(entry.status)}</span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')}</span></div>)}
+      {detail.queue.map(entry => <div key={entry.status} className="pt-count"><SettingsGlyph state={entry.status === 'DEAD' || entry.status === 'BLOCKED' ? 'bad' : 'pending'} />
+        <span>{jobStatusLabel(entry.status)}</span><span className="pt-side">{entry.count.toLocaleString('tr-TR')}</span></div>)}
     </Part>
     <Part title="Son 7 Günün Hataları" empty={detail.errors.length === 0 && 'Hatayla biten iş yok.'}>
-      {detail.errors.map(entry => <div key={entry.code}><SettingsGlyph state="bad" /><span><b>{errorLabel(entry.code) ?? entry.code}</b><small>{[errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')}</small></span><span className="ss-sum-r">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
+      {detail.errors.map(entry => <div key={entry.code}>
+        <SettingsGlyph state="bad" /><span><span className="pt-name">{errorLabel(entry.code) ?? entry.code}</span><span className="pt-sub">{errorNote(entry)}</span></span>
+        <span className="pt-side">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
     </Part>
     <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
-      {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}><SettingsGlyph state="done" /><span><b>{eventLabel(entry.action)}</b>{entry.reason && <small>{entry.reason}</small>}</span><span className="ss-sum-r">{[entry.actorName ?? 'Sunucu', formatSettingsDate(entry.at)].join(', ')}</span></div>)}
+      {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
+        <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>
+        <span className="pt-side">{[entry.actorName ?? 'Sunucu', formatSettingsDate(entry.at)].join(', ')}</span></div>)}
     </Part>
   </div>
 }

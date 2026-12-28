@@ -14,6 +14,7 @@ import { tenantState, type TenantList, type TenantRow } from './platform-tenants
 import '../settings/settings-sade.css'
 import './platform.css'
 
+const columns = ['Firma', 'Sahip', 'Mağaza', 'Bekleyen İş', 'Son Sipariş Okuması', 'Son Giriş', 'Durum']
 const number = (value: number) => value.toLocaleString('tr-TR')
 
 // Admin Paneli: the installation's workspaces, for the account that manages it (ApiGate.Platform). It shows how a workspace runs, never
@@ -35,11 +36,11 @@ export function PlatformPage() {
 
   return <section className="content ss-page pt-page">
     {notice && <SettingsNotice notice={notice} />}
-    <header className="ss-page-head pt-head">
-      <div><span className="ss-crumb">Ravencia</span><h1>Admin Paneli</h1></div>
+    <div className="pt-head">
+      <header className="ss-page-head"><span className="ss-crumb">Ravencia</span><h1>Admin Paneli</h1></header>
       {list && <button type="button" className="ss-btn is-primary" disabled={!list.openingEnabled} title={list.openingEnabled ? undefined : 'Yeni kiracı açma henüz kapalı; ilk kiracı için onayınız gelince açılır.'}
         onClick={() => setAdding(true)}><SettingsIcon name="plus" />Yeni Kiracı</button>}
-    </header>
+    </div>
     {query.isPending ? <LoadingState>Kiracılar yükleniyor…</LoadingState>
       : refusal === 'MFA_ENROLLMENT_REQUIRED' ? <SettingsCallout icon="shield" tone="warn" role="alert">Admin Paneli iki adımlı doğrulama ister. <Link to="/settings?tab=auth">Authenticator kurun</Link>, sonra bu sayfaya dönün.</SettingsCallout>
         : !list ? <SettingsCallout tone="danger" role="alert">{refusal === 'PERMISSION_DENIED' ? 'Bu ekranı yalnız kurulumun yöneticisi görür.' : 'Kiracılar alınamadı.'}</SettingsCallout>
@@ -52,7 +53,7 @@ export function PlatformPage() {
             </dl>
             <div className="ss-body is-flush pt-list">
               <table className="ss-users">
-                <thead><tr><th scope="col">Firma</th><th scope="col">Sahip</th><th scope="col">Mağaza</th><th scope="col">Bekleyen İş</th><th scope="col">Son Sipariş Okuması</th><th scope="col">Son Giriş</th><th scope="col">Durum</th><th scope="col" aria-label="İşlemler" /></tr></thead>
+                <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}<th scope="col" aria-label="İşlemler" /></tr></thead>
                 <tbody>{list.items.map(row => <Row key={row.id} row={row} onOpen={() => setOpened(row.id)} />)}</tbody>
               </table>
             </div>
