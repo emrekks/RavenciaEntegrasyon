@@ -77,6 +77,9 @@ public sealed class QuestionTemplateIfMatchTests(ApiEndToEndFixture fixture) : I
 
         }
 
+        // Drawn for the installation's own workspace alone (HostWorkspace).
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId);
         // The chart is drawn for real here (a fake client stands in for Claude), so the repeat has a paid call to skip.
         var productId = await SeedSizedProductAsync();
         var claude = new CountingClaude();

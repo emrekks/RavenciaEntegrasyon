@@ -38,6 +38,7 @@ internal static class TenantFilterShadowKnownPaths
         ["BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
         ["BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync"] = (AllTenants, "The background run sweep settles the unknown items of every tenant."),
         ["BackgroundRunItem@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends the runs of every tenant."),
+        ["BootstrapState@LocalDevelopmentSeedService.EnsureAsync"] = (BeforeTenant, "The development seed marks its workspace as the installation's own unless the database already has one; never on live."),
         ["BootstrapState@BootstrapService.RunAsync"] = (BeforeTenant, "The installation's first-owner marker, read before the first tenant exists (the bootstrap makes it)."),
         ["ChannelListingProfile@ApprovalCheckQueue.QueueMissingAsync"] = (AllTenants, "The scheduler's pass finds every tenant's cards that wait for approval without a check; each card's jobs are then read by its tenant."),
         ["ChannelOffer@PriceStockSendLogRepair.RunAsync"] = (AllTenants, "The repair pass reads the offers of the rows it settles, of every tenant."),

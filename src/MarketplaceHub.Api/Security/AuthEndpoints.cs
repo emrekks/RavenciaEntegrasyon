@@ -205,7 +205,7 @@ public static class AuthEndpoints
     }
 
     // twoFactorEnabled and mfaRequired feed the panel's reminder for an owner or administrator without an authenticator.
-    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)
+    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy, HostWorkspace host)
     {
         var session = CurrentSession(context); if (session is null) return ApiProblems.Of(context, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı.", 401);
         Guid? activeTenantId = session.State == SessionState.Active && Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null;
@@ -216,7 +216,8 @@ public static class AuthEndpoints
         var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
         var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await securityPolicy.RequiresMfaAsync(configuration, activeTenantId, context.RequestAborted);
         var platformAdministrator = RoleAuthorizationMiddleware.IsPlatformAdministrator(context.User);
-        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, user.WorkspaceName, twoFactorEnabled, mfaRequired, platformAdministrator });
+        var hostWorkspace = activeTenantId is { } workspaceId && await host.IsHostAsync(workspaceId, context.RequestAborted);
+        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, user.WorkspaceName, twoFactorEnabled, mfaRequired, platformAdministrator, hostWorkspace });
     }
 
     private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)

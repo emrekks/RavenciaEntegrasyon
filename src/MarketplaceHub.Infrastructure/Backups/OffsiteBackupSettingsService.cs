@@ -226,7 +226,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     public static Settings? ReadSettings(TenantSetting? row) => Read<Settings>(row);
 
     // The server was bootstrapped with this tenant (iam.bootstrap_state, BootstrapService).
-    public const string HostBootstrapKey = "initial-owner";
+    public const string HostBootstrapKey = HostWorkspace.BootstrapKey;
 
     // The tenant whose settings the server's copy uses: the one the server was bootstrapped with, while it is active.
     // A backup set is the whole database, every tenant's data, so the destination is never picked among tenants that

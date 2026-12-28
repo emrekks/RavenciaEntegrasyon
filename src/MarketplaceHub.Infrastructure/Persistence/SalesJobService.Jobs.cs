@@ -20,7 +20,11 @@ internal sealed partial class SalesJobService
             && (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) || string.IsNullOrWhiteSpace(externalOrderId) || normalizedPackageNumber.Length > 100 || normalizedPackageNumber.Any(char.IsControl)))
             return ServiceResult<Guid>.Fail("ORDER_PACKAGE_LOOKUP_INVALID", "Paket numarasıyla yenileme yalnızca tek bir Trendyol veya Hepsiburada siparişi için kullanılabilir.", 422);
         var type = MarketplaceJobTypes.ForPlatform(platform, full ? MarketplaceJobTypes.OrderRecoverySync : MarketplaceJobTypes.OrderSync);
-        return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.OrderRead, type, JsonSerializer.Serialize(new { connectionId, externalOrderId, full, packageNumber = normalizedPackageNumber }), correlationId, cancellationToken);
+        var payload = JsonSerializer.Serialize(new { connectionId, externalOrderId, full, packageNumber = normalizedPackageNumber });
+        if (ManualReadWait.ReadsOne(payload)) return await Read();
+        return await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, type, full ? "ORDER_RECOVERY" : "ORDERS", (other, _) => !ManualReadWait.ReadsOne(other), Read, cancellationToken);
+
+        Task<ServiceResult<Guid>> Read() => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.OrderRead, type, payload, correlationId, cancellationToken);
     }
 
     public async Task<ServiceResult<Guid>> EnqueueProductSyncAsync(Guid tenantId, Guid connectionId, bool full, bool newOnly, bool existingOnly,
@@ -180,7 +184,7 @@ internal sealed partial class SalesJobService
         return new(run.Id, run.ConnectionId, run.JobId, run.Mode, run.Status, run.CreatedAt, run.CompletedAt, run.ErrorSummary, report);
     }
 
-    public Task<ServiceResult<Guid>> EnqueueReferenceSyncAsync(Guid tenantId, Guid connectionId, string resourceType, string? parentExternalId, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<Guid>> EnqueueReferenceSyncAsync(Guid tenantId, Guid connectionId, string resourceType, string? parentExternalId, string correlationId, CancellationToken cancellationToken)
     {
         var normalized = resourceType.Trim().ToUpperInvariant();
         var parent = string.IsNullOrWhiteSpace(parentExternalId) ? null : parentExternalId.Trim();
@@ -191,12 +195,19 @@ internal sealed partial class SalesJobService
             "ATTRIBUTE_VALUES" => parent?.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length == 2,
             _ => false
         };
-        return valid
-            ? EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReferenceRead, MarketplaceJobTypes.ReferenceSync,
-                JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId,
-                cancellationToken)
-            : Task.FromResult(ServiceResult<Guid>.Fail("REFERENCE_RESOURCE_UNSUPPORTED", "Bu liste için kategori ya da özellik seçimi hatalı; sayfayı yenileyip yeniden deneyin.", 422));
+        if (!valid) return ServiceResult<Guid>.Fail("REFERENCE_RESOURCE_UNSUPPORTED", "Bu liste için kategori ya da özellik seçimi hatalı; sayfayı yenileyip yeniden deneyin.", 422);
+        // One category's attributes or one attribute's values are a small read of their own; the whole category or brand list waits.
+        if (parent is not null) return await Read();
+        var platform = await PlatformAsync(tenantId, connectionId, cancellationToken);
+        return await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.ReferenceSync), "REFERENCE_DATA",
+            (other, _) => ManualReadWait.Text(other, "resourceType") == normalized, Read, cancellationToken);
+
+        Task<ServiceResult<Guid>> Read() => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReferenceRead, MarketplaceJobTypes.ReferenceSync,
+            JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId, cancellationToken);
     }
+
+    private Task<string?> PlatformAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => (string?)x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<ServiceResult<Guid>> EnqueueStageTestOrderAsync(Guid tenantId, Guid actorUserId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
@@ -259,15 +270,15 @@ internal sealed partial class SalesJobService
         return ServiceResult<Guid>.Ok(jobId);
     }
 
-    public Task<ServiceResult<Guid>> EnqueueReturnSyncAsync(Guid tenantId, Guid connectionId, string correlationId,
-        CancellationToken cancellationToken) =>
-        EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReturnRead, MarketplaceJobTypes.ReturnSync,
-            JsonSerializer.Serialize(new { connectionId, forceFull = true }), correlationId, cancellationToken);
+    public async Task<ServiceResult<Guid>> EnqueueReturnSyncAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) =>
+        await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, MarketplaceJobTypes.ForPlatform(await PlatformAsync(tenantId, connectionId, cancellationToken), MarketplaceJobTypes.ReturnSync), "RETURNS",
+            (_, _) => true, () => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReturnRead, MarketplaceJobTypes.ReturnSync,
+                JsonSerializer.Serialize(new { connectionId, forceFull = true }), correlationId, cancellationToken), cancellationToken);
 
-    public Task<ServiceResult<Guid>> EnqueueQuestionSyncAsync(Guid tenantId, Guid connectionId, string? kind, string correlationId,
-        CancellationToken cancellationToken) =>
-        EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.QuestionRead, MarketplaceJobTypes.QuestionSync,
-            JsonSerializer.Serialize(new { connectionId, kind }), correlationId, cancellationToken);
+    public async Task<ServiceResult<Guid>> EnqueueQuestionSyncAsync(Guid tenantId, Guid connectionId, string? kind, string correlationId, CancellationToken cancellationToken) =>
+        await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, MarketplaceJobTypes.ForPlatform(await PlatformAsync(tenantId, connectionId, cancellationToken), MarketplaceJobTypes.QuestionSync), "QUESTIONS",
+            (other, _) => ManualReadWait.Text(other, "kind") == (string.IsNullOrWhiteSpace(kind) ? null : kind.Trim()), () => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.QuestionRead, MarketplaceJobTypes.QuestionSync,
+                JsonSerializer.Serialize(new { connectionId, kind }), correlationId, cancellationToken), cancellationToken);
 
     private async Task<ServiceResult<Guid>> EnqueueRead(Guid tenantId, Guid connectionId, string capability, string type, string payload, string correlationId, CancellationToken cancellationToken)
     {

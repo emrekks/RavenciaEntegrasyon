@@ -25,7 +25,9 @@ public sealed record SessionStateView(string State);
 /// workspace of an active session, shown in the top bar.</summary>
 public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, string? WorkspaceName, bool TwoFactorEnabled, bool MfaRequired,
     // Manages the installation: the panel shows Admin Paneli.
-    bool PlatformAdministrator);
+    bool PlatformAdministrator,
+    // The installation's own workspace (HostWorkspace): the panel shows the server's backup, the size chart's design, the trials and the read pace controls.
+    bool HostWorkspace);
 
 /// <summary>GET and PUT /settings/security-policy.</summary>
 public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);

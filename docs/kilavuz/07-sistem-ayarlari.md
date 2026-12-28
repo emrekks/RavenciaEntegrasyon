@@ -10,10 +10,15 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 |---|---|---|
 | Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
-| Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
-| Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
+| Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5); yalnız kurulumun kendi çalışma alanında |
+| Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici; yalnız kurulumun kendi çalışma alanında |
 | Kargo Ayarları | Gönderici ve Yazdırma (`sender`), Etiket Ölçüleri (`dims`), Etiket Tasarımı (`designer`) | Okuma herkes; kaydetme Sahip ve Yönetici |
 | Görünüm | Okunabilirlik ve Tema (`read`), Renk Paleti (`palette`), Kayıtlı Temalar (`themes`), Bildirimler (`notify`) | Okuma herkes; kaydetme Sahip ve Yönetici |
+
+**Kurulumun kendi çalışma alanı** sunucunun kurulduğu çalışma alanıdır (`HostWorkspace.cs`; `iam.bootstrap_state`). Kurulumun sahibine para
+harcatan ya da sunucunun kendisiyle ilgili olan işler yalnız onundur: Google Drive Yedeği, Yapay Zekâ ve beden tablosu çizdirme (3.7), Hepsiburada'da
+**Sayfa Boyutunu Dene**, test faturası denemesi, okuma sıklıkları (2. bölüm). Öteki çalışma alanlarında bunlar ekranda görünmez, sunucu da reddeder (403
+`HOST_WORKSPACE_ONLY`; `EndpointRules.cs` › `RequireHostWorkspace`).
 
 Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsEndpoints`). Kaydetme sürüm kontrolüyle yapılır; başka bir
 oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
@@ -129,7 +134,8 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
   `AlertRecipientNotice.cs`).
 - **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır. Kayıtlı uygulama şifresi okunamıyorsa (şifreleme anahtarı
   değişmiş) "Şifreyi yeniden girin ve kaydedin" der.
-- Sunucu, kurulumdaki ilk sahip hesabının ayarlarını kullanır; başka bir çalışma alanının ayarları sunucu alarmlarını almaz
+- Sunucu, kurulumdaki ilk sahip hesabının ayarlarını kullanır; başka bir çalışma alanının ayarları sunucu alarmlarını almaz,
+  yalnız kendi güvenlik uyarılarını gönderir (yeni cihazdan giriş, alıcı değişikliği); bölümün açıklaması orada bunu söyler
   (`AlertEmailSettingsService.cs` › `HostTenantQuery`).
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da

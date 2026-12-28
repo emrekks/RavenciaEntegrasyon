@@ -1,6 +1,7 @@
 // 2 Fiyat, Stok ve Vergi, with the row that opens Pazaryerlerine Özel Fiyat (ChannelPricingDialog, a window).
 import { TitleHint, UiIcon } from '../../../shared/components'
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
+import { useIsHostWorkspace } from '../../host-workspace'
 import { SizeChartButton } from './SizeChartDialog'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import { PanelSelect } from '../../../shared/PanelSelect'
@@ -51,6 +52,8 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   const updatePrice = (field: 'listPrice' | 'salePrice', text: string) => { updateField(field, text); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, field, text) }
   // READONLY is not given the unit cost by the server (CostVisibility): the field is left out, not shown empty.
   const costHidden = useIsReadOnlyRole()
+  // The chart's design is the installation's own shop's and each drawing costs its owner money (RequireHostWorkspace).
+  const isHost = useIsHostWorkspace()
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
@@ -164,7 +167,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
               } />
             </label>
             <label>Güvenlik Stoğu<input value={form.safetyStock} onChange={event => updateField('safetyStock', event.target.value)} type="text" inputMode="numeric" autoComplete="off" /></label>
-            <SizeChartButton productId={editProductId ?? null} sizes={sizeChartSizes} disabledReason={sizeChartDisabledReason} onUse={applySizeChart} />
+            {isHost && <SizeChartButton productId={editProductId ?? null} sizes={sizeChartSizes} disabledReason={sizeChartDisabledReason} onUse={applySizeChart} />}
           </div>
           {/* Pazaryerlerine Özel Fiyat opens as a window (ChannelPricingDialog); the row says in one line who has an own price. */}
           {platformCards.length > 0 && <div className="marketplace-pricing-openrow"><button type="button" className="marketplace-pricing-open" aria-haspopup="dialog" onClick={() => setMarketplacePricingOpen(true)}>

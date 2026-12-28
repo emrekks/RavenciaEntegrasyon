@@ -12,6 +12,7 @@ import { formatIstanbul } from '../../../shared/format-date'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
+import { useIsHostWorkspace } from '../../host-workspace'
 import {
   allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, reopenedSchedule, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
@@ -44,6 +45,8 @@ function FullStockWindow({ onClose, platformCode, frequency, mode, cycleMode, fo
 
 function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
   const client = useQueryClient()
+  // Outside the installation's own workspace how often the control runs and its way are given (FullStockReconcilePolicy.GivenPace): only its switch, day and hour are set here.
+  const isHost = useIsHostWorkspace()
   const overview = useQuery({
     queryKey: queryKeys.fullStockReconcile(connectionId),
     queryFn: ({ signal }) => hubPoll<ApiAnswer<'getConnectionsFullStockReconcile'>>(`/connections/full-stock-reconcile?connectionId=${connectionId}`, { signal }),
@@ -77,7 +80,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   useEffect(() => { if (schedule) { setSplit(methodsDiffer(schedule.frequency, allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL'), schedule.cycleMode ?? defaultCycleMode)) } }, [schedule?.frequency, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(storedCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode, ...(subDaily(frequency) ? { cycleMode } : {}) }) }),
+    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, ...(isHost ? { mode, ...(subDaily(frequency) ? { cycleMode } : {}) } : {}) }) }),
     onSuccess: () => { void refresh(); onClose() }
   })
   const formId = useId()
@@ -102,19 +105,19 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? reopened!.frequency : 'OFF')} /></label>
       {item.platformCode === 'PTTAVM' && <p className="fsr-note" role="note"><RrIcon name="info" />{pttScheduleSentence}</p>}
-      <div className="sync-policy-modal-fields">
-        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
+      {(isHost || frequency !== 'OFF') && <div className="sync-policy-modal-fields">
+        {isHost && field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
         {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })), subDaily(frequency) ? 'Günün derin kontrolü bu saatte; diğer turlar seçilen dakikada saatlik çalışır.' : undefined)}
         {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
-        {!subDaily(frequency) && field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
-        {subDaily(frequency) && !showSplit && field('both-mode', 'Yöntem', cycleMode, next => { setMode(next); setCycleMode(next) }, cycleModeOptions, cycleModeHint(cycleMode))}
-        {subDaily(frequency) && showSplit && field('mode', 'Günlük Tur Yöntemi', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
-        {subDaily(frequency) && showSplit && field('cycle-mode', 'Saatlik Tur Yöntemi', cycleMode, setCycleMode, cycleModeOptions, cycleModeHint(cycleMode))}
-      </div>
+        {isHost && !subDaily(frequency) && field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {isHost && subDaily(frequency) && !showSplit && field('both-mode', 'Yöntem', cycleMode, next => { setMode(next); setCycleMode(next) }, cycleModeOptions, cycleModeHint(cycleMode))}
+        {isHost && subDaily(frequency) && showSplit && field('mode', 'Günlük Tur Yöntemi', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {isHost && subDaily(frequency) && showSplit && field('cycle-mode', 'Saatlik Tur Yöntemi', cycleMode, setCycleMode, cycleModeOptions, cycleModeHint(cycleMode))}
+      </div>}
       {subDaily(frequency) && <p className="fsr-muted">{`${clockText(hour)} turu ayrıca okunamayan teklifleri gönderir ve günlük özeti çıkarır.`}</p>}
       {gate && (mode !== 'FULL' || storedMode !== 'FULL') && !(mode === 'DIFF' && storedMode === 'DIFF') &&<Suspense fallback={null}><GateNote gate={gate} platformCode={item.platformCode} /></Suspense>}
-      <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong></p>
+      <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong>{!isHost && <span>Sıklığı ve yöntemi yazılımın yöneticisi belirler.</span>}</p>
       {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken kontrol başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
     </form>
     {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}

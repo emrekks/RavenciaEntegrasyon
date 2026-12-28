@@ -372,6 +372,8 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             {
                 await db.Database.MigrateAsync();
                 await TenantWorld.SeedAsync(db, DateTimeOffset.UtcNow, new(Own, OwnMark));
+                // The installation's own workspace: what only it may call is swept as well (HostWorkspace).
+                await HostMarker.SetAsync(db, Own);
                 var now = DateTimeOffset.UtcNow;
                 db.Tenants.Add(new Tenant { Id = Empty, Code = "empty", DisplayName = "Empty", CreatedAt = now, UpdatedAt = now });
                 db.Users.Add(new ApplicationUser { Id = Empty, UserName = $"{EmptyMark}@example.invalid", NormalizedUserName = $"{EmptyMark}@EXAMPLE.INVALID", Email = $"{EmptyMark}@example.invalid", NormalizedEmail = $"{EmptyMark}@EXAMPLE.INVALID", DisplayName = "Empty", SecurityStamp = "x", CreatedAt = now, UpdatedAt = now });

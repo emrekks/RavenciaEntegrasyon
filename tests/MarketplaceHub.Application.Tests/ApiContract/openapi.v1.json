@@ -34609,7 +34609,8 @@
           "state",
           "twoFactorEnabled",
           "mfaRequired",
-          "platformAdministrator"
+          "platformAdministrator",
+          "hostWorkspace"
         ],
         "type": "object",
         "properties": {
@@ -34655,6 +34656,9 @@
             "type": "boolean"
           },
           "platformAdministrator": {
+            "type": "boolean"
+          },
+          "hostWorkspace": {
             "type": "boolean"
           }
         }

@@ -265,6 +265,12 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (!command.ResetToDefault && bounds is not null && (isNew || policy!.IntervalSeconds != command.IntervalSeconds)
             && (command.IntervalSeconds < bounds.MinimumSeconds || command.IntervalSeconds > bounds.MaximumSeconds))
             return Invalid<StagedSyncPolicy>("intervalSeconds", $"Bu akışın sıklığı {CadenceText(bounds.MinimumSeconds)} ile {CadenceText(bounds.MaximumSeconds)} arasında olmalıdır. {bounds.Basis}");
+        // How often a marketplace is read is the installation's to give, not the workspace's to take (plan 5.4): outside its own workspace a save
+        // only switches the flow on or off; a flow it has no row for yet starts at the installation's own values.
+        var paced = policy is null ? command.ResetToDefault || defaults != (command.IntervalSeconds, command.OverlapSeconds, command.JitterSeconds) || command.IdleBackoffEnabled == false || command.IdleIntervalSeconds is > 0
+            : ChangesCadence(command, policy);
+        if (paced && !await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken))
+            return ServiceResult<StagedSyncPolicy>.Fail(CadenceLockedCode, CadenceLockedMessage, 403);
         var idleKind = SyncCadencePolicy.IdleKind(connection.PlatformCode, normalized);
         if (!command.ResetToDefault && command.IdleIntervalSeconds is > 0 and var idle)
         {
@@ -312,6 +318,15 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (switchedOn) policy.EnabledAt = timeProvider.GetUtcNow();
         return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind) { Switched = switched });
     }
+
+    public const string CadenceLockedCode = "SYNC_CADENCE_LOCKED";
+    public const string CadenceLockedMessage = "Okuma ve gönderme sıklığını yazılımın yöneticisi belirler; buradan akışı yalnız açıp kapatabilirsiniz.";
+
+    // Anything but the switch: the interval, the overlap, the spread, the idle rule or a return to the defaults.
+    private static bool ChangesCadence(UpdateSyncPolicyCommand command, ConnectionSyncPolicy policy) =>
+        command.ResetToDefault || command.IntervalSeconds != policy.IntervalSeconds || command.OverlapSeconds != policy.OverlapSeconds || command.JitterSeconds != policy.JitterSeconds
+        || command.IdleBackoffEnabled is { } idle && idle != policy.IdleBackoffEnabled
+        || command.IdleIntervalSeconds is { } seconds && (seconds > 0 ? seconds : (int?)null) != policy.IdleIntervalSeconds;
 
     // What the scheduler looks at besides the policy: notification health, the last question, open returns and the
     // last new return; each is read only when one of the given policies needs it.

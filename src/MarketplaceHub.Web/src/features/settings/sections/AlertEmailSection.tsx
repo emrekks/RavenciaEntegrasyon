@@ -5,6 +5,7 @@ import { ApiRequestError, hubApi, settingsIfMatch } from '../../../shared/api'
 import { FieldHelp, LoadingState } from '../../../shared/components'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { useIsHostWorkspace } from '../../host-workspace'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { ReauthInputs, reauthBody, reauthReady } from '../../../shared/reauth'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
@@ -22,6 +23,8 @@ const cleanAlertRecipients = (recipients: string[]) => recipients.map(value => v
 // A save asks for the signed-in password (and authenticator code) again: it decides who hears of the server's alarms.
 export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
   const client = useQueryClient()
+  // The server's own alarms go to the installation's workspace; every workspace hears of its own (NewSignInNotice, AlertRecipientNotice).
+  const isHost = useIsHostWorkspace()
   const query = useQuery({ queryKey: queryKeys.alertEmailSettings(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getSettingsAlertEmail'>>('/settings/alert-email', { signal }), retry: false })
   const saved = query.data
   // The form starts from the saved settings, and again for every new version (a save here or elsewhere); a refetch of the
@@ -61,7 +64,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
       )
       client.setQueryData(queryKeys.alertEmailSettings(), next)
       setOwnPassword('')
-      setNotice({ kind: 'success', message: 'Alarm e-postası ayarları kaydedildi. Sunucu sonraki alarmda bu ayarları kullanır.' })
+      setNotice({ kind: 'success', message: isHost ? 'Alarm e-postası ayarları kaydedildi. Sunucu sonraki alarmda bu ayarları kullanır.' : 'Alarm e-postası ayarları kaydedildi. Sonraki uyarı bu ayarlarla gönderilir.' })
     } catch (reason) {
       setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Alarm e-postası ayarları kaydedilemedi.' })
     } finally { setBusy(null); setFactor('') }
@@ -84,7 +87,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
 
   return <>
     {notice && <SettingsNotice notice={notice} />}
-    <SettingsPaneHead section="alerts" description="Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir." />
+    <SettingsPaneHead section="alerts" description={isHost ? 'Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir.' : 'Çalışma alanınızın güvenlik uyarıları (yeni cihazdan giriş, alıcı değişikliği) bu Gmail hesabından e-postayla gönderilir.'} />
     <div className="ss-body">
       {
         query.isPending ? <LoadingState>Alarm ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout"

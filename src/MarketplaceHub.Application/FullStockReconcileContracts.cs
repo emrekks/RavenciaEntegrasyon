@@ -1,3 +1,5 @@
+using MarketplaceHub.Domain;
+
 namespace MarketplaceHub.Application;
 
 // Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Stok ve Fiyat Kontrolü" (owner, 30 Nov 2026: "bir uzlaştırma, kaldığı yere
@@ -101,6 +103,17 @@ public static class FullStockReconcilePolicy
     };
 
     public static bool SubDaily(string? frequency) => IntervalHours(frequency) is not null;
+
+    // What the schedule runs at while it is on: its own frequency, or what it was closed with; daily when neither is stored.
+    public static (string Frequency, string Mode, string? CycleMode) GivenPace(FullStockReconcileSchedule? schedule)
+    {
+        var mode = FullStockReconcileModes.Parse(schedule?.Mode) ?? FullStockReconcileModes.Full;
+        return schedule is null ? (Daily, mode, null)
+            : schedule.Frequency != Off ? (schedule.Frequency, mode, schedule.CycleMode)
+            : (schedule.ClosedFrequency ?? Daily, mode, schedule.ClosedCycleMode);
+    }
+
+    public const string PaceLockedMessage = "Stok ve Fiyat Kontrolü’nün sıklığını ve yöntemini yazılımın yöneticisi belirler; buradan yalnız açıp kapatabilir, saatini ve gününü değiştirebilirsiniz.";
 
     // Whether the schedule names a control that reads the marketplace (whether it can start is SkipReason's question): its nightly way reads (not FULL), or its hourly cycles do (never FULL).
     public static bool ReadsBack(string? frequency, string? mode) =>

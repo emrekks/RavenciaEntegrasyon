@@ -1,4 +1,5 @@
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Infrastructure.Persistence;
 
 namespace MarketplaceHub.Api.Common;
 
@@ -132,8 +133,29 @@ public sealed class ResponseAlternatives(int status, IReadOnlyList<Type?> types)
     public IReadOnlyList<Type?> Types { get; } = types;
 }
 
+/// <summary>Endpoint metadata: only the installation's own workspace is served (<see cref="EndpointRules.RequireHostWorkspace{TBuilder}"/>).</summary>
+public sealed class HostWorkspaceOnly
+{
+    public static readonly HostWorkspaceOnly Instance = new();
+    private HostWorkspaceOnly() { }
+}
+
 public static class EndpointRules
 {
+    /// <summary>
+    /// The workspace the installation was bootstrapped with and no other (HostWorkspace): what costs its owner money or concerns the server
+    /// itself. Asked beside the gate, never in its place; everyone else is answered 403.
+    /// </summary>
+    public static TBuilder RequireHostWorkspace<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(HostWorkspaceOnly.Instance).AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (EndpointHelpers.Tenant(http) is not { } tenant) return EndpointHelpers.Unauthorized(http);
+            return await http.RequestServices.GetRequiredService<HostWorkspace>().IsHostAsync(tenant.TenantId, http.RequestAborted)
+                ? await next(context)
+                : ApiProblems.Of(http, HostWorkspace.RefusedCode, HostWorkspace.RefusedMessage, StatusCodes.Status403Forbidden);
+        });
+
     /// <summary>
     /// Declares a success answer that is one of several shapes (a null entry: the JSON null). The first non-null type is
     /// also declared the usual way, so the document generates its schema; the rest are added by OpenApiOperationContract.

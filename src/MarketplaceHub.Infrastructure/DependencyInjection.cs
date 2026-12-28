@@ -184,6 +184,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddSingleton<Backups.IGoogleDriveApi, Backups.GoogleDriveApi>();
         services.AddScoped<Backups.OffsiteBackupSettingsService>();
+        services.AddScoped<HostWorkspace>();
         // The sales reports already worked out, kept in this process's memory (ReportCache).
         services.AddSingleton<ReportCache>();
         services.AddScoped<IReportsService, ReportsService>();

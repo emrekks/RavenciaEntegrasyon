@@ -87,6 +87,10 @@ public sealed class LocalDevelopmentSeedService(
             membership.UpdatedAt = current;
         }
 
+        // The seeded workspace is the installation's own (HostWorkspace), as the bootstrap's is on a real one; a copied database keeps its own.
+        if (!await db.BootstrapStates.AcrossTenants("BootstrapState@LocalDevelopmentSeedService.EnsureAsync").AnyAsync(x => x.Key == HostWorkspace.BootstrapKey, cancellationToken))
+            db.BootstrapStates.Add(new BootstrapState { Key = HostWorkspace.BootstrapKey, CompletedAt = current, TenantId = tenant.Id, OwnerUserId = user.Id, ConfigurationFingerprint = "local-development" });
+
         await db.SaveChangesAsync(cancellationToken);
     }
 }

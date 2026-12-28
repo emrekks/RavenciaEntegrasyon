@@ -6,6 +6,7 @@ import { RrModal } from '../../../shared/ui/rr-components'
 import { syncIntervalText, syncPolicyIntervalChoices } from '../marketplace-platform-support'
 import { SyncPolicyStalledAlert } from '../sync-policy-stalled-alert'
 import { DateText } from '../shared'
+import { useIsHostWorkspace } from '../../host-workspace'
 import { PanelSelect } from '../../../shared/PanelSelect'
 
 export type SyncPolicy = Omit<ApiAnswer<'getConnectionsByIdSyncPolicies'>[number], 'cadence'> & { cadence: SyncCadence | null }
@@ -36,6 +37,9 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
   const idleValue = Math.max(idleSeconds, intervalSeconds)
   const [overlapSeconds, setOverlapSeconds] = useState(policy.overlapSeconds)
   const [enabled, setEnabled] = useState(policy.enabled)
+  // The installation's administrator gives every other workspace its pace (ConnectionSyncPolicies.CadenceLockedCode): here it is only shown.
+  const isHost = useIsHostWorkspace()
+  const paceShown = policy.resourceType !== 'LISTING_VERIFY'
   const effectiveEnabled = enabled && !externalWriteBlocked
   const number = (value: number | undefined) => (value ?? 0).toLocaleString('tr-TR')
   // A value the server did not send is unknown: it reads "Henüz yok", never 0.
@@ -82,7 +86,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
     }
       className="sync-policy-modal-form"
       onSubmit={
-      event => { event.preventDefault(); onSave({ intervalSeconds, overlapSeconds, enabled, ...(cadence?.idleKind ? { idleBackoffEnabled: idleEnabled, idleIntervalSeconds: idleValue !== cadence.idleIntervalSeconds ? idleValue : undefined } : {}) }) }
+      event => { event.preventDefault(); onSave(!isHost ? { intervalSeconds: policy.intervalSeconds, overlapSeconds: policy.overlapSeconds, enabled } : { intervalSeconds, overlapSeconds, enabled, ...(cadence?.idleKind ? { idleBackoffEnabled: idleEnabled, idleIntervalSeconds: idleValue !== cadence.idleIntervalSeconds ? idleValue : undefined } : {}) }) }
     }>
       <div className="sync-policy-modal-body">
         <label className="sync-policy-modal-state cs-switch-row">
@@ -91,7 +95,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
           <input type="checkbox" role="switch" className="cs-switch" checked={effectiveEnabled} onChange={event => setEnabled(event.target.checked)} disabled={externalWriteBlocked} />
         </label>
         {/* Yayın Kontrolü runs once a night in its own window (ListingVerificationPolicy): neither setting would change it. */}
-        {policy.resourceType !== 'LISTING_VERIFY' && <div className="sync-policy-modal-fields">
+        {isHost && paceShown && <div className="sync-policy-modal-fields">
           <label htmlFor="sync-policy-interval">
             <span>Kontrol Sıklığı</span>
             <PanelSelect id="sync-policy-interval"
@@ -136,13 +140,14 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
         {
           cadence && <p className="sync-policy-modal-cadence">
             <strong>{cadence.heldReason ? `Şu an çalışmıyor (${cadence.heldReason}).` : `Şu an ${cadenceShortText(cadence.effectiveIntervalSeconds)} arayla çalışıyor${cadenceNote(cadence) ? `, ${cadenceNote(cadence)}` : ''}.`}</strong>
-            <span>Seçilebilen aralık {cadenceShortText(cadence.minimumIntervalSeconds)} – {cadenceShortText(cadence.maximumIntervalSeconds)}; varsayılan {cadenceShortText(cadence.defaultIntervalSeconds)}. {cadence.basis}
+            {isHost && <span>Seçilebilen aralık {cadenceShortText(cadence.minimumIntervalSeconds)} – {cadenceShortText(cadence.maximumIntervalSeconds)}; varsayılan {cadenceShortText(cadence.defaultIntervalSeconds)}. {cadence.basis}
               {policy.jitterSeconds > 0 ? ` Yük dağılsın diye bu bağlantının çalışma anı sabit bir payla, en çok ${cadenceShortText(policy.jitterSeconds)} kaydırılır.` : ""}
-            </span>
+            </span>}
           </p>
         }
+        {!isHost && paceShown && <p className="sync-policy-modal-cadence">{!cadence && <strong>Kontrol sıklığı: {syncIntervalText(policy.intervalSeconds)}.</strong>}<span>Sıklığı yazılımın yöneticisi belirler.</span></p>}
         {
-          cadence?.idleKind && <div className="sync-policy-modal-idle">
+          isHost && cadence?.idleKind && <div className="sync-policy-modal-idle">
             <label className="sync-policy-modal-state cs-switch-row">
               <span><strong>Seyrekleşme<TitleHint label="Seyrekleşme">{idleRuleText(cadence.idleKind, platformCode)}</TitleHint></strong></span>
               <em className="cs-switch-state">{idleEnabled ? 'Açık' : 'Kapalı'}</em>

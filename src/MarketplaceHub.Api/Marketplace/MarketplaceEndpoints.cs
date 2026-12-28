@@ -93,7 +93,7 @@ public static partial class MarketplaceEndpoints
             if (result is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Hepsiburada bağlantısı bulunamadı.", 404));
             await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_PROBE", id, result.AuditReason());
             return Results.Ok(result);
-        }).WithServerBudget().RequireGate(ApiGate.Elevated).NotIdempotent("each call makes up to 13 live Hepsiburada listing reads and records one audit line")
+        }).WithServerBudget().RequireGate(ApiGate.Elevated).RequireHostWorkspace().NotIdempotent("each call makes up to 13 live Hepsiburada listing reads and records one audit line")
             .Produces<HepsiburadaListingPageProbeResult>();
         api.MapDelete("/connections/{id:guid}/hepsiburada-listing-page-probe", async (Guid id, HttpContext http, HepsiburadaListingPageProbe probe) =>
         {
@@ -101,7 +101,7 @@ public static partial class MarketplaceEndpoints
             if (!await probe.ResetAsync(tenant.TenantId, id, http.RequestAborted)) return Problem(http, new("RESOURCE_NOT_FOUND", "Hepsiburada bağlantısı bulunamadı.", 404));
             await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_RESET", id, "sayfa 10");
             return Results.NoContent();
-        }).RequireGate(ApiGate.Elevated).Idempotent("sets the page size back to 10, the same whatever it was").Produces(StatusCodes.Status204NoContent);
+        }).RequireGate(ApiGate.Elevated).RequireHostWorkspace().Idempotent("sets the page size back to 10, the same whatever it was").Produces(StatusCodes.Status204NoContent);
         api.MapPut("/connections/{id:guid}/active", SetConnectionActiveAsync).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {

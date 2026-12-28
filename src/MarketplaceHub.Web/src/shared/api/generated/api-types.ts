@@ -915,6 +915,7 @@ export type CurrentUserView = {
   twoFactorEnabled: boolean
   mfaRequired: boolean
   platformAdministrator: boolean
+  hostWorkspace: boolean
 }
 
 export type DashboardBootstrapView = {

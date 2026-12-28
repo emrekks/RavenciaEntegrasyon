@@ -182,6 +182,9 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   olursa ekran her birini adı ve nedeniyle söyler; dış yazma kapalıyken açılamayan akış Tümünü Aç'ta atlanır; açılıp kapatılacak akışı olmayan grupta düğme yoktur.
   Pencere bağlantıya özgü sabit **başlangıç payını** (jitter) da yazar ("Yük dağılsın diye bu bağlantının çalışma anı sabit
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
+  Kurulumun kendi çalışma alanı (7. bölüm) dışında sıklığı yazılımın yöneticisi belirler: pencere sıklığı yalnız yazar, akış yalnız açılıp kapatılır
+  (403 `SYNC_CADENCE_LOCKED`; `ConnectionSyncPolicies.cs` › `ChangesCadence`). Stok ve Fiyat Kontrolü'nde de yalnız açma, kapama, saat ve gün onundur;
+  sıklık ve yöntem değişmez (`FullStockReconcileContracts.cs` › `GivenPace`).
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**
   paneli de vardır (`IntegrationPages.tsx` › `InstantNotificationsPanel`).
   Akış penceresindeki "Açık Kuyruk İşi" ve "En Eski Açık İş" bekleyen, çalışan ve yeniden denenecek işleri sayar; engellenip durmuş iş kuyrukta değildir
@@ -285,6 +288,10 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 - **Kontrol Sıklığı** 30 sn – 3 gün arasına sıkıştırılır (`ScheduledJobProducer.cs` › `EnqueueDueAsync`). Kullanıcının seçebileceği alt/üst sınırlar pazaryeri ve akışa
   göre değişir (ör. Trendyol Siparişler 60 sn–1 sa; açık kayıt taramaları en geç 6 saat; günlük uzlaştırma 6 sa–3 gün)
   (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`).
+- **Elle okumalar arasında bekleme** (`ManualReadWait.cs`; kurulumun kendi çalışma alanı dışında): Şimdi Çalıştır, sipariş, iade ve soru senkronizasyonu,
+  kategori ve marka listesi. Açık okuma varken yeni iş açılmaz, o iş döner. Bitmiş okumadan sonra akışın sıklığı kadar (saatlik ya da daha seyrekse bir saat)
+  beklenir; erken basışta 409 `READ_TOO_SOON` "… az önce okundu; 3 dakika sonra yeniden okunabilir." yazar. Hatayla biten okuma beklemeye sayılmaz; tek siparişi
+  numarasıyla okumak beklemez. Stok ve Fiyat Kontrolü elle en çok saatte bir başlatılır (`FullStockReconcileService.cs` › `StartAsync`).
 - **Tekrar Payı**: okuma penceresinin geriye taşması; kaçan kayıt güvenliğidir.
 - **Jitter** panelde görünmez; kaydederken panel değeri olduğu gibi geri yollar (`IntegrationPages.tsx` › `saveSyncPolicy`;
   değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.PolicyCatalog.cs` › `StableJitterSeconds`).
@@ -395,7 +402,7 @@ Ortak kurallar:
   teslim edilemeyen listeleri en çok 5 dk'da bir. İptal listesi: son gün 15 dk'da bir, 30 gün günde bir
   (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging"; `ScheduleCadencePolicies.cs` › `HepsiburadaCancellationPolicy`, `HepsiburadaPackagePolicy`).
 - İlan listesi (Pazaryeri Karşılaştırması, Stok ve Fiyat Kontrolü, gece ilan kontrolü, ürün içe aktarma) 10'luk sayfayla okunur. Bağlantı
-  Özeti'ndeki **Sayfa Boyutunu Dene** (sahip ve yönetici) ilk 100 ilanı 10'luk, 50'lik ve 100'lük sayfayla okur; aynı ilanları aynı sırayla veren
+  Özeti'ndeki **Sayfa Boyutunu Dene** (kurulumun kendi çalışma alanında, sahip ve yönetici) ilk 100 ilanı 10'luk, 50'lik ve 100'lük sayfayla okur; aynı ilanları aynı sırayla veren
   en büyük boyut bağlantıya kaydedilir ve sonraki okumalar onunla başlar. Deneme Hepsiburada'ya, kataloğa, bağlara, stok ve fiyata yazmaz;
   sonucu pencerede ve denetim kaydında (`HEPSIBURADA_LISTING_PAGE_PROBE`) görünür. **10'luk Sayfaya Dön** boyutu geri alır. Süren okumanın
   boyutu değişmez; Hepsiburada boyutu reddederse (400/422) aynı yerden 10'la sürülür ve 10 kaydedilir. Toplamı gelmeyen ya da toplamdan önce boş

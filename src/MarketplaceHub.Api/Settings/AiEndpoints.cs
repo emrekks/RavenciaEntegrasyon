@@ -7,7 +7,7 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Settings;
 
 // Ayarlar › Yapay Zekâ (owner and administrator only; RoleAuthorizationMiddleware) and its first consumer, the
-// product editor's size chart.
+// product editor's size chart. Both serve the installation's own workspace alone (RequireHostWorkspace): the design is its shop's.
 //   GET  /api/v1/settings/ai                       key saved or not (never the key), default model, skills
 //   PUT  /api/v1/settings/ai                       save; a blank apiKey keeps the saved one; audit-logged
 //   POST /api/v1/settings/ai/test                  a tiny request with the saved key and model
@@ -24,7 +24,7 @@ public static class AiEndpoints
 
     public static IEndpointRouteBuilder MapAiEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var settings = endpoints.MapGroup("/api/v1/settings/ai").WithGates(ApiGate.Elevated, ApiGate.Elevated);
+        var settings = endpoints.MapGroup("/api/v1/settings/ai").WithGates(ApiGate.Elevated, ApiGate.Elevated).RequireHostWorkspace();
         settings.MapGet("", GetAsync).Produces<AiSettingsView>();
         settings.MapPut("", SaveAsync).Idempotent("replaces the stored AI settings; If-Match refuses a stale repeat").Produces<AiSettingsView>().IfMatch(required: false);
         settings.MapPost("/test", TestAsync).NotIdempotent("each call makes a small paid request to Claude and records its usage").Produces<AiConnectionTestView>();
@@ -35,7 +35,7 @@ public static class AiEndpoints
         products.MapGet("", GetSizeChartAsync).Produces<SizeChartView>();
         // Each call is a paid Claude generation that stores a new picture, so a repeat must not run again: the key makes a
         // repeat replay the first answer (IdempotencyMiddleware), and one still running answers IDEMPOTENCY_IN_PROGRESS.
-        products.MapPost("/generate", GenerateSizeChartAsync).RequireIdempotencyKey().Produces<SizeChartGenerated>();
+        products.MapPost("/generate", GenerateSizeChartAsync).RequireHostWorkspace().RequireIdempotencyKey().Produces<SizeChartGenerated>();
         products.MapPut("", MarkSizeChartAsync).Idempotent("sets the card's size chart to the address the body names").Produces<SizeChartMarkedView>();
         return endpoints;
     }

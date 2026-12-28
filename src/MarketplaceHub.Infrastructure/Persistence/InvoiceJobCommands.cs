@@ -62,6 +62,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
 
     public async Task<ServiceResult<Guid>> EnqueueStageCapabilityProbeAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
+        if (!await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return ServiceResult<Guid>.Fail(HostWorkspace.RefusedCode, HostWorkspace.RefusedMessage, 403);
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (invoice is null) return InvoicingResults.NotFound<Guid>();
         if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<Guid>(invoice.Version);
@@ -365,7 +366,8 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         var actions = new List<string>(); if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.ValidationFailed) actions.Add("VALIDATE");
         if ((invoice.Status == InvoiceStatus.Ready || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
             && await WriteGates(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) actions.Add("SUBMIT");
-        if (InvoiceDeliveryPolicies.AllowsStageCapabilityProbe(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.InvoiceType, connection)) actions.Add("STAGE_CAPABILITY_PROBE");
+        if (InvoiceDeliveryPolicies.AllowsStageCapabilityProbe(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.InvoiceType, connection)
+            && await HostWorkspace.IsHostAsync(db, invoice.TenantId, cancellationToken)) actions.Add("STAGE_CAPABILITY_PROBE");
         if (invoice.Status is (InvoiceStatus.UnknownResult or InvoiceStatus.Submitted) && InvoiceDeliveryPolicies.CanReconcileWithProvider(invoice.Status, invoice.ExternalReference)
             && await ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken)) actions.Add("RECONCILE");
         // A delivery stopped for the owner's review (InvoiceMarketplaceRetryPolicy.IsDeliveryReview) is sent again only from here.

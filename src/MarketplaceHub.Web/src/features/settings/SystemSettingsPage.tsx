@@ -15,6 +15,7 @@ import './settings-sade.css'
 import '../../shared/view-tabs.css'
 import { useTabSlideInPlace } from '../../shared/tab-slide'
 import { useLacksElevatedRole } from '../elevated-role'
+import { useIsHostWorkspace } from '../host-workspace'
 import { reauthBody } from './user-management'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 import { type SettingsSectionKey, type ShippingSection, type AppearanceSection, settingsSectionGroups, settingsSections, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead } from './settings-ui'
@@ -43,9 +44,13 @@ const legacySettingsSections: Record<string, SettingsSectionKey> = { security: '
 const shippingSections: SettingsSectionKey[] = ['sender', 'dims', 'designer']
 const appearanceSections: SettingsSectionKey[] = ['read', 'palette', 'themes', 'notify']
 
-function settingsSectionFrom(value: string | null): SettingsSectionKey {
+// The server's own copy and the paid drawing belong to the installation's own workspace; the server refuses them to every other.
+const hostSections: SettingsSectionKey[] = ['offsite', 'ai']
+const workspaceSectionGroups = settingsSectionGroups.map(group => ({ ...group, items: group.items.filter(item => !hostSections.includes(item.key)) })).filter(group => group.items.length > 0)
+
+function settingsSectionFrom(value: string | null, isHost: boolean): SettingsSectionKey {
   if (value && legacySettingsSections[value]) return legacySettingsSections[value]
-  return settingsSections.find(item => item.key === value)?.key ?? 'auth'
+  return settingsSections.find(item => item.key === value && (isHost || !hostSections.includes(item.key)))?.key ?? 'auth'
 }
 
 const reservedRowsKey = 'ravencia.reset-marketplace-rows'
@@ -65,7 +70,9 @@ function revealSelectedTab(row: HTMLElement | null) {
 export function SystemSettingsPage() {
   const client = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  const section = settingsSectionFrom(searchParams.get('tab'))
+  const isHost = useIsHostWorkspace()
+  const sectionGroups = isHost ? settingsSectionGroups : workspaceSectionGroups
+  const section = settingsSectionFrom(searchParams.get('tab'), isHost)
   const shippingSettings = useShippingLabelSettings()
   // The account's label settings are written by the owner and administrators only (PUT settings/shipping-label).
   const labelSaveDenied = useLacksElevatedRole()
@@ -248,7 +255,7 @@ export function SystemSettingsPage() {
           ? { title: 'Kapalı Oturumları Sil', description: `${closedSessions.length} kapalı oturum kaydı kalıcı olarak silinecek. Devam etmek istiyor musunuz?`, confirm: 'Kayıtları Sil' }
           : null
   const affectedSessions = !sessionConfirmation ? [] : sessionConfirmation.sessionId ? (sessions.data ?? []).filter(session => session.id === sessionConfirmation.sessionId) : sessionConfirmation.action === 'revoke-others' ? activeOtherSessions : closedSessions
-  const activeGroup = settingsSectionGroups.find(group => group.items.some(item => item.key === section)) ?? settingsSectionGroups[0]
+  const activeGroup = sectionGroups.find(group => group.items.some(item => item.key === section)) ?? sectionGroups[0]
   const isShipping = shippingSections.includes(section)
   const isAppearance = appearanceSections.includes(section)
   // A group or section tab slides the pane in from its side and starts the page from its top (shared/tab-slide.tsx).
@@ -265,7 +272,7 @@ export function SystemSettingsPage() {
   return <section className="content ss-page">
     {notice && <SettingsNotice notice={notice} />}
     <header className="ss-page-head"><span className="ss-crumb">Ayarlar</span><h1>Sistem Ayarları</h1></header>
-    <div ref={groupTabsRef} className="ss-gtabs rv-tabs rv-view-tabs" role="tablist" aria-label="Ayar grupları">{settingsSectionGroups.map(group => <button type="button" role="tab" key={group.label} aria-selected={group === activeGroup} className={group === activeGroup ? 'is-on is-active' : undefined} onClick={() => selectSection(group.items[0].key)}><span className="rv-tab-label"><SettingsIcon name={group.icon} /><span className="rv-tab-text" data-text={group.label}>{group.label}</span></span></button>)}</div>
+    <div ref={groupTabsRef} className="ss-gtabs rv-tabs rv-view-tabs" role="tablist" aria-label="Ayar grupları">{sectionGroups.map(group => <button type="button" role="tab" key={group.label} aria-selected={group === activeGroup} className={group === activeGroup ? 'is-on is-active' : undefined} onClick={() => selectSection(group.items[0].key)}><span className="rv-tab-label"><SettingsIcon name={group.icon} /><span className="rv-tab-text" data-text={group.label}>{group.label}</span></span></button>)}</div>
     <div className="ss-card">
       {activeGroup.items.length > 1 && <div className="ss-stabs"><span ref={sectionTabsRef} className="ss-seg rv-tabs rv-view-tabs" role="tablist" aria-label={`${activeGroup.label} bölümleri`}>{activeGroup.items.map(item => <button type="button" role="tab" key={item.key} aria-selected={section === item.key} className={section === item.key ? 'is-on is-active' : undefined} onClick={() => selectSection(item.key)}><span className="rv-tab-label"><SettingsIcon name={item.icon} />{item.short ? <><span className="rv-tab-text ss-lbl-long" data-text={item.label}>{item.label}</span><span className="rv-tab-text ss-lbl-short" data-text={item.short}>{item.short}</span></> : <span className="rv-tab-text" data-text={item.label}>{item.label}</span>}</span>{navMeta(item.key)}</button>)}</span></div>}
       <div ref={paneRef} className="ss-pane">

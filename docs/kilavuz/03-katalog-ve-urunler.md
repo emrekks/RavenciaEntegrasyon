@@ -580,6 +580,7 @@ yapılmaz. Yeni renge hiç görsel atanmadıysa kaydette uyarı: "Görsel atanma
 _Son doğrulama: 9 Aralık 2026._
 
 Düğme **Beden Tablosu** (Güvenlik Stoğu yanında), pencere **Beden Tablosu Oluştur** (`SizeChartDialog.tsx` › `SizeChartButton`).
+Tasarım kurulumun kendi mağazasınındır ve her çizim onun hesabından ücretlidir: düğme yalnız kurulumun kendi çalışma alanında vardır (7. bölüm).
 
 Ön koşullar: kart kaydedilmiş ("Önce ürünü kaydedin.") ve **Beden** seçeneği var; Claude API anahtarı kayıtlı ("… Ayarlar ›
 Yapay Zekâ bölümünden hesap sahibi ya da yönetici girmeli."); beceri yüklü (`SizeChartService.cs` › `SkillIssue`); ürün görseli var

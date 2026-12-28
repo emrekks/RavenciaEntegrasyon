@@ -193,7 +193,7 @@ public static partial class InvoicingEndpoints
             ? Accepted(await service.EnqueueStageCapabilityProbeAsync(tenant.TenantId, id, version,
                 http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted))
             : failure! : MissingContext(http))
-            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
+            .RequireGate(ApiGate.Elevated).RequireHostWorkspace().RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
         api.MapPost("/invoices/{id:guid}/reconcile-jobs",
             async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
             ? Accepted(await service.EnqueueReconcileAsync(tenant.TenantId, id, http.Request.Headers["Idempotency-Key"].ToString(),

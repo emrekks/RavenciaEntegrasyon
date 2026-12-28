@@ -895,6 +895,19 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         if (IsStockReconcilePolicy(type) && !await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken))
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Otomatik fiyat ve stok yazması kapalı olduğu için stok eşitlemesi başlatılamaz.", 409);
 
+        // Flows that share one job type (the reconciliations) are told apart by their dedup key; a job type of one flow counts every button that opens it.
+        var ownPrefix = SharedJobFlows.Contains(type) ? $"manual:{definition.DedupPrefix}" : null;
+        return await ManualReadWait.QueueAsync(db, timeProvider, tenantId, connectionId, definition.JobType, type,
+            (payload, key) => ownPrefix is not null ? key.StartsWith(ownPrefix, StringComparison.Ordinal)
+                : type == "REFERENCE_DATA" ? ManualReadWait.Text(payload, "resourceType") == "CATEGORIES" : !ManualReadWait.ReadsOne(payload),
+            () => QueueNowAsync(tenantId, connectionId, definition, correlationId, cancellationToken), cancellationToken);
+    }
+
+    private static readonly HashSet<string> SharedJobFlows = new(StringComparer.Ordinal) { "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_MEDIUM", "ORDER_RECONCILE_DAILY",
+        "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_MEDIUM", "RETURN_RECONCILE_DAILY" };
+
+    private async Task<ServiceResult<Guid>> QueueNowAsync(Guid tenantId, Guid connectionId, (string JobType, string DedupPrefix, string PayloadJson) definition, string correlationId, CancellationToken cancellationToken)
+    {
         var now = timeProvider.GetUtcNow();
         var manualPrefix = $"manual:{definition.DedupPrefix}";
         var waiting = await db.IntegrationJobs.AsNoTracking()

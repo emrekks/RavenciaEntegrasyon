@@ -271,6 +271,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
                 .Fail("VALIDATION_FAILED",
                     $"{refused.Connection.DisplayName}: PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; Tam Gönderim ya da Gölge seçin.",
                     422);
+        // Started by hand it reads the whole store: outside the installation's own workspace an hour lies between two starts (ManualReadWait).
+        DateTimeOffset? byHandSince = actorUserId is null || await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) ? null : now - ManualReadWait.Slow;
         var started = new List<FullStockReconcileRun>();
         var skipped = new List<FullStockReconcileExclusion>();
         foreach (var target in targets)
@@ -281,6 +283,12 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
                 && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused))
                 .ToListAsync(cancellationToken);
             if (open.Any(x => x.Status == FullStockReconcilePolicy.Running)) { skipped.Add(new($"{connection.DisplayName}: {FullStockReconcilePolicy.AlreadyRunningMessage}", 0)); continue; }
+            if (byHandSince is { } since && await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.Trigger == FullStockReconcilePolicy.ManualTrigger
+                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.CreatedAt > since).MaxAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) is { } last)
+            {
+                skipped.Add(new(ManualReadWait.Message(connection.DisplayName, last - since), 0));
+                continue;
+            }
             // A paused run gives way to the new one.
             foreach (var paused in open) { paused.Status = FullStockReconcilePolicy.Cancelled; paused.CompletedAt = now; paused.UpdatedAt = now; paused.BumpVersion(); }
             if (mode != FullStockReconcileModes.Full)
@@ -498,6 +506,16 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", FullStockReconcileModes.PttAvmDiffRefused, 422);
         var now = timeProvider.GetUtcNow();
         var row = await db.FullStockReconcileSchedules.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
+        // The pace and the way of the control are the installation's to give (plan 5.4): outside its own workspace a save switches it on or off
+        // and moves its hour and day. Switched on again it is what it was closed with.
+        if (!await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken))
+        {
+            var given = FullStockReconcilePolicy.GivenPace(row);
+            if (frequency != FullStockReconcilePolicy.Off && frequency != given.Frequency || mode is not null && mode != given.Mode
+                || frequency != FullStockReconcilePolicy.Off && command.CycleMode is not null && FullStockReconcileModes.ParseCycle(command.CycleMode) != given.CycleMode)
+                return ServiceResult<FullStockReconcileScheduleView>.Fail(ConnectionSyncPolicies.CadenceLockedCode, FullStockReconcilePolicy.PaceLockedMessage, 403);
+            command = command with { CycleMode = given.CycleMode };
+        }
         // Sub-daily (plan of 5 Dec 2026, S1): never on PTT AVM; its hourly cycles have their own method (CycleMode: SHADOW or
         // DIFF, never FULL), the one sent, else the stored one, else SHADOW. The deep run keeps Mode. Not sub-daily: none.
         string? cycleMode = null;

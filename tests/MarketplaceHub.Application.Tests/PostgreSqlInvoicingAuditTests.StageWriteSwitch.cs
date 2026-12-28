@@ -24,6 +24,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests
         ready.ProviderConnectionId = stage.Id;
         ready.ExternalReference = null;
         await SeedAsync(seed, db => { db.PlatformConnections.Add(stage); db.Invoices.Add(ready); });
+        // The test account is the installation's own (HostWorkspace): no other workspace may ask for it.
+        await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, seed.Tenant.Id);
         try
         {
             var configuration = new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = global ? "true" : "false" };
@@ -47,6 +49,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests
         }
         finally
         {
+            await using (var db = fixture.CreateContext()) await HostMarker.ForgetAsync(db, seed.Tenant.Id);
             await DeleteTenantAsync(seed.Tenant.Id);
         }
     }

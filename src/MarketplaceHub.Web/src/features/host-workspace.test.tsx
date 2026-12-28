@@ -1,0 +1,108 @@
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '../shared/api/query-keys'
+import { ConnectionReadProbeButton } from './marketplace/integrations/connection-read-probe'
+import { FullStockReconcilePanel } from './marketplace/integrations/FullStockReconcilePanel'
+import { SyncPolicyEditorModal, type SyncPolicy } from './marketplace/integrations/SyncPolicyEditorModal'
+import { SystemSettingsPage } from './settings/SystemSettingsPage'
+
+// What only the installation's own workspace has (Me.hostWorkspace): every other workspace sees neither its screens nor the pace controls.
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body?: string }> }))
+vi.mock('../shared/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('../shared/api')>()
+  const answer = async (path: string, init?: RequestInit) => {
+    state.calls.push({ path, body: typeof init?.body === 'string' ? init.body : undefined })
+    if (path.startsWith('/connections/full-stock-reconcile?')) return [{
+      connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, run: null, lastCompletedAt: null, lastNightly: null, gate: null, openDiffProblem: 0,
+      schedule: { frequency: 'EVERY_2_HOURS', hour: 1, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'DIFF', cycleMode: 'DIFF', closedFrequency: null, closedCycleMode: null }
+    }]
+    if (path === '/settings/alert-email') return { senderAddress: 'alarm@example.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-12-28T08:00:00Z', version: 2 }
+    if (path === '/auth/security-status') return { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false }
+    if (path === '/auth/sessions') return []
+    return {}
+  }
+  return { ...actual, hubApi: answer, hubPoll: answer }
+})
+
+const policy = {
+  resourceType: 'ORDERS', enabled: true, intervalSeconds: 90, overlapSeconds: 300, jitterSeconds: 0, version: 4, requiresExternalWrites: false, lastAttemptAt: null, lastSuccessAt: null,
+  cadence: { minimumIntervalSeconds: 60, maximumIntervalSeconds: 3600, defaultIntervalSeconds: 120, effectiveIntervalSeconds: 90, basis: 'Resmî sınır.', idleKind: 'NO_NEW_RETURN', idleBackoffEnabled: true, idleIntervalSeconds: 600, defaultIdleIntervalSeconds: 600, heldReason: null }
+} as unknown as SyncPolicy
+
+describe('the installation’s own workspace', () => {
+  let container: HTMLDivElement
+  let root: Root | null = null
+  beforeEach(() => { state.calls = []; container = document.createElement('div'); document.body.append(container) })
+  afterEach(async () => { await act(async () => root?.unmount()); root = null; container.remove() })
+
+  async function render(node: ReactNode, hostWorkspace: boolean | undefined, path = '/') {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER', hostWorkspace })
+    root = createRoot(container)
+    await act(async () => { root!.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></QueryClientProvider>) })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  }
+  const tabs = () => [...document.querySelectorAll('[role=tab]')].map(tab => tab.textContent ?? '')
+
+  it('shows the pace of a flow without offering to change it, and saves only the switch', async () => {
+    const onSave = vi.fn()
+    const modal = <SyncPolicyEditorModal policy={policy} platformCode="TRENDYOL" label="Yeni Siparişler" intervals={[[60, '1 Dakika'], [120, '2 Dakika']]} overlaps={[[300, '5 Dakika']]}
+      healthHelp="" purpose="" externalWriteBlocked={false} saving={false} running={false} onClose={() => undefined} onSave={onSave} onRunNow={() => undefined} />
+    await render(modal, false)
+    expect(document.querySelector('#sync-policy-interval')).toBeNull()
+    expect(document.querySelector('#sync-policy-overlap')).toBeNull()
+    expect(document.querySelector('#sync-policy-idle')).toBeNull()
+    expect(document.body.textContent).toContain('Sıklığı yazılımın yöneticisi belirler.')
+    expect(document.body.textContent).toContain('arayla çalışıyor')
+    expect(document.body.textContent).not.toContain('Seçilebilen aralık')
+    await act(async () => { document.querySelector<HTMLInputElement>('input[role=switch]')!.click() })
+    await act(async () => { document.querySelector('form')!.requestSubmit() })
+    expect(onSave).toHaveBeenCalledWith({ intervalSeconds: 90, overlapSeconds: 300, enabled: false })
+  })
+
+  it('keeps every control in the installation’s own workspace, and while the session does not say', async () => {
+    for (const host of [true, undefined]) {
+      await render(<SyncPolicyEditorModal policy={policy} platformCode="TRENDYOL" label="Yeni Siparişler" intervals={[[60, '1 Dakika']]} overlaps={[[300, '5 Dakika']]} healthHelp="" purpose=""
+        externalWriteBlocked={false} saving={false} running={false} onClose={() => undefined} onSave={() => undefined} onRunNow={() => undefined} />, host)
+      expect(document.querySelector('#sync-policy-interval')).not.toBeNull()
+      expect(document.querySelector('#sync-policy-idle')).not.toBeNull()
+      expect(document.body.textContent).not.toContain('yazılımın yöneticisi')
+      await act(async () => root?.unmount()); root = null
+    }
+  })
+
+  it('lets the stock and price control be switched and moved, never paced or changed in its way', async () => {
+    await render(<FullStockReconcilePanel connectionId="c1" onClose={() => undefined} />, false)
+    const fields = [...document.querySelectorAll('.sync-policy-modal-fields label > span')].map(label => label.textContent)
+    expect(fields).toEqual(['Saat', 'Dakika'])
+    expect(document.body.textContent).toContain('Sıklığı ve yöntemi yazılımın yöneticisi belirler.')
+    await act(async () => { document.querySelector<HTMLInputElement>('input[role=switch]')!.click() })
+    await act(async () => { document.querySelector('form')!.requestSubmit() })
+    const sent = state.calls.find(call => call.path.endsWith('/schedule'))
+    expect(JSON.parse(sent!.body!)).toEqual({ frequency: 'OFF', hour: 1, minute: 10, dayOfWeek: 1 })
+  })
+
+  it('hides the server’s copy and the paid drawing from the settings, a direct link included', async () => {
+    await render(<SystemSettingsPage />, false, '/settings?tab=offsite')
+    expect(tabs().some(tab => tab.includes('Yapay Zekâ') || tab.includes('Google Drive Yedeği'))).toBe(false)
+    expect(state.calls.some(call => call.path.startsWith('/settings/offsite-backup') || call.path.startsWith('/settings/ai'))).toBe(false)
+    expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Güvenlik')
+  })
+
+  it('speaks of the workspace’s own mails, not of the server’s alarms', async () => {
+    await render(<SystemSettingsPage />, false, '/settings?tab=alerts')
+    expect(document.body.textContent).toContain('Çalışma alanınızın güvenlik uyarıları')
+    expect(document.body.textContent).not.toContain('deploy')
+  })
+
+  it('offers the Hepsiburada trial to the installation’s own workspace alone', async () => {
+    await render(<ConnectionReadProbeButton platformCode="HEPSIBURADA" connectionId="c1" />, false)
+    expect(container.textContent).toBe('')
+    await act(async () => root?.unmount())
+    await render(<ConnectionReadProbeButton platformCode="HEPSIBURADA" connectionId="c1" />, true)
+    expect(container.querySelector('button')).not.toBeNull()
+  })
+})
