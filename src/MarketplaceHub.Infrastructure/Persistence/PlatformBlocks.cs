@@ -28,7 +28,11 @@ public static class PlatformBlocks
     {
         if (quotas is null || !result.BackOffConnection || job.ConnectionId is not { } store || !PlatformBlockPolicy.IsIpQuota(result.ErrorCode) && !PlatformBlockPolicy.IsGatewayBlock(result.ErrorCode)) return;
         await SideRead.TryAsync("A marketplace block shared by the workspaces",
-            async token => { await SpreadAsync(db, quotas, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token); return true; }, logger, CancellationToken.None, onCallersContext: true);
+            async token =>
+            {
+                await SpreadAsync(db, quotas, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token);
+                return true;
+            }, logger, CancellationToken.None, onCallersContext: true);
     }
 
     // until: the refused store's own wait.
