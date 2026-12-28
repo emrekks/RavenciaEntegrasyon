@@ -30,7 +30,7 @@ async function open(answer: Record<string, unknown>, role = 'OWNER') {
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
   }
-  return { host, save, type }
+  return { client, host, save, type }
 }
 
 describe('Sipariş Masrafları', () => {
@@ -52,12 +52,26 @@ describe('Sipariş Masrafları', () => {
   })
 
   it('refuses a figure it cannot read and rates that take the whole sale', async () => {
-    const { save, type } = await open({ ...empty, cargo: 120, cardPercent: 4.29, cardFixed: 0.25, platformPercent: 2 })
+    const { host, save, type } = await open({ ...empty, cargo: 120, cardPercent: 4.29, cardFixed: 0.25, platformPercent: 2 })
     expect(save().disabled).toBe(false)
     await type(1, '4.29')
     expect(save().disabled).toBe(true)
     await type(1, '98')
     expect(save().disabled).toBe(true)
+    expect(host.textContent).toContain('toplamı %100’den küçük olmalı')
+  })
+
+  it('keeps what is being typed when only the version moved, and saves against the new one', async () => {
+    const { client, host, save, type } = await open({ ...empty, cargo: 120, cardPercent: 4.29, cardFixed: 0.25, platformPercent: 2 })
+    await type(0, '95')
+    api.answer = { ...api.answer, version: 9 }
+    await client.invalidateQueries({ queryKey: queryKeys.orderCosts('c-1') })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await flush()
+    expect(host.querySelector<HTMLInputElement>('.cs-form-grid input')!.value).toBe('95')
+    save().click()
+    await vi.waitFor(async () => { await flush(); expect(api.sent).toHaveLength(1) })
+    expect(api.sent[0]).toMatchObject({ body: { cargo: 95 }, ifMatch: '"v9"' })
   })
 
   it('only shows the costs to a role that may not change them', async () => {

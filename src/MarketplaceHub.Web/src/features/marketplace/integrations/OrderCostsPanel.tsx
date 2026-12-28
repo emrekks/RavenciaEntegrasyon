@@ -31,8 +31,10 @@ export function OrderCostsPanel({ connectionId }: { connectionId: string }) {
   const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
   if (costs.isLoading) return <Busy text="Sipariş masrafları yükleniyor…" />
   if (costs.isError || !costs.data) return <ErrorBox error={costs.error} onRetry={() => void costs.refetch()} />
+  // Drawn anew only when the figures changed: a connection test moves the version alone and must not take what is being typed.
+  const { cargo, cardPercent, cardFixed, platformPercent, paysReturnCargo } = costs.data
   return <>
-    <OrderCostsForm key={costs.data.version} connectionId={connectionId} costs={costs.data} onFeedback={setFeedback} />
+    <OrderCostsForm key={[cargo, cardPercent, cardFixed, platformPercent, paysReturnCargo].join('|')} connectionId={connectionId} costs={costs.data} onFeedback={setFeedback} />
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </>
 }
@@ -46,7 +48,8 @@ function OrderCostsForm({ connectionId, costs, onFeedback }: { connectionId: str
   const cardPercent = parseTrPercent(typed.cardPercent)
   const cardFixed = parseTrEntry(typed.cardFixed)
   const platformPercent = parseTrPercent(typed.platformPercent)
-  const complete = cargo !== null && cardPercent !== null && cardFixed !== null && platformPercent !== null && cardPercent + platformPercent < 100
+  const ratesTakeAll = cardPercent !== null && platformPercent !== null && cardPercent + platformPercent >= 100
+  const complete = cargo !== null && cardPercent !== null && cardFixed !== null && platformPercent !== null && !ratesTakeAll
   const fee = complete ? EXAMPLE * (cardPercent + platformPercent) / 100 + cardFixed : 0
   const save = useMutation({
     mutationFn: () => hubApi<OrderCosts>(`/connections/${connectionId}/order-costs`, {
@@ -71,7 +74,7 @@ function OrderCostsForm({ connectionId, costs, onFeedback }: { connectionId: str
       </div>
       <p className="connection-settings-field-help">{complete
         ? `Örnek: ${formatMoney(EXAMPLE)} tutarında kartlı siparişten ${formatMoney(cargo)} kargo ve ${formatMoney(fee)} kesinti düşülür. Havale ve kapıda ödemede yalnız kargo düşülür.`
-        : 'Dört alanı da doldurun; ödemediğiniz kalem için 0 yazın. Boş kaldıkça Shopify siparişlerinin kârı hesaplanmaz.'}</p>
+        : ratesTakeAll ? 'Kart ve Shopify kesintisinin toplamı %100’den küçük olmalı.' : 'Dört alanı da doldurun; ödemediğiniz kalem için 0 yazın. Boş kaldıkça Shopify siparişlerinin kârı hesaplanmaz.'}</p>
       <div className="cs-form-foot"><button disabled={!complete || lacksRole || save.isPending} title={lacksRole ? 'Yalnız sahip ve yönetici değiştirebilir.' : undefined}>{save.isPending ? 'Kaydediliyor…' : 'Masrafları Kaydet'}</button></div>
     </form>
   </section>

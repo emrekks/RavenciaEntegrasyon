@@ -10,6 +10,23 @@ public sealed class StoreOrderCostsTests
 {
     private const string Entered = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true,"OrderCosts":{"Cargo":80,"CardPercent":3.5,"CardFixed":0,"PlatformPercent":1,"PaysReturnCargo":true}}""";
 
+    // Settings stored before the invoice switch existed carry none: saving another setting must not turn it on (review, 28 Dec 2026).
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{"ExternalWritesEnabled":true}""", false)]
+    [InlineData("""{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true}""", true)]
+    public void A_shop_stored_without_the_invoice_switch_reads_it_off(string settingsJson, bool expected) =>
+        Assert.Equal(expected, MarketplaceConnectionService.ReadShopifySettings(new()
+        {
+            PlatformCode = "SHOPIFY",
+            Environment = "PRODUCTION",
+            DisplayName = "Shopify",
+            ExternalStoreId = "store",
+            Status = "ACTIVE",
+            ApiVersion = "v1",
+            SettingsJson = settingsJson
+        }).InvoiceCreationEnabled);
+
     [Fact]
     public void The_entered_costs_are_read_whole_or_not_at_all()
     {

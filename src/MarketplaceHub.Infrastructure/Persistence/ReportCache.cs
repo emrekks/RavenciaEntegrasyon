@@ -52,6 +52,14 @@ public sealed class ReportCache
     public void Set(string key, Entry entry) =>
         cache.Set(key, entry, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = entry.Closed ? ClosedLifetime : OpenLifetime });
 
+    // Drops the tenant's reports at once, the open periods' too, whose entries GetAsync hands out unchecked: its shop costs were just
+    // changed and every period is worked out with them.
+    public void Forget(Guid tenantId)
+    {
+        var own = $"sales|{tenantId:N}|";
+        foreach (var key in cache.Keys.OfType<string>().Where(key => key.StartsWith(own, StringComparison.Ordinal)).ToList()) cache.Remove(key);
+    }
+
     // Whether a change since the entry was worked out can move its figures (see the class comment). The time is written
     // into the SQL as a constant so the (TenantId, CreatedAt) index reads only the events since (DashboardSnapshotRefreshPolicy).
     internal static Task<bool> ChangedSinceAsync(AppDbContext db, Guid tenantId, Entry entry, CancellationToken cancellationToken)

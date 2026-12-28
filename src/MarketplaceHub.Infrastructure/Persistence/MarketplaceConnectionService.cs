@@ -604,12 +604,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     internal static ConnectionSettings ReadSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<ConnectionSettings>(value.SettingsJson) ?? new("", false); } catch (JsonException) { return new("", false); } }
     internal static ShopifyConnectionSettings ReadShopifySettings(PlatformConnection value)
     {
-        try
-        {
-            return JsonSerializer.Deserialize<ShopifyConnectionSettings>(value.SettingsJson)
-        ?? new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson));
-        }
-        catch (JsonException) { return new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); }
+        // Settings stored before the invoice switch carry none, and for Shopify that reads as off (the policy); the record's own default
+        // would turn it on with the next save of any other setting.
+        var invoices = MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson);
+        try { return (JsonSerializer.Deserialize<ShopifyConnectionSettings>(value.SettingsJson) ?? new(false)) with { InvoiceCreationEnabled = invoices }; }
+        catch (JsonException) { return new(false, invoices); }
     }
     internal static HepsiburadaConnectionSettings ReadHepsiburadaSettings(PlatformConnection value)
     {

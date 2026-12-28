@@ -85,10 +85,16 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
                 order.Costs.SingleOrDefault(cost => cost.Key == "paymentFee") is { } fee ? fee.Amount : 0m));
         }
 
+        // A sales report of an open period, kept by the panel's memory for a minute without a check.
+        var cache = new ReportCache();
+        var today = ReportCache.Key(tenant.Id, "Europe/Istanbul", default, default, "day", false, null, null);
+        var others = ReportCache.Key(Guid.CreateVersion7(), "Europe/Istanbul", default, default, "day", false, null, null);
+        foreach (var key in new[] { today, others }) cache.Set(key, new ReportCache.Entry(Uninitialized<ReportSalesView>(), now, now, now, Closed: false));
+
         async Task<T> WithCostsAsync<T>(Func<StoreOrderCostsService, Task<T>> use)
         {
             await using var db = fixture.CreateContext();
-            return await use(new StoreOrderCostsService(db, new ConnectionAuditTrail(db, TimeProvider.System)));
+            return await use(new StoreOrderCostsService(db, new ConnectionAuditTrail(db, TimeProvider.System), cache));
         }
 
         var unentered = await CostsAsync();
@@ -129,6 +135,11 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
                 var trail = Assert.Single(await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == StoreOrderCostsService.Changed).ToListAsync());
                 Assert.Contains("kargo 80 ₺, kart %3 + 1 ₺, Shopify %0, iade kargosu müşteride", trail.Reason, StringComparison.Ordinal);
             }
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Null(await cache.GetAsync(db, tenant.Id, today, CancellationToken.None));
+                Assert.NotNull(await cache.GetAsync(db, tenant.Id, others, CancellationToken.None));
+            }
             var own = await CostsAsync();
             Assert.Equal((80m, 31m), own[card.OrderNumber]);
             Assert.Equal((80m, 0m), own[door.OrderNumber]);
@@ -139,4 +150,6 @@ public sealed class StoreOrderCostsPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await HostMarker.ForgetAsync(db, tenant.Id);
         }
     }
+
+    private static T Uninitialized<T>() where T : class => (T)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(T));
 }

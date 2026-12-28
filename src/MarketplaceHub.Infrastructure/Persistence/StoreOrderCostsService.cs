@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Sipariş Masrafları of an own store's connection window: what an order costs the shop, read by every report (StoreOrderCosts). The
 // installation's own shop sees the figures it is costed at until it saves its own; another shop that saved none sees empty fields.
-public sealed class StoreOrderCostsService(AppDbContext db, ConnectionAuditTrail audit)
+public sealed class StoreOrderCostsService(AppDbContext db, ConnectionAuditTrail audit, ReportCache? reports = null)
 {
     public const string Changed = "CONNECTION_ORDER_COSTS_CHANGED";
     private const decimal MaximumAmount = 100_000m;
@@ -32,6 +32,7 @@ public sealed class StoreOrderCostsService(AppDbContext db, ConnectionAuditTrail
         connection.SettingsJson = JsonSerializer.Serialize(MarketplaceConnectionService.ReadShopifySettings(connection) with { OrderCosts = JsonSerializer.SerializeToElement(costs) });
         connection.BumpVersion();
         await audit.RecordAsync(tenantId, userId, Changed, connectionId, $"{connection.PlatformCode}: sipariş masrafları {Text(costs)}.", correlationId, cancellationToken);
+        reports?.Forget(tenantId);
         return ServiceResult<StoreOrderCostsView>.Ok(await ViewAsync(connection, cancellationToken));
     }
 
