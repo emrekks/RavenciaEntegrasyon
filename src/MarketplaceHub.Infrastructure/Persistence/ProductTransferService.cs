@@ -188,7 +188,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         }
         catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException)
         {
-            return ServiceResult<ProductTransferImportPreview>.Fail("PRODUCT_TRANSFER_FILE_INVALID", exception is InvalidDataException ? exception.Message : "Dosya okunamadı; Ravencia'dan indirilen ürün dosyasını yükleyin.", 422);
+            return ServiceResult<ProductTransferImportPreview>.Fail("PRODUCT_TRANSFER_FILE_INVALID", exception is InvalidDataException ? exception.Message : "Dosya okunamadı; panelden indirilen ürün dosyasını yükleyin.", 422);
         }
         if (file.Rows.Count == 0)
             return ServiceResult<ProductTransferImportPreview>.Fail("PRODUCT_TRANSFER_FILE_EMPTY", "Dosyada ürün satırı yok.", 422);

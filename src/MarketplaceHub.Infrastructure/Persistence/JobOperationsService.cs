@@ -543,13 +543,13 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     };
 
     // The platform a job talks to: the connection's platform when it has one (shared types such as ORDER_STATUS_SYNC
-    // run for every marketplace), otherwise the platform its type names; invoicing jobs talk to E-Faturam. "Ravencia" is
+    // run for every marketplace), otherwise the platform its type names; invoicing jobs talk to E-Faturam. "Panel" is
     // the panel's own work, which calls no outside service.
     internal static string Marketplace(string jobType, string? platformCode = null)
     {
         if (jobType.Contains("EFATURAM", StringComparison.OrdinalIgnoreCase) || string.Equals(platformCode, "TRENDYOL_EFATURAM", StringComparison.OrdinalIgnoreCase)) return "E-Faturam";
         var code = platformCode?.ToUpperInvariant() ?? (jobType.IndexOf('_') is > 0 and var cut ? jobType[..cut].ToUpperInvariant() : "");
-        return MarketplaceDisplayNames.Of(code, "Ravencia");
+        return MarketplaceDisplayNames.Of(code, "Panel");
     }
 
     // What tells two jobs of one type apart: a round of "Stok ve Fiyat Kontrolü" from the stock retry pass (both

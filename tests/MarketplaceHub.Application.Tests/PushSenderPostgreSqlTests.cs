@@ -47,7 +47,7 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             ReconcileDigestPolicy.Href, Payload: """{"digest":{"closed":37,"open":2}}""", At: world.Clock.Now));
 
         Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
-        Assert.Equal(("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı", "/integrations"), (Assert.Single(world.Apns.Calls).Text, world.Apns.Calls[0].Payload.GetProperty("href").GetString()));
+        Assert.Equal(("push: Dün 37 Fark Kapandı, 2 Fark Kapanmadı", "/integrations"), (Assert.Single(world.Apns.Calls).Text, world.Apns.Calls[0].Payload.GetProperty("href").GetString()));
     }
 
     [PostgreSqlFact]
@@ -280,7 +280,7 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         for (var index = 0; index < 15; index++) await world.WriteAsync(world.OrderNotice(tenant, $"Mağaza {index:D2}", at: world.Clock.Now.AddSeconds(-index)));
 
         Assert.Equal(new PushPassResult(15, 11, 11, 0), await world.PassAsync());
-        Assert.Equal(PushPlan.ManyHref, world.Apns.Calls.Single(x => x.Text == "Ravencia: 5 Yeni Bildirim").Payload.GetProperty("href").GetString());
+        Assert.Equal(PushPlan.ManyHref, world.Apns.Calls.Single(x => x.Text == "push: 5 Yeni Bildirim").Payload.GetProperty("href").GetString());
         Assert.Equal(Enumerable.Range(0, 10).Select(index => $"Trendyol Mağaza {index:D2}: 1 Yeni Sipariş"), world.Apns.Calls.Select(x => x.Text).Where(x => x.Contains("Mağaza", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }
 

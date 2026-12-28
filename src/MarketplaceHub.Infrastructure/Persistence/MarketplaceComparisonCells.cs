@@ -39,7 +39,8 @@ public static class MarketplaceComparisonCells
         string? Size,
         int? ImageCount,
         decimal? Desi,
-        string? Description);
+        string? Description,
+        string? Workspace = null);
 
     public const int CellTextLimit = 300;
 
@@ -121,8 +122,8 @@ public static class MarketplaceComparisonCells
     private static MarketplaceComparisonCell Brand(string platformCode, Panel panel, RemoteCatalogProduct product)
     {
         if (platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) return Mapped(MarketplaceComparisonFields.Brand, panel.BrandExternalId, product.BrandExternalId);
-        // Shopify's vendor is the brand the publication sends ("Ravencia" when the card has none).
-        var name = platformCode == PlatformCodes.Shopify ? Clean(panel.BrandName) ?? "Ravencia" : panel.BrandName;
+        // Shopify's vendor is the brand the publication sends (the workspace's name when the card has none).
+        var name = platformCode == PlatformCodes.Shopify ? Clean(panel.BrandName) ?? panel.Workspace : panel.BrandName;
         return Codes(MarketplaceComparisonFields.Brand, name, product.BrandName);
     }
 

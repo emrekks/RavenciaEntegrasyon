@@ -90,7 +90,9 @@ public sealed class AlertEmailContentTests
     [Fact]
     public void PanelMails_AddressTheOwnerInformally()
     {
-        Assert.Contains("Bu değişikliği sen yapmadıysan", AlertRecipientNotice.Message("owner@example.com"), StringComparison.Ordinal);
+        var removed = AlertRecipientNotice.Message("Örnek Butik", "owner@example.com");
+        Assert.StartsWith("Örnek Butik: Bu adres alarm alıcılarından çıkarıldı", removed, StringComparison.Ordinal);
+        Assert.Contains("Bu değişikliği sen yapmadıysan", removed, StringComparison.Ordinal);
         Assert.Equal(
             "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Sistem Ayarları › Google Drive Yedeği.",
             OffsiteBackupFailureMail.Text("Google Drive alanı dolu: Drive'da yer açın ya da saklama süresini kısaltın."));

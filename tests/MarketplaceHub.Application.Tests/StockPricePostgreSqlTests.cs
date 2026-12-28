@@ -2249,7 +2249,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal([brownL.Id, brownXl.Id], draft.Value!.Variants.Select(variant => variant.VariantId));
         using var payload = System.Text.Json.JsonDocument.Parse(draft.Value.PayloadJson);
         var root = payload.RootElement;
-        Assert.StartsWith("ravencia-model-", root.GetProperty("handle").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith($"{tenant.Code}-model-", root.GetProperty("handle").GetString(), StringComparison.Ordinal);
+        Assert.Equal(tenant.DisplayName, root.GetProperty("vendor").GetString());
         Assert.Equal(["FAM-S-L", "FAM-S-XL", "FAM-K-L", "FAM-K-XL"], root.GetProperty("variants").EnumerateArray().Select(variant => variant.GetProperty("sku").GetString()));
         var options = root.GetProperty("productOptions").EnumerateArray().ToArray();
         // The panel sorts Beden first; Shopify gets Renk first so its admin groups the variant list by colour.

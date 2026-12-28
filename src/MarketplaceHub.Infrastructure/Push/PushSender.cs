@@ -171,11 +171,11 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
                              join member in db.TenantMemberships.AsNoTracking().Where(x => x.TenantId == tenantId && x.Status == RecordStatus.Active) on device.UserId equals member.UserId
                              join user in db.Users.AsNoTracking().Where(x => x.Status == ActiveUser) on device.UserId equals user.Id
                              join tenant in db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active) on device.TenantId equals tenant.Id
-                             select new { Device = device, member.Role }).ToListAsync(ct);
+                             select new { Device = device, member.Role, Workspace = tenant.DisplayName }).ToListAsync(ct);
         if (devices.Count == 0) return [];
         var switches = (await db.PushKindPreferences.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(ct))
             .GroupBy(x => x.UserId).ToDictionary(group => group.Key, group => group.ToDictionary(x => x.Kind, x => x.Enabled, StringComparer.Ordinal));
-        return [.. devices.Select(x => new PushRecipient(x.Device.Id, x.Device.UserId, x.Device.DeviceToken, x.Device.Environment, x.Device.CreatedAt, x.Device.LastSeenAt, x.Role,
+        return [.. devices.Select(x => new PushRecipient(x.Device.Id, x.Device.UserId, x.Device.DeviceToken, x.Device.Environment, x.Device.CreatedAt, x.Device.LastSeenAt, x.Role, x.Workspace,
             switches.GetValueOrDefault(x.Device.UserId) ?? []))];
     }
 

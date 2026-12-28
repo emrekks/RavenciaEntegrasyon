@@ -67,7 +67,7 @@ public static class AlertEmailEndpoints
         {
             var result = await service.SaveAsync(tenant.TenantId, tenant.UserId, http.TraceIdentifier, request.SenderAddress, request.Recipients, request.AppPassword, expected, http.RequestAborted);
             if (result.Settings is not { } saved) return Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", result.Error ?? "Alarm e-postası ayarları geçersiz.", 400));
-            await notice.SendAsync(before, saved.Recipients, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı");
+            await notice.SendAsync(before, saved.Recipients, await service.WorkspaceNameAsync(tenant.TenantId, http.RequestAborted), http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı");
             return Versioned(http, saved);
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception))

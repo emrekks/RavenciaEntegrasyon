@@ -198,5 +198,5 @@ public static class JobReadSentence
 
     // Turkish ablative after a marketplace name (NoticeTurkish): Trendyol'dan, N11'den, PttAVM'den; the panel's own reads
     // "Panelden".
-    public static string From(string marketplace) => marketplace == "Ravencia" ? "Panelden" : NoticeTurkish.Ablative(marketplace);
+    public static string From(string marketplace) => marketplace == "Panel" ? "Panelden" : NoticeTurkish.Ablative(marketplace);
 }

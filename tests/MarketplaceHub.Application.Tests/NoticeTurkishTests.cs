@@ -43,7 +43,7 @@ public sealed class NoticeTurkishTests
     [InlineData("PttAVM", "PttAVM'den")]
     [InlineData("Shopify", "Shopify'dan")]
     [InlineData("E-Faturam", "E-Faturam'dan")]
-    [InlineData("Ravencia", "Panelden")]
+    [InlineData("Panel", "Panelden")]
     public void TheReadSentenceKeepsItsSourceWords(string marketplace, string expected) =>
         Assert.Equal(expected, JobReadSentence.From(marketplace));
 

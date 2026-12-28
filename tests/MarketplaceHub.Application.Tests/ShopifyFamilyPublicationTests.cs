@@ -149,15 +149,16 @@ public sealed class ShopifyFamilyPublicationTests
         var black = Guid.NewGuid();
         var brown = Guid.NewGuid();
 
-        var blackHandle = ShopifyProductPublicationComposer.ShopifyHandle(black, ProductFamilyKeyPolicy.FamilyKey(black, brandId, "MZ059YNC"));
-        var brownHandle = ShopifyProductPublicationComposer.ShopifyHandle(brown, ProductFamilyKeyPolicy.FamilyKey(brown, brandId, "mz059ync"));
-        var otherBrand = ShopifyProductPublicationComposer.ShopifyHandle(black, ProductFamilyKeyPolicy.FamilyKey(black, Guid.NewGuid(), "MZ059YNC"));
-        var single = ShopifyProductPublicationComposer.ShopifyHandle(black, ProductFamilyKeyPolicy.FamilyKey(black, brandId, null));
+        var blackHandle = ShopifyProductPublicationComposer.ShopifyHandle("ravencia", black, ProductFamilyKeyPolicy.FamilyKey(black, brandId, "MZ059YNC"));
+        var brownHandle = ShopifyProductPublicationComposer.ShopifyHandle("ravencia", brown, ProductFamilyKeyPolicy.FamilyKey(brown, brandId, "mz059ync"));
+        var otherBrand = ShopifyProductPublicationComposer.ShopifyHandle("ravencia", black, ProductFamilyKeyPolicy.FamilyKey(black, Guid.NewGuid(), "MZ059YNC"));
+        var single = ShopifyProductPublicationComposer.ShopifyHandle("ravencia", black, ProductFamilyKeyPolicy.FamilyKey(black, brandId, null));
 
         Assert.Equal(blackHandle, brownHandle);
         Assert.StartsWith("ravencia-model-", blackHandle, StringComparison.Ordinal);
         Assert.NotEqual(blackHandle, otherBrand);
         Assert.Equal($"ravencia-{black:N}", single);
+        Assert.Equal($"ornek-butik-{black:N}", ShopifyProductPublicationComposer.ShopifyHandle("ornek-butik", black, ProductFamilyKeyPolicy.FamilyKey(black, brandId, null)));
     }
 
     [Fact]

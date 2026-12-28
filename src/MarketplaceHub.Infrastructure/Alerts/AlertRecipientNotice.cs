@@ -6,15 +6,15 @@ namespace MarketplaceHub.Infrastructure.Alerts;
 // nobody expected does not silence the alarms unseen. Best effort: a failure never undoes or refuses the change.
 public sealed class AlertRecipientNotice(IAlertEmailSender sender, ILogger<AlertRecipientNotice> logger)
 {
-    public static string Message(string actor) =>
-        $"Ravencia: Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle.";
+    public static string Message(string workspace, string actor) =>
+        $"{workspace}: Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle.";
 
-    public async Task SendAsync(AlertEmailCredentials? before, IReadOnlyList<string> recipients, string actor)
+    public async Task SendAsync(AlertEmailCredentials? before, IReadOnlyList<string> recipients, string workspace, string actor)
     {
         if (before is null || before.Recipients.Except(recipients, StringComparer.Ordinal).ToList() is not { Count: > 0 } removed) return;
         try
         {
-            await sender.SendAsync(before with { Recipients = removed }, Message(actor), CancellationToken.None);
+            await sender.SendAsync(before with { Recipients = removed }, Message(workspace, actor), CancellationToken.None);
         }
         catch (AlertEmailException exception)
         {

@@ -250,8 +250,8 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
             foreach (var stamp in stamps) payload = payload.Replace(stamp, "<now>", StringComparison.Ordinal);
             // A payload hash covers the per-run store id (Hepsiburada's merchant): the payload itself is pinned instead.
             payload = HashPattern().Replace(payload, "<hash>");
-            // Shopify's handle carries a hash of the per-run ids.
-            payload = HandlePattern().Replace(payload, "-model-<handle>");
+            // Shopify's handle carries the run's workspace code (pinned as "ravencia") and a hash of the per-run ids.
+            payload = HandlePattern().Replace(payload, "ravencia-model-<handle>");
             return GuidPattern().Replace(payload, match => Token(match.Value));
         })];
     }
@@ -260,7 +260,7 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
     [GeneratedRegex("(?:(?<![0-9a-fA-F])|(?<=u0022))[0-9a-fA-F]{64}(?![0-9a-fA-F])")]
     private static partial Regex HashPattern();
 
-    [GeneratedRegex("-model-[0-9a-f]{20}")]
+    [GeneratedRegex("mgold-[0-9a-f]{24}-model-[0-9a-f]{20}")]
     private static partial Regex HandlePattern();
 
     [GeneratedRegex("[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}")]

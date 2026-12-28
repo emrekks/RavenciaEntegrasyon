@@ -349,7 +349,7 @@ public sealed partial class ShopifyHttpClient
             var raw = result.Value.GetProperty("productVariants");
             if (SkuProducts(sku, raw) is { Count: > 1 } holders)
                 return Fail<RemotePublicationStatus>(AdapterErrorClass.Validation, DuplicateSkuCode,
-                    $"'{sku}' stok kodu Shopify'da birden çok üründe var: {string.Join(", ", holders.Select(holder => $"{holder.Id} (handle {holder.Handle ?? "?"})"))}. Ravencia model ailesinin ürünü ravencia-model- ile başlayan handle'dır; fazlalığı Shopify yönetim panelinden silip durumu yeniden sorgulayın.",
+                    $"'{sku}' stok kodu Shopify'da birden çok üründe var: {string.Join(", ", holders.Select(holder => $"{holder.Id} (handle {holder.Handle ?? "?"})"))}. Panelin açtığı model ürününün handle'ında -model- geçer; fazlalığı Shopify yönetim panelinden silip durumu yeniden sorgulayın.",
                     HttpStatusCode.Conflict);
             status = MapSkuPublicationStatus(sku, raw);
             unpublishedProductId = OnlineStoreUnpublishedProduct(sku, raw);

@@ -136,13 +136,14 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
         try
         {
             await using var scope = scopes.CreateTenantScope(tenantId);
-            if (await scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>().LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
+            var settings = scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>();
+            if (await settings.LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
             {
                 logger.LogInformation("Security notice of user {UserId} not e-mailed: Alarm Bildirimleri has no sender saved", userId);
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, $"Ravencia: {title}. {message}", timeout.Token);
+            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, $"{await settings.WorkspaceNameAsync(tenantId, timeout.Token)}: {title}. {message}", timeout.Token);
         }
         catch (Exception exception)
         {

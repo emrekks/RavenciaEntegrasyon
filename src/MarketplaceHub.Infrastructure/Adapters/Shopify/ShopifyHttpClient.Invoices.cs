@@ -30,7 +30,7 @@ public sealed partial class ShopifyHttpClient
             return AdapterResult<InvoiceDeliveryResult>.Success(new(delivery.OrderId, "INVOICED", true, delivery.InvoiceNumber, delivery.InvoiceLink), current.RateLimit);
         if (HasAnyInvoiceMetafield(current.Value!))
             return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_CONFLICT",
-                "Siparişte Ravencia fatura bilgisi mevcut ve seçilen faturayla eşleşmiyor; mevcut bağlantı üzerine yazılmadı.",
+                "Siparişte panelin yazdığı bir fatura bilgisi var ve seçilen faturayla eşleşmiyor; mevcut bağlantı üzerine yazılmadı.",
                 (int)HttpStatusCode.Conflict, null, null),
                 current.RateLimit);
 

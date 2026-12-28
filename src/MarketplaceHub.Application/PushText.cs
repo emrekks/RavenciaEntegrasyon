@@ -20,19 +20,19 @@ public readonly record struct PushCount(int? Value, bool AtLeast = false, int Pa
 // and a number only, never from the notice's Title or Message: those can hold an order number or a marketplace's error text.
 public static class PushText
 {
-    private const string Panel = "Ravencia";
     // The notices list at most this many records (NewOrderNotice.MaximumItems); a full list may stand for more.
     private const int FullList = 50;
 
+    // workspace: its name, told where a notice names no platform and no store.
     // resultUnknown: the invoice may have been issued, so the phone does not call it an error.
-    public static string Body(string kind, string? platformCode, string? storeName, PushCount count, bool resultUnknown = false) =>
-        $"{Source(platformCode, storeName)}: {(resultUnknown ? InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.ResultUnknown) : Subject(kind, count))}";
+    public static string Body(string kind, string? platformCode, string? storeName, string workspace, PushCount count, bool resultUnknown = false) =>
+        $"{Source(platformCode, storeName) ?? workspace}: {(resultUnknown ? InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.ResultUnknown) : Subject(kind, count))}";
 
     // Many different notices at once, told as one.
-    public static string ManyBody(int notices) => $"{Panel}: {notices} Yeni Bildirim";
+    public static string ManyBody(string workspace, int notices) => $"{workspace}: {notices} Yeni Bildirim";
 
     // A line the notice's kind builds from its card's own numbers (ReconcileDigestPolicy.PhoneText).
-    public static string PanelBody(string words) => $"{Panel}: {words}";
+    public static string PanelBody(string workspace, string words) => $"{workspace}: {words}";
 
     // From the notice's own card: "subject" is one record, "items" is a list of them. Anything else is not guessed.
     public static PushCount CountOf(string? payloadJson)
@@ -57,11 +57,11 @@ public static class PushText
         record.ValueKind == JsonValueKind.Object && record.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String
         && label.GetString()!.EndsWith(CancelledOrderNoticePolicy.PartialLabelSuffix, StringComparison.Ordinal);
 
-    private static string Source(string? platformCode, string? storeName)
+    private static string? Source(string? platformCode, string? storeName)
     {
         var platform = string.IsNullOrWhiteSpace(platformCode) ? null : AttentionNoticePolicy.PlatformName(platformCode.Trim());
         var store = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim();
-        if (platform is null) return store ?? Panel;
+        if (platform is null) return store;
         if (store is null) return platform;
         return store.StartsWith(platform, StringComparison.OrdinalIgnoreCase) ? store : $"{platform} {store}";
     }

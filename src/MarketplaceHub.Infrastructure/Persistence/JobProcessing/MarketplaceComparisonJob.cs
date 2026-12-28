@@ -807,6 +807,7 @@ internal sealed class MarketplaceComparisonJob(
                                   && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                               group media by media.ProductId into byCard
                               select new { ProductId = byCard.Key, Count = byCard.Count() }).ToDictionaryAsync(x => x.ProductId, x => x.Count, cancellationToken);
+        var workspace = (await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.DisplayName).SingleAsync(cancellationToken)).Trim();
         var result = new Dictionary<Guid, MarketplaceComparisonCells.Panel>();
         foreach (var panel in panels)
         {
@@ -820,7 +821,7 @@ internal sealed class MarketplaceComparisonJob(
                 card?.BrandId is { } brandId && brandMappings.TryGetValue(brandId, out var brandExternal) ? brandExternal : null,
                 card?.CategoryId is { } categoryId && categoryMappings.TryGetValue(categoryId, out var categoryExternal) ? categoryExternal : null,
                 colour, size, pictures.GetValueOrDefault(panel.ProductId), desi.GetValueOrDefault(panel.ProductId),
-                card is null ? null : (profile?.DescriptionOverride ?? card.Description).Trim());
+                card is null ? null : (profile?.DescriptionOverride ?? card.Description).Trim(), workspace);
         }
         return result;
     }

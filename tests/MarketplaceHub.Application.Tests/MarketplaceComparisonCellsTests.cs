@@ -35,6 +35,12 @@ public sealed class MarketplaceComparisonCellsTests
             Assert.True(Cell(field).Outcome == MarketplaceComparisonOutcomes.Same, field);
     }
 
+    [Theory]
+    [InlineData("SHOPIFY", MarketplaceComparisonOutcomes.Same)]
+    [InlineData("TRENDYOL", MarketplaceComparisonOutcomes.Unreadable)]
+    public void A_card_without_a_brand_goes_to_Shopify_under_the_workspace_name(string platform, string outcome) =>
+        Assert.Equal(outcome, Cell(MarketplaceComparisonFields.Brand, Panel with { BrandName = " ", BrandExternalId = null, Workspace = "Örnek Butik" }, product: Product(Variant()) with { BrandName = "Örnek Butik" }, platform: platform).Outcome);
+
     [Fact]
     public void Prices_compare_to_the_kurus_and_an_unknown_side_is_never_zero()
     {

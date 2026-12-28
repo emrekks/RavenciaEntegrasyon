@@ -101,6 +101,10 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
         return Credentials(Read(setting));
     }
 
+    // The name a message about one workspace starts with.
+    public Task<string> WorkspaceNameAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
+
     // The host's view: the settings of the tenant the server was bootstrapped with.
     public async Task<AlertEmailCredentials?> LoadForHostAsync(CancellationToken cancellationToken)
     {

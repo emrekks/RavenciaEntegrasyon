@@ -10,6 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class PushTextTests
 {
     private static readonly DateTimeOffset At = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+    private const string Workspace = "Örnek Butik";
 
     [Theory]
     [InlineData("NEW_ORDERS", 1, false, "1 Yeni Sipariş")]
@@ -33,17 +34,17 @@ public sealed class PushTextTests
     [InlineData("ORDER_QUARANTINE", 50, true, "Okunamayan Sipariş")]
     [InlineData("ORDER_QUARANTINE", null, false, "Okunamayan Sipariş")]
     public void EachKindHasItsWords(string kind, int? number, bool atLeast, string words) =>
-        Assert.Equal($"Trendyol Ravencia: {words}", PushText.Body(kind, "TRENDYOL", "Ravencia", new(number, atLeast)));
+        Assert.Equal($"Trendyol Ravencia: {words}", PushText.Body(kind, "TRENDYOL", "Ravencia", Workspace, new(number, atLeast)));
 
     [Theory]
     [InlineData("TRENDYOL", "Trendyol Ravencia", "Trendyol Ravencia: 3 Yeni Sipariş")]
     [InlineData("TRENDYOL", "TRENDYOL Ravencia", "TRENDYOL Ravencia: 3 Yeni Sipariş")]
     [InlineData("TRENDYOL", null, "Trendyol: 3 Yeni Sipariş")]
     [InlineData(null, "Mağaza", "Mağaza: 3 Yeni Sipariş")]
-    [InlineData(null, null, "Ravencia: 3 Yeni Sipariş")]
-    [InlineData(" ", " ", "Ravencia: 3 Yeni Sipariş")]
+    [InlineData(null, null, "Örnek Butik: 3 Yeni Sipariş")]
+    [InlineData(" ", " ", "Örnek Butik: 3 Yeni Sipariş")]
     public void TheSourceNamesThePlatformOnce(string? platform, string? store, string expected) =>
-        Assert.Equal(expected, PushText.Body("NEW_ORDERS", platform, store, new(3)));
+        Assert.Equal(expected, PushText.Body("NEW_ORDERS", platform, store, Workspace, new(3)));
 
     // An order with only some of its products cancelled is not told as a cancelled order.
     [Theory]
@@ -52,7 +53,7 @@ public sealed class PushTextTests
     [InlineData(50, true, 50, "50+ Kısmi İptal")]
     [InlineData(50, true, 10, "40+ Sipariş İptal Edildi, 10+ Kısmi İptal")]
     public void PartialCancellationsAreNamedApart(int number, bool atLeast, int partial, string words) =>
-        Assert.Equal($"Trendyol Ravencia: {words}", PushText.Body("CANCELLED_ORDERS", "TRENDYOL", "Ravencia", new(number, atLeast, partial)));
+        Assert.Equal($"Trendyol Ravencia: {words}", PushText.Body("CANCELLED_ORDERS", "TRENDYOL", "Ravencia", Workspace, new(number, atLeast, partial)));
 
     // The card as CancelledOrderNotice writes it: a partial cancellation is marked in its record's label.
     [Fact]
@@ -74,7 +75,7 @@ public sealed class PushTextTests
     [InlineData(5, 5, "Fatura Sonucu Belirsiz")]
     public void ABurstOfInvoiceErrorsIsCounted(int notices, int unknown, string words)
     {
-        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, new Dictionary<string, bool>());
+        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, Workspace, new Dictionary<string, bool>());
         var burst = Enumerable.Range(0, notices).Select(index => new PushNotice(Guid.NewGuid(), PushKinds.InvoiceErrors, null, "TRENDYOL", "Ravencia", null,
             PushCount.Unknown, At.AddMinutes(index + 1), index < unknown));
         Assert.Equal($"Trendyol Ravencia: {words}", Assert.Single(PushPlan.For(phone, burst)).Body);
@@ -84,13 +85,13 @@ public sealed class PushTextTests
     [Fact]
     public void ASingleInvoiceErrorCarriesNoNumber()
     {
-        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, new Dictionary<string, bool>());
+        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, Workspace, new Dictionary<string, bool>());
         var one = new PushNotice(Guid.NewGuid(), PushKinds.InvoiceErrors, null, "TRENDYOL", "Ravencia", null, new(4), At.AddMinutes(1));
         Assert.Equal("Trendyol Ravencia: Fatura Hatası", Assert.Single(PushPlan.For(phone, [one])).Body);
     }
 
     [Fact]
-    public void ManyNoticesAreOneLine() => Assert.Equal("Ravencia: 12 Yeni Bildirim", PushText.ManyBody(12));
+    public void ManyNoticesAreOneLine() => Assert.Equal("Örnek Butik: 12 Yeni Bildirim", PushText.ManyBody(Workspace, 12));
 
     [Theory]
     [InlineData(null)]
@@ -125,8 +126,8 @@ public sealed class PushTextTests
     [InlineData(3)]
     public void NoOrderNumberReachesTheText(int orders)
     {
-        var added = PushText.Body("NEW_ORDERS", "TRENDYOL", "Ravencia", PushText.CountOf(OrderCard(orders, NewOrderNoticePolicy.Href)));
-        var cancelled = PushText.Body("CANCELLED_ORDERS", "TRENDYOL", "Ravencia", PushText.CountOf(OrderCard(orders, number => CancelledOrderNoticePolicy.Href(orders, number))));
+        var added = PushText.Body("NEW_ORDERS", "TRENDYOL", "Ravencia", Workspace, PushText.CountOf(OrderCard(orders, NewOrderNoticePolicy.Href)));
+        var cancelled = PushText.Body("CANCELLED_ORDERS", "TRENDYOL", "Ravencia", Workspace, PushText.CountOf(OrderCard(orders, number => CancelledOrderNoticePolicy.Href(orders, number))));
         Assert.Equal($"Trendyol Ravencia: {orders} Yeni Sipariş", added);
         Assert.Equal($"Trendyol Ravencia: {orders} Sipariş İptal Edildi", cancelled);
         Assert.DoesNotContain("99887", added + cancelled, StringComparison.Ordinal);

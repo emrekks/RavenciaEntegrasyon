@@ -99,11 +99,11 @@ internal static partial class JobGolden
         // A held-set notice key (FullStockReconcilePolicy.HeldSetKey) hashes the run's own variant ids: only its place is pinned.
         labelled = HeldSetKeyPattern().Replace(labelled, ":<held-set>");
         // A product payload's hash covers the run's own store and card ids (the model-composer seed): only its place is pinned.
-        // Shopify's handle carries a hash of those ids too, and a payload quotes the seed's real time in its own text.
+        // Shopify's handle carries the seed's workspace code and a hash of those ids too, and a payload quotes the seed's real time in its own text.
         if (maskPayloadHashes)
         {
             labelled = PayloadHashPattern().Replace(labelled, "<sha256>");
-            labelled = ShopifyHandlePattern().Replace(labelled, "-model-<handle>");
+            labelled = ShopifyHandlePattern().Replace(labelled, "ravencia-model-<handle>");
             labelled = TimestampPattern().Replace(labelled, match =>
                 DateTimeOffset.TryParse(match.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && IsRealNow(at) ? "<now>" : match.Value);
         }
@@ -131,7 +131,7 @@ internal static partial class JobGolden
     [GeneratedRegex("(?<=:price-guard):[0-9A-F]{16}(?![0-9A-Fa-f])")]
     private static partial Regex HeldSetKeyPattern();
 
-    [GeneratedRegex("-model-[0-9a-f]{20}")]
+    [GeneratedRegex("mgold-[0-9a-f]{24}-model-[0-9a-f]{20}")]
     private static partial Regex ShopifyHandlePattern();
 
     [GeneratedRegex(@"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")]

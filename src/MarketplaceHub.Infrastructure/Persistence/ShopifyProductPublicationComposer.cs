@@ -60,7 +60,10 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .ToListAsync(shared, cancellationToken);
         var lead = members[0];
         var memberIds = members.Select(x => x.Id).ToArray();
-        if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, ShopifyHandle(productId, familyKey), cancellationToken))
+        var workspace = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => new { x.Code, x.DisplayName }).FirstOrDefaultAsync(shared, cancellationToken);
+        if (workspace is null) return Fail("TENANT_NOT_FOUND", "Çalışma alanı bulunamadı.", 404);
+        var handle = ShopifyHandle(workspace.Code, productId, familyKey);
+        if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, handle, cancellationToken))
             if (run.Stops(Fail(ShopifyMovedAddress.RefusalCode, ShopifyMovedAddress.Message, 409)) is { } moved) return moved;
         var leadProfile = await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == lead.Id, cancellationToken);
@@ -190,9 +193,9 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         {
             ["title"] = title,
             ["descriptionHtml"] = descriptionHtml,
-            ["handle"] = ShopifyHandle(productId, familyKey),
+            ["handle"] = handle,
             ["productType"] = productType,
-            ["vendor"] = string.IsNullOrWhiteSpace(brand) ? "Ravencia" : brand.Trim(),
+            ["vendor"] = string.IsNullOrWhiteSpace(brand) ? workspace.DisplayName.Trim() : brand.Trim(),
             ["status"] = "ACTIVE",
             ["metafields"] = metafields,
             ["productOptions"] = plan.Options.Select((option, index) => new Dictionary<string, object?>
@@ -264,10 +267,11 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         ? ImportedHtmlSanitizer.Sanitize(description)
         : "<p>" + WebUtility.HtmlEncode(description).Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "<br />", StringComparison.Ordinal) + "</p>";
 
-    // A product without a model code keeps its own handle; a model family has one handle for all its cards.
-    internal static string ShopifyHandle(Guid productId, string familyKey) => IsModelFamily(familyKey)
-        ? $"ravencia-model-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(familyKey)))[..20].ToLowerInvariant()}"
-        : $"ravencia-{productId:N}";
+    // A product without a model code keeps its own handle; a model family has one handle for all its cards. It starts with the workspace's
+    // code, which never changes: every update finds the product by its handle.
+    internal static string ShopifyHandle(string workspaceCode, Guid productId, string familyKey) => IsModelFamily(familyKey)
+        ? $"{workspaceCode.ToLowerInvariant()}-model-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(familyKey)))[..20].ToLowerInvariant()}"
+        : $"{workspaceCode.ToLowerInvariant()}-{productId:N}";
 
     // Some imported colour cards (live 2026-10-28: MZ054YNC, MZ053TCD, MZ035YNC) hold their colour and size only in
     // the variant's option signature ("Renk: Bordo | Beden: L"), with no option value rows; every other marketplace

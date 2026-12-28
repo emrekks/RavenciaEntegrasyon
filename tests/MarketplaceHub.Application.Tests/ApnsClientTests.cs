@@ -59,7 +59,7 @@ public sealed class ApnsClientTests : IDisposable
     public async Task TheLongestTextStaysUnderApplesLimit()
     {
         using var client = Client();
-        var body = PushText.Body("CANCELLED_ORDERS", "HEPSIBURADA", new string('Ş', 160), new(50, true));
+        var body = PushText.Body("CANCELLED_ORDERS", "HEPSIBURADA", new string('Ş', 160), "x", new(50, true));
         await client.SendAsync(Message() with { Body = body, Href = "/" + new string('ş', 499) }, CancellationToken.None);
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Assert.Single(apns.Calls).Body), 1, 4096);
     }
