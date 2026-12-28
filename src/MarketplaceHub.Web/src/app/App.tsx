@@ -359,9 +359,9 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     ] },
   ]
   const settingsEntry: MenuEntry = { to: '/settings', icon: 'settings', label: 'Sistem Ayarları', end: true }
+  const entryItem = (entry: MenuEntry) => item(entry.to, entry.icon, entry.label, entry.end, entry.count, entry.showZero, entry.noun, entry.warn)
   // Only the account that manages the installation has the page (Me.platformAdministrator); no role gives it.
   const systemEntries: MenuEntry[] = me.platformAdministrator ? [{ to: '/admin', icon: 'shield', label: 'Admin Paneli', end: true }, settingsEntry] : [settingsEntry]
-  const entryItem = (entry: MenuEntry) => item(entry.to, entry.icon, entry.label, entry.end, entry.count, entry.showZero, entry.noun, entry.warn)
   const navigation = <>{menuGroups.map(group => <div className="nav-group" key={group.label}>{group.entries.map(entryItem)}</div>)}</>
   // The phone's full-screen menu: the same groups, and the settings page as its own group.
   const phoneMenuGroups: MenuGroup[] = phoneMenuLayout([...menuGroups, { label: 'Sistem', entries: systemEntries }])

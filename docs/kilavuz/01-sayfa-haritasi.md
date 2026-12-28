@@ -7,7 +7,7 @@
 _Son doğrulama: 9 Aralık 2026._
 
 **Sol menü** sırasıyla: Genel Bakış, Ürünler, Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon,
-Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve **Oturumu Kapat** var, kurulumun yöneticisinde onların üstünde **Admin Paneli** (menü tanımı `App.tsx` › `menuGroups`, ayarlar girdisi `App.tsx` › `settingsEntry`, çıkış `App.tsx` › `logout`).
+Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve **Oturumu Kapat** var (menü tanımı `App.tsx` › `menuGroups`, ayarlar girdisi `App.tsx` › `settingsEntry`, çıkış `App.tsx` › `logout`).
 
 | Sayfa (adres) | Ne işe yarar | Ayrıntı |
 |---|---|---|
@@ -23,7 +23,9 @@ Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve *
 | **Eşleştirmeler** (`/mappings/categories`) | İki sekme: **Kategori Eşleme** ve **Marka Eşleme** (`mapping-shared.tsx` › `MappingViewTabs`). Panel kategori, seçenek, özellik ve markalarının pazaryeri karşılıkları. Markalar `?view=brands`. | 3.10 |
 | **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
 | **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Veri, Yapay Zekâ, Kargo Ayarları, Görünüm. | 7 |
-| **Admin Paneli** (`/admin`) | Kiracılar: özet kartları, liste, Yönet penceresi, Yeni Kiracı (`features/platform/PlatformPage.tsx`). Menüde yalnız kurulumun yöneticisine görünür (`/auth/me` › `platformAdministrator`). | 7.5 |
+
+Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kiracıların listesi, Yönet penceresi ve Yeni Kiracı
+(`features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
 
 Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
 **Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). iOS uygulamasında Google izin sayfası açılamadığından bu düğmenin yerinde "Bu adım bilgisayardaki tarayıcıdan yapılır." yazar. Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.

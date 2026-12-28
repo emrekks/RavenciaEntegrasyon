@@ -20,10 +20,11 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 {
     public const string OpeningKey = "Platform:TenantOpeningEnabled";
     public const int NameLength = 160;
+    // The same actions Ayarlar › Kullanıcılar records.
+    private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET";
+    private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
     public static bool IsOpeningOn(IConfiguration configuration) => configuration.GetValue(OpeningKey, false);
-
-    private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
     public async Task<PlatformOwnerResult> OpenAsync(Guid actorUserId, string displayName, string code, PlatformOwner owner, string reason, string correlationId, CancellationToken cancellationToken)
     {
@@ -86,7 +87,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         var (password, ended, errors) = await OneTimePassword.ResetAsync(db, users, user, now, cancellationToken);
         if (password is null) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(errors));
         Record(db, tenantId, actorUserId, TenantLifecycleService.OwnerPasswordResetAction, reason, correlationId, now);
-        RecordUser(db, tenantId, actorUserId, user.Id, "USER_PASSWORD_RESET", $"platform; one-time-password; {ended}", correlationId, now);
+        RecordUser(db, tenantId, actorUserId, user.Id, UserPasswordReset, $"platform; one-time-password; {ended}", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         var notice = Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, now);
         var told = await db.TenantMemberships.Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))
@@ -126,7 +127,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
             if (!created.Succeeded) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(created.Errors));
             await WithdrawWaitingAsync(db, tenantId, null, cancellationToken);
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
-            RecordUser(db, tenantId, actorUserId, user.Id, "USER_CREATED", "platform; role=OWNER; one-time-password", correlation, now);
+            RecordUser(db, tenantId, actorUserId, user.Id, UserCreated, "platform; role=OWNER; one-time-password", correlation, now);
             return new(PlatformOwnerOutcome.Done, tenantId, password);
         }
         // He manages the workspaces without being a member of them; one he owned could no longer be closed from here.
@@ -143,7 +144,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         }
         (invitation.Role, invitation.Email, invitation.DisplayName, invitation.InvitedByUserId) = (MembershipRole.Owner, owner.Email, owner.Name, actorUserId);
         (invitation.CreatedAt, invitation.ExpiresAt, invitation.DeclinedAt) = (now, now + TenantInvitation.Lifetime, null);
-        RecordUser(db, tenantId, actorUserId, existing.Id, "USER_INVITED", $"platform; role=OWNER; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", correlation, now);
+        RecordUser(db, tenantId, actorUserId, existing.Id, UserInvited, $"platform; role=OWNER; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", correlation, now);
         return new(PlatformOwnerOutcome.Done, tenantId, Invited: true);
     }
 

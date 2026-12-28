@@ -32,7 +32,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             await using var scope = scopes.CreateTenantScope(id);
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
-        return new(rows.Count, rows.Count(row => row.State != PlatformTenantStates.Closed), rows.Count(row => row.State == PlatformTenantStates.Closed), rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), rows);
+        var closed = rows.Count(row => row.State == PlatformTenantStates.Closed);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
