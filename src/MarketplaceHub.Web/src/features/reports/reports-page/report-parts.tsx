@@ -243,6 +243,9 @@ export type Money = {
   // 100 % `cost` holds the known cost plus `estimated`, the missing units' cost priced by their share of the sales, and
   // every profit figure is marked "Tahmini" with `estimate`, the sentence that says so ('' when nothing is estimated).
   uncosted: number; estimated: number; estimate: string
+  // The Shopify orders whose shop entered no order costs (Sipariş Masrafları): their cargo and card fee are unknown, so there is no
+  // profit of the period either, as with a product cost that is not entered.
+  storeUncosted: number
   profit: number | null; margin: number | null; description: string
   // What the account could not take off: the commission ('all' when none is known, 'some' when part of the sales has no rate),
   // the orders whose cargo could not even be estimated, and the platforms whose cargo and fees are not read (with Trendyol's
@@ -260,7 +263,7 @@ function guessedDeductions(finance: ReportCosts | null, commissionKnown: boolean
   const { commission, cargo } = finance
   return [
     ...commission && commission.estimatedForUnsettled !== 0 ? ['Komisyon'] : [],
-    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) > (cargo.platformBilledOrders ?? 0)) ? ['Kargo'] : [],
+    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0) > (cargo.platformBilledOrders ?? 0)) ? ['Kargo'] : [],
     ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && (line.estimated ?? 0) !== 0)).map(fee => fee.label),
     // An order whose country could not be read: its VAT is assumed to be Turkey's.
     ...finance.netVat?.unknownCountryOrders ? ['Net KDV'] : []
@@ -293,7 +296,8 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
   const unlinked = finance ? figureOf(data, orderlessCategories) : unlinkedDeductions(trendyolRead(data) ? data.costs : null).total
   const uncosted = cost === null ? 0 : productCost.missing
   const estimated = productCost.usable ? productCost.estimated : 0
-  const profit = cost === null || !productCost.usable ? null : left - (tax ?? 0) - cost - unlinked
+  const storeUncosted = finance?.cargo?.storeCostsMissingOrders ?? 0
+  const profit = cost === null || !productCost.usable || storeUncosted > 0 ? null : left - (tax ?? 0) - cost - unlinked
   const estimate = profit !== null && uncosted > 0
     ? `${formatNumber(uncosted)} adedin maliyeti eksik (${formatPercent(data.cost.keptQuantity > 0 ? uncosted / data.cost.keptQuantity : null)}); kâr, eksik adetlerin maliyeti satış payına göre tahmin edilerek hesaplandı (${formatTl(estimated)}).`
     : ''
@@ -303,7 +307,7 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
   return {
     gaps: { commission: !commissionKnown ? 'all' : commissionGap(data) ? 'some' : null, cargo: finance?.cargo ? cargoMissing(finance.cargo) : 0, platforms: unread, lines: finance ? [] : unreadCostLines },
     guessed: guessedDeductions(finance, commissionKnown),
-    total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, profit,
+    total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, storeUncosted, profit,
     // The margin is over Net Ciro (sales less returns, owner 14 Nov 2026): the profit is earned on the kept sales only.
     margin: profit !== null && now.netRevenue > 0 ? profit / now.netRevenue : null, description: flow.description
   }
@@ -311,8 +315,12 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
 
 // Why the profit is not shown: no cost entered at all, or under 95 % of the sold units with one (Money.uncosted).
 // An unknown profit is always "—" (noValue); the reason is the card's sub-line (null when the period has no amount at all).
-export const profitReason = (money: Money | null, noAmount: boolean) => noAmount ? null : (money?.uncosted ?? 0) > 0 ? 'Maliyet Eksik' : 'Maliyet girilmemiş'
-export const missingCostTip = (money: Money | null) => (money?.uncosted ?? 0) > 0
+export const profitReason = (money: Money | null, noAmount: boolean) => noAmount ? null : onlyStoreCostsMissing(money) ? 'Sipariş Masrafı Eksik' : (money?.uncosted ?? 0) > 0 ? 'Maliyet Eksik' : 'Maliyet girilmemiş'
+// The product costs are enough and only the shop's own order costs hold the profit back.
+export const onlyStoreCostsMissing = (money: Money | null) => money !== null && money.storeUncosted > 0 && money.cost !== null && (money.uncosted === 0 || money.estimated > 0)
+export const storeCostsMissing = (orders: number) => `${formatCount(orders)} Shopify siparişinin kargosu ve kart kesintisi bilinmiyor: mağazanın sipariş masrafları girilmemiş.`
+export const storeCostsTip = (money: Money | null) => `${storeCostsMissing(money?.storeUncosted ?? 0)} Bunlar düşülmeden bulunan kâr olduğundan yüksek çıkardı.`
+export const missingCostTip = (money: Money | null) => onlyStoreCostsMissing(money) ? storeCostsTip(money) : (money?.uncosted ?? 0) > 0
   ? `Satılan ${formatNumber(money?.uncosted ?? 0)} adedin ürün maliyeti girilmemiş (${formatPercent(money?.costCoverage === null || money?.costCoverage === undefined ? null : 1 - money.costCoverage)}). Kesintiler bütün satışlardan düşüldüğü için eksik maliyetle hesaplanan kâr olduğundan yüksek çıkardı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.`
   : noCostTip
 
@@ -668,7 +676,7 @@ function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
   const others = (orders: number, from: string, amount = 0) => orders > 0 ? ` Diğer platformların ${formatCount(orders)} siparişi ${from}: ${formatTl(amount)}.` : ''
   const platforms = others(recorded, 'pazaryeri kaydından', cargo.platformReal) + others(priced, '2026 tarifelerinden tahmini', cargo.platformEstimated)
     + (priced > 0 ? desiSourcesNote(cargo.desiSources) : '')
-    + (uncosted > 0 ? ` ${formatCount(uncosted)} Shopify siparişinin kargosu ve kart kesintisi bilinmiyor (mağazanın sipariş masrafları girilmemiş).` : '')
+    + (uncosted > 0 ? ` ${storeCostsMissing(uncosted)}` : '')
   const returns = cargo.unbilledReturns ?? 0
   const unestimated = cargo.unestimatedOrders ?? 0
   if (cargo.billedOrders === 0 && cargo.unbilledOrders === 0 && returns === 0) return platforms.trim()
@@ -725,7 +733,7 @@ export function profitSteps(data: ReportSales): ProfitSteps {
     steps.push(
       { key: 'commission', label: 'Komisyon', value: finance.commission.combined, kind: 'minus',
         note: `${commissionNote(finance)}${partialCommission ? ' Komisyon oranı bilinmeyen satışlardan komisyon düşülmedi.' : ''}` },
-      { key: 'cargo', label: 'Kargo', value: finance.cargo.combined, kind: 'minus', note: cargoNote(finance.cargo) },
+      { key: 'cargo', label: 'Kargo', value: finance.cargo.combined === 0 && (finance.cargo.storeCostsMissingOrders ?? 0) > 0 ? null : finance.cargo.combined, kind: 'minus', missing: 'Bilinmiyor', note: cargoNote(finance.cargo) },
       { key: 'fees', label: 'Kesintiler', value: feeTotal, kind: 'minus',
         note: fees.length ? `${fees.map(fee => fee.label).join(', ')}\ndönemin siparişlerinin, pazaryeri kaydından ya da tahmini` : 'Bu dönemde kesinti yok' },
       { key: 'payout', label: 'Masraflar Düşülmüş', value: now.netRevenue - charged, kind: 'total',

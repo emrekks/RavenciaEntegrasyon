@@ -60,6 +60,8 @@ public sealed class StoreOrderCostsTests
         Assert.DoesNotContain(report.Costs.Lines, line => line.Category == "PAYMENT_FEE");
         Assert.Contains(report.DataNotes, note => note.StartsWith("Eksik: kargo ve ödeme kesintisi. 1 Shopify siparişinin", StringComparison.Ordinal));
         Assert.DoesNotContain(report.DataNotes, note => note.Contains("120 ₺", StringComparison.Ordinal));
+        // No profit rate either: Stok's Tahmini Kâr would count the unknown costs as none.
+        Assert.Null(ReportProfitRate.Of(report));
     }
 
     [Fact]
@@ -71,6 +73,7 @@ public sealed class StoreOrderCostsTests
         Assert.NotNull(view.Profit);
         var report = ReportBuilder.Build(input, input with { Orders = [], Lines = [] }, new Dictionary<Guid, decimal>());
         Assert.Equal((80m, 0), (report.Costs.Cargo!.PlatformEstimated, report.Costs.Cargo.StoreCostsMissingOrders));
+        Assert.NotNull(ReportProfitRate.Of(report));
         Assert.Contains(report.DataNotes, note => note.Contains("sipariş başına 80 ₺ kargo ve kartlı ödemede %3,5 + 0 ₺ kart, %1 Shopify", StringComparison.Ordinal));
     }
 
