@@ -229,9 +229,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 // the master external-write switch, and as elevated (YENİ-03); so is the pair switched together (external-write-group).
                 // Opening the missing offers at the panel price (panel-price-offers) writes the owner's price data: elevated too.
                 // The PttAVM REST read probe sends the stored credential in a new shape: the owner's and administrators'. So is the
-                // Hepsiburada listing page probe (and its undo): its result sets the page size every listing read asks for.
+                // Hepsiburada listing page probe (and its undo): its result sets the page size every listing read asks for. A store's order costs
+                // change the profit of every report.
                 return last is "credential" or "stage-test-order-jobs" or "deep-delete" or "data-reset" or "full-reset" or "instant-notifications" or "external-write-group" or "panel-price-offers"
-                        or "pttavm-rest-probe" or "hepsiburada-listing-page-probe"
+                        or "pttavm-rest-probe" or "hepsiburada-listing-page-probe" or "order-costs"
                         || segments.Length == 6 && segments[4].Equals("sync-policies", StringComparison.OrdinalIgnoreCase) && MarketplaceExternalWritePolicies.IsPermissionPolicy(last)
                     ? ElevatedRoles
                     : OperationalRoles;

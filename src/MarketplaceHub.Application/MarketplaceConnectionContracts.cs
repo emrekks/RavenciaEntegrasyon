@@ -24,6 +24,10 @@ public sealed record CreateConnectionCommand(string DisplayName, string Environm
 // N11ShipmentTemplate and N11PreparingDay are the n11 product create settings; null keeps the
 // saved value and an empty template clears it.
 public sealed record UpdateConnectionCommand(string DisplayName, string? Environment = null, string? ExternalStoreId = null, bool? ExternalWritesEnabled = null, bool? InvoiceCreationEnabled = null, string? N11ShipmentTemplate = null, int? N11PreparingDay = null);
+// Sipariş Masrafları of an own store (Shopify): what one order costs the shop. Null figures: none entered. Saved: the shop's own were saved
+// (the installation's own shop is costed at its built-in figures until then).
+public sealed record StoreOrderCostsView(decimal? Cargo, decimal? CardPercent, decimal? CardFixed, decimal? PlatformPercent, bool PaysReturnCargo, bool Saved, long Version);
+public sealed record StoreOrderCostsCommand(decimal? Cargo, decimal? CardPercent, decimal? CardFixed, decimal? PlatformPercent, bool PaysReturnCargo);
 public sealed record CredentialCommand(
     string? ApiKey,
     string? ApiSecret,

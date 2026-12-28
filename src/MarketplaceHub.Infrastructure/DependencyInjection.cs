@@ -253,6 +253,7 @@ public static class DependencyInjection
         services.AddScoped<HepsiburadaListingPageSizes>();
         services.AddScoped<HepsiburadaHttpClient>();
         services.AddScoped<HepsiburadaListingPageProbe>();
+        services.AddScoped<StoreOrderCostsService>();
         services.AddTransient<N11RateLimitHandler>();
         services.AddHttpClient("N11", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()

@@ -102,6 +102,15 @@ public static partial class MarketplaceEndpoints
             await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_RESET", id, "sayfa 10");
             return Results.NoContent();
         }).RequireGate(ApiGate.Elevated).RequireHostWorkspace().Idempotent("sets the page size back to 10, the same whatever it was").Produces(StatusCodes.Status204NoContent);
+        // Sipariş Masrafları: what an order of the shop's own store (Shopify) costs it; the reports take it from here.
+        api.MapGet("/connections/{id:guid}/order-costs", async (Guid id, HttpContext http, StoreOrderCostsService costs) => Tenant(http) is { } tenant
+            ? WithEtag(http, await costs.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<StoreOrderCostsView>();
+        api.MapPut("/connections/{id:guid}/order-costs", async (Guid id, StoreOrderCostsCommand command, HttpContext http, StoreOrderCostsService costs) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (!TryIfMatch(http, out var version, out var failure)) return failure!;
+            return WithEtag(http, await costs.SaveAsync(tenant.TenantId, tenant.UserId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version);
+        }).RequireGate(ApiGate.Elevated).Idempotent("sets the store's order costs to the values sent").Produces<StoreOrderCostsView>().IfMatch();
         api.MapPut("/connections/{id:guid}/active", SetConnectionActiveAsync).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {

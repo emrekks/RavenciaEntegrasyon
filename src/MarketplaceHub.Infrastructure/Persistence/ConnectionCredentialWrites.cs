@@ -302,7 +302,7 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(ReadEfaturamSettings(connection).ExternalWritesEnabled));
         else if (connection.PlatformCode == PlatformCodes.Shopify)
-            connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(ReadShopifySettings(connection).ExternalWritesEnabled, MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)));
+            connection.SettingsJson = JsonSerializer.Serialize(ReadShopifySettings(connection) with { InvoiceCreationEnabled = MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson) });
         else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
         // A connection the owner switched off (or whose data is hidden) stays so: new keys never switch a store on.

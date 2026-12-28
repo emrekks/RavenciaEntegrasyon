@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
@@ -232,9 +233,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         else if (connection.PlatformCode == PlatformCodes.PttAvm)
             connection.SettingsJson = JsonSerializer.Serialize(pttAvmSettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pttAvmSettings.InvoiceCreationEnabled });
         else if (connection.PlatformCode == PlatformCodes.Shopify)
-            connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
+            connection.SettingsJson = JsonSerializer.Serialize((shopifySettings ?? new(false)) with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled });
         else
-            connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
+            connection.SettingsJson = JsonSerializer.Serialize((shopifySettings ?? new(false)) with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled });
 
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && currentExternalWrites && !requestedExternalWrites)
             await syncPolicies.DisableExternalWriteAutomationAsync(tenantId, id, cancellationToken);
@@ -340,7 +341,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(ReadEfaturamSettings(connection).ExternalWritesEnabled));
         else if (connection.PlatformCode == PlatformCodes.Shopify)
-            connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(ReadShopifySettings(connection).ExternalWritesEnabled, MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)));
+            connection.SettingsJson = JsonSerializer.Serialize(ReadShopifySettings(connection) with { InvoiceCreationEnabled = MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson) });
         else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
         (connection.ReopenState, connection.StatusBeforeTenantClose) = (joinsReopening ? ReopenStates.Reading : null, null);
@@ -679,7 +680,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     internal static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     internal sealed record CredentialPayload(string ApiKey, string ApiSecret);
     internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
-    internal sealed record ShopifyConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
+    // OrderCosts: what an order of the store costs its shop (StoreOrderCosts), saved from Sipariş Masrafları; every other save keeps it.
+    internal sealed record ShopifyConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? OrderCosts = null);
     // Hepsiburada settings stored before this switch existed carry no InvoiceCreationEnabled; the invoicing flow has
     // always read that as on (MarketplaceInvoiceCreationPolicy) and Hepsiburada invoices were issued and delivered that
     // way, so the default keeps it on.

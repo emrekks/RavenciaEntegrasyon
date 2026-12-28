@@ -30,6 +30,8 @@ export interface ConnectionScreenFacts {
   instantNotifications: boolean
   /** The connection has a Tools tab of its own (n11, Pazarama, PTT AVM). */
   connectionTools: boolean
+  /** An own store: no marketplace bills its orders, so the shop enters what one costs (Sipariş Masrafları). */
+  orderCosts?: true
   /**
    * The nightly stock and price check sends a product whole, with every variant (PTT AVM), so a variant missing from the marketplace's
    * list is only reported; elsewhere it is left out of the send. Shopify too leaves it out: its check sends variant by variant.
@@ -87,7 +89,7 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
   SHOPIFY: {
     ...otherScreenFacts, cardStoreLabel: 'Shopify Mağazası', createStoreLabel: 'Shopify Mağaza Adresi', createStorePlaceholder: 'magazaniz.myshopify.com',
     createStoreHelp: 'Mağaza kısa adı veya tam myshopify.com adresi kullanılabilir.', productionOnly: true, settingsStoreLabel: 'Shopify Mağaza Adresi',
-    credentialTitle: 'Shopify Uygulama Yetkisi', instantNotifications: true,
+    credentialTitle: 'Shopify Uygulama Yetkisi', instantNotifications: true, orderCosts: true,
     flowDescriptions: {
       ORDERS: 'Shopify siparişlerini ve ödeme, gönderim, iptal, iade durumlarını panele alır. İlk tarama son 3 ayı kapsar; tüm sipariş geçmişi izni yoksa Shopify son 60 günle sınırlar.',
       ORDER_RECOVERY: 'Shopify’ın erişime açtığı tüm sipariş geçmişini yeniden okur. Varsayılan erişim son 60 günle sınırlıdır; daha eskisi için tüm sipariş geçmişi izni gerekir.',

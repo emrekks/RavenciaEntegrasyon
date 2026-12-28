@@ -6186,6 +6186,24 @@ export type StockSetCommand = {
   relative?: boolean
 }
 
+export type StoreOrderCostsCommand = {
+  cargo?: null | number | string
+  cardPercent?: null | number | string
+  cardFixed?: null | number | string
+  platformPercent?: null | number | string
+  paysReturnCargo: boolean
+}
+
+export type StoreOrderCostsView = {
+  cargo?: null | number
+  cardPercent?: null | number
+  cardFixed?: null | number
+  platformPercent?: null | number
+  paysReturnCargo: boolean
+  saved: boolean
+  version: number
+}
+
 export type Stream = string
 
 export type SyncCadenceView = {
@@ -7510,6 +7528,19 @@ export interface ApiOperations {
     status: 200
     response: string[]
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
+  getConnectionsByIdOrderCosts: {
+    method: "GET"
+    path: "/api/v1/connections/{id}/order-costs"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: StoreOrderCostsView
+    errorStatus: 400 | 401 | 404 | 429 | 500
   }
   getConnectionsByIdPanelPriceOffers: {
     method: "GET"
@@ -13314,6 +13345,26 @@ export interface ApiOperations {
     status: 200
     response: SyncPolicyView[]
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  putConnectionsByIdOrderCosts: {
+    method: "PUT"
+    path: "/api/v1/connections/{id}/order-costs"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
+      "If-Match": string
+    }
+    body: StoreOrderCostsCommand
+    status: 200
+    response: StoreOrderCostsView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putConnectionsByIdSyncPoliciesByResourceType: {
     method: "PUT"
