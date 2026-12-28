@@ -14,6 +14,7 @@
 #                                                --deploy-verified: the commit's Deploy run succeeded, so a read-only login
 #                                                that never answers ends "live (deploy verified; ...)", not "not live yet"
 #   live-check.sh errors [--since 30m]           Error and Fatal lines of api and worker: counts per service and category
+#   live-check.sh tenancy [--since 24h]          the tenant isolation counters of api and worker over the window, releases before included
 #   live-check.sh sql <name>                     .github/live-checks/<name>.sql, a reviewed query whose every value is a number
 set -u
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -24,7 +25,7 @@ prod_logs="${LIVE_CHECK_PROD_LOGS:-$root/.claude/skills/prod-logs/run.sh}"
 prod_sql="${LIVE_CHECK_PROD_SQL:-$root/.claude/skills/prod-sql/run.sh}"
 queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
 
-usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | sql <name>" >&2; exit 2; }
+usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | tenancy [--since 24h] | sql <name>" >&2; exit 2; }
 
 # Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only, and for ssh's
 # own failure (255) the class of its error, never the text (ssh_class). A read that does not end within
@@ -255,6 +256,42 @@ errors() {
   done
 }
 
+# The panel's own tenant isolation counters (TenantIsolationChecks, StoreClaims): every line of the window from the journal, which
+# keeps the containers before a deploy too. A process counts from its own start, so the highest value of a counter over the lines is
+# 0 only when no line saw one. Printed: the counters' names, numbers, modes, times and the counted methods' names.
+tenancy() {
+  local since="24h" service out fields lines first last cap=20000 path count
+  while (($#)); do
+    case "$1" in --since) since="${2:-}"; shift 2 ;; *) usage ;; esac
+  done
+  [[ "$since" =~ ^[0-9]{1,4}[mhd]$ ]] || usage
+  for service in api worker; do
+    out="$(mktemp)"
+    read_live "$out" bash "$prod_logs" journal "$service" --since "$since" --grep 'Tenant isolation checks since start|Store directory:' --max "$cap" || { rm -f "$out"; return 1; }
+    fields="$(jq -R -n -r '
+      def number: if type == "number" then floor else empty end;
+      def moment: tostring | capture("^(?<t>[0-9-]{10}T[0-9:]{5})").t;
+      [inputs | fromjson? | objects] as $all
+      | [$all[] | select(has("WriteMode") and has("ScopeMode"))] as $checks
+      | ([$checks[] | ."@t" | moment] | sort) as $times
+      | "\($checks | length) \($times[0] // "-") \($times[-1] // "-")",
+        (["WriteMode", "ScopeMode"][] as $mode | "\($mode)=\([$checks[] | .[$mode] | select(. == "shadow" or . == "enforce")] | unique | join(","))"),
+        (["Rows", "Foreign", "Moved", "Registered", "Scoped", "Unscoped", "Failed"][] as $name | "\($name)=\([$checks[] | .[$name] | number] | max // "-")"),
+        "StoreClashes=\([$all[] | select((has("WriteMode") | not) and has("ConnectionId"))] | length)",
+        ([$checks[] | (.List // "") | tostring | split(", ")[]
+          | capture("^(?<path>(ForeignRow|MovedRow|UnscopedQuery) ([A-Za-z0-9_.@]{1,160}|\\(not named\\))) (?<count>[0-9]{1,12})$")]
+          | group_by(.path) | map({path: .[0].path, count: (map(.count | tonumber) | max)}) | sort_by(-.count) | .[:40][] | "path\t\(.path)\t\(.count)")' "$out" 2>/dev/null)"
+    rm -f "$out"
+    [[ -n "$fields" ]] || { say "tenancy $service: the answer could not be read"; return 1; }
+    read -r lines first last <<<"$(head -n 1 <<<"$fields")"
+    say "tenancy $service since $since: $lines line(s), first $first, last $last (UTC)$( ((lines >= cap)) && echo " (the read stops at $cap)")"
+    ((lines)) && say "tenancy $service highest: $(sed -n '2,$p' <<<"$fields" | grep -v '^path' | paste -sd ' ' -)"
+    while IFS=$'\t' read -r _ path count; do
+      [[ -n "$path" ]] && say "tenancy $service path=$path highest=$count"
+    done < <(grep '^path' <<<"$fields")
+  done
+}
+
 # A checked-in query: its name is a file of .github/live-checks (lower-case letters, digits and "-"), nothing else runs.
 sql() {
   local name="${1:-}" file out line header="" values="" withheld=0 cells=() columns=() i
@@ -293,6 +330,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     status) status ;;
     images) shift; images "$@" ;;
     errors) shift; errors "$@" ;;
+    tenancy) shift; tenancy "$@" ;;
     sql) sql "${2:-}" ;;
     *) usage ;;
   esac
