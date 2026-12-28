@@ -43,7 +43,7 @@ public static class ProductModelLinks
         foreach (var tenantId in pending.Tenants.ToList())
         {
             // A save outside any tenant's scope (a loop over every tenant, a start-up pass) still settles each tenant's links as that tenant.
-            using var part = db.TenantScopeId is null ? db.ServeTenant(tenantId) : null;
+            using var part = db.ServeTenantIfNone(tenantId);
             var keys = pending.Keys.GetValueOrDefault(tenantId) ?? [];
             if (pending.ProductIds.TryGetValue(tenantId, out var productIds)) keys.UnionWith(await KeysOfProductsAsync(db, tenantId, productIds, cancellationToken));
             if (pending.ModelIds.TryGetValue(tenantId, out var modelIds) && modelIds.Count > 0)

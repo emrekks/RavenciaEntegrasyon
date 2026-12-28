@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha 3D02B822363157B1
+statements 90 sha 7003047BA359E88F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -16,7 +16,7 @@ statements 90 sha 3D02B822363157B1
 "catalog"."products" rows 5 sha 169F1B0344549A9D
 "catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
 "integration"."outbox_events" rows 8 sha F5767A7FC5516627
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
@@ -43,7 +43,7 @@ statements 11 sha F8A449928510FA3F
 "catalog"."products" rows 5 sha 169F1B0344549A9D
 "catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
 "integration"."outbox_events" rows 8 sha F5767A7FC5516627
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
@@ -70,7 +70,7 @@ statements 35 sha EA84E23C80F3CF78
 "catalog"."products" rows 5 sha 8CE02308B93AF507
 "catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
 "integration"."outbox_events" rows 10 sha DE3198C236905BC4
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 2 sha A79ED003A7DF4857
@@ -81,7 +81,7 @@ statements 35 sha EA84E23C80F3CF78
 
 ## 04 a listing whose size a panel card owns
 upsert 7000002 changed True
-statements 16 sha 535341E9712502FE
+statements 16 sha 9ADBAFE916885E16
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -97,7 +97,7 @@ statements 16 sha 535341E9712502FE
 "catalog"."products" rows 5 sha 8CE02308B93AF507
 "catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
 "integration"."outbox_events" rows 11 sha 40CA7007840F40CE
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 3 sha 5C6F92E1762C72C3
@@ -108,7 +108,7 @@ statements 16 sha 535341E9712502FE
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 79 sha E9C8F4FCE8BDE29E
+statements 79 sha 7A6FA1E2F8ACB717
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -124,7 +124,7 @@ statements 79 sha E9C8F4FCE8BDE29E
 "catalog"."products" rows 5 sha 8CE02308B93AF507
 "catalog"."variant_option_values" rows 6 sha 1F9C9460AB17AC69
 "integration"."outbox_events" rows 13 sha FD27439A703FA42D
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 4 sha 56E3FD6DC117BAD6
@@ -151,7 +151,7 @@ statements 26 sha C5351A58D1BF6ABA
 "catalog"."products" rows 5 sha 8CE02308B93AF507
 "catalog"."variant_option_values" rows 6 sha 1F9C9460AB17AC69
 "integration"."outbox_events" rows 13 sha FD27439A703FA42D
-"integration"."platform_connections" rows 1 sha E9CD78CEC42A6E9A
+"integration"."platform_connections" rows 1 sha D314674A6D5FB7B1
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "inventory"."channel_offers" rows 4 sha 56E3FD6DC117BAD6

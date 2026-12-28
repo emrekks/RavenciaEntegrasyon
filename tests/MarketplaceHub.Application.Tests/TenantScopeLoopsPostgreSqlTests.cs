@@ -56,10 +56,14 @@ public sealed class TenantScopeLoopsPostgreSqlTests(ITestOutputHelper output)
         Assert.Equal([], world.Errors);
         Assert.Equal(0L, checks.Failures);
         Assert.True(checks.ScopedReads > 0);
+        // Every tenant had its part: what the sweeps look for is dealt with for both.
+        Assert.Equal([], await world.UnfinishedAsync());
     }
 
     private sealed class WorkerWorld(IHost host, string admin, string database, ConcurrentQueue<string> errors) : IAsyncDisposable
     {
+        private readonly List<Guid> tenants = [];
+        private DbContextOptions<AppDbContext> options = null!;
         public IHost Host { get; } = host;
         public IReadOnlyCollection<string> Errors => errors;
 
@@ -75,9 +79,14 @@ public sealed class TenantScopeLoopsPostgreSqlTests(ITestOutputHelper output)
             var world = new WorkerWorld(host, admin, database, errors);
             try
             {
-                await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(own.ConnectionString).Options);
+                world.options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(own.ConnectionString).Options;
+                await using var db = TestDb.New(world.options);
                 await db.Database.MigrateAsync();
-                for (var tenant = 0; tenant < 2; tenant++) await TenantWorld.SeedAsync(db, DateTimeOffset.UtcNow);
+                for (var tenant = 0; tenant < 2; tenant++)
+                {
+                    world.tenants.Add(await TenantWorld.SeedAsync(db, DateTimeOffset.UtcNow));
+                    await TenantSweepRows.SeedAsync(db, world.tenants[^1], DateTimeOffset.UtcNow);
+                }
                 // The server's own tenant, whose Drive settings the copies read.
                 await db.Database.ExecuteSqlAsync($"""UPDATE iam.bootstrap_state SET "Key" = {OffsiteBackupSettingsService.HostBootstrapKey} WHERE "TenantId" = (SELECT min("TenantId"::text)::uuid FROM iam.bootstrap_state)""");
                 return world;
@@ -87,6 +96,17 @@ public sealed class TenantScopeLoopsPostgreSqlTests(ITestOutputHelper output)
                 await world.DisposeAsync();
                 throw;
             }
+        }
+
+        public async Task<IReadOnlyList<string>> UnfinishedAsync()
+        {
+            var left = new List<string>();
+            foreach (var tenant in tenants)
+            {
+                await using var db = TestDb.NewFor(tenant, options);
+                left.AddRange((await TenantSweepRows.UnfinishedAsync(db, tenant)).Select(what => $"tenant {tenants.IndexOf(tenant) + 1}: {what}"));
+            }
+            return left;
         }
 
         private static IHost Build(string connectionString, string mode, ConcurrentQueue<string> errors)
@@ -128,12 +148,29 @@ public sealed class TenantScopeLoopsPostgreSqlTests(ITestOutputHelper output)
         {
             var worker = Host.Services.GetServices<IHostedService>().OfType<Worker.Worker>().Single();
             var loops = worker.SchedulerLoops();
+            // First, while the records they judge are as they were seeded: a later pass closes them for its own reason.
+            yield return ("problem alerts", () => Scoped<AppDbContext>(db => OperationalIssueAlerts.RaiseAsync(db, DateTimeOffset.UtcNow, CancellationToken.None)));
+            yield return ("package refusals", () => Scoped<IServiceProvider>(services =>
+                ActivatorUtilities.CreateInstance<OperationalIssueRetentionService>(services).ResolveSupersededPackageQuantityIssuesAsync(TimeSpan.FromDays(3), CancellationToken.None)));
             yield return ("start: policies", () => Scoped<IScheduledJobProducer>(x => ((ScheduledJobProducer)x).MaintainPoliciesAsync(includeDefaults: true, CancellationToken.None)));
             yield return ("start: schedule", () => Scoped<IScheduledJobProducer>(x => ((ScheduledJobProducer)x).EnqueueDueAsync(atStartup: true, CancellationToken.None)));
             yield return ("schedule again", () => Scoped<IScheduledJobProducer>(x => x.EnqueueDueAsync(CancellationToken.None)));
             yield return ("start: models", () => Scoped<AppDbContext>(db => ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, CancellationToken.None)));
             yield return ("dashboard", () => Host.Services.GetServices<IHostedService>().OfType<DashboardSnapshotRefresher>().Single().RefreshDueTenantsAsync(CancellationToken.None));
             foreach (var (name, run) in loops.Where(loop => loop.Name != "RunSchedulerAsync")) yield return (name, () => OnePassAsync(run));
+            // The two whose turn depends on the hour or on a disk that refuses.
+            yield return ("price check digest", () => Scoped<AppDbContext>(async db =>
+            {
+                var morning = new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date, TimeSpan.Zero).AddHours(6);
+                Assert.NotNull(ReconcileDigestPolicy.DayDue(morning));
+                await ReconcileDigestNotices.RaiseAsync(db, morning, CancellationToken.None);
+            }));
+            yield return ("files the disk keeps", () => Scoped<AppDbContext>(async db =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                await StuckFileIssue.ReviewAsync(db, tenants.ToDictionary(tenant => tenant, _ => now.AddDays(-9)), now, CancellationToken.None);
+                await StuckFileIssue.ReviewAsync(db, new Dictionary<Guid, DateTimeOffset>(), now, CancellationToken.None);
+            }));
             yield return ("pictures", () => Scoped<AppDbContext>(db => ProductMediaRenditionBackfill.RunAsync(db, Host.Services.GetRequiredService<IPrivateFileStorage>(), Host.Services.GetRequiredService<ProductMediaRenditions>(), TimeSpan.Zero, TimeProvider.System, CancellationToken.None)));
             yield return ("offer write seed", () => Scoped<AppDbContext>(db => OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None)));
             yield return ("offer write codes", () => Scoped<AppDbContext>(db => OfferWriteCodeScan.ScanAsync(db, CancellationToken.None)));
