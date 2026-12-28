@@ -246,6 +246,8 @@ export type Money = {
   // The Shopify orders whose shop entered no order costs (Sipariş Masrafları): their cargo and card fee are unknown, so there is no
   // profit of the period either, as with a product cost that is not entered.
   storeUncosted: number
+  // The product costs are enough for a profit (profitCost.usable).
+  costUsable: boolean
   profit: number | null; margin: number | null; description: string
   // What the account could not take off: the commission ('all' when none is known, 'some' when part of the sales has no rate),
   // the orders whose cargo could not even be estimated, and the platforms whose cargo and fees are not read (with Trendyol's
@@ -307,7 +309,7 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
   return {
     gaps: { commission: !commissionKnown ? 'all' : commissionGap(data) ? 'some' : null, cargo: finance?.cargo ? cargoMissing(finance.cargo) : 0, platforms: unread, lines: finance ? [] : unreadCostLines },
     guessed: guessedDeductions(finance, commissionKnown),
-    total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, storeUncosted, profit,
+    total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, storeUncosted, costUsable: productCost.usable, profit,
     // The margin is over Net Ciro (sales less returns, owner 14 Nov 2026): the profit is earned on the kept sales only.
     margin: profit !== null && now.netRevenue > 0 ? profit / now.netRevenue : null, description: flow.description
   }
@@ -317,7 +319,7 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
 // An unknown profit is always "—" (noValue); the reason is the card's sub-line (null when the period has no amount at all).
 export const profitReason = (money: Money | null, noAmount: boolean) => noAmount ? null : onlyStoreCostsMissing(money) ? 'Sipariş Masrafı Eksik' : (money?.uncosted ?? 0) > 0 ? 'Maliyet Eksik' : 'Maliyet girilmemiş'
 // The product costs are enough and only the shop's own order costs hold the profit back.
-export const onlyStoreCostsMissing = (money: Money | null) => money !== null && money.storeUncosted > 0 && money.cost !== null && (money.uncosted === 0 || money.estimated > 0)
+export const onlyStoreCostsMissing = (money: Money | null) => money !== null && money.storeUncosted > 0 && money.costUsable
 export const storeCostsMissing = (orders: number) => `${formatCount(orders)} Shopify siparişinin kargosu ve kart kesintisi bilinmiyor: mağazanın sipariş masrafları girilmemiş.`
 export const storeCostsTip = (money: Money | null) => `${storeCostsMissing(money?.storeUncosted ?? 0)} Bunlar düşülmeden bulunan kâr olduğundan yüksek çıkardı.`
 export const missingCostTip = (money: Money | null) => onlyStoreCostsMissing(money) ? storeCostsTip(money) : (money?.uncosted ?? 0) > 0

@@ -134,7 +134,7 @@ export function EstimateGaps({ money, shown }: { money: Money; shown: boolean })
   if (!partly && money.cost !== null && !money.storeUncosted && !gaps.platforms.length && !gaps.lines.length && gaps.commission !== 'all') return null
   return <dl className="reports-bridge-gaps" aria-label="Tahminin kapsamı">
     {money.cost === null && <div><dt>Ürün Maliyeti<small>Ürün kartında girilmedi</small></dt><dd><span>Kâr hesaplanamadı</span></dd></div>}
-    {partly && <div><dt>Maliyeti Girili<small>{money.uncosted > 0 ? `${formatNumber(money.uncosted)} adet eksik, ${money.estimated > 0 ? 'maliyeti tahmini' : 'kâr hesaplanamadı'}` : 'Satılan adetlerin payı'}</small></dt><dd>
+    {partly && <div><dt>Maliyeti Girili<small>{money.uncosted > 0 ? `${formatNumber(money.uncosted)} adet eksik, ${money.costUsable ? 'maliyeti tahmini' : 'kâr hesaplanamadı'}` : 'Satılan adetlerin payı'}</small></dt><dd>
       <Progress value={money.costCoverage} shown={shown} /><b>{formatPercent(money.costCoverage)}</b>
     </dd></div>}
     {money.storeUncosted > 0 && <div><dt>Shopify Sipariş Masrafları<small>Mağaza ayarlarında girilmedi</small></dt><dd><span>{formatCount(money.storeUncosted)} sipariş, kâr hesaplanamadı</span></dd></div>}
