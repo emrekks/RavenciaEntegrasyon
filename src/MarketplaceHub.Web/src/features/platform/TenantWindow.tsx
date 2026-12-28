@@ -13,6 +13,7 @@ import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
 import { formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
 import { reauthBody } from '../settings/user-management'
 import { NewTenantWindow } from './NewTenantWindow'
+import { PackagePart, TenantPackageWindow } from './TenantPackage'
 import { errorLabel, eventLabel, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
 type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'password'; owner: TenantOwner }
@@ -40,6 +41,7 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
   const query = useQuery({ queryKey: queryKeys.platformTenant(row.id), queryFn: ({ signal }) => hubApi<TenantDetail>(`/platform/tenants/${row.id}`, { signal }), retry: false })
   const [step, setStep] = useState<Step | null>(null)
   const [naming, setNaming] = useState(false)
+  const [packaging, setPackaging] = useState(false)
   const [reason, setReason] = useState('')
   const [password, setPassword] = useState('')
   const [factor, setFactor] = useState('')
@@ -75,6 +77,7 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
     } finally { setBusy(false) }
   }
 
+  if (packaging && detail?.package) return <TenantPackageWindow detail={detail} given={detail.package} onClose={() => setPackaging(false)} onDone={onDone} />
   if (naming) return <NewTenantWindow tenant={row} onClose={() => { setNaming(false); void query.refetch() }} onDone={onDone} onPassword={onPassword} />
   return <RrModal title={row.displayName} desc={row.code} size="lg" locked={busy} container={document.querySelector('main')} layerClass="ss-page pt-layer" onClose={onClose}
     foot={step ? <>
@@ -98,7 +101,7 @@ export function TenantWindow({ row, onClose, onDone, onPassword }: Props) {
       <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
         {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
-        : <TenantDetailView detail={detail} own={row.own} onReset={owner => choose({ kind: 'password', owner })} onName={() => setNaming(true)} />}
+        : <TenantDetailView detail={detail} own={row.own} onReset={owner => choose({ kind: 'password', owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
     </>}
   </RrModal>
 }
@@ -117,7 +120,7 @@ const storeProblem = (store: TenantDetail['stores'][number]) =>
 const errorNote = (entry: TenantDetail['errors'][number]) =>
   [errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')
 
-function TenantDetailView({ detail, own, onReset, onName }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void }) {
+function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void; onPackage: () => void }) {
   return <div className="pt-parts">
     <Part title="Sahip">
       {detail.owners.map(owner => <div key={owner.userId}>
@@ -135,6 +138,7 @@ function TenantDetailView({ detail, own, onReset, onName }: { detail: TenantDeta
         {detail.tenant.state !== 'CLOSED' && <button type="button" className="ss-btn is-xs" onClick={onName}>Sahip Ata</button>}
       </div>}
     </Part>
+    {detail.package && <PackagePart given={detail.package} onEdit={onPackage} />}
     <Part title="Mağazalar" empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'}>
       {detail.stores.map(store => <div key={`${store.platformCode}-${store.displayName}`} className="pt-store">
         <PlatformSquareMark code={store.platformCode} size="sm" />

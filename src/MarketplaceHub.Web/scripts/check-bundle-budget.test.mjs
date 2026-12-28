@@ -129,14 +129,14 @@ describe('chunk budgets kept beside it', () => {
     expect(recordBaseline({ totalJs: 90000, chunks: {} }, recorded).totalJs).toBe(90000)
   })
 
-  it('still fails all JavaScript over the ceiling by 0.3 KiB (3560.3 KiB > 3560.0 KiB), lazy chunks included', () => {
+  it('still fails all JavaScript over the ceiling by 0.3 KiB (3600.3 KiB > 3600.0 KiB), lazy chunks included', () => {
     const lazy = 320 * kibBytes
     const verdict = judgeChunks(measureChunks([
       { name: 'ReportsPage-AbCdEfGh.js', bytes: 200187 },
       { name: 'rest-AbCdEfGh.js', bytes: totalJsCeilingBytes - 200187 + 308 - 10 * lazy },
       ...Array.from({ length: 10 }, (_, index) => ({ name: `page${index}-AbCdEfGh.js`, bytes: lazy }))
     ]), baseline)
-    expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3560.3 KiB > 3560.0 KiB.'])
+    expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3600.3 KiB > 3600.0 KiB.'])
   })
 
   it('holds the main stylesheet close to its size today (451.6 KiB of 460 KiB)', () => {

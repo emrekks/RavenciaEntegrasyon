@@ -184,7 +184,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
   Kurulumun kendi çalışma alanı (7. bölüm) dışında sıklığı yazılımın yöneticisi belirler: pencere sıklığı yalnız yazar, akış yalnız açılıp kapatılır
   (403 `SYNC_CADENCE_LOCKED`; `ConnectionSyncPolicies.cs` › `ChangesCadence`). Stok ve Fiyat Kontrolü'nde de yalnız açma, kapama, saat ve gün onundur;
-  sıklık ve yöntem değişmez (`FullStockReconcileContracts.cs` › `GivenPace`).
+  sıklık ve yöntem değişmez (`FullStockReconcileContracts.cs` › `GivenPace`). Sıklık, çalışma alanının paketinden gelir (7. bölüm, "Paketler").
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**
   paneli de vardır (`IntegrationPages.tsx` › `InstantNotificationsPanel`).
   Akış penceresindeki "Açık Kuyruk İşi" ve "En Eski Açık İş" bekleyen, çalışan ve yeniden denenecek işleri sayar; engellenip durmuş iş kuyrukta değildir
@@ -310,6 +310,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
   değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.PolicyCatalog.cs` › `StableJitterSeconds`).
 - Kullanıcı Kontrol Sıklığını değiştirip kaydederse akış "kullanıcı tanımlı" olur ve uygulama varsayılanları ona bir daha
   dokunmaz; yalnız aç/kapa yapmak bunu değiştirmez (`ScheduledJobProducer.PolicyCatalog.cs` › `MarksUserDefined`, `ShouldUpgradeToDefault`).
+  Kurulumun kendi çalışma alanı dışındaki akışlar bu işarete bakmadan her zaman paketin hızındadır: saat başı geçişi satırı ona eşitler (`WorkspaceReadPaces.cs` › `ApplyAsync`).
 - **Aralığı 1 gün ya da daha uzun akışlar yalnız 14:00–17:00 İstanbul arasında** çalışır; bir gün kaçarsa sonraki fırsatta
   (`ScheduleCadencePolicies.cs` › `DailyScheduleWindowPolicy`). İstisnalar: Yayın Kontrolü (gece çalışır) 03:00–06:00 İstanbul
   (`ListingVerificationPolicy.cs` › `WindowStart`); Kategori ve Marka Listeleri her bağlantı için kimliğinden türeyen sabit

@@ -433,6 +433,12 @@ _Son doğrulama: 9 Aralık 2026._
     `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
     değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
     geçer, okunan sürümün üstüne yazılır, parola ve doğrulama kodu yeniden sorulur, işlem geçmişinde görünür. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
+  - Paketin **okuma hızları** (`iam.package_cadences`; `WorkspaceReadPaces.cs`): Yeni Siparişler, Açık Siparişler, İadeler ve Sorular için her pazaryerinde kaç dakikada bir okunduğu ve Stok ve Fiyat Kontrolü'nün sıklığı
+    (ilk değerler: Küçük günde bir, Orta 4 saatte bir, Büyük 2 saatte bir). Paketin yazmadığı okuma uygulama varsayılanıyla çalışır; öteki akışlar hep varsayılandadır. Pazaryerinin izin verdiği aralığın dışı kaydedilmez
+    (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Kaydedince paketteki bütün çalışma alanlarının mağazalarına yazılır, çalışan iş kesilmez; yeni bağlanan mağaza da bu hızla başlar. Firmanın kapattığı kontrol açılmaz, yalnız
+    yeniden açılınca kullanacağı sıklık değişir. Gün içi turlar yalnız farkı gönderir. PTT AVM'de kontrol her pakette günde birdir. Kurulumun kendi çalışma alanının hızlarına hiçbiri dokunmaz.
+  - Ekranda **Paketler** sekmesi (`PackagesView.tsx`, `PackageWindow.tsx`) paketleri yan yana gösterir, **Düzenle** adı, sınırları ve hızları değiştirir; değişen hızın mağaza başına dakikada kaç istek harcayacağı kaydetmeden önce yazar.
+    Yönet penceresindeki **Paket** bölümü (`TenantPackage.tsx`) ne kadarının kullanıldığını yazar; **Paketi Değiştir** başka paket ya da **Bu Firmaya Özel** sınır verir.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |

@@ -4,23 +4,28 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiRequestError, hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
+import { ViewTabsWithMore, viewTabLabel } from '../../shared/view-tabs'
 import { SettingsNotice, type SettingsNoticeState } from '../settings/SettingsNotifications'
 import { OneTimePasswordModal, type OneTimePassword } from '../settings/sections/OneTimePasswordModal'
 import { copyText } from '../../shared/copy-text'
 import { formatSettingsDate, SettingsCallout, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
+import { PackagesView } from './PackagesView'
+import type { PackageList } from './platform-packages'
 import { NewTenantWindow } from './NewTenantWindow'
 import { TenantWindow } from './TenantWindow'
 import { tenantState, type TenantList, type TenantRow } from './platform-tenants'
 import '../settings/settings-sade.css'
 import './platform.css'
 
-const columns = ['Firma', 'Sahip', 'Mağaza', 'Bekleyen İş', 'Son Sipariş Okuması', 'Son Giriş', 'Durum']
+const columns = ['Firma', 'Sahip', 'Paket', 'Mağaza', 'Bekleyen İş', 'Son Sipariş Okuması', 'Son Giriş', 'Durum']
 const number = (value: number) => value.toLocaleString('tr-TR')
 
 // Admin Paneli: the installation's workspaces, for the account that manages it (ApiGate.Platform). It shows how a workspace runs, never
 // what it sells or to whom.
 export function PlatformPage() {
   const query = useQuery({ queryKey: queryKeys.platformTenants(), queryFn: ({ signal }) => hubApi<TenantList>('/platform/tenants', { signal }), retry: false })
+  const packages = useQuery({ queryKey: queryKeys.platformPackages(), queryFn: ({ signal }) => hubApi<PackageList>('/platform/packages', { signal }), retry: false })
+  const [view, setView] = useState<'tenants' | 'packages'>('tenants')
   const [opened, setOpened] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [oneTime, setOneTime] = useState<OneTimePassword | null>(null)
@@ -38,13 +43,19 @@ export function PlatformPage() {
     {notice && <SettingsNotice notice={notice} />}
     <div className="pt-head">
       <header className="ss-page-head"><span className="ss-crumb">Ravencia</span><h1>Admin Paneli</h1></header>
-      {list && <button type="button" className="ss-btn is-primary" disabled={!list.openingEnabled} title={list.openingEnabled ? undefined : 'Yeni kiracı açma henüz kapalı; ilk kiracı için onayınız gelince açılır.'}
+      {list && view === 'tenants' && <button type="button" className="ss-btn is-primary" disabled={!list.openingEnabled} title={list.openingEnabled ? undefined : 'Yeni kiracı açma henüz kapalı; ilk kiracı için onayınız gelince açılır.'}
         onClick={() => setAdding(true)}><SettingsIcon name="plus" />Yeni Kiracı</button>}
     </div>
     {query.isPending ? <LoadingState>Kiracılar yükleniyor…</LoadingState>
       : refusal === 'MFA_ENROLLMENT_REQUIRED' ? <SettingsCallout icon="shield" tone="warn" role="alert">Admin Paneli iki adımlı doğrulama ister. <Link to="/settings?tab=auth">Authenticator kurun</Link>, sonra bu sayfaya dönün.</SettingsCallout>
         : !list ? <SettingsCallout tone="danger" role="alert">{refusal === 'PERMISSION_DENIED' ? 'Bu ekranı yalnız kurulumun yöneticisi görür.' : 'Kiracılar alınamadı.'}</SettingsCallout>
           : <>
+            <ViewTabsWithMore className="pt-tabs" ariaLabel="Admin Paneli bölümleri" value={view} onChange={value => setView(value === 'packages' ? 'packages' : 'tenants')} items={[
+              { value: 'tenants', label: viewTabLabel('all', 'Kiracılar'), count: number(list.total) },
+              { value: 'packages', label: viewTabLabel('category', 'Paketler'), count: packages.data && number(packages.data.items.length) }
+            ]} />
+            {view === 'packages' ? packages.data ? <PackagesView list={packages.data} onDone={setNotice} /> : packages.isPending ? <LoadingState>Paketler yükleniyor…</LoadingState>
+              : <SettingsCallout tone="danger" role="alert">Paketler alınamadı.</SettingsCallout> : <>
             <dl className="pt-cards">
               <div><dt>Toplam</dt><dd>{number(list.total)}</dd></div>
               <div><dt>Açık</dt><dd>{number(list.open)}</dd></div>
@@ -57,6 +68,7 @@ export function PlatformPage() {
                 <tbody>{list.items.map(row => <Row key={row.id} row={row} onOpen={() => setOpened(row.id)} />)}</tbody>
               </table>
             </div>
+            </>}
           </>}
     {openedRow && <TenantWindow row={openedRow} onClose={() => setOpened(null)} onDone={setNotice} onPassword={setOneTime} />}
     {adding && <NewTenantWindow onClose={() => setAdding(false)} onDone={setNotice} onPassword={setOneTime} />}
@@ -69,6 +81,7 @@ function Row({ row, onOpen }: { row: TenantRow; onOpen: () => void }) {
   return <tr className={row.state === 'CLOSED' ? 'is-off' : undefined}>
     <td className="ss-users-name"><span><b title={row.displayName}>{row.displayName}</b>{row.own && <span className="ss-tag is-me">Siz</span>}</span><small>{row.code}</small></td>
     <td data-label="Sahip" className="pt-owner">{row.ownerName ? <span><b title={row.ownerName}>{row.ownerName}</b><small title={row.ownerEmail ?? undefined}>{row.ownerEmail}</small></span> : <span className="ss-faint">Henüz Yok</span>}</td>
+    <td data-label="Paket">{!row.packageName ? <span className="ss-faint">Paket Dışı</span> : row.packageName}</td>
     <td data-label="Mağaza" className="is-num">{number(row.stores)}</td>
     <td data-label="Bekleyen İş" className="is-num">{number(row.waitingJobs)}</td>
     <td data-label="Son Sipariş Okuması" className="is-num">{row.lastOrderReadAt ? formatSettingsDate(row.lastOrderReadAt) : 'Hiç Okunmadı'}</td>

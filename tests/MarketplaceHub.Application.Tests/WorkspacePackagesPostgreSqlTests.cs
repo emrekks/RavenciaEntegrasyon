@@ -170,14 +170,31 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         PlatformConnection Store(string platform) => new()
         {
-            Id = Guid.CreateVersion7(), PublicId = Guid.CreateVersion7(), TenantId = tenant, PlatformCode = platform, DisplayName = platform, Status = ConnectionStatus.Active, Environment = "PRODUCTION", SettingsJson = "{}", ExternalStoreId = Guid.NewGuid().ToString("N")[..12],
+            Id = Guid.CreateVersion7(),
+            PublicId = Guid.CreateVersion7(),
+            TenantId = tenant,
+            PlatformCode = platform,
+            DisplayName = platform,
+            Status = ConnectionStatus.Active,
+            Environment = "PRODUCTION",
+            SettingsJson = "{}",
+            ExternalStoreId = Guid.NewGuid().ToString("N")[..12],
             ApiVersion = "v1"
         };
         var (trendyol, ptt) = (Store(PlatformCodes.Trendyol), Store(PlatformCodes.PttAvm));
         db.PlatformConnections.AddRange(trendyol, ptt);
         db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy
         {
-            Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = trendyol.Id, ResourceType = "ORDERS", IntervalSeconds = 240, OverlapSeconds = 600, JitterSeconds = 5, Enabled = true, UserDefined = true, IdleBackoffEnabled = false,
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant,
+            ConnectionId = trendyol.Id,
+            ResourceType = "ORDERS",
+            IntervalSeconds = 240,
+            OverlapSeconds = 600,
+            JitterSeconds = 5,
+            Enabled = true,
+            UserDefined = true,
+            IdleBackoffEnabled = false,
             IdleIntervalSeconds = 900
         });
         FullStockReconcileSchedule Control(Guid connection, string frequency) => new() { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = connection, Frequency = frequency, Hour = 4, Minute = 10, DayOfWeek = 1, UpdatedAt = now };

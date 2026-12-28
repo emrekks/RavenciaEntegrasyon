@@ -3,16 +3,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, openingEnabled: true, sent: [] as { path: string; body: unknown }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, openingEnabled: true, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
-  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null }
-  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0 }, row]
+  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
+  const limits = { stores: 2, products: 1000, users: 2, storageGb: 5, jobs: 2, catalogRequests: 15, panelRequests: 8, querySeconds: 30 }
+  const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
+  const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
+  const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
+  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, row]
   const hubApi = async (path: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, items }
+    if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
+      package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
       tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [],
       stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
       queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: []
@@ -98,4 +105,35 @@ it('makes short names the server takes', () => {
   expect(shortNameFrom('  İpek & Işık Tekstil A.Ş. ')).toBe('ipek-isik-tekstil-a-s')
   expect(isShortName(shortNameFrom(`${'a'.repeat(39)} b`))).toBe(true)
   expect(['ab', '-abc', 'a--b', 'Abc'].map(isShortName)).toEqual([false, false, false, false])
+})
+
+it('saves a package over the version it read, and says what a changed read pace costs', async () => {
+  const host = open()
+  click(await waitFor(() => [...host.querySelectorAll('button')].find(item => item.textContent?.startsWith('Paketler'))))
+  click(await waitFor(() => host.querySelector('[aria-label="Küçük paketini düzenle"]')))
+  type(field('Ürün'), '1500')
+  click(document.querySelector<HTMLElement>('[aria-label="Trendyol, Yeni Siparişler: 2 dk"]')!)
+  click(await waitFor(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent === '1 dk')))
+  expect(document.querySelector('.pt-cost')!.textContent).toContain('2 dk yerine 1 dk. Mağaza başına dakikada yaklaşık 4 istek; pazaryerinin sınırı 30.')
+  send('#pt-package')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toMatchObject({ path: '/platform/packages/p1', version: '"v3"', body: { name: 'Küçük', limits: { products: 1500, stores: 2 }, fullStockFrequency: 'DAILY', cadences: [{ platformCode: 'TRENDYOL', seconds: 60 }, { platformCode: 'PTTAVM', seconds: 120 }] } })
+})
+
+it('gives a workspace another package and keeps an emptied limit the package’s; the installation’s own has none', async () => {
+  const host = open()
+  await manage(host, 'Biz')
+  expect((await waitFor(() => document.querySelector('.pt-parts'))).textContent).not.toContain('Paketi Değiştir')
+  click(button('Tamam')!)
+  await manage(host, 'Ada Moda')
+  const uses = await waitFor(() => document.querySelector('.pt-uses'))
+  expect(uses.textContent).toBe('Mağaza2/ 2Ürün40/ 1.000Kullanıcı1/ 3Dosya Alanı1,5/ 5 GB')
+  // Two of two stores: the limit is reached.
+  expect(uses.querySelectorAll('.is-full')).toHaveLength(1)
+  click(button('Paketi Değiştir')!)
+  await waitFor(() => document.querySelector('#pt-tenant-package .pt-limits'))
+  type(field('Kullanıcı'), ''); type(field('Ürün'), '2500'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-tenant-package')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toMatchObject({ path: '/platform/tenants/t1/package', version: '"v7"', body: { packageId: 'p1', own: { products: 2500, users: null }, password: 'gizli' } })
 })

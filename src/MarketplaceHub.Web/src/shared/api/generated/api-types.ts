@@ -3202,6 +3202,8 @@ export type PackageCreateLineRequest = {
 export type PackageRequest = {
   name?: null | string
   limits?: null | WorkspaceLimits
+  cadences?: null | WorkspaceReadPace[]
+  fullStockFrequency?: null | string
 }
 
 export type PageResultOfAttributeView = {
@@ -6624,6 +6626,7 @@ export type WorkspaceLimits = {
 
 export type WorkspacePackageList = {
   items: WorkspacePackageView[]
+  cadenceRules: WorkspaceReadRule[]
 }
 
 export type WorkspacePackageView = {
@@ -6632,6 +6635,24 @@ export type WorkspacePackageView = {
   tenants: number
   version: number
   limits: WorkspaceLimits
+  cadences: WorkspaceReadPace[]
+  fullStockFrequency: string
+}
+
+export type WorkspaceReadPace = {
+  platformCode: string
+  resourceType: string
+  seconds: number | string
+}
+
+export type WorkspaceReadRule = {
+  platformCode: string
+  resourceType: string
+  minimumSeconds: number
+  maximumSeconds: number
+  defaultSeconds: number
+  requestsPerRun?: null | number
+  requestsPerMinute?: null | number
 }
 
 export type WorkspaceUse = {
