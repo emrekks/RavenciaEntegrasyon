@@ -46,7 +46,6 @@ const connection: Connection = {
   lastErrorAt: null,
   webhookNotice: null,
   webhookNoticeCode: null,
-  panelInvoices: null,
   version: 7
 }
 

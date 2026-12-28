@@ -207,12 +207,6 @@ public sealed record PlatformProfile
     public bool MapsByBarcodeFirst { get; init; }
 
     /// <summary>
-    /// Whether a new sale invoice of an order also needs the connection's own "Panelden Fatura" setting, off until the seller turns it on:
-    /// the marketplace may issue its sellers' invoices itself (Trendyol; MarketplaceInvoiceCreationPolicy.PanelInvoices).
-    /// </summary>
-    public bool PanelInvoicesByChoice { get; init; }
-
-    /// <summary>
     /// Whether the shop enters what an order costs it (cargo, card and platform fee): its own store, which no marketplace bills
     /// (Shopify; StoreOrderCosts, the Masraflar tab of the connection).
     /// </summary>
@@ -231,7 +225,7 @@ public sealed record PlatformProfile
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
             SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
-            SendsOnlyConfirmedLinks = true, PanelInvoicesByChoice = true,
+            SendsOnlyConfirmedLinks = true,
             ModelLookup = new() { ModelCode = ProductLookupSlot.Model, RetriesModelInUpperCase = true, BarcodesPerRead = SaleStatusPlatforms.TrendyolReadBatch },
             Questions = new()
             {

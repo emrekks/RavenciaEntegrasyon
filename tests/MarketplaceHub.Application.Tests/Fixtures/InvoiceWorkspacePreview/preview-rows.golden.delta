@@ -38,7 +38,7 @@
 +      ],
 +      "CanConfirm": true,
 +      "BlockedReason": null,
-+      "PreviewDigest": "8BFE052622EF85AC8C7D4B24A126037E0E23ACC49F2E1D18A49A47017622E9E9",
++      "PreviewDigest": "0F5C8D29DC8A5B8D325EB944F4F2DCD566D9D6207C0B2BDC48281499A8B349FE",
 +      "ExistingInvoiceId": null,
 +      "ExistingInvoiceStatus": null,
 +      "NextAction": "CREATE_AND_SUBMIT",
@@ -145,7 +145,7 @@
 =8
 ~          "Sku": "GOLD-2-0",
 =14
-~      "PreviewDigest": "A1AE23469D5BB6BD2AEA23047139D3B4DB84D6D21D4ABBCBE82EC3CB0C066895",
+~      "PreviewDigest": "18A469DFAF50614F301CC56B633041AD5DC165F75CCC0DF34FE7007AF2A6E41D",
 =5
 ~        "wf-golden-2-package"
 =1
@@ -208,7 +208,7 @@
 ~          "LineExtensionAmount": 50.00,
 ~          "TaxableAmount": 50.00
 =4
-~      "PreviewDigest": "5EA1D843356A0FD477B7394FA5BFD1EA90B06331885A2372F92364FED6B37725",
+~      "PreviewDigest": "4A50B5B209A290D7226380DA623D7F3F8960F5D61EE61A2AB7943299212CD943",
 =5
 ~        "wf-golden-3-package"
 =3
@@ -259,7 +259,7 @@
 =16
 ~          "Sku": "GOLD-4-0",
 =14
-~      "PreviewDigest": "923096582F8F2C0590A857A8C56C290ED4177721F867AE6765E301584802E734",
+~      "PreviewDigest": "B77F26933D06A9BA5374404EC8CEB95C275DF071C0EFD4EA20E1DE521B621EF6",
 =5
 ~        "wf-golden-4-package"
 =3
@@ -301,7 +301,7 @@
 +          "LineExtensionAmount": 50.00,
 +          "TaxableAmount": 50.00
 =4
-~      "PreviewDigest": "5D3E397149E09BBA1E6669FF8C7A7021A63213F93F5C6F4DB162DB4FA9D5900B",
+~      "PreviewDigest": "A6EBDA8E7E2D12653A3CF1C7FC43394BC9669A7580236BEDF75B2A87979026CF",
 =5
 ~        "wf-golden-5-package",
 +        "wf-golden-5-second"
@@ -336,7 +336,7 @@
 =2
 +      "CanConfirm": true,
 +      "BlockedReason": null,
-+      "PreviewDigest": "587D0E77AD4B8F9E2117640AACF2DE28FC68AF08D7822917044E1919B51338F6",
++      "PreviewDigest": "D2787AFFEEA2D881D631B43AAD15A5B63AE6A2019EC6DC06DF1B63265570F8FF",
 +      "ExistingInvoiceId": "6f1e0000-0000-7000-8000-000600000060",
 +      "ExistingInvoiceStatus": "ACCEPTED",
 +      "NextAction": "DELIVERY_ONLY",
@@ -379,7 +379,7 @@
 =12
 ~      "CanConfirm": false,
 ~      "BlockedReason": "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.",
-~      "PreviewDigest": "EC5D0DF2442282153AA15B6E6C6C59B2C1A3C89D69DC0AED9D6A722AD83BB5C8",
+~      "PreviewDigest": "8D6B02B3F9DA577678E97661DA946FB25D09A45601117257F58A8B5A7014953F",
 =3
 ~      "IncludeInternetSalesInfo": false,
 =1
@@ -411,7 +411,7 @@
 =12
 ~      "CanConfirm": false,
 ~      "BlockedReason": "Trendyol siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.",
-~      "PreviewDigest": "0A748B834BF44D982EB8BF7B98410CB9853B4D1C01562037DE2CF09A7E98160B",
+~      "PreviewDigest": "9907165862952A7A06C9CA637478EE365EEAD90688E37BF05DBA658962A07747",
 =5
 ~        "wf-golden-8-package"
 =3
@@ -427,7 +427,7 @@
 ~          "Sku": "GOLD-9-0",
 =13
 ~      "BlockedReason": "Siparişe manuel fatura belgesi eklendi. İkinci mali fatura kesilmedi; aynı belgeyi platforma iletin veya yeni sürümle değiştirin.",
-~      "PreviewDigest": "B7E81141EDB549FA96D499ED403FA81B78940FE4166B7F0B37DFADB8EE88075D",
+~      "PreviewDigest": "156C54A68B1FD3F4514EC86D8956CC928D934A774705620DDF5A13D9C8C68302",
 =2
 ~      "NextAction": "MANUAL_DOCUMENT_PRESENT",
 =2

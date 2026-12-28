@@ -121,8 +121,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         SettingsJson = WritesOn
     };
 
-    // PanelInvoices: these worlds' Trendyol seller issues in the panel (off by default, TrendyolPanelInvoicesPostgreSqlTests).
-    private const string WritesOn = """{"ExternalWritesEnabled":true,"PanelInvoices":true}""";
+    private const string WritesOn = """{"ExternalWritesEnabled":true}""";
 
     private Order NewOrder(Guid tenantId, Guid connectionId, string number, decimal gross) => new Order
     {

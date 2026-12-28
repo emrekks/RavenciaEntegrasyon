@@ -376,9 +376,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         new("concurrent-sale-invoice", Fault: () => UniqueViolation("IX_invoices_TenantId_OrderId_ActiveSaleFiscal")),
         new("another-save-failure", Fault: () => UniqueViolation("IX_invoices_TenantId_LegalEntityProfileId_InvoiceNumber")),
         // The key taken meanwhile by another order's draft: refused cleanly, never answered with that order's invoice (B28).
-        new("key-taken-by-another-order", Fault: () => UniqueViolation("IX_invoices_TenantId_IdempotencyKey")),
-        // Not chosen on the Trendyol connection: its own Faturalama switch being on is not enough.
-        new("trendyol-panel-invoices-off", Shape: world => world.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true}""")
+        new("key-taken-by-another-order", Fault: () => UniqueViolation("IX_invoices_TenantId_IdempotencyKey"))
     ];
 
     [PostgreSqlFact]

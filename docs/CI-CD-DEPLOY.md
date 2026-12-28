@@ -1606,7 +1606,7 @@ denetler.
 - `status`: her konteyner için `container= image= state= health= restarts=`.
 - `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
 - `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
-  ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
+  ve iş türüne göre gruplanmış en çok 20 satır; yakalanmamış istisnada isteğin yolu (`route`, içindeki değerler `{}`) ve panelin hatayı atan ilk metodu (`at`). Bu biçimlere uymayan değer `other` ya da `-` olur.
 - `tenancy` (`since`; kapı okuması için `24h` ya da daha uzun): kiracı ayrımı denetimlerinin sayaçları (`TenantIsolationChecks`), api ve worker ayrı.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
