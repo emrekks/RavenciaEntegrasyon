@@ -280,6 +280,8 @@ _Son doğrulama: 9 Aralık 2026._
   **Üzerine Yaz** ile yapılır. Şablon seçmek Gönderici Adı ve Adresi'ni değiştirmez. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
   listesi okunurken bir kez hesaba taşınır (`shipping-label-templates.ts` › `mergeShippingLabelTemplates`). Hesapta kargo ayarı yoksa tarayıcıda kalmış eski kopya bir kez sunucuya aktarılır; Sahip ya da Yönetici değilseniz
   bu aktarma **hiç denenmez**: sunucu reddedeceği için istek gönderilmez, tarayıcıdaki kopya ekranda kalır (`shipping-settings.ts` › `useShippingLabelSettings`).
+  Tarayıcıda kalmış kopyalar (etiket ayarı, şablonlar, Hızlı Güncelle seçimi, yazdırılan etiketler, Fiyat Hesapla'ya yazılan değerler) o tarayıcıda ilk
+  giriş yapan hesabındır: başka bir hesap girince ne ekranda görünür ne taşınır (`storage-scope.ts` › `ownsDeviceCopies`).
 
 ## 7.4 Görünüm ve Bildirimler (zil)
 _Son doğrulama: 9 Aralık 2026._

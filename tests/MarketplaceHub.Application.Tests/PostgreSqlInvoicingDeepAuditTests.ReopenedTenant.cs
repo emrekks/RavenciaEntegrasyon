@@ -109,4 +109,38 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             await DeleteReadTenantAsync(seed);
         }
     }
+
+    // Two packages: the first one's link was on the marketplace at the closing, the second one had never been sent. That second link is the
+    // owner's to send too, whatever the first one's delivery row says.
+    [PostgreSqlFact]
+    public async Task AReturnTakenBackAfterTheReopening_LeavesThePackageThatWasNeverSentToTheOwner()
+    {
+        var seed = NewDeliveredSeed("reopen-second-package", InvoiceStatus.AdjustmentRequired);
+        seed.Invoice.LastErrorCode = AdjustmentCode;
+        await SeedDeliveredOrderAsync(seed, returnedA: true, returnedB: true);
+        try
+        {
+            var closedAt = fixture.Now.AddMinutes(-30);
+            await using (var db = fixture.CreateContext())
+            {
+                var second = await db.ShipmentPackages.AsNoTracking().SingleAsync(package => package.Id == seed.Package.Id);
+                second.Id = Guid.CreateVersion7();
+                second.ExternalPackageId = $"{second.ExternalPackageId}-2";
+                db.ShipmentPackages.Add(second);
+                await db.Tenants.Where(tenant => tenant.Id == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.ClosedAt, closedAt));
+                await db.SaveChangesAsync();
+                await TenantReopening.StopQueuedAsync(db, seed.Tenant.Id, closedAt.AddMinutes(10), CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+
+            await TakeReturnBackAsync(seed, "rejected");
+            await ScanAsync(seed);
+            await ScanAsync(seed);
+            Assert.Equal((0, InvoiceStatus.ManualReview), (await RunQueuedDeliveriesAsync(seed), (await InvoiceStateAsync(seed)).Status));
+        }
+        finally
+        {
+            await DeleteReadTenantAsync(seed);
+        }
+    }
 }
