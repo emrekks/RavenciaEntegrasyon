@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { appendNotification, readNotificationHistory } from './notifications'
-import { clearPersonalStorage, deviceStorageKeyPrefixes, personalStorageKeyPrefixes, scopedStorageKey, setStorageScope } from './storage-scope'
+import { clearPersonalStorage, deviceStorageKeyPrefixes, ownsDeviceCopies, personalStorageKeyPrefixes, scopedStorageKey, setStorageScope, tenantStorageKey } from './storage-scope'
 
 // Keys in neither list. Entries are only ever removed. The mapping libraries' open/closed choice is not listed yet; the
 // query snapshot is removed at sign-out by clearQuerySnapshot (sign-out.ts) instead of by prefix.
@@ -27,6 +27,19 @@ describe('per-person browser storage', () => {
     setStorageScope('tenant-a', 'user-1')
     expect(readNotificationHistory()).toHaveLength(1)
     expect(scopedStorageKey('rv-tab-counts:Soru durumu')).toBe('rv-tab-counts:Soru durumu@tenant-a:user-1')
+  })
+
+  it('gives the copies without a name to the first account signed in on the browser, for good', () => {
+    expect(ownsDeviceCopies()).toBe(false)
+    setStorageScope('tenant-a', 'user-1')
+    clearPersonalStorage()
+    setStorageScope('tenant-b', 'user-1')
+    expect(ownsDeviceCopies()).toBe(false)
+    expect(tenantStorageKey('x')).toBe('x@tenant-b')
+    setStorageScope('tenant-a', 'user-2')
+    expect(ownsDeviceCopies()).toBe(true)
+    setStorageScope(null, null)
+    expect(ownsDeviceCopies()).toBe(false)
   })
 
   it('sign-out removes every person’s history and remembered counts, old unscoped keys too', () => {
@@ -61,7 +74,7 @@ describe('per-person browser storage', () => {
   it('names every browser-storage key the app writes as personal (cleared at sign-out) or as this device’s', () => {
     // Every setItem / writeStoredItem call of the sources, and every key handed to a helper that writes it (the recent-key
     // lists, CollapsibleLibrary's storageKey), resolved from a literal, a constant of the same file, a template's fixed
-    // start or scopedStorageKey(...) around one of those.
+    // start or scopedStorageKey(...) / tenantStorageKey(...) around one of those.
     const sources = import.meta.glob<string>(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
     // Helpers that write a key their caller gives (the callers' keys are checked where they are named).
     const keyTakingHelpers = ['/local-storage.ts', '/recent-keys-storage.ts', '/CollapsibleLibrary.tsx']
@@ -69,12 +82,12 @@ describe('per-person browser storage', () => {
       const trimmed = expression.trim()
       const literal = /^['"`]([^'"`$]*)/.exec(trimmed)
       if (literal) return literal[1]
-      const scoped = /^scopedStorageKey\((.*)\)$/.exec(trimmed)
+      const scoped = /^(?:scoped|tenant)StorageKey\((.*)\)$/.exec(trimmed)
       if (scoped) return resolve(scoped[1], text)
       const call = /^(\w+)\(\)$/.exec(trimmed)
       if (call) {
         const body = new RegExp(`function ${call[1]}\\(\\)[^{]*\\{([^}]*)\\}`).exec(text) ?? new RegExp(`const ${call[1]} = \\(\\) => ([^\\n]*)`).exec(text)
-        const returned = body && /(?:return\s+)?(scopedStorageKey\([^)]*\)|['`][^'`]*['`])/.exec(body[1])
+        const returned = body && /(?:return\s+)?((?:scoped|tenant)StorageKey\([^)]*\)|['`][^'`]*['`])/.exec(body[1])
         return returned ? resolve(returned[1], text) : null
       }
       if (!/^\w+$/.test(trimmed)) return null

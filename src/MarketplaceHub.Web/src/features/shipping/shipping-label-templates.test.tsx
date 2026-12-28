@@ -37,8 +37,9 @@ vi.mock('../../shared/api', async importOriginal => {
   return { ...original, hubApi }
 })
 
-import { deviceShippingLabelTemplatesKey, deviceShippingLabelTemplatesMovedKey, deviceShippingLabelTemplatesOwnerKey, mergeShippingLabelTemplates, useShippingLabelTemplates, type ShippingLabelTemplate } from './shipping-label-templates'
+import { deviceShippingLabelTemplatesKey, deviceShippingLabelTemplatesMovedKey, mergeShippingLabelTemplates, useShippingLabelTemplates, type ShippingLabelTemplate } from './shipping-label-templates'
 import { normalizeShippingLabelSettings } from './shipping-label'
+import { setStorageScope } from '../../shared/storage-scope'
 import { settleWhileBusy } from '../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -73,6 +74,8 @@ async function openOnDevice(device: ShippingLabelTemplate[], role = 'OWNER') {
 const names = (list: Array<{ name: string }>) => list.map(item => item.name)
 
 beforeEach(() => {
+  // The app names the account before any page (App.tsx).
+  setStorageScope('tenant-1', 'user-1')
   server.templates = null
   server.version = 0
   server.down = false
@@ -84,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root.unmount())
   container?.remove()
+  setStorageScope(null, null)
   localStorage.clear()
 })
 
@@ -232,11 +236,12 @@ describe('useShippingLabelTemplates', () => {
     server.version = 1
     // A staff member of account A opens the designer first: the device list is A's, and A's staff may not write it.
     await openOnDevice([template('p1', 'Gönderen A', 'A Mağazası')], 'OPERATIONS')
-    expect(localStorage.getItem(deviceShippingLabelTemplatesOwnerKey)).toBe('tenant-1')
     act(() => root.unmount())
     container.remove()
 
-    // The owner of account B signs in on the same browser.
+    // The owner of account B signs in on the same browser; the account's list cannot be read at first.
+    setStorageScope('tenant-2', 'user-2')
+    server.down = true
     container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
@@ -245,6 +250,14 @@ describe('useShippingLabelTemplates', () => {
     await act(async () => { root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
     await settle()
 
+    // A's design, with its sender's name and address, is not shown in the meantime either.
+    expect(hook.fromDevice).toBe(true)
+    expect(hook.templates).toEqual([])
+    server.down = false
+    await act(async () => { await client.refetchQueries({ queryKey: ['shipping-label-templates'] }) })
+    await settle()
+
+    expect(hook.fromDevice).toBe(false)
     expect(server.puts).toHaveLength(0)
     expect(hook.templates).toEqual([])
     expect(localStorage.getItem(deviceShippingLabelTemplatesMovedKey)).toBeNull()

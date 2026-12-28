@@ -135,7 +135,8 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             var invoiceStates = states[target!.Value.InvoiceId].ToList();
             var settled = target.Value.PackageId is { } packageId
                 ? invoiceStates.Any(state => state.PackageId == packageId && state.Status == "CONFIRMED")
-                : invoiceStates.Count > 0 && invoiceStates.All(state => state.Status == "CONFIRMED");
+                : invoiceStates.Count > 0 && invoiceStates.All(state => state.Status == "CONFIRMED")
+                    && !await InvoiceDeliveryRecoveryRules.MissesTargetAsync(db, tenantId, target.Value.InvoiceId, [.. invoiceStates.Select(state => state.PackageId)], cancellationToken);
             if (!settled) continue;
             Jobs.JobStateMachine.Cancel(db, job, now, InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.", Jobs.JobEvent.Publish);
         }
@@ -347,7 +348,8 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             var keyPrefix = $"{InvoicingJobTypes.MarketplaceDelivery}:{candidate.Id}:";
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal)
                 && InvoiceDeliveryJobHygiene.Holds(job.Status, job.PayloadJson, candidate.PackageId, reviewHolds: true))
-                || InvoiceDeliveryJobHygiene.Holds(stoppedByClosing[candidate.Id], candidate.PackageId)) continue;
+                // A link that was sent and waits only for its confirmation is read on; the stopped job then holds the invoice's other packages.
+                || candidate.StateStatus != "CONFIRMATION_RETRYABLE" && InvoiceDeliveryJobHygiene.Holds(stoppedByClosing[candidate.Id], candidate.PackageId)) continue;
 
             var dedup = InvoiceDeliveryRecoveryRules.RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket);
             if (!queuedRecoveryKeys.Add(dedup)) continue;

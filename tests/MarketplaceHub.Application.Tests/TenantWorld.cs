@@ -40,16 +40,40 @@ internal static class TenantWorld
         ["ChannelListingProfile.DesiredStatus"] = _ => "ACTIVE",
         ["ChannelListingProfile.ActualStatus"] = _ => "WAITING_APPROVAL",
         ["ShipmentPackage.RawStatus"] = _ => "open",
+        ["CategoryMapping.ScopeExternalId"] = _ => "",
+        ["BrandMapping.ScopeExternalId"] = _ => "",
+        ["AttributeMapping.ScopeExternalId"] = _ => "",
+        ["AttributeValueMapping.ScopeExternalId"] = _ => "",
+        ["InventoryItem.LocationCode"] = _ => "MAIN",
+        ["AdReportFile.CampaignsJson"] = _ => "[]",
+        ["PromotionOfferFile.RowsJson"] = _ => "[]",
         ["PushDevice.Environment"] = _ => "PRODUCTION",
         ["PanelNotification.Severity"] = _ => "error",
         ["Invoice.Status"] = _ => InvoiceStatus.Completed,
         ["LegalEntityProfile.Status"] = _ => "ACTIVE",
     };
 
-    public static async Task<Guid> SeedAsync(AppDbContext db, DateTimeOffset now)
+    // A world that can be told from another one: every row of it has the id Id (so any address given that id finds a row, whatever the
+    // address reads), its texts begin with Mark, and what two sellers can really share (barcode, order number …) has the same value in both.
+    internal sealed record Named(Guid Id, string Mark);
+
+    internal const string SharedKey = "8690000000017";
+    private static readonly HashSet<string> SharedKeys = new(StringComparer.Ordinal)
+    {
+        "Barcode", "Sku", "SkuSnapshot", "BarcodeSnapshot", "StockCode", "MerchantSku", "ModelCode", "OrderNumber", "ExternalOrderNumber", "ExternalOrderId", "ExternalPackageId", "PackageNumber", "InvoiceNumber", "ExternalClaimId",
+        "ExternalProductId", "ExternalVariantId", "ExternalQuestionId", "ExternalListingId"
+    };
+
+    public static async Task<Guid> SeedAsync(AppDbContext db, DateTimeOffset now, Named? named = null)
     {
         var tenant = PushTestData.NewTenant();
         var user = PushTestData.NewUser();
+        if (named is not null)
+        {
+            (tenant.Id, tenant.DisplayName, user.Id, user.DisplayName) = (named.Id, $"{named.Mark}Firma", named.Id, $"{named.Mark}Kullanici");
+            user.UserName = user.Email = $"{named.Mark.ToLowerInvariant()}@example.invalid";
+            user.NormalizedUserName = user.NormalizedEmail = user.Email.ToUpperInvariant();
+        }
         db.Tenants.Add(tenant);
         db.Users.Add(user);
         await db.SaveChangesAsync();
@@ -71,6 +95,11 @@ internal static class TenantWorld
             ApiVersion = platform == "TRENDYOL" ? "V2" : "V1",
             SettingsJson = """{"ExternalWritesEnabled":true,"UserAgentIdentity":"1 - Test"}"""
         }).ToList();
+        if (named is not null)
+        {
+            (connections[0].Id, connections[0].PublicId) = (named.Id, named.Id);
+            foreach (var connection in connections) (connection.DisplayName, connection.ExternalStoreId) = ($"{named.Mark}{connection.PlatformCode}", $"{named.Mark}{connection.ExternalStoreId}"[..20]);
+        }
         db.PlatformConnections.AddRange(connections);
         await db.SaveChangesAsync();
         made[db.Model.FindEntityType(typeof(PlatformConnection))!] = connections[0];
@@ -84,7 +113,7 @@ internal static class TenantWorld
         {
             if (made.ContainsKey(type)) continue;
             var row = Activator.CreateInstance(type.ClrType, nonPublic: true)!;
-            Fill(type, row, tenant.Id, made, allowed, now);
+            Fill(type, row, tenant.Id, made, allowed, now, named);
             if (row is Order order) OrderSnapshots.Derive(order);
             db.Add(row);
             try { await db.SaveChangesAsync(); made[type] = row; if (row is Product) made[db.Model.FindEntityType(typeof(ProductModel))!] = await db.ProductModels.SingleAsync(model => model.TenantId == tenant.Id); }
@@ -127,7 +156,7 @@ internal static class TenantWorld
         return ordered;
     }
 
-    private static void Fill(IEntityType type, object row, Guid tenantId, Dictionary<IEntityType, object> made, Dictionary<string, string> allowed, DateTimeOffset now)
+    private static void Fill(IEntityType type, object row, Guid tenantId, Dictionary<IEntityType, object> made, Dictionary<string, string> allowed, DateTimeOffset now, Named? named)
     {
         foreach (var property in type.GetProperties().Where(property => property.PropertyInfo is { CanWrite: true }))
         {
@@ -137,9 +166,11 @@ internal static class TenantWorld
             else if (Set.TryGetValue($"{type.ClrType.Name}.{property.Name}", out var value)) info.SetValue(row, value(now));
             else if (Principal(property) is { } key && made.TryGetValue(key.PrincipalEntityType, out var principal))
                 info.SetValue(row, key.PrincipalKey.Properties[key.Properties.ToList().IndexOf(property)].PropertyInfo!.GetValue(principal));
+            else if (named is not null && plain == typeof(Guid) && property.IsPrimaryKey() && type.FindPrimaryKey()!.Properties.Count == 1) info.SetValue(row, made.Keys.Any(other => other.GetRootType() == type.GetRootType()) ? Guid.CreateVersion7() : named.Id);
+            else if (named is not null && plain == typeof(string) && Marked(type, property, named, allowed) is { } text) info.SetValue(row, text);
             else if (property.IsNullable || Nullable.GetUnderlyingType(info.PropertyType) is not null) continue;
             else if (Loose(property.Name, made) is { } id) info.SetValue(row, id);
-            else if (plain == typeof(Guid)) info.SetValue(row, Guid.CreateVersion7());
+            else if (plain == typeof(Guid)) info.SetValue(row, named?.Id ?? Guid.CreateVersion7());
             else if (plain == typeof(string) && allowed.TryGetValue($"{type.ClrType.Name}.{property.Name}", out var first)) info.SetValue(row, first);
             else if (plain == typeof(string)) { if (string.IsNullOrEmpty((string?)info.GetValue(row))) info.SetValue(row, Text(property)); }
             else if (plain == typeof(DateTimeOffset)) info.SetValue(row, now.AddDays(-3));
@@ -148,6 +179,20 @@ internal static class TenantWorld
             else if (plain == typeof(decimal) || plain == typeof(int) || plain == typeof(long)) { if (Convert.ToDecimal(info.GetValue(row)) == 0m && !property.IsPrimaryKey()) info.SetValue(row, Convert.ChangeType(1, plain)); }
         }
     }
+
+    // Free text only: a code, a status, a JSON document or a short field keeps the plain filler.
+    private static string? Marked(IEntityType type, IProperty property, Named named, Dictionary<string, string> allowed)
+    {
+        if (SharedKeys.Contains(property.Name)) return SharedKey;
+        if (allowed.ContainsKey($"{type.ClrType.Name}.{property.Name}") || property.Name.EndsWith("Json", StringComparison.Ordinal) || property.GetColumnType() == "jsonb") return null;
+        // These two hold exactly one value, and their foreign key has it already.
+        if (type.ClrType == typeof(ProductAttributeAssignment) || type.ClrType == typeof(ProductModelAttribute) || NotText.IsMatch(property.Name)) return null;
+        var text = $"{named.Mark}{type.ClrType.Name}{property.Name}";
+        var length = property.GetMaxLength() ?? int.MaxValue;
+        return length < named.Mark.Length + 3 ? null : text.Length <= length ? text : text[..length];
+    }
+
+    private static readonly Regex NotText = new("(Status|State|Kind|Type|Code|Currency|Mode|Hash|Sha256|Digest|Ciphertext|Nonce|Url|Locale|Severity|Priority|Reason|Result|Outcome|Action|Environment|Frequency|Lane|Stage|Phase|Version|Cursor|Token|Stamp)$", RegexOptions.CultureInvariant);
 
     private static IForeignKey? Principal(IProperty property) => property.GetContainingForeignKeys().FirstOrDefault(key => key.PrincipalEntityType != property.DeclaringType && (key.Properties.Count == 1 || property.Name != "TenantId"));
 

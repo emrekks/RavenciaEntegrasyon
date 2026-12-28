@@ -198,6 +198,17 @@ internal static class InvoiceDeliveryJobHygiene
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    // Whether a waiting or running delivery job settles this very target (null: every package of the invoice): one of the whole invoice, or of this package.
+    public static async Task<bool> OpenJobCoversAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid? packageId, CancellationToken cancellationToken)
+    {
+        var prefix = KeyPrefix(invoiceId);
+        var payloads = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery && job.JobDedupKey.StartsWith(prefix)
+                && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled))
+            .Select(job => job.PayloadJson).ToListAsync(cancellationToken);
+        return payloads.Select(payload => InvoiceDeliveryRecoveryRules.DeliveryJobTarget(payload)?.PackageId).Any(covered => covered is null || covered == packageId);
+    }
+
     // Closes the invoice's waiting (Pending or RetryScheduled) delivery jobs that have nothing left to do, reading the
     // saved invoice and delivery states. After the owner's "İletildi Say" (ownerConfirmed) the jobs stopped for review,
     // blocked or dead are closed as well: the owner settled what they were waiting for. Each close is a guarded update, so a job a worker leased meanwhile is left alone
@@ -224,7 +235,8 @@ internal static class InvoiceDeliveryJobHygiene
             var target = InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson);
             var targetConfirmed = target?.PackageId is { } packageId
                 ? states.Any(state => state.PackageId == packageId && state.Status == "CONFIRMED")
-                : states.Count > 0 && states.All(state => state.Status == "CONFIRMED");
+                : states.Count > 0 && states.All(state => state.Status == "CONFIRMED")
+                    && !await InvoiceDeliveryRecoveryRules.MissesTargetAsync(db, tenantId, invoiceId, [.. states.Select(state => state.PackageId)], cancellationToken);
             if (CloseReason(invoiceStatus.Value, targetConfirmed, ownerConfirmed) is not { } reason) continue;
             closed += await Jobs.JobStateMachine.CancelWhereAsync(
                 db.IntegrationJobs.Where(item => item.Id == job.Id && item.TenantId == tenantId && item.Status == job.Status),

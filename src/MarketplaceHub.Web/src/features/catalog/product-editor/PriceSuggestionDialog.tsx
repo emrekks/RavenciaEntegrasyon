@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { TitleHint } from '../../../shared/components'
+import { ownsDeviceCopies, scopedStorageKey } from '../../../shared/storage-scope'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
@@ -25,18 +26,20 @@ const loadedNumber = (value: string) => value.trim() === '' ? null : parseTrMeas
 // The commission and cargo a user typed last are kept in this browser (a product not on a store has no tariff yet).
 // v2 (10 Nov 2026): the defaults moved to 21,5 % commission and 100 TL cargo; a value kept under the old key was most
 // often the old default, so the new ones start fresh.
-const storageKey = 'rv.priceSuggestion.assumptions.v2'
+// Per tenant and user; the value without them is what the browser kept before, read only for the account it belongs to.
+const storageKey = () => scopedStorageKey('rv.priceSuggestion.assumptions.v2')
+const earlierStorageKey = 'rv.priceSuggestion.assumptions.v2'
 // A number as the window shows it: Turkish decimal comma (the fields are text, so "21,5" can be typed).
 const shown = (value: number) => String(value).replace('.', ',')
 type Assumptions = { commissionRate: string; cargo: string; serviceFee: string }
 function readAssumptions(): Assumptions {
   const fallback = { commissionRate: shown(DEFAULT_COMMISSION_RATE), cargo: shown(DEFAULT_CARGO), serviceFee: shown(DEFAULT_SERVICE_FEE) }
   try {
-    const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null') as Partial<Assumptions> | null
+    const saved = JSON.parse(window.localStorage.getItem(storageKey()) ?? (ownsDeviceCopies() ? window.localStorage.getItem(earlierStorageKey) : null) ?? 'null') as Partial<Assumptions> | null
     return saved ? { ...fallback, ...Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'string')) } : fallback
   } catch { return fallback }
 }
-function writeAssumptions(value: Assumptions) { try { window.localStorage.setItem(storageKey, JSON.stringify(value)) } catch { /* private window: nothing kept */ } }
+function writeAssumptions(value: Assumptions) { try { window.localStorage.setItem(storageKey(), JSON.stringify(value)) } catch { /* private window: nothing kept */ } }
 
 // A field of the window: its label with an optional "i" hint beside it (outside the <label>, so the input keeps the
 // label's text as its name), and the input.

@@ -1,4 +1,5 @@
 import { forgetRecentKey, readRecentKeys, rememberRecentKey } from '../../shared/recent-keys-storage'
+import { ownsDeviceCopies, tenantStorageKey } from '../../shared/storage-scope'
 
 export type ShippingLabelBlockKind ='trackingBarcode' | 'address' | 'orderInfo' | 'packageBarcode' | 'sender' | 'custom'
 export type ShippingLabelField = 'trackingNumber' | 'packageNumber' | 'orderNumber' | 'customerName' | 'address' | 'cargoProvider' | 'senderName' | 'senderAddress' | 'customerEmail'
@@ -323,9 +324,10 @@ export function normalizeShippingLabelSettings(raw: unknown): ShippingLabelSetti
   }
 }
 
+/** This browser's own copy, only for the account it belongs to (ownsDeviceCopies); any other sees the defaults. */
 export function loadShippingLabelSettings(): ShippingLabelSettings {
   try {
-    return normalizeShippingLabelSettings(JSON.parse(localStorage.getItem(storageKey) ?? 'null'))
+    return normalizeShippingLabelSettings(ownsDeviceCopies() ? JSON.parse(localStorage.getItem(storageKey) ?? 'null') : null)
   } catch {
     return normalizeShippingLabelSettings(null)
   }
@@ -333,13 +335,15 @@ export function loadShippingLabelSettings(): ShippingLabelSettings {
 
 export function hasStoredShippingLabelSettings() {
   try {
-    return localStorage.getItem(storageKey) !== null
+    return ownsDeviceCopies() && localStorage.getItem(storageKey) !== null
   } catch {
     return false
   }
 }
 
-const printedLabelsStorageKey = 'ravencia.printedShippingLabels'
+// Per tenant; the list without one is what the browser kept before, read only for the account it belongs to until it ages out.
+const printedLabelsStorageKey = () => tenantStorageKey('ravencia.printedShippingLabels')
+const earlierPrintedLabelsStorageKey = 'ravencia.printedShippingLabels'
 
 export type ShippingLabelFormat = 'a4' | 'sticker'
 
@@ -350,17 +354,19 @@ export function printedShippingLabelKey(orderId: string, format: ShippingLabelFo
 // The labels printed in this browser, kept as a bounded recent list (WEB-ALTYAPI-5): old and surplus keys drop out so
 // the list cannot fill the site's storage.
 export function loadPrintedShippingLabels(): string[] {
-  return readRecentKeys(printedLabelsStorageKey)
+  const printed = readRecentKeys(printedLabelsStorageKey())
+  return ownsDeviceCopies() ? [...readRecentKeys(earlierPrintedLabelsStorageKey), ...printed] : printed
 }
 
 // The server refused the print's record (LABEL_BLOCKED_BY_INVOICE): this browser's mark goes too.
 export function unmarkShippingLabelPrinted(orderId: string, format: ShippingLabelFormat) {
-  forgetRecentKey(printedLabelsStorageKey, printedShippingLabelKey(orderId, format))
+  forgetRecentKey(printedLabelsStorageKey(), printedShippingLabelKey(orderId, format))
+  if (ownsDeviceCopies()) forgetRecentKey(earlierPrintedLabelsStorageKey, printedShippingLabelKey(orderId, format))
 }
 
 export function markShippingLabelPrinted(orderId: string, format: ShippingLabelFormat) {
   const key = printedShippingLabelKey(orderId, format)
-  rememberRecentKey(printedLabelsStorageKey, key)
+  rememberRecentKey(printedLabelsStorageKey(), key)
   return key
 }
 
