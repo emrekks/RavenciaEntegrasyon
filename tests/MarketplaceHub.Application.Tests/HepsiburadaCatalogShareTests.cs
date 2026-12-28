@@ -4,6 +4,8 @@ using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -102,9 +104,41 @@ public sealed class HepsiburadaCatalogShareTests
     {
         var (key, now) = ($"local:{Guid.NewGuid():N}", new DateTimeOffset(3000, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var spacing = TimeSpan.FromSeconds(2);
-        Assert.Equal([TimeSpan.Zero, spacing, 2 * spacing], Enumerable.Range(0, 3).Select(_ => SharedRateLimits.TakeLocalSlot(key, spacing, now)));
-        Assert.Equal(TimeSpan.Zero, SharedRateLimits.TakeLocalSlot(key, spacing, now + TimeSpan.FromMinutes(1)));
+        Assert.Equal([TimeSpan.Zero, spacing, spacing], Enumerable.Range(0, 3).Select(_ => SharedRateLimits.TakeLocalSlot(key, spacing, now)));
+        Assert.Equal(TimeSpan.Zero, SharedRateLimits.TakeLocalSlot(key, spacing, now + spacing));
         Assert.Equal(TimeSpan.Zero, SharedRateLimits.TakeLocalSlot(key + ":other", spacing, now));
+    }
+
+    // The requests that gave up leave no queue behind them.
+    [Fact]
+    public void WithoutTheSharedLimiterThoseWhoGaveUpKeepNobodyWaiting() => Pumped((pump, clock) =>
+    {
+        var (key, shape, sent) = ($"local:{Guid.NewGuid():N}", SharedRateLimits.ForSpacing(TimeSpan.FromSeconds(1)), new List<DateTimeOffset>());
+        using var gone = new CancellationTokenSource();
+        var given = Enumerable.Range(0, 50).Select(_ => SharedRateLimits.WaitLocallyAsync(key, shape, clock, gone.Token)).ToList();
+        pump.Drain();
+        gone.Cancel();
+        var asked = clock.GetUtcNow();
+        async Task SendAsync() { await SharedRateLimits.WaitLocallyAsync(key, shape, clock, CancellationToken.None); sent.Add(clock.GetUtcNow()); }
+        var sends = Enumerable.Range(0, 3).Select(_ => SendAsync()).ToList();
+        RunUntil(pump, clock, () => sends.All(send => send.IsCompleted), TimeSpan.FromMinutes(1));
+        Assert.Equal([3, 6, 9], sent.Select(at => (int)Math.Round((at - asked).TotalSeconds)));
+        Assert.Equal(49, given.Count(wait => wait.IsCanceled));
+    });
+
+    // A database that is away stops no request, and the next minute's requests do not ask it again.
+    [Fact]
+    public async Task AnAllowanceThatCannotBeReadStopsNoRequest()
+    {
+        var asked = 0;
+        var services = new ServiceCollection();
+        services.AddScoped(_ => { asked++; return new TenantQueryScope(null); });
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1", npgsql => npgsql.EnableRetryOnFailure(1, TimeSpan.FromMilliseconds(1), null)));
+        await using var provider = services.BuildServiceProvider();
+        var share = new HepsiburadaCatalogShare(provider.GetRequiredService<IServiceScopeFactory>(), new TenantQuotas(true, TimeProvider.System), TimeProvider.System);
+        Assert.Empty(await share.BucketsAsync(Host, CancellationToken.None));
+        Assert.Empty(await share.BucketsAsync(Host, CancellationToken.None));
+        Assert.Equal(1, asked);
     }
 
     [Fact]

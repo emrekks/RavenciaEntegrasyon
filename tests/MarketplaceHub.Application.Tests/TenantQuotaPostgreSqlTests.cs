@@ -269,6 +269,12 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         var card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
         Assert.Contains(card, row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACE");
         Assert.Equal(host, card.Any(row => row.Shared));
+
+        // The installation sees what the others take together, though none of its own requests does.
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_bucket_connections WHERE \"ConnectionId\" = {store.Id}");
+        await scope.ServiceProvider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.ISharedRateLimiter>().TryTakeAsync("hepsiburada:workspaces:catalog", 12, 0.8, CancellationToken.None);
+        card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
+        Assert.Equal(host, card.Any(row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACES"));
     }
 
     private sealed class FirstReadFails(IServiceScopeFactory scopes) : IServiceScopeFactory
