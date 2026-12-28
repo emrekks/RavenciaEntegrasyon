@@ -51,7 +51,7 @@ const otherScreenFacts: ConnectionScreenFacts = {
 
 const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, ConnectionScreenFacts> = {
   TRENDYOL: {
-    ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', instantNotifications: true
+    ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', createStoreNumeric: true, instantNotifications: true
   },
   HEPSIBURADA: {
     ...otherScreenFacts, cardStoreLabel: 'Hepsiburada Mağaza ID', namedByStore: true, createNamePlaceholder: 'Hepsiburada mağaza adı',

@@ -14,6 +14,8 @@ describe('connectionAuthProblem', () => {
     expect(connectionAuthProblem('N11_CREDENTIAL_FORMAT_INVALID')).toBe('credentials')
     expect(connectionAuthProblem('EFATURAM_ACCESS_TOKEN_REJECTED')).toBe('credentials')
     expect(connectionAuthProblem('REMOTE_AUTHENTICATION_FAILED')).toBe('credentials')
+    expect(connectionAuthProblem('SHOPIFY_SHOP_NOT_PERMITTED')).toBe('credentials')
+    expect(connectionAuthProblem('SHOPIFY_APP_NOT_FOUND')).toBe('credentials')
     expect(connectionAuthProblem('PAZARAMA_ACCESS_DENIED')).toBe('access')
     expect(connectionAuthProblem('N11_REST_ACCESS_DENIED')).toBe('access')
     expect(connectionAuthProblem('HEPSIBURADA_ACCESS_FORBIDDEN')).toBe('access')

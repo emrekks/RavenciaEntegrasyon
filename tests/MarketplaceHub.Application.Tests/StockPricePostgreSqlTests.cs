@@ -3004,7 +3004,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var service = NewConnectionService(db);
         var current = await service.GetAsync(tenant.Id, trendyol.Id, CancellationToken.None);
         Assert.True(current.Succeeded, current.Error?.Message);
-        var updated = await service.UpdateAsync(tenant.Id, trendyol.Id, current.Value!.Version, new UpdateConnectionCommand(trendyol.DisplayName, null, ExternalWritesEnabled: false), CancellationToken.None);
+        var updated = await service.UpdateAsync(tenant.Id, trendyol.Id, current.Value!.Version, new UpdateConnectionCommand(trendyol.DisplayName, ExternalWritesEnabled: false), CancellationToken.None);
 
         Assert.True(updated.Succeeded, updated.Error?.Message);
         db.ChangeTracker.Clear();

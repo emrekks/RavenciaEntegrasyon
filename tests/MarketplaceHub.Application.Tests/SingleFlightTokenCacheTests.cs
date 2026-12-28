@@ -125,5 +125,19 @@ public sealed class SingleFlightTokenCacheTests
         Assert.Null(await cache.GetAsync(otherKey, _ => Task.FromResult<ShopifyTokenCache.IssuedToken?>(null), CancellationToken.None));
         Assert.Equal("long", (await cache.GetAsync(otherKey, Issued("long", TimeSpan.FromHours(1)), CancellationToken.None))!.Token);
     }
-}
 
+    // A permission the seller grants reaches only tokens issued after it: a token older than the connection's last test is asked for again.
+    [Fact]
+    public async Task ShopifyAsksForANewTokenAfterTheConnectionWasTested()
+    {
+        var clock = new Clock(Start);
+        var cache = new ShopifyTokenCache(clock);
+        var key = (Guid.NewGuid(), Guid.NewGuid());
+        await cache.GetAsync(key, Issued("before", TimeSpan.FromHours(24)), CancellationToken.None, Start.AddDays(-1));
+
+        clock.Now = Start.AddHours(2);
+        Assert.Equal("before", (await cache.GetAsync(key, Issued("unasked", TimeSpan.FromHours(24)), CancellationToken.None, Start))!.Token);
+        Assert.Equal("after", (await cache.GetAsync(key, Issued("after", TimeSpan.FromHours(24)), CancellationToken.None, Start.AddHours(1)))!.Token);
+        Assert.Equal("after", (await cache.GetAsync(key, Issued("again", TimeSpan.FromHours(24)), CancellationToken.None, Start.AddHours(1)))!.Token);
+    }
+}

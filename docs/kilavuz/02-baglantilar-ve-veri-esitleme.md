@@ -12,14 +12,22 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 
 | Platform | Ad alanı | Mağaza alanı | Kimlik bilgisi | Ortam |
 |---|---|---|---|---|
-| Trendyol | Bağlantı Adı | Mağaza Kimliği (Seller ID) | **User-Agent kimliği** (açılışta zorunlu; "SatıcıID - FirmaAdı" biçimi dışı yalnız uyarı, Türkçe harf ya da kontrol karakteri ret; `MarketplaceConnectionService.cs` › `TrendyolUserAgentPolicy.IsHeaderSafe`); API Key + API Secret açılıştan sonra Mağaza ve Kimlik sekmesinde | Canlı / Test Ortamı (Stage / SIT) |
-| Hepsiburada | Mağaza Adı | Hepsiburada Mağaza ID | Entegratör Kullanıcı Adı (varsayılan `ravencia_dev`, `IntegrationPages.tsx` › `hepsiburadaDefaultIntegratorUsername`) + Servis Anahtarı | Canlı / Test Ortamı (SIT) |
+| Trendyol | Bağlantı Adı | Mağaza Kimliği (Seller ID, yalnız rakam) | User-Agent kimliği sorulmaz: sunucu "SatıcıID - Ravencia" yazar, pencere salt okunur gösterir (`ConnectionCredentialWrites.cs` › `CreateAsync`, `TrendyolUserAgentPolicy.For`); API Key + API Secret açılıştan sonra Mağaza ve Kimlik sekmesinde | Canlı / Test Ortamı (Stage / SIT) |
+| Hepsiburada | Mağaza Adı | Hepsiburada Mağaza ID | Servis Anahtarı. Entegratör Kullanıcı Adı her mağazada `ravencia_dev`tir ve değiştirilemez (`IntegratorIdentity.HepsiburadaUsername`) | Canlı / Test Ortamı (SIT) |
 | N11 | Bağlantı Adı | N11 Mağaza Adı (test, anahtarın bu mağazaya ait olduğunu denetler) | App Key + App Secret | yalnız Canlı |
 | Pazarama | Bağlantı Adı | Pazarama Mağaza Adı (API doğrulamaz, yalnız ayırt etmek için) | Client Id + Client Secret | yalnız Canlı |
 | PttAVM | Bağlantı Adı | Mağaza ID (yalnız rakam) | API Kullanıcı Adı + API Şifresi | yalnız Canlı |
-| Shopify | Bağlantı Adı | Shopify Mağaza Adresi (kısa ad ya da myshopify.com) | Shopify Uygulama Tokenı (`shpat_…`) | yalnız Canlı |
+| Shopify | Bağlantı Adı | Shopify Mağaza Adresi (kısa ad ya da myshopify.com) | **Bağlantı Yolu**: Client ID + Client Secret (Dev Dashboard) ya da eski uygulamanın süresiz tokenı (`shpat_…`) | yalnız Canlı |
 | Trendyol E-Faturam | Bağlantı Adı | Yerel Bağlantı Kapsamı (açılış penceresindeki ad; ayarlar penceresinde VKN / TCKN) | Hesap E-Postası + Hesap Parolası (açılıştan sonra Mağaza ve Kimlik sekmesinde) | Canlı / Test |
 
+- Hepsiburada formu, satıcının kendi panelinde yapacağı adımları yazar: Hesabım › Bilgilerim › Entegrasyon › Entegratör
+  Bilgileri › Entegratör Ekle ile `ravencia_dev` yetkilendirilir, Mağaza ID ve o entegratör için üretilen servis anahtarı girilir.
+  Yetkinin işlemesi 2 saat kadar sürebilir (`ConnectionCredentialFields.tsx` › `HepsiburadaCredentialFields`).
+- Shopify'da Client ID yolu, uygulama ile mağaza aynı Shopify organizasyonundayken çalışır; değilse test
+  `SHOPIFY_SHOP_NOT_PERMITTED` ile bunu yazar. Panel 24 saatlik belirteci kendisi alır ve yeniler (`ShopifyAuthenticationHandler.cs`).
+- Yeni bağlantıda dış yazma ve fatura oluşturma **kapalı** başlar (`ConnectionCredentialWrites.cs` › `CreateAsync`). Başlığın
+  yanındaki işaret sırayı yazar: bağlantı testi, siparişlerin gelmesi, ürünleri çekme, sayıları karşılaştırma, eski programı
+  kapatma, en son dış yazma (`connection-credential-help.ts` › `connectionOrderHelp`).
 - Kimlik bilgileri bağlantıya bağlı şifrelemeyle saklanır, bir daha gösterilmez (`MarketplaceConnectionService.cs` › `BoundSecret.ProtectForConnection`).
   Kartta "Kimlik Bilgileri: Şifreli kayıtlı / Bekleniyor" yazar (`IntegrationPages.tsx` › `credentialLabel`).
 - **Kimlik yenilenince eski anahtar hemen silinir** (sahip, 12 Kas 2026: eski anahtarı hiçbir şey okumaz). Eskiden
@@ -59,7 +67,7 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 
 | İç durum | Kartta | Anlamı ve geçiş |
 |---|---|---|
-| `DRAFT` | **Test Edilmedi** | Yeni oluşturuldu ya da kimlik/User-Agent değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `UpdateAsync`, `RotateCredentialAsync`). Okuma yapmaz. |
+| `DRAFT` | **Test Edilmedi** | Yeni oluşturuldu ya da kimlik değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `RotateCredentialAsync`). Okuma yapmaz. |
 | `VERIFIED` | **Bağlı, Aktifleştirilmedi** | Bağlantı testi geçti. Okur, ama canlı ortamda pazaryerine yazmaz; canlı ortamda menüde **Bağlantıyı Aktifleştir** çıkar (`IntegrationPages.tsx` › `ReferenceConnectionCard`). |
 | `ACTIVE` | **Bağlı ve Aktif** | Etkinleştirildi. Şart: başarılı test **ve** pasife alındıktan sonra yeni bir test (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
 | `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa dış yazma açıkken yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
@@ -93,9 +101,10 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
 - N11: ürün ve sipariş listesinden birer kayıt; anahtarın mağazaya ait olduğunu denetler.
 - Pazarama: ürün, sipariş ve marka listesinden birer kayıt.
 - PttAVM: mağaza bilgisi, ana kategori listesi, son iki günün siparişleri, stok listesinin ilk sayfası.
-- Shopify: mağaza, izinler (`read_products`, `read_inventory`, `read_orders`, `read_locations`; yazma için
-  `write_products`, `write_inventory`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
-  (`IntegrationPages.tsx` › `connectionTestHelp`).
+- Shopify: mağaza, izinler (`read_products`, `read_inventory`, `read_orders`, `read_customers`, `read_locations`; yazma için
+  `write_products`, `write_inventory`, fatura linki için `write_orders`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
+  (`IntegrationPages.tsx` › `connectionTestHelp`). Test, Client ID ile açılmış bağlantıda önce yeni token ister; testten eski token
+  hiçbir işte kullanılmaz (`ShopifyTokenCache.cs`), yani Shopify'da açılan izin testten sonra her yerde geçerlidir.
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`TrendyolAndConnectionPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
   E-Faturam bağlantısı da aynı kuralla yeniden test edilir (`ScheduledJobProducer.cs` › `RetestFailedOperationalConnectionsAsync`,
   `RetestTransientDraftsAsync`): test oturum açar, sonra var olmayan bir faturanın durumunu okur (`TrendyolEFaturamHttpClient.cs` ›

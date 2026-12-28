@@ -58,23 +58,22 @@ public sealed class ShopifyAuthenticationHandler(
             return new(connection, shop, apiVersion, payload.AccessToken.Trim(), DateTimeOffset.MaxValue);
         }
 
-        // Existing client-credentials records remain readable during the credential
-        // transition; all newly saved Shopify credentials use the app token above.
+        // An app of the Dev Dashboard: a token of 24 hours is asked for with its Client ID and Client Secret.
         if (string.IsNullOrWhiteSpace(payload.ResolvedClientId) || string.IsNullOrWhiteSpace(payload.ResolvedClientSecret))
         {
-            logger.LogWarning("Shopify uygulama tokenı bulunamadı. ConnectionId: {ConnectionId}", connectionId);
+            logger.LogWarning("Shopify uygulama bilgisi bulunamadı. ConnectionId: {ConnectionId}", connectionId);
             return null;
         }
 
-        var token = await AccessTokenAsync((connectionId, credential.Id), shop, payload, cancellationToken);
+        var token = await AccessTokenAsync((connectionId, credential.Id), shop, payload, connection.LastTestedAt, cancellationToken);
         if (token is null) return null;
         return new(connection, shop, apiVersion, token.Token, token.ExpiresAt);
     }
 
     // The process-wide token of a credential (ShopifyTokenCache): kept until a minute before it expires; concurrent jobs
     // of one credential wait for a single token request; a failed request is not kept.
-    private Task<ShopifyTokenCache.CachedToken?> AccessTokenAsync((Guid ConnectionId, Guid CredentialId) key, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken) =>
-        tokens.GetAsync(key, token => RequestTokenAsync(key.ConnectionId, shop, payload, token), cancellationToken);
+    private Task<ShopifyTokenCache.CachedToken?> AccessTokenAsync((Guid ConnectionId, Guid CredentialId) key, string shop, ShopifyCredentialPayload payload, DateTimeOffset? lastTestedAt, CancellationToken cancellationToken) =>
+        tokens.GetAsync(key, token => RequestTokenAsync(key.ConnectionId, shop, payload, token), cancellationToken, lastTestedAt);
 
     internal async Task<ShopifyTokenCache.IssuedToken?> RequestTokenAsync(Guid connectionId, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken)
     {
@@ -100,7 +99,7 @@ public sealed class ShopifyAuthenticationHandler(
                 logger.LogWarning("Shopify token alınamadı. ConnectionId: {ConnectionId}, Status: {Status}", connectionId, (int)response.StatusCode);
                 // ADAPTOR-DIGER-2: a throttled or failing token service is a passing failure, not invalid credentials;
                 // only a refusal (400/401/403 and the like) is answered as SHOPIFY_CREDENTIAL_INVALID by the caller.
-                TokenRequestFailure = TokenServiceFailure(response);
+                TokenRequestFailure = TokenServiceFailure(response) ?? TokenRefusal((int)response.StatusCode, body);
                 return null;
             }
             using var json = JsonDocument.Parse(body);
@@ -130,6 +129,18 @@ public sealed class ShopifyAuthenticationHandler(
     // is sent again (ReturnBulkActionPolicy.IsProvablyNotSent reads the _RATE_LIMITED ending).
     internal const string TokenRateLimitedCode = "SHOPIFY_TOKEN_RATE_LIMITED";
 
+    // Two refusals name what the seller has to change, where "invalid credentials" would send him to copy the keys again. The rest
+    // (a wrong Client ID or Secret) is answered as SHOPIFY_CREDENTIAL_INVALID by the caller.
+    // Source: shopify.dev, "Client credentials grant" (28 Dec 2026).
+    internal static AdapterError? TokenRefusal(int status, string body) =>
+        body.Contains("shop_not_permitted", StringComparison.Ordinal)
+            ? new(AdapterErrorClass.Authentication, "SHOPIFY_SHOP_NOT_PERMITTED",
+                "Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalıdır.", status, null, null)
+            : body.Contains("application_cannot_be_found", StringComparison.Ordinal)
+                ? new(AdapterErrorClass.Authentication, "SHOPIFY_APP_NOT_FOUND",
+                    "Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard'daki uygulamanın Client ID bilgisini yeniden kopyalayın.", status, null, null)
+                : null;
+
     // The error of a token answer that is a passing failure (429 or 5xx); null for any other status.
     internal static AdapterError? TokenServiceFailure(HttpResponseMessage response)
     {
@@ -141,7 +152,7 @@ public sealed class ShopifyAuthenticationHandler(
             : new(AdapterErrorClass.Remote5xx, TokenServiceUnavailableCode, "Shopify oturum servisi geçici olarak yanıt vermiyor.", status, retryAfter, null);
     }
 
-    // Drops the cached client-credentials tokens of a connection after Shopify refused one (401).
+    // Drops the cached client-credentials tokens of a connection: after Shopify refused one (401), and before a connection test.
     internal void Forget(Guid connectionId) => tokens.Forget(connectionId);
 
     private static bool IsValidShop(string shop) => shop.Length is >= 3 and <= 100

@@ -9,7 +9,6 @@ import {
   invoiceCreationFeedback,
   readIntegrationListState,
   stageTestOrderAvailable,
-  trendyolUserAgentNotice,
   writeIntegrationListState
 } from './integration-helpers'
 
@@ -20,6 +19,10 @@ describe('integration helpers', () => {
     expect(credentialRequestBody('N11', data)).toEqual({ apiKey: 'key', apiSecret: 'secret' })
     // PTT AVM's rotation form asks for the API user name (apiKey field) and the API password (apiSecret field).
     expect(credentialRequestBody('PTTAVM', data)).toEqual({ pttAvmUsername: 'key', pttAvmPassword: 'secret' })
+    data.set('shopifyClientId', 'id'); data.set('shopifyClientSecret', 'gizli'); data.set('hepsiburadaServiceKey', 'anahtar')
+    expect(credentialRequestBody('SHOPIFY', data)).toEqual({ shopifyAccessToken: null, shopifyClientId: 'id', shopifyClientSecret: 'gizli' })
+    // Hepsiburada's integrator user is the server's, never the form's.
+    expect(credentialRequestBody('HEPSIBURADA', data)).toEqual({ hepsiburadaServiceKey: 'anahtar' })
     expect(credentialRequestBody('TRENDYOL_EFATURAM', data)).toEqual({ email: 'a@b.test', password: null })
   })
 
@@ -47,21 +50,7 @@ describe('integration helpers', () => {
   })
 })
 
-describe('trendyolUserAgentNotice', () => {
-  it('accepts the documented format for the store id', () => {
-    expect(trendyolUserAgentNotice('123456 - Ravencia', '123456')).toBeNull()
-    expect(trendyolUserAgentNotice('123456 - Ravencia', '')).toBeNull()
-    expect(trendyolUserAgentNotice('', '123456')).toBeNull()
-  })
-  it('warns without blocking for another format or seller', () => {
-    expect(trendyolUserAgentNotice('Firma - Entegrasyon', '123456')?.kind).toBe('warning')
-    expect(trendyolUserAgentNotice('654321 - Ravencia', '123456')?.kind).toBe('warning')
-    expect(trendyolUserAgentNotice('123456 - Ravencia Entegrasyon', '123456')?.kind).toBe('warning')
-  })
-  it('reports an identity that cannot be sent as a header', () => {
-    expect(trendyolUserAgentNotice('123456 - Gümüş', '123456')?.kind).toBe('error')
-  })
-
+describe('connection notices', () => {
   it('reports a connection test in the seller’s words, naming the marketplace', () => {
     const passed = connectionTestFeedback('Pazarama', { succeeded: true })
     expect(passed).toMatchObject({

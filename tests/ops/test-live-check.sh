@@ -39,7 +39,7 @@ cat > "$work/prod-logs" <<'EOF'
 echo "prod-logs $*" >> "$FAKE_LIVE/calls.log"
 # hang-once: this call never answers (a stalled ssh session), the next one does.
 if [[ -f "$FAKE_LIVE/hang-once" ]]; then rm -f "$FAKE_LIVE/hang-once"; sleep 300; fi
-name="$1"; [[ "$1" == logs ]] && name="logs-$2"
+name="$1"; [[ "$1" == logs || "$1" == journal ]] && name="$1-$2"
 cat "$FAKE_LIVE/$name" 2>/dev/null
 echo "ssh: Ayşe Yılmaz +90 532 123 45 67" >&2
 exit "$(cat "$FAKE_LIVE/exit" 2>/dev/null || echo 0)"
@@ -207,6 +207,28 @@ out="$(live errors)"
 assert_not_contains "$out" "errors api count=" "a service without errors beside one with errors has no count= line"
 assert_eq 2 "$(grep -c '^errors worker count=1 ' <<<"$out")" "and the other service's errors are still counted"
 
+# --- tenancy ---------------------------------------------------------------------------------------------------------------
+cat > "$fake/journal-api" <<'EOF'
+{"@t":"2026-12-28T01:00:00.123Z","@m":"Tenant isolation checks since start: Ayşe Yılmaz","WriteMode":"shadow","Rows":5,"Foreign":0,"Moved":0,"Registered":1,"ScopeMode":"shadow","Scoped":10,"Unscoped":7,"Failed":0,"Paths":2,"List":"UnscopedQuery A.B 4, UnscopedQuery (not named) 3, UnscopedQuery Ayşe Yılmaz 9, ForeignRow +90 532 123 45 67 1"}
+{"@t":"2026-12-28T00:30:00Z","WriteMode":"Ayşe Yılmaz","Rows":"5321234567","Foreign":2,"Moved":0,"Registered":0,"ScopeMode":"enforce","Scoped":1,"Unscoped":0,"Failed":0,"List":"ForeignRow C.D 2, UnscopedQuery A.B 6"}
+{"@t":"2026-12-28T01:10:00Z","@m":"Store directory: the store of connection x (Ayşe Yılmaz)","ConnectionId":"TY-998877665","Platform":"Ayşe Yılmaz"}
+Ayşe Yılmaz +90 532 123 45 67 not json
+EOF
+: > "$fake/journal-worker"
+: > "$fake/calls.log"
+out="$(live tenancy --since 24h)"
+assert_contains "$out" "tenancy api since 24h: 2 line(s), first 2026-12-28T00:30, last 2026-12-28T01:00 (UTC)" "tenancy says how many lines and which hours it saw"
+assert_contains "$out" "tenancy api highest: WriteMode=shadow ScopeMode=enforce,shadow Rows=5 Foreign=2 Moved=0 Registered=1 Scoped=10 Unscoped=7 Failed=0 StoreClashes=1" "the highest value of each counter over the window"
+assert_contains "$out" "tenancy api path=UnscopedQuery A.B highest=6" "a counted path once, with its highest count"
+assert_contains "$out" "tenancy api path=UnscopedQuery (not named) highest=3" "the ones without a name too"
+assert_contains "$out" "tenancy worker since 24h: 0 line(s), first -, last - (UTC)" "a service without a line says so"
+assert_not_contains "$out" "tenancy worker highest" "and no counter is made up for it"
+never_printed "$out" "tenancy never prints a message, a connection or what is not a method's name"
+assert_contains "$(cat "$fake/calls.log")" "prod-logs journal api --since 24h --grep Tenant isolation checks since start|Store directory: --max 20000" "the read covers the releases before too"
+status=0
+out="$(live tenancy --since '1d; id')" || status=$?
+assert_eq 2 "$status" "a window that is not a duration is refused here too"
+
 # --- sql -------------------------------------------------------------------------------------------------------------------
 cat > "$fake/sql-jobs-by-status" <<'EOF'
 BEGIN
@@ -359,9 +381,9 @@ PY
 # shellcheck disable=SC2016 # a sed pattern, not an expansion
 script_verbs="$(sed -n '/^if \[\[ "${BASH_SOURCE\[0\]}" == "$0" \]\]; then/,/^fi/p' "$check" | grep -oE '^ +[a-z]+\)' | tr -d ' )' | sort | tr '\n' ' ')"
 files="$(find "$repository_root/.github/live-checks" -name '*.sql' -printf '%f\n' | sed 's/\.sql$//' | sort | tr '\n' ' ')"
-assert_eq "presets errors images sql status" "$(grep '^presets' <<<"$allow")" "live-check.yml offers the four presets"
-assert_eq "action errors images sql status" "$(grep '^action' <<<"$allow")" "the composite action runs the same four"
-assert_eq "errors images sql status " "$script_verbs" "and live-check.sh has no other"
+assert_eq "presets errors images sql status tenancy" "$(grep '^presets' <<<"$allow")" "live-check.yml offers the five presets"
+assert_eq "action errors images sql status tenancy" "$(grep '^action' <<<"$allow")" "the composite action runs the same five"
+assert_eq "errors images sql status tenancy " "$script_verbs" "and live-check.sh has no other"
 assert_eq "queries ${files% }" "$(grep '^queries' <<<"$allow")" "the dispatch offers exactly the checked-in queries"
 assert_eq "direct " "$(grep '^direct' <<<"$allow")" "no workflow step reads the server but through live-check.sh"
 assert_eq "runs 2" "$(grep '^runs' <<<"$allow")" "(the run: blocks were found)"

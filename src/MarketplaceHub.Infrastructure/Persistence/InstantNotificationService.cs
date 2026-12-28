@@ -179,7 +179,7 @@ public sealed class InstantNotificationService(
         // when it has one; without it the secret route alone admits a delivery, which is safe because
         // a Shopify notification only makes the panel read that order from Shopify again.
         clientSecret = string.IsNullOrWhiteSpace(clientSecret)
-            ? connection.PlatformCode == PlatformCodes.Shopify ? await StoredShopifyClientSecretAsync(tenantId, connectionId, cancellationToken) : null
+            ? connection.PlatformCode == PlatformCodes.Shopify ? await StoredShopifySecretAsync(tenantId, connectionId, cancellationToken) : null
             : clientSecret.Trim();
         if (clientSecret is { Length: > 200 })
             return ServiceResult<InstantNotificationView>.Fail("SHOPIFY_CLIENT_SECRET_INVALID", "Shopify gizli anahtarı geçersiz.", 422);
@@ -484,7 +484,7 @@ public sealed class InstantNotificationService(
         }
         try
         {
-            var enabled = await EnableAsync(tenantId, connectionId, correlationId, cancellationToken, PausedClientSecret(paused));
+            var enabled = await EnableAsync(tenantId, connectionId, correlationId, cancellationToken, await ReopeningSecretAsync(paused, cancellationToken));
             failure = enabled.Succeeded ? null : enabled.Error!.Message;
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
@@ -587,7 +587,7 @@ public sealed class InstantNotificationService(
             await notes.NotRestoredAsync(tenantId, connectionId, "Shopify", restored.Error.SafeMessage, cancellationToken);
             return (ShopifyRegistrationCheck.Failed, restored.Error.SafeMessage);
         }
-        var secret = PausedClientSecret(subscription);
+        var secret = await ReopeningSecretAsync(subscription, cancellationToken);
         // Closed as PAUSED, not DELETED: should the new opening fail (a quota wait, a refused request), the definition and
         // its secret stay for the hourly retry, which opens it again, instead of the webhook being silently gone.
         await CloseAsync(subscription, PausedStatus, cancellationToken);
@@ -868,6 +868,14 @@ public sealed class InstantNotificationService(
         if (await db.WebhookSubscriptions.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == PausedStatus, cancellationToken)) return;
         await ResolvePendingAsync(tenantId, ResumePendingKey(connectionId), cancellationToken);
     }
+
+    private Task<string?> StoredShopifySecretAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyAppSecret.StoredAsync(db.PlatformCredentials, dataProtection, tenantId, connectionId, cancellationToken);
+
+    // A reopened webhook keeps the Client Secret it was opened with: Shopify signs with that one until the seller revokes it, and the
+    // verifier also accepts the one the connection holds now, so a replaced secret verifies on both sides of the change.
+    private async Task<string?> ReopeningSecretAsync(WebhookSubscription closed, CancellationToken cancellationToken) =>
+        closed.AuthenticationType != "HMAC_SHA256" ? null : PausedClientSecret(closed) ?? await StoredShopifySecretAsync(closed.TenantId, closed.ConnectionId, cancellationToken);
 
     // The Shopify app secret a paused webhook was signed with, so the reopened one verifies the same way.
     private string? PausedClientSecret(WebhookSubscription paused)
@@ -1199,26 +1207,6 @@ public sealed class InstantNotificationService(
         var query = db.WebhookSubscriptions.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "ACTIVE" && x.ExternalSubscriptionId != null);
         return (tracked ? query : query.AsNoTracking()).OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
     }
-
-    // The client secret of a Shopify connection saved with client credentials; token-only connections have none.
-    private async Task<string?> StoredShopifyClientSecretAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
-    {
-        var protectedPayload = await db.PlatformCredentials.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.RevokedAt == null)
-            .OrderByDescending(x => x.CreatedAt)
-            .Select(x => x.ProtectedPayload)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (protectedPayload is null) return null;
-        try
-        {
-            var stored = JsonSerializer.Deserialize<StoredShopifyCredential>(BoundSecret.UnprotectForConnection(dataProtection.CreateProtector(BoundSecret.CredentialPurpose), tenantId, connectionId, protectedPayload));
-            var secret = stored?.ClientSecret ?? stored?.ApiSecret;
-            return string.IsNullOrWhiteSpace(secret) ? null : secret.Trim();
-        }
-        catch (Exception exception) when (exception is CryptographicException or JsonException) { return null; }
-    }
-
-    private sealed record StoredShopifyCredential(string? ClientSecret, string? ApiSecret);
 
     // Shopify's access tokens carry a kind prefix (shpat_ Admin API, shpca_ custom app, shppa_ private app, shpua_ user);
     // a client secret is shpss_ or a bare hex string.

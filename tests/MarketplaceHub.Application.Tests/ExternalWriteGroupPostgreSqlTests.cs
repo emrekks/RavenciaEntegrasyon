@@ -211,7 +211,7 @@ public sealed class ExternalWriteGroupPostgreSqlTests(PostgreSqlTenantIsolationF
 
         await using (var db = fixture.CreateContext())
         {
-            var saved = await Service(db).UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, null, ExternalWritesEnabled: false), CancellationToken.None);
+            var saved = await Service(db).UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, ExternalWritesEnabled: false), CancellationToken.None);
             Assert.True(saved.Succeeded, saved.Error?.Message);
         }
 

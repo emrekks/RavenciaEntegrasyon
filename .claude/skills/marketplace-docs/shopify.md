@@ -8,10 +8,14 @@ Code: `Adapters/Shopify/` — `ShopifyHttpClient.cs` (+ the `ShopifyHttpClient.*
 
 ## Connection
 - `https://{shop}.myshopify.com/admin/api/{ApiVersion}/graphql.json`, ApiVersion `2026-10`.
-- `X-Shopify-Access-Token`. New connections store an app token; legacy rows use client credentials
+- `X-Shopify-Access-Token`. A connection stores either the lasting token of an older app or the Client ID and Client Secret of a
+  Dev Dashboard app (new apps get no lasting token); with the latter the code asks for a token
   (POST `https://{shop}.myshopify.com/admin/oauth/access_token`, `grant_type=client_credentials`, cached). A 429 there is
   `SHOPIFY_TOKEN_RATE_LIMITED` (no request of the action left the panel), a 5xx `SHOPIFY_TOKEN_SERVICE_UNAVAILABLE`
-  (`ShopifyAuthenticationHandler.TokenServiceFailure`).
+  (`ShopifyAuthenticationHandler.TokenServiceFailure`). The token lives 86399 s and carries the scopes the store granted the app
+  (no scope parameter). It works only for a store of the app's own Shopify organization: else 400 `shop_not_permitted`
+  (`SHOPIFY_SHOP_NOT_PERMITTED`); an unknown Client ID answers `application_cannot_be_found` (`SHOPIFY_APP_NOT_FOUND`).
+  Source: shopify.dev, "Client credentials grant", read 28 Dec 2026. Not yet seen with a real store of another organization.
 
 ## Limits
 - GraphQL cost: on `THROTTLED` wait (requested − currentlyAvailable) / restoreRate, ≥ 1 s, default 5 s.
@@ -146,6 +150,9 @@ UTC, ISO with Z.
   server fault is looked up in `webhookSubscriptions` (topic + uri) and kept when Shopify made it; otherwise the topics
   made so far are removed (`ShopifyHttpClient.CreateWebhookAsync`, 13 Nov 2026). The panel settles an address left
   unclear against the list: every topic there is adopted, an incomplete set is removed.
+- Shopify signs webhooks with the oldest Client Secret of the app that is not revoked. A delivery is accepted with the secret its
+  webhook was opened with or the one the connection holds now, and a webhook opened anew keeps the former (`ShopifyAppSecret`).
+  Source: shopify.dev, "Manage your app credentials", read 28 Dec 2026.
 - No passive state for webhook subscriptions: with the external writes on, Pasife Al removes them and activation makes them again (with the secret
   they were signed with). Because 8 failed deliveries in a row remove a subscription, activation and the hourly upkeep
   check the panel's open registration against `webhookSubscriptions`: missing topics are made again, and when none is

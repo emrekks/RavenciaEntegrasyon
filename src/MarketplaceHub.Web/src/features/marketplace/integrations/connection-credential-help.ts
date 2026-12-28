@@ -1,13 +1,19 @@
 import { Connection } from '../shared'
 
-// Ravencia's integrator user on the Hepsiburada Partner panel: the form starts with it and keeps it after a save or reload.
-export const hepsiburadaDefaultIntegratorUsername = 'ravencia_dev'
+// The panel's integrator user at Hepsiburada, the same for every store; the server writes it (IntegratorIdentity.HepsiburadaUsername).
+export const hepsiburadaIntegratorUsername = 'ravencia_dev'
+/** What follows Bağlantıyı Oluştur, in its order: two programs that write to one store overwrite each other. */
+export const connectionOrderHelp = 'Bağlantıyı oluşturduktan sonra sırasıyla: bağlantı testini yapın, siparişlerin gelmesini bekleyin, ürünleri çekin '
+  + '(kendiliğinden başlamaz), sayıları pazaryerinin paneliyle karşılaştırın. Aynı mağazaya yazan eski bir program varsa onu kapatın, '
+  + 'Dış Yazma’yı en son açın. Yeni bağlantıda dış yazma ve fatura oluşturma kapalı başlar.'
+const integratorDelayHelp = ' Entegratörü yeni eklediyseniz yetkinin işlemesi 2 saat kadar sürebilir; 2 saat sonra yeniden deneyin.'
 export function credentialLabel(item: Connection) { return item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_CONFIGURATION_UNAVAILABLE' ? 'Yenileme gerekli' : item.hasCredential ? 'Şifreli kayıtlı' : 'Bekleniyor' }
 function hepsiburadaCredentialHelp(item: Connection) {
   if (item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Bu ortamda HTTP Basic Auth etkin değil; dış istek gönderilmedi.'
   if (
     item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED'
   ) return 'Hepsiburada HTTP 401 verdi: entegratör kullanıcı adı ve servis anahtarı eşleşmiyor veya canlı ortam için değil. Aynı aktif Entegratörlerim kaydındaki kullanıcı adı ile canlı servis anahtarını birlikte yeniden şifreli kaydedin.'
+    + integratorDelayHelp
   if (item.lastErrorCode === 'HEPSIBURADA_ACCESS_FORBIDDEN') return 'Hepsiburada erişimi reddetti (403). Mağaza ID’sini ve entegratörün bu mağaza için API yetkisini kontrol edin.'
   return item.hasCredential
     ? 'Hepsiburada HTTP Basic Auth için entegratör kullanıcı adı ile aynı kaydın servis anahtarını kullanır. Mağaza ID’si ayrı kapsam bilgisidir; gizli değerler şifreli saklanır.'
@@ -33,16 +39,26 @@ export function credentialHelp(item: Connection) {
     ? 'E-Faturam hesap e-postası ve parolasıyla şifreli kaydı yenileyin.'
     : item.platformCode === 'SHOPIFY'
     ? item.hasCredential
-    ? 'Uygulama tokenı şifreli kaydedildi; değer tekrar gösterilmez. Son 60 günden eski siparişler için read_all_orders izni gerekir.'
-    : 'Shopify uygulama tokenı bekleniyor.'
+    ? 'Uygulama bilgileri şifreli kaydedildi; değerler tekrar gösterilmez. Son 60 günden eski siparişler için read_all_orders izni gerekir.'
+    : 'Shopify uygulama bilgileri bekleniyor.'
     : item.hasCredential
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
     : 'API bilgileri bekleniyor.'
+}
+function shopifyTestHelp(item: Connection) {
+  if (item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE') return 'Shopify uygulamasında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir.'
+    + ' Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açıp uygulamayı mağazada onayladıktan sonra Bağlantıyı Test Et’e basın; bağlantı uygulama tokenıyla açıldıysa önce yeni tokenı kaydedin.'
+  if (item.lastErrorCode === 'SHOPIFY_SHOP_NOT_PERMITTED') return 'Shopify bu uygulamaya mağaza için izin vermedi. Uygulama ile mağaza aynı Shopify organizasyonunda olmalı ve uygulama mağazaya yüklenmiş olmalı.'
+  if (item.lastErrorCode === 'SHOPIFY_APP_NOT_FOUND') return 'Shopify bu Client ID ile bir uygulama bulamadı. Dev Dashboard’daki uygulamanın Settings ekranından Client ID ve Client Secret değerlerini yeniden kopyalayıp kaydedin.'
+  return item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY'
+    ? 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
+    : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
 }
 export function connectionTestHelp(item: Connection) {
   if (
     item.platformCode === 'HEPSIBURADA' && (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED')
   ) return 'Hepsiburada HTTP 401 verdi. Satıcı Paneli’nde Bilgilerim → Entegrasyon → Entegratör Bilgileri bölümündeki aynı aktif kaydın kullanıcı adı ve canlı servis anahtarını kullanın; servis anahtarını yenilediyseniz burada tekrar şifreli kaydedin.'
+    + integratorDelayHelp
   if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_ACCESS_FORBIDDEN') return 'Hepsiburada HTTP 403 verdi. Mağaza ID’sini ve entegratörün bu mağazaya/API uçlarına erişim yetkisini kontrol edin.'
   if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Kimlik doğrulama yapılandırması etkin olmadığı için istek gönderilmedi.'
   if (item.platformCode === 'HEPSIBURADA') return item.lastErrorCode ?? 'Bağlantı testi en fazla bir sipariş kaydı okur; pazaryerine yazma yapmaz.'
@@ -76,11 +92,6 @@ export function connectionTestHelp(item: Connection) {
   if (
     item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_ACCESS_TOKEN_REJECTED'
   ) return 'Giriş başarılı; sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API’sinde geçersiz veya süresi dolmuş olarak reddetti.'
-  if (
-    item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE'
-  ) return 'Shopify uygulama tokenında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir. Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açtıktan sonra yeni token oluşturup burada şifreli kaydedin.'
-  if (item.platformCode === 'SHOPIFY') return item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY'
-    ? 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
-    : item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
+  if (item.platformCode === 'SHOPIFY') return shopifyTestHelp(item)
   return item.lastErrorCode ?? 'Hata kaydı yok'
 }

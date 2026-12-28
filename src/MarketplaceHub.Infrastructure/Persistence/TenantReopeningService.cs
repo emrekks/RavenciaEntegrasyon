@@ -110,7 +110,7 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
     // another read (CoalescedCode) read nothing.
     private async Task<bool> IsReadAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
-        // Taken out of use meanwhile: it is not waited for. A draft (its User-Agent changed) comes back with its next test and still is.
+        // Taken out of use meanwhile: it is not waited for. A draft (its credentials were replaced) comes back with its next test and still is.
         if (connection.Status is ConnectionStatus.Disabled or ConnectionStatus.Hidden or ConnectionStatus.Deleted) return true;
         var (activation, byHand) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:", $"manual-initial-sync:{connection.Id:N}:");
         var reads = await db.IntegrationJobs.AsNoTracking()

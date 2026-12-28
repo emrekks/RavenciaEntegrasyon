@@ -13,5 +13,7 @@ describe('connectionTestHelp, Shopify', () => {
 
   it('keeps naming the permissions when Shopify refused one', () => {
     expect(connectionTestHelp(shopify('SHOPIFY_REQUIRED_READ_SCOPE'))).toContain('read_products')
+    expect(connectionTestHelp(shopify('SHOPIFY_SHOP_NOT_PERMITTED'))).toContain('aynı Shopify organizasyonunda')
+    expect(connectionTestHelp(shopify('SHOPIFY_APP_NOT_FOUND'))).toContain('Client ID')
   })
 })

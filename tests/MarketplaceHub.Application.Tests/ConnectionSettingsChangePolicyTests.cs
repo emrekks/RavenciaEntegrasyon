@@ -11,10 +11,10 @@ public sealed class ConnectionSettingsChangePolicyTests
         ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites: false, currentInvoiceCreation: true);
 
     [Fact]
-    public void ANameOrUserAgentEditIsNotAProtectedChange()
+    public void ANameEditIsNotAProtectedChange()
     {
-        Assert.False(Touches(new UpdateConnectionCommand("Yeni ad", "123 - Firma")));
-        Assert.False(Touches(new UpdateConnectionCommand("Yeni ad", null, N11ShipmentTemplate: "Şablon", N11PreparingDay: 2)));
+        Assert.False(Touches(new UpdateConnectionCommand("Yeni ad")));
+        Assert.False(Touches(new UpdateConnectionCommand("Yeni ad", N11ShipmentTemplate: "Şablon", N11PreparingDay: 2)));
     }
 
     // L11-02: the audit line of a settings save names each changed setting, old → new.
@@ -30,14 +30,14 @@ public sealed class ConnectionSettingsChangePolicyTests
     [Fact]
     public void ValuesSentBackUnchangedAreNotAChange()
     {
-        Assert.False(Touches(new UpdateConnectionCommand("Ad", null, Environment: "production", ExternalStoreId: "store-1", ExternalWritesEnabled: false, InvoiceCreationEnabled: true)));
+        Assert.False(Touches(new UpdateConnectionCommand("Ad", Environment: "production", ExternalStoreId: "store-1", ExternalWritesEnabled: false, InvoiceCreationEnabled: true)));
     }
 
     [Fact]
     public void WritesAndInvoicesAreProtected()
     {
-        Assert.True(Touches(new UpdateConnectionCommand("Ad", null, ExternalWritesEnabled: true)));
-        Assert.True(Touches(new UpdateConnectionCommand("Ad", null, InvoiceCreationEnabled: false)));
+        Assert.True(Touches(new UpdateConnectionCommand("Ad", ExternalWritesEnabled: true)));
+        Assert.True(Touches(new UpdateConnectionCommand("Ad", InvoiceCreationEnabled: false)));
     }
 
     [Theory]

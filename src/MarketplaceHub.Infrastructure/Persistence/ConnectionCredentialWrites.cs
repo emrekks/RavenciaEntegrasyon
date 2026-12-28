@@ -31,16 +31,13 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         var environment = platform is PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm ? "PRODUCTION" : requestedEnvironment;
         var apiVersion = command.ApiVersion.Trim();
         if (InvalidApiVersion(platform, apiVersion) is { } apiVersionError) return apiVersionError;
-        if (string.IsNullOrWhiteSpace(command.DisplayName) || string.IsNullOrWhiteSpace(command.ExternalStoreId) || platform == PlatformCodes.Trendyol
-            && string.IsNullOrWhiteSpace(command.UserAgentIdentity)) return Invalid<ConnectionView>("connection",
-            "Ad ve mağaza kapsamı; Trendyol için ayrıca User-Agent kimliği zorunludur.");
-        // Owner decision: a format other than "SatıcıID - FirmaAdı" is only a warning. An identity that cannot be sent
-        // as a header at all (Turkish letters, control characters) is refused, since every request would fail.
-        if (platform == PlatformCodes.Trendyol && !TrendyolUserAgentPolicy.IsHeaderSafe(command.UserAgentIdentity!.Trim())) return Invalid<ConnectionView>("userAgentIdentity", UnsendableUserAgentMessage);
+        if (string.IsNullOrWhiteSpace(command.DisplayName) || string.IsNullOrWhiteSpace(command.ExternalStoreId)) return Invalid<ConnectionView>("connection", "Ad ve mağaza kapsamı zorunludur.");
         var externalStoreId = platform == PlatformCodes.Shopify ? NormalizeShopifyStore(command.ExternalStoreId) : command.ExternalStoreId.Trim();
         if (platform == PlatformCodes.Shopify && externalStoreId is null) return Invalid<ConnectionView>("externalStoreId", "Shopify mağaza adı kısa ad veya myshopify.com adresi olarak girilmelidir.");
-        if (platform == PlatformCodes.Shopify && string.IsNullOrWhiteSpace(command.ShopifyAccessToken)) return Invalid<ConnectionView>("shopifyAccessToken", "Shopify uygulama tokenı zorunludur.");
-        if (platform == PlatformCodes.Hepsiburada && string.IsNullOrWhiteSpace(command.HepsiburadaIntegratorUsername)) return Invalid<ConnectionView>("hepsiburadaIntegratorUsername", "Hepsiburada entegratör kullanıcı adı zorunludur.");
+        // The User-Agent of every request starts with it, and Trendyol refuses one that is not the seller's number.
+        if (platform == PlatformCodes.Trendyol && !externalStoreId!.All(char.IsAsciiDigit)) return Invalid<ConnectionView>("externalStoreId", "Trendyol Satıcı ID yalnız rakamlardan oluşur.");
+        var shopify = platform == PlatformCodes.Shopify ? ShopifyCredential(command.ShopifyAccessToken, command.ShopifyClientId, command.ShopifyClientSecret) : null;
+        if (platform == PlatformCodes.Shopify && shopify is null) return ShopifyCredentialMissing();
         if (platform == PlatformCodes.Hepsiburada && string.IsNullOrWhiteSpace(command.HepsiburadaServiceKey)) return Invalid<ConnectionView>("hepsiburadaServiceKey", "Hepsiburada servis anahtarı zorunludur.");
         if (platform == PlatformCodes.N11 && string.IsNullOrWhiteSpace(command.N11AppKey)) return Invalid<ConnectionView>("n11AppKey", "N11 API anahtarı (App Key) zorunludur.");
         if (platform == PlatformCodes.N11 && string.IsNullOrWhiteSpace(command.N11AppSecret)) return Invalid<ConnectionView>("n11AppSecret", "N11 API şifresi (App Secret) zorunludur.");
@@ -79,9 +76,9 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
             ApiVersion = platform == PlatformCodes.Trendyol ? "V2" : platform == PlatformCodes.Shopify ? "2026-10" : platform == PlatformCodes.Hepsiburada ? "V1.0" : platform is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm
                 ? "V1" : "1.0.0",
             Status = "DRAFT",
-            SettingsJson = platform == PlatformCodes.Trendyol ? JsonSerializer.Serialize(new ConnectionSettings(command.UserAgentIdentity!.Trim(), false, true))
-                : platform == PlatformCodes.Shopify ? JsonSerializer.Serialize(new ShopifyConnectionSettings(false, true)) : platform == PlatformCodes.Hepsiburada
-                ? JsonSerializer.Serialize(new HepsiburadaConnectionSettings(false, true)) : platform == PlatformCodes.N11
+            SettingsJson = platform == PlatformCodes.Trendyol ? JsonSerializer.Serialize(new ConnectionSettings(TrendyolUserAgentPolicy.For(externalStoreId!), false, false))
+                : platform == PlatformCodes.Shopify ? JsonSerializer.Serialize(new ShopifyConnectionSettings(false, false)) : platform == PlatformCodes.Hepsiburada
+                ? JsonSerializer.Serialize(new HepsiburadaConnectionSettings(false, false)) : platform == PlatformCodes.N11
                 ? JsonSerializer.Serialize(new N11ConnectionSettings(false)) : platform == PlatformCodes.Pazarama
                 ? JsonSerializer.Serialize(new PazaramaConnectionSettings(false)) : platform == PlatformCodes.PttAvm
                 ? JsonSerializer.Serialize(new PttAvmConnectionSettings(false))
@@ -92,15 +89,14 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         AddCapabilities(tenantId, connection, platform, environment);
         if (platform == PlatformCodes.Shopify)
         {
-            var accessToken = command.ShopifyAccessToken!.Trim();
             db.PlatformCredentials.Add(new PlatformCredential
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantId,
                 ConnectionId = connection.Id,
-                CredentialType = "SHOPIFY_ACCESS_TOKEN",
-                ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, connection.Id, JsonSerializer.Serialize(new ShopifyCredentialPayload(accessToken))),
-                MaskedHint = Mask(accessToken),
+                CredentialType = shopify!.Type,
+                ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, connection.Id, shopify.Payload),
+                MaskedHint = Mask(shopify.Shown),
                 CreatedAt = now,
                 Version = 1
             });
@@ -113,7 +109,7 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
                 TenantId = tenantId,
                 ConnectionId = connection.Id,
                 CredentialType = "BASIC",
-                ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, connection.Id, JsonSerializer.Serialize(new CredentialPayload(command.HepsiburadaIntegratorUsername!.Trim(), command.HepsiburadaServiceKey!))),
+                ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, connection.Id, JsonSerializer.Serialize(new CredentialPayload(IntegratorIdentity.HepsiburadaUsername, command.HepsiburadaServiceKey!))),
                 MaskedHint = Mask(externalStoreId!),
                 CreatedAt = now,
                 Version = 1
@@ -168,6 +164,24 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, platform is PlatformCodes.Shopify or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm));
     }
 
+    // The Shopify app's credential as it is stored: its Client ID and Client Secret (a token of 24 hours is asked for with them,
+    // ShopifyAuthenticationHandler), or the lasting token of an older app. Null when neither is whole.
+    private static ShopifyAppCredential? ShopifyCredential(string? accessToken, string? clientId, string? clientSecret)
+    {
+        if (!string.IsNullOrWhiteSpace(accessToken)) return new("SHOPIFY_ACCESS_TOKEN", JsonSerializer.Serialize(new { AccessToken = accessToken.Trim() }), accessToken.Trim());
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret)) return null;
+        return new("SHOPIFY_CLIENT_CREDENTIALS", JsonSerializer.Serialize(new { ClientId = clientId.Trim(), ClientSecret = clientSecret.Trim() }), clientId.Trim());
+    }
+
+    // Shown: what the masked hint is made of, never the secret.
+    private sealed record ShopifyAppCredential(string Type, string Payload, string Shown)
+    {
+        public override string ToString() => nameof(ShopifyAppCredential);
+    }
+
+    private static ServiceResult<ConnectionView> ShopifyCredentialMissing() =>
+        Invalid<ConnectionView>("shopifyClientId", "Shopify uygulamasının Client ID ve Client Secret bilgisi ya da uygulama tokenı zorunludur.");
+
     // The pinned API version each platform's connection is created with; null when the typed version is the pinned one.
     private static ServiceResult<ConnectionView>? InvalidApiVersion(string platform, string apiVersion)
     {
@@ -213,11 +227,10 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
         if (connection.PlatformCode == PlatformCodes.Trendyol && (string.IsNullOrWhiteSpace(command.ApiKey) || string.IsNullOrWhiteSpace(command.ApiSecret))) return Invalid<ConnectionView>("credential",
             "Trendyol API kimliği ve gizli anahtarı zorunludur.");
-        var hepsiburadaIntegratorUsername = command.HepsiburadaIntegratorUsername ?? command.ApiKey;
         var hepsiburadaServiceKey = command.HepsiburadaServiceKey ?? command.ApiSecret;
-        if (connection.PlatformCode == PlatformCodes.Hepsiburada && string.IsNullOrWhiteSpace(hepsiburadaIntegratorUsername)) return Invalid<ConnectionView>("hepsiburadaIntegratorUsername", "Hepsiburada entegratör kullanıcı adı zorunludur.");
         if (connection.PlatformCode == PlatformCodes.Hepsiburada && string.IsNullOrWhiteSpace(hepsiburadaServiceKey)) return Invalid<ConnectionView>("hepsiburadaServiceKey", "Hepsiburada servis anahtarı zorunludur.");
-        if (connection.PlatformCode == PlatformCodes.Shopify && string.IsNullOrWhiteSpace(command.ShopifyAccessToken)) return Invalid<ConnectionView>("shopifyAccessToken", "Shopify uygulama tokenı zorunludur.");
+        var shopifyRotated = connection.PlatformCode == PlatformCodes.Shopify ? ShopifyCredential(command.ShopifyAccessToken, command.ShopifyClientId, command.ShopifyClientSecret) : null;
+        if (connection.PlatformCode == PlatformCodes.Shopify && shopifyRotated is null) return ShopifyCredentialMissing();
         if (connection.PlatformCode == PlatformCodes.N11
             && (string.IsNullOrWhiteSpace(command.ApiKey)
                 || string.IsNullOrWhiteSpace(command.ApiSecret))) return Invalid<ConnectionView>("credential",
@@ -255,8 +268,8 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         var payload = connection.PlatformCode switch
         {
             PlatformCodes.Trendyol => JsonSerializer.Serialize(new CredentialPayload(command.ApiKey!, command.ApiSecret!)),
-            PlatformCodes.Hepsiburada => JsonSerializer.Serialize(new CredentialPayload(hepsiburadaIntegratorUsername!.Trim(), hepsiburadaServiceKey!)),
-            PlatformCodes.Shopify => JsonSerializer.Serialize(new ShopifyCredentialPayload(command.ShopifyAccessToken!.Trim())),
+            PlatformCodes.Hepsiburada => JsonSerializer.Serialize(new CredentialPayload(IntegratorIdentity.HepsiburadaUsername, hepsiburadaServiceKey!)),
+            PlatformCodes.Shopify => shopifyRotated!.Payload,
             PlatformCodes.N11 => JsonSerializer.Serialize(new CredentialPayload(n11RotatedKey!, n11RotatedSecret!)),
             PlatformCodes.Pazarama => JsonSerializer.Serialize(new CredentialPayload(pazaramaRotatedId!, pazaramaRotatedSecret!)),
             PlatformCodes.PttAvm => JsonSerializer.Serialize(new PttAvmCredentialPayload(pttAvmRotatedUsername!, pttAvmRotatedPassword!)),
@@ -266,14 +279,14 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         {
             PlatformCodes.Trendyol => Mask(command.ApiKey!),
             PlatformCodes.Hepsiburada => Mask(connection.ExternalStoreId.Trim()),
-            PlatformCodes.Shopify => Mask(command.ShopifyAccessToken!.Trim()),
+            PlatformCodes.Shopify => Mask(shopifyRotated!.Shown),
             PlatformCodes.N11 => Mask(n11RotatedKey!),
             PlatformCodes.Pazarama => Mask(pazaramaRotatedId!),
             PlatformCodes.PttAvm => Mask(pttAvmRotatedUsername!),
             _ => MaskEmail(efaturamCredential!.Email!)
         };
         var credentialType = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada ? "BASIC" : connection.PlatformCode == PlatformCodes.Shopify
-            ? "SHOPIFY_ACCESS_TOKEN" : connection.PlatformCode == PlatformCodes.N11 ? "APP_KEY_SECRET" : connection.PlatformCode == PlatformCodes.Pazarama
+            ? shopifyRotated!.Type : connection.PlatformCode == PlatformCodes.N11 ? "APP_KEY_SECRET" : connection.PlatformCode == PlatformCodes.Pazarama
             ? "CLIENT_CREDENTIALS" : connection.PlatformCode == PlatformCodes.PttAvm ? "USERNAME_PASSWORD" : "EMAIL_PASSWORD";
         db.PlatformCredentials.Add(new PlatformCredential
         {

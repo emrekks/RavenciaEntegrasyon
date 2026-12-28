@@ -55,6 +55,22 @@ public sealed class ShopifyAdapterRequestTests
         Assert.Equal((AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode), (handler.TokenRequestFailure!.Class, handler.TokenRequestFailure.Code));
     }
 
+    // The two refusals the seller has to act on in Shopify, not by copying the keys again; any other stays "invalid credentials".
+    [Theory]
+    [InlineData("""{"error":"shop_not_permitted","error_description":"Client credentials cannot be performed on this shop."}""", "SHOPIFY_SHOP_NOT_PERMITTED")]
+    [InlineData("""{"error":"application_cannot_be_found"}""", "SHOPIFY_APP_NOT_FOUND")]
+    [InlineData("""{"error":"invalid_client"}""", null)]
+    [InlineData("<html>Oauth error</html>", null)]
+    public async Task ARefusedTokenRequestSaysWhatShopifyWants(string body, string? code)
+    {
+        var http = new Contracts.CannedHttp(HttpStatusCode.BadRequest, body);
+        var handler = new ShopifyAuthenticationHandler(null!, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), http, NullLogger<ShopifyAuthenticationHandler>.Instance, new ShopifyTokenCache(TimeProvider.System));
+
+        Assert.Null(await handler.RequestTokenAsync(ConnectionId, "fake-shop", new(null, "fake-id", "fake-secret"), CancellationToken.None));
+        Assert.Equal(code, handler.TokenRequestFailure?.Code);
+        if (code is not null) Assert.Equal((AdapterErrorClass.Authentication, 400), (handler.TokenRequestFailure!.Class, handler.TokenRequestFailure.HttpStatus));
+    }
+
     [Fact]
     public async Task InventoryWriteSendsTheIdempotentInventorySetQuantitiesMutation()
     {

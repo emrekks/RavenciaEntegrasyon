@@ -16,7 +16,7 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   the switches off and no call goes to Trendyol (`IntegrationRuntimePolicy.AllowsManualWrite`, `TrendyolHttpClient.CanWrite`).
   With them on the stage behaviour is unchanged (stage host, seller 2738 fixtures, the probes).
 - `Authorization: Basic base64(ApiKey:ApiSecret)`; `User-Agent: "{sellerId} - {IntegratorName}"`, ASCII only — a
-  missing User-Agent is a 403; `storeFrontCode` header, default `TR`. Seller id = `ExternalStoreId`, in the path.
+  missing User-Agent is a 403; the server writes it for a new connection (`TrendyolUserAgentPolicy.For`), never the user; `storeFrontCode` header, default `TR`. Seller id = `ExternalStoreId`, in the path.
 
 ## Limits
 - Docs: 50 requests per endpoint per 10 s, the 51st gets 429 `too.many.requests`. Code: 50 per 10 s per seller and

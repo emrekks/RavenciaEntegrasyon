@@ -319,6 +319,57 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // The seller renews the app's Client Secret and saves it here: Shopify signs with the old one until it is revoked and with the new
+    // one from then on. Both are accepted, also after the webhook is opened anew.
+    [PostgreSqlFact]
+    public async Task AReplacedShopifyClientSecret_KeepsTheWebhookVerifying()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-shopify-rotated", "SHOPIFY");
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None, "shpss_old")).Error);
+                Assert.Equal((true, false), (await VerifiesAsync("shpss_old"), await VerifiesAsync("shpss_new")));
+                db.PlatformCredentials.Add(new PlatformCredential
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = context.TenantId,
+                    ConnectionId = context.ConnectionId,
+                    CredentialType = "SHOPIFY_CLIENT_CREDENTIALS",
+                    ProtectedPayload = BoundSecret.ProtectForConnection(context.DataProtection.CreateProtector(BoundSecret.CredentialPurpose), context.TenantId, context.ConnectionId, """{"ClientId":"id","ClientSecret":"shpss_new"}"""),
+                    MaskedHint = "••id",
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((true, true, false), (await VerifiesAsync("shpss_old"), await VerifiesAsync("shpss_new"), await VerifiesAsync("shpss_other")));
+
+            context.Port.ShopifyRemovedAll = true;
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None));
+            Assert.Equal((true, true, false), (await VerifiesAsync("shpss_old"), await VerifiesAsync("shpss_new"), await VerifiesAsync("shpss_other")));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext()) await db.PlatformCredentials.Where(x => x.TenantId == context.TenantId).ExecuteDeleteAsync();
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+
+        async Task<bool> VerifiesAsync(string secret)
+        {
+            await using var db = fixture.CreateContext();
+            var subscription = await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.Status == "ACTIVE");
+            var body = System.Text.Encoding.UTF8.GetBytes("""{"id":1}""");
+            var headers = new Dictionary<string, string>
+            {
+                ["X-Shopify-Topic"] = "orders/updated",
+                ["X-Shopify-Hmac-Sha256"] = Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret), body))
+            };
+            return (await new MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyWebhookVerifier(db, context.DataProtection).VerifyAsync(body, headers, context.ConnectionId, subscription.Id, CancellationToken.None)).IsSuccess;
+        }
+    }
+
     // Webhook'u Kapat on a Pasif Shopify connection retires the definition Pasife Al kept: activation opens nothing.
     [PostgreSqlFact]
     public async Task ClosingAPassiveConnectionsShopifyWebhook_DoesNotOpenItAgainOnActivation()
@@ -760,7 +811,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, open ? WritesOn : """{"ExternalWritesEnabled":false}"""));
     }
 
-    private sealed record WebhookPauseContext(Guid TenantId, Guid ConnectionId, SwitchableWebhookPort Port, Func<AppDbContext, InstantNotificationService> Notifications, Func<AppDbContext, MarketplaceConnectionService> Connections);
+    private sealed record WebhookPauseContext(Guid TenantId, Guid ConnectionId, SwitchableWebhookPort Port, Func<AppDbContext, InstantNotificationService> Notifications, Func<AppDbContext, MarketplaceConnectionService> Connections, EphemeralDataProtectionProvider DataProtection);
 
     private async Task<WebhookPauseContext> SeedWebhookPauseAsync(string code, string platformCode)
     {
@@ -784,7 +835,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         var hasher = new TokenHasher(new byte[32]);
         InstantNotificationService Notifications(AppDbContext db) => new(db, port, hasher, dataProtection, configuration, fixture.TimeProvider, NullLogger<InstantNotificationService>.Instance);
         MarketplaceConnectionService Connections(AppDbContext db) => new(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, hasher, fixture.TimeProvider, configuration, Notifications(db));
-        return new(tenant.Id, connection.Id, port, Notifications, Connections);
+        return new(tenant.Id, connection.Id, port, Notifications, Connections, dataProtection);
     }
 
     private static Task<long> VersionAsync(AppDbContext db, WebhookPauseContext context) =>

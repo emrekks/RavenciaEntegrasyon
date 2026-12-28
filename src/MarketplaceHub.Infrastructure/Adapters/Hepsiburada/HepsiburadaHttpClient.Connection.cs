@@ -37,7 +37,8 @@ public sealed partial class HepsiburadaHttpClient
                 {
                     return AdapterResult<ConnectionIdentity>
                         .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIALS_REJECTED",
-                            "Hepsiburada canlı sipariş servisi entegratör kullanıcı adıyla da mağaza ID’siyle de kimlik doğrulamasını reddetti. Aynı aktif entegratör kaydının güncel canlı servis anahtarını ve mağaza yetkisini kontrol edin.",
+                            "Hepsiburada canlı sipariş servisi entegratör kullanıcı adıyla da mağaza ID’siyle de kimlik doğrulamasını reddetti. Aynı aktif entegratör kaydının güncel canlı servis anahtarını ve mağaza yetkisini kontrol edin. "
+                            + "Entegratörü yeni eklediyseniz yetkinin işlemesi 2 saat kadar sürebilir; 2 saat sonra yeniden deneyin.",
                             (int)HttpStatusCode.Unauthorized, alternateResult.Error.RetryAfter, alternateResult.Error.RemoteRequestId),
                             alternateResult.RateLimit ?? result.RateLimit);
                 }
