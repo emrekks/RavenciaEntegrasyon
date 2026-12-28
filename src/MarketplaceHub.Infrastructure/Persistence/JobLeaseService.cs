@@ -560,9 +560,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // attempt, and a duplicate insert that keeps coming back goes to review.
         (result, job.ConflictCount) = MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.Apply(result, job.ConflictCount);
         if (result.BackOffConnection && job.ConnectionId is { } backoffConnectionId)
-        {
             await RecordConnectionBackoffAsync(backoffConnectionId, LockGroupOf(job), now, result, cancellationToken);
-        }
 
         // A deferred job never ran, so its attempt is refunded. Jobs deferred for over a day fall
         // back to normal attempt accounting so a permanently busy lock cannot loop forever. A finished
