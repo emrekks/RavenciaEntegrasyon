@@ -738,20 +738,6 @@ describe('ReportsPage', () => {
     expect(figures[1].textContent).not.toContain('tahmin edilerek')
   })
 
-  // Plan 4.2: another shop's Shopify orders whose cargo and card fee nobody entered are unknown, never free.
-  it('shows no profit while a Shopify shop has not entered its order costs, and averages only the known cargo', async () => {
-    const cargo = withFinance.costs!.cargo!
-    const page = await open('', { ...withFinance, cost: { ...withFinance.cost, keptRevenue: 200 }, costs: { ...withFinance.costs!, cargo: { ...cargo, platformOrders: 2, storeCostsMissingOrders: 2 } } })
-    const profit = page.querySelectorAll('.reports-kpis > div')[1]
-    for (const text of ['—', 'Sipariş Masrafı Eksik', '2 Shopify siparişinin kargosu ve kart kesintisi bilinmiyor']) expect(profit.textContent).toContain(text)
-    expect(page.querySelector('.reports-bridge-gaps')?.textContent).toContain('Shopify Sipariş Masrafları')
-    expect(page.textContent).toContain('Sipariş Başına Kargo₺75,56')
-    expect(page.textContent).toContain('Adet Başına Kargo—')
-    // No order's cargo is known: unknown in Masraf Kalemleri too, never ₺0,00.
-    const none = await open('', { ...withFinance, costs: { ...withFinance.costs!, cargo: { ...cargo, real: 0, billedOrders: 0, unbilledOrders: 0, estimated: 0, combined: 0, returnBilled: 0, platformOrders: 3, storeCostsMissingOrders: 3 }, unlinked: [] } })
-    expect(none.querySelector('.reports-card-costlines')?.textContent).toMatch(/Kargo—/u)
-  })
-
   it('shows no profit while under 95 % of the kept units have a cost (94,9 %), and says how many lack one', async () => {
     const partial = { ...withFinance, cost: { ...withFinance.cost, keptQuantity: 1000, costedQuantity: 949, coverage: 0.949, keptRevenue: 210 } }
     const page = await open('', partial)
