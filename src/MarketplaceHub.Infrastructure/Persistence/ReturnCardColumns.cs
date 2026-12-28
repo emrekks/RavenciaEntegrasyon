@@ -109,9 +109,12 @@ public static class ReturnCardColumns
     private static async Task AfterSaveAsync(AppDbContext db, IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> claims, CancellationToken cancellationToken)
     {
         if (claims.Count == 0) return;
-        var tenantIds = claims.Select(key => key.TenantId).Distinct().ToArray();
-        var claimIds = claims.Select(key => key.ClaimId).Distinct().ToArray();
-        await RefreshAsync(db, db.ReturnClaims.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.Id)), cancellationToken);
+        foreach (var own in claims.GroupBy(key => key.TenantId))
+        {
+            using var part = db.ServeTenantIfNone(own.Key);
+            var (tenantId, claimIds) = (own.Key, own.Select(key => key.ClaimId).Distinct().ToArray());
+            await RefreshAsync(db, db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.Id)), cancellationToken);
+        }
     }
 
     // ARC-002: the save's two steps (SaveHooks.ReturnCardColumnsBefore / After), each under GuardAsync; AppDbContext only hands
@@ -172,26 +175,30 @@ public static class ReturnCardColumns
     {
         var batch = await claims.Select(x => new { x.Id, x.TenantId, x.Status, x.LastRemoteModifiedAt, x.TabGroup, x.CardSplit, x.ApprovedAt, x.CustomerRequest, x.ResolvedWith }).ToListAsync(cancellationToken);
         if (batch.Count == 0) return (0, 0, 0, null);
-        var tenantIds = batch.Select(x => x.TenantId).Distinct().ToArray();
-        var claimIds = batch.Select(x => x.Id).ToArray();
-        var lines = (await db.ReturnLines.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.ClaimId))
-                .Select(x => new { x.ClaimId, x.RawStatus }).ToListAsync(cancellationToken))
-            .ToLookup(x => x.ClaimId, x => x.RawStatus);
-        var approvals = await db.ReturnDecisions.AsNoTracking()
-            .Where(x => tenantIds.Contains(x.TenantId) && claimIds.Contains(x.ClaimId) && x.Action == ApproveAction && x.Status == Succeeded)
-            .GroupBy(x => x.ClaimId).Select(group => new { ClaimId = group.Key, CompletedAt = group.Max(x => x.CompletedAt) })
-            .ToDictionaryAsync(x => x.ClaimId, x => x.CompletedAt, cancellationToken);
         var (written, lost) = (0, 0);
-        foreach (var row in batch)
+        foreach (var own in batch.GroupBy(x => x.TenantId))
         {
-            var (tabGroup, cardSplit, approvedAt) = Values(row.Status, row.LastRemoteModifiedAt, lines[row.Id].ToList(), approvals.GetValueOrDefault(row.Id), ReturnCustomerRequestPolicy.ExchangeMade(row.CustomerRequest, row.ResolvedWith));
-            if (row.TabGroup == tabGroup && row.CardSplit == cardSplit && row.ApprovedAt == approvedAt) continue;
-            var (status, remoteModifiedAt, oldTab, oldSplit, oldApproved, request, resolved) = (row.Status, row.LastRemoteModifiedAt, row.TabGroup, row.CardSplit, row.ApprovedAt, row.CustomerRequest, row.ResolvedWith);
-            var updated = await db.ReturnClaims
-                .Where(x => x.TenantId == row.TenantId && x.Id == row.Id && x.Status == status && x.LastRemoteModifiedAt == remoteModifiedAt
-                    && x.TabGroup == oldTab && x.CardSplit == oldSplit && x.ApprovedAt == oldApproved && x.CustomerRequest == request && x.ResolvedWith == resolved)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.TabGroup, tabGroup).SetProperty(x => x.CardSplit, cardSplit).SetProperty(x => x.ApprovedAt, approvedAt), cancellationToken);
-            if (updated > 0) written += updated; else lost++;
+            using var part = db.ServeTenantIfNone(own.Key);
+            var tenantId = own.Key;
+            var claimIds = own.Select(x => x.Id).ToArray();
+            var lines = (await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId))
+                    .Select(x => new { x.ClaimId, x.RawStatus }).ToListAsync(cancellationToken))
+                .ToLookup(x => x.ClaimId, x => x.RawStatus);
+            var approvals = await db.ReturnDecisions.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId) && x.Action == ApproveAction && x.Status == Succeeded)
+                .GroupBy(x => x.ClaimId).Select(group => new { ClaimId = group.Key, CompletedAt = group.Max(x => x.CompletedAt) })
+                .ToDictionaryAsync(x => x.ClaimId, x => x.CompletedAt, cancellationToken);
+            foreach (var row in own)
+            {
+                var (tabGroup, cardSplit, approvedAt) = Values(row.Status, row.LastRemoteModifiedAt, lines[row.Id].ToList(), approvals.GetValueOrDefault(row.Id), ReturnCustomerRequestPolicy.ExchangeMade(row.CustomerRequest, row.ResolvedWith));
+                if (row.TabGroup == tabGroup && row.CardSplit == cardSplit && row.ApprovedAt == approvedAt) continue;
+                var (status, remoteModifiedAt, oldTab, oldSplit, oldApproved, request, resolved) = (row.Status, row.LastRemoteModifiedAt, row.TabGroup, row.CardSplit, row.ApprovedAt, row.CustomerRequest, row.ResolvedWith);
+                var updated = await db.ReturnClaims
+                    .Where(x => x.TenantId == row.TenantId && x.Id == row.Id && x.Status == status && x.LastRemoteModifiedAt == remoteModifiedAt
+                        && x.TabGroup == oldTab && x.CardSplit == oldSplit && x.ApprovedAt == oldApproved && x.CustomerRequest == request && x.ResolvedWith == resolved)
+                    .ExecuteUpdateAsync(set => set.SetProperty(x => x.TabGroup, tabGroup).SetProperty(x => x.CardSplit, cardSplit).SetProperty(x => x.ApprovedAt, approvedAt), cancellationToken);
+                if (updated > 0) written += updated; else lost++;
+            }
         }
         return (batch.Count, written, lost, batch[^1].Id);
     }
@@ -203,6 +210,7 @@ public static class ReturnCardColumns
         var stale = new List<Guid>();
         foreach (var tenantId in await db.ReturnClaims.AcrossTenants("ReturnClaim@ReturnCardColumns.StaleTenantsAsync").AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken))
         {
+            using var part = db.ServeTenant(tenantId);
             var rawStatuses = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.RawStatus).Distinct().ToListAsync(cancellationToken);
             var (accepted, waiting, blank) = ReturnQueryService.SplitLineStatusSets(rawStatuses);
             if (await Stale(db, tenantId, accepted, waiting, blank).AnyAsync(cancellationToken)) stale.Add(tenantId);

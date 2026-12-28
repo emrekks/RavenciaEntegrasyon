@@ -5,6 +5,7 @@ src/MarketplaceHub.Application/CatalogKeyNormalizer.cs
 src/MarketplaceHub.Application/ProductFamilyColorOrder.cs
 src/MarketplaceHub.Application/ProductFamilyNewColorCard.cs
 src/MarketplaceHub.Application/ProductFamilySharedFields.cs
+src/MarketplaceHub.Application/TenantContext.cs
 src/MarketplaceHub.Domain/CatalogModels.cs
 src/MarketplaceHub.Domain/ReturnModels.cs
 src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs

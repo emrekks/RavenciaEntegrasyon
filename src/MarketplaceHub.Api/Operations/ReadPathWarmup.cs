@@ -90,7 +90,7 @@ public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplication
     internal static Task<IReadOnlyList<Guid>> TenantsAsync(IServiceProvider services, CancellationToken cancellationToken) =>
         services.GetRequiredService<ReadWarmupTenants>().ListAsync(MaxTenants, cancellationToken);
 
-    // One read after the other, each in a scope of its own (a request's lifetime): a failed read leaves the others alone.
+    // One read after the other, each in a scope of its own that serves the tenant (a request's lifetime): a failed read leaves the others alone.
     internal static async Task<Outcome> RunAsync(IServiceScopeFactory scopes, Func<IServiceProvider, CancellationToken, Task<IReadOnlyList<Guid>>> tenantsOf,
         IReadOnlyList<Read> reads, ILogger logger, CancellationToken cancellationToken)
     {
@@ -103,7 +103,7 @@ public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplication
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    await using var scope = scopes.CreateAsyncScope();
+                    await using var scope = scopes.CreateTenantScope(tenantId);
                     await read.Run(scope.ServiceProvider, tenantId, cancellationToken);
                     succeeded++;
                 }

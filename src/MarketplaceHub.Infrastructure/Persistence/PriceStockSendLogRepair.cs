@@ -51,13 +51,13 @@ internal static class PriceStockSendLogRepair
             // looked up by the row's own tenant, so the answer is the same.
             var tenantIds = rows.Select(x => x.TenantId).Distinct().ToArray();
             var jobIds = rows.Select(x => x.JobId).Distinct().ToArray();
-            var jobs = (await db.IntegrationJobs.AsNoTracking()
+            var jobs = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@PriceStockSendLogRepair.RunAsync").AsNoTracking()
                     .Where(x => tenantIds.Contains(x.TenantId) && jobIds.Contains(x.Id) && x.JobType == MarketplaceJobTypes.PriceInventorySync)
                     .Select(x => new JobFacts(x.Id, x.TenantId, x.Status, x.CompletedAt, x.CreatedAt, x.LastErrorCode, x.PayloadJson))
                     .ToListAsync(cancellationToken))
                 .ToDictionary(x => (x.TenantId, x.Id));
             var offerIds = rows.Select(x => x.OfferId).Distinct().ToArray();
-            var offers = (await db.ChannelOffers.AsNoTracking()
+            var offers = (await db.ChannelOffers.AcrossTenants("ChannelOffer@PriceStockSendLogRepair.RunAsync").AsNoTracking()
                     .Where(x => tenantIds.Contains(x.TenantId) && offerIds.Contains(x.Id))
                     .Select(x => new OfferFacts(x.Id, x.TenantId, x.LastSentCode, x.LastSentQuantity, x.LastSentSalePrice, x.LastSentListPrice, x.LastSentAt))
                     .ToListAsync(cancellationToken))

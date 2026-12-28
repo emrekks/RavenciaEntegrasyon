@@ -86,6 +86,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         var total = new Counter();
         foreach (var tenantId in await TenantGate.OpenTenants(db).Select(x => x.Id).ToListAsync(cancellationToken))
         {
+            using var part = db.ServeTenant(tenantId);
             tenant = tenantId;
             for (var attempt = 1; attempt <= MaxAttempts; attempt++)
             {

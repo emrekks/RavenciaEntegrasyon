@@ -99,6 +99,7 @@ public static class ScheduledReadSupersession
         var retried = 0;
         foreach (var group in waiting.GroupBy(x => (x.TenantId, ConnectionId: x.ConnectionId!.Value, x.JobType)))
         {
+            using var part = db.ServeTenant(group.Key.TenantId);
             var latest = await db.IntegrationJobs.AsNoTracking()
                 .Where(x => x.TenantId == group.Key.TenantId && x.ConnectionId == group.Key.ConnectionId && x.JobType == group.Key.JobType && x.Status == JobStatus.Succeeded)
                 .OrderByDescending(x => x.CreatedAt)
@@ -187,6 +188,7 @@ public static class ScheduledReadSupersession
         foreach (var group in failed.Select(x => (Job: x, Target: ReferenceTargetOf(x.PayloadJson))).Where(x => x.Target is not null)
                      .GroupBy(x => (x.Job.TenantId, x.Job.ConnectionId, x.Job.JobType, x.Target!.ResourceType, x.Target.ParentExternalId), x => x.Job))
         {
+            using var part = db.ServeTenant(group.Key.TenantId);
             var since = group.Min(x => x.CreatedAt);
             var resource = $"\"{group.Key.ResourceType}\"";
             var parent = group.Key.ParentExternalId is { } id ? $"\"{id}\"" : null;
@@ -231,6 +233,7 @@ public static class ScheduledReadSupersession
         var byTenant = new Dictionary<Guid, int>();
         foreach (var series in failed.GroupBy(x => (x.TenantId, x.ConnectionId, x.JobType, Series: Series(x.JobDedupKey))))
         {
+            using var part = db.ServeTenant(series.Key.TenantId);
             var prefix = series.Key.Series + ":";
             var successes = await db.IntegrationJobs.AsNoTracking()
                 .Where(x => x.TenantId == series.Key.TenantId && x.ConnectionId == series.Key.ConnectionId && x.JobType == series.Key.JobType

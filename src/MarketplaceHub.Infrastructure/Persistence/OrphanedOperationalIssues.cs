@@ -380,7 +380,7 @@ public static class OrphanedOperationalIssues
         var after = Guid.Empty;
         for (var batch = 0; batch < maxBatches; batch++)
         {
-            var open = await db.OperationalIssues.AsNoTracking()
+            var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@OrphanedOperationalIssues.ResolveClearedOffersAsync").AsNoTracking()
                 .Where(x => x.Status != IssueStatus.Resolved && x.TenantId != null && (tenantId == null || x.TenantId == tenantId)
                     && ClearedCodes.Contains(x.Code) && x.DedupeKey.StartsWith(prefix) && x.Id > after)
                 .OrderBy(x => x.Id).Take(batchSize)
@@ -392,6 +392,7 @@ public static class OrphanedOperationalIssues
             var passed = new List<(Guid Id, Guid TenantId, string Code, string Summary)>();
             foreach (var tenant in keyed.GroupBy(issue => issue.TenantId))
             {
+                using var part = db.ServeTenant(tenant.Key);
                 var connectionIds = tenant.Select(issue => issue.Key!.Value.ConnectionId).Distinct().ToArray();
                 var variantIds = tenant.Select(issue => issue.Key!.Value.VariantId).Distinct().ToArray();
                 var platforms = await db.PlatformConnections.AsNoTracking()
@@ -424,6 +425,7 @@ public static class OrphanedOperationalIssues
             // tenant as well as its id (ARC-011): the issue was read with that tenant, so the same row is written.
             foreach (var (id, issueTenant, code, summary) in passed)
             {
+                using var part = db.ServeTenant(issueTenant);
                 var done = await db.OperationalIssues
                     .Where(x => x.TenantId == issueTenant && x.Id == id && x.Status != IssueStatus.Resolved && x.Code == code && x.Summary == summary)
                     .ExecuteUpdateAsync(setters => setters

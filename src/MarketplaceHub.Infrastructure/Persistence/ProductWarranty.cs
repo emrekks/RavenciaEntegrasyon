@@ -20,5 +20,5 @@ public static class ProductWarranty
     // to the card copies and the model records) judged by the card copies, which are no longer kept; it was retired with
     // them (automatic passes write none of the model fields), and the switch that brought it back was removed on 29 Nov 2026.
     public static Task<int> CountEmptyAsync(AppDbContext db, CancellationToken cancellationToken) =>
-        EffectiveCatalog.Products(db).CountAsync(x => x.WarrantyMonths == null && x.Status != ProductStatus.Draft, cancellationToken);
+        EffectiveCatalog.Products(db).AcrossTenants("Product@ProductWarranty.CountEmptyAsync").CountAsync(x => x.WarrantyMonths == null && x.Status != ProductStatus.Draft, cancellationToken);
 }

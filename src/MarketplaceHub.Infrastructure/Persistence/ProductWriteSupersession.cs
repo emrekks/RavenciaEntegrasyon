@@ -143,6 +143,7 @@ public static class ProductWriteSupersession
         var closed = 0;
         foreach (var product in failed.GroupBy(x => (x.TenantId, x.ConnectionId, x.JobType, x.ProductId)))
         {
+            using var part = db.ServeTenant(product.Key.TenantId);
             var productText = product.Key.ProductId.ToString("D");
             var earliest = product.Min(x => x.CreatedAt);
             // The payload names the product; the text match narrows the rows, the parsed id decides.
