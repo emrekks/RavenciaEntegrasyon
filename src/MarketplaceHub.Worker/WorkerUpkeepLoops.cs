@@ -171,6 +171,8 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             if (raised > 0) logger.LogInformation("Issue alerts: {Raised} bell notification(s) raised", raised);
             var blocked = await PlatformBlocks.TellHostAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
             if (blocked > 0) logger.LogWarning("Marketplace block: {Count} bell notice(s) written", blocked);
+            var platform = await scope.ServiceProvider.GetRequiredService<TenantHealthReader>().TellHostAsync(token);
+            if (platform > 0) logger.LogInformation("Workspaces: {Count} bell notice(s) written for the installation", platform);
             // The morning report of what the hourly stock check closed yesterday, once a day (ReconcileDigestNotices). The pass's last
             // step, in a scope of its own: a failure takes nothing from the steps above and is tried again in the next pass.
             await using var digestScope = scopeFactory.CreateAsyncScope();

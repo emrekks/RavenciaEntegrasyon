@@ -379,6 +379,37 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
 
     // Two worker copies on one queue, as live runs (Worker:Replicas=2): the same acceptance rules against today's figures as with
     // one copy, and both copies take work.
+    // Tenant plan 5.3: another workspace reads a catalogue of 50,000 products over fifteen stores with an own limit two and a half times
+    // the largest package's (six jobs). The installation's own jobs start as if it were alone: every kind of the room's figure
+    // (TenantHealthReader) within its five seconds. The same crowd without the share keeps them waiting, so the stream does press.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AWorkspaceReadingFiftyThousandProductsDoesNotDelayTheInstallation(int workers)
+    {
+        var problems = new List<string>();
+        var pressed = TimeSpan.Zero;
+        var shared = new ReplayOptions { Workers = workers, Host = "h0", JobLimits = new Dictionary<string, int> { ["big"] = 15 } };
+        foreach (var seed in ReplayStreams.Seeds)
+        {
+            static bool Own(ReplayAttempt attempt) => attempt.JobId < 100_000;
+            var alone = ByWorkType(await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.BigWorkspaceBeside(seed, crowded: false), shared), Own);
+            var crowd = await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.BigWorkspaceBeside(seed, crowded: true), shared);
+            var beside = ByWorkType(crowd, Own);
+            var unshared = ByWorkType(await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.BigWorkspaceBeside(seed, crowded: true), shared with { Host = null }), Own);
+            foreach (var (type, own) in beside.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+            {
+                Report($"{workers} kopya, tohum {seed}, {type}: tek başına {Seconds(alone[type].P95)}, yanında {Seconds(own.P95)}, paysız {Seconds(unshared[type].P95)} s");
+                if (own.P95 > TimeSpan.FromSeconds(5) && own.P95 > alone[type].P95 + TimeSpan.FromSeconds(1)) problems.Add($"{type} p95 {Seconds(own.P95)} s beside, {Seconds(alone[type].P95)} s alone (seed {seed})");
+            }
+            pressed = new[] { pressed, unshared.Values.Max(stats => stats.P95) }.Max();
+            // Held, not lost: the other workspace's work ends too.
+            if (crowd.NotFinished > 0) problems.Add($"{crowd.NotFinished} job(s) never finished (seed {seed})");
+        }
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
+        Assert.True(pressed > TimeSpan.FromSeconds(10), $"without the share the installation waited {Seconds(pressed)} s at most");
+    }
+
     [Fact] public Task TwoCopies_TwoStoresInitialImports() => AcceptTwoCopiesAsync(ReplayStreams.TwoInitialImports, NotCappedOwnWorkOf("n0", "n1"));
     [Fact] public Task TwoCopies_SixtyStores() => AcceptTwoCopiesAsync(ReplayStreams.SixtyStores);
     [Fact] public Task TwoCopies_StartWithThreeHundredDueJobs() => AcceptTwoCopiesAsync(ReplayStreams.StartBacklog, known: IdleSecondUserSlot);

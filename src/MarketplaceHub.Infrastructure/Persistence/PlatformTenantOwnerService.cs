@@ -16,7 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the workspace concerned. Opening is off until the installation says otherwise (OpeningKey).
 // The owner is a new account with a one-time password, or, when the e-mail has an account already, an invitation: nobody is added to a
 // workspace without accepting it (owner decision 16 Nov 2026).
-public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider timeProvider)
+public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider timeProvider, TenantHealthReader health)
 {
     public const string OpeningKey = "Platform:TenantOpeningEnabled";
     public const int NameLength = 160;
@@ -29,6 +29,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
     public async Task<PlatformOwnerResult> OpenAsync(Guid actorUserId, string displayName, string code, PlatformOwner owner, string reason, string correlationId, CancellationToken cancellationToken)
     {
         if (!IsOpeningOn(configuration)) return new(PlatformOwnerOutcome.OpeningIsOff);
+        if ((await health.RoomAsync(cancellationToken)).Full) return new(PlatformOwnerOutcome.NoRoom);
         var now = timeProvider.GetUtcNow();
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = code, DisplayName = displayName, CreatedAt = now, UpdatedAt = now };
         await using var scope = scopes.CreateTenantScope(tenant.Id);
@@ -163,6 +164,6 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 }
 
 public sealed record PlatformOwner(string Name, string Email);
-public enum PlatformOwnerOutcome { Done, OpeningIsOff, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken }
+public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken }
 // Invited: the e-mail had an account, which joins when it accepts; else Password, once. Refusal: Identity's codes.
 public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null);

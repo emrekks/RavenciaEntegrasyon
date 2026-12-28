@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // endpoints and the server's `tenant` commands. It reads each workspace in a scope of its own (CreateTenantScope), so no query here passes the
 // tenant filter, and it says how a workspace runs, never what it sells or to whom: no product, order, customer or invoice, and of a failure
 // its code only, since an error text may hold an order number or a buyer's name.
-public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration)
+public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration, TenantHealthReader health)
 {
     // The failures of the last days a workspace's detail counts.
     public static readonly TimeSpan ErrorWindow = TimeSpan.FromDays(7);
@@ -33,7 +33,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
         var closed = rows.Count(row => row.State == PlatformTenantStates.Closed);
-        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), rows);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -158,7 +158,7 @@ public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning }
 // workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
     DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName);
-public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);

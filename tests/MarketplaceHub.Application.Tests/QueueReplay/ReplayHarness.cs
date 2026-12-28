@@ -75,6 +75,9 @@ internal sealed record ReplayOptions(bool Signals = true, TimeSpan? LeaseLatency
     public DispatcherSettings Dispatcher { get; init; } = DispatcherSettings.Default;
     // Worker copies sharing the queue (Worker:Replicas).
     public int Workers { get; init; } = 1;
+    // The installation's own workspace: the others' jobs keep to their share (TenantJobShare, enforced), each to its limit in JobLimits. Null: no share.
+    public string? Host { get; init; }
+    public IReadOnlyDictionary<string, int> JobLimits { get; init; } = new Dictionary<string, int>();
 }
 
 // One attempt's measurement. StartDelay: eligible to started, less the time a job of the same type held the same store's lock
@@ -110,7 +113,7 @@ internal static class ReplayHarness
         try
         {
             var clock = new ReplayClock(Origin, pump);
-            var queue = new ReplayQueue(clock, options.Dispatcher) { NotifyGrace = options.NotifyDelay + TimeSpan.FromMilliseconds(15) };
+            var queue = new ReplayQueue(clock, options.Dispatcher, options.Host, options.JobLimits) { NotifyGrace = options.NotifyDelay + TimeSpan.FromMilliseconds(15) };
             var bus = new SignalBus(clock, options);
             Func<CancellationToken, IReplayRunner> create = token => model == ReplayModel.Dispatcher
                 ? options.Workers == 1 ? new DispatcherRunner(clock, queue, options, bus, 0, token)
@@ -333,7 +336,7 @@ internal static class ReplayHarness
                     foreach (var filter in lane.Filters)
                         if (queue.Lease(filter.MaximumPriority, filter.MinimumPriority, filter.IncludedJobTypes, filter.ExcludedJobTypes,
                             bulkheads.For(lane.Definition.Name, WorkerLanes.DefaultHotPriorityCeiling), cap.Cap > 0 ? cap : null,
-                            DispatcherLanes.DeferralFor(lane.Definition.Name, settings), fleetSlots?.GetValueOrDefault(lane.Definition.Name), copy) is { } job) return job;
+                            DispatcherLanes.DeferralFor(lane.Definition.Name, settings), fleetSlots?.GetValueOrDefault(lane.Definition.Name), copy, lane.Definition.Name) is { } job) return job;
                     return null;
                 },
                 async _ =>
@@ -577,8 +580,16 @@ internal sealed class ReplayClock(DateTimeOffset start, ReplayPump? pump = null)
 
 // The lease query's model (JobLeaseService.TryLeaseAsync and the census QueueHealthService.RunnableJobKindsAsync), the job
 // lifecycle (retries, backoffs, follow-ups, restarts) and what the replay measures.
-internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings)
+internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings, string? host = null, IReadOnlyDictionary<string, int>? jobLimits = null)
 {
+    private readonly Dictionary<Guid, int> limits = (jobLimits ?? new Dictionary<string, int>()).ToDictionary(entry => StoreGuid(entry.Key), entry => entry.Value);
+
+    // The other workspaces' running jobs, as TenantJobShare.RunningAsync reads them.
+    private List<TenantJobShare.Running> OthersRunning() => host is null ? [] : [.. running.Values.Where(job => job.Job.Tenant != host).GroupBy(job => (job.Job.Tenant, job.Lane))
+        .Select(group => new TenantJobShare.Running(StoreGuid(group.Key.Tenant), group.Key.Lane, group.Count(), [.. group.Where(job => job.Job.Connection is not null).Select(job => StoreGuid(job.Job.Connection!)).Distinct()]))];
+
+    private TenantJobShare ShareOf(string? lane) => host is null || lane is null ? TenantJobShare.None : TenantJobShare.Decide(lane, StoreGuid(host), OthersRunning(), limits);
+
     private static readonly TimeSpan Aging = TimeSpan.FromMinutes(15);
     // A job queued less than this ago may not be announced yet (the notification's delay): not counted as a wait behind others.
     public TimeSpan NotifyGrace { get; set; } = TimeSpan.FromMilliseconds(20);
@@ -702,13 +713,15 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
     }
 
     public Application.LeasedJob? Lease(int? maximumPriority, int? minimumPriority, IReadOnlyList<string> included, IReadOnlyList<string> excluded,
-        Application.JobBulkhead? bulkhead, Application.JobConnectionCap? cap, Application.JobDeferral? deferral, Application.JobLaneSlots? laneSlots = null, int copy = 0)
+        Application.JobBulkhead? bulkhead, Application.JobConnectionCap? cap, Application.JobDeferral? deferral, Application.JobLaneSlots? laneSlots = null, int copy = 0, string? lane = null)
     {
         leases++;
         // The lanes' running jobs over every worker copy (JobFleetSlots).
         if (laneSlots is not null && !laneSlots.HasRoom(running.Values.GroupBy(job => job.Lane, StringComparer.Ordinal).ToDictionary(lane => lane.Key, lane => lane.Count(), StringComparer.Ordinal))) return null;
         var now = clock.UtcNow;
-        var pick = queued.Where(candidate => candidate.RunnableAt <= now && Leasable(candidate, maximumPriority, minimumPriority, included, excluded, bulkhead, cap, deferral, now))
+        var share = ShareOf(lane);
+        var held = queued.Select(candidate => candidate.Job.Tenant).Distinct().Where(tenant => share.Holds(StoreGuid(tenant))).ToHashSet(StringComparer.Ordinal);
+        var pick = queued.Where(candidate => candidate.RunnableAt <= now && !held.Contains(candidate.Job.Tenant) && Leasable(candidate, maximumPriority, minimumPriority, included, excluded, bulkhead, cap, deferral, now))
             .OrderBy(candidate => candidate.Job.Priority)
             .ThenByDescending(candidate => Aged(candidate, now))
             .ThenBy(candidate => Aged(candidate, now) ? candidate.RunnableAt : DateTimeOffset.MinValue)
@@ -781,8 +794,14 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         var deferredKinds = new Application.JobConnectionCap(1, deferredRules);
         return [.. queued.Where(job => job.RunnableAt <= now && !BackedOff(job, now))
             .GroupBy(job => (job.Job.JobType, job.Job.Priority, job.Job.Connection, HeldBy: HeldBy(job, cap, deferredKinds, deferral, bulkhead, now)))
-            .Select(group => new LaneDispatcher.CensusRow(group.Key.JobType, group.Key.Priority, group.Key.Connection is { } connection ? StoreGuid(connection) : null, group.Key.HeldBy))];
+            .SelectMany(group => (group.Key.HeldBy is null ? ShareBlockers(group.First()) : [group.Key.HeldBy])
+                .Select(heldBy => new LaneDispatcher.CensusRow(group.Key.JobType, group.Key.Priority, group.Key.Connection is { } connection ? StoreGuid(connection) : null, heldBy)))];
     }
+
+    // TenantJobShare.WithBlockersAsync: a job the share holds waits for the stores whose jobs keep it waiting.
+    private IReadOnlyCollection<Guid?> ShareBlockers(QueuedJob job) =>
+        host is not null && ShareOf(job.Lane).Holds(StoreGuid(job.Job.Tenant)) && TenantJobShare.Blockers(job.Lane, StoreGuid(host), StoreGuid(job.Job.Tenant), OthersRunning(), limits) is { Count: > 0 } stores
+            ? [.. stores.Cast<Guid?>()] : [null];
 
     private Guid? HeldBy(QueuedJob job, Application.JobConnectionCap? cap, Application.JobConnectionCap deferredKinds, Application.JobDeferral? deferral, Application.JobBulkhead? bulkhead, DateTimeOffset now)
     {
