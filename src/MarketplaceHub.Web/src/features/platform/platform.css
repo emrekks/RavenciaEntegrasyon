@@ -29,7 +29,7 @@
 
   .pt-tabs { margin-bottom: 16px; }
   /* Paketler: the packages side by side, one limit or read a row. */
-  .pt-packages { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pt-packages { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
   .pt-packages :is(th, td) { padding: 10px 16px; text-align: left; font-weight: 400; font-variant-numeric: tabular-nums; }
   .pt-packages thead th { padding-block: 12px; vertical-align: middle; white-space: nowrap; }
   .pt-packages thead th > span { display: inline-grid; margin-right: 12px; vertical-align: middle; }
