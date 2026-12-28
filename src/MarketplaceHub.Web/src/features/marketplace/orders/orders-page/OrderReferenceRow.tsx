@@ -69,7 +69,10 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
   const invoiceCreationTooltip = invoiceCreationDisabledHelp
   // The rule of Faturalar decides which orders are invoiced in the panel (not Shopify's, Trendyol's only with its own setting). A connection with
   // the switch off keeps Fatura Oluştur here, disabled with its reason.
-  const invoiceCreatable = isInvoiceCreationActionVisible({ platformCode: item.platformCode, invoiceId: null, invoiceStatus: item.invoiceStatus, canCreateInvoice: invoiceNeedsAction, invoiceCreationEnabled: true, panelInvoices: item.panelInvoices ?? false })
+  const invoiceCreatable = isInvoiceCreationActionVisible({
+    platformCode: item.platformCode, invoiceId: null, invoiceStatus: item.invoiceStatus, canCreateInvoice: invoiceNeedsAction,
+    invoiceCreationEnabled: true, panelInvoices: item.panelInvoices ?? false
+  })
   const labelBlockedReason = labelBlockedByInvoiceReason(item)
   const labelBlockedByInvoice = labelBlockedReason !== null
   const [copied, setCopied] = useState(false)

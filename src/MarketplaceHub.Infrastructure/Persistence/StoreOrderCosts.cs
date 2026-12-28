@@ -40,7 +40,7 @@ internal sealed record StoreOrderCosts(decimal Cargo, decimal CardPercent, decim
     // Each own store of these and its costs; a store that is not here has none entered.
     internal static async Task<IReadOnlyDictionary<Guid, StoreOrderCosts>> ForAsync(AppDbContext db, Guid tenantId, IEnumerable<ReportChannelView> channels, CancellationToken cancellationToken)
     {
-        var stores = channels.Where(channel => channel.PlatformCode == PlatformCodes.Shopify).Select(channel => channel.Id).ToArray();
+        var stores = channels.Where(channel => PlatformProfile.TryOf(channel.PlatformCode)?.ShopEntersOrderCosts == true).Select(channel => channel.Id).ToArray();
         if (stores.Length == 0) return new Dictionary<Guid, StoreOrderCosts>();
         var settings = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && stores.Contains(x.Id))
             .Select(x => new { x.Id, x.SettingsJson }).ToListAsync(cancellationToken);

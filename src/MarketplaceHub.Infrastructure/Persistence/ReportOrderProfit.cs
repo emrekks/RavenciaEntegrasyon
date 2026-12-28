@@ -145,7 +145,7 @@ internal static class ReportOrderProfit
                 vatFees = order.PlatformCode == PlatformCodes.Shopify ? 0m : estimate.ServiceFee;
                 costs.Add(new("cargo", "Kargo", orderCargo, costed.Real.Cargo is null, costed.Real.Cargo is not null ? record
                     : costed.StoreCostsMissing ? "Mağazanın sipariş masrafları girilmemiş"
-                    : order.PlatformCode == PlatformCodes.Shopify ? "Mağazanın sipariş başına kargo ücretinden"
+                    : PlatformProfile.TryOf(order.PlatformCode)?.ShopEntersOrderCosts == true ? "Mağazanın sipariş başına kargo ücretinden"
                     : costed.UnknownCarrier ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
                     : costed.UnstatedDesi ? "Bu desi için tarifede kesin fiyat yok; en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
                     : "Platformun 2026 kargo tarifesinden"));
