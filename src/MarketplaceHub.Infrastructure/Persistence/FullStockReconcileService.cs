@@ -286,7 +286,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             if (byHandSince is { } since && await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.Trigger == FullStockReconcilePolicy.ManualTrigger
                     && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.CreatedAt > since).MaxAsync(x => (DateTimeOffset?)x.CreatedAt, cancellationToken) is { } last)
             {
-                skipped.Add(new(ManualReadWait.Message(connection.DisplayName, last - since), 0));
+                skipped.Add(new(ManualReadWait.ControlMessage(connection.DisplayName, last - since), 0));
                 continue;
             }
             // A paused run gives way to the new one.
@@ -472,11 +472,16 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
+        // Devam Et in READ reads the store from the start: outside the installation's own workspace not within an hour of the read it drops.
+        var readAgain = run.Mode != FullStockReconcileModes.Full && run.Phase == FullStockReconcilePhases.Read;
+        if (readAgain && run.ReadComparisonRunId is not null && actorUserId is not null && (run.PhaseChangedAt ?? run.CreatedAt) + ManualReadWait.Slow - now is { Ticks: > 0 } left
+            && !await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken))
+            return ServiceResult<FullStockReconcileRunView>.Fail(ManualReadWait.Code, ManualReadWait.ControlMessage(target?.Connection.DisplayName ?? "Mağaza", left), 409);
         // Devam Et makes a deep run the owner's: one with paused time is one he resumed, and the sweep never ends it (ResumedByOwner).
         run.PausedSeconds += (int)Math.Max(1, (now - (run.PausedAt ?? now)).TotalSeconds);
         run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.BumpVersion();
         // Plan §1.2: Devam Et in READ starts a new read (the stopped one is stale) with a fresh deadline.
-        if (run.Mode != FullStockReconcileModes.Full && run.Phase == FullStockReconcilePhases.Read) { run.ReadComparisonRunId = null; run.PhaseChangedAt = now; }
+        if (readAgain) { run.ReadComparisonRunId = null; run.PhaseChangedAt = now; }
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Sürdürüldü: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);

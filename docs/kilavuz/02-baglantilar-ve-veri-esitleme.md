@@ -291,7 +291,10 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 - **Elle okumalar arasında bekleme** (`ManualReadWait.cs`; kurulumun kendi çalışma alanı dışında): Şimdi Çalıştır, sipariş, iade ve soru senkronizasyonu,
   kategori ve marka listesi. Açık okuma varken yeni iş açılmaz, o iş döner. Bitmiş okumadan sonra akışın sıklığı kadar (saatlik ya da daha seyrekse bir saat)
   beklenir; erken basışta 409 `READ_TOO_SOON` "… az önce okundu; 3 dakika sonra yeniden okunabilir." yazar. Hatayla biten okuma beklemeye sayılmaz; tek siparişi
-  numarasıyla okumak beklemez. Stok ve Fiyat Kontrolü elle en çok saatte bir başlatılır (`FullStockReconcileService.cs` › `StartAsync`).
+  numarasıyla okumak beklemez. İade Senkronizasyonu bütün iadeleri okur; açık olan daha küçük bir okuma onun yerine geçmez, arkasına sıraya girer.
+  Stok ve Fiyat Kontrolü elle en çok saatte bir başlatılır; okurken durdurulan kontrolü sürdürmek mağazayı baştan okuduğu için o da saatte birdir
+  (`FullStockReconcileService.cs` › `StartAsync`, `ResumeCoreAsync`). Bütün ürünlerin Pazaryeri Karşılaştırması da saatte birdir; seçilen modellerinki
+  beklemez (`MarketplaceComparisonService.cs` › `StartAsync`).
 - **Tekrar Payı**: okuma penceresinin geriye taşması; kaçan kayıt güvenliğidir.
 - **Jitter** panelde görünmez; kaydederken panel değeri olduğu gibi geri yollar (`IntegrationPages.tsx` › `saveSyncPolicy`;
   değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.PolicyCatalog.cs` › `StableJitterSeconds`).

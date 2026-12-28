@@ -45,6 +45,13 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         "POST /api/v1/platform/tenants/{id:guid}/owner",
     ];
 
+    // The probe has no database to tell the installation's own workspace by; HostWorkspaceApiPostgreSqlTests sends these without a key.
+    private static readonly string[] DeclaredBehindTheHostGate =
+    [
+        "POST /api/v1/invoices/{id:guid}/stage-capability-probe-jobs",
+        "POST /api/v1/products/{id:guid}/size-chart/generate",
+    ];
+
     [Fact]
     public void EveryWriteThatRequiresAnIdempotencyKeyDeclaresIt()
     {
@@ -58,6 +65,8 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         // The probe's owner does not manage the installation; PlatformTenantOwnersPostgreSqlTests sends these without a key.
         Assert.All(DeclaredBehindThePlatformGate, route => Assert.Contains(lines, line => RouteOf(line) == route && line.Contains("gate=Platform", StringComparison.Ordinal)));
         probed.UnionWith(DeclaredBehindThePlatformGate);
+        Assert.All(DeclaredBehindTheHostGate, route => Assert.Contains(PanelRoutes(), item => $"{item.Method} {item.Pattern}" == route && item.Endpoint.Metadata.GetMetadata<HostWorkspaceOnly>() is not null));
+        probed.UnionWith(DeclaredBehindTheHostGate);
         var declared = PanelRoutes().Where(route => route.Endpoint.Metadata.GetMetadata<IdempotencyKeyRequired>() is not null)
             .Select(route => $"{route.Method} {route.Pattern}").ToHashSet();
         var undeclared = probed.Except(declared).Order(StringComparer.Ordinal).ToList();

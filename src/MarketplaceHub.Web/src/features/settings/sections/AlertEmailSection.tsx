@@ -87,7 +87,9 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
 
   return <>
     {notice && <SettingsNotice notice={notice} />}
-    <SettingsPaneHead section="alerts" description={isHost ? 'Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir.' : 'Çalışma alanınızın güvenlik uyarıları (yeni cihazdan giriş, alıcı değişikliği) bu Gmail hesabından e-postayla gönderilir.'} />
+    <SettingsPaneHead section="alerts" description={isHost
+      ? 'Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir.'
+      : 'Çalışma alanınızın güvenlik uyarıları (yeni cihazdan giriş, alıcı değişikliği) bu Gmail hesabından e-postayla gönderilir.'} />
     <div className="ss-body">
       {
         query.isPending ? <LoadingState>Alarm ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout"

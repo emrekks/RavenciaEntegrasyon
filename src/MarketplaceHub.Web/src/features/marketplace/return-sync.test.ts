@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '../../shared/api'
 import { activeReturnSyncConnections, enqueueReturnSyncs } from './return-sync'
 
 describe('read-only return synchronization', () => {
@@ -27,6 +28,11 @@ describe('read-only return synchronization', () => {
     await expect(enqueueReturnSyncs(connections, enqueue)).resolves.toEqual({ succeeded: 1, failed: 1 })
     expect(enqueue).toHaveBeenCalledTimes(2)
     expect(enqueue.mock.calls.map(([connection]) => connection.id)).toEqual(['trendyol', 'hepsiburada'])
+  })
+
+  it('says when a store that was just read can be read again', async () => {
+    const early = 'Trendyol az önce okundu; 3 dakika sonra yeniden okunabilir.'
+    await expect(enqueueReturnSyncs([{ id: 'trendyol', platformCode: 'TRENDYOL', status: 'ACTIVE' }], async () => { throw new ApiRequestError(early, 409, 'READ_TOO_SOON') })).rejects.toThrow(early)
   })
 
   it('fails clearly when no connection can start a sync', async () => {

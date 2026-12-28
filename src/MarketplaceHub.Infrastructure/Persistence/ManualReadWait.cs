@@ -16,9 +16,10 @@ internal static class ManualReadWait
     public static readonly TimeSpan Slow = TimeSpan.FromHours(1);
 
     // jobType: the job the button opens; policyType: the flow whose interval it waits; sameFlow: whether an earlier job of that type
-    // (its payload and dedup key) is the same read.
+    // (its payload and dedup key) is the same read. answers: whether an open one of them does all the button asks for (a full read is not
+    // answered by a smaller one; it is queued behind it); not given, every one does.
     public static async Task<ServiceResult<Guid>> QueueAsync(AppDbContext db, TimeProvider timeProvider, Guid tenantId, Guid connectionId, string jobType, string policyType,
-        Func<string, string, bool> sameFlow, Func<Task<ServiceResult<Guid>>> queue, CancellationToken cancellationToken)
+        Func<string, string, bool> sameFlow, Func<Task<ServiceResult<Guid>>> queue, CancellationToken cancellationToken, Func<string, bool>? answers = null)
     {
         if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return await queue();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -36,8 +37,8 @@ internal static class ManualReadWait
                 .Select(x => new { x.Id, x.Status, x.CreatedAt, x.PayloadJson, x.JobDedupKey }).ToListAsync(cancellationToken))
             .Where(x => sameFlow(x.PayloadJson, x.JobDedupKey)).OrderByDescending(x => x.CreatedAt).ToList();
         // Still open, a retry put off to a later hour included: that job is the answer, never a second one beside it.
-        if (earlier.FirstOrDefault(x => x.Status != JobStatus.Succeeded) is { } open) return ServiceResult<Guid>.Ok(open.Id);
-        if (earlier.FirstOrDefault() is { } done)
+        if (earlier.FirstOrDefault(x => x.Status != JobStatus.Succeeded && answers?.Invoke(x.PayloadJson) != false) is { } open) return ServiceResult<Guid>.Ok(open.Id);
+        if (earlier.FirstOrDefault(x => x.Status == JobStatus.Succeeded) is { } done)
             return ServiceResult<Guid>.Fail(Code, Message(connection.DisplayName, done.CreatedAt + wait - now), 409);
         var queued = await queue();
         // A press answered with a scheduled job it hurried along counts as the press it is.
@@ -50,8 +51,23 @@ internal static class ManualReadWait
 
     public static string Message(string storeName, TimeSpan left) => $"{storeName} az önce okundu; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden okunabilir.";
 
+    // The stock and price control: started by hand it reads (or sends) the whole store, an hour between two starts.
+    public static string ControlMessage(string storeName, TimeSpan left) =>
+        $"{storeName} son bir saat içinde elle kontrol edildi; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden başlatılabilir.";
+
     // One order or return asked for by its number, not the whole flow.
     public static bool ReadsOne(string payload) => Text(payload, "externalOrderId") is not null;
+
+    // A true flag of a job's payload (a full read).
+    public static bool Flag(string payload, string name)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            return document.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException) { return false; }
+    }
 
     // A text of a job's payload; null when it has none, or an empty one.
     public static string? Text(string payload, string name)

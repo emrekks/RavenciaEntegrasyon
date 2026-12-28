@@ -45,6 +45,9 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
             await HostMarker.SetAsync(db, fixture.TenantId);
             foreach (var (method, path) in calls)
                 Assert.NotEqual(HostWorkspace.RefusedCode, (await SendAsync(client, method, path, csrf)).Code);
+            // Two of them pay or send: without an Idempotency-Key neither runs (ApiEndpointRulesTests.DeclaredBehindTheHostGate).
+            foreach (var path in new[] { $"/api/v1/products/{some}/size-chart/generate", $"/api/v1/invoices/{some}/stage-capability-probe-jobs" })
+                Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", (await SendAsync(client, HttpMethod.Post, path, csrf, keyed: false)).Code);
             Assert.True((await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me")).GetProperty("hostWorkspace").GetBoolean());
             await HostMarker.ForgetAsync(db, fixture.TenantId);
         }
@@ -61,10 +64,10 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
         Assert.All(routes, route => Assert.NotNull(route.Metadata.GetMetadata<HostWorkspaceOnly>()));
     }
 
-    private static async Task<(string Path, HttpStatusCode Status, string? Code)> SendAsync(HttpClient client, HttpMethod method, string path, string csrf)
+    private static async Task<(string Path, HttpStatusCode Status, string? Code)> SendAsync(HttpClient client, HttpMethod method, string path, string csrf, bool keyed = true)
     {
         using var request = ApiTestHost.Json(method, path, csrf, new { });
-        request.Headers.TryAddWithoutValidation("Idempotency-Key", Guid.NewGuid().ToString());
+        if (keyed) request.Headers.TryAddWithoutValidation("Idempotency-Key", Guid.NewGuid().ToString());
         request.Headers.TryAddWithoutValidation("If-Match", "\"v1\"");
         using var response = await client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
@@ -189,6 +192,72 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
         });
     }
 
+    // The worker reads every question whatever kind is asked for, so another kind is not another read.
+    [PostgreSqlFact]
+    public async Task QuestionsWaitWhateverKindIsAskedFor()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            var first = await SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, "PRODUCT", "read-pace", CancellationToken.None));
+            Assert.Null(first.Error);
+            Assert.Equal(first.Value, (await SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, "ORDER", "read-pace", CancellationToken.None))).Value);
+            await SettleAsync(first.Value, JobStatus.Succeeded, TimeSpan.FromSeconds(5));
+            foreach (var kind in new[] { null, "PRODUCT", "ORDER", "x1" })
+                Assert.Equal(ManualReadWait.Code, (await SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, kind, "read-pace", CancellationToken.None))).Error?.Code);
+        });
+    }
+
+    // İade Senkronizasyonu reads everything: the smaller read of a "Şimdi Çalıştır" still open is not its answer, and once it has read, the wait holds for both.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    public async Task AFullReturnsReadIsNotAnsweredByASmallerOne(string platform)
+    {
+        await WithStoreAsync(platform, async (tenantId, connectionId) =>
+        {
+            Task<ServiceResult<Guid>> FullAsync() => SalesAsync(service => service.EnqueueReturnSyncAsync(tenantId, connectionId, "read-pace", CancellationToken.None));
+            var small = await RunNowAsync(tenantId, connectionId, "RETURNS");
+            var full = await FullAsync();
+            Assert.Null(full.Error);
+            Assert.NotEqual(small.Value, full.Value);
+            Assert.Equal(full.Value, (await FullAsync()).Value);
+            await SettleAsync(small.Value, JobStatus.Succeeded, TimeSpan.FromSeconds(5));
+            await SettleAsync(full.Value, JobStatus.Succeeded, TimeSpan.FromSeconds(5));
+            Assert.Equal(ManualReadWait.Code, (await FullAsync()).Error?.Code);
+            Assert.Equal(ManualReadWait.Code, (await RunNowAsync(tenantId, connectionId, "RETURNS")).Error?.Code);
+        });
+    }
+
+    // Pazaryeri Karşılaştırması of everything reads the whole store: once an hour, unless it did not finish.
+    [PostgreSqlFact]
+    public async Task AComparisonOfEverythingWaitsAnHour()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            async Task<ServiceResult<MarketplaceComparisonStarted>> CompareAsync()
+            {
+                await using var db = fixture.CreateContext();
+                return await new MarketplaceComparisonService(db, fixture.TimeProvider).StartAsync(tenantId, Guid.NewGuid(), new([connectionId], [MarketplaceComparisonFields.Stock]), Guid.NewGuid().ToString(), "read-pace", CancellationToken.None);
+            }
+            async Task EndAsync(string status, TimeSpan ago)
+            {
+                await using var db = fixture.CreateContext();
+                var at = DateTimeOffset.UtcNow - ago;
+                await db.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
+                await db.MarketplaceComparisonRuns.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, status).SetProperty(x => x.CreatedAt, at));
+            }
+            Assert.Null((await CompareAsync()).Error);
+            await EndAsync(MarketplaceComparisonStatuses.Failed, TimeSpan.FromMinutes(1));
+            Assert.Null((await CompareAsync()).Error);
+            await EndAsync(MarketplaceComparisonStatuses.Completed, TimeSpan.FromMinutes(20));
+            var refused = await CompareAsync();
+            Assert.Equal((409, ManualReadWait.Code), (refused.Error!.Status, refused.Error.Code));
+            Assert.Contains("40 dakika sonra", refused.Error.Message, StringComparison.Ordinal);
+            await EndAsync(MarketplaceComparisonStatuses.Completed, TimeSpan.FromMinutes(61));
+            Assert.Null((await CompareAsync()).Error);
+        });
+    }
+
     // Two people press at the same moment: one job.
     [PostgreSqlFact]
     public async Task TwoPressesAtOnceOpenOneRead()
@@ -250,11 +319,13 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
         return await new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build()).RunNowAsync(tenantId, connectionId, flow, "read-pace", CancellationToken.None);
     }
 
-    private async Task<ServiceResult<Guid>> SyncOrdersAsync(Guid tenantId, Guid connectionId, string? orderNumber)
+    private Task<ServiceResult<Guid>> SyncOrdersAsync(Guid tenantId, Guid connectionId, string? orderNumber) =>
+        SalesAsync(service => service.EnqueueOrderSyncAsync(tenantId, connectionId, orderNumber, false, "read-pace", CancellationToken.None));
+
+    private async Task<ServiceResult<Guid>> SalesAsync(Func<MarketplaceSalesService, Task<ServiceResult<Guid>>> press)
     {
         await using var db = fixture.CreateContext();
-        return await new MarketplaceSalesService(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider)
-            .EnqueueOrderSyncAsync(tenantId, connectionId, orderNumber, false, "read-pace", CancellationToken.None);
+        return await press(new MarketplaceSalesService(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider));
     }
 
     private async Task SettleAsync(Guid jobId, JobStatus status, TimeSpan ago)
@@ -292,6 +363,7 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
         {
             await using var cleanup = fixture.CreateContext();
             await HostMarker.ForgetAsync(cleanup, tenant.Id);
+            await cleanup.MarketplaceComparisonRuns.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.FullStockReconcileSchedules.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
