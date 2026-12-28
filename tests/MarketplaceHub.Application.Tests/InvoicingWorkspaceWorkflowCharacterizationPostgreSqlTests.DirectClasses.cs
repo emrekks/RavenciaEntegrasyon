@@ -55,10 +55,12 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             // Only an e-Archive is cancelled automatically; an e-Invoice goes through the legal objection by hand.
             var version = await ReadAsync(read => read.Invoices.Where(x => x.Id == eInvoice.Id).Select(x => x.Version).SingleAsync());
             Assert.Equal(("EINVOICE_CANCELLATION_WORKFLOW_REQUIRED", 422), RefusalOf(await commands.EnqueueCancellationAsync(world.Tenant.Id, eInvoice.Id, version, "k4", "c", CancellationToken.None)));
-            // The stage probe sends a test invoice: never on a production provider account.
+            // The stage probe sends a test invoice: never on a production provider account, and only the installation's own workspace asks for it.
+            await using (var host = fixture.CreateContext()) await HostMarker.SetAsync(host, world.Tenant.Id);
             var readyVersion = await ReadAsync(read => read.Invoices.Where(x => x.Id == ready.Id).Select(x => x.Version).SingleAsync());
             Assert.Equal(("STAGE_INVOICE_FIXTURE_REQUIRED", 422), RefusalOf(await commands.EnqueueStageCapabilityProbeAsync(world.Tenant.Id, ready.Id, readyVersion, "k5", "c", CancellationToken.None)));
             Assert.Equal(("CONCURRENCY_CONFLICT", 412), RefusalOf(await commands.EnqueueStageCapabilityProbeAsync(world.Tenant.Id, ready.Id, readyVersion + 1, "k6", "c", CancellationToken.None)));
+            await using (var host = fixture.CreateContext()) await HostMarker.ForgetAsync(host, world.Tenant.Id);
 
             Assert.False(await ReadAsync(read => read.IntegrationJobs.AnyAsync(x => x.TenantId == world.Tenant.Id)));
             var stored = await ReadAsync(read => read.Invoices.Where(x => x.TenantId == world.Tenant.Id).ToDictionaryAsync(x => x.Id, x => (x.Status, x.Version)));

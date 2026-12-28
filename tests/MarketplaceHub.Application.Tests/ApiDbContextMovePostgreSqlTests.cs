@@ -689,6 +689,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
     [PostgreSqlFact]
     public async Task ConnectionAndOrderLookups_AnswerTheSameRefusalsWithoutCallingTheMarketplace()
     {
+        await fixture.AsHostAsync();
         var trendyol = await OwnConnectionAsync("TRENDYOL");
         var n11Inactive = await OwnConnectionAsync("N11", "PASSIVE");
         var other = await OtherTenantAsync("N11");

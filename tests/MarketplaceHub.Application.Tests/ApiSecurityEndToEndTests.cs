@@ -142,6 +142,7 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
     [PostgreSqlFact]
     public async Task DriveSetup_SavesTheSettingsAndAuthorizes_InOneRequest_WithOneAuthenticatorCode()
     {
+        await fixture.AsHostAsync();
         var email = $"drive-owner-{fixture.Run}@example.invalid";
         await CreateUserAsync(email, MembershipRole.Owner);
         var (client, csrf) = await SignInAsync(email, "ACTIVE");
