@@ -147,6 +147,63 @@ public sealed class TenantIsolationChecksPostgreSqlTests(PostgreSqlTenantIsolati
         await scoped.Products.CountAsync();
     }
 
+    // The save's own steps (SaveHooks) read rows too: a save outside every scope that holds rows of two tenants (a loop's, a start-up pass's)
+    // is not refused by them, and each tenant's rows come out as in a save of its own.
+    [PostgreSqlFact]
+    public async Task Enforced_the_steps_of_a_save_outside_every_scope_read_each_tenant_in_its_own_part()
+    {
+        var (a, b) = await TwoTenantsAsync();
+        var (claims, links, stamp) = (new List<ReturnClaim>(), new List<MarketplaceVariantLink>(), DateTimeOffset.UtcNow);
+        foreach (var tenant in new[] { a, b })
+        {
+            await using var seed = fixture.CreateContext();
+            var (card, variant) = Card(tenant, "ESKI");
+            var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "x", ExternalStoreId = $"checks-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
+            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = store.Id, ExternalOrderId = "CHECKS-1", OrderNumber = "CHECKS-1", Currency = "TRY", GrossAmount = 100m, NetAmount = 100m, OrderedAt = stamp, LastRemoteModifiedAt = stamp, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = stamp, UpdatedAt = stamp, Version = 1 }.Derived();
+            var line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant, OrderId = order.Id, ExternalLineId = "1", Sku = "1", TitleSnapshot = "x", OrderedQuantity = 1, DeliveredQuantity = 1, ShippedQuantity = 1, UnitPrice = 100m, VatRate = 20m, RawStatus = "Delivered" };
+            var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = store.Id, OrderId = order.Id, ExternalClaimId = "checks", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = stamp, CreatedAt = stamp, UpdatedAt = stamp, Version = 1 };
+            var link = new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = store.Id, VariantId = variant.Id, ExternalId = "eski" };
+            seed.AddRange(card, variant, store, order, line, claim, link);
+            seed.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenant, ClaimId = claim.Id, OrderLineId = line.Id, ExternalLineId = "1", Quantity = 1m, RawStatus = "WaitingInAction" });
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = store.Id, VariantId = variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", LastPriceHash = "SENT", LastStockProjectionVersion = 4 });
+            await seed.SaveChangesAsync();
+            claims.Add(claim);
+            links.Add(link);
+        }
+
+        var checks = new TenantIsolationChecks(enforceWrites: true, enforceScope: true);
+        await using (var db = Context(checks, null))
+        {
+            db.AttachRange(claims);
+            db.AttachRange(links);
+            foreach (var claim in claims) claim.Status = ReturnClaimStatus.Approved;
+            foreach (var link in links) link.ExternalId = "yeni";
+            foreach (var tenant in new[] { a, b })
+            {
+                var (card, variant) = Card(tenant, "YENI");
+                db.AddRange(card, variant);
+            }
+            await db.SaveChangesAsync();
+            Assert.Equal(1, db.ReaddressedOfferMarksFallbacks);
+        }
+        Assert.Empty(checks.Entries);
+        await using var read = fixture.CreateContext();
+        foreach (var tenant in new[] { a, b })
+        {
+            var claim = await read.ReturnClaims.SingleAsync(x => x.TenantId == tenant);
+            Assert.Equal(ReturnCardColumns.Values(ReturnClaimStatus.Approved, claim.LastRemoteModifiedAt, ["WaitingInAction"], null), (claim.TabGroup, claim.CardSplit, claim.ApprovedAt));
+            Assert.Null((await read.ChannelOffers.SingleAsync(x => x.TenantId == tenant)).LastPriceHash);
+            var models = await read.Products.Where(x => x.TenantId == tenant).Select(x => x.FamilyId).ToListAsync();
+            Assert.Equal(2, models.OfType<Guid>().Distinct().Count());
+        }
+
+        (Product Card, ProductVariant Variant) Card(Guid tenant, string code)
+        {
+            var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenant, Title = code, Description = "x", Status = ProductStatus.Active, CreatedAt = stamp, UpdatedAt = stamp };
+            return (card, new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant, ProductId = card.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = code, OptionSignature = "S", CreatedAt = stamp, UpdatedAt = stamp });
+        }
+    }
+
     // Counting only: a check that fails (here its log) is counted, and the query and the save it looked at go on.
     [PostgreSqlFact]
     public async Task Counting_only_a_check_that_fails_stops_neither_the_query_nor_the_save()

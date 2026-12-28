@@ -683,6 +683,9 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 `MARKETPLACEHUB_TENANT_SCOPE_REQUIRED`); ikisinin de varsayılanı `shadow`: yalnız sayar. `enforce` başka kiracının satırını yazan kaydı ya da
 kapsamsız sorguyu durdurur (`TENANT_WRITE_REFUSED`, `TENANT_SCOPE_MISSING`). Değiştirmek: `deploy/secrets/production.env` içine satırı yazıp yeniden
 deploy; geri almak: satırı silip yeniden deploy. Sayım: api ve worker günlüğünde "Tenant isolation checks since start" satırı.
+`enforce` bir işlemi durdurursa healthwatch yaklaşık 5 dakika içinde alarm gönderir ("Kiracı ayrımı bir işlemi durdurdu"), sürdükçe en çok saatte
+bir; `last.txt`'e not düşer. Günlükteki "Tenant isolation: … refused" satırlarını okur (kaldırılmış kapsayıcılarınki de); günlük bir saat
+okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` ve `journal worker` okuması gösterir.
 
 ## Çalışma alanı sınırları
 

@@ -11,7 +11,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public sealed class OwnWebhookAddresses(TenantQuotas quotas, TimeProvider timeProvider, IServiceScopeFactory scopes, ILogger<OwnWebhookAddresses>? logger = null)
 {
     private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(2);
     private volatile IReadOnlySet<Guid>? own;
     private long readAt = long.MinValue;
 
@@ -27,16 +26,9 @@ public sealed class OwnWebhookAddresses(TenantQuotas quotas, TimeProvider timePr
         // One delivery of a burst reads; the others go on with what is known.
         var started = timeProvider.GetTimestamp();
         if (Interlocked.CompareExchange(ref readAt, started, last) != last) return;
-        try
-        {
-            using var time = new CancellationTokenSource(LongestRead);
-            own = await ReadAsync(time.Token);
-        }
-        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException or OperationCanceledException or InvalidOperationException)
-        {
-            Interlocked.CompareExchange(ref readAt, last, started);
-            logger?.LogWarning(exception, "The installation's own webhook addresses could not be read; the known ones stay");
-        }
+        var (read, addresses) = await SideRead.TryAsync("The list of the installation's own webhook addresses", ReadAsync, logger, CancellationToken.None);
+        if (read) own = addresses;
+        else Interlocked.CompareExchange(ref readAt, last, started);
     }
 
     private async Task<IReadOnlySet<Guid>?> ReadAsync(CancellationToken cancellationToken)
