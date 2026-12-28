@@ -132,7 +132,8 @@ public sealed class HepsiburadaCatalogShareTests
     {
         var asked = 0;
         var services = new ServiceCollection();
-        services.AddScoped(_ => { asked++; return new TenantQueryScope(null); });
+        services.AddScoped(_ => { asked++; return new TenantQueryScope(TestDb.TenantFilterOn); });
+        services.AddSingleton(TimeProvider.System);
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1", npgsql => npgsql.EnableRetryOnFailure(1, TimeSpan.FromMilliseconds(1), null)));
         await using var provider = services.BuildServiceProvider();
         var share = new HepsiburadaCatalogShare(provider.GetRequiredService<IServiceScopeFactory>(), new TenantQuotas(true, TimeProvider.System), TimeProvider.System);

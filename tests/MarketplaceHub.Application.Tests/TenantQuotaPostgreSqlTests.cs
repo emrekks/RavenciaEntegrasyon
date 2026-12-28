@@ -275,6 +275,7 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         await scope.ServiceProvider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.ISharedRateLimiter>().TryTakeAsync("hepsiburada:workspaces:catalog", 12, 0.8, CancellationToken.None);
         card = await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None);
         Assert.Equal(host, card.Any(row => row.Bucket == "HEPSIBURADA:CATALOG_WORKSPACES"));
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" = {"hepsiburada:workspaces:catalog"}");
     }
 
     private sealed class FirstReadFails(IServiceScopeFactory scopes) : IServiceScopeFactory

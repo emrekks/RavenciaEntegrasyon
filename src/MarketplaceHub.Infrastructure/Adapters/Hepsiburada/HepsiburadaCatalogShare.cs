@@ -18,7 +18,6 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
     internal const string AllBucket = "workspaces";
     internal const string OwnBucket = "workspace-";
     private static readonly TimeSpan KeptFor = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LongestRead = TimeSpan.FromSeconds(2);
     private readonly ConcurrentDictionary<Guid, (int? PerMinute, long ReadAt)> kept = new();
 
     public bool Enforces => quotas.Enforces;
@@ -40,22 +39,14 @@ public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas q
     {
         if (kept.TryGetValue(tenantId, out var known) && timeProvider.GetElapsedTime(known.ReadAt) < KeptFor) return known.PerMinute;
         var readAt = timeProvider.GetTimestamp();
-        try
+        var (read, perMinute) = await SideRead.TryAsync($"The Hepsiburada catalog share of workspace {tenantId}", async time =>
         {
-            using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            time.CancelAfter(LongestRead);
             await using var scope = scopes.CreateTenantScope(tenantId);
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var perMinute = await quotas.HostBesideOthersAsync(db, time.Token) is { } host && host != tenantId
-                && await quotas.LimitsAsync(db, tenantId, time.Token) is { } limits ? limits.CatalogRequests : (int?)null;
-            kept[tenantId] = (perMinute, readAt);
-            return perMinute;
-        }
-        catch (Exception exception) when (exception is Npgsql.NpgsqlException or TimeoutException or InvalidOperationException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            kept[tenantId] = (known.PerMinute, readAt);
-            logger?.LogWarning(exception, "The Hepsiburada catalog share of workspace {TenantId} could not be read", tenantId);
-            return known.PerMinute;
-        }
+            return await quotas.HostBesideOthersAsync(db, time) is { } host && host != tenantId && await quotas.LimitsAsync(db, tenantId, time) is { } limits ? limits.CatalogRequests : (int?)null;
+        }, logger, cancellationToken);
+        if (!read) perMinute = known.PerMinute;
+        kept[tenantId] = (perMinute, readAt);
+        return perMinute;
     }
 }
