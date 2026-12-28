@@ -110,7 +110,8 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
     }
 
     private static string LaterColumns(string action, string time, string text, string id) =>
-        $"ALTER TABLE iam.tenants {action} \"ClosedAt\"{time}, {action} \"SendHeldSince\"{time}, {action} \"SendReleasedAt\"{time}, {action} \"PackageId\"{id}; "
+        $"ALTER TABLE iam.tenants {action} \"ClosedAt\"{time}, {action} \"SendHeldSince\"{time}, {action} \"SendReleasedAt\"{time}, {action} \"PackageId\"{id}, "
+        + $"{action} \"DeletionRequestedAt\"{time}, {action} \"DeletionStartedAt\"{time}, {action} \"DeletedAt\"{time}; "
         + $"ALTER TABLE integration.platform_connections {action} \"StatusBeforeTenantClose\"{text}, {action} \"ReopenState\"{text};";
 
     private static async Task Execute(string connectionString, string sql)
