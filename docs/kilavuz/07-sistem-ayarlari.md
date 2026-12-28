@@ -387,24 +387,34 @@ _Son doğrulama: 9 Aralık 2026._
   **14 gün** geçerli bir davet yazılır. Kabul edilene kadar davet hiçbir yetki vermez. Davet edilen kişi kendi çalışma alanına
   girdiğinde daveti görür: **Kabul Et** üyeliği ekler (çalışma alanı girişte seçilir), **Reddet** daveti kapatır. Kabulde
   davet edenin yetkisi yeniden denetlenir: hesabı ve üyeliği etkin olmalı, rolü daveti verebilmeli (Sahip daveti yalnız
-  Sahip'ten, diğerleri Sahip ya da Yönetici'den). Davet eden pasife alınınca davetleri geri çekilir; rolü düşürülünce artık
+  Sahip'ten, diğerleri Sahip ya da Yönetici'den; üyesi olmadığı çalışma alanına davet eden kurulumun yöneticisinde ise yetkisi sürmelidir). Davet eden pasife alınınca davetleri geri çekilir; rolü düşürülünce artık
   veremeyeceği davetleri geri çekilir. Liste bekleyen davetleri gösterir; **Geri Çek** siler (Sahip davetini yalnız
   Sahip). Reddedilen davetten sonra **7 gün** aynı çalışma alanı aynı hesabı yeniden davet edemez; davet eden bunu "yanıt
   bekleyen bir davet var" diye görür, reddedildiğini öğrenmez. Süresi dolmuş davet yeniden eklemeyle aynı satırda yenilenir.
   Yeni hesap ile davet yanıtı aynı biçimdedir; yalnız yeni hesabın yanıtında tek seferlik parola vardır.
+  **Açık çalışma alanı olmayan hesap**, yanıt bekleyen daveti varsa giriş yapabilir (`PendingInvitations.cs`): oturumunun çalışma alanı yoktur, yalnız
+  davetlerini görür ve yanıtlar, başka her adres 403 `SESSION_STATE_FORBIDDEN` verir (`SessionStateBoundaryMiddleware.cs`). Kabul edince aynı oturum o çalışma
+  alanında sürer. Daveti de yoksa giriş 403 `TENANT_NOT_AVAILABLE` alır ve ekran nedeni yazar.
 
 - **Kurulumun yöneticisi** (`iam.platform_administrators`; `IdentityModels.cs` › `PlatformAdministrator`): bütün çalışma alanlarını yöneten hesap. Yetki
   hesaba aittir, hiçbir rol vermez; Sahip olmak da yetmez. İlk satır, kurulumu yapan ilk Sahip'tir (`BootstrapService.cs`). `/api/v1/platform` altındaki
   her adres, okuma dahil, yalnız ona açıktır (`EndpointRules.cs` › `ApiGate.Platform`; `RoleAuthorizationMiddleware.cs` › `IsPlatformArea`): başkası 403
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
   kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Panelde henüz ekranı
-  yoktur; uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`):
+  yoktur; uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
-    son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve kapatma geçmişini verir.
+    son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
-  - Panel açılmıyorsa aynı işi sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
+  - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
+    sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez.
+    `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sahibi hiç katılmamış çalışma
+    alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`).
+  - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
+    değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
+    Yöneticinin kendi hesabı buradan sıfırlanmaz.
+  - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
 | İşlem | İzinli roller | Kaynak |
 |---|---|---|

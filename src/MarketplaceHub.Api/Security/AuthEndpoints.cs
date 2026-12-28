@@ -82,7 +82,8 @@ public static class AuthEndpoints
             : memberships.Count == 1 ? memberships[0] : null;
         if (membership is null)
         {
-            if (memberships.Count == 0)
+            var invited = memberships.Count == 0 && await PendingInvitations.AnyAsync(db, user.Id, now, context.RequestAborted);
+            if (memberships.Count == 0 && !invited)
             {
                 AuthAudit.Record(db, context, AuthAudit.LoginFailed, user.Id, null, "no-active-workspace", now);
                 await db.SaveChangesAsync(context.RequestAborted);
@@ -90,7 +91,7 @@ public static class AuthEndpoints
             }
             // G8: the password alone does not show which workspaces an account with an authenticator belongs to. Its
             // session starts without one and the names are listed after the second factor (MfaChallengeAsync).
-            if (state != SessionState.MfaChallenge) return await TenantSelectionRequiredAsync(context, db, memberships);
+            if (state != SessionState.MfaChallenge && !invited) return await TenantSelectionRequiredAsync(context, db, memberships);
         }
         var raw = TokenHasher.NewToken(); var sessionId = Guid.NewGuid();
         // The device is recorded with every sign-in; a completed one from a device not seen before is announced (NewSignInNotice).
@@ -192,12 +193,12 @@ public static class AuthEndpoints
         if (session.TenantId is null)
         {
             var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None);
-            if (membership is null)
+            if (membership is null && !await PendingInvitations.AnyAsync(db, user.Id, time.GetUtcNow(), CancellationToken.None))
             {
                 await transaction.CommitAsync(CancellationToken.None);
                 return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
             }
-            session.TenantId = membership.TenantId;
+            session.TenantId = membership?.TenantId;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
         var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);
@@ -359,14 +360,14 @@ public static class AuthEndpoints
         {
             var memberships = await ActiveTenantMemberships(db, session.UserId).OrderBy(x => x.CreatedAt).ToListAsync(context.RequestAborted);
             var membership = requestedTenantId is Guid requested ? memberships.SingleOrDefault(x => x.TenantId == requested) : memberships.Count == 1 ? memberships[0] : null;
-            if (membership is null)
+            if (membership is null && (memberships.Count > 0 || !await PendingInvitations.AnyAsync(db, session.UserId, time.GetUtcNow(), context.RequestAborted)))
             {
                 await db.SaveChangesAsync(context.RequestAborted);
                 return memberships.Count == 0
                     ? Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403)
                     : await TenantSelectionRequiredAsync(context, db, memberships);
             }
-            session.TenantId = membership.TenantId;
+            session.TenantId = membership?.TenantId;
         }
         // A forced password change follows the second factor.
         session.State = user.ForcePasswordChange ? SessionState.PasswordChangeRequired : SessionState.Active;

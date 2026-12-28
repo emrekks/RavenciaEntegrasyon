@@ -22,7 +22,7 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
     public async Task TheAdministratorSeesEveryWorkspace_AndClosesAndReopensAnotherOne()
     {
         var other = await SeedOtherAsync();
-        var (client, csrf, codes) = await AdministratorAsync();
+        var (client, csrf, codes) = await AdministratorAsync(fixture);
         using (client)
         {
             var list = await client.GetFromJsonAsync<JsonElement>(Tenants);
@@ -121,7 +121,7 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
     {
         const string authorization = "MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED";
         var other = await SeedOtherAsync();
-        (await AdministratorAsync()).Client.Dispose();
+        (await AdministratorAsync(fixture)).Client.Dispose();
         var services = fixture.Host!.Services;
         var output = new StringWriter();
         Task<bool> Run(params string[] args) => PlatformTenantCommands.RunAsync(args, services, output, CancellationToken.None);
@@ -162,7 +162,7 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
     }
 
     // The fixture's owner, made the administrator, with the authenticator on; one recovery code a password check.
-    private async Task<(HttpClient Client, string Csrf, string[] Codes)> AdministratorAsync()
+    internal static async Task<(HttpClient Client, string Csrf, string[] Codes)> AdministratorAsync(ApiEndToEndFixture fixture)
     {
         await using (var scope = fixture.Host!.Services.CreateAsyncScope())
         {

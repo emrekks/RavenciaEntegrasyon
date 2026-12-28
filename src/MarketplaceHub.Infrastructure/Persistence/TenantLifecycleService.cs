@@ -5,12 +5,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The one writer of Tenant.Status after a tenant exists, called by PlatformTenantService.
+// The one writer of Tenant.Status after a tenant exists, called by PlatformTenantService; PlatformTenantOwnerService opens one.
 // The caller runs it in a scope of the tenant it closes (CreateTenantScope), never in the scope of whoever asked for it.
 public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timeProvider)
 {
     public const string ClosedAction = "TENANT_CLOSED";
     public const string ReopenedAction = "TENANT_REOPENED";
+    public const string OpenedAction = "TENANT_OPENED";
+    public const string OwnerSetAction = "TENANT_OWNER_SET";
+    public const string OwnerPasswordResetAction = "TENANT_OWNER_PASSWORD_RESET";
+    // What the platform administrator did to a workspace, as its history shows it.
+    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions

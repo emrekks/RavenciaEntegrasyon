@@ -39,6 +39,12 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         "POST /api/v1/catalog/attributes/{id:guid}/values",
     ];
 
+    private static readonly string[] DeclaredBehindThePlatformGate =
+    [
+        "POST /api/v1/platform/tenants/",
+        "POST /api/v1/platform/tenants/{id:guid}/owner",
+    ];
+
     [Fact]
     public void EveryWriteThatRequiresAnIdempotencyKeyDeclaresIt()
     {
@@ -49,6 +55,9 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         // Each listed exception is a write the probe stopped at binding, before any handler code.
         Assert.All(DeclaredBeyondTheProbe, route => Assert.Contains(lines, line => RouteOf(line) == route && line.Contains("owner=400 INVALID_REQUEST_BODY", StringComparison.Ordinal)));
         probed.UnionWith(DeclaredBeyondTheProbe);
+        // The probe's owner does not manage the installation; PlatformTenantOwnersPostgreSqlTests sends these without a key.
+        Assert.All(DeclaredBehindThePlatformGate, route => Assert.Contains(lines, line => RouteOf(line) == route && line.Contains("gate=Platform", StringComparison.Ordinal)));
+        probed.UnionWith(DeclaredBehindThePlatformGate);
         var declared = PanelRoutes().Where(route => route.Endpoint.Metadata.GetMetadata<IdempotencyKeyRequired>() is not null)
             .Select(route => $"{route.Method} {route.Pattern}").ToHashSet();
         var undeclared = probed.Except(declared).Order(StringComparer.Ordinal).ToList();
@@ -88,6 +97,7 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         "POST /api/v1/auth/recovery-codes/regenerate",
         "POST /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe",
         "POST /api/v1/connections/{id:guid}/pttavm-rest-probe",
+        "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset",
         "POST /api/v1/settings/ai/skills/{key}/upload",
         "POST /api/v1/settings/ai/test",
         "POST /api/v1/settings/alert-email/test",

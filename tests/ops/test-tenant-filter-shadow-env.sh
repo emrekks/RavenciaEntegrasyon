@@ -46,4 +46,11 @@ for pair in "TenantWriteGuard MARKETPLACEHUB_TENANT_WRITE_GUARD" "TenantScopeReq
   assert_eq "enforce" "$(env "$variable=enforce" bash -c "printf '%s\n' \"$check_value\"")" "$key: enforce reaches the containers"
 done
 
+# A new tenant can be opened only after the switch is set on the server.
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/PlatformTenantOwnerService.cs")" '"Platform:TenantOpeningEnabled"' "opening key matches the compose variable"
+# shellcheck disable=SC2016
+assert_contains "$production" 'Platform__TenantOpeningEnabled: "${MARKETPLACEHUB_TENANT_OPENING:-false}"' "opening a tenant is off without a value"
+opening_line="$(grep -n 'Platform__TenantOpeningEnabled' "$compose" | head -n 1 | cut -d: -f1)"
+assert_eq "yes" "$([ "$opening_line" -lt "$list_end" ] && echo yes || echo no)" "the opening line is in the shared environment list"
+
 finish "tenant filter shadow env"

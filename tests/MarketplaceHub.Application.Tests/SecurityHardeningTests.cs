@@ -546,7 +546,7 @@ public sealed class BreakGlassPasswordTests
     [Fact]
     public void TemporaryPasswordsMeetThePasswordRules()
     {
-        var passwords = Enumerable.Range(0, 30).Select(_ => BreakGlassService.TemporaryPassword()).ToList();
+        var passwords = Enumerable.Range(0, 30).Select(_ => MarketplaceHub.Infrastructure.Identity.OneTimePassword.New()).ToList();
 
         Assert.All(passwords, password =>
         {

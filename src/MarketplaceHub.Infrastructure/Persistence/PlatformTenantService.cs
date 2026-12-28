@@ -55,12 +55,17 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             .ToListAsync(cancellationToken);
         var history = await (
                 from log in db.AuditLogs.AsNoTracking()
-                where log.TenantId == tenantId && log.TargetType == nameof(Tenant)
-                    && (log.Action == TenantLifecycleService.ClosedAction || log.Action == TenantLifecycleService.ReopenedAction)
+                where log.TenantId == tenantId && log.TargetType == nameof(Tenant) && TenantLifecycleService.PlatformActions.Contains(log.Action)
                 orderby log.CreatedAt descending
                 select new PlatformTenantEvent(log.Action, log.Reason, db.Users.Where(user => user.Id == log.ActorUserId).Select(user => user.DisplayName).FirstOrDefault(), log.CreatedAt))
             .Take(HistoryRows).ToListAsync(cancellationToken);
-        return new(row,
+        var owners = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenantId && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active).OrderBy(member => member.CreatedAt)
+            .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new PlatformTenantOwner(user.Id, user.DisplayName, user.Email!, user.LockoutEnd != null && user.LockoutEnd > now, user.ForcePasswordChange,
+                db.UserSecurities.Any(security => security.UserId == user.Id && security.TotpState == TotpState.Enabled), user.LastLoginAt)).ToListAsync(cancellationToken);
+        // One that was declined looks like one that waits, as it does to every inviter.
+        var invited = await db.TenantInvitations.AsNoTracking().Where(invitation => invitation.TenantId == tenantId && invitation.Role == MembershipRole.Owner).OrderBy(invitation => invitation.CreatedAt)
+            .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt)).ToListAsync(cancellationToken);
+        return new(row, owners, invited,
             [.. connections.OrderBy(store => store.PlatformCode, StringComparer.Ordinal).ThenBy(store => store.DisplayName, StringComparer.Ordinal)
                 .Select(store => new PlatformTenantStore(store.PlatformCode, store.DisplayName, store.Status, CodeOnly(store.LastErrorCode), reads.GetValueOrDefault(store.Id), stalled.Contains(store.Id)))],
             [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(JobOperationsService.Wire(entry.Status), entry.Count))],
@@ -71,7 +76,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
 
     private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
 
-    [GeneratedRegex("^[A-Z0-9_]{1,96}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Z0-9_]{1,96}\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodeShape();
 
     // The workspace a server command names by its code; its code is unique in the installation.
@@ -154,4 +159,7 @@ public sealed record PlatformTenantStore(string PlatformCode, string DisplayName
 public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);
 public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
-public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);
+public sealed record PlatformTenantOwner(Guid UserId, string DisplayName, string Email, bool LockedOut, bool PasswordChangePending, bool MfaEnabled, DateTimeOffset? LastLoginAt);
+public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt);
+public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, IReadOnlyList<PlatformTenantOwner> Owners, IReadOnlyList<PlatformTenantInvitedOwner> InvitedOwners,
+    IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);

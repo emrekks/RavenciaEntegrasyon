@@ -127,25 +127,26 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
             return;
         }
         if (role is not (MarketplaceHub.Domain.MembershipRole.Owner or MarketplaceHub.Domain.MembershipRole.Administrator)) return;
-        _ = Task.Run(() => MailAsync(tenantId, userId, Message(device, now, who)));
+        _ = Task.Run(() => MailAsync(tenantId, userId, Title, Message(device, now, who)));
     }
 
-    private async Task MailAsync(Guid tenantId, Guid userId, string message)
+    // A security notice about one account of the workspace, to the address of its Alarm Bildirimleri; none saved: only logged.
+    internal async Task MailAsync(Guid tenantId, Guid userId, string title, string message)
     {
         try
         {
             await using var scope = scopes.CreateTenantScope(tenantId);
             if (await scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>().LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
             {
-                logger.LogInformation("New sign-in of user {UserId} not e-mailed: Alarm Bildirimleri has no sender saved", userId);
+                logger.LogInformation("Security notice of user {UserId} not e-mailed: Alarm Bildirimleri has no sender saved", userId);
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, $"Ravencia: {Title}. {message}", timeout.Token);
+            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, $"Ravencia: {title}. {message}", timeout.Token);
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "New sign-in e-mail could not be sent for user {UserId}", userId);
+            logger.LogWarning(exception, "Security notice could not be e-mailed for user {UserId}", userId);
         }
     }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
-import { api, ApiRequestError, type Me, type TenantOption } from '../shared/api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, ApiRequestError, hubApi, type Me, type TenantOption } from '../shared/api'
 import type { ApiAnswer } from '../shared/api/api-answer'
 import { queryKeys } from '../shared/api/query-keys'
 import { BrandSymbol } from '../shared/components/BrandSymbol'
@@ -18,6 +18,8 @@ import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/quer
 import { offerPasswordToPhone, offerSignInPassword, offerToSavePassword } from '../shared/save-password'
 import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
+import { formatIstanbul } from '../shared/format-date'
+import { userRoleLabel } from '../features/settings/user-management'
 import './auth-steps.css'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
@@ -46,18 +48,19 @@ const authActivity = [
 // The same query as the phone sign-in rules in styles/responsive.css.
 const authFitsOneScreen = '(max-width: 640px) and (min-height: 560px)'
 
-export type AuthStep = 'login' | 'password' | 'mfa'
+export type AuthStep = 'login' | 'password' | 'mfa' | 'invitation'
 
 const authFrames = {
   login: { ariaLabel: 'Ravencia operasyon merkezi girişi', accessLabel: 'Güvenli Erişim', accessMeta: 'Oturum korumalı', footerMeta: 'Ravencia Workspace' },
   password: { ariaLabel: 'Ravencia parola yenileme', accessLabel: 'Güvenlik Adımı', accessMeta: '2 / 3', footerMeta: 'Parola politikası etkin' },
-  mfa: { ariaLabel: 'Ravencia iki adımlı doğrulama', accessLabel: 'Kimlik Doğrulama', accessMeta: '3 / 3', footerMeta: 'Doğrulama koruması etkin' }
+  mfa: { ariaLabel: 'Ravencia iki adımlı doğrulama', accessLabel: 'Kimlik Doğrulama', accessMeta: '3 / 3', footerMeta: 'Doğrulama koruması etkin' },
+  invitation: { ariaLabel: 'Ravencia çalışma alanı daveti', accessLabel: 'Çalışma Alanı Daveti', accessMeta: 'Oturum korumalı', footerMeta: 'Ravencia Workspace' }
 }
 
 // One frame for every sign-in step: App.tsx draws this in one place of its tree, so going from the password to the code
 // changes the card's content only; the background, the orbit animations and the notification strip run on.
 export function AuthFlow({ step, notice }: { step: AuthStep; notice?: string }) {
-  return <AuthPageFrame step={step} {...authFrames[step]}>{step === 'mfa' ? <MfaChallenge /> : step === 'password' ? <ChangePassword /> : <Login notice={notice} />}</AuthPageFrame>
+  return <AuthPageFrame step={step} {...authFrames[step]}>{step === 'invitation' ? <WorkspaceInvitation /> : step === 'mfa' ? <MfaChallenge /> : step === 'password' ? <ChangePassword /> : <Login notice={notice} />}</AuthPageFrame>
 }
 
 function CardHead({ cardTitle, cardDescription, progressStep = 1 }: { cardTitle: string; cardDescription: string; progressStep?: 1 | 2 | 3 }) {
@@ -177,12 +180,13 @@ function Login({ notice }: { notice?: string }) {
       forgetPreviousSession(client)
       confirmQuerySnapshotScope(client, currentUser.tenantId, currentUser.id)
       client.setQueryData(queryKeys.me(), currentUser)
-      if (currentUser.state === 'ACTIVE') touchSessionHint()
+      if (currentUser.state === 'ACTIVE' && currentUser.tenantId) touchSessionHint()
       if (location.pathname === '/' || location.pathname === '') navigate(landingPath, { replace: true })
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.code === 'TENANT_SELECTION_REQUIRED') { setTenantOptions(reason.tenants ?? []); setError('Bir çalışma alanı seçip girişe devam edin.') }
       else if (reason instanceof ApiRequestError && reason.status === 401) setError('E-posta veya parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.')
       else if (reason instanceof ApiRequestError && reason.status === 429) setError('Çok fazla giriş denemesi yapıldı. Bir dakika bekleyip yeniden deneyin.')
+      else if (reason instanceof ApiRequestError && reason.code === 'TENANT_NOT_AVAILABLE') setError(noWorkspaceMessage)
       else if (reason instanceof ApiRequestError && reason.status === 400) setError('Güvenlik doğrulaması tamamlanamadı. Sayfayı yenileyip tekrar deneyin.')
       else setError('Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.')
     } finally {
@@ -258,10 +262,12 @@ function passwordChangeErrorMessage(reason: unknown) {
   return reason.message || 'Parola değiştirilemedi.'
 }
 
+const noWorkspaceMessage = 'Bu hesabın açık bir çalışma alanı yok. Çalışma alanınız kapatıldıysa ya da davetinizin süresi dolduysa yazılımın yöneticisiyle görüşün.'
+
 function mfaChallengeErrorMessage(reason: unknown, mode: 'code' | 'recovery') {
   if (reason instanceof ApiRequestError && reason.code === 'MFA_ATTEMPTS_EXCEEDED') return 'Çok fazla hatalı kod girildi; güvenliğiniz için oturum kapatıldı. Giriş ekranına dönüp yeniden giriş yapın.'
   if (reason instanceof ApiRequestError && reason.status === 429) return 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'
-  if (reason instanceof ApiRequestError && reason.code === 'TENANT_NOT_AVAILABLE') return 'Bu hesap için aktif bir çalışma alanı bulunamadı.'
+  if (reason instanceof ApiRequestError && reason.code === 'TENANT_NOT_AVAILABLE') return noWorkspaceMessage
   if (reason instanceof ApiRequestError && reason.code === 'MFA_SECRET_MISSING') return reason.message
   if (reason instanceof ApiRequestError && reason.status >= 500) return 'Doğrulama servisine ulaşılamadı. Kısa süre sonra yeniden deneyin.'
   if (!(reason instanceof ApiRequestError)) return 'Doğrulama servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
@@ -318,5 +324,47 @@ function MfaChallenge() {
       {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
       <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Doğrulanıyor…</> : <><span>{choosingTenant ? 'Çalışma Alanına Gir' : 'Erişimi Doğrula'}</span><UiIcon name="arrowRight" /></>}</button>
     </form>
+  </>
+}
+
+// Signed in with no workspace of one's own: a new workspace's owner, or an account whose only workspace was closed. The server
+// answers such a session its invitations and nothing else; accepting one opens that workspace in this same session.
+function WorkspaceInvitation() {
+  const client = useQueryClient()
+  const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), staleTime: Infinity, retry: false })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function answer(id: string, accept: boolean) {
+    setBusy(true); setError('')
+    try {
+      await hubApi(`/auth/invitations/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST' })
+      if (accept) { await client.invalidateQueries({ queryKey: queryKeys.me() }); return }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Davet yanıtlanamadı.')
+    } finally {
+      setBusy(false)
+    }
+    await client.invalidateQueries({ queryKey: queryKeys.myInvitations() })
+  }
+  const waiting = invitations.data ?? []
+  return <>
+    <div className="rv-auth-card-top-action">
+      <button type="button" className="rv-auth-back" onClick={() => void signOut()} disabled={busy}><UiIcon name="arrowLeft" size={16} />Oturumu Kapat</button>
+    </div>
+    <CardHead cardTitle="Çalışma Alanı Daveti" cardDescription={waiting.length ? 'Davet edildiğiniz çalışma alanına katılın.' : 'Yanıt bekleyen davetiniz yok.'} progressStep={3} />
+    <div className="rv-auth-form">
+      {waiting.map(invitation => <section className="rv-auth-invitation" key={invitation.id} aria-label={`${invitation.workspaceName} daveti`}>
+        <h3>{invitation.workspaceName}</h3>
+        <dl>
+          <dt>Davet Eden</dt><dd>{invitation.invitedBy}</dd>
+          <dt>Rol</dt><dd>{userRoleLabel(invitation.role)}</dd>
+          <dt>Son Geçerlilik</dt><dd>{formatIstanbul(invitation.expiresAt, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+        </dl>
+        <button type="button" className="rv-auth-submit" disabled={busy} onClick={() => void answer(invitation.id, true)}><span>Kabul Et</span><UiIcon name="arrowRight" /></button>
+        <button type="button" className="rv-auth-back" disabled={busy} onClick={() => void answer(invitation.id, false)}>Reddet</button>
+      </section>)}
+      {invitations.isSuccess && !waiting.length && <div className="rv-auth-error" role="status"><i /><span>{noWorkspaceMessage}</span></div>}
+      {(error || invitations.isError) && <div className="rv-auth-error" role="alert"><i /><span>{error || 'Davetler okunamadı. Oturumu kapatıp yeniden giriş yapın.'}</span></div>}
+    </div>
   </>
 }

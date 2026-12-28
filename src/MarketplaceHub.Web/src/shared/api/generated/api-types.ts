@@ -2789,6 +2789,17 @@ export type OldInvoiceUsedView = {
   message: string
 }
 
+export type OpenRequest = {
+  displayName?: null | string
+  shortName?: null | string
+  ownerName?: null | string
+  ownerEmail?: null | string
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
 export type OperationalDataResetView = {
   products: number
   orders: number
@@ -3159,6 +3170,21 @@ export type OrderSyncCommand = {
   externalOrderId?: null | string
   full?: boolean
   packageNumber?: null | string
+}
+
+export type OwnerGivenView = {
+  tenantId: string
+  invited: boolean
+  temporaryPassword?: null | string
+}
+
+export type OwnerRequest = {
+  ownerName?: null | string
+  ownerEmail?: null | string
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
 }
 
 export type PackageCreateLineRequest = {
@@ -3550,6 +3576,8 @@ export type PlatformSaleRequestView = {
 
 export type PlatformTenantDetail = {
   tenant: PlatformTenantRow
+  owners: PlatformTenantOwner[]
+  invitedOwners: PlatformTenantInvitedOwner[]
   stores: PlatformTenantStore[]
   queue: PlatformTenantQueue[]
   errors: PlatformTenantError[]
@@ -3569,12 +3597,29 @@ export type PlatformTenantEvent = {
   at: string
 }
 
+export type PlatformTenantInvitedOwner = {
+  displayName: string
+  email: string
+  invitedAt: string
+  expiresAt: string
+}
+
 export type PlatformTenantList = {
   total: number
   open: number
   closed: number
   failing: number
   items: PlatformTenantRow[]
+}
+
+export type PlatformTenantOwner = {
+  userId: string
+  displayName: string
+  email: string
+  lockedOut: boolean
+  passwordChangePending: boolean
+  mfaEnabled: boolean
+  lastLoginAt?: null | string
 }
 
 export type PlatformTenantQueue = {
@@ -11825,6 +11870,22 @@ export interface ApiOperations {
     response: ShopifyOrderCsvImportResult
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
+  postPlatformTenants: {
+    method: "POST"
+    path: "/api/v1/platform/tenants"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: OpenRequest
+    status: 200
+    response: OwnerGivenView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
   postPlatformTenantsByIdClose: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/close"
@@ -11841,6 +11902,43 @@ export interface ApiOperations {
     body: ChangeRequest
     status: 204
     response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdOwner: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/owner"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: OwnerRequest
+    status: 200
+    response: OwnerGivenView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdOwnersByUserIdPasswordReset: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/owners/{userId}/password-reset"
+    pathParams: {
+      id: string
+      userId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 200
+    response: TemporaryPasswordView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postPlatformTenantsByIdReopen: {

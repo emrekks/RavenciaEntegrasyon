@@ -265,8 +265,11 @@ POST   /api/v1/orders/{id:guid}/label-printed | gate=Working | sameOrigin=no | a
 POST   /api/v1/orders/{id:guid}/packages | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 PUT    /api/v1/orders/{id:guid}/shopify-status | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/platform/tenants/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
+POST   /api/v1/platform/tenants/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/tenants/{id:guid} | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/close | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/tenants/{id:guid}/owner | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/reopen | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/price-stock-monitor | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/price-stock-monitor/emergency-stop | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED

@@ -209,6 +209,7 @@ app.MapUserManagementEndpoints();
 app.MapSecurityPolicyEndpoints();
 app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
+app.MapPlatformTenantOwnerEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });

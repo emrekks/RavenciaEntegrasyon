@@ -79,7 +79,7 @@ const authWaiting = <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
 const AuthFlow = lazyPage(() => loadAuthScreens().then(module => ({ default: module.AuthFlow })), { waiting: authWaiting })
 if (!hasSessionHint()) void AuthFlow.preload()
 // Every sign-in step is this one tree, returned from App's root: the frame stays mounted from one step to the next.
-const signIn = (step: 'login' | 'password' | 'mfa', notice?: string) => <Suspense fallback={authWaiting}><AuthFlow step={step} notice={notice} /></Suspense>
+const signIn = (step: 'login' | 'password' | 'mfa' | 'invitation', notice?: string) => <Suspense fallback={authWaiting}><AuthFlow step={step} notice={notice} /></Suspense>
 
 const detailParents = [['/products/', 'Ürünler'], ['/returns/', 'İadeler'], ['/shipments/', 'Siparişler'], ['/invoices/', 'Faturalar']] as const
 
@@ -413,7 +413,7 @@ export function App() {
     const held = heldMe.current
     if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) { leaveForAnotherAccount(client); return new Promise<Me>(() => undefined) }
     confirmQuerySnapshotScope(client, current.tenantId, current.id)
-    if (current.state === 'ACTIVE') touchSessionHint(); else forgetSessionHint()
+    if (current.state === 'ACTIVE' && current.tenantId) touchSessionHint(); else forgetSessionHint()
     return current
   }, retry: false })
   // A request heard 401: the session ended while the panel was open. The workspace stays, behind a 'Oturum Doldu' window
@@ -439,7 +439,7 @@ export function App() {
   // A write that got no answer in 90 s may still have gone through (WEB-ALTYAPI-11): the screens read what the server
   // holds again; the write itself is never sent again by the panel.
   useEffect(() => setWriteTimeoutHandler(() => { void client.invalidateQueries({ refetchType: 'active' }) }), [client])
-  useOperationsRealtime(me.data?.state === 'ACTIVE' && !expiredMe)
+  useOperationsRealtime(me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId) && !expiredMe)
   // Key presses, clicks and scrolling mark the person as present; polls made while nobody is (see hubPoll) leave the
   // session's idle clock alone.
   useEffect(() => trackUserActivity(), [])
@@ -450,6 +450,7 @@ export function App() {
   const authPreview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('authPreview') : null
   if (authPreview === 'password') return signIn('password')
   if (authPreview === 'mfa') return signIn('mfa')
+  if (authPreview === 'invitation') return signIn('invitation')
   // A browser that holds a session asked for this check before its scripts loaded (shared/boot.ts): the shell's frame and the
   // page's blocks stand where they will be while it answers (a splash that gave way to the shell a moment later was a jump).
   if (me.isLoading) return hasSessionHint() ? <ShellSkeleton pathname={window.location.pathname} /> : <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
@@ -469,6 +470,8 @@ export function App() {
   if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')
   if (me.data.state === 'MFA_CHALLENGE') return signIn('mfa')
   if (me.data.state !== 'ACTIVE') return <LockedSession />
+  // Signed in for an invitation only (AuthScreens' WorkspaceInvitation): there is no workspace to draw.
+  if (!me.data.tenantId) return signIn('invitation')
   return workspace(me.data, false)
 }
 

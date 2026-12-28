@@ -31,7 +31,7 @@ import { appendNotification } from '../shared/notifications'
 import { setRealtimeConnected } from '../shared/realtime-connection'
 
 type Reply = { status: number; body?: unknown }
-const server = vi.hoisted(() => ({ me: [] as Reply[], calls: [] as Array<{ url: string; method: string; body?: string }>, hub: (_url: string): Reply => ({ status: 200, body: {} }) }))
+const server = vi.hoisted(() => ({ me: [] as Reply[], calls: [] as Array<{ url: string; method: string; body?: string }>, hub: (_url: string): Reply => ({ status: 200, body: {} }), auth: (_url: string): Reply | null => null }))
 const active = { id: 'u1', email: 'ayse@ravencia.com', displayName: 'Ayşe', role: 'OWNER', state: 'ACTIVE', tenantId: 't1' }
 
 function reply({ status, body }: Reply) {
@@ -40,6 +40,7 @@ function reply({ status, body }: Reply) {
 
 beforeEach(() => {
   server.me = []
+  server.auth = () => null
   server.calls = []
   server.hub = () => ({ status: 200, body: { metrics: {}, items: [], totalCount: 0, dueSoonCount: 0 } })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -47,6 +48,8 @@ beforeEach(() => {
     server.calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined })
     if (url === '/api/v1/auth/csrf') return reply({ status: 200, body: { token: 'csrf' } })
     if (url === '/api/v1/auth/me') return reply(server.me.length > 1 ? server.me.shift()! : server.me[0])
+    const own = server.auth(url)
+    if (own) return reply(own)
     if (url.startsWith('/api/v1/auth/')) return reply({ status: 200, body: { state: 'ACTIVE' } })
     return reply(server.hub(url))
   }))
@@ -243,6 +246,33 @@ describe('signing in', () => {
     submit(host.querySelector<HTMLFormElement>('form.rv-auth-mfa-form')!)
     await waitFor(() => host.querySelector('[role="alert"]')?.textContent?.includes('Doğrulama kodu geçersiz'))
     expect(host.querySelector('#mfa-code')).not.toBeNull()
+  })
+})
+
+describe('an account without an open workspace', () => {
+  const invitation = { id: 'i1', workspaceName: 'X Tekstil', invitedBy: 'Emre', role: 'OWNER', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z' }
+  const button = (host: HTMLElement, label: string) => [...host.querySelectorAll('button')].find(item => item.textContent === label)
+
+  it('sees its invitation instead of a workspace, asks the server for nothing else, and enters the workspace it accepts', async () => {
+    server.me = [{ status: 200, body: { ...active, role: null, tenantId: null } }]
+    server.auth = url => url.endsWith('/auth/invitations') ? { status: 200, body: [invitation] } : null
+    const { host } = mount('/orders')
+    await waitFor(() => host.textContent?.includes('X Tekstil'))
+    expect(host.textContent).toContain('Hesap Sahibi')
+    expect(shell(host)).toBeNull()
+    expect(server.calls.map(call => call.url).filter(url => !url.startsWith('/api/v1/auth/'))).toEqual([])
+    server.me = [{ status: 200, body: active }]
+    act(() => button(host, 'Kabul Et')!.click())
+    await waitFor(() => shell(host))
+    expect(server.calls.some(call => call.url === '/api/v1/auth/invitations/i1/accept' && call.method === 'POST')).toBe(true)
+  })
+
+  it('is told why nothing opens when no invitation waits any more', async () => {
+    server.me = [{ status: 200, body: { ...active, role: null, tenantId: null } }]
+    server.auth = url => url.endsWith('/auth/invitations') ? { status: 200, body: [] } : null
+    const { host } = mount()
+    await waitFor(() => host.textContent?.includes('Bu hesabın açık bir çalışma alanı yok'))
+    expect(button(host, 'Oturumu Kapat')).toBeTruthy()
   })
 })
 

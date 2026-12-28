@@ -178,10 +178,8 @@ public static class UserManagementEndpoints
             return AddedResponse(null);
         }
 
-        var temporary = BreakGlassService.TemporaryPassword();
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
-        var user = new ApplicationUser { Id = Guid.CreateVersion7(), UserName = email, Email = email, EmailConfirmed = true, DisplayName = displayName, ForcePasswordChange = true, CreatedAt = now, UpdatedAt = now };
-        var created = await users.CreateAsync(user, temporary);
+        var (user, temporary, created) = await OneTimePassword.CreateAccountAsync(db, users, email, displayName, now);
         if (!created.Succeeded)
         {
             // An account made by someone else meanwhile: the answer does not say that an account exists (API-GUVENLIK-6).
@@ -189,7 +187,6 @@ public static class UserManagementEndpoints
                 ? Conflict("USER_ADD_FAILED", "Kullanıcı şu anda eklenemedi; listeyi yenileyip yeniden deneyin.")
                 : Invalid("Kullanıcı oluşturulamadı: " + string.Join(", ", created.Errors.Select(x => x.Code)));
         }
-        db.UserSecurities.Add(new UserSecurity { UserId = user.Id, TotpState = TotpState.Disabled });
         db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, UserId = user.Id, Role = role, CreatedAt = now, UpdatedAt = now });
         Audit(db, http, tenant, Created, user.Id, $"role={RoleWire(role)}; one-time-password", now);
         await db.SaveChangesAsync(http.RequestAborted);
@@ -281,20 +278,10 @@ public static class UserManagementEndpoints
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var user = await users.FindByIdAsync(membership.UserId.ToString());
         if (user is null) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        var temporary = BreakGlassService.TemporaryPassword();
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
-        var token = await users.GeneratePasswordResetTokenAsync(user);
-        var reset = await users.ResetPasswordAsync(user, token, temporary);
-        if (!reset.Succeeded) return Invalid("Parola sıfırlanamadı: " + string.Join(", ", reset.Errors.Select(x => x.Code)));
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
-        // The user store saved the row; read it again before changing it.
-        await db.Entry(user).ReloadAsync(http.RequestAborted);
-        user.ForcePasswordChange = true; user.PasswordChangedAt = now; user.BumpSessionVersion(); user.UpdatedAt = now;
-        var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
-        // All the user's phones stop with the old password, in every workspace, one of an unknown session included.
-        revoked = revoked with { Phones = revoked.Phones + await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, http.RequestAborted) };
+        var (temporary, revoked, errors) = await OneTimePassword.ResetAsync(db, users, user, now, http.RequestAborted);
+        if (temporary is null) return Invalid("Parola sıfırlanamadı: " + string.Join(", ", errors.Select(x => x.Code)));
         Audit(db, http, tenant, PasswordReset, user.Id, $"one-time-password; {revoked}", now);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
@@ -450,7 +437,7 @@ public static class UserManagementEndpoints
 
     private static bool IsOwner(TenantContext tenant) => string.Equals(tenant.Role, "OWNER", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsEmail(string value)
+    internal static bool IsEmail(string value)
     {
         if (value.Length is < 3 or > 256 || value.Contains(' ', StringComparison.Ordinal)) return false;
         return MailAddress.TryCreate(value, out var parsed) && string.Equals(parsed.Address, value, StringComparison.OrdinalIgnoreCase) && parsed.Host.Contains('.', StringComparison.Ordinal);

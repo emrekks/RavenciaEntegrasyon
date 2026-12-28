@@ -10,7 +10,8 @@ namespace MarketplaceHub.Api.Settings;
 // instead of adding it (UserManagementEndpoints.CreateAsync); the person sees the invitation after signing in to a
 // workspace of their own and answers it here.
 //   GET  /api/v1/auth/invitations                 the signed-in account's own unexpired invitations
-//   POST /api/v1/auth/invitations/{id}/accept     Kabul Et: the membership is added; the workspace is chosen at sign-in
+//   POST /api/v1/auth/invitations/{id}/accept     Kabul Et: the membership is added; the workspace is chosen at sign-in, or, when the
+//                                                 account had none to sign in to, the session goes on in it
 //   POST /api/v1/auth/invitations/{id}/decline    Reddet: the invitation is removed
 // Each takes a fully signed-in session (state Active) and touches only invitations addressed to that account. An
 // invitation is a row of iam.tenant_invitations, never a membership, so until it is accepted no membership check (the
@@ -79,9 +80,13 @@ public static class WorkspaceInvitationEndpoints
             .ExecuteDeleteAsync(http.RequestAborted) != 1)
             return NotFound();
         // A membership made meanwhile (an earlier one, active or disabled) is left as it is: accepting never re-enables it.
-        if (!await db.TenantMemberships.AcrossTenants("TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync").AnyAsync(x => x.TenantId == invitation.TenantId && x.UserId == session.UserId, http.RequestAborted))
+        var earlier = await db.TenantMemberships.AcrossTenants("TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync").Where(x => x.TenantId == invitation.TenantId && x.UserId == session.UserId)
+            .Select(x => (RecordStatus?)x.Status).SingleOrDefaultAsync(http.RequestAborted);
+        if (earlier is null)
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = invitation.TenantId, UserId = session.UserId, Role = invitation.Role, CreatedAt = now, UpdatedAt = now });
         Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationAccepted, now);
+        // Signed in without a workspace (PendingInvitations): the session goes on in this one.
+        if (earlier is null or RecordStatus.Active) session.TenantId ??= invitation.TenantId;
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.Ok(new InvitationAcceptedView(tenant.Id, tenant.DisplayName));
@@ -106,7 +111,8 @@ public static class WorkspaceInvitationEndpoints
     }
 
     // The inviter still holds an active membership of this workspace, with an active account, in a role that may give the
-    // invitation's role: an owner invitation takes an owner, any other an owner or an administrator.
+    // invitation's role: an owner invitation takes an owner, any other an owner or an administrator. The platform administrator, who opens
+    // workspaces without joining them, may give any role as long as the right lasts.
     internal static async Task<bool> InviterMayStillGrantAsync(AppDbContext db, TenantInvitation invitation, CancellationToken cancellationToken)
     {
         if (invitation.InvitedByUserId == Guid.Empty) return false;
@@ -115,6 +121,7 @@ public static class WorkspaceInvitationEndpoints
             WHERE m."TenantId" = {invitation.TenantId} AND m."UserId" = {invitation.InvitedByUserId} AND m."Status" = 'ACTIVE' AND u."Status" = 'ACTIVE'
             FOR SHARE OF m
             """).ToListAsync(cancellationToken);
+        if (await db.PlatformAdministrators.AnyAsync(x => x.UserId == invitation.InvitedByUserId && x.RevokedAt == null && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), cancellationToken)) return true;
         if (roles.Count != 1) return false;
         var role = UserManagementEndpoints.ParseRole(roles[0]);
         return invitation.Role == MembershipRole.Owner ? role == MembershipRole.Owner : role is MembershipRole.Owner or MembershipRole.Administrator;
@@ -138,7 +145,7 @@ public static class WorkspaceInvitationEndpoints
     }
 
     private static UserSession? ActiveSession(HttpContext http) =>
-        http.Items["UserSession"] is UserSession { State: SessionState.Active } session && http.User.FindFirst("tenant_id") is not null ? session : null;
+        http.Items["UserSession"] is UserSession { State: SessionState.Active } session && (session.TenantId is null || http.User.FindFirst("tenant_id") is not null) ? session : null;
 
     // No session: signed out (401); a session still at the password or second-factor step: refused (403).
     private static IResult Refusal(HttpContext http) => http.Items["UserSession"] is null

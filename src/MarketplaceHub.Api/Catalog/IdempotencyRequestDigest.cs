@@ -91,6 +91,11 @@ public static class SecretResponseRoutes
             && segments[2].Equals("settings", StringComparison.OrdinalIgnoreCase) && segments[3].Equals("users", StringComparison.OrdinalIgnoreCase)
             && (segments.Length == 4 || segments.Length == 6 && segments[5].Equals("password-reset", StringComparison.OrdinalIgnoreCase)))
             return true;
+        // A workspace's owner (opening it, naming one, resetting the password) gets a one-time password.
+        if (segments.Length >= 4 && segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) && segments[1].Equals("v1", StringComparison.OrdinalIgnoreCase)
+            && segments[2].Equals("platform", StringComparison.OrdinalIgnoreCase) && segments[3].Equals("tenants", StringComparison.OrdinalIgnoreCase)
+            && (segments.Length == 4 || segments[^1].Equals("owner", StringComparison.OrdinalIgnoreCase) || segments[^1].Equals("password-reset", StringComparison.OrdinalIgnoreCase)))
+            return true;
         // Google ile Bağlan: Google's consent address carries the one-time OAuth state, of which the server keeps only a hash.
         if (segments.Length == 6 && segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) && segments[1].Equals("v1", StringComparison.OrdinalIgnoreCase)
             && segments[2].Equals("settings", StringComparison.OrdinalIgnoreCase) && segments[3].Equals("offsite-backup", StringComparison.OrdinalIgnoreCase)
