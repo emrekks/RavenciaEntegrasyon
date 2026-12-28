@@ -40,8 +40,8 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             clock.Now += TimeSpan.FromMinutes(3);
             await RefuseAsync(quotas, two, Blocked, Quarter);
             Assert.Equal(enforced ? (clock.Now + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked) : null, await WaitAsync(third));
-            // The first one waits with them and stays evidence; the second keeps its own wait.
-            Assert.Equal((clock.Now + (enforced ? Quarter + PlatformBlockPolicy.OthersLater : Quarter - TimeSpan.FromMinutes(3)), Blocked), await WaitAsync(one.Store));
+            // Both that were refused keep their own waits.
+            Assert.Equal((clock.Now + Quarter - TimeSpan.FromMinutes(3), Blocked), await WaitAsync(one.Store));
             Assert.Equal((clock.Now + Quarter, Blocked), await WaitAsync(two.Store));
             Assert.Null(await WaitAsync(host.Store));
             Assert.Null(await WaitAsync(three.Store));
@@ -49,10 +49,79 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
     }
 
-    // The installation's own store asks first after its wait; refused again, the others go on waiting. A wait taken over from others is no
-    // evidence: a store refused after everybody's wait is over is alone again.
+    // One workspace's private refusal that goes on for hours needs another refusal each time: a wait taken over from others is no evidence, nor is
+    // one whose store has not been refused again.
     [PostgreSqlFact]
-    public async Task TheInstallationsOwnReadDecidesWhetherTheOthersWaitLonger()
+    public async Task OnePassingRefusalDoesNotHoldTheOthersForAsLongAsAnothersGoesOn()
+    {
+        var (host, one, two, three) = (await SeedAsync(), await SeedAsync(), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            clock.Now += TimeSpan.FromMinutes(3);
+            await RefuseAsync(quotas, two, Blocked, Quarter);
+            var shared = await WaitAsync(three.Store);
+            Assert.Equal((clock.Now + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked), shared);
+            for (var round = 0; round < 3; round++)
+            {
+                clock.Now += Quarter + TimeSpan.FromMinutes(1);
+                await RefuseAsync(quotas, two, Blocked, Quarter);
+                Assert.Equal(shared, await WaitAsync(three.Store));
+                Assert.True((await WaitAsync(one.Store))!.Value.Until < clock.Now);
+            }
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
+    }
+
+    // A request under way when its store was held: its own gateway page takes the shared wait's place with its own time, a short quota wait does not.
+    [PostgreSqlTheory]
+    [InlineData(Blocked, 15, Blocked)]
+    [InlineData("PAZARAMA_RATE_LIMITED", 1, "SHARED:" + Blocked)]
+    public async Task ARefusalMetWhileHeldIsTheStoresOwnOnlyWhenItIsABlock(string code, int minutes, string reason)
+    {
+        var (host, one) = (await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var held = clock.Now.AddMinutes(20);
+            await RefuseAsync(new TenantQuotas(enforces: true, clock), one, code, TimeSpan.FromMinutes(minutes), meanwhile: async () =>
+            {
+                await using var db = fixture.CreateContext();
+                await db.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO integration.connection_backoffs ("ConnectionId", "LockGroup", "Until", "Reason") VALUES ({one.Store}, {Group}, {held}, {"SHARED:" + Blocked})""");
+            });
+            Assert.Equal((code == Blocked ? clock.Now + Quarter : held, reason), await WaitAsync(one.Store));
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant); }
+    }
+
+    // The shared wait stands beside the job: while another transaction keeps a store's row, the refused job is still completed.
+    [PostgreSqlFact]
+    public async Task AStoreRowThatIsLockedCostsTheWaitNotTheJob()
+    {
+        var (host, one, two, three) = (await SeedAsync(), await SeedAsync(), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            await RefuseAsync(quotas, three, "PAZARAMA_RATE_LIMITED", TimeSpan.FromSeconds(1));
+            clock.Now += TimeSpan.FromMinutes(1);
+            await using var other = fixture.CreateContext();
+            await using var locked = await other.Database.BeginTransactionAsync();
+            await other.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM integration.connection_backoffs WHERE "ConnectionId" = {three.Store} FOR UPDATE""");
+            await RefuseAsync(quotas, two, Blocked, Quarter);
+            await locked.RollbackAsync();
+            Assert.Equal((clock.Now + Quarter, Blocked), await WaitAsync(two.Store));
+            Assert.Equal("PAZARAMA_RATE_LIMITED", (await WaitAsync(three.Store))!.Value.Reason);
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
+    }
+
+    // The installation's own refusal counts like any other; once the wait of everybody is over, a single refusal holds nobody.
+    [PostgreSqlFact]
+    public async Task TheInstallationsRefusalCounts_AndASingleOneAfterwardsHoldsNobody()
     {
         var (host, one, two) = (await SeedAsync(), await SeedAsync(), await SeedAsync());
         try
@@ -64,10 +133,6 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             var first = clock.Now;
             Assert.Equal((first + Quarter, Blocked), await WaitAsync(host.Store));
             Assert.Equal((first + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked), await WaitAsync(two.Store));
-
-            clock.Now += Quarter + TimeSpan.FromMinutes(1);
-            await RefuseAsync(quotas, host, Blocked, Quarter);
-            Assert.Equal(clock.Now + Quarter + PlatformBlockPolicy.OthersLater, (await WaitAsync(two.Store))!.Value.Until);
 
             clock.Now += TimeSpan.FromMinutes(30);
             await RefuseAsync(quotas, two, Blocked, Quarter);
@@ -88,6 +153,8 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             Assert.Null(await WaitAsync(host.Store));
             await RefuseAsync(quotas, one, "HEPSIBURADA_IP_RATE_LIMITED", TimeSpan.FromSeconds(50));
             Assert.Equal((clock.Now.AddSeconds(50), "SHARED:HEPSIBURADA_IP_RATE_LIMITED"), await WaitAsync(host.Store));
+            // A quota's wait is no block: the bell stays silent.
+            Assert.Equal(0, await TellAsync());
         }
         finally { await CleanupAsync(host.Tenant, one.Tenant); }
     }
@@ -101,14 +168,14 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         {
             await MarkAsync(host.Tenant);
             var quotas = new TenantQuotas(enforces: true, clock);
-            await RefuseAsync(quotas, one, Blocked, Quarter);
+            await RefuseAsync(quotas, one, Blocked, Quarter, "stock");
             Assert.Equal(0, await TellAsync());
             await RefuseAsync(quotas, host, "PAZARAMA_RATE_LIMITED", Quarter, "products");
             Assert.Equal(0, await TellAsync());
             await RefuseAsync(new TenantQuotas(enforces: false, clock), host, Blocked, Quarter);
             Assert.Equal(1, await TellAsync());
             Assert.Equal(0, await TellAsync());
-            await RefuseAsync(quotas, host, Blocked, Quarter);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
             Assert.Equal(1, await TellAsync());
             await using var db = fixture.CreateContext();
             var told = await db.PanelNotifications.AsNoTracking().Where(row => row.TenantId == host.Tenant).OrderBy(row => row.ClientKey).ToListAsync();
@@ -120,6 +187,23 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant); }
     }
 
+    // Two customers refused and no third store to hold: said all the same, also while the limits are only counted.
+    [PostgreSqlFact]
+    public async Task TwoWorkspacesRefusedAreSaidWithNobodyLeftToHold()
+    {
+        var (host, one, two) = (await SeedAsync("PTTAVM"), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: false, clock);
+            await RefuseAsync(quotas, one, Blocked, Quarter);
+            Assert.Equal(0, await TellAsync());
+            await RefuseAsync(quotas, two, Blocked, Quarter);
+            Assert.Equal(1, await TellAsync());
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant); }
+    }
+
     private async Task<int> TellAsync()
     {
         await using var db = Context(new TenantQuotas(enforces: true, clock));
@@ -127,7 +211,7 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     }
 
     // A job of the store's, leased and ended with the marketplace's refusal, as the worker does it.
-    private async Task RefuseAsync(TenantQuotas quotas, (Guid Tenant, Guid Store) who, string code, TimeSpan wait, string group = Group)
+    private async Task RefuseAsync(TenantQuotas quotas, (Guid Tenant, Guid Store) who, string code, TimeSpan wait, string group = Group, Func<Task>? meanwhile = null)
     {
         await using (var seed = fixture.CreateContext())
         {
@@ -146,6 +230,7 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobType: jobType);
         }
         Assert.Equal(who.Tenant, leased!.TenantId);
+        if (meanwhile is not null) await meanwhile();
         using var part = db.ServeTenant(who.Tenant);
         Assert.True(await leases.CompleteAsync(leased.Id, leased.LeaseToken, new JobExecutionResult(JobCompletionKind.Retry, code, "Engellendi.", wait, null, RefundAttempt: true, BackOffConnection: true), CancellationToken.None));
         await using var clean = fixture.CreateContext();

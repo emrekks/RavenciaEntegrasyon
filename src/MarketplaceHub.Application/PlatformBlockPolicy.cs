@@ -17,7 +17,7 @@ public static class PlatformBlockPolicy
     public const string Href = "/integrations";
     public const string ActionLabel = "Entegrasyonlara Git";
 
-    // The installation's own stores ask again first; the other workspaces' this much later.
+    // The store whose refusal told asks again first; those that wait with it this much later.
     public static readonly TimeSpan OthersLater = TimeSpan.FromMinutes(5);
 
     public static bool IsGatewayBlock(string? code) => code is not null && !IsShared(code) && code.EndsWith(BlockedSuffix, StringComparison.Ordinal);

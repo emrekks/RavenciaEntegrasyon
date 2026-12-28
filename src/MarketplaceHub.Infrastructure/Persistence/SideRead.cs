@@ -2,8 +2,8 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// A small reading a request makes on the side (which allowance it has, whose address it came to) and that must never stop it: it has two
-// seconds, and a database that is away or slow is told to the log instead of thrown.
+// A small reading or write that stands beside a request or a job (which allowance it has, whose address it came to, who waits with it) and
+// must never stop it: it has two seconds, and a database that is away or slow is told to the log instead of thrown.
 internal static class SideRead
 {
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(2);
@@ -16,7 +16,7 @@ internal static class SideRead
         try { return (true, await read(time.Token)); }
         catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is TimeoutException || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            logger?.LogWarning(exception, "{What} could not be read; what is known stays", what);
+            logger?.LogWarning(exception, "{What} could not be read or written; what is known stays", what);
             return (false, default);
         }
     }

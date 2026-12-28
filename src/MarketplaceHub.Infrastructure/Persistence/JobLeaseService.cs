@@ -453,11 +453,15 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     {
         var until = now.Add(ConnectionBackoffWait(result));
         var reason = result.ErrorCode is { Length: > 128 } code ? code[..128] : result.ErrorCode;
+        // A wait shared with others (PlatformBlocks) is not lengthened into a refusal of this store's own: a gateway page takes its place with
+        // its own time, anything shorter leaves it as it is.
+        var blocked = PlatformBlockPolicy.IsGatewayBlock(reason);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO integration.connection_backoffs ("ConnectionId", "LockGroup", "Until", "Reason")
+            INSERT INTO integration.connection_backoffs AS held ("ConnectionId", "LockGroup", "Until", "Reason")
             VALUES ({connectionId}, {lockGroup}, {until}, {reason})
             ON CONFLICT ("ConnectionId", "LockGroup") DO UPDATE
-            SET "Until" = GREATEST(integration.connection_backoffs."Until", EXCLUDED."Until"), "Reason" = EXCLUDED."Reason"
+            SET "Until" = CASE WHEN {blocked} AND starts_with(held."Reason", {PlatformBlockPolicy.SharedPrefix}) THEN EXCLUDED."Until" ELSE GREATEST(held."Until", EXCLUDED."Until") END,
+                "Reason" = CASE WHEN NOT {blocked} AND starts_with(held."Reason", {PlatformBlockPolicy.SharedPrefix}) AND held."Until" > EXCLUDED."Until" THEN held."Reason" ELSE EXCLUDED."Reason" END
             """, cancellationToken);
     }
 
@@ -558,7 +562,6 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (result.BackOffConnection && job.ConnectionId is { } backoffConnectionId)
         {
             await RecordConnectionBackoffAsync(backoffConnectionId, LockGroupOf(job), now, result, cancellationToken);
-            await PlatformBlocks.SpreadAsync(db, backoffConnectionId, LockGroupOf(job), result.ErrorCode, now, now.Add(ConnectionBackoffWait(result)), logger, cancellationToken);
         }
 
         // A deferred job never ran, so its attempt is refunded. Jobs deferred for over a day fall
@@ -581,6 +584,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             job.BumpVersion();
             AddOutboxEvent(job, now);
             await db.SaveChangesAsync(cancellationToken);
+            await PlatformBlocks.SpreadAsync(db, job, result, now, logger, cancellationToken);
             return true;
         }
 
@@ -636,6 +640,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
+        await PlatformBlocks.SpreadAsync(db, job, result, now, logger, cancellationToken);
         return true;
     }
 
