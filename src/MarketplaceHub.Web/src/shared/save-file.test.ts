@@ -152,7 +152,8 @@ describe('every download goes through saveFile', () => {
     expect(found.sort()).toEqual([
       'features/catalog/products/ProductTransferDialog.tsx',
       'features/marketplace/orders/ShipmentPages.tsx',
-      'features/marketplace/orders/orders-page/OrderReferenceRow.tsx'
+      'features/marketplace/orders/orders-page/OrderReferenceRow.tsx',
+      'features/platform/TenantWindow.tsx'
     ])
   })
 })

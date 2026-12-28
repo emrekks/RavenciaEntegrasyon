@@ -2,7 +2,7 @@ Kategori: Ayarlar ve Güvenlik
 Tür: Yeni
 Başlık: Kapanan Firmanın Verisi Tek Dosyada İner
 
-Admin Paneli'nde kapattığın bir firmanın ürün, sipariş ve fatura listesini tek dosyada indirebilirsin.
+Admin Paneli'nde kapattığın firmanın listelerini ve faturalarını tek dosyada indirebilirsin.
 Firmayı kalıcı olarak silme de hazır, sen onaylayana kadar kapalı durur.
 
 Ayrıntı:

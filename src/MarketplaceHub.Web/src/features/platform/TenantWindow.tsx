@@ -100,7 +100,8 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
     foot={step ? <>
       <span className="rr-note" />
       <button type="button" className="ss-btn" disabled={busy} onClick={() => choose(null)}><SettingsIcon name="back" />Geri</button>
-      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || unnamed} title={unnamed ? 'Firma adını göründüğü gibi yazın.' : undefined}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
+      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || unnamed}
+        title={unnamed ? 'Firma adını göründüğü gibi yazın.' : undefined}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
     </> : <>
       {row.state === 'CLOSED' ? <>
         <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'reopen' })}>Aktif Et</button>
