@@ -70,6 +70,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            // migration-lock-ok: iam.tenants holds 1 row on live (27 Dec 2026, read-only check; opening another workspace is switched off); the
+            // plain index and the validated foreign key take milliseconds.
             migrationBuilder.CreateIndex(
                 name: "IX_tenants_PackageId",
                 schema: "iam",
@@ -99,7 +101,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 VALUES
                     ('019b6500-0000-7000-8000-000000000001', 'Küçük', 1, 2, 1000, 2, 5, 2, 15, 8, 30, now(), 1),
                     ('019b6500-0000-7000-8000-000000000002', 'Orta', 2, 4, 5000, 3, 10, 3, 25, 12, 30, now(), 1),
-                    ('019b6500-0000-7000-8000-000000000003', 'Büyük', 3, 8, 20000, 6, 25, 5, 40, 16, 30, now(), 1)
+                    ('019b6500-0000-7000-8000-000000000003', 'Büyük', 3, 8, 20000, 6, 25, 5, 40, 16, 30, now(), 1);
                 """);
         }
 

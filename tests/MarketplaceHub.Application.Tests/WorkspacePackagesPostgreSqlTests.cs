@@ -43,6 +43,9 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal(second.Limits with { Products = 8000 }, Limits(detail.GetProperty("package").GetProperty("limits")));
             Assert.Equal(new WorkspaceLimitOverrides(null, 8000, null, null, null, null, null, null), Own(detail.GetProperty("package").GetProperty("own")));
             Assert.Equal((TenantLifecycleService.PackageSetAction, $"{second.Name}, bu firmaya özel: Ürün 8000"), (detail.GetProperty("history")[0].GetProperty("action").GetString(), detail.GetProperty("history")[0].GetProperty("reason").GetString()));
+            // A screen opened before that change does not write over it.
+            Assert.Equal((HttpStatusCode.PreconditionFailed, false), await GiveAsync(client, csrf, other, Give(second.Id, codes[5], new { users = 5 }), package.GetProperty("version").GetInt64()));
+            Assert.Equal(new WorkspaceLimitOverrides(null, 8000, null, null, null, null, null, null), Own((await DetailAsync(client, other)).GetProperty("package").GetProperty("own")));
             var after = await ListAsync(client);
             Assert.Equal((first.Tenants - 1, second.Tenants + 1), (after[0].Tenants, after[1].Tenants));
 
@@ -123,9 +126,17 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         return response.StatusCode;
     }
 
-    private static async Task<(HttpStatusCode Status, bool Done)> GiveAsync(HttpClient client, string csrf, Guid tenant, object body)
+    // Over the version the detail answers, unless another is given.
+    private static async Task<(HttpStatusCode Status, bool Done)> GiveAsync(HttpClient client, string csrf, Guid tenant, object body, long? version = null)
     {
-        using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Tenants}/{tenant}/package", csrf, body));
+        if (version is null)
+        {
+            using var read = await client.GetAsync($"{Tenants}/{tenant}");
+            version = read.IsSuccessStatusCode && (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("package") is { ValueKind: JsonValueKind.Object } package ? package.GetProperty("version").GetInt64() : 1;
+        }
+        using var request = ApiTestHost.Json(HttpMethod.Put, $"{Tenants}/{tenant}/package", csrf, body);
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"v{version}\"");
+        using var response = await client.SendAsync(request);
         return (response.StatusCode, response.IsSuccessStatusCode);
     }
 
