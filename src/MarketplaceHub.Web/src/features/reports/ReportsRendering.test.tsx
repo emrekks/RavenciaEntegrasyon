@@ -29,6 +29,7 @@ vi.mock('./reports-page/OverviewTab', async importOriginal => {
 })
 
 import { ReportsPage } from './ReportsPage'
+import { mapOutlineLoaders } from './sales-map-outlines'
 import { settleWhileBusy } from '../../test/render'
 
 const fixturePath = '../../../tests/visual/fixtures/reports.mjs'
@@ -49,6 +50,8 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-20T09:30:00+03:00'))
   state.fixtures = ((await import(/* @vite-ignore */ fixturePath)) as { reports: Fixture[] }).reports
+  // The map's outlines are a chunk of their own: on a busy machine their first load outlasts what `settle` waits for.
+  await Promise.all(Object.values(mapOutlineLoaders).map(load => load()))
 })
 afterAll(() => { vi.useRealTimers() })
 beforeEach(() => {
