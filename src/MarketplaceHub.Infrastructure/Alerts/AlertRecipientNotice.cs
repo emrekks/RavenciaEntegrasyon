@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Alerts;
 public sealed class AlertRecipientNotice(IAlertEmailSender sender, ILogger<AlertRecipientNotice> logger)
 {
     public static string Message(string workspace, string actor) =>
-        $"{workspace}: Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle.";
+        $"Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle. Çalışma alanı: {workspace}";
 
     public async Task SendAsync(AlertEmailCredentials? before, IReadOnlyList<string> recipients, string workspace, string actor)
     {

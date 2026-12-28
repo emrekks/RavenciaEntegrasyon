@@ -60,8 +60,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .ToListAsync(shared, cancellationToken);
         var lead = members[0];
         var memberIds = members.Select(x => x.Id).ToArray();
-        var workspace = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => new { x.Code, x.DisplayName }).FirstOrDefaultAsync(shared, cancellationToken);
-        if (workspace is null) return Fail("TENANT_NOT_FOUND", "Çalışma alanı bulunamadı.", 404);
+        var workspace = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => new { x.Code, x.DisplayName }).FirstOrDefaultAsync(shared, cancellationToken)
+            ?? throw new InvalidOperationException("The workspace of the published card does not exist.");
         var handle = ShopifyHandle(workspace.Code, productId, familyKey);
         if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, handle, cancellationToken))
             if (run.Stops(Fail(ShopifyMovedAddress.RefusalCode, ShopifyMovedAddress.Message, 409)) is { } moved) return moved;

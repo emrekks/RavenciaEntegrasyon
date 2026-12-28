@@ -12,7 +12,7 @@ public sealed class N11PolishTests
     [InlineData("SHIPMENT_ACTION", "N11", "N11")]
     [InlineData("MARKETPLACE_QUESTION_SYNC", "N11", "N11")]
     [InlineData("PRICE_INVENTORY_SYNC", "TRENDYOL", "Trendyol")]
-    [InlineData("PRICE_INVENTORY_SYNC", null, "Ravencia")]
+    [InlineData("PRICE_INVENTORY_SYNC", null, "Panel")]
     [InlineData("HEPSIBURADA_ORDER_SYNC", "HEPSIBURADA", "Hepsiburada")]
     [InlineData("N11_ORDER_SYNC", null, "N11")]
     [InlineData("TRENDYOL_EFATURAM_INVOICE", "N11", "E-Faturam")]
@@ -20,7 +20,7 @@ public sealed class N11PolishTests
     [InlineData("ORDER_STATUS_SYNC", "SHOPIFY", "Shopify")]
     [InlineData("RETURN_SYNC", "HEPSIBURADA", "Hepsiburada")]
     [InlineData("INVOICE_MARKETPLACE_DELIVERY", "TRENDYOL", "Trendyol")]
-    [InlineData("PRODUCT_MEDIA_ARCHIVE", null, "Ravencia")]
+    [InlineData("PRODUCT_MEDIA_ARCHIVE", null, "Panel")]
     public void JobMarketplaceFollowsTheConnectionWhenTheTypeIsShared(string jobType, string? platformCode, string expected) =>
         Assert.Equal(expected, JobOperationsService.Marketplace(jobType, platformCode));
 

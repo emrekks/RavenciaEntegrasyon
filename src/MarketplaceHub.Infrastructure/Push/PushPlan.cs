@@ -41,8 +41,10 @@ internal static class PushPlan
                 var push = One(recipient.Workspace, rows[0], Total(group.Key.Kind, rows), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown));
                 planned.Add((push, rows[0].CreatedAt, rows.Count));
             }
-            else planned.AddRange(rows.Select(row => (One(recipient.Workspace, row, row.Kind == PushKinds.InvoiceErrors ? PushCount.Unknown : row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown), row.CreatedAt, 1)));
+            else planned.AddRange(rows.Select(row => (Single(row), row.CreatedAt, 1)));
         }
+        PlannedPush Single(PushNotice row) => One(recipient.Workspace, row, row.Kind == PushKinds.InvoiceErrors ? PushCount.Unknown : row.Count,
+            PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown);
         var ordered = planned.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
         if (ordered.Count <= DeviceLimit) return [.. ordered.Select(entry => entry.Push)];
         var rest = ordered.Skip(DeviceLimit).ToList();

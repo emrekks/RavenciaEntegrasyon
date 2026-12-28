@@ -130,6 +130,9 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
         _ = Task.Run(() => MailAsync(tenantId, userId, Title, Message(device, now, who)));
     }
 
+    // The event leads (it is the mail's subject and title); the workspace's name closes it, whatever full stops it holds ("Ltd. Şti.").
+    public static string MailText(string title, string message, string workspace) => $"{title}. {message} Çalışma alanı: {workspace}";
+
     // A security notice about one account of the workspace, to the address of its Alarm Bildirimleri; none saved: only logged.
     internal async Task MailAsync(Guid tenantId, Guid userId, string title, string message)
     {
@@ -143,7 +146,7 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, $"{await settings.WorkspaceNameAsync(tenantId, timeout.Token)}: {title}. {message}", timeout.Token);
+            await scope.ServiceProvider.GetRequiredService<IAlertEmailSender>().SendAsync(credentials, MailText(title, message, await settings.WorkspaceNameAsync(tenantId, timeout.Token)), timeout.Token);
         }
         catch (Exception exception)
         {

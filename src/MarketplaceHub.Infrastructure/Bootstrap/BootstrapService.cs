@@ -34,6 +34,8 @@ public sealed class BootstrapService(AppDbContext db, UserManager<ApplicationUse
                 return;
             }
 
+            // The short name goes into Shopify's product addresses, so it keeps the Admin Paneli's rule.
+            if (!PlatformTenantOwnerService.IsCode(value.TenantCode)) throw new InvalidOperationException("Bootstrap tenant code must be 3-40 characters of a-z, 0-9 and hyphens.");
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var now = timeProvider.GetUtcNow();
             var tenant = new Tenant { Id = Guid.NewGuid(), Code = value.TenantCode, DisplayName = value.TenantDisplayName, CreatedAt = now, UpdatedAt = now };

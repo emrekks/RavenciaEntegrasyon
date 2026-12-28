@@ -1,3 +1,4 @@
+using MarketplaceHub.Api.Security;
 using System.Text;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Backups;
@@ -91,7 +92,8 @@ public sealed class AlertEmailContentTests
     public void PanelMails_AddressTheOwnerInformally()
     {
         var removed = AlertRecipientNotice.Message("Örnek Butik", "owner@example.com");
-        Assert.StartsWith("Örnek Butik: Bu adres alarm alıcılarından çıkarıldı", removed, StringComparison.Ordinal);
+        Assert.StartsWith("Bu adres alarm alıcılarından çıkarıldı", removed, StringComparison.Ordinal);
+        Assert.EndsWith("Çalışma alanı: Örnek Butik", removed, StringComparison.Ordinal);
         Assert.Contains("Bu değişikliği sen yapmadıysan", removed, StringComparison.Ordinal);
         Assert.Equal(
             "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Sistem Ayarları › Google Drive Yedeği.",
@@ -119,6 +121,15 @@ public sealed class AlertEmailContentTests
     [InlineData("Disk dolu.", "Disk dolu", "")]
     public void Title_IsTheFirstSentenceLineOrPart(string message, string title, string body) =>
         Assert.Equal((title, body), AlertEmailContent.Split(message));
+
+    // A workspace's name may hold full stops ("Ltd. Şti.") and be long: it closes the mail, so the event stays its title.
+    [Fact]
+    public void ASecurityNoticesTitle_IsTheEventWhateverTheWorkspaceIsCalled()
+    {
+        var (title, body) = AlertEmailContent.Split(NewSignInNotice.MailText("Yeni Cihazdan Giriş", "Hesabına giriş yapıldı.", "Örnek Tekstil Ltd. Şti."));
+        Assert.Equal("Yeni Cihazdan Giriş", title);
+        Assert.Equal("Hesabına giriş yapıldı. Çalışma alanı: Örnek Tekstil Ltd. Şti.", body);
+    }
 
     [Fact]
     public void AFirstSentenceTooLongForATitle_StaysWholeInTheBody()
