@@ -215,7 +215,7 @@ public static class AuthEndpoints
         var role = context.User.FindFirstValue(ClaimTypes.Role);
         var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
         var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await securityPolicy.RequiresMfaAsync(configuration, activeTenantId, context.RequestAborted);
-        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired });
+        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired, platformAdministrator = RoleAuthorizationMiddleware.IsPlatformAdministrator(context.User) });
     }
 
     private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)

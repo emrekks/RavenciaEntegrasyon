@@ -101,6 +101,8 @@ export const queryKeys = {
   fullStockReconcilePreview: queryRoot('full-stock-reconcile-preview', []),
   instantNotifications: queryRoot('instant-notifications', []),
   managedUsers: queryRoot('managed-users', []),
+  platformTenants: queryRoot('platform-tenants', []),
+  platformTenant: queryRoot('platform-tenant', []),
   mappingConflicts: queryRoot('mapping-conflicts', []),
   marketplaceNameHints: queryRoot('marketplace-name-hints', []),
   me: queryRoot('me', []),

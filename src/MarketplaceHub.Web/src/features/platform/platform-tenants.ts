@@ -1,0 +1,31 @@
+import type { ApiAnswer } from '../../shared/api/api-answer'
+import type { SettingsGlyphState } from '../settings/settings-ui'
+
+export type TenantList = ApiAnswer<'getPlatformTenants'>
+export type TenantRow = TenantList['items'][number]
+export type TenantDetail = ApiAnswer<'getPlatformTenantsById'>
+export type TenantOwner = TenantDetail['owners'][number]
+/** The new owner's one-time password, or null when the e-mail had an account and was invited. */
+export type OwnerGiven = ApiAnswer<'postPlatformTenants'>
+
+// PlatformTenantStates.
+export function tenantState(row: Pick<TenantRow, 'state' | 'failingStores'>): { label: string; tone: '' | ' is-ok' | ' is-warn' | ' is-bad'; glyph: SettingsGlyphState; hint?: string } {
+  if (row.state === 'CLOSED') return { label: 'Kapalı', tone: '', glyph: 'none', hint: 'Kimse giremez, hiçbir işi çalışmaz.' }
+  if (row.state === 'READING_ORDERS') return { label: 'Siparişler Okunuyor', tone: ' is-warn', glyph: 'pending', hint: 'Yeni açıldı. Mağazalarının siparişleri okununca stok, fiyat ve ürün gönderimi başlar.' }
+  if (row.failingStores > 0) return { label: 'Sorunlu', tone: ' is-bad', glyph: 'bad', hint: `${row.failingStores} mağazanın bağlantısı ya da sipariş okuması hata veriyor.` }
+  return { label: 'Açık', tone: ' is-ok', glyph: 'done' }
+}
+
+// TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
+const eventLabels: Record<string, string> = {
+  TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı'
+}
+export const eventLabel = (action: string) => eventLabels[action] ?? action
+
+/** A short name made from the company's: "Ada Moda Tekstil" gives "ada-moda-tekstil". The server takes a-z, digits and single dashes between them. */
+export function shortNameFrom(displayName: string) {
+  const letters: Record<string, string> = { ı: 'i', ş: 's', ğ: 'g', ü: 'u', ö: 'o', ç: 'c' }
+  return displayName.trim().toLocaleLowerCase('tr-TR').replace(/[ışğüöç]/g, letter => letters[letter]).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '')
+}
+export const isShortName = (value: string) => value.length >= 3 && value.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)

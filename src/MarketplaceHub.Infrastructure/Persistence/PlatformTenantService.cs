@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -10,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // endpoints and the server's `tenant` commands. It reads each workspace in a scope of its own (CreateTenantScope), so no query here passes the
 // tenant filter, and it says how a workspace runs, never what it sells or to whom: no product, order, customer or invoice, and of a failure
 // its code only, since an error text may hold an order number or a buyer's name.
-public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider)
+public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration)
 {
     // The failures of the last days a workspace's detail counts.
     public static readonly TimeSpan ErrorWindow = TimeSpan.FromDays(7);
@@ -31,7 +32,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             await using var scope = scopes.CreateTenantScope(id);
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
-        return new(rows.Count, rows.Count(row => row.State != PlatformTenantStates.Closed), rows.Count(row => row.State == PlatformTenantStates.Closed), rows.Count(row => row.FailingStores > 0), rows);
+        return new(rows.Count, rows.Count(row => row.State != PlatformTenantStates.Closed), rows.Count(row => row.State == PlatformTenantStates.Closed), rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -154,7 +155,7 @@ public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning }
 // workspace. WaitingJobs: queued or waiting to retry.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
     DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
-public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);

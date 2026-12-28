@@ -22,7 +22,9 @@ public sealed record SessionStateView(string State);
 
 /// <summary>GET /auth/me. TwoFactorEnabled: the account's authenticator is on; MfaRequired: an owner or administrator of
 /// this workspace must have one before changing anything (server or workspace switch, TenantSecurityPolicy).</summary>
-public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, bool TwoFactorEnabled, bool MfaRequired);
+public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, bool TwoFactorEnabled, bool MfaRequired,
+    // Manages the installation: the panel shows Admin Paneli.
+    bool PlatformAdministrator);
 
 /// <summary>GET and PUT /settings/security-policy.</summary>
 public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);

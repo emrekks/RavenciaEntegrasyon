@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '../../../test/render'
-import { OneTimePasswordModal } from './UserManagementSection'
+import { OneTimePasswordModal } from './OneTimePasswordModal'
 
 // Scan 25 Nov 2026 (D-5): the one-time password window closed on Escape (and on the backdrop), and the password, shown
 // only once, was gone. Only “Parolayı Not Aldım” closes it now.

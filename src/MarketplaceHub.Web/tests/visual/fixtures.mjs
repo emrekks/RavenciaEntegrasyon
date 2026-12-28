@@ -8,8 +8,9 @@ import { backOffice } from './fixtures/back-office.mjs'
 import { promotions } from './fixtures/promotions.mjs'
 import { monitoring } from './fixtures/monitoring.mjs'
 import { reports } from './fixtures/reports.mjs'
+import { platform } from './fixtures/platform.mjs'
 
 // monitoring comes before the catalog and sales lists: their "^/jobs/([^/]+)$" and "^/returns/([^/]+)$" patterns would answer /jobs/attention and similar fixed paths.
-export const fixtures = [...shell, ...monitoring, ...reports, ...sales, ...catalog, ...backOffice, ...promotions]
+export const fixtures = [...shell, ...monitoring, ...reports, ...sales, ...catalog, ...backOffice, ...platform, ...promotions]
 
 export { FIXTURE_SENTINEL } from './fixtures/sentinel.mjs'
