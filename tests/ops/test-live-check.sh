@@ -178,6 +178,7 @@ cat > "$fake/logs-api" <<'EOF'
 2026-12-20T08:02:00.000000000Z {"@t":"2026-12-20T08:02:00Z","@mt":"Order {OrderNumber} failed","@l":"Error","OrderNumber":"TY-998877665","SourceContext":"MarketplaceHub.Api.Orders.OrderEndpoints","@x":"System.InvalidOperationException: ayse@example.com"}
 2026-12-20T08:03:00.000000000Z {"@t":"2026-12-20T08:03:00Z","@mt":"Token eyJhbGciOiJIUzI1NiJ9","@l":"Fatal","SourceContext":"Ayşe Yılmaz +90 532 123 45 67"}
 2026-12-20T08:04:00.000000000Z Ayşe Yılmaz +90 532 123 45 67 "@l":"Error" not json
+2026-12-20T08:04:30.000000000Z {"@t":"2026-12-20T08:04:30Z","@mt":"Unhandled exception for {Method} {Path}.","@l":"Error","Method":"POST","Path":"/api/v1/orders/TY-998877665/notes/ayse@example.com","SourceContext":"MarketplaceHub.Api.Security.ApiExceptionHandler","@x":"System.InvalidOperationException: Ayşe Yılmaz\n   at System.Linq.Enumerable.First()\n   at MarketplaceHub.Api.Orders.OrderEndpoints.NoteAsync(HttpContext context) in /src/a.cs:line 5"}
 EOF
 cat > "$fake/logs-worker" <<'EOF'
 2026-12-20T08:05:00.000000000Z {"@t":"2026-12-20T08:05:00Z","@mt":"Job failed for 5321234567","@l":"Error","SourceContext":"MarketplaceHub.Worker.JobRunner","JobType":"TRENDYOL_ORDER_SYNC","@x":"Npgsql.PostgresException: 23505 duplicate key TY-998877665"}
@@ -185,11 +186,12 @@ cat > "$fake/logs-worker" <<'EOF'
 EOF
 : > "$fake/calls.log"
 out="$(live errors --since 2h)"
-assert_contains "$out" "errors api since 2h: 4 line(s)" "errors counts each service's Error and Fatal lines"
+assert_contains "$out" "errors api since 2h: 5 line(s)" "errors counts each service's Error and Fatal lines"
 assert_contains "$out" "errors api count=2 level=Error source=MarketplaceHub.Api.Orders.OrderEndpoints exception=System.InvalidOperationException job=-" "grouped by level, logger, exception type and job type"
 assert_contains "$out" "errors api count=1 level=Fatal source=other exception=- job=-" "a logger name that is not a class name becomes other"
 assert_contains "$out" "errors api count=1 level=other source=other exception=- job=-" "a line that is not a log event is only counted"
 assert_contains "$out" "errors worker since 2h: 2 line(s)" "the worker too"
+assert_contains "$out" "exception=System.InvalidOperationException job=- route=POST:/api/v1/orders/{}/notes/{} at=MarketplaceHub.Api.Orders.OrderEndpoints.NoteAsync" "an unhandled exception names its route without the values in it and the method that threw"
 assert_contains "$out" "errors worker count=1 level=Error source=MarketplaceHub.Worker.JobRunner exception=Npgsql.PostgresException job=TRENDYOL_ORDER_SYNC" "a job type is kept"
 assert_contains "$out" "errors worker count=1 level=Error source=MarketplaceHub.Worker.JobRunner exception=- job=-" "a job type or exception that does not look like one is dropped"
 never_printed "$out" "errors never prints a message, a property or an exception text"
