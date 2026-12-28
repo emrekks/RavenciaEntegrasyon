@@ -475,9 +475,7 @@ public sealed partial class ScheduledJobProducer
                             || current.OverlapSeconds != defaults.OverlapSeconds
                             || current.JitterSeconds != defaults.JitterSeconds))
                     {
-                        current.IntervalSeconds = defaults.IntervalSeconds;
-                        current.OverlapSeconds = defaults.OverlapSeconds;
-                        current.JitterSeconds = defaults.JitterSeconds;
+                        (current.IntervalSeconds, current.OverlapSeconds, current.JitterSeconds) = (defaults.IntervalSeconds, defaults.OverlapSeconds, defaults.JitterSeconds);
                         current.BumpVersion();
                     }
                     continue;
@@ -500,14 +498,7 @@ public sealed partial class ScheduledJobProducer
         if (db.ChangeTracker.Entries<ConnectionSyncPolicy>().Any(x => x.State is EntityState.Added or EntityState.Modified))
             await db.SaveChangesAsync(cancellationToken);
         // The rows just made start at the application's defaults; a workspace that is not the installation's own runs at its package's pace.
-        // One workspace's failure never stops the pass, which queues every workspace's reads; the next hour tries again.
-        if (host is null) return;
-        foreach (var tenantId in operationalConnections.Select(connection => connection.TenantId).Distinct().Where(tenantId => tenantId != host))
-        {
-            using var part = db.ServeTenant(tenantId);
-            try { await WorkspaceReadPaces.ApplyAsync(db, tenantId, configuration, timeProvider.GetUtcNow(), cancellationToken); }
-            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); db.ChangeTracker.Clear(); }
-        }
+        await WorkspaceReadPaces.ApplyToOthersAsync(db, host, operationalConnections.Select(connection => connection.TenantId), configuration, timeProvider.GetUtcNow(), LogMaintenanceFailure, cancellationToken);
     }
 
     private bool WritesEnabled(string settingsJson)

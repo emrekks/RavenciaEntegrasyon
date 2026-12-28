@@ -10,7 +10,7 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Operations;
 
-// The packages and what a workspace runs with, for the platform administrator alone (WorkspacePackageService; no screen calls it yet).
+// The packages and what a workspace runs with, for the platform administrator alone (WorkspacePackageService; Admin Paneli).
 //   GET /api/v1/platform/packages                the packages with their limits, their read intervals and how many workspaces have them
 //   PUT /api/v1/platform/packages/{id}           a package's name, limits and read intervals, over the version that was read (If-Match)
 //   PUT /api/v1/platform/tenants/{id}/package    the workspace's package and the limits given to it alone, over the version that was read (If-Match); asks for the password (and the

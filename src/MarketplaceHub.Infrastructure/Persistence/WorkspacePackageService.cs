@@ -101,11 +101,9 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
     }
 
     // The package is saved by now: a workspace whose rows could not be written follows with the scheduler's defaults pass.
-    private async Task PaceAsync(AppDbContext tenantDb, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        try { await WorkspaceReadPaces.ApplyAsync(tenantDb, tenantId, configuration, now, cancellationToken); }
-        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { log.LogWarning(exception, "The read pace of its package did not reach workspace {TenantId}; the scheduler's defaults pass writes it", tenantId); }
-    }
+    private Task PaceAsync(AppDbContext tenantDb, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        ScheduledPolicyIsolation.TryAsync(tenantDb, () => WorkspaceReadPaces.ApplyAsync(tenantDb, tenantId, configuration, now, cancellationToken), exception =>
+            log.LogWarning(exception, "The read pace of its package did not reach workspace {TenantId}; the scheduler's defaults pass writes it", tenantId));
 
     public async Task<WorkspacePackageChange> GiveAsync(Guid tenantId, long version, Guid packageId, WorkspaceLimitOverrides own, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {

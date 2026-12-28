@@ -48,6 +48,17 @@ internal static class WorkspaceReadPaces
         }
     }
 
+    // The scheduler's defaults pass: every workspace but the installation's own. One workspace's failure never stops the pass, which queues every
+    // workspace's reads; the next hour tries again.
+    public static async Task ApplyToOthersAsync(AppDbContext db, Guid? host, IEnumerable<Guid> tenantIds, IConfiguration configuration, DateTimeOffset now, Action<Exception> onFailure, CancellationToken cancellationToken)
+    {
+        foreach (var tenantId in tenantIds.Distinct().Where(tenantId => host is not null && tenantId != host))
+        {
+            using var part = db.ServeTenant(tenantId);
+            await ScheduledPolicyIsolation.TryAsync(db, () => ApplyAsync(db, tenantId, configuration, now, cancellationToken), exception => { db.ChangeTracker.Clear(); onFailure(exception); });
+        }
+    }
+
     // What a new Stok ve Fiyat Kontrolü schedule of the workspace starts with; null for the installation's own workspace.
     public static async Task<(string Frequency, string? CycleMode)?> FullStockAsync(AppDbContext db, Guid tenantId, string platformCode, CancellationToken cancellationToken) =>
         await WorkspacePackageService.PackageOfAsync(db, await db.Tenants.AsNoTracking().SingleAsync(row => row.Id == tenantId, cancellationToken), cancellationToken) is { } package ? FullStock(package, platformCode) : null;
@@ -55,7 +66,7 @@ internal static class WorkspaceReadPaces
     // PTT AVM lets nobody read its stock back, so it stays daily in every package. The cycles within a day send the differences only.
     private static (string Frequency, string? CycleMode) FullStock(WorkspacePackage package, string platformCode)
     {
-        var frequency = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? FullStockReconcilePolicy.Daily : package.FullStockFrequency;
+        var frequency = PlatformProfile.TryOfIgnoreCase(platformCode) is { ReadsStockPerVariant: false } ? FullStockReconcilePolicy.Daily : package.FullStockFrequency;
         return (frequency, FullStockReconcilePolicy.SubDaily(frequency) ? FullStockReconcileModes.Diff : null);
     }
 
