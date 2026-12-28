@@ -25500,6 +25500,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -34820,6 +34823,13 @@
               "null",
               "string"
             ]
+          },
+          "workspaceOpenedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "twoFactorEnabled": {
             "type": "boolean"

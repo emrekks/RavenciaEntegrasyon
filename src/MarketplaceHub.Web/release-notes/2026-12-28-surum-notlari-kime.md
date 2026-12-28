@@ -2,7 +2,7 @@ Kategori: Genel
 Tür: İyileştirme
 Başlık: Sürüm Notların Yalnız Sana Açık
 
-Sürüm notların artık giriş yapmadan okunamaz; senin pencerende hiçbir şey değişmez.
+Sürüm notların panelden artık giriş yapmadan okunamaz; senin pencerende değişen yok.
 
 Ayrıntı:
 Sürüm Notları penceresindeki metinler bugüne kadar panele giriş yapmadan da indirilebilen bir dosyadaydı. Artık o dosyayı yalnız senin çalışma alanın okuyabiliyor.

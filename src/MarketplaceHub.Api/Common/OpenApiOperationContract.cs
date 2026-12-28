@@ -66,7 +66,7 @@ public sealed class OpenApiOperationContract : IOpenApiOperationTransformer
         var sessionStep = underAuth && !path.EndsWith("/csrf", StringComparison.Ordinal) && !path.EndsWith("/login", StringComparison.Ordinal);
         var statuses = new List<string> { "400" };
         if (gate != ApiGate.Open || sessionStep) statuses.Add("401");
-        if (gate is not (ApiGate.Open or ApiGate.SignedIn) || metadata.OfType<SameOriginFetchRequired>().Any() || sessionStep) statuses.Add("403");
+        if (gate is not (ApiGate.Open or ApiGate.SignedIn) || metadata.OfType<SameOriginFetchRequired>().Any() || metadata.OfType<HostWorkspaceOnly>().Any() || sessionStep) statuses.Add("403");
         if (hasRouteValue || underPublic) statuses.Add("404");
         if (idempotencyRequired || ifMatch is not null || !read && !underAuth && !underHooks) statuses.Add("409");
         if (ifMatch is not null) statuses.Add("412");

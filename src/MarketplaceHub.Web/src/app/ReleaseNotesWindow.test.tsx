@@ -243,6 +243,11 @@ describe('another workspace than the installation\'s own', () => {
     expect(dialog()!.querySelectorAll('.rn-note')).toHaveLength(0)
     expect(dialog()!.textContent).not.toContain('Sürüm Notları Okunamadı')
   })
+
+  it('one whose opening day is not known has nothing new', () => {
+    draw(undefined, { hostWorkspace: false }, everyone)
+    expect(badge()).toBeNull()
+  })
 })
 
 describe('the Sürüm Notları button', () => {

@@ -913,6 +913,7 @@ export type CurrentUserView = {
   state: string
   tenantId?: null | string
   workspaceName?: null | string
+  workspaceOpenedAt?: null | string
   twoFactorEnabled: boolean
   mfaRequired: boolean
   platformAdministrator: boolean
@@ -9439,7 +9440,7 @@ export interface ApiOperations {
     body: never
     status: 204
     response: void
-    errorStatus: 400 | 401 | 429 | 500
+    errorStatus: 400 | 401 | 403 | 429 | 500
   }
   getReportsAdReport: {
     method: "GET"
