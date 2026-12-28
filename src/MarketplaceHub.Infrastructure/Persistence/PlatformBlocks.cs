@@ -22,12 +22,13 @@ public static class PlatformBlocks
 {
     private sealed record StoreRow(Guid Id);
 
-    // Asked when a refused job has been saved, on the side of it: a database that is slow or away costs the others this wait, never the job.
-    internal static async Task SpreadAsync(AppDbContext db, IntegrationJob job, JobExecutionResult result, DateTimeOffset now, ILogger? logger, CancellationToken cancellationToken)
+    // Asked when a refused job has been saved, on the side of it: a database that is slow or away costs the others this wait,
+    // never the job, and neither does a caller that has stopped waiting: the job is ended.
+    internal static async Task SpreadAsync(AppDbContext db, IntegrationJob job, JobExecutionResult result, DateTimeOffset now, ILogger? logger)
     {
         if (!result.BackOffConnection || job.ConnectionId is not { } store || !PlatformBlockPolicy.IsIpQuota(result.ErrorCode) && !PlatformBlockPolicy.IsGatewayBlock(result.ErrorCode)) return;
         await SideRead.TryAsync("A marketplace block shared by the workspaces",
-            async token => { await SpreadAsync(db, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token); return true; }, logger, cancellationToken);
+            async token => { await SpreadAsync(db, store, JobLeaseService.LockGroupOf(job), result.ErrorCode, now, now + JobLeaseService.ConnectionBackoffWait(result), logger, token); return true; }, logger, CancellationToken.None, onCallersContext: true);
     }
 
     // until: the refused store's own wait.
@@ -89,8 +90,19 @@ public static class PlatformBlocks
             var message = PlatformBlockPolicy.Message(MarketplaceDisplayNames.Of(block.PlatformCode, block.PlatformCode), block.Shared);
             var payload = JsonSerializer.Serialize(new
             {
-                id = key, message, kind = "error", createdAt = now, read = false, title = PlatformBlockPolicy.Title, operation = "Pazaryeri Bağlantısı",
-                href = PlatformBlockPolicy.Href, actionLabel = PlatformBlockPolicy.ActionLabel, groupKey = key, recorded = true, source = "Otomatik", platformCode = block.PlatformCode
+                id = key,
+                message,
+                kind = "error",
+                createdAt = now,
+                read = false,
+                title = PlatformBlockPolicy.Title,
+                operation = "Pazaryeri Bağlantısı",
+                href = PlatformBlockPolicy.Href,
+                actionLabel = PlatformBlockPolicy.ActionLabel,
+                groupKey = key,
+                recorded = true,
+                source = "Otomatik",
+                platformCode = block.PlatformCode
             }, JsonSerializerOptions.Web);
             written += await ServerNotices.WriteAsync(db, new ServerNotices.Notice(host, key, PanelNotificationSeverities.Error, JobFailureAlertPolicy.Category, PlatformBlockPolicy.Title, message,
                 PlatformBlockPolicy.Href, PlatformBlockPolicy.ActionLabel, block.PlatformCode, Payload: payload, At: now), ServerNotices.Repeat.Keep, cancellationToken);

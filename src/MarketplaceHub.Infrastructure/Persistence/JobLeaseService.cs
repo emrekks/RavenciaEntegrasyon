@@ -584,7 +584,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             job.BumpVersion();
             AddOutboxEvent(job, now);
             await db.SaveChangesAsync(cancellationToken);
-            await PlatformBlocks.SpreadAsync(db, job, result, now, logger, cancellationToken);
+            await PlatformBlocks.SpreadAsync(db, job, result, now, logger);
             return true;
         }
 
@@ -640,7 +640,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
-        await PlatformBlocks.SpreadAsync(db, job, result, now, logger, cancellationToken);
+        await PlatformBlocks.SpreadAsync(db, job, result, now, logger);
         return true;
     }
 
