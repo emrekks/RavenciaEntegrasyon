@@ -13,7 +13,8 @@ namespace MarketplaceHub.Api.Operations;
 // The packages and what a workspace runs with, for the platform administrator alone (WorkspacePackageService; no screen calls it yet).
 //   GET /api/v1/platform/packages                the packages with their limits, their read intervals and how many workspaces have them
 //   PUT /api/v1/platform/packages/{id}           a package's name, limits and read intervals, over the version that was read (If-Match)
-//   PUT /api/v1/platform/tenants/{id}/package    the workspace's package and the limits given to it alone; asks for the password (and the code) again
+//   PUT /api/v1/platform/tenants/{id}/package    the workspace's package and the limits given to it alone, over the version that was read (If-Match); asks for the password (and the
+//                                                code) again
 public static class WorkspacePackageEndpoints
 {
     public sealed record PackageRequest(string? Name, WorkspaceLimits? Limits, IReadOnlyList<WorkspaceReadPace>? Cadences, string? FullStockFrequency);
@@ -25,7 +26,7 @@ public static class WorkspacePackageEndpoints
         var group = endpoints.MapGroup("/api/v1/platform").WithGates(ApiGate.Platform, ApiGate.Platform);
         group.MapGet("/packages", async (WorkspacePackageService packages, HttpContext http) => Results.Ok(await packages.ListAsync(http.RequestAborted))).Produces<WorkspacePackageList>();
         group.MapPut("/packages/{id:guid}", SaveAsync).IfMatch().Idempotent(WriteReasons.VersionGuarded).Produces(StatusCodes.Status204NoContent);
-        group.MapPut("/tenants/{id:guid}/package", GiveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the workspace's package and limits; a repeat finds them set and changes nothing")
+        group.MapPut("/tenants/{id:guid}/package", GiveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).IfMatch().Idempotent(WriteReasons.VersionGuarded)
             .Produces(StatusCodes.Status204NoContent);
         return endpoints;
     }
@@ -44,8 +45,9 @@ public static class WorkspacePackageEndpoints
         TokenHasher hasher, TimeProvider time)
     {
         if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
+        if (!TryIfMatch(http, out var version, out var failure)) return failure!;
         if (await AuthEndpoints.ReauthenticateAsync(new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time) is { } refusal) return refusal;
-        return Answer(await packages.GiveAsync(id, request.PackageId, request.Own ?? WorkspaceLimitOverrides.None, session.UserId, http.TraceIdentifier, http.RequestAborted));
+        return Answer(await packages.GiveAsync(id, version, request.PackageId, request.Own ?? WorkspaceLimitOverrides.None, session.UserId, http.TraceIdentifier, http.RequestAborted));
     }
 
     private static IResult Answer(WorkspacePackageChange change) => change.Outcome switch

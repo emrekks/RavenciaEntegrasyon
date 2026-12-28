@@ -8989,6 +8989,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("CatalogRequests")
                         .HasColumnType("integer");
 
+                    b.Property<string>("FullStockFrequency")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int>("Jobs")
                         .HasColumnType("integer");
 
@@ -9031,6 +9036,27 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("packages", "iam");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.WorkspacePackageCadence", b =>
+                {
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlatformCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ResourceType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("IntervalSeconds")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PackageId", "PlatformCode", "ResourceType");
+
+                    b.ToTable("package_cadences", "iam");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Infrastructure.Identity.ApplicationUser", b =>
@@ -11022,6 +11048,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "ConnectionId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.WorkspacePackageCadence", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.WorkspacePackage", null)
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

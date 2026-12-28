@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -43,6 +45,9 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal(second.Limits with { Products = 8000 }, Limits(detail.GetProperty("package").GetProperty("limits")));
             Assert.Equal(new WorkspaceLimitOverrides(null, 8000, null, null, null, null, null, null), Own(detail.GetProperty("package").GetProperty("own")));
             Assert.Equal((TenantLifecycleService.PackageSetAction, $"{second.Name}, bu firmaya özel: Ürün 8000"), (detail.GetProperty("history")[0].GetProperty("action").GetString(), detail.GetProperty("history")[0].GetProperty("reason").GetString()));
+            // A screen opened before that change does not write over it.
+            Assert.Equal((HttpStatusCode.PreconditionFailed, false), await GiveAsync(client, csrf, other, Give(second.Id, codes[5], new { users = 5 }), package.GetProperty("version").GetInt64()));
+            Assert.Equal(new WorkspaceLimitOverrides(null, 8000, null, null, null, null, null, null), Own((await DetailAsync(client, other)).GetProperty("package").GetProperty("own")));
             var after = await ListAsync(client);
             Assert.Equal((first.Tenants - 1, second.Tenants + 1), (after[0].Tenants, after[1].Tenants));
 
@@ -78,7 +83,8 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal(HttpStatusCode.Conflict, await SaveAsync(client, csrf, last.Id, last.Version, packages[0].Name, last.Limits));
             Assert.Equal(HttpStatusCode.NotFound, await SaveAsync(client, csrf, Guid.CreateVersion7(), 1, last.Name, last.Limits));
             Assert.Equal(HttpStatusCode.PreconditionFailed, await SaveAsync(client, csrf, last.Id, last.Version + 1, last.Name, last.Limits with { Stores = 9 }));
-            Assert.Equal(last, (await ListAsync(client))[^1]);
+            var kept = (await ListAsync(client))[^1];
+            Assert.Equal((last.Name, last.Limits, last.Version), (kept.Name, kept.Limits, kept.Version));
 
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, last.Id, last.Version, last.Name, last.Limits with { Stores = last.Limits.Stores + 1 }));
             // The same save again was made over the older version.
@@ -88,6 +94,107 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
                 Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.CountAsync(row => row.Action == WorkspacePackageService.PackageChangedAction && row.TenantId == null && row.TargetId == last.Id.ToString("D")));
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, last.Id, last.Version + 1, last.Name, last.Limits));
         }
+    }
+
+    // Tenant plan 5.4: the installation decides how often a workspace's marketplaces are read, its package by package; its own rows are never touched.
+    [PostgreSqlFact]
+    public async Task ThePackagesReadPaceReachesItsWorkspaces_AndStaysThroughTheDefaultsPass()
+    {
+        await fixture.AsHostAsync();
+        var other = await SeedAsync();
+        var (hostStore, hostPtt) = await SeedReadsAsync(fixture.TenantId);
+        var (store, ptt) = await SeedReadsAsync(other);
+        var hostRows = await RowsAsync(fixture.TenantId);
+        var (client, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            var list = (await client.GetFromJsonAsync<WorkspacePackageList>(Packages))!;
+            var second = list.Items[1];
+            // Every read a marketplace has is in every package, at the application's interval until another is given.
+            Assert.Equal(list.CadenceRules.Select(rule => new WorkspaceReadPace(rule.PlatformCode, rule.ResourceType, rule.DefaultSeconds)), list.Items[0].Cadences);
+            Assert.DoesNotContain(list.CadenceRules, rule => rule.DefaultSeconds < rule.MinimumSeconds || rule.DefaultSeconds > rule.MaximumSeconds);
+            Assert.DoesNotContain(list.CadenceRules, rule => (rule.PlatformCode, rule.ResourceType) is (PlatformCodes.PttAvm, "QUESTIONS") or (PlatformCodes.Shopify, "QUESTIONS") or (PlatformCodes.N11, "ORDER_LIFECYCLE"));
+            Assert.Equal((FullStockReconcilePolicy.Daily, FullStockReconcilePolicy.Every4Hours, FullStockReconcilePolicy.Every2Hours), (list.Items[0].FullStockFrequency, second.FullStockFrequency, list.Items[2].FullStockFrequency));
+
+            // The package given: what the workspace had saved gives way, the control it closed stays closed.
+            Assert.Equal((HttpStatusCode.NoContent, true), await GiveAsync(client, csrf, other, new { packageId = second.Id, password = ApiEndToEndFixture.Password, recoveryCode = codes[0] }));
+            var rows = await RowsAsync(other);
+            Assert.Equal((120, 600, 5, true, (int?)null), rows.Orders[store]);
+            Assert.Equal((FullStockReconcilePolicy.Off, null, FullStockReconcilePolicy.Every4Hours, FullStockReconcileModes.Diff), rows.Schedules[store]);
+            Assert.Equal((FullStockReconcilePolicy.Daily, null, null, null), rows.Schedules[ptt]);
+
+            object[] Pace(int seconds) => [new { platformCode = PlatformCodes.Trendyol, resourceType = "ORDERS", seconds }];
+            foreach (var refused in new[] { Pace(59), Pace(3601), [.. Pace(60), .. Pace(120)], [new { platformCode = PlatformCodes.PttAvm, resourceType = "QUESTIONS", seconds = 600 }] })
+                Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, refused, second.FullStockFrequency));
+            Assert.Equal(HttpStatusCode.BadRequest, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, Pace(600), FullStockReconcilePolicy.Off));
+            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version, second.Name, second.Limits, Pace(600), FullStockReconcilePolicy.Hourly));
+            rows = await RowsAsync(other);
+            Assert.Equal((600, 600, 5, true, (int?)null), rows.Orders[store]);
+            Assert.Equal((FullStockReconcilePolicy.Off, null, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff), rows.Schedules[store]);
+            Assert.Equal((FullStockReconcilePolicy.Daily, null, null, null), rows.Schedules[ptt]);
+            Assert.Equal(600, (await ListAsync(client))[1].Cadences.Single(pace => (pace.PlatformCode, pace.ResourceType) == (PlatformCodes.Trendyol, "ORDERS")).Seconds);
+
+            // The scheduler's defaults pass keeps it, and a row it makes starts at it; a second pass writes nothing.
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await db.ConnectionSyncPolicies.IgnoreQueryFilters().Where(row => row.ConnectionId == store && row.ResourceType == "ORDERS").ExecuteDeleteAsync();
+            }
+            await MaintainAsync();
+            rows = await RowsAsync(other);
+            Assert.Equal((600, 600, 5, true, (int?)null), rows.Orders[store]);
+            await MaintainAsync();
+            Assert.Equal(rows.Versions, (await RowsAsync(other)).Versions);
+            var hostNow = await RowsAsync(fixture.TenantId);
+            Assert.Equal((hostRows.Orders[hostStore], hostRows.Schedules[hostStore], hostRows.Schedules[hostPtt]), (hostNow.Orders[hostStore], hostNow.Schedules[hostStore], hostNow.Schedules[hostPtt]));
+
+            // Back at the application's interval nothing is stored for it.
+            Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, second.Id, second.Version + 1, second.Name, second.Limits, Pace(120), second.FullStockFrequency));
+            Assert.Equal((120, 600, 5, true, (int?)null), (await RowsAsync(other)).Orders[store]);
+            await using var last = fixture.Host!.Services.CreateAsyncScope();
+            Assert.False(await last.ServiceProvider.GetRequiredService<AppDbContext>().WorkspacePackageCadences.AnyAsync(row => row.PackageId == second.Id));
+        }
+    }
+
+    private async Task MaintainAsync()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        await new ScheduledJobProducer(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, scope.ServiceProvider.GetRequiredService<IConfiguration>()).MaintainPoliciesAsync(true, CancellationToken.None);
+    }
+
+    // A Trendyol store read every three minutes by the workspace's own choice, its control closed, and a PTT AVM store with the control on.
+    private async Task<(Guid Trendyol, Guid Ptt)> SeedReadsAsync(Guid tenant)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        PlatformConnection Store(string platform) => new()
+        {
+            Id = Guid.CreateVersion7(), TenantId = tenant, PlatformCode = platform, DisplayName = platform, Status = ConnectionStatus.Active, Environment = "PRODUCTION", SettingsJson = "{}", ExternalStoreId = Guid.NewGuid().ToString("N")[..12],
+            ApiVersion = "v1"
+        };
+        var (trendyol, ptt) = (Store(PlatformCodes.Trendyol), Store(PlatformCodes.PttAvm));
+        db.PlatformConnections.AddRange(trendyol, ptt);
+        db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy
+        {
+            Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = trendyol.Id, ResourceType = "ORDERS", IntervalSeconds = 240, OverlapSeconds = 600, JitterSeconds = 5, Enabled = true, UserDefined = true, IdleBackoffEnabled = false,
+            IdleIntervalSeconds = 900
+        });
+        FullStockReconcileSchedule Control(Guid connection, string frequency) => new() { Id = Guid.CreateVersion7(), TenantId = tenant, ConnectionId = connection, Frequency = frequency, Hour = 4, Minute = 10, DayOfWeek = 1, UpdatedAt = now };
+        db.FullStockReconcileSchedules.AddRange(Control(trendyol.Id, FullStockReconcilePolicy.Off), Control(ptt.Id, FullStockReconcilePolicy.Daily));
+        await db.SaveChangesAsync();
+        return (trendyol.Id, ptt.Id);
+    }
+
+    private async Task<(Dictionary<Guid, (int, int, int, bool, int?)> Orders, Dictionary<Guid, (string, string?, string?, string?)> Schedules, string Versions)> RowsAsync(Guid tenant)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var policies = await db.ConnectionSyncPolicies.AsNoTracking().Where(row => row.TenantId == tenant).OrderBy(row => row.Id).ToListAsync();
+        var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(row => row.TenantId == tenant).OrderBy(row => row.Id).ToListAsync();
+        return (policies.Where(row => row.ResourceType == "ORDERS").ToDictionary(row => row.ConnectionId, row => (row.IntervalSeconds, row.OverlapSeconds, row.JitterSeconds, row.IdleBackoffEnabled, row.IdleIntervalSeconds)),
+            schedules.ToDictionary(row => row.ConnectionId, row => (row.Frequency, row.CycleMode, row.ClosedFrequency, row.ClosedCycleMode)),
+            string.Join(",", policies.Select(row => $"{row.Id}:{row.Version}").Concat(schedules.Select(row => $"{row.Id}:{row.Version}"))));
     }
 
     [PostgreSqlFact]
@@ -115,17 +222,25 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         return (used.Stores, used.Products, used.Users, used.StorageBytes);
     }
 
-    private static async Task<HttpStatusCode> SaveAsync(HttpClient client, string csrf, Guid package, long version, string name, WorkspaceLimits limits)
+    private static async Task<HttpStatusCode> SaveAsync(HttpClient client, string csrf, Guid package, long version, string name, WorkspaceLimits limits, object? cadences = null, string fullStockFrequency = FullStockReconcilePolicy.Daily)
     {
-        using var request = ApiTestHost.Json(HttpMethod.Put, $"{Packages}/{package}", csrf, new { name, limits });
+        using var request = ApiTestHost.Json(HttpMethod.Put, $"{Packages}/{package}", csrf, new { name, limits, cadences = cadences ?? Array.Empty<object>(), fullStockFrequency });
         request.Headers.TryAddWithoutValidation("If-Match", $"\"v{version}\"");
         using var response = await client.SendAsync(request);
         return response.StatusCode;
     }
 
-    private static async Task<(HttpStatusCode Status, bool Done)> GiveAsync(HttpClient client, string csrf, Guid tenant, object body)
+    // Over the version the detail answers, unless another is given.
+    private static async Task<(HttpStatusCode Status, bool Done)> GiveAsync(HttpClient client, string csrf, Guid tenant, object body, long? version = null)
     {
-        using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Tenants}/{tenant}/package", csrf, body));
+        if (version is null)
+        {
+            using var read = await client.GetAsync($"{Tenants}/{tenant}");
+            version = read.IsSuccessStatusCode && (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("package") is { ValueKind: JsonValueKind.Object } package ? package.GetProperty("version").GetInt64() : 1;
+        }
+        using var request = ApiTestHost.Json(HttpMethod.Put, $"{Tenants}/{tenant}/package", csrf, body);
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"v{version}\"");
+        using var response = await client.SendAsync(request);
         return (response.StatusCode, response.IsSuccessStatusCode);
     }
 

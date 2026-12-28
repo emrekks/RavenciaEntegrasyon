@@ -107,13 +107,14 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { log.LogWarning(exception, "The read pace of its package did not reach workspace {TenantId}; the scheduler's defaults pass writes it", tenantId); }
     }
 
-    public async Task<WorkspacePackageChange> GiveAsync(Guid tenantId, Guid packageId, WorkspaceLimitOverrides own, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    public async Task<WorkspacePackageChange> GiveAsync(Guid tenantId, long version, Guid packageId, WorkspaceLimitOverrides own, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
         var tenantDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (await tenantDb.WorkspacePackages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == packageId, cancellationToken) is not { } package) return new(WorkspacePackageOutcome.NotFound);
         if (await tenantDb.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { } tenant) return new(WorkspacePackageOutcome.NotFound);
         if (await HostWorkspace.IsHostAsync(tenantDb, tenantId, cancellationToken)) return new(WorkspacePackageOutcome.Host);
+        if (tenant.Version != version) return new(WorkspacePackageOutcome.Stale);
         var limits = own.Over(package.Limits);
         if (Refusal(limits) is { } refusal) return new(WorkspacePackageOutcome.Invalid, refusal);
         var now = timeProvider.GetUtcNow();
@@ -150,10 +151,11 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         if (await PackageOfAsync(db, tenant, cancellationToken) is not { } package) return null;
         var own = (await db.TenantQuotas.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenant.Id, cancellationToken))?.Overrides ?? WorkspaceLimitOverrides.None;
         var products = await db.Products.AsNoTracking().CountAsync(product => product.TenantId == tenant.Id && product.Status != ProductStatus.Archived, cancellationToken);
-        // Who may enter: a person invited has not joined yet, but takes a place.
+        // Who may enter: a person invited has not joined yet, but takes a place until the invitation ends. One who declined counts as well, since
+        // the numbers would tell the inviter of it otherwise.
         var users = await db.TenantMemberships.AsNoTracking().CountAsync(member => member.TenantId == tenant.Id && member.Status == RecordStatus.Active, cancellationToken)
-            + await db.TenantInvitations.AsNoTracking().CountAsync(invitation => invitation.TenantId == tenant.Id && invitation.DeclinedAt == null && invitation.ExpiresAt > now, cancellationToken);
-        return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, products, users, await StoredBytesAsync(db, tenant.Id, cancellationToken)));
+            + await db.TenantInvitations.AsNoTracking().CountAsync(invitation => invitation.TenantId == tenant.Id && invitation.ExpiresAt > now, cancellationToken);
+        return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, products, users, await StoredBytesAsync(db, tenant.Id, cancellationToken)), tenant.Version);
     }
 
     internal static async Task<WorkspacePackage?> PackageOfAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken) =>
@@ -161,7 +163,8 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
             : await db.WorkspacePackages.AsNoTracking().Where(package => tenant.PackageId == null || package.Id == tenant.PackageId).OrderBy(package => package.Position).FirstOrDefaultAsync(cancellationToken);
 
     // The workspace's files on the server's disk: what it uploaded and what the panel made for it, and the archived originals of its linked
-    // pictures. A linked picture itself (PRODUCT_MEDIA_URL) is on the marketplace's server.
+    // pictures. A linked picture itself (PRODUCT_MEDIA_URL) is on the marketplace's server. The smaller copies the panel makes of a picture
+    // (ProductMediaRenditions) have no record and are not in it.
     private static async Task<long> StoredBytesAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         await db.FileAssets.AsNoTracking().Where(asset => asset.TenantId == tenantId && asset.Status != "DELETED" && asset.Classification != "PRODUCT_MEDIA_URL").SumAsync(asset => asset.SizeBytes, cancellationToken)
         + await db.FileAssetArchives.AsNoTracking().Where(copy => copy.TenantId == tenantId && copy.ArchivePath != null).SumAsync(copy => copy.SizeBytes ?? 0, cancellationToken);
@@ -211,5 +214,5 @@ public sealed record WorkspacePackageView(Guid Id, string Name, int Tenants, lon
 public sealed record WorkspacePackageList(IReadOnlyList<WorkspacePackageView> Items, IReadOnlyList<WorkspaceReadRule> CadenceRules);
 public sealed record WorkspacePackageSave(string Name, WorkspaceLimits Limits, IReadOnlyList<WorkspaceReadPace> Cadences, string FullStockFrequency);
 public sealed record WorkspaceUse(int Stores, int Products, int Users, long StorageBytes);
-// Own: the limits given to this workspace alone; Limits: what it runs with.
-public sealed record TenantPackageView(Guid PackageId, string PackageName, WorkspaceLimitOverrides Own, WorkspaceLimits Limits, WorkspaceUse Used);
+// Own: the limits given to this workspace alone; Limits: what it runs with; Version: the workspace's, which a change of its package is made over.
+public sealed record TenantPackageView(Guid PackageId, string PackageName, WorkspaceLimitOverrides Own, WorkspaceLimits Limits, WorkspaceUse Used, long Version);
