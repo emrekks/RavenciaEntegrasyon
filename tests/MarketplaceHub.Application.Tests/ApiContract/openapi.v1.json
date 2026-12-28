@@ -34635,6 +34635,12 @@
             ],
             "format": "uuid"
           },
+          "workspaceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "twoFactorEnabled": {
             "type": "boolean"
           },

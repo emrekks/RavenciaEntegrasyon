@@ -17,7 +17,7 @@ const withoutCost = (path, body) => {
 }
 
 const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
-const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: process.env.VISUAL_ME_ROLE || 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
+const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: process.env.VISUAL_ME_ROLE || 'OWNER', state: 'ACTIVE', tenantId: 't1', workspaceName: 'Örnek Giyim', twoFactorEnabled: true, mfaRequired: false }
 
 export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [], me: meOverride = {} } = {}) {
   // The signed-in browser holds the panel's session hint (rv-boot-session, src/shared/boot.ts), as after a reload: main.tsx then loads

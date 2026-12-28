@@ -414,6 +414,12 @@ describe('the top bar path of a detail page', () => {
     const crumb = await waitFor(() => host.querySelector('.rv-breadcrumb'))
     expect([...crumb.querySelectorAll(':scope > span, :scope > strong')].map(part => part.textContent).filter(Boolean)).toEqual(['Operasyon Merkezi', parent, page])
   })
+  it('opens with the name of the workspace the person is in', async () => {
+    server.me = [{ status: 200, body: { ...active, workspaceName: 'Deneme Giyim' } }]
+    const { host } = mount('/invoices/123')
+    const crumb = await waitFor(() => host.querySelector('.rv-breadcrumb'))
+    expect(crumb.querySelector(':scope > span')?.textContent).toBe('Deneme Giyim')
+  })
 })
 
 describe('Hızlı Arama', () => {

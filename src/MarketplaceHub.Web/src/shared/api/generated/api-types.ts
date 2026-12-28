@@ -910,6 +910,7 @@ export type CurrentUserView = {
   role?: null | string
   state: string
   tenantId?: null | string
+  workspaceName?: null | string
   twoFactorEnabled: boolean
   mfaRequired: boolean
 }

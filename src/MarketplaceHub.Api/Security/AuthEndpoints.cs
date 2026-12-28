@@ -192,9 +192,11 @@ public static class AuthEndpoints
         if (secondFactorPassed) await PasswordCheck.RegisterSuccessAsync(context, users, user);
         if (session.TenantId is null)
         {
-            // None any more (it closed, or the invitation was withdrawn, since the sign-in): the password is changed all the same, and the
-            // session without a workspace reaches its invitations alone.
-            session.TenantId = (await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None))?.TenantId;
+            // Signed in for an invitation (LoginAsync, FinishMfaSignInAsync: with several workspaces one was chosen before this step). A
+            // workspace that has opened since is taken only when it is the one there is: never chosen for the person. Without one the password
+            // is changed all the same, and the session reaches its invitations alone.
+            var opened = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).Take(2).ToListAsync(CancellationToken.None);
+            session.TenantId = opened.Count == 1 ? opened[0].TenantId : null;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
         var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);
@@ -206,12 +208,14 @@ public static class AuthEndpoints
     private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)
     {
         var session = CurrentSession(context); if (session is null) return ApiProblems.Of(context, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı.", 401);
-        var user = await db.Users.AsNoTracking().SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         Guid? activeTenantId = session.State == SessionState.Active && Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null;
+        var user = await db.Users.AsNoTracking().Where(x => x.Id == session.UserId)
+            .Select(x => new { x.Id, x.Email, x.DisplayName, WorkspaceName = db.Tenants.Where(tenant => tenant.Id == activeTenantId).Select(tenant => tenant.DisplayName).FirstOrDefault() })
+            .SingleAsync(context.RequestAborted);
         var role = context.User.FindFirstValue(ClaimTypes.Role);
         var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
         var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await securityPolicy.RequiresMfaAsync(configuration, activeTenantId, context.RequestAborted);
-        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired });
+        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, user.WorkspaceName, twoFactorEnabled, mfaRequired });
     }
 
     private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)

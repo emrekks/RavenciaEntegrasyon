@@ -21,8 +21,9 @@ public sealed record SignInView(string State, bool MustChangePassword, DateTimeO
 public sealed record SessionStateView(string State);
 
 /// <summary>GET /auth/me. TwoFactorEnabled: the account's authenticator is on; MfaRequired: an owner or administrator of
-/// this workspace must have one before changing anything (server or workspace switch, TenantSecurityPolicy).</summary>
-public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, bool TwoFactorEnabled, bool MfaRequired);
+/// this workspace must have one before changing anything (server or workspace switch, TenantSecurityPolicy). WorkspaceName: the
+/// workspace of an active session, shown in the top bar.</summary>
+public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, string? WorkspaceName, bool TwoFactorEnabled, bool MfaRequired);
 
 /// <summary>GET and PUT /settings/security-policy.</summary>
 public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);

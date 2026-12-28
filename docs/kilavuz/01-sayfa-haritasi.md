@@ -53,8 +53,10 @@ _Son doğrulama: 9 Aralık 2026._
 
 ## 1.3 Üst çubuk, arama, tema
 
-_Son doğrulama: 20 Aralık 2026._
+_Son doğrulama: 28 Aralık 2026._
 
+- **Çalışma alanının adı**: üst çubuktaki sayfa yolu, içinde bulunulan çalışma alanının (firmanın) adıyla başlar; ad yoksa
+  "Operasyon Merkezi" yazar. Telefonda ad, tam ekran menüdeki kişi kartındadır (`App.tsx`, `BottomDock.tsx`; `GET /auth/me` › `workspaceName`).
 - **Menüyü sabitle / daralt**: üstteki iğne düğmesi; tercih yalnız bu tarayıcıda tutulur (`App.tsx` › `toggleSidebarPinned`). Daralmış
   menü fare üstüne gelince geçici açılır, sayfa kaymaz.
 - **Tablet (≤768 px)**: sol menü gizlenir, üst çubukta **Ana menüyü aç** düğmesi çıkar, menü çekmece olarak açılır.

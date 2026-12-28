@@ -190,7 +190,7 @@ const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]
 
 // The full-screen menu: the page's own colour over the top bar, rising from the bottom; the dock stays below it.
 // The menu is the app's one menu definition (App.tsx's groups, filtered the way the sidebar is), drawn as cards.
-export type MenuProfile = { name: string; role?: string; email?: string; imageUrl?: string | null }
+export type MenuProfile = { name: string; role?: string; email?: string; workspace?: string; imageUrl?: string | null }
 
 // A layer that closes with the common exit (rv-sink, .18 s: styles/responsive.css) stays mounted that long: `present` is true while it
 // is open or leaving, `closing` only while it leaves. Without motion it goes at once.
@@ -259,7 +259,7 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
     </Link>
   }
   // The profile card is only a picture of who is signed in: the person's picture (or initials), name and, when the session has
-  // them, role and e-mail. A plain block: no link, no arrow, not in the tab order; a screen reader reads it as text.
+  // them, role and e-mail, and the workspace (the top bar has no room for it on a phone). A plain block: no link, no arrow, not in the tab order; a screen reader reads it as text.
   const profileCard = <div className="rv-fullmenu-profile">
     <UserAvatar className="rv-fullmenu-avatar" name={profile.name} imageUrl={profile.imageUrl} />
     <span className="rv-fullmenu-profile-copy">
@@ -270,6 +270,7 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
           {profile.email ? <span className="rv-fullmenu-email">{profile.role ? ', ' : ''}{profile.email}</span> : null}
         </small> : null
       }
+      {profile.workspace ? <small><span className="rv-fullmenu-email">{profile.workspace}</span></small> : null}
     </span>
   </div>
   return <div ref={rootRef} className={'rv-fullmenu' + (closing ? ' is-closing' : '')} role="dialog" aria-modal="true" aria-label="Menü" tabIndex={-1} inert={closing || undefined}>
