@@ -70,10 +70,10 @@ public sealed class AlertEmailRulesTests
     [Fact]
     public void Message_HasTheHeadersOfTheHostAlertsAndAnEncodedSubject()
     {
-        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, new DateTimeOffset(2026, 11, 3, 20, 0, 0, TimeSpan.Zero), "panel");
+        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage("Ravencia"), new DateTimeOffset(2026, 11, 3, 20, 0, 0, TimeSpan.Zero), "panel");
         Assert.Contains("From: Ravencia <ornek.alarm@gmail.com>\r\n", message, StringComparison.Ordinal);
         Assert.Contains("To: <owner@example.com>\r\n", message, StringComparison.Ordinal);
-        var subject = Convert.ToBase64String(Encoding.UTF8.GetBytes("[Ravencia] " + AlertEmailRules.TestMessage));
+        var subject = Convert.ToBase64String(Encoding.UTF8.GetBytes("[Ravencia] " + AlertEmailRules.TestMessage("Ravencia")));
         Assert.Contains($"Subject: =?UTF-8?B?{subject}?=\r\n", message, StringComparison.Ordinal);
         Assert.Contains("Date: Tue, 03 Nov 2026 20:00:00 +0000\r\n", message, StringComparison.Ordinal);
         Assert.Contains("Content-Type: multipart/alternative; boundary=", message, StringComparison.Ordinal);

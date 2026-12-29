@@ -23,7 +23,7 @@ public sealed class AlertEmailException(string code, string message) : Exception
 public static partial class AlertEmailRules
 {
     public const int MaximumRecipients = 5;
-    public const string TestMessage = "Ravencia alarm testi — E-posta kanalı çalışıyor";
+    public static string TestMessage(string workspace) => $"{workspace} alarm testi — E-posta kanalı çalışıyor";
     public const string SomeRefusedCode = "ALERT_EMAIL_SOME_RECIPIENTS_REFUSED";
 
     [GeneratedRegex(@"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")]

@@ -449,8 +449,8 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
                     .LanesAsync(tenant.Id, TimeSpan.FromHours(1), CancellationToken.None);
                 var hot = Assert.Single(lanes, lane => lane.Lane == "HOT");
                 Assert.Equal(60, hot.TargetSeconds);
-                // Flexible lane model by default: the borrowed count is there (0 or more).
-                Assert.NotNull(hot.Borrowed);
+                // The count of borrowed slots looks at every workspace: this one is not the installation's own.
+                Assert.Null(hot.Borrowed);
                 Assert.Equal(LaneWaitStatus.Alert, hot.WaitStatus);
                 Assert.NotNull(hot.AlertSince);
                 Assert.True(hot.OldestWaitSeconds > 60);
@@ -554,12 +554,16 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
                     .LanesAsync(tenant.Id, TimeSpan.FromHours(1), CancellationToken.None);
                 return Assert.Single(lanes, lane => lane.Lane == "PRODUCT_CATALOG");
             }
+            // How busy the other workspaces are is the installation's own to read, no firm's.
+            Assert.Null((await CatalogAsync(new ConfigurationBuilder().Build())).Borrowed);
+            await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, tenant.Id);
             var flexible = await CatalogAsync(new ConfigurationBuilder().Build());
             Assert.True(flexible.Borrowed >= 1);
             Assert.Null((await CatalogAsync(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "legacy" }).Build())).Borrowed);
         }
         finally
         {
+            await using (var db = fixture.CreateContext()) await HostMarker.ForgetAsync(db, tenant.Id);
             await CleanupAsync(tenant.Id);
         }
     }

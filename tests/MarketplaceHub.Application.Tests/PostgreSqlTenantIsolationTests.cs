@@ -9328,7 +9328,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             TenantId = tenant.Id,
             ConnectionId = connection.Id,
             CredentialType = "TRENDYOL_API_KEY",
-            ProtectedPayload = protector.Protect(JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
+            ProtectedPayload = BoundSecret.ProtectForConnection(protector, tenant.Id, connection.Id, JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
             MaskedHint = "test",
             CreatedAt = anchor,
             Version = 1
@@ -9411,7 +9411,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             TenantId = tenant.Id,
             ConnectionId = connection.Id,
             CredentialType = "TRENDYOL_API_KEY",
-            ProtectedPayload = protector.Protect(JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
+            ProtectedPayload = BoundSecret.ProtectForConnection(protector, tenant.Id, connection.Id, JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
             MaskedHint = "test",
             CreatedAt = anchor,
             Version = 1
@@ -9505,7 +9505,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             TenantId = tenant.Id,
             ConnectionId = connection.Id,
             CredentialType = "TRENDYOL_API_KEY",
-            ProtectedPayload = protector.Protect(JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
+            ProtectedPayload = BoundSecret.ProtectForConnection(protector, tenant.Id, connection.Id, JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
             MaskedHint = "test",
             CreatedAt = anchor,
             Version = 1

@@ -226,7 +226,8 @@ public sealed class TrendyolDeletedProductPostgreSqlTests(PostgreSqlTenantIsolat
             TenantId = seed.TenantId,
             ConnectionId = seed.ConnectionId,
             CredentialType = "TRENDYOL_API_KEY",
-            ProtectedPayload = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1").Protect(JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
+            ProtectedPayload = MarketplaceHub.Infrastructure.Security.BoundSecret.ProtectForConnection(dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1"), seed.TenantId, seed.ConnectionId,
+                JsonSerializer.Serialize(new { ApiKey = "test-key", ApiSecret = "test-secret" })),
             MaskedHint = "test",
             CreatedAt = DateTimeOffset.UtcNow,
             Version = 1

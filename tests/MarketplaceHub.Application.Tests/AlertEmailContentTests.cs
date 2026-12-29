@@ -32,9 +32,9 @@ public sealed class AlertEmailContentTests
         var logo = AlertEmailContent.Logo;
         Assert.NotNull(logo);
         Assert.InRange(logo.Length, 1, 10_000);
-        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, Now, "panel");
+        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage("Ravencia"), Now, "panel");
 
-        Assert.Equal($"{AlertEmailRules.TestMessage}\r\n\r\n-- \r\npanel, 2026-12-24 21:05:00 UTC\r\n", Text(message, "text/plain; charset=UTF-8"));
+        Assert.Equal($"{AlertEmailRules.TestMessage("Ravencia")}\r\n\r\n-- \r\npanel, 2026-12-24 21:05:00 UTC\r\n", Text(message, "text/plain; charset=UTF-8"));
         Assert.Equal(logo, Part(message, "image/png"));
         Assert.Contains("Content-Type: multipart/related; type=\"text/html\"; boundary=\"=_ravencia-related\"\r\n", message, StringComparison.Ordinal);
         Assert.Contains($"Content-ID: <{AlertEmailContent.LogoContentId}>\r\n", message, StringComparison.Ordinal);

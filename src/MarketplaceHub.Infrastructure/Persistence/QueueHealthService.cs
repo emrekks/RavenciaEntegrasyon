@@ -79,10 +79,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var alerts = await monitor.OpenAlertsAsync(tenantId, cancellationToken);
         // Worker lanes step 3: borrowed slots exist only with the flexible lane model (Worker:LaneModel, which the api reads
         // like the worker does: set it on both). Legacy: null, never a count. Flexible: the lane's running jobs over every
-        // tenant beyond its own slots, each job counted in the lane that leases it first (WorkerLanes.LaneFor); a job another
+        // tenant beyond its own slots, for the installation's own workspace alone (how busy the others are is not a firm's to read: null), each job counted in the lane that leases it first (WorkerLanes.LaneFor); a job another
         // lane leased (overlapping lanes, a lease from before a restart) can move one count between lanes, never add one.
         var flexibleLanes = WorkerLaneModel.IsFlexible(configuration);
-        var running = flexibleLanes
+        var running = flexibleLanes && await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)
             ? await db.IntegrationJobs.AcrossTenants("IntegrationJob@QueueHealthService.LanesAsync").AsNoTracking()
                 .Where(job => job.Status == Domain.JobStatus.Leased && job.LeaseExpiresAt > now)
                 .GroupBy(job => new { job.JobType, job.Priority })

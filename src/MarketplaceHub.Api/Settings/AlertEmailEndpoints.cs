@@ -97,7 +97,7 @@ public static class AlertEmailEndpoints
         if (credentials is null) return Problem(http, new("ALERT_EMAIL_NOT_CONFIGURED", "Önce gönderen adresi, alıcıları ve uygulama şifresini kaydedin.", 409));
         try
         {
-            await sender.SendAsync(credentials, AlertEmailRules.TestMessage, http.RequestAborted);
+            await sender.SendAsync(credentials, AlertEmailRules.TestMessage(await service.WorkspaceNameAsync(tenant.TenantId, http.RequestAborted)), http.RequestAborted);
         }
         catch (AlertEmailException exception)
         {

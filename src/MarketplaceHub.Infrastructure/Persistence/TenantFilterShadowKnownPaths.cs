@@ -79,7 +79,7 @@ internal static class TenantFilterShadowKnownPaths
         ["IntegrationJob@MarketplaceJobProcessor.ProcessAsync"] = (IdBound, "The worker reads the job it is running by its own id."),
         ["IntegrationJob@PriceStockService.OrderFreshnessWaitAsync"] = (IdBound, "The job in hand, read by its own id."),
         ["IntegrationJob@ProductMediaArchiveService.CatalogueJobWaitsAsync"] = (AllTenants, "The picture archive yields its catalogue-lane slot when any tenant's catalogue job waits for it: the lane is the installation's."),
-        ["IntegrationJob@QueueHealthService.LanesAsync"] = (AllTenants, "The queue monitor looks at the whole installation."),
+        ["IntegrationJob@QueueHealthService.LanesAsync"] = (AllTenants, "The queue monitor of the installation's own workspace looks at the whole installation; no other workspace is answered it."),
         ["IntegrationJob@ReferenceSnapshotBackfill.QueueMissingAsync"] = (AllTenants, "A pass over every tenant's connections queues the reference snapshots that are missing."),
         ["IntegrationJob@ScheduledJobProducer.DisableExternalWriteAutomationAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["IntegrationJob@ScheduledJobProducer.DisableProductAutomationAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),

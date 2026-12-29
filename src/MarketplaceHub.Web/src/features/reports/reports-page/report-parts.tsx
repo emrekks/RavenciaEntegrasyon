@@ -512,7 +512,7 @@ export const costMeaning: Record<string, string> = {
   cargo: 'Siparişlerin ve iadelerin kargo ücreti; faturası gelmeyenlerde tahmini.',
   returned: 'Müşterilerin iade ettiği ürünlerin tutarı; satıştan düşülür.',
   fee: 'Pazaryerlerinin sipariş ya da satış başına aldığı hizmet bedeli; kesinleşmeyenlerde tahmini.',
-  payment: 'Shopify\'da kartlı ödemelerin iyzico ve Shopify kesintisi.',
+  payment: 'Shopify\'da kartlı ödemelerin ödeme kuruluşu ve Shopify kesintisi.',
   stoppage: 'Satıştan kesilen %1 e-ticaret stopajı; kesinleşmeyenlerde tahmini.',
   ads: 'Trendyol\'daki reklam harcaması; bir siparişe bağlı değildir.',
   penalty: 'Trendyol\'un kestiği cezalar (geç kargo, iptal gibi).',

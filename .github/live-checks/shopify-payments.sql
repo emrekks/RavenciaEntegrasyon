@@ -13,7 +13,7 @@ FROM (SELECT DISTINCT CASE count(DISTINCT n.kind) WHEN 0 THEN 'unnamed' WHEN 1 T
   JOIN integration.platform_connections c ON c."Id" = s."ConnectionId" AND c."PlatformCode" = 'SHOPIFY'
   LEFT JOIN LATERAL (SELECT CASE
       WHEN p.name ~ 'cash on delivery|^cod$|[(]cod[)]|kap(ı|i|.u0131)da' THEN 'delivery'
-      WHEN p.name ~ 'bank deposit|bank transfer|havale|eft' THEN 'transfer'
+      WHEN p.name ~ 'bank deposit|transfer|money order|havale|eft' THEN 'transfer'
       WHEN p.name ~ 'gift|store credit|hediye|ma(ğ|.u011f)aza kredisi' THEN 'other'
       WHEN p.name ~ 'shopify payments|iyzico|paytr|stripe|credit|card|kredi|kart' THEN 'card'
       ELSE 'other' END AS kind

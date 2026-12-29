@@ -320,7 +320,15 @@ public sealed class BoundSecretTests
         var legacy = purpose.Protect("old");
 
         Assert.False(BoundSecret.IsBound(legacy));
-        Assert.Equal("old", BoundSecret.UnprotectForConnection(purpose, Guid.CreateVersion7(), Guid.CreateVersion7(), legacy));
+        var before = Guid.CreateVersion7(new DateTimeOffset(2026, 8, 20, 9, 0, 0, TimeSpan.Zero));
+        Assert.Equal("old", BoundSecret.UnprotectForConnection(purpose, Guid.CreateVersion7(), before, legacy));
+    }
+
+    [Fact]
+    public void AnUnboundSecretOnAConnectionMadeSinceBindingWasCopiedThereAndStaysShut()
+    {
+        var made = Guid.CreateVersion7(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        Assert.Throws<System.Security.Cryptography.CryptographicException>(() => BoundSecret.UnprotectForConnection(purpose, Guid.CreateVersion7(), made, purpose.Protect("copied")));
     }
 }
 
