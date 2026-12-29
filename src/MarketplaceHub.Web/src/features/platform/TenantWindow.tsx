@@ -16,7 +16,7 @@ import { NewTenantWindow } from './NewTenantWindow'
 import { PackagePart, TenantPackageWindow } from './TenantPackage'
 import { errorLabel, eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
-type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'permit' } | { kind: 'withdraw' } | { kind: 'password'; owner: TenantOwner }
+type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password'; owner: TenantOwner }
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
   close: {
@@ -36,14 +36,6 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
     title: 'Silmekten Vazgeç', confirm: 'Silmekten Vazgeç',
     warning: 'Çalışma alanı kapalı kalır ve kayıtları durur; sonra yeniden açabilir ya da silebilirsiniz.'
   },
-  permit: {
-    title: 'Otomatik Fiyat ve Stok Göndermeye İzin Ver', confirm: 'İzin Ver',
-    warning: 'Firmanın sahibi otomatik gönderimi mağaza mağaza kendisi açar; açana kadar hiçbir şey gitmez. Önce stoklarına ve fiyatlarına bakın.'
-  },
-  withdraw: {
-    title: 'Otomatik Gönderim İznini Kaldır', confirm: 'İzni Kaldır', danger: true,
-    warning: <><b>Bütün mağazalarında otomatik fiyat ve stok gönderimi hemen kapanır, bekleyen gönderimler iptal edilir.</b> Stok eşitlenmediği için pazaryerinde olmayan ürün satılabilir.</>
-  },
   password: {
     title: 'Sahip Parolasını Sıfırla', confirm: 'Parolayı Sıfırla', danger: true,
     warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Başka bir firmada da çalışıyorsa
@@ -52,8 +44,7 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
 }
 
 const stepDone: Record<Exclude<Step['kind'], 'password'>, string> = {
-  close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.',
-  permit: 'otomatik fiyat ve stok gönderimini açabilir.', withdraw: 'için izin kaldırıldı; otomatik gönderimi kapandı.'
+  close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
 }
 
 // canDelete: Platform:TenantDeletionEnabled.
@@ -89,9 +80,6 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       if (step.kind === 'password') {
         const given = await hubApi<ApiAnswer<'postPlatformTenantsByIdOwnersByUserIdPasswordReset'>>(`/platform/tenants/${row.id}/owners/${step.owner.userId}/password-reset`, { method: 'POST', body })
         onPassword({ title: 'Sahip Parolası Sıfırlandı', email: step.owner.email, password: given.temporaryPassword })
-      } else if (step.kind === 'permit' || step.kind === 'withdraw') {
-        await hubApi(`/platform/tenants/${row.id}/automatic-writes`, { method: 'PUT', body: JSON.stringify({ permitted: step.kind === 'permit', reason: reason.trim(), ...reauthBody(password, factor) }) })
-        onDone({ kind: 'success', message: `${row.displayName} ${stepDone[step.kind]}` })
       } else {
         const path = step.kind === 'delete' ? 'deletion' : step.kind === 'keep' ? 'deletion/cancel' : step.kind
         await hubApi(`/platform/tenants/${row.id}/${path}`, { method: 'POST', body })
@@ -137,8 +125,7 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
         {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
-        : <TenantDetailView detail={detail} own={row.own} onReset={owner => choose({ kind: 'password', owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)}
-          onPermit={kind => choose({ kind })} />}
+        : <TenantDetailView detail={detail} own={row.own} onReset={owner => choose({ kind: 'password', owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
     </>}
   </RrModal>
 }
@@ -157,21 +144,7 @@ const storeProblem = (store: TenantDetail['stores'][number]) =>
 const errorNote = (entry: TenantDetail['errors'][number]) =>
   [errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')
 
-/** Whether the workspace may switch its automatic price and stock sending on: it starts without the permit. */
-function AutomaticWritesPart({ given, closed, onPermit }: { given: NonNullable<TenantDetail['automaticWrites']>; closed: boolean; onPermit: (kind: 'permit' | 'withdraw') => void }) {
-  const permitted = given.permittedAt != null
-  // On without a permit: opened before there were permits. It is switched off like a permit is taken back.
-  const on = permitted || given.openStores > 0
-  return <Part title="Otomatik Fiyat ve Stok Gönderimi"><div>
-    <SettingsGlyph state={permitted ? 'done' : 'none'} />
-    <span><span className="pt-name">{permitted ? 'İzin Verildi' : 'İzin Verilmedi'}</span>
-      <span className="pt-sub">{!on ? 'Firma açamaz; Ürünler ekranından elle gönderebilir.' : given.openStores > 0 ? `${given.openStores} mağazada açık` : 'Henüz hiçbir mağazada açılmadı'}</span></span>
-    {!closed && <span className="pt-side"><button type="button" className="ss-btn is-xs" onClick={() => onPermit(on ? 'withdraw' : 'permit')}>{permitted ? 'İzni Kaldır' : on ? 'Gönderimi Kapat' : 'İzin Ver'}</button></span>}
-  </div></Part>
-}
-
-function TenantDetailView({ detail, own, onReset, onName, onPackage, onPermit }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void; onPackage: () => void
-  onPermit: (kind: 'permit' | 'withdraw') => void }) {
+function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail: TenantDetail; own: boolean; onReset: (owner: TenantOwner) => void; onName: () => void; onPackage: () => void }) {
   const history = <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
     {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
       <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>
@@ -201,7 +174,6 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage, onPermit }:
       </div>}
     </Part>
     {detail.package && <PackagePart given={detail.package} onEdit={onPackage} />}
-    {detail.automaticWrites && <AutomaticWritesPart given={detail.automaticWrites} closed={isClosed(detail.tenant.state)} onPermit={onPermit} />}
     <Part title="Mağazalar" empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'}>
       {detail.stores.map(store => <div key={`${store.platformCode}-${store.displayName}`} className="pt-store">
         <PlatformSquareMark code={store.platformCode} size="sm" />

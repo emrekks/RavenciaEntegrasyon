@@ -51,12 +51,6 @@ describe('PriceStockSendPanel', () => {
     expect(calls).toEqual([])
   })
 
-  it('names the permit the switches wait for, and the screen that sends without it', async () => {
-    const button = await render({ closedFlow: 'Fiyat ve stok', needsPermit: true })
-    expect(button.disabled).toBe(true)
-    expect(button.title).toBe('Otomatik gönderim izni bekleniyor; o zamana kadar Ürünler ekranından ürün seçerek gönderebilirsiniz.')
-  })
-
   it('names the master switch first', async () => {
     const button = await render({ writesEnabled: false, closedFlow: 'Fiyat ve stok' })
     expect(button.disabled).toBe(true)

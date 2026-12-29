@@ -143,7 +143,6 @@ public static class ApiErrorCatalog
         new("PLATFORM_TENANT_CLOSED", 409, "Bu çalışma alanı kapalı; önce Aktif Et, sonra sahip atayın."),
         new("PLATFORM_TENANT_CODE_TAKEN", 409, "Bu kısa ad kullanılıyor; başka bir kısa ad yazın."),
         new("PLATFORM_TENANT_DELETION_OFF", 409, "Kalıcı silme bu kurulumda henüz kapalı."),
-        new("PLATFORM_TENANT_WITHOUT_PERMIT", 409, "Kendi çalışma alanınız izne bağlı değildir."),
         new("PLATFORM_TENANT_HAS_OWNER", 409, "Bu çalışma alanının sahibi var; yeni sahibi oradaki sahip ekler."),
         new("PLATFORM_TENANT_IS_OWN", 409, "Kendi çalışma alanınız kapatılamaz."),
         new("PLATFORM_TENANT_NAME_MISMATCH", 400, "Firma adını listede göründüğü gibi yazın."),

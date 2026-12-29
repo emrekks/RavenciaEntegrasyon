@@ -72,9 +72,7 @@ public sealed record SyncPolicyView(
     DateTimeOffset? LastCursorAdvancedAt = null,
     DateTimeOffset? CursorStagnantSince = null,
     string CursorProgressStatus = "UNKNOWN",
-    SyncCadenceView? Cadence = null,
-    // Automatic price and stock sending the workspace may not switch on yet: the platform administrator has not given the permit.
-    bool NeedsPermit = false);
+    SyncCadenceView? Cadence = null);
 // The cadence the scheduler keeps for a policy (SyncCadencePolicy): the interval of this pass, the bounds a user may
 // choose within and why, and the idle rule. Null on policies without a user-chosen cadence.
 public sealed record SyncCadenceView(

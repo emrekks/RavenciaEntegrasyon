@@ -268,7 +268,6 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset Platform",
         "POST   /api/v1/platform/tenants/{id:guid}/reopen Platform",
         "PUT    /api/v1/platform/packages/{id:guid} Platform",
-        "PUT    /api/v1/platform/tenants/{id:guid}/automatic-writes Platform",
         "PUT    /api/v1/platform/tenants/{id:guid}/package Platform",
         "GET    /api/v1/price-stock-monitor SignedIn",
         "GET    /api/v1/api-health-signals SignedIn",

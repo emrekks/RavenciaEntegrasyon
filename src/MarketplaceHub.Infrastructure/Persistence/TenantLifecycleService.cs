@@ -15,15 +15,13 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     public const string OwnerSetAction = "TENANT_OWNER_SET";
     public const string OwnerPasswordResetAction = "TENANT_OWNER_PASSWORD_RESET";
     public const string PackageSetAction = "TENANT_PACKAGE_SET";
-    public const string AutomaticWritesPermittedAction = "AUTOMATIC_WRITES_PERMITTED";
-    public const string AutomaticWritesWithdrawnAction = "AUTOMATIC_WRITES_WITHDRAWN";
     public const string DeletionRequestedAction = "TENANT_DELETION_REQUESTED";
     public const string DeletionCancelledAction = "TENANT_DELETION_CANCELLED";
     public const string WebhooksLeftAction = "TENANT_WEBHOOKS_LEFT";
     public const string DeletedAction = "TENANT_DELETED";
     public const string ExportedAction = "TENANT_EXPORTED";
     // What the platform administrator did to a workspace, as its history shows it.
-    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction, AutomaticWritesPermittedAction, AutomaticWritesWithdrawnAction,
+    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction,
         DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept

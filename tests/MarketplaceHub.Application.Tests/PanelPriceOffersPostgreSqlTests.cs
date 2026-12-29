@@ -555,7 +555,6 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"panel-offer-{Guid.NewGuid():N}", DisplayName = "panel offer", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
-        db.TenantSettings.Add(AutomaticWritePermitPostgreSqlTests.Of(tenant.Id));
         var connection = Connection(db, tenant, platformCode, writesOpen: false);
         db.ConnectionInventoryPolicies.Add(new ConnectionInventoryPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, AuthorityMode = "PANEL", ReservationMode = "NONE", ReserveOnStatuses = "", ReleaseOnStatuses = "", DefaultSafetyStock = 1m, Version = 1 });
         ProductVariant Variant(string code, decimal? sale, decimal? list, decimal? vat = 20m, bool link = true, ProductStatus status = ProductStatus.Active)

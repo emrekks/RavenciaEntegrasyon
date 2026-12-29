@@ -50,10 +50,6 @@ export function externalWriteEvidenceState(
   }
 }
 
-/** The automatic price and stock sending waits for the platform administrator's permit (AutomaticWritePermit); it comes before what else is missing. */
-export const externalWritePermitState = (policies: { needsPermit?: boolean }[], evidence: ExternalWriteEvidenceState): ExternalWriteEvidenceState => policies.some(policy => policy.needsPermit)
-  ? { blocked: true, label: 'İzin Bekliyor', details: 'Açma iznini yazılımın yöneticisi verir. Ürünler ekranından elle gönderebilirsiniz.' } : evidence
-
 export function externalWriteGroupState(
   policies: ExternalWriteGroupPolicy[],
   externalWritesEnabled: boolean,

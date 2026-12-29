@@ -334,14 +334,6 @@ export type AuthorizeRequest = {
   settings?: null | SetupSettings
 }
 
-export type AutomaticWritesRequest = {
-  permitted: boolean
-  reason?: null | string
-  password?: null | string
-  code?: null | string
-  recoveryCode?: null | string
-}
-
 export type BackgroundRunDetailView = {
   run: BackgroundRunView
   items: BackgroundRunItemView[]
@@ -3620,11 +3612,6 @@ export type PlatformSaleRequestView = {
   outcome: string
 }
 
-export type PlatformTenantAutomaticWrites = {
-  permittedAt?: null | string
-  openStores: number
-}
-
 export type PlatformTenantDetail = {
   tenant: PlatformTenantRow
   package?: null | TenantPackageView
@@ -3633,7 +3620,6 @@ export type PlatformTenantDetail = {
   stores: PlatformTenantStore[]
   queue: PlatformTenantQueue[]
   errors: PlatformTenantError[]
-  automaticWrites?: null | PlatformTenantAutomaticWrites
   history: PlatformTenantEvent[]
 }
 
@@ -6308,7 +6294,6 @@ export type SyncPolicyView = {
   cursorStagnantSince?: null | string
   cursorProgressStatus: string
   cadence?: null | SyncCadenceView
-  needsPermit: boolean
 }
 
 export type TakenVariantCode = {
@@ -13846,24 +13831,6 @@ export interface ApiOperations {
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
-  }
-  putPlatformTenantsByIdAutomaticWrites: {
-    method: "PUT"
-    path: "/api/v1/platform/tenants/{id}/automatic-writes"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
-      "Idempotency-Key"?: string
-    }
-    body: AutomaticWritesRequest
-    status: 204
-    response: void
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   putPlatformTenantsByIdPackage: {
     method: "PUT"

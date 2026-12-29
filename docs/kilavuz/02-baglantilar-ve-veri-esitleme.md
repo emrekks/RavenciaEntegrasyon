@@ -198,9 +198,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 - **Pazaryerine Yazma**: **Dış Yazma Ana Anahtarı** ve altında **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok
   Gönderimleri) ile **Manuel Dış Yazmalar** (Kargo ve Etiket İşlemleri + İade Kararları; PttAVM'de kendi **Manuel Dış
   Yazmalar** akışı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Yarısı açık kalan grup, açmak engelliyken de anahtarından
-  kapatılır (`external-write-group-state.ts` › `externalWriteGroupState`). Kurulumun kendi çalışma alanı dışında Otomatik Dış Yazmalar, kurulumun
-  yöneticisi izin verene kadar açılamaz: anahtar "İzin Bekliyor" yazar, sunucu 403 `AUTOMATIC_WRITES_NOT_PERMITTED` verir; ürün seçerek elle gönderim ve öteki anahtarlar izne
-  bağlı değildir, N11 sekmesindeki "Değişen Tüm Ürünleri Gönder" ise bu iki akış açık olmadan çalışmadığı için izni bekler (`AutomaticWritePermit.cs`; izin Admin Paneli'nde verilir, 7. bölüm). E-Faturam'da bu sekme "E-Faturam'a Dış Yazma" anahtarıdır:
+  kapatılır (`external-write-group-state.ts` › `externalWriteGroupState`). E-Faturam'da bu sekme "E-Faturam'a Dış Yazma" anahtarıdır:
   kapalıyken fatura kesilmez. Pazaryeri bağlantılarında sekme, yazmalar giderken durum
   yazmaz; yazmayı ekranda başka yerde görünmeyen bir neden tutuyorsa en üstte tek satırlık uyarı çıkar ("Gönderim durdu: …"):
   sunucunun genel gönderim ya da fatura iletme anahtarı kapalı, kayıtlı API bilgisi yok, Trendyol bağlantı bilgisi eksik, Hepsiburada
