@@ -52,6 +52,8 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
       leaveForAnotherAccount()
       return
     }
+    // An older question still on its way may name the account that was open before.
+    await client.cancelQueries({ queryKey: queryKeys.me() })
     client.setQueryData(queryKeys.me(), current)
     // The reload snapshot is written again for this session (it stopped when the session ended).
     resumeQuerySnapshot(client, current.tenantId, current.id)

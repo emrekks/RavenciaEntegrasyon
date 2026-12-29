@@ -29,7 +29,7 @@ describe('the account on the screen', () => {
     await api('/logout', { method: 'POST' })
     const own = 'tenant-a:user-a'
     expect(sentAs(fetchMock)).toEqual([['/api/v1/before', null], ['/api/v1/orders', own], ['/api/v1/auth/csrf', null], ['/api/v1/settings/shipping-label', own], ['/api/v1/reports/export', own],
-      ['/api/v1/auth/logout', own], ['/api/v1/auth/me', null], ['/api/v1/auth/login', null], ['/api/v1/auth/mfa/challenge', null], ['/api/v1/auth/logout', ':user-a']])
+      ['/api/v1/auth/logout', own], ['/api/v1/auth/me', null], ['/api/v1/auth/login', null], ['/api/v1/auth/mfa/challenge', own], ['/api/v1/auth/logout', ':user-a']])
   })
 
   it('tells the app that the browser is signed in as someone else, and never sends the write again', async () => {
