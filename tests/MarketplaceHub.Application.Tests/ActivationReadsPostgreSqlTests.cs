@@ -48,6 +48,22 @@ public sealed class ActivationReadsPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal(kinds.Distinct().Count(), kinds.Count);
     }
 
+    // The stores of a closed workspace are opened again without a wait, however often they were opened in the hour.
+    [PostgreSqlFact]
+    public async Task AStoreOfAReopenedWorkspace_NeverWaits()
+    {
+        var (tenant, store) = await SeedAsync(host: false, ConnectionStatus.Disabled);
+        for (var round = 1; round <= ActivationBootstrap.FullReadsAnHour; round++)
+        {
+            Assert.True((await OpenAsync(tenant, store)).Succeeded);
+            await CloseAsync(tenant, store);
+        }
+        await using var db = fixture.CreateContext();
+        await db.Tenants.Where(row => row.Id == tenant).ExecuteUpdateAsync(set => set.SetProperty(row => row.SendHeldSince, DateTimeOffset.UtcNow));
+        Assert.True((await OpenAsync(tenant, store)).Succeeded);
+        Assert.Equal(ReopenStates.Reading, await db.PlatformConnections.Where(row => row.Id == store).Select(row => row.ReopenState).SingleAsync());
+    }
+
     // A test makes a store VERIFIED: it reads what is new from then on. Opened, it reads what was there before, once; a store whose
     // Verileri Çek did it, and the installation's own workspace, are left as they are.
     [PostgreSqlTheory]

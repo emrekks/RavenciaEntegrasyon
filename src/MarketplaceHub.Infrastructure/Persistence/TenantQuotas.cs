@@ -100,12 +100,15 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     public static async Task<IAsyncDisposable?> HoldAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, CancellationToken cancellationToken)
     {
         if (db.Quotas is not { Enforces: true } quotas || await quotas.LimitsAsync(db, tenantId, cancellationToken) is null) return null;
+        // One that failed would refuse the unlock as well, and the connection would take the lock back to the pool.
+        if (db.Database.CurrentTransaction is not null) throw new InvalidOperationException("A place is held before a transaction is opened.");
         var key = $"tenant-quota:{tenantId:N}:{kind}";
         await db.Database.OpenConnectionAsync(cancellationToken);
         try { await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0))", cancellationToken); }
         catch
         {
-            await db.Database.CloseConnectionAsync();
+            // Cancelled at the moment it was given: the lock is there all the same, and unlocking one that is not held does nothing.
+            await new HeldPlace(db, key).DisposeAsync();
             throw;
         }
         return new HeldPlace(db, key);
