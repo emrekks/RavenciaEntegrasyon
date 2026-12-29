@@ -172,6 +172,10 @@ describe('InvoicesPage, the order\'s old invoice', () => {
         return text
       }
       expect(await state()).not.toContain('sipariş numarasıyla')
+      await settle()
+      expect(apiState.noRemoteRequests).toHaveLength(1)
+      expect(apiState.previewRequests).toEqual([])
+      expect(document.body.querySelector('.invoice-workspace-preview-modal')).toBeNull()
       expect(await state()).toContain('sipariş numarasıyla aradım, fatura yok.')
       await settle()
       expect(apiState.noRemoteRequests).toEqual([{ confirmed: true, searchedByOrderNumber: false }, { confirmed: true, searchedByOrderNumber: true }])

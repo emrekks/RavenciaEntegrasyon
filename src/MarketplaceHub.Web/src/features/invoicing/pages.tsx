@@ -172,7 +172,7 @@ export function InvoicesPage() {
     },
     onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Eski fatura kapatılamadı.', 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
   })
-  const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }), item => { void openInvoicePreview([item]) })
+  const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }), item => { void openInvoicePreview([item], true) })
   // "Tekrar Gönder" of an issued invoice: its document fetch (when missing) and its delivery; no new invoice.
   const followJobs = useJobOutcomeNotice(invoiceRunFollow)
   const deliveryRetry = useMutation({
@@ -270,7 +270,8 @@ export function InvoicesPage() {
     else if (confirmation.kind === 'retryDelivery') deliveryRetry.mutate(confirmation.item)
     else noRemoteInvoice.mutate({ item: confirmation.item, orderNumberSearch: confirmation.orderNumberSearch })
   }
-  async function openInvoicePreview(items: InvoiceWorkspace[]) {
+  // keepOpen: an opening the owner did not press himself never replaces the preview he is looking at.
+  async function openInvoicePreview(items: InvoiceWorkspace[], keepOpen = false) {
     const targets: InvoicePreviewTarget[] = []
     const missing: string[] = []
     const manual: string[] = []
@@ -297,7 +298,7 @@ export function InvoicesPage() {
     }
     const notice = invoicePreviewNotice(missing, manual)
     if (notice) setMessage(notice.text, notice.kind)
-    if (targets.length) setPreviewTargets(targets)
+    if (targets.length) setPreviewTargets(current => keepOpen && current ? current : targets)
   }
   const pageData = query.data
   const pageItems = pageData?.items ?? []

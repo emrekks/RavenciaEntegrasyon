@@ -25,9 +25,11 @@ export function useNoRemoteInvoice(notice: Notice, askForSearch: (item: InvoiceW
         body: JSON.stringify({ confirmed: true, searchedByOrderNumber: orderNumberSearch === true || needsOrderNumberSearch(item) })
       }),
     onSuccess: async (_result, { item }) => {
-      notice(`#${item.orderNumber} nolu siparişin faturası yeniden onayınıza açıldı, henüz gönderilmedi. ${
-        item.invoiceCreationEnabled ? 'Açılan önizlemeyi onaylayınca gönderilir.' : invoiceCreationSwitchOffReason}`, 'success',
+      const order = `#${item.orderNumber} nolu siparişin faturası`
+      if (item.invoiceCreationEnabled) notice(`${order} yeniden onayınıza açıldı, henüz gönderilmedi. Önizlemeyi onaylayınca gönderilir.`, 'success',
         invoiceOrderContext(item, 'Fatura Yeniden Gönderime Açıldı', 'Fatura yeniden gönderimi'))
+      else notice(`${order} için E-Faturam’da fatura olmadığı kaydedildi; hiçbir şey gönderilmedi. ${invoiceCreationSwitchOffReason}`, 'success',
+        invoiceOrderContext(item, 'Faturanın Olmadığı Kaydedildi', 'Fatura yeniden gönderimi'))
       if (item.invoiceCreationEnabled) openPreview(item)
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },

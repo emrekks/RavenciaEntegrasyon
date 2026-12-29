@@ -147,7 +147,7 @@ export function invoiceFailureGuidance(code: string | null, canUseOldInvoice = f
     INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'E-Faturam portalında bu faturayı arayın; yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin, fatura yeni bilgilerle onayınıza gelir.',
     INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında bu siparişin faturalarına bakın; yeni fatura da gönderilmiş olabilir. Fazla olanı portalda iptal edin. Eski fatura iptal görünmeden yenisi gönderilmez.',
     INVOICE_REPLACED_DRAFT_UNREAD: 'Birkaç dakika sonra Tekrar Dene’yi seçin.',
-    INVOICE_SEARCH_REQUIRED_BEFORE_SEND: 'E-Faturam portalında sipariş numarasıyla arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i, ardından Tekrar Dene’yi seçin.',
+    INVOICE_SEARCH_REQUIRED_BEFORE_SEND: 'E-Faturam portalında sipariş numarasıyla arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin ve açılan önizlemeyi onaylayın.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada satıcı panelinde siparişin faturasını kontrol edin; fatura yoksa Tekrar Gönder ile yeniden gönderin.',
     INVOICE_RETURN_DOCUMENT_REQUIRED: 'Fatura iptal edilmez ve pazaryerine iletilir; iade edilen ürünler için iade belgesini (gider pusulası veya iade faturası) düzenleyin.',
     INVOICE_EXPORT_FLOW_REQUIRED: 'İhracat faturasını E-Faturam portalında düzenleyip belgeyi siparişe manuel olarak ekleyin.',
