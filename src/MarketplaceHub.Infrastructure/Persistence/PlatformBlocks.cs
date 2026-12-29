@@ -81,14 +81,16 @@ public static class PlatformBlocks
     }
 
     // Whether the marketplace has given any store something for this kind of work since the refusal that holds its store until `until`, or
-    // within the last RecentAnswer. Order, return, invoice and product reads count what they receive, and one that received nothing is no
-    // answer (a webhook's job asks nothing); the other groups count nothing, so there a job that succeeded is the answer.
+    // within the last RecentAnswer. Order, return and invoice checks count what they receive, and one that received nothing is no answer (a
+    // webhook's job asks nothing); the other groups' sends count nothing, so there a job that succeeded is the answer. The two stock jobs
+    // that only queue a send ask the marketplace nothing. A wrong answer here only leaves each store to meet the block by itself.
     private static async Task<bool> AnsweredAsync(AppDbContext db, string platformCode, string environment, string lockGroup, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var met = until - MarketplaceErrorRules.GatewayBlockWait;
         var since = (met < now - RecentAnswer ? met : now - RecentAnswer).ToUniversalTime();
-        var counted = lockGroup is MarketplaceSyncExecutionLock.OrdersGroup or MarketplaceSyncExecutionLock.OrderInvoicesGroup or "returns" or "products";
-        var jobTypes = JobLeaseService.LockGroupJobTypes.Where(type => MarketplaceSyncExecutionLock.GroupFor(type) == lockGroup).ToArray();
+        var counted = lockGroup is MarketplaceSyncExecutionLock.OrdersGroup or MarketplaceSyncExecutionLock.OrderInvoicesGroup or "returns";
+        var jobTypes = JobLeaseService.LockGroupJobTypes.Where(type => MarketplaceSyncExecutionLock.GroupFor(type) == lockGroup
+            && type is not (MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.StockReconciliation)).ToArray();
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
                 SELECT 1 FROM integration.platform_connections store

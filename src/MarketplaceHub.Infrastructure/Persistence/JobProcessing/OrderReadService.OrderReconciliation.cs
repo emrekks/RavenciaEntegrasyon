@@ -154,8 +154,6 @@ internal sealed partial class OrderReadService
         var rotationStart = after is not null && savedRotationStart is { } keptStart ? keptStart : start;
         var batches = 0;
         var reachesEnd = false;
-        // Where a run that stops at the marketplace's gateway goes on next time: after the last order before the refusals.
-        var (readUpTo, asked) = (startPosition, startPosition);
         while (true)
         {
             var page = window;
@@ -168,7 +166,6 @@ internal sealed partial class OrderReadService
             // The walk reaches the window's end in this batch: the rotation is complete; what fills the batch after it
             // begins the next rotation at the window's start.
             reachesEnd = picked.Count < batchSize;
-            var (tail, tailRotation) = (picked.Count, rotationStart);
             if (reachesEnd)
             {
                 if (after is not null)
@@ -182,11 +179,10 @@ internal sealed partial class OrderReadService
                 }
                 rotationStart = start;
             }
-            string PositionAt(int index, DateTimeOffset rotation) => tierCursor is null
-                ? OrderReconcileCursors.OrderReconcilePosition(picked[index].OrderedAt, picked[index].Id)
-                : OrderReconcileCursors.OrderReconcilePosition(picked[index].OrderedAt, picked[index].Id, rotation);
             var externalOrderIds = picked.Select(x => x.ExternalOrderId).ToList();
-            var nextPosition = picked.Count == 0 ? null : PositionAt(picked.Count - 1, rotationStart);
+            var nextPosition = picked.Count == 0 ? null
+                : tierCursor is null ? OrderReconcileCursors.OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id)
+                : OrderReconcileCursors.OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id, rotationStart);
             if (cursor.OpaqueCursor != nextPosition)
             {
                 SyncCursorWrites.SetCursor(cursor, nextPosition);
@@ -194,11 +190,8 @@ internal sealed partial class OrderReadService
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            for (var index = 0; index < externalOrderIds.Count; index++)
+            foreach (var externalOrderId in externalOrderIds)
             {
-                var externalOrderId = externalOrderIds[index];
-                if (run.GatewayRefusalsInARow == 0) readUpTo = asked;
-                asked = PositionAt(index, index < tail ? tailRotation : rotationStart);
                 TrackRequest();
                 var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-reconcile:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
                 if (!result.IsSuccess)
@@ -207,7 +200,6 @@ internal sealed partial class OrderReadService
                     {
                         // The marketplace answered: an earlier "could not be checked" issue of the order is over.
                         tally.Answered();
-                        run.TrackAnswered();
                         await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
                         continue;
                     }
@@ -217,15 +209,6 @@ internal sealed partial class OrderReadService
                     tally.Failed(result.Error);
                     await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
                         $"Sipariş kontrolü yapılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
-                    // The rest of the batch was not asked: the run ends here, its coverage is not moved and it goes on later.
-                    if (run.StopsAtGateway(db, tenantId))
-                    {
-                        if (tally.ConnectionFailure() is not null) break; // FailWhenNothingRead below
-                        SyncCursorWrites.SetCursor(cursor, readUpTo);
-                        cursor.BumpVersion();
-                        await db.SaveChangesAsync(cancellationToken);
-                        throw new JobProcessingException(JobExecutionResult.Deferred(result.Error.Code, result.Error.SafeMessage, result.Error.RetryAfter));
-                    }
                     continue;
                 }
 

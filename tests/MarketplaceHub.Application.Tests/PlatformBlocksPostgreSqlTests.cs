@@ -81,24 +81,28 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
     }
 
-    // Work whose jobs count nothing they receive: one that succeeded meanwhile is the answer, one from before the refusals is not.
+    // Work whose jobs count nothing they receive: one that succeeded meanwhile is the answer; one from before the refusals is not, nor is one
+    // that only queues a send.
     [PostgreSqlTheory]
-    [InlineData(2, true)]
-    [InlineData(4, false)]
-    public async Task WorkThatCountsNothingIsAnsweredByAJobThatSucceeded(int minutesAgo, bool answered)
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, 2, true)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, 4, false)]
+    [InlineData(MarketplaceJobTypes.StockProjectionDispatch, 2, false)]
+    [InlineData(MarketplaceJobTypes.StockReconciliation, 2, false)]
+    [InlineData(MarketplaceJobTypes.ProductUpdate, 2, true)]
+    public async Task WorkThatCountsNothingIsAnsweredByAJobThatSucceeded(string answeredWork, int minutesAgo, bool answered)
     {
         var (host, one, two, three) = (await SeedAsync(), await SeedAsync(), await SeedAsync(), await SeedAsync());
         try
         {
             await MarkAsync(host.Tenant);
             var quotas = new TenantQuotas(enforces: true, clock);
-            var group = MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.StockReconciliation)!;
+            var group = MarketplaceSyncExecutionLock.GroupFor(answeredWork);
             await RefuseAsync(quotas, one, Blocked, Quarter, group);
             clock.Now += TimeSpan.FromMinutes(3);
             await using (var db = fixture.CreateContext())
             {
                 var id = Guid.CreateVersion7();
-                JobEnqueuer.Add(db, new IntegrationJobRequest(three.Tenant, three.Store, MarketplaceJobTypes.StockReconciliation, "{}", $"answer:{id:N}", "block-test", clock.Now.AddMinutes(-minutesAgo)) { Id = id, Priority = 1 });
+                JobEnqueuer.Add(db, new IntegrationJobRequest(three.Tenant, three.Store, answeredWork, "{}", $"answer:{id:N}", "block-test", clock.Now.AddMinutes(-minutesAgo)) { Id = id, Priority = 1 });
                 await db.SaveChangesAsync();
                 await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.jobs SET "Status" = 'SUCCEEDED', "CompletedAt" = {clock.Now.AddMinutes(-minutesAgo).AddSeconds(-1)} WHERE "Id" = {id}""");
             }

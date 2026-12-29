@@ -57,7 +57,6 @@ internal sealed partial class OrderReadService
         var startPosition = cursor.OpaqueCursor;
         var tally = new OpenOrderReadTally();
         List<string> externalOrderIds;
-        int pageOrders;
         var hepsiburadaListedCancellations = new List<RemoteCancelledOrderLine>();
         if (isHepsiburada)
         {
@@ -109,7 +108,6 @@ internal sealed partial class OrderReadService
             SyncCursorWrites.SetCursor(cursor, externalOrderIds.Count == lifecycleBatchSize
                 ? HepsiburadaLifecycleCursor(externalOrderIds[^1])
                 : null);
-            pageOrders = externalOrderIds.Count;
             // Orders Hepsiburada lists as cancelled but the panel does not are read again now.
             foreach (var cancelled in await HepsiburadaCancelledOrdersToRead(tenantId, connectionId, correlationId, hepsiburadaListedCancellations, cancellationToken, tally))
                 if (!externalOrderIds.Contains(cancelled, StringComparer.Ordinal)) externalOrderIds.Add(cancelled);
@@ -151,16 +149,11 @@ internal sealed partial class OrderReadService
             SyncCursorWrites.SetCursor(cursor, externalOrderIds.Count == lifecycleBatchSize
                 ? HepsiburadaLifecycleCursor(externalOrderIds[^1])
                 : null);
-            pageOrders = externalOrderIds.Count;
         }
 
         var recoveredOrders = new List<RemoteOrder>();
-        // Where a run that stops at the marketplace's gateway goes on next time: after the last order before the refusals.
-        var readUpTo = startPosition;
-        for (var index = 0; index < externalOrderIds.Count && !run.StopsAtGateway(db, tenantId); index++)
+        foreach (var externalOrderId in externalOrderIds)
         {
-            var externalOrderId = externalOrderIds[index];
-            if (index > 0 && index <= pageOrders && run.GatewayRefusalsInARow == 0) readUpTo = HepsiburadaLifecycleCursor(externalOrderIds[index - 1]);
             TrackRequest();
             var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-lifecycle:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
             if (!result.IsSuccess)
@@ -168,7 +161,6 @@ internal sealed partial class OrderReadService
                 if (result.Error?.Class == AdapterErrorClass.NotFound)
                 {
                     tally.Answered();
-                    run.TrackAnswered();
                     // The marketplace answered: an earlier "could not be refreshed" issue of the order is over.
                     await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
                     // ISLEYICI-5: the owner sees an open order the marketplace no longer finds; its state is left as it
@@ -201,8 +193,7 @@ internal sealed partial class OrderReadService
         }
         await FailWhenNothingRead(tally, cursor, startPosition, cancellationToken);
         if (recoveredOrders.Count > 0) await UpsertOrders(tenantId, connectionId, recoveredOrders, cancellationToken);
-        if (run.StopsAtGateway(db, tenantId)) SyncCursorWrites.SetCursor(cursor, readUpTo);
-        else if (isHepsiburada)
+        if (isHepsiburada)
             await ReconcileHepsiburadaPackageStatuses(tenantId, connectionId, correlationId, cancellationToken);
 
         SyncCursorWrites.SetWatermark(cursor, timeProvider.GetUtcNow());

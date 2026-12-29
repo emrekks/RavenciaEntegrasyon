@@ -67,12 +67,6 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
         if (TellNow(tenantId, bucket)) logger?.LogInformation("Workspace limits (counting only): a Hepsiburada catalog request of workspace {TenantId} would have waited {Seconds:0.0} s for {Bucket}", tenantId, wait.TotalSeconds, bucket);
     }
 
-    // Counting only: a run that would have stopped asking a gateway that turned it away (JobRunContext.StopsAtGateway).
-    internal void TellWouldStopAtGateway(Guid tenantId)
-    {
-        if (TellNow(tenantId, "gateway-stop")) logger?.LogInformation("Workspace limits (counting only): a run of workspace {TenantId} met repeated gateway pages and would have stopped asking", tenantId);
-    }
-
     private bool TellNow(Guid tenantId, string what)
     {
         if (enforces || _told.TryGetValue((tenantId, what), out var last) && timeProvider.GetElapsedTime(last) < TimeSpan.FromMinutes(5)) return false;
