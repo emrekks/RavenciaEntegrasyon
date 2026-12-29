@@ -38,7 +38,8 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
   },
   password: {
     title: 'Sahip Parolasını Sıfırla', confirm: 'Parolayı Sıfırla', danger: true,
-    warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Başka bir firmada da çalışıyorsa oradaki girişi de bu parolayla olur. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
+    warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Başka bir firmada da çalışıyorsa
+      oradaki girişi de bu parolayla olur. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
   }
 }
 
