@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakePushShell, pushToken } from '../test/push-shell'
 import { enablePush, refreshPush } from './native-push'
+import { registrationGuard } from './native-push-device'
 import { querySnapshotKey } from './query-snapshot'
 import { signOut } from './sign-out'
 
@@ -64,6 +65,16 @@ describe('signOut in a browser', () => {
     await left()
     expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
     expect(replace.mock.calls[0][0]).toMatch(new RegExp(`^/\\?${param}=\\d+$`))
+  })
+})
+
+describe('signOut on a page another account has replaced', () => {
+  it('leaves the other account’s session, storage and page alone', async () => {
+    answerLogout = async () => Response.json({ code: 'SESSION_OF_ANOTHER_ACCOUNT' }, { status: 401 })
+    await signOut()
+    expect(replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem('ravencia.notification-history@t:u')).toBe('[]')
+    expect(registrationGuard()()).toBe(true)
   })
 })
 

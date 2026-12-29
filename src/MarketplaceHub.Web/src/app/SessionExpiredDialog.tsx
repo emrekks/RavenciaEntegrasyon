@@ -49,7 +49,7 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
     if (current.state === 'MFA_CHALLENGE') { setStep('code'); return }
     if (current.state !== 'ACTIVE' || sessionResumeResult(me, current) === 'other-account') {
       // Another account or a further sign-in step: a fresh page, so nothing of this workspace is shown to it.
-      leaveForAnotherAccount(client)
+      leaveForAnotherAccount()
       return
     }
     client.setQueryData(queryKeys.me(), current)
@@ -80,8 +80,10 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
 
   async function leave() {
     setLeaving(true)
-    if (elsewhere) { leaveForAnotherAccount(client); return }
-    await signOut()
+    if (elsewhere) leaveForAnotherAccount()
+    else await signOut()
+    // With an unsaved form behind the window the browser asks before it leaves: after "stay" the buttons work again.
+    window.setTimeout(() => setLeaving(false), 2_000)
   }
 
   return <RrModal title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false}

@@ -127,7 +127,7 @@ describe('versioned key attempts (G4)', () => {
   })
 
   // The first attempt is written, its answer lost, and the client's own resend is stopped before the server looks at the key.
-  it.each([[429, 'RATE_LIMITED'], [401, 'AUTHENTICATION_REQUIRED'], [403, 'PERMISSION_DENIED'], [502, undefined], [500, 'INTERNAL_ERROR']] as const)('keeps the key when its resend is refused with %i %s, also when the next press is', async (status, code) => {
+  it.each([[429, 'RATE_LIMITED'], [401, 'AUTHENTICATION_REQUIRED'], [401, 'SESSION_OF_ANOTHER_ACCOUNT'], [403, 'PERMISSION_DENIED'], [502, undefined], [500, 'INTERNAL_ERROR']] as const)('keeps the key when its resend is refused with %i %s, also when the next press is', async (status, code) => {
     const used: string[] = []
     const send = (outcome?: Error) => sendWithVersionedIdempotencyKey(versioned, async key => { used.push(key); if (outcome) throw outcome; return 'done' }).catch(() => undefined)
     await send(Object.assign(new ApiRequestError('x', status, code), { resent: true as const }))

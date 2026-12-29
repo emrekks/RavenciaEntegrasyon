@@ -62,6 +62,11 @@ export function stopPushRegistration(): void {
   signingOut = true
 }
 
+/** Sign-out was refused: the browser is signed in as someone else, and nothing of this phone changes. */
+export function resumePushRegistration(): void {
+  signingOut = false
+}
+
 export function forgetDeviceToken(): void {
   removeStoredItem(deviceTokenKey)
   removeStoredItem(confirmedTokenKey)

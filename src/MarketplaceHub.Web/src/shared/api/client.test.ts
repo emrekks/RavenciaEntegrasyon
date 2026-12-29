@@ -24,9 +24,12 @@ describe('the account on the screen', () => {
     await api('/me')
     await api('/login', { method: 'POST', body: '{}' })
     await api('/mfa/challenge', { method: 'POST', body: '{}' })
+    // A sign-in step (a password to change, an invitation) has no workspace yet: it names the person.
+    setStorageScope(null, 'user-a')
+    await api('/logout', { method: 'POST' })
     const own = 'tenant-a:user-a'
     expect(sentAs(fetchMock)).toEqual([['/api/v1/before', null], ['/api/v1/orders', own], ['/api/v1/auth/csrf', null], ['/api/v1/settings/shipping-label', own], ['/api/v1/reports/export', own],
-      ['/api/v1/auth/logout', own], ['/api/v1/auth/me', null], ['/api/v1/auth/login', null], ['/api/v1/auth/mfa/challenge', null]])
+      ['/api/v1/auth/logout', own], ['/api/v1/auth/me', null], ['/api/v1/auth/login', null], ['/api/v1/auth/mfa/challenge', null], ['/api/v1/auth/logout', ':user-a']])
   })
 
   it('tells the app that the browser is signed in as someone else, and never sends the write again', async () => {

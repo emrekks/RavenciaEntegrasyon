@@ -3,6 +3,7 @@
 // sees it. Signing out removes it altogether, and so does the next person's sign-in after a session that ran out.
 let scope = 'anonymous'
 let tenant: string | null = null
+let user: string | null = null
 let hostWorkspace = false
 
 /** The scope of one tenant and user (`anonymous` when either is missing). */
@@ -12,6 +13,7 @@ export function storageScopeOf(tenantId: string | null | undefined, userId: stri
 
 /** host: Me.hostWorkspace, the installation's own workspace (a server that does not say serves no other). */
 export function setStorageScope(tenantId: string | null | undefined, userId: string | null | undefined, host = true) {
+  user = userId ?? null
   const next = storageScopeOf(tenantId, userId)
   if (next === scope) return
   scope = next
@@ -29,9 +31,9 @@ export function currentStorageScope() {
   return scope
 }
 
-/** The tenant and user whose workspace this tab shows (X-Screen-Account, shared/api/client.ts); null before one is known. */
+/** The tenant and user whose workspace this tab shows (X-Screen-Account, shared/api/client.ts), the user alone at a sign-in step; null before one is known. */
 export function screenAccount() {
-  return tenant ? scope : null
+  return tenant ? scope : user && `:${user}`
 }
 
 /** The browser-storage key of `base` for the signed-in tenant and user. */

@@ -164,6 +164,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     if (response.status === 401) csrfToken = null
     const problem = await response.json().catch(() => ({})) as ApiProblem
+    // A wrong password is the form's to tell; someone else's session is the app's.
+    if (response.status === 401 && problem.code === otherAccountCode) onUnauthorized(problem.code)
     const message = response.status === 401
       ? 'Oturum açılamadı.'
       : response.status === 429

@@ -124,9 +124,11 @@ export function clearQuerySnapshot() {
   removeSnapshot()
 }
 
-/** Another account answered under a held workspace (D-7): nothing of this one is kept or drawn again; the page loads afresh. */
-export function leaveForAnotherAccount(client: QueryClient) {
+/**
+ * Gives the page to the account the browser is signed in as: nothing of this one is kept for the load that follows. What is on the
+ * screen goes with the page itself: with an unsaved form the browser asks first, and "stay" leaves everything as it was.
+ */
+export function leaveForAnotherAccount() {
   clearQuerySnapshot()
-  client.clear()
   window.location.reload()
 }
