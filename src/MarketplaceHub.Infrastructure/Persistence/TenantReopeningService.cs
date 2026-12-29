@@ -57,7 +57,7 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         if (waiting.Count > 0 && now - heldSince >= SlowAfter)
         {
             logger.LogWarning("Reopened tenant {TenantId}: the sends are held since {HeldSince}; {Count} connection(s) not read yet", tenantId, heldSince, waiting.Count);
-            await NoticeAsync(tenantId, $"tenant-reopen-slow:{heldSince.UtcTicks}", PanelNotificationSeverities.Warning, "Siparişler okunamadı, gönderim bekliyor",
+            await NoticeAsync(tenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}tenant-reopen-slow:{heldSince.UtcTicks}", PanelNotificationSeverities.Warning, "Siparişler okunamadı, gönderim bekliyor",
                 $"{Names(waiting)} siparişleri çalışma alanı açılalı bir gündür okunamadı. Okunana kadar hiçbir mağazaya stok, fiyat ve ürün gönderilmez. Verileri Çek ile yeniden okutun ya da o mağazayı Pasife Alın.", now, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -100,7 +100,7 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         var stopped = connection.DisabledAt is { } disabledAt ? await ReactivationCatchUpNotice.StoppedWritesAsync(db, connection.TenantId, connection.Id, disabledAt, now, cancellationToken) : [];
         if (stopped.Count == 0) return true;
         var (count, list) = (stopped.Sum(group => group.Count), string.Join(", ", stopped.Select(group => $"{group.JobName}: {group.Count}")));
-        await NoticeAsync(connection.TenantId, $"tenant-reopen-stopped:{connection.Id:N}:{heldSince.UtcTicks}", PanelNotificationSeverities.Warning, $"{connection.DisplayName} yeniden açıldı",
+        await NoticeAsync(connection.TenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}tenant-reopen-stopped:{connection.Id:N}:{heldSince.UtcTicks}", PanelNotificationSeverities.Warning, $"{connection.DisplayName} yeniden açıldı",
             $"Çalışma alanı kapalıyken bekleyen {count} iş ({list}) kendiliğinden gönderilmedi. İşlem Takibi'nde Durduruldu durumundaki bu işlerden istediklerini Tekrar Gönder ile gönderin.",
             now, cancellationToken, ReactivationCatchUpPolicy.Href(connection.Id, connection.PlatformCode, count), ReactivationCatchUpPolicy.ActionLabel);
         return true;
@@ -156,7 +156,7 @@ public sealed class TenantReopeningService(AppDbContext db, IFullStockReconcileS
         (tenant.SendHeldSince, tenant.SendReleasedAt, tenant.UpdatedAt) = (null, now, now);
         tenant.BumpVersion();
         if (notChecked.Count > 0)
-            await NoticeAsync(tenantId, $"tenant-reopen-stock:{heldSince.UtcTicks}", PanelNotificationSeverities.Info, "Stok kendiliğinden gönderilmedi",
+            await NoticeAsync(tenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}tenant-reopen-stock:{heldSince.UtcTicks}", PanelNotificationSeverities.Info, "Stok kendiliğinden gönderilmedi",
                 $"Siparişler okundu ve gönderim açıldı. {string.Join(", ", notChecked)} için otomatik fiyat-stok gönderimi kapalı; bu mağazaların stoğunu elle gönderin.", now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await JobStateMachine.RestartWaitsAsync(db.IntegrationJobs.Where(job => job.TenantId == tenantId && TenantReopening.HeldJobTypes.Contains(job.JobType)), now, cancellationToken);

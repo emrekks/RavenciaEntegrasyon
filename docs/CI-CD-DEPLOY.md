@@ -703,7 +703,7 @@ Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DIS
 çakışma yalnız günlüğe düşer ("Store directory:" satırı). `enforce` sonradan bağlayan çalışma alanının bağlantı testini ve İşleme Al'ını
 `CONNECTION_USED_ELSEWHERE` ile bitirir; saatlik temizlik açık kalmış olanı pasife alır. Değiştirmek ve geri almak: yukarıdaki iki anahtar gibi. Dizinin
 durumu: Live check `store-claims` sorgusu (her sütun 1 ya da 0). `enforce`'a geçmeden önce `any_missing`, `any_n11_without_number` ve `any_clash` 0 olmalı: satıcı numarası bilinmeyen n11
-bağlantısı bir kez elle test edilir, çakışan bağlantı önce pasife alınır (geçiş onu ilk saatlik temizlikte kendisi kapatır).
+bağlantısı bir kez elle test edilir (ikinci bir çalışma alanı açılınca günde bir kendiliğinden), çakışan bağlantı önce pasife alınır (geçiş onu ilk saatlik temizlikte kendisi kapatır).
 
 ## WAL artıklarının Drive'a kopyası
 

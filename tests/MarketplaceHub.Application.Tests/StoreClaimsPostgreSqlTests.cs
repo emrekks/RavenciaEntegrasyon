@@ -406,6 +406,67 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         });
     }
 
+    // Known by its key alone (tested before the directory was there): tested once a day for its number, and then the store is one again.
+    [PostgreSqlFact]
+    public async Task AnN11StoreKnownByItsKeyAloneIsTestedForItsNumber()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            await SettleAsync(enforce: true);
+            await SettleAsync(enforce: true);
+            await using var db = fixture.CreateContext();
+            var test = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == first);
+            Assert.Equal((MarketplaceJobTypes.N11ConnectionTest, owner.Id), (test.JobType, test.ConnectionId));
+            await Task.Delay(5);
+            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(later, enforce: true, number));
+            Assert.Null(await TestedAsync(owner, enforce: true, number));
+            await SettleAsync(enforce: true);
+            var state = await db.PlatformConnections.AsNoTracking().Where(x => x.Id == owner.Id || x.Id == later.Id).ToDictionaryAsync(x => x.Id, x => (x.Status, x.LastErrorCode));
+            Assert.Equal((("ACTIVE", null), ("DISABLED", UsedElsewhere)), (state[owner.Id], state[later.Id]));
+            // The workspace is told, without the other's name; a store with its number is not tested again.
+            var told = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == second);
+            Assert.StartsWith(ReactivationCatchUpPolicy.KeyPrefix, told.ClientKey, StringComparison.Ordinal);
+            Assert.Contains("başka bir çalışma alanına bağlı", told.Message, StringComparison.Ordinal);
+            Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == first) || await db.IntegrationJobs.AnyAsync(x => x.TenantId == second));
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task ATrendyolNumberWithALeadingZeroIsTheSameStore()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = $"7{Random.Shared.NextInt64(1_000_000_000)}";
+            Assert.Null(await TestedAsync(await ConnectAsync(first, "TRENDYOL", number, null), true));
+            Assert.Equal(UsedElsewhere, (await TestedAsync(await ConnectAsync(second, "TRENDYOL", $"0{number}", null), true))?.Code);
+        });
+    }
+
+    // Tried by another workspace while clashes were only counted: whatever became of that connection, it holds nothing once clashes are refused.
+    [PostgreSqlTheory]
+    [InlineData("DRAFT")]
+    [InlineData("DISABLED")]
+    [InlineData("ACTIVE")]
+    public async Task TheOwnerAddsTheStoreAgain_AfterAnotherWorkspaceTriedItWhileCounting(string status)
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var store = Unique("m");
+            var owner = await ConnectAsync(first, "TRENDYOL", store, null);
+            Assert.Null(await TestedAsync(owner, false));
+            await Task.Delay(5);
+            await TestedAsync(await ConnectAsync(second, "TRENDYOL", store, null, status: status), false);
+            for (var pass = 0; pass < 2; pass++) await SettleAsync(enforce: true);
+            await using var db = fixture.CreateContext();
+            Assert.Equal(status == "ACTIVE" ? 1 : 0, await db.PanelNotifications.CountAsync(x => x.TenantId == second));
+            await db.PlatformConnections.Where(x => x.Id == owner.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DELETED"));
+            Assert.Null((await TestedAsync(await ConnectAsync(first, "TRENDYOL", store, null), true))?.Code);
+        });
+    }
+
     private static string Unique(string name) => $"{name}-{Guid.NewGuid():N}";
 
     private StoreClaims Claims(AppDbContext db, bool enforce) => new(db, fixture.TokenHasher, _dataProtection,
@@ -502,6 +563,7 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             await cleanup.StoreClaims.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
             await cleanup.SyncCursors.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
             await cleanup.IntegrationJobs.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
+            await cleanup.PanelNotifications.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
             await cleanup.PlatformCapabilities.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
             await cleanup.PlatformCredentials.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
             await cleanup.PlatformConnections.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();

@@ -139,7 +139,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   (numara ilk üründen sonra gelir), Pazarama Client Id'siyle, E-Faturam hesap e-postasıyla tanınır. Stage mağazaları yazılmaz; bir çalışma alanı kendi mağazasını iki kez
   bağlayabilir. Testi dizinden önce geçmiş bağlantıları saatlik temizlik ekler, silinen bağlantı mağazayı hemen bırakır. Mağaza onu ilk bağlayan çalışma alanınındır; anahtarını yenilemesi ya da ikinci bir
   bağlantı açması sırasını değiştirmez. Aynı mağaza ikinci bir çalışma alanında bağlanırsa sunucu ayarına göre yalnız günlüğe yazılır (varsayılan) ya da test ve İşleme Al
-  `CONNECTION_USED_ELSEWHERE` ile biter, açık kalmış olanı saatlik temizlik pasife alır (`docs/CI-CD-DEPLOY.md`, "Mağaza dizini").
+  `CONNECTION_USED_ELSEWHERE` ile biter; açık kalmış olanı saatlik temizlik pasife alır, zilde o firmaya ve kurulumun yöneticisine yazar, açık olmayanın kaydını siler. Birden çok çalışma alanı varken numarası bilinmeyen n11 mağazası günde bir kendiliğinden test edilir (`docs/CI-CD-DEPLOY.md`, "Mağaza dizini").
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
