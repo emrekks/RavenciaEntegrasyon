@@ -244,8 +244,8 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (normalized == CargoInfo && expectedVersion is null) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
-        if (command.Enabled && AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) && !await AutomaticWritePermit.IsGivenAsync(db, tenantId, cancellationToken))
-            return ServiceResult<StagedSyncPolicy>.Fail(AutomaticWritePermit.MissingCode, AutomaticWritePermit.MissingMessage, 403);
+        var permit = command.Enabled && AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) ? await AutomaticWritePermit.FindForSwitchAsync(db, tenantId, cancellationToken) : (Given: true, Row: null);
+        if (!permit.Given) return ServiceResult<StagedSyncPolicy>.Fail(AutomaticWritePermit.MissingCode, AutomaticWritePermit.MissingMessage, 403);
         if (command.Enabled && connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var requiredCapability = normalized switch
@@ -319,6 +319,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         policy.IntervalSeconds = saved.Item1; policy.OverlapSeconds = saved.Item2; policy.JitterSeconds = saved.Item3; policy.Enabled = command.Enabled;
         // The moment the flow was switched on (OrderReadStallPolicy counts a stalled read from it, review B1, 7 Dec 2026).
         if (switchedOn) policy.EnabledAt = timeProvider.GetUtcNow();
+        if (switchedOn) AutomaticWritePermit.Hold(db, permit.Row);
         return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind) { Switched = switched });
     }
 

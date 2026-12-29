@@ -57,9 +57,10 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
   </section>
 }
 // closedFlow: the connection's price or stock flow is off and the server refuses this send for it
-// (InventoryService.EnqueuePriceInventorySyncAsync: N11; the Pazarama and PttAVM sends do not read the two flows).
-type PriceStockSendPanelProps = { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string; closedFlow?: ClosedPriceStockFlow | null }
-export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName, closedFlow = null }: PriceStockSendPanelProps) {
+// (InventoryService.EnqueuePriceInventorySyncAsync: N11; the Pazarama and PttAVM sends do not read the two flows). needsPermit: this workspace may not
+// switch them on yet (AutomaticWritePermit).
+type PriceStockSendPanelProps = { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string; closedFlow?: ClosedPriceStockFlow | null; needsPermit?: boolean }
+export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName, closedFlow = null, needsPermit = false }: PriceStockSendPanelProps) {
   const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
   const followJobs = useJobOutcomeNotice()
   const send = useMutation({
@@ -77,7 +78,7 @@ export function PriceStockSendPanel({ connectionId, writesEnabled, connectionAct
         ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.'
         : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'
       : closedFlow
-        ? `${closedFlow} gönderimi kapalı. Pazaryerine Yazma bölümünde Otomatik Dış Yazmalar’ı açın.`
+        ? needsPermit ? 'Otomatik gönderim izni bekleniyor; o zamana kadar Ürünler ekranından ürün seçerek gönderebilirsiniz.' : `${closedFlow} gönderimi kapalı. Pazaryerine Yazma bölümünde Otomatik Dış Yazmalar’ı açın.`
         : null
   const suffix = platformName === 'Pazarama' ? 'ya' : platformName === 'PttAVM' ? 'ye' : 'e'
   return <section className="panel n11-price-stock-send">

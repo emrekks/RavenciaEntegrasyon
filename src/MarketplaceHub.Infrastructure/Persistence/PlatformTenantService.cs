@@ -81,9 +81,11 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
 
     private static async Task<PlatformTenantAutomaticWrites> AutomaticWritesAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         new(await AutomaticWritePermit.Row(db, tenantId).Select(setting => (DateTimeOffset?)setting.UpdatedAt).SingleOrDefaultAsync(cancellationToken),
-            await db.ConnectionSyncPolicies.AsNoTracking().Where(policy => policy.TenantId == tenantId && policy.Enabled
-                    && (policy.ResourceType == MarketplaceExternalWritePolicies.Price || policy.ResourceType == MarketplaceExternalWritePolicies.Stock))
-                .Select(policy => policy.ConnectionId).Distinct().CountAsync(cancellationToken));
+            await OpenAutomaticStores(db, tenantId).CountAsync(cancellationToken));
+
+    private static IQueryable<Guid> OpenAutomaticStores(AppDbContext db, Guid tenantId) => db.ConnectionSyncPolicies.AsNoTracking().Where(policy => policy.TenantId == tenantId && policy.Enabled
+            && (policy.ResourceType == MarketplaceExternalWritePolicies.Price || policy.ResourceType == MarketplaceExternalWritePolicies.Stock))
+        .Select(policy => policy.ConnectionId).Distinct();
 
     private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
 
@@ -122,7 +124,18 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
 
     // Whether the workspace may switch its automatic price and stock sending on (AutomaticWritePermit). Taking the permit back also switches off what is on and
     // cancels what waits to be sent, in the same save (StopAllAutomaticWritesAsync); its stock then changes on no marketplace until somebody sends it by hand.
+    // Without a permit it still stops what is on (a workspace that had it on before there were permits).
     public async Task<PlatformTenantChange> PermitAutomaticWritesAsync(Guid tenantId, bool permitted, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            // A switch turned on or off at the same moment (AutomaticWritePermit.Hold): read again, so what was just turned on is stopped too.
+            try { return await TryPermitAutomaticWritesAsync(tenantId, permitted, actorUserId, reason, correlationId, cancellationToken); }
+            catch (DbUpdateConcurrencyException) when (attempt < 5) { }
+        }
+    }
+
+    private async Task<PlatformTenantChange> TryPermitAutomaticWritesAsync(Guid tenantId, bool permitted, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -130,14 +143,14 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return PlatformTenantChange.Host;
         var settings = scope.ServiceProvider.GetRequiredService<TenantSettingStore>();
         var given = await settings.FindForWriteAsync(tenantId, AutomaticWritePermit.SettingKey, cancellationToken);
-        if (given is not null == permitted) return PlatformTenantChange.Already;
+        if (permitted ? given is not null : given is null && await OpenAutomaticStores(db, tenantId).CountAsync(cancellationToken) == 0) return PlatformTenantChange.Already;
         TenantLifecycleService.Audit(db, tenantId, actorUserId, permitted ? TenantLifecycleService.AutomaticWritesPermittedAction : TenantLifecycleService.AutomaticWritesWithdrawnAction, reason, correlationId, timeProvider.GetUtcNow());
         if (permitted)
         {
             settings.Put(null, tenantId, AutomaticWritePermit.SettingKey, "true");
             return await settings.TrySaveAsync(cancellationToken) ? PlatformTenantChange.Done : PlatformTenantChange.Already;
         }
-        db.TenantSettings.Remove(given!);
+        if (given is not null) db.TenantSettings.Remove(given);
         await scope.ServiceProvider.GetRequiredService<IPriceStockMonitorService>().StopAllAutomaticWritesAsync(tenantId, actorUserId, correlationId, cancellationToken);
         return PlatformTenantChange.Done;
     }

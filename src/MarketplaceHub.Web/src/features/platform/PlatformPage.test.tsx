@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', permitted: false, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', permitted: false, leftOn: 0, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
@@ -13,7 +13,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
   const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
   const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state } }]
   const hubApi = async (path: string, init?: RequestInit) => {
-    if (init?.method === 'PUT') { if (path.endsWith('/automatic-writes')) server.permitted = !server.permitted; server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
+    if (init?.method === 'PUT') { if (path.endsWith('/automatic-writes')) { server.permitted = !server.permitted && !server.leftOn; server.leftOn = 0 } server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items,
@@ -24,7 +24,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
       tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
       stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
       queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: [],
-      automaticWrites: path.endsWith('t0') ? null : { permittedAt: server.permitted ? '2026-12-29T08:00:00Z' : null, openStores: server.permitted ? 2 : 0 }
+      automaticWrites: path.endsWith('t0') ? null : { permittedAt: server.permitted ? '2026-12-29T08:00:00Z' : null, openStores: server.permitted ? 2 : server.leftOn }
     }
   }
   return { ...actual, hubApi, hubPoll: hubApi }
@@ -44,7 +44,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', permitted: false, sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', permitted: false, leftOn: 0, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -209,4 +209,17 @@ it('permits the automatic sending of a workspace and takes it back', async () =>
     await waitFor(() => document.querySelector('.pt-parts')?.textContent?.includes(after))
   }
   expect(server.sent).toMatchObject([true, false].map(permitted => ({ path: '/platform/tenants/t1/automatic-writes', body: { permitted, reason: 'Stokları doğru', password: 'gizli', code: '123456' } })))
+})
+
+it('switches off what was on before there were permits', async () => {
+  server.leftOn = 1
+  const host = open()
+  await manage(host, 'Ada Moda')
+  const close = await waitFor(() => button('Gönderimi Kapat'))
+  expect(document.querySelector('.pt-parts')?.textContent).toContain('1 mağazada açık')
+  click(close)
+  type(field('Neden'), 'İzni yok'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => document.querySelector('.pt-parts')?.textContent?.includes('Firma açamaz'))
+  expect(server.sent).toMatchObject([{ body: { permitted: false } }])
 })

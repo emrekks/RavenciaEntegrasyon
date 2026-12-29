@@ -160,11 +160,13 @@ const errorNote = (entry: TenantDetail['errors'][number]) =>
 /** Whether the workspace may switch its automatic price and stock sending on: it starts without the permit. */
 function AutomaticWritesPart({ given, closed, onPermit }: { given: NonNullable<TenantDetail['automaticWrites']>; closed: boolean; onPermit: (kind: 'permit' | 'withdraw') => void }) {
   const permitted = given.permittedAt != null
+  // On without a permit: opened before there were permits. It is switched off like a permit is taken back.
+  const on = permitted || given.openStores > 0
   return <Part title="Otomatik Fiyat ve Stok Gönderimi"><div>
     <SettingsGlyph state={permitted ? 'done' : 'none'} />
     <span><span className="pt-name">{permitted ? 'İzin Verildi' : 'İzin Verilmedi'}</span>
-      <span className="pt-sub">{!permitted ? 'Firma açamaz; panelden elle gönderebilir.' : given.openStores > 0 ? `${given.openStores} mağazada açık` : 'Henüz hiçbir mağazada açılmadı'}</span></span>
-    {!closed && <span className="pt-side"><button type="button" className="ss-btn is-xs" onClick={() => onPermit(permitted ? 'withdraw' : 'permit')}>{permitted ? 'İzni Kaldır' : 'İzin Ver'}</button></span>}
+      <span className="pt-sub">{!on ? 'Firma açamaz; Ürünler ekranından elle gönderebilir.' : given.openStores > 0 ? `${given.openStores} mağazada açık` : 'Henüz hiçbir mağazada açılmadı'}</span></span>
+    {!closed && <span className="pt-side"><button type="button" className="ss-btn is-xs" onClick={() => onPermit(on ? 'withdraw' : 'permit')}>{permitted ? 'İzni Kaldır' : on ? 'Gönderimi Kapat' : 'İzin Ver'}</button></span>}
   </div></Part>
 }
 
