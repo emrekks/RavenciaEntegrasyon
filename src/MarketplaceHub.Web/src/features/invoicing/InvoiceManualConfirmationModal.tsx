@@ -27,10 +27,10 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
   },
   noRemote: {
     title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder',
-    confirm: 'Yeniden Gönderilebilir Yap',
+    confirm: 'Fatura Yok, Önizlemeyi Aç',
     tone: 'danger' as const,
-    note: 'Onaylarsanız fatura yeniden onayınıza açılır. Siparişin alıcısı ya da tutarı değiştiyse eski taslak kapanır ve fatura yeni bilgilerle hazırlanır. '
-      + 'Siz yeni önizlemeyi onaylamadan hiçbir şey gönderilmez. Portalda fatura varsa aynı siparişe iki fatura kesilmiş olur, sorumluluğu size aittir.'
+    note: 'Onaylarsanız faturanın güncel önizlemesi açılır. Siparişin alıcısı ya da tutarı değiştiyse eski taslak kapanır ve fatura yeni bilgilerle hazırlanır. '
+      + 'Siz o önizlemeyi onaylamadan hiçbir şey gönderilmez. Portalda fatura varsa aynı siparişe iki fatura kesilmiş olur, sorumluluğu size aittir.'
   },
   retryDelivery: {
     title: 'Tekrar Gönder',
@@ -40,8 +40,12 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
   },
 }
 
-// The same two for an order whose new invoice is not issued in the panel (its connection's switch off): only the record closes.
+// The same for an order whose new invoice is not issued in the panel (its connection's switch off): only the record closes.
 const closeOnlyCopy: Partial<typeof manualConfirmationCopy> = {
+  noRemote: {
+    title: 'Sağlayıcıda Fatura Yok', confirm: 'Fatura Yok, Kaydet', tone: 'danger' as const,
+    note: `Onaylarsanız yalnız faturanın E-Faturam’da olmadığı kaydedilir; hiçbir şey gönderilmez. ${notInPanel} Portalda fatura varsa onaylamayın.`
+  },
   replace: {
     title: 'Portalda İptal Ettim', confirm: 'İptal Edildi, Kaydı Kapat', tone: 'warn' as const,
     note: `Onaylarsanız bu fatura panelde iptal olarak kapanır. ${notInPanel} ${cancelledOnly}`

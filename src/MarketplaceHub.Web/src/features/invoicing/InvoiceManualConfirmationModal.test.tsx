@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { InvoiceManualConfirmationModal } from './InvoiceManualConfirmationModal'
 import type { InvoiceWorkspace } from './invoice-workspace-model'
 
-const item = { orderId: 'o1', packageId: 'p1', orderNumber: 'TY-1001', platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', customerName: 'Test Alıcı', invoiceStatus: 'FATURA_REDDEDILDI', invoiceErrorCode: 'INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN', invoiceNumber: null } as unknown as InvoiceWorkspace
+const item = { orderId: 'o1', packageId: 'p1', orderNumber: 'TY-1001', platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', customerName: 'Test Alıcı', invoiceStatus: 'FATURA_REDDEDILDI', invoiceErrorCode: 'INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN', invoiceNumber: null, invoiceCreationEnabled: true } as unknown as InvoiceWorkspace
 let container: HTMLDivElement
 let root: Root
 const button = (label: string) => Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(entry => entry.textContent === label)
@@ -24,9 +24,9 @@ describe('Sağlayıcıda Fatura Yok, Yeniden Gönder', () => {
     expect(document.body.textContent).toContain('E-Faturam’da baktım, bu fatura kesilmemiş.')
     expect(document.body.textContent).toContain('iki fatura kesilmiş olur')
     expect(document.body.textContent).toContain('onaylamadan hiçbir şey gönderilmez')
-    expect(button('Yeniden Gönderilebilir Yap')!.disabled).toBe(true)
+    expect(button('Fatura Yok, Önizlemeyi Aç')!.disabled).toBe(true)
     await act(async () => { document.body.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click() })
-    await act(async () => { button('Yeniden Gönderilebilir Yap')!.click() })
+    await act(async () => { button('Fatura Yok, Önizlemeyi Aç')!.click() })
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
@@ -36,6 +36,13 @@ describe('Sağlayıcıda Fatura Yok, Yeniden Gönder', () => {
     expect(document.body.textContent).toContain('E-Faturam’dan okuyamıyor')
     expect(document.body.textContent).toContain('TY-1001 sipariş numarasıyla aradım, fatura yok.')
     expect(document.body.textContent).not.toContain('E-Faturam’da baktım')
+  })
+
+  it('promises no preview while the invoice switch is off', async () => {
+    await act(async () => { root.render(<InvoiceManualConfirmationModal kind="noRemote" item={{ ...item, invoiceCreationEnabled: false }} onCancel={() => {}} onConfirm={() => {}} />) })
+    expect(button('Fatura Yok, Kaydet')!.disabled).toBe(true)
+    expect(document.body.textContent).not.toContain('önizleme')
+    expect(document.body.textContent).toContain('hiçbir şey gönderilmez')
   })
 
   it('promises a new invoice after closing the old one only while the invoice switch is on', async () => {

@@ -514,7 +514,7 @@ _Son doğrulama: 9 Aralık 2026._
   kesin değilse (belirsiz sonuç, kontör yetersizliği) kendiliğinden baştan kurulmaz ve eski hâliyle de gönderilmez; onay da son kontrol de
   durur ve yolu söyler (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`; `InvoicePreIssueCheck.cs` ›
   `DifferenceAsync`). Yol iki onaydır: önce satırdaki **Sağlayıcıda Fatura Yok, Yeniden Gönder** ("E-Faturam'da baktım, bu fatura
-  kesilmemiş"), sonra **Tekrar Dene** ile güncel önizlemenin onayı. İkinci onayda eski taslak kapanır, fatura yeni bilgilerle yeni bir
+  kesilmemiş"), sonra kendiliğinden açılan güncel önizlemenin onayı (kapatılırsa **Tekrar Dene** ile yeniden açılır). İkinci onayda eski taslak kapanır, fatura yeni bilgilerle yeni bir
   kimlikle hazırlanır. Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
   (`InvoiceProblemNotices.cs` › `MayStillExist`). Kural son hata koduna değil gönderim denemelerine bakar: fatura oluşturmuş olabilecek bir
   denemeden sonra Tekrar Dene başka bir nedenle dursa da "kesilmedi" denmez ve sipariş tümüyle iptal olsa da "fatura gerekmiyor" sayılmaz;
@@ -682,7 +682,7 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **Pazaryerinde Gördüm, Tamamla** | Faturayı tamamlandı işaretler; bir daha gönderilmez. |
 | **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
-| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Kutunun onayı istekle birlikte gider; onaysız istek kabul edilmez (400). Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar ve güncel önizlemeyi gösterir; kendisi bir şey göndermez, fatura önizleme onaylanınca gider (`use-no-remote-invoice.ts` › `useNoRemoteInvoice`). Bağlantıda fatura oluşturma kapalıysa önizleme açılmaz. Kutunun onayı istekle birlikte gider; onaysız istek kabul edilmez (400). Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
 | **Eski Faturayı Kullan** | Yalnız eski faturası bulunduğu için duran satırda: farkı gösterir, onayla E-Faturam'daki eski faturayı siparişin faturası yapar, yeni taslağı kapatır; fatura kesmez |
 
 **"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):

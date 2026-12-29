@@ -172,7 +172,7 @@ export function InvoicesPage() {
     },
     onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Eski fatura kapatılamadı.', 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
   })
-  const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }))
+  const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }), item => { void openInvoicePreview([item]) })
   // "Tekrar Gönder" of an issued invoice: its document fetch (when missing) and its delivery; no new invoice.
   const followJobs = useJobOutcomeNotice(invoiceRunFollow)
   const deliveryRetry = useMutation({

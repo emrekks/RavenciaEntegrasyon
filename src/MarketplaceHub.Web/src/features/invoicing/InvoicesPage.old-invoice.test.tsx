@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const invoiceFixtures = [
   { id: 'inv-3', orderId: 'order-3', packageId: 'trendyol-package-3', orderNumber: 'TY-1003', customerName: 'Zeynep Demir', orderedAt: '2026-10-04T12:00:00Z', shipmentStatus: 'NEW', deliveredAt: null, invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Aras', cargoTrackingNumber: 'TRK-3', invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [{ sku: 'TY-SKU-3', barcode: null, description: 'Kısmi iade ürünü', quantity: 2, unitPrice: 249.5, vatRate: 20, imageUrl: null, returnedQuantity: 1 }], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: null, platformInvoiceStatus: 'NOT_INVOICED', allowedActions: ['CHECK_PLATFORM'], platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-ty-1003', externalPackageNumber: 'package-ty-3', saleReturnScope: 'PARTIAL', saleReturnNote: 'İade edilen ürünler, fatura önizlemesinde dahil etmezsen faturaya girmez: Kısmi iade ürünü (1 adet).', returnChip: 'KISMI_IPTAL', movedToReturns: false, issueBlockCode: 'INVOICE_DISCOUNT_NOT_ALLOCATABLE' },
 ]
-const apiState = vi.hoisted(() => ({ oldInvoice: null as unknown, useOldRequests: [] as unknown[], useOldError: null as string | null, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, listFails: false }))
+const apiState = vi.hoisted(() => ({ oldInvoice: null as unknown, useOldRequests: [] as unknown[], useOldError: null as string | null, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, previewRequests: [] as unknown[], otherWrites: [] as string[], listFails: false }))
 
 vi.mock('../../shared/api', () => ({
   get hubPoll() { return (this as unknown as { hubApi: unknown }).hubApi },
@@ -26,6 +26,9 @@ vi.mock('../../shared/api', () => ({
       if (!body.searchedByOrderNumber) throw Object.assign(new Error('Sipariş numarasıyla arayın.'), { code: 'INVOICE_ORDER_NUMBER_SEARCH_REQUIRED' })
       return { confirmed: true }
     }
+    if (path === '/invoices/invoice-rq2') return { id: 'invoice-rq2', providerConnectionId: 'provider-1' }
+    if (path === '/invoice-workspace/preview') { apiState.previewRequests.push(JSON.parse(String(init?.body))); return [] }
+    if (path.endsWith('/confirm')) apiState.otherWrites.push(path)
     if (path.endsWith('/old-invoice')) return apiState.oldInvoice
     if (path.endsWith('/use-old-invoice')) {
       apiState.useOldRequests.push(JSON.parse(String(init?.body)))
@@ -48,7 +51,7 @@ async function settle() { await settleWhileBusy(busyExcept(client, {}), 1, 15) }
 
 beforeEach(async () => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  Object.assign(apiState, { oldInvoice: null, useOldRequests: [], useOldError: null, noRemoteRequests: [], listFails: false })
+  Object.assign(apiState, { oldInvoice: null, useOldRequests: [], useOldError: null, noRemoteRequests: [], previewRequests: [], otherWrites: [], listFails: false })
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -139,8 +142,10 @@ describe('InvoicesPage, the order\'s old invoice', () => {
 
   // K2-1: where the old invoice is at E-Faturam, "no invoice there" is no way out. K2-5: the server says the panel cannot read E-Faturam on this
   // connection; the dialog comes back asking for the search by order number, and only that second statement carries it. Both carry the tick (K2-6).
-  it('states "no invoice at the provider" with the tick, and again after the search the server asks for', async () => {
-    const base = { ...invoiceFixtures[0], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: null, invoiceType: 'EARSIVFATURA' }
+  // The statement only opens the resend: the current preview opens by itself after it (29 Dec 2026, an owner took the menu's name for the
+  // send), and nothing is sent before he approves it. With the connection's switch off there is nothing to approve, so none opens.
+  it.each([true, false])('states "no invoice at the provider" with the tick, and again after the search the server asks for (switch on: %s)', async invoiceCreationEnabled => {
+    const base = { ...invoiceFixtures[0], invoiceCreationEnabled, invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: null, invoiceType: 'EARSIVFATURA' }
     const rows = [
       { ...base, id: 'inv-old', invoiceId: 'invoice-old', orderId: 'order-old', packageId: 'ty-package-old', orderNumber: 'TY-OLD1', invoiceErrorCode: 'INVOICE_REPLACED_DRAFT_AT_PROVIDER', fiscalStatus: 'MANUAL_REVIEW' },
       { ...base, id: 'inv-rq2', invoiceId: 'invoice-rq2', orderId: 'order-rq2', packageId: 'ty-package-rq2', orderNumber: 'TY-RQ401', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', fiscalStatus: 'REJECTED' }
@@ -163,7 +168,7 @@ describe('InvoicesPage, the order\'s old invoice', () => {
         const dialog = document.body.querySelector<HTMLElement>('.invoice-confirm-modal')!
         const text = dialog.textContent
         act(() => dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
-        act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Yeniden Gönderilebilir Yap')!.click())
+        act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => /^Fatura Yok, /.test(item.textContent ?? ''))!.click())
         return text
       }
       expect(await state()).not.toContain('sipariş numarasıyla')
@@ -171,6 +176,9 @@ describe('InvoicesPage, the order\'s old invoice', () => {
       await settle()
       expect(apiState.noRemoteRequests).toEqual([{ confirmed: true, searchedByOrderNumber: false }, { confirmed: true, searchedByOrderNumber: true }])
       expect(document.body.querySelector('.invoice-confirm-modal')).toBeNull()
+      const target = { orderId: 'order-rq2', packageId: 'ty-package-rq2', providerConnectionId: 'provider-1' }
+      expect(apiState.previewRequests).toEqual(invoiceCreationEnabled ? [expect.objectContaining({ items: [target] })] : [])
+      expect(apiState.otherWrites).toEqual([])
     } finally { invoiceFixtures.splice(-rows.length, rows.length) }
   })
 })
