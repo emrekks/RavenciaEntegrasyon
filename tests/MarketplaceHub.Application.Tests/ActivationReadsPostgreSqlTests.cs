@@ -12,8 +12,20 @@ namespace MarketplaceHub.Application.Tests;
 // What Aktifleştir queues (ActivationBootstrap): never two sets waiting side by side, outside the installation's own workspace at most a few
 // full reads an hour, and the first opening of a store that was only tested reads what was there before.
 [Collection("postgres-integration")]
-public sealed class ActivationReadsPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed class ActivationReadsPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
 {
+    private readonly List<Guid> _tenants = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // The reads it queued would make other classes' background work wait (the picture archive gives way to waiting catalogue jobs).
+    public async Task DisposeAsync()
+    {
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(job => _tenants.Contains(job.TenantId)).ExecuteDeleteAsync();
+        foreach (var tenant in _tenants) await HostMarker.ForgetAsync(db, tenant);
+    }
+
     [PostgreSqlTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -131,6 +143,7 @@ public sealed class ActivationReadsPostgreSqlTests(PostgreSqlTenantIsolationFixt
             LastSuccessAt = now.AddMinutes(-1),
             Version = 1
         };
+        _tenants.Add(tenant.Id);
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(store);
         db.PlatformCapabilities.Add(new PlatformCapability
