@@ -373,6 +373,7 @@ public sealed class QueuePhase4ResilienceTests
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
+            .AddTestTenantScope()
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .AddSingleton<IInvoicingJobProcessor>(processor)
             .BuildServiceProvider();

@@ -219,6 +219,7 @@ public sealed class JobShutdownSignalTests
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
+            .AddTestTenantScope()
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .BuildServiceProvider();
         return WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().Build(), null!).Runner;

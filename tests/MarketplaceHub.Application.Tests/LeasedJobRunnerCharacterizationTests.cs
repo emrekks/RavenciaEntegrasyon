@@ -407,6 +407,7 @@ public sealed class LeasedJobRunnerCharacterizationTests
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
+            .AddTestTenantScope()
             .AddSingleton(processor)
             .BuildServiceProvider();
         var settings = new Dictionary<string, string?> { ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-runner-{Guid.NewGuid():N}") };

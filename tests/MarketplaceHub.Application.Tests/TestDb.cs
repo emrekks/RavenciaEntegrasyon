@@ -51,6 +51,9 @@ internal static class TestDb
         .AddScoped(_ => new TenantQueryScope(TenantFilterOn, checks: Checks))
         .AddScoped(provider => New(options, provider.GetService<TimeProvider>(), provider.GetRequiredService<TenantQueryScope>()));
 
+    // For a container with scripted services and no context: a lease write opens its job's tenant scope all the same (LaneRuntime.LeaseWriteAsync).
+    internal static IServiceCollection AddTestTenantScope(this IServiceCollection services) => services.AddScoped(_ => new TenantQueryScope(TenantFilterOn, checks: Checks));
+
     // The same through EF's AddDbContext, for a test about what a context reads from its own container.
     internal static IServiceCollection AddTestDbContext(this IServiceCollection services, Action<DbContextOptionsBuilder> configure)
     {
