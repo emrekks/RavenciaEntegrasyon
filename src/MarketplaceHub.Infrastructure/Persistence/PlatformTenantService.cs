@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,8 +66,9 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new PlatformTenantOwner(user.Id, user.DisplayName, user.Email!, user.LockoutEnd != null && user.LockoutEnd > now, user.ForcePasswordChange,
                 db.UserSecurities.Any(security => security.UserId == user.Id && security.TotpState == TotpState.Enabled), user.LastLoginAt)).ToListAsync(cancellationToken);
         // One that was declined looks like one that waits, as it does to every inviter.
-        var invited = await db.TenantInvitations.AsNoTracking().Where(invitation => invitation.TenantId == tenantId && invitation.Role == MembershipRole.Owner).OrderBy(invitation => invitation.CreatedAt)
-            .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt)).ToListAsync(cancellationToken);
+        var hasher = scope.ServiceProvider.GetRequiredService<TokenHasher>();
+        var invited = (await db.TenantInvitations.AsNoTracking().Where(invitation => invitation.TenantId == tenantId && invitation.Role == MembershipRole.Owner).OrderBy(invitation => invitation.CreatedAt).ToListAsync(cancellationToken))
+            .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt, invitation.ExpiresAt <= now ? null : InvitationCode.Of(hasher, invitation))).ToList();
         var tenant = await db.Tenants.AsNoTracking().SingleAsync(entry => entry.Id == tenantId, cancellationToken);
         return new(row, await WorkspacePackageService.OfAsync(db, tenant, row.Stores, now, cancellationToken), owners, invited,
             [.. connections.OrderBy(store => store.PlatformCode, StringComparer.Ordinal).ThenBy(store => store.DisplayName, StringComparer.Ordinal)
@@ -171,6 +173,6 @@ public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);
 public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
 public sealed record PlatformTenantOwner(Guid UserId, string DisplayName, string Email, bool LockedOut, bool PasswordChangePending, bool MfaEnabled, DateTimeOffset? LastLoginAt);
-public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt);
+public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt, string? Code);
 public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, TenantPackageView? Package, IReadOnlyList<PlatformTenantOwner> Owners, IReadOnlyList<PlatformTenantInvitedOwner> InvitedOwners,
     IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);

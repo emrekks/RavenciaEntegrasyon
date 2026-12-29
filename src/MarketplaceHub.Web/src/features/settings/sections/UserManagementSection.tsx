@@ -130,7 +130,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       await client.invalidateQueries({ queryKey: queryKeys.managedUsers() })
       setDialog(null)
       if (result.temporaryPassword) setOneTime({ title: 'Kullanıcı Eklendi', email: person.email, password: result.temporaryPassword })
-      else setNotice({ kind: 'success', message: invitationSentMessage(person.email, role) })
+      else setNotice({ kind: 'success', message: invitationSentMessage(person.email, role, result.invitationCode) })
     } catch (reason) {
       // A replay of an add that went through, or a resend after a lost answer with a new authenticator code (the same key
       // with a changed body): the add was most likely completed, so the list is read again instead of adding twice.
@@ -234,7 +234,8 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
                 <td data-label="Son Giriş" className="is-num" title={`Davet: ${formatSettingsDate(invitation.invitedAt)}, Son geçerlilik: ${formatSettingsDate(invitation.expiresAt)}`}>Hiç Girmedi</td>
                 <td data-label="Durum">{invitation.expired
                   ? <span className="ss-tag" title="Kabul süresi doldu; yeniden ekleyerek daveti yenileyebilirsiniz."><SettingsGlyph state="none" />Süresi Doldu</span>
-                  : <span className="ss-tag is-warn" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}</td>
+                  : <span className="ss-tag is-warn" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip davet koduyla kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}
+                  {invitation.code && <small className="ss-invite-code" title="Bu kodu davet ettiğiniz kişiye siz iletin; kabul ederken yazar.">Kod: <b>{invitation.code}</b></small>}</td>
                 <td className="ss-users-act">
                   {
                     canWithdrawInvitation(

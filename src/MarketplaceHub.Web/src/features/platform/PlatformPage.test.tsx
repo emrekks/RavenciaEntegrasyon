@@ -21,7 +21,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
-      tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [],
+      tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
       stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
       queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: []
     }
@@ -131,6 +131,19 @@ it('opens a workspace with a short name made from the company, and shows the own
   send('#pt-new')
   await waitFor(() => document.body.textContent?.includes('Tek-Seferlik#1'))
   expect(server.sent).toEqual([{ path: '/platform/tenants', body: expect.objectContaining({ displayName: 'Çınar Örme', shortName: 'cinar-orme', ownerEmail: 'ali@example.invalid' }) }])
+})
+
+it('tells the code of an owner invitation once it is sent and in the workspace\'s window', async () => {
+  const host = open()
+  await manage(host, 'Ada Moda')
+  await waitFor(() => document.querySelector('.pt-parts')?.textContent?.includes('Davet Kodu: K7MP-3XQA'))
+  cleanup()
+  const again = open()
+  click(await waitFor(() => byText(again, 'button', 'Yeni Kiracı')))
+  type(field('Firma Adı'), 'Çınar Örme'); type(field('Sahibinin Adı'), 'Ali Çınar'); type(field('Sahibinin E-postası'), 'ali@example.invalid'); type(field('Neden'), 'Anlaşma'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  server.answer = { tenantId: 't9', temporaryPassword: null, invited: true, invitationCode: 'QRST-2345' }
+  send('#pt-new')
+  await waitFor(() => document.body.textContent?.includes('Davet kodu QRST-2345: kodu kişiye siz iletin.'))
 })
 
 it('keeps Yeni Kiracı off until the installation opens it, and asks for the authenticator when it is off', async () => {

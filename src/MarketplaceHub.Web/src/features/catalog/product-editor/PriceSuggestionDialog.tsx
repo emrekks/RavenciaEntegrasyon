@@ -33,8 +33,9 @@ const earlierStorageKey = 'rv.priceSuggestion.assumptions.v2'
 // A number as the window shows it: Turkish decimal comma (the fields are text, so "21,5" can be typed).
 const shown = (value: number) => String(value).replace('.', ',')
 type Assumptions = { commissionRate: string; cargo: string; serviceFee: string }
-function readAssumptions(): Assumptions {
-  const fallback = { commissionRate: shown(DEFAULT_COMMISSION_RATE), cargo: shown(DEFAULT_CARGO), serviceFee: shown(DEFAULT_SERVICE_FEE) }
+// ownFigures: the starting figures are the installation's own shop's; another shop types its own, and the window says which are missing.
+function readAssumptions(ownFigures: boolean): Assumptions {
+  const fallback = ownFigures ? { commissionRate: shown(DEFAULT_COMMISSION_RATE), cargo: shown(DEFAULT_CARGO), serviceFee: shown(DEFAULT_SERVICE_FEE) } : { commissionRate: '', cargo: '', serviceFee: '' }
   try {
     const saved = JSON.parse(window.localStorage.getItem(storageKey()) ?? (ownsDeviceCopies() ? window.localStorage.getItem(earlierStorageKey) : null) ?? 'null') as Partial<Assumptions> | null
     return saved ? { ...fallback, ...Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'string')) } : fallback
@@ -73,15 +74,15 @@ export function PriceSuggestionLink({ fields, variantCount = 0, onApply }: { fie
 }
 
 export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApply }: { fields: PriceSuggestionFields; variantCount?: number; onClose: () => void; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
-  // The hints are the figures of the installation's own shop (its cargo contract, its card processor): no other shop is shown them.
+  // The hints and the starting figures are the installation's own shop's (its cargo contract, its card processor, its profit): no other shop is shown them.
   const ownFigures = useIsHostWorkspace()
   const [basis, setBasis] = useState<PriceTargetBasis>('cost')
   const [cost, setCost] = useState(fields.cost)
   const costValue = cost === fields.cost ? loadedNumber(cost) : numberOf(cost)
-  const [targetRate, setTargetRate] = useState('65')
+  const [targetRate, setTargetRate] = useState(ownFigures ? '65' : '')
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
-  const [targetAmount, setTargetAmount] = useState('200')
-  const [assumptions, setAssumptions] = useState(readAssumptions)
+  const [targetAmount, setTargetAmount] = useState(ownFigures ? '200' : '')
+  const [assumptions, setAssumptions] = useState(() => readAssumptions(ownFigures))
   // The profit's KDV is the product's own: without one there is no suggestion, never a usual rate in its place.
   const vatRate = rateOf(fields.vatRate)
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })

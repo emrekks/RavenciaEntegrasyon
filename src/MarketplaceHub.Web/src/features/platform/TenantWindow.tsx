@@ -38,7 +38,8 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
   },
   password: {
     title: 'Sahip Parolasını Sıfırla', confirm: 'Parolayı Sıfırla', danger: true,
-    warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
+    warning: <><b>Bu parolayla onun yerine giriş yapılabilir.</b> Mevcut parolası geçersiz olur, bütün oturumları kapanır ve ilk girişte parolasını değiştirir. Başka bir firmada da çalışıyorsa
+      oradaki girişi de bu parolayla olur. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
   }
 }
 
@@ -165,7 +166,7 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail:
       </div>)}
       {detail.invitedOwners.map(owner => <div key={owner.email}>
         <SettingsGlyph state="pending" /><span><span className="pt-name">{owner.displayName}</span><span className="pt-sub">{owner.email}</span></span>
-        <span className="pt-side">Davet Bekliyor, son gün {formatSettingsDate(owner.expiresAt)}</span>
+        <span className="pt-side">Davet Bekliyor, son gün {formatSettingsDate(owner.expiresAt)}{owner.code && <span className="pt-sub">Davet Kodu: <b className="pt-code">{owner.code}</b></span>}</span>
       </div>)}
       {detail.owners.length === 0 && <div>
         <SettingsGlyph state="none" /><span>Bu çalışma alanının etkin sahibi yok.</span>

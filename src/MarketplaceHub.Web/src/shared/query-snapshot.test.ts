@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from './api/query-keys'
 
 afterEach(() => { sessionStorage.clear(); vi.resetModules() })
 
@@ -53,6 +54,15 @@ describe('reload snapshot', () => {
     const after = new QueryClient()
     second.restoreQuerySnapshot(after)
     expect(after.getQueryData(['me'])).toBeUndefined()
+  })
+
+  it('never keeps an answer that carries an invitation code', async () => {
+    const page = await pageLoad()
+    const client = new QueryClient()
+    page.confirm(client, 'tenant', 'user')
+    for (const key of [queryKeys.managedUsers(), queryKeys.platformTenant('t1'), queryKeys.platformTenants()]) client.setQueryData(key, { code: 'ABCD-EFGH' })
+    page.saveQuerySnapshot(client)
+    expect(stored()?.state.queries.map(query => query.queryKey[0])).toEqual([queryKeys.platformTenants.root])
   })
 
   it('drops every restored answer and the snapshot when /me names another tenant or user', async () => {

@@ -2,6 +2,7 @@ using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Api.Settings;
@@ -10,14 +11,17 @@ namespace MarketplaceHub.Api.Settings;
 // instead of adding it (UserManagementEndpoints.CreateAsync); the person sees the invitation after signing in to a
 // workspace of their own and answers it here.
 //   GET  /api/v1/auth/invitations                 the signed-in account's own unexpired invitations
-//   POST /api/v1/auth/invitations/{id}/accept     Kabul Et: the membership is added; the workspace is chosen at sign-in, or, when the
-//                                                 account had none to sign in to, the session goes on in it
+//   POST /api/v1/auth/invitations/{id}/accept     Kabul Et, with the code the inviter told the person (InvitationCode): the membership
+//                                                 is added; the workspace is chosen at sign-in, or, when the account had none to
+//                                                 sign in to, the session goes on in it
 //   POST /api/v1/auth/invitations/{id}/decline    Reddet: the invitation is removed
 // Each takes a fully signed-in session (state Active) and touches only invitations addressed to that account. An
 // invitation is a row of iam.tenant_invitations, never a membership, so until it is accepted no membership check (the
 // sign-in's workspace list, the session's role, the realtime hub, the user guards) sees it.
 public static class WorkspaceInvitationEndpoints
 {
+    public sealed record AcceptRequest(string? Code);
+
     public static IEndpointRouteBuilder MapWorkspaceInvitationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/auth/invitations").WithGates(ApiGate.Open, ApiGate.Open);
@@ -51,7 +55,7 @@ public static class WorkspaceInvitationEndpoints
             .Select(x => new MyInvitationView(x.Id, x.DisplayName, x.InvitedBy ?? "Çalışma alanı yöneticisi", UserManagementEndpoints.RoleWire(x.Role), x.CreatedAt, x.ExpiresAt)).ToList());
     }
 
-    private static async Task<IResult> AcceptAsync(Guid id, HttpContext http, AppDbContext db, TimeProvider time)
+    private static async Task<IResult> AcceptAsync(Guid id, AcceptRequest? request, HttpContext http, AppDbContext db, TokenHasher hasher, TimeProvider time)
     {
         if (ActiveSession(http) is not { } session) return Refusal(http);
         var now = time.GetUtcNow();
@@ -60,6 +64,7 @@ public static class WorkspaceInvitationEndpoints
         if (invitation is null) return NotFound();
         if (invitation.ExpiresAt <= now)
             return ApiProblems.Of(null, "INVITATION_EXPIRED", "Bu davetin süresi doldu; çalışma alanının yöneticisinden yeniden davet isteyin.", 409);
+        if (!InvitationCode.Matches(hasher, invitation, request?.Code)) return ApiProblems.Of(null, "INVITATION_CODE_WRONG", "Davet kodu yanlış; kodu sizi davet eden kişiden isteyin.", 400);
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         // Held until this commits: a workspace that is being closed takes no member and no session after its sessions were ended.
         var tenant = await db.Tenants.FromSqlInterpolated($"SELECT * FROM iam.tenants WHERE \"Id\" = {invitation.TenantId} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(http.RequestAborted);
