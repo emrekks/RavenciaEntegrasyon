@@ -26,6 +26,7 @@ public sealed partial class JobEnqueueSitesTests
     [Fact]
     public void EachSitesAutoFillVerdictMatchesThePriorityPolicy()
     {
+        // 65 since an n11 store known by its key alone is asked for its number once a day (StoreClaims.SettleAsync, 29 Dec 2026);
         // 64 since a reopened tenant tests its connections (TenantReopeningService, 28 Dec 2026);
         // 63 since Pazarama's waiting price edits may go in one send (PriceSendGathering, 25 Dec 2026);
         // 61 since the one-time Hepsiburada invoice delivery is gone (L16-8, 24 Dec 2026);
@@ -39,7 +40,7 @@ public sealed partial class JobEnqueueSitesTests
         // 56 since the instant order refresh became a job (InstantOrderReadRunner, ARC-007 F2); 55 since the panel's connection test did (F1);
         // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch).
         // 62 since the owner may ask about a product's broken links from its mark (LostLinkLookupService, 25 Dec 2026).
-        Assert.Equal(64, JobEnqueueSites.All.Count);
+        Assert.Equal(65, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),
                 $"{site.Location}: today {site.PriorityToday}, policy {JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)}, table says identical={site.AutoFillIdentical}");

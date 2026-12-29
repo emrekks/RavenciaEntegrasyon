@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   types, but no group at all for invoicing and panel types, so filling one there would serialize them).
 // - Dedup is the site's rule; for CallerChecked sites CallerRule says what the caller checks itself. Unifying those
 //   rules is the owner's decision; they are listed here so it can be made from one place.
-// Today's verdict: auto-fill would change priority at 27 of the 63 sites (and the lock group of invoicing types), so
+// Today's verdict: auto-fill would change priority at 27 of the 65 sites (and the lock group of invoicing types), so
 // the factory keeps taking both from the request; ON CONFLICT and a job event on insert would change how every
 // EF-saved site behaves on a key race and what the outbox carries, so they were not added either.
 public sealed record JobEnqueueSite(
@@ -129,6 +129,7 @@ public static class JobEnqueueSites
             "An open test of that type means no new one; the key carries seconds."),
         new("TenantReopeningService.QueueTest", "TRENDYOL_CONNECTION_TEST", 3, true, true, null, CallerChecked,
             "Queued under the lock of the tenant's row, once per reopening and connection; the key carries the ticks."),
+        new("StoreClaims.SettleAsync (an n11 store's number)", "N11_CONNECTION_TEST", 3, false, true, null, ReuseAnyWithKey),
         new("JobLeaseService.AddLeased (ConnectionTestInlineRunner.RunAsync)", "TRENDYOL_CONNECTION_TEST", 3, true, true, null, CallerChecked,
             "The panel's own test of one connection: every request adds its own job, already leased to the request (a worker never sees it queued); "
             + "the key carries a new Guid (unique by construction); a test already running is answered busy by the processor's lock and the job is cancelled."),
@@ -190,6 +191,7 @@ public static class JobEnqueueSites
         // The sync-policy site queues from two places since queue phase 1A (a reference read's lists one at a time).
         ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = 5,
         ["src/MarketplaceHub.Infrastructure/Persistence/StockProjectionOutbox.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/StoreClaims.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/WebhookInboxWriter.cs"] = 1
     };
 }
