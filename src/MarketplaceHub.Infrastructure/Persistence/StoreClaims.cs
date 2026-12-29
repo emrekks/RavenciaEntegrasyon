@@ -57,9 +57,10 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         return new(AdapterErrorClass.BusinessConflict, UsedElsewhereCode, UsedElsewhereMessage, null, null, null);
     }
 
-    // Asked again when a tested connection is opened: its test may have passed while a clash was only counted.
+    // Asked again when a tested connection is opened: its test may have passed while a clash was only counted, or the hourly pass may have
+    // refused it since; it holds no entry then and only the code says so, until its next test.
     internal static async Task<bool> RefusesOpeningAsync(AppDbContext db, IConfiguration configuration, PlatformConnection connection, CancellationToken cancellationToken) =>
-        TenantIsolationChecks.Enforces(configuration[SwitchKey]) && await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken);
+        TenantIsolationChecks.Enforces(configuration[SwitchKey]) && (connection.LastErrorCode == UsedElsewhereCode || await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken));
 
     // The hourly pass. Stores whose test passed before the directory was there are entered from what is saved, the oldest first (a
     // healthy connection is not tested again by itself), and an n11 store known by its key alone is tested once a day for its number, once
@@ -87,12 +88,14 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
 
         if (await db.Tenants.AsNoTracking().CountAsync(x => x.Status == RecordStatus.Active, cancellationToken) > 1)
         {
+            var now = timeProvider.GetUtcNow();
+            var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
             var numberless = await db.PlatformConnections.AcrossTenants("PlatformConnection@StoreClaims.SettleAsync").AsNoTracking()
                 .Where(x => x.PlatformCode == PlatformCodes.N11 && x.Environment == "PRODUCTION" && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified)
                     && db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id)
-                    && !db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id && claim.Kind == StoreKind))
+                    && !db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id && claim.Kind == StoreKind)
+                    && !db.IntegrationJobs.Any(job => job.TenantId == x.TenantId && job.ConnectionId == x.Id && job.JobDedupKey.StartsWith(NumberTestPrefix) && job.CreatedAt >= today))
                 .OrderBy(x => x.Id).Select(x => new { x.TenantId, x.Id, x.PlatformCode }).Take(Batch).ToListAsync(cancellationToken);
-            var now = timeProvider.GetUtcNow();
             foreach (var store in numberless)
             {
                 using var part = db.ServeTenant(store.TenantId);
@@ -110,31 +113,47 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         {
             logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", claim.ConnectionId, claim.PlatformCode, Outcome("it is taken out of use"));
             if (!Enforces) continue;
-            using var part = db.ServeTenant(claim.TenantId);
-            if (await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == claim.TenantId && x.Id == claim.ConnectionId, cancellationToken) is not { } connection) continue;
+            // One that could not be closed keeps nobody else's from being closed; the next pass takes it again.
+            try { await TakeOutOfUseAsync(claim.TenantId, claim.ConnectionId, cancellationToken); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
+            {
+                db.ChangeTracker.Clear();
+                logger.LogWarning(exception, "The store directory could not take connection {ConnectionId} out of use; the next pass tries again", claim.ConnectionId);
+            }
+        }
+        return entered;
+    }
+
+    // Closed, its entries gone and its notices written, or none of it. The workspace hears that its store stopped, and the installation's own
+    // that two workspaces claim one store: who may use it is the administrator's to settle. Neither names the other.
+    private async Task TakeOutOfUseAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        ServerNotices.Notice? hostNotice = null;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        using (db.ServeTenant(tenantId))
+        {
+            if (await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken) is not { } connection) return;
             var open = ConnectionStatus.IsOperational(connection);
             Refuse(connection);
             connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             await ForgetAsync(connection, cancellationToken);
-            if (open) await TellAsync(connection, cancellationToken);
+            if (open)
+            {
+                await ServerNotices.WriteAsync(db, new(tenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}{connection.Id:N}:used-elsewhere:{connection.Version}", PanelNotificationSeverities.Warning, "CONNECTION",
+                    "Mağaza Bağlantısı Pasife Alındı", $"{connection.DisplayName}: {UsedElsewhereMessage} Bu bağlantının okuması ve gönderimi durdu.", "/integrations", ReactivationCatchUpPolicy.ConnectionActionLabel,
+                    connection.PlatformCode, At: now), ServerNotices.Repeat.Keep, cancellationToken);
+                if (await HostWorkspace.FindAsync(db, cancellationToken) is { } host && host != tenantId)
+                {
+                    var name = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
+                    hostNotice = TenantHealthReader.Notice(host, $"{InstallationRoomPolicy.KeyPrefix}store-used-elsewhere:{connection.Id:N}:{connection.Version}", PanelNotificationSeverities.Warning, "Bir mağaza iki firmada bağlı",
+                        $"{name} firmasındaki {connection.DisplayName} bağlantısı pasife alındı: bu mağazayı daha önce başka bir firma bağlamış.", now);
+                }
+            }
         }
-        return entered;
-    }
-
-    // The workspace hears that its store stopped, and the installation's own that two workspaces claim one store: who may use it is the
-    // administrator's to settle. Neither names the other.
-    private async Task TellAsync(PlatformConnection connection, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        await ServerNotices.WriteAsync(db, new(connection.TenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}{connection.Id:N}:used-elsewhere:{connection.Version}", PanelNotificationSeverities.Error, "CONNECTION",
-            "Mağaza Bağlantısı Pasife Alındı", $"{connection.DisplayName}: {UsedElsewhereMessage} Bu bağlantının okuması ve gönderimi durdu.", "/integrations", ReactivationCatchUpPolicy.ConnectionActionLabel,
-            connection.PlatformCode, At: now), ServerNotices.Repeat.Keep, cancellationToken);
-        if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host || host == connection.TenantId) return;
-        var name = await db.Tenants.AsNoTracking().Where(x => x.Id == connection.TenantId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
-        using var part = db.ServeTenant(host);
-        await ServerNotices.WriteAsync(db, TenantHealthReader.Notice(host, $"{InstallationRoomPolicy.KeyPrefix}store-used-elsewhere:{connection.Id:N}:{connection.Version}", PanelNotificationSeverities.Warning, "Bir mağaza iki firmada bağlı",
-            $"{name} firmasındaki {connection.DisplayName} bağlantısı pasife alındı: bu mağazayı daha önce başka bir firma bağlamış.", now), ServerNotices.Repeat.Keep, cancellationToken);
+        if (hostNotice is not null) using (db.ServeTenant(hostNotice.TenantId)) await ServerNotices.WriteAsync(db, hostNotice, ServerNotices.Repeat.Keep, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private string Outcome(string enforced) => Enforces ? enforced : "counting only, nothing is refused";

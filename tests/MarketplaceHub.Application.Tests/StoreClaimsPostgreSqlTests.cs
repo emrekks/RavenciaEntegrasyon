@@ -467,6 +467,70 @@ public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         });
     }
 
+    // Every clash of the pass is closed, each with its notices: the workspace's own and the installation's.
+    [PostgreSqlFact]
+    public async Task EveryClashIsClosed_AndTheInstallationsOwnWorkspaceIsTold()
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            await using var db = fixture.CreateContext();
+            await HostMarker.SetAsync(db, first);
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    var store = Unique("m");
+                    Assert.Null(await TestedAsync(await ConnectAsync(first, "TRENDYOL", store, null), false));
+                    await Task.Delay(5);
+                    Assert.Null(await TestedAsync(await ConnectAsync(second, "TRENDYOL", store, null), false));
+                }
+                await SettleAsync(enforce: true);
+                Assert.Equal(["DISABLED", "DISABLED"], await db.PlatformConnections.Where(x => x.TenantId == second).Select(x => x.Status).ToListAsync());
+                Assert.Equal(["ACTIVE", "ACTIVE"], await db.PlatformConnections.Where(x => x.TenantId == first).Select(x => x.Status).ToListAsync());
+                Assert.Equal(2, await db.PanelNotifications.CountAsync(x => x.TenantId == second && x.ClientKey.StartsWith(ReactivationCatchUpPolicy.KeyPrefix)));
+                Assert.Equal(2, await db.PanelNotifications.CountAsync(x => x.TenantId == first && x.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)));
+            }
+            finally
+            {
+                await HostMarker.ForgetAsync(db, first);
+            }
+        });
+    }
+
+    // Its test passed, the owner's number came and the pass refused it before the reopening of its workspace judged that test: it stays closed.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReopenedWorkspacesStoreThatThePassRefusedIsNotOpened(bool pass)
+    {
+        await WithTenantsAsync(async (first, second) =>
+        {
+            var number = Unique("satici");
+            var owner = await ConnectAsync(first, "N11", Unique("bir"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(owner, true));
+            await Task.Delay(5);
+            var later = await ConnectAsync(second, "N11", Unique("iki"), Unique("anahtar"));
+            Assert.Null(await TestedAsync(later, true, number));
+            var now = DateTimeOffset.UtcNow;
+            await using var db = fixture.CreateContext();
+            await db.Tenants.Where(x => x.Id == second).ExecuteUpdateAsync(s => s.SetProperty(x => x.SendHeldSince, now.AddMinutes(-1)));
+            await db.PlatformConnections.Where(x => x.Id == later.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "DISABLED").SetProperty(x => x.StatusBeforeTenantClose, "ACTIVE")
+                .SetProperty(x => x.ReopenState, ReopenStates.Testing).SetProperty(x => x.LastSuccessAt, now));
+            TenantReopeningService.QueueTest(db, await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id), now);
+            await db.SaveChangesAsync();
+            await db.IntegrationJobs.Where(x => x.TenantId == second).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, JobStatus.Succeeded));
+            Assert.Null(await TestedAsync(owner, true, number));
+            if (pass) await SettleAsync(enforce: true);
+            db.ChangeTracker.Clear();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [StoreClaims.SwitchKey] = "enforce" }).Build();
+            await new TenantReopeningService(db, new FullStockReconcileService(db, fixture.TimeProvider, configuration), fixture.TimeProvider, configuration,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<TenantReopeningService>.Instance).AdvanceAsync(second, CancellationToken.None);
+            db.ChangeTracker.Clear();
+            var judged = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == later.Id);
+            Assert.Equal(("DISABLED", ReopenStates.Failed), (judged.Status, judged.ReopenState));
+        });
+    }
+
     private static string Unique(string name) => $"{name}-{Guid.NewGuid():N}";
 
     private StoreClaims Claims(AppDbContext db, bool enforce) => new(db, fixture.TokenHasher, _dataProtection,
