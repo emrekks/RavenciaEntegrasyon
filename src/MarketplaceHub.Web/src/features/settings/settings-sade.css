@@ -683,6 +683,8 @@
 .ss-page .ss-users-name > span { display: flex; align-items: center; gap: 8px; }
 .ss-page .ss-users-name b { min-width: 0; max-width: 320px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .ss-page .ss-users-name small { display: block; max-width: 360px; margin-top: 2px; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; }
+.ss-page .ss-invite-code { display: block; margin-top: 4px; font-size: 12px; }
+.ss-page .ss-users .ss-invite-code b { color: var(--rv-color-ink); font-variant-numeric: tabular-nums; letter-spacing: .04em; user-select: all; }
 .ss-page .ss-users-actions { display: grid; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .ss-page .ss-users-action { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 0; width: 100%; padding: 10px 14px; color: var(--rv-color-ink);
   text-align: left; background: var(--rv-color-surface); border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; cursor: pointer; font: inherit; }

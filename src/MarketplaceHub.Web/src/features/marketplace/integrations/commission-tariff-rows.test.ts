@@ -84,6 +84,7 @@ describe('commission tariff rows in the short form', () => {
       prefetchLastTariff(client, null, rowsQuery)
       expect(prefetch).not.toHaveBeenCalled()
       setStorageScope('tenant-a', 'user-1')
+      rememberTariff({ connectionId: 'store-1', tariffId: 't1' })
       prefetchLastTariff(client, null, rowsQuery)
       expect(prefetch).toHaveBeenCalled()
     } finally {

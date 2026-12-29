@@ -25,6 +25,12 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
             if (found is not null && session is not null && session.State != SessionState.Revoked && session.ExpiresAt > now && session.AbsoluteExpiresAt > now
                 && found.UserSessionVersion == session.SessionVersion && found.UserStatus == "ACTIVE")
             {
+                // Before the idle clock below: a tab left open as someone else does not keep this person's session alive.
+                if (!ScreenAccount.Matches(context.Request, session))
+                {
+                    await ApiProblems.WriteAsync(context, ScreenAccount.RefusalCode, ScreenAccount.Refusal, StatusCodes.Status401Unauthorized);
+                    return;
+                }
                 var claims = new List<Claim>
                 {
                     new(ClaimTypes.NameIdentifier, session.UserId.ToString()), new(ClaimTypes.Name, found.UserName ?? session.UserId.ToString()),

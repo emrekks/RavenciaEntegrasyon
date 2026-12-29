@@ -682,7 +682,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Kuyruk ve Kota** (sahip kararı, 13 Kas 2026; salt okunur, 30 sn'de bir yenilenir): worker şeritlerinin doluluğu (çalışan iş / yuva,
   yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre (pencere her okumada şu andan geriye sayılır), her mağazanın pazaryeri kotasının son saatteki kullanımı
   (`QueueQuotaView.tsx` › `QueueQuotaView`; uçlar `/jobs/metrics`, `/jobs/metrics/lanes`, `/jobs/metrics/quota`, `/jobs/counts`:
-  `JobEndpoints.cs` › `/metrics/quota`).
+  `JobEndpoints.cs` › `/metrics/quota`). Yazılıp testi geçmemiş bir satıcı numarasının istekleri gösterilmez: numara herkese açıktır, başkasının olabilir.
 - **Şerit modeli ve dağıtıcı** (Kuyruk Faz 2, 27 Kas 2026; `Worker:LaneModel`; geçiş, doğrulama sorguları ve geri dönüş
   eşikleri `docs/RUNBOOK-KUYRUK-DAGITICI.md`, geri dönüşün yayını `docs/RUNBOOK-GERI-ALMA.md` 2b). Çalışan model
   28 Kas 2026'dan beri `dispatcher`'dır; geri dönüş `flexible` (önceki 11 şerit, 20 slot tek havuz). Dağıtıcıyla:

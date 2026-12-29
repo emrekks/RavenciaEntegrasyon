@@ -12,6 +12,7 @@ import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { readVisualThemePreference, switchVisualThemeSmoothly, type VisualTheme } from '../features/settings/visual-theme'
 import { readStoredItem, removeStoredItem, writeStoredItem } from '../shared/local-storage'
 import { focusOnMount } from '../shared/focus'
+import { notPersonalField } from '../shared/not-personal-field'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
@@ -19,7 +20,7 @@ import { offerPasswordToPhone, offerSignInPassword, offerToSavePassword } from '
 import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 import { formatIstanbul } from '../shared/format-date'
-import { userRoleLabel } from '../features/settings/user-management'
+import { missingCodeMessage, userRoleLabel } from '../features/settings/user-management'
 import './auth-steps.css'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
@@ -328,16 +329,17 @@ function MfaChallenge() {
 }
 
 // Signed in with no workspace of one's own: a new workspace's owner, or an account whose only workspace was closed. The server
-// answers such a session its invitations and nothing else; accepting one opens that workspace in this same session.
+// answers such a session its invitations and nothing else; accepting one, with the code its sender told, opens that workspace in this same session.
 function WorkspaceInvitation() {
   const client = useQueryClient()
   const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), staleTime: Infinity, retry: false })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function answer(id: string, accept: boolean) {
+  async function answer(id: string, accept: boolean, code = '') {
+    if (accept && !code) { setError(missingCodeMessage); return }
     setBusy(true); setError('')
     try {
-      await hubApi(`/auth/invitations/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST' })
+      await hubApi(`/auth/invitations/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST', ...(accept && { body: JSON.stringify({ code }) }) })
       if (accept) { await client.invalidateQueries({ queryKey: queryKeys.me() }); return }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Davet yanıtlanamadı.')
@@ -360,7 +362,11 @@ function WorkspaceInvitation() {
           <dt>Rol</dt><dd>{userRoleLabel(invitation.role)}</dd>
           <dt>Son Geçerlilik</dt><dd>{formatIstanbul(invitation.expiresAt, { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
         </dl>
-        <button type="button" className="rv-auth-submit" disabled={busy} onClick={() => void answer(invitation.id, true)}><span>Kabul Et</span><UiIcon name="arrowRight" /></button>
+        <form className="rv-auth-invitation" onSubmit={event => { event.preventDefault(); void answer(invitation.id, true, String(new FormData(event.currentTarget).get(notPersonalField.name) ?? '').trim()) }}>
+          <div className="rv-auth-field"><label htmlFor={`invitation-${invitation.id}`}>Davet Kodu</label><div className="rv-auth-control"><UiIcon name="shield" /><input {...notPersonalField} id={`invitation-${invitation.id}`} maxLength={16}
+            autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH" /></div><small className="rv-auth-hint">Kodu sizi davet eden kişi iletir.</small></div>
+          <button type="submit" className="rv-auth-submit" disabled={busy}><span>Kabul Et</span><UiIcon name="arrowRight" /></button>
+        </form>
         <button type="button" className="rv-auth-back" disabled={busy} onClick={() => void answer(invitation.id, false)}>Reddet</button>
       </section>)}
       {invitations.isSuccess && !waiting.length && <div className="rv-auth-error" role="status"><i /><span>{noWorkspaceMessage}</span></div>}

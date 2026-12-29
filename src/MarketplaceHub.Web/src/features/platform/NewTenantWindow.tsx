@@ -11,7 +11,8 @@ import { ReauthFields, SettingsError, SettingsIcon } from '../settings/settings-
 import { isEmailAddress, reauthBody } from '../settings/user-management'
 import { isShortName, shortNameFrom, type OwnerGiven } from './platform-tenants'
 
-const invited = (email: string) => `${email} adresinin hesabı zaten var; Sahip daveti gönderildi. Kişi kendi hesabıyla girince daveti görür ve kabul edince çalışma alanı onun olur.`
+const invited = (email: string, code: string | null) =>
+  `${email} adresinin hesabı zaten var; Sahip daveti gönderildi. ${code ? `Davet kodu ${code}: kodu kişiye siz iletin. ` : ''}Kişi kendi hesabıyla girip bu kodla kabul edince çalışma alanı onun olur.`
 
 /** Yeni Kiracı, and Sahip Ata for a workspace whose owner never came (tenant). */
 export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenant?: { id: string; displayName: string }; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }) {
@@ -43,7 +44,7 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
       await client.invalidateQueries({ queryKey: queryKeys.platformTenants() })
       onClose()
       if (given.temporaryPassword) onPassword({ title: tenant ? 'Sahip Atandı' : 'Kiracı Açıldı', email, password: given.temporaryPassword })
-      else onDone({ kind: 'success', message: invited(email) })
+      else onDone({ kind: 'success', message: invited(email, given.invitationCode) })
     } catch (failure) {
       if (isFinishedEarlier(failure)) {
         await client.invalidateQueries({ queryKey: queryKeys.platformTenants() })
@@ -74,7 +75,7 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
       <div className="ss-pair">
         <label className="ss-fld"><small>Sahibinin Adı Soyadı</small>
           <input {...notPersonalField} className="ss-in" required maxLength={160} value={ownerName} onChange={event => setOwnerName(event.target.value)} data-autofocus={tenant ? true : undefined} /></label>
-        <label className="ss-fld"><small>Sahibinin E-postası<FieldHelp label="Sahibinin E-postası">Hesabı yoksa bir kez görünen parola üretilir. Hesabı varsa Sahip daveti gider, parolası değişmez.</FieldHelp></small>
+        <label className="ss-fld"><small>Sahibinin E-postası<FieldHelp label="Sahibinin E-postası">Hesabı yoksa bir kez görünen parola üretilir. Hesabı varsa Sahip daveti gider, parolası değişmez; size bir davet kodu gösterilir.</FieldHelp></small>
           <input className="ss-in" type="email" inputMode="email" required maxLength={256} autoComplete="off" spellCheck={false} value={ownerEmail} onChange={event => setOwnerEmail(event.target.value)} placeholder="ad@firma.com" /></label>
       </div>
       <label className="ss-fld"><small>Neden</small>

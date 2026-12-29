@@ -103,7 +103,7 @@ public sealed class OpenApiOperationContract : IOpenApiOperationTransformer
     private static readonly Dictionary<string, (string Name, string Description)> ProblemResponseTable = new(StringComparer.Ordinal)
     {
         ["400"] = ("BadRequest", "The request is invalid: a body, parameter or header that cannot be read or is refused (INVALID_REQUEST, REQUEST_VERIFICATION_FAILED without the CSRF token, IDEMPOTENCY_KEY_REQUIRED, INVALID_ETAG, ...)."),
-        ["401"] = ("Unauthenticated", "No signed-in session or no tenant (AUTHENTICATION_REQUIRED)."),
+        ["401"] = ("Unauthenticated", "No signed-in session or no tenant (AUTHENTICATION_REQUIRED), or a session of another account than the X-Screen-Account header names (SESSION_OF_ANOTHER_ACCOUNT)."),
         ["403"] = ("Forbidden", "The caller's role or session may not do this (PERMISSION_DENIED), or another site started the request."),
         ["404"] = ("NotFound", "The record named in the path does not exist for this tenant (RESOURCE_NOT_FOUND and the domain's own codes)."),
         ["409"] = ("Conflict", "A conflict: the Idempotency-Key was used for another request or is still running, or the record's state or version has moved on."),

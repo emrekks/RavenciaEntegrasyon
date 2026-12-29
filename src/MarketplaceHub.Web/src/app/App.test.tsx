@@ -19,7 +19,7 @@ vi.mock('@microsoft/signalr', () => {
 const leaving = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../shared/query-snapshot', async importOriginal => {
   const actual = await importOriginal<typeof import('../shared/query-snapshot')>()
-  return { ...actual, leaveForAnotherAccount: vi.fn((client: import('@tanstack/react-query').QueryClient) => { actual.clearQuerySnapshot(); client.clear(); leaving.count++ }) }
+  return { ...actual, leaveForAnotherAccount: vi.fn(() => { actual.clearQuerySnapshot(); leaving.count++ }) }
 })
 vi.mock('../features/dashboard/DashboardPage', () => ({ DashboardPage: () => <h1>Genel bakış ekranı</h1> }))
 
@@ -264,10 +264,14 @@ describe('an account without an open workspace', () => {
     expect(hasSessionHint()).toBe(false)
     expect(shell(host)).toBeNull()
     expect(server.calls.map(call => call.url).filter(url => !url.startsWith('/api/v1/auth/'))).toEqual([])
+    // Without the code its sender told, nothing is sent.
+    act(() => button(host, 'Kabul Et')!.click())
+    await waitFor(() => host.querySelector('[role="alert"]')?.textContent?.includes('Davet kodunu yazın'))
     server.me = [{ status: 200, body: active }]
+    host.querySelector<HTMLInputElement>('#invitation-i1')!.value = 'abcd-efgh'
     act(() => button(host, 'Kabul Et')!.click())
     await waitFor(() => shell(host))
-    expect(server.calls.some(call => call.url === '/api/v1/auth/invitations/i1/accept' && call.method === 'POST')).toBe(true)
+    expect(server.calls.filter(call => call.url === '/api/v1/auth/invitations/i1/accept').map(call => [call.method, call.body])).toEqual([['POST', '{"code":"abcd-efgh"}']])
   })
 
   it('signs in again when its session ended meanwhile: no workspace is drawn behind the form', async () => {
@@ -277,6 +281,7 @@ describe('an account without an open workspace', () => {
     const { host } = mount()
     await waitFor(() => host.textContent?.includes('X Tekstil'))
     server.me = [ended]
+    host.querySelector<HTMLInputElement>('#invitation-i1')!.value = 'ABCD-EFGH'
     act(() => button(host, 'Kabul Et')!.click())
     await waitFor(() => host.querySelector('input[type="password"]'))
     expect(shell(host)).toBeNull()
@@ -607,22 +612,92 @@ describe('a session that ends while the panel is open', () => {
     expect(sessionStorage.getItem(querySnapshotKey)).not.toBeNull()
   })
 
-  it('drops everything and loads afresh when another account answers under the held workspace', async () => {
+  // Any read of the session while the window is open (back online, a write that got no answer in time) used to reload the page over the unsaved form.
+  it('keeps the held page and says so when another account answers under it', async () => {
     leaving.count = 0
     server.me = [{ status: 200, body: active }]
     const { host, client } = mount()
-    await waitFor(() => shell(host))
-    client.setQueryData(['orders', 'summary'], { new: 4 })
+    const workspace = await waitFor(() => shell(host))
     server.hub = () => ({ status: 401, body: { code: 'AUTHENTICATION_REQUIRED' } })
     const { hubApi } = await import('../shared/api')
     await act(async () => { await hubApi('/orders/summary').catch(() => undefined) })
-    await waitFor(() => document.querySelector('.rv-session-expired'))
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    // The same person's session at its next sign-in step is nobody else's.
+    server.me = [{ status: 200, body: { ...active, state: 'MFA_CHALLENGE', tenantId: null } }]
+    await act(async () => { await client.refetchQueries({ queryKey: ['me'] }) })
+    expect(dialog.textContent).toContain('Oturum Doldu')
     // another tab signed this browser into another workspace
     server.me = [{ status: 200, body: { ...active, tenantId: 't2', displayName: 'Başka Mağaza' } }]
-    await act(async () => { await client.refetchQueries({ queryKey: ['me'] }).catch(() => undefined) })
-    await waitFor(() => leaving.count === 1)
-    expect(client.getQueryData(['orders', 'summary'])).toBeUndefined()
+    await act(async () => { await client.refetchQueries({ queryKey: ['me'] }) })
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(shell(host)).toBe(workspace)
     expect(host.textContent).not.toContain('Başka Mağaza')
+    expect(leaving.count).toBe(0)
+  })
+
+  // The independent trial (29 Dec 2026): the tab went on working in the other account's workspace.
+  it('says that another account is open in the browser, holds the page, and gives way to that account on request', async () => {
+    leaving.count = 0
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount()
+    const workspace = await waitFor(() => shell(host))
+    server.hub = () => ({ status: 401, body: { code: 'SESSION_OF_ANOTHER_ACCOUNT' } })
+    const { hubApi } = await import('../shared/api')
+    await act(async () => { await hubApi('/orders/summary').catch(() => undefined) })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(dialog.textContent).not.toContain('Oturum doldu')
+    expect(shell(host)).toBe(workspace)
+    const leave = [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Açık Hesaba Geç')!
+    act(() => leave.click())
+    expect(leaving.count).toBe(1)
+    // "Sayfada Kal" to the browser's question about the unsaved form: the page is still there, and so are its buttons.
+    expect(leave.disabled).toBe(true)
+    await waitFor(() => !leave.disabled, 3_000)
+    expect(shell(host)).toBe(workspace)
+    // The other person's session is not ended by this tab.
+    expect(server.calls.some(call => call.url === '/api/v1/auth/logout')).toBe(false)
+  })
+
+  it('does not end the other account’s session from the menu: the window opens instead', async () => {
+    leaving.count = 0
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount()
+    const workspace = await waitFor(() => shell(host))
+    localStorage.setItem('ravencia.notification-history@t2:u2', '[]')
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => url === '/api/v1/auth/logout' ? reply({ status: 401, body: { code: 'SESSION_OF_ANOTHER_ACCOUNT' } }) : original(url, init))
+    await act(async () => { host.querySelector<HTMLButtonElement>('.logout-link')!.click(); await Promise.resolve() })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(shell(host)).toBe(workspace)
+    expect(localStorage.getItem('ravencia.notification-history@t2:u2')).toBe('[]')
+    localStorage.clear()
+  })
+
+  it('gives a sign-in step’s page to the account the browser is signed in as', async () => {
+    leaving.count = 0
+    server.me = [{ status: 200, body: { ...active, state: 'MFA_CHALLENGE', tenantId: null } }]
+    const { host } = mount()
+    const back = await waitFor(() => host.querySelector<HTMLButtonElement>('.rv-auth-back'))
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => url === '/api/v1/auth/logout' ? reply({ status: 401, body: { code: 'SESSION_OF_ANOTHER_ACCOUNT' } }) : original(url, init))
+    await act(async () => { back.click(); await Promise.resolve() })
+    await waitFor(() => leaving.count === 1)
+  })
+
+  it.each([['another person', { id: 'u2', displayName: 'Başka Kişi' }], ['another workspace', { tenantId: 't2', displayName: 'Başka Mağaza' }]])('never hands the open page to %s the session read names', async (_who, other) => {
+    server.me = [{ status: 200, body: active }]
+    const { host, client } = mount()
+    const workspace = await waitFor(() => shell(host))
+    server.me = [{ status: 200, body: { ...active, ...other } }]
+    await act(async () => { await client.refetchQueries({ queryKey: ['me'] }) })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(shell(host)).toBe(workspace)
+    expect(host.textContent).not.toContain(other.displayName)
   })
 
   it('asks for the authenticator code in the same window when the account has one', async () => {

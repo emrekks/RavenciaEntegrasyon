@@ -151,7 +151,9 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             var invited = await SendAsync(client, csrf, Tenants, Opening(shortName, email, codes[2]));
             Assert.Equal((true, JsonValueKind.Null), (invited.Body.GetProperty("invited").GetBoolean(), invited.Body.GetProperty("temporaryPassword").ValueKind));
             var tenant = invited.Body.GetProperty("tenantId").GetGuid();
-            Assert.Equal(email, (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("invitedOwners")[0].GetProperty("email").GetString());
+            var code = invited.Body.GetProperty("invitationCode").GetString();
+            var shown = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("invitedOwners")[0];
+            Assert.Equal((email, code), (shown.GetProperty("email").GetString(), shown.GetProperty("code").GetString()));
 
             var waiting = await SignInAsync(email, NewPassword);
             Assert.Equal("ACTIVE", waiting.State);
@@ -161,7 +163,8 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(waiting.Client, waiting.Csrf, "/api/v1/auth/invitations/x/accept", new { })).Status);
 
             var invitation = Assert.Single((await waiting.Client.GetFromJsonAsync<JsonElement>("/api/v1/auth/invitations")).EnumerateArray()).GetProperty("id").GetGuid();
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(waiting.Client, waiting.Csrf, $"/api/v1/auth/invitations/{invitation}/accept", new { })).Status);
+            Assert.Equal("INVITATION_CODE_WRONG", (await SendAsync(waiting.Client, waiting.Csrf, $"/api/v1/auth/invitations/{invitation}/accept", new { code = "ABCD-EFGH" })).Body.GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(waiting.Client, waiting.Csrf, $"/api/v1/auth/invitations/{invitation}/accept", new { code })).Status);
             Assert.Equal((tenant, "OWNER"), await MeAsync(waiting.Client));
             using (var allowed = await waiting.Client.GetAsync("/api/v1/connections")) Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
@@ -216,7 +219,7 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             var invitation = Assert.Single((await member.Client.GetFromJsonAsync<JsonElement>("/api/v1/auth/invitations")).EnumerateArray()).GetProperty("id").GetGuid();
 
             await InDb(db => db.PlatformAdministrators.ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedAt, DateTimeOffset.UtcNow)));
-            Assert.Equal("INVITATION_REVOKED", (await SendAsync(member.Client, member.Csrf, $"/api/v1/auth/invitations/{invitation}/accept", new { })).Body.GetProperty("code").GetString());
+            Assert.Equal("INVITATION_REVOKED", (await SendAsync(member.Client, member.Csrf, $"/api/v1/auth/invitations/{invitation}/accept", new { code = opened.Body.GetProperty("invitationCode").GetString() })).Body.GetProperty("code").GetString());
             await InDb(db => db.PlatformAdministrators.ExecuteUpdateAsync(set => set.SetProperty(row => row.RevokedAt, (DateTimeOffset?)null)));
 
             Assert.True((await SendAsync(client, csrf, $"{Tenants}/{tenant}/owner", Owner(invitedEmail, codes[1]))).Body.GetProperty("invited").GetBoolean());

@@ -41,11 +41,12 @@ describe('user management rules', () => {
 
   // API-GUVENLIK-6: an existing account is invited; only an owner withdraws an invitation to the owner role.
   it('lets only an owner withdraw an owner invitation and tells the inviter an invitation was sent', () => {
-    const invitation = (role: PendingInvitation['role']): PendingInvitation => ({ id: 'i1', displayName: 'Davetli', email: 'davetli@example.com', role, invitedAt: '2026-11-16T00:00:00Z', expiresAt: '2026-11-30T00:00:00Z', expired: false })
+    const invitation = (role: PendingInvitation['role']): PendingInvitation => ({ id: 'i1', displayName: 'Davetli', email: 'davetli@example.com', role, invitedAt: '2026-11-16T00:00:00Z', expiresAt: '2026-11-30T00:00:00Z', expired: false, code: 'ABCD-EFGH' })
     expect(canWithdrawInvitation(invitation('OPERATIONS'), 'ADMINISTRATOR')).toBe(true)
     expect(canWithdrawInvitation(invitation('OWNER'), 'ADMINISTRATOR')).toBe(false)
     expect(canWithdrawInvitation(invitation('OWNER'), 'OWNER')).toBe(true)
-    expect(invitationSentMessage('davetli@example.com', 'READONLY')).toContain('Salt Okunur rolüyle davet gönderildi')
-    expect(invitationSentMessage('davetli@example.com', 'READONLY')).toContain('kabul edene kadar bu çalışma alanına erişemez')
+    expect(invitationSentMessage('davetli@example.com', 'READONLY', 'ABCD-EFGH')).toContain('Davet kodu ABCD-EFGH:')
+    expect(invitationSentMessage('davetli@example.com', 'READONLY', null)).toContain('Salt Okunur rolüyle davet gönderildi')
+    expect(invitationSentMessage('davetli@example.com', 'READONLY', null)).toContain('kabul edene kadar bu çalışma alanına erişemez')
   })
 })

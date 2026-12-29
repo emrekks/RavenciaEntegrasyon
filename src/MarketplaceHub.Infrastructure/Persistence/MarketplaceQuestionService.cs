@@ -668,6 +668,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                from state in states.DefaultIfEmpty()
                where connection.TenantId == tenantId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
                    && QuestionPlatforms.Contains(connection.PlatformCode)
+               orderby connection.Id
                select new MarketplaceQuestionSyncStateView(connection.Id, connection.PlatformCode, connection.DisplayName, state != null && state.HistoryImported, state == null ? null : state.HistoryStartedAt,
                    state == null ? "QUEUED" : state.ProgressStatus, state == null ? 0 : state.ImportedCount, state == null ? null : state.LastRunStartedAt,
                    state == null ? null : state.LastSuccessAt, state == null ? null : state.LastError,

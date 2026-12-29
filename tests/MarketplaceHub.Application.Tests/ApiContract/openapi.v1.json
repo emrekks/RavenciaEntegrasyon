@@ -275,6 +275,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AcceptRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -31056,6 +31072,17 @@
   },
   "components": {
     "schemas": {
+      "AcceptRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ActiveCommand": {
         "required": [
           "active"
@@ -31217,6 +31244,12 @@
             "type": "boolean"
           },
           "temporaryPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invitationCode": {
             "type": [
               "null",
               "string"
@@ -46067,6 +46100,12 @@
               "null",
               "string"
             ]
+          },
+          "invitationCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -48094,6 +48133,12 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -60622,6 +60667,12 @@
           },
           "expired": {
             "type": "boolean"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -62574,7 +62625,7 @@
         }
       },
       "Unauthenticated": {
-        "description": "No signed-in session or no tenant (AUTHENTICATION_REQUIRED).",
+        "description": "No signed-in session or no tenant (AUTHENTICATION_REQUIRED), or a session of another account than the X-Screen-Account header names (SESSION_OF_ANOTHER_ACCOUNT).",
         "content": {
           "application/problem+json": {
             "schema": {

@@ -90,9 +90,10 @@ public sealed record TenantUsersView(Guid CurrentUserId, string CurrentRole, IRe
 
 /// <summary>
 /// A pending invitation of GET /settings/users (API-GUVENLIK-6): the name and e-mail the inviter typed, the role it
-/// offers; Expired once it can no longer be accepted.
+/// offers; Expired once it can no longer be accepted. Code is what the inviter tells the person, null when expired or, for
+/// an invitation to the owner role, when the reader is not an owner.
 /// </summary>
-public sealed record TenantInvitationView(Guid Id, string DisplayName, string Email, string Role, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt, bool Expired);
+public sealed record TenantInvitationView(Guid Id, string DisplayName, string Email, string Role, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt, bool Expired, string? Code);
 
 /// <summary>An invitation of GET /auth/invitations: a workspace that asks the signed-in account to join it.</summary>
 public sealed record MyInvitationView(Guid Id, string WorkspaceName, string InvitedBy, string Role, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt);

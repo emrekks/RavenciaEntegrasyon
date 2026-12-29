@@ -153,6 +153,7 @@ public static class TenantQueryFilter
         ["PushDevice@PushDeviceStore.RegisterAsync"] = "A phone has one owner: registering it takes it from whichever user and workspace had it.",
         ["TenantInvitation@WorkspaceInvitationEndpoints.ListAsync"] = "A person's own invitations come from other workspaces than the one signed into (filtered by the person).",
         ["TenantMembership@AuthEndpoints.ActiveTenantMemberships"] = "A person's own memberships across workspaces, to choose the workspace at sign-in (filtered by the person).",
+        ["TenantMembership@UserManagementEndpoints.ListAsync"] = "Which of this workspace's people also belong to another: their sign-ins there are not told here.",
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting adds a membership of the inviting workspace, not of the one signed into; the check reads that workspace.",
         ["TenantSetting@AlertEmailSettingsService.HostSettingQuery"] = "The installation's alert e-mail settings are the bootstrapped tenant's, read whichever tenant or loop asks.",

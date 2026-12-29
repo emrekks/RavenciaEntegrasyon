@@ -86,7 +86,7 @@ export function isStillRunning(error: unknown) {
 
 // Refusals the server writes before it looks at the key (Program.cs: the rate limit, the session, the role and the two-step gate
 // run before IdempotencyMiddleware): nothing is stored under the key and nothing is said about an earlier attempt with it.
-const refusedBeforeKeyCodes = new Set(['RATE_LIMITED', 'AUTHENTICATION_REQUIRED', 'REQUEST_VERIFICATION_FAILED', 'SESSION_STATE_FORBIDDEN', 'MFA_ENROLLMENT_REQUIRED'])
+const refusedBeforeKeyCodes = new Set(['RATE_LIMITED', 'AUTHENTICATION_REQUIRED', 'SESSION_OF_ANOTHER_ACCOUNT', 'REQUEST_VERIFICATION_FAILED', 'SESSION_STATE_FORBIDDEN', 'MFA_ENROLLMENT_REQUIRED'])
 // Without a code the answer is not the API's own: the proxy's, while the API was away.
 const proxyStatuses = new Set([401, 429, 502, 503, 504])
 
