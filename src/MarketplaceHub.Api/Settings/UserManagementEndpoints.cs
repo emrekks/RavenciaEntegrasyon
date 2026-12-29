@@ -19,7 +19,8 @@ namespace MarketplaceHub.Api.Settings;
 //   GET  /api/v1/settings/users                          name, e-mail, role, 2FA, last sign-in, state; pending invitations
 //   POST /api/v1/settings/users                          add (Idempotency-Key): a new account gets a one-time password
 //                                                        (shown once, changed at the first sign-in); an existing account
-//                                                        is invited and joins only when it accepts (API-GUVENLIK-6)
+//                                                        is invited and joins only when it accepts with the invitation's
+//                                                        code (API-GUVENLIK-6, InvitationCode)
 //   DELETE /api/v1/settings/users/invitations/{id}       Daveti Geri Çek: the pending invitation is removed
 //   PUT  /api/v1/settings/users/{id}/role                change the role in this workspace
 //   PUT  /api/v1/settings/users/{id}/status              Pasife Al / Etkinleştir (the membership in this workspace)
@@ -74,7 +75,7 @@ public static class UserManagementEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListAsync(HttpContext http, AppDbContext db, TimeProvider time)
+    private static async Task<IResult> ListAsync(HttpContext http, AppDbContext db, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         var now = time.GetUtcNow();
@@ -97,6 +98,12 @@ public static class UserManagementEndpoints
                 Totp = db.UserSecurities.Where(security => security.UserId == user.Id).Select(security => (TotpState?)security.TotpState).FirstOrDefault(),
                 OpenSessions = db.UserSessions.Count(session => session.UserId == user.Id && session.TenantId == tenant.TenantId && session.State != SessionState.Revoked && session.ExpiresAt > now && session.AbsoluteExpiresAt > now)
             }).ToListAsync(http.RequestAborted);
+        // A person who also belongs to another workspace: this one is told of the sign-ins into itself alone.
+        var people = rows.Select(x => x.Id).ToList();
+        var elsewhere = await db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.ListAsync").AsNoTracking().Where(x => people.Contains(x.UserId) && x.TenantId != tenant.TenantId)
+            .Select(x => x.UserId).Distinct().ToListAsync(http.RequestAborted);
+        var signInsHere = elsewhere.Count == 0 ? [] : await db.UserSessions.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && elsewhere.Contains(x.UserId))
+            .GroupBy(x => x.UserId).Select(x => new { UserId = x.Key, At = x.Max(session => session.IssuedAt) }).ToDictionaryAsync(x => x.UserId, x => (DateTimeOffset?)x.At, http.RequestAborted);
         var items = rows
             .OrderBy(x => x.MembershipStatus == RecordStatus.Active ? 0 : 1).ThenBy(x => x.Role).ThenBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase)
             .Select(x => new
@@ -109,7 +116,7 @@ public static class UserManagementEndpoints
                 lockedOut = x.LockoutEnd is { } end && end > now,
                 mfaEnabled = x.Totp == TotpState.Enabled,
                 passwordChangePending = x.ForcePasswordChange,
-                lastLoginAt = x.LastLoginAt,
+                lastLoginAt = elsewhere.Contains(x.Id) ? signInsHere.GetValueOrDefault(x.Id) : x.LastLoginAt,
                 createdAt = x.CreatedAt,
                 openSessions = x.OpenSessions,
                 self = x.Id == tenant.UserId
@@ -118,7 +125,8 @@ public static class UserManagementEndpoints
         var invitationRows = await db.TenantInvitations.AsNoTracking().Where(x => x.TenantId == tenant.TenantId).ToListAsync(http.RequestAborted);
         var invitations = invitationRows
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-            .Select(x => new TenantInvitationView(x.Id, x.DisplayName, x.Email, RoleWire(x.Role), x.CreatedAt, x.ExpiresAt, x.ExpiresAt <= now));
+            .Select(x => new TenantInvitationView(x.Id, x.DisplayName, x.Email, RoleWire(x.Role), x.CreatedAt, x.ExpiresAt, x.ExpiresAt <= now,
+                x.ExpiresAt <= now || (x.Role == MembershipRole.Owner && !IsOwner(tenant)) ? null : InvitationCode.Of(hasher, x)));
         return Results.Ok(new { currentUserId = tenant.UserId, currentRole = tenant.Role, items, invitations });
     }
 
@@ -178,7 +186,7 @@ public static class UserManagementEndpoints
             Audit(db, http, tenant, Invited, existing.Id, $"role={RoleWire(role)}; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", now);
             try { await db.SaveChangesAsync(http.RequestAborted); }
             catch (DbUpdateException) { return Conflict("USER_ADD_FAILED", "Kullanıcı şu anda eklenemedi; listeyi yenileyip yeniden deneyin."); }
-            return AddedResponse(null);
+            return AddedResponse(null, InvitationCode.Of(hasher, invitation));
         }
 
         if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
@@ -203,9 +211,10 @@ public static class UserManagementEndpoints
     // how the inviter hands the new account over; so the body itself tells the inviter "an invitation was sent" (an
     // existing account) from "an account was made" (owner accepted, 16 Nov 2026). Nothing here hides that difference,
     // in the body or in timing; what stays hidden is the account itself, which joins nothing before it accepts.
-    internal static IResult AddedResponse(string? temporaryPassword) => Results.Ok(new AddedBody(true, temporaryPassword));
+    internal static IResult AddedResponse(string? temporaryPassword, string? invitationCode = null) => Results.Ok(new AddedBody(true, temporaryPassword, invitationCode));
 
-    internal sealed record AddedBody(bool Added, string? TemporaryPassword);
+    // InvitationCode: what the inviter tells the invited person, who types it to accept.
+    internal sealed record AddedBody(bool Added, string? TemporaryPassword, string? InvitationCode);
 
     private static async Task<IResult> ChangeRoleAsync(Guid id, RoleRequest request, HttpContext http, AppDbContext db,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,

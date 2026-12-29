@@ -6,6 +6,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -141,7 +142,7 @@ public sealed class UserManagementGuardTests
 
         context.Response.Body.Position = 0;
         var body = await JsonSerializer.DeserializeAsync<JsonElement>(context.Response.Body);
-        Assert.Equal(["added", "temporaryPassword"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["added", "invitationCode", "temporaryPassword"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
         Assert.True(body.GetProperty("added").GetBoolean());
         Assert.Equal(temporaryPassword, body.GetProperty("temporaryPassword").GetString());
     }
@@ -433,6 +434,7 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
     {
         var email = $"invited-um-{fixture.Run}@example.invalid";
         var (invitedId, homeTenantId) = await CreateAccountElsewhereAsync(email, "Ev Alanı");
+        string firstCode;
         var (admin, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
         using (admin)
         using (signIn)
@@ -443,8 +445,10 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
                 var raw = await added.Content.ReadAsStringAsync();
                 Assert.DoesNotContain(invitedId.ToString(), raw, StringComparison.OrdinalIgnoreCase);
                 var body = JsonSerializer.Deserialize<JsonElement>(raw);
-                Assert.Equal(["added", "temporaryPassword"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
+                Assert.Equal(["added", "invitationCode", "temporaryPassword"], body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
                 Assert.Equal(JsonValueKind.Null, body.GetProperty("temporaryPassword").ValueKind);
+                firstCode = body.GetProperty("invitationCode").GetString()!;
+                Assert.Matches("^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$", firstCode);
             }
             using (var twice = await admin.SendAsync(Add(csrf, new { email, displayName = "Davetli Kişi", role = "READONLY", password = ApiEndToEndFixture.Password })))
             {
@@ -459,6 +463,7 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
                 Assert.Equal("Davetli Kişi", invitation.GetProperty("displayName").GetString());
                 Assert.Equal("READONLY", invitation.GetProperty("role").GetString());
                 Assert.False(invitation.GetProperty("expired").GetBoolean());
+                Assert.Equal(firstCode, invitation.GetProperty("code").GetString());
             }
         }
         await using (var scope = fixture.Host!.Services.CreateAsyncScope())
@@ -551,13 +556,27 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
             using (renewerSignIn)
             {
                 using (var list = await renewer.GetAsync(Base))
-                    Assert.True(Assert.Single((await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("invitations").EnumerateArray(), item => item.GetProperty("email").GetString() == email).GetProperty("expired").GetBoolean());
+                {
+                    var ended = Assert.Single((await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("invitations").EnumerateArray(), item => item.GetProperty("email").GetString() == email);
+                    Assert.Equal((true, JsonValueKind.Null), (ended.GetProperty("expired").GetBoolean(), ended.GetProperty("code").ValueKind));
+                }
                 using (var renewed = await renewer.SendAsync(Add(renewerCsrf, new { email, displayName = "Davetli Kişi", role = "READONLY", password = ApiEndToEndFixture.Password })))
                     Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
             }
 
+            // The signed-in account alone is not enough: without the code its inviter reads out, with another one or with the
+            // code of the invitation before it was renewed, nothing is accepted.
+            var code = await CodeAsync(invitationId);
+            Assert.NotEqual(firstCode, code);
+            foreach (var wrong in new object?[] { null, new { }, new { code = "" }, new { code = firstCode }, new { code = code[..^1] } })
+                using (var refused = await invitee.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", inviteeCsrf, wrong)))
+                {
+                    Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                    Assert.Equal("INVITATION_CODE_WRONG", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
+                }
+
             // Accepted: the membership exists with the offered role, the invitation is gone, a repeat finds nothing.
-            using (var accepted = await invitee.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", inviteeCsrf)))
+            using (var accepted = await invitee.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", inviteeCsrf, new { code = code.Replace('-', ' ').ToLowerInvariant() })))
             {
                 Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
                 var body = await accepted.Content.ReadFromJsonAsync<JsonElement>();
@@ -635,6 +654,8 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
             using (adminSignIn)
             using (var refused = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Delete, $"{Base}/invitations/{ownerInvitationId}", adminCsrf)))
             {
+                // Its code is not theirs to read either.
+                Assert.Equal(JsonValueKind.Null, Assert.Single((await admin.GetFromJsonAsync<JsonElement>(Base)).GetProperty("invitations").EnumerateArray(), item => item.GetProperty("id").GetGuid() == ownerInvitationId).GetProperty("code").ValueKind);
                 Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
                 Assert.Equal("OWNER_PROTECTED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
             }
@@ -697,7 +718,7 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
             var (invitee, inviteeCsrf, inviteeSignIn) = await SignInAsAsync(email);
             using (invitee)
             using (inviteeSignIn)
-            using (var accept = await invitee.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", inviteeCsrf)))
+            using (var accept = await invitee.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", inviteeCsrf, new { code = await CodeAsync(invitationId) })))
             {
                 Assert.Equal(HttpStatusCode.Conflict, accept.StatusCode);
                 Assert.Equal("INVITATION_REVOKED", (await ApiTestHost.ProblemAsync(accept)).GetProperty("code").GetString());
@@ -806,6 +827,12 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantInvitations.Where(x => x.TenantId == fixture.TenantId && x.UserId == userId).Select(x => x.Id).SingleAsync();
+    }
+
+    private async Task<string> CodeAsync(Guid invitationId)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return InvitationCode.Of(scope.ServiceProvider.GetRequiredService<TokenHasher>(), await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantInvitations.AsNoTracking().SingleAsync(x => x.Id == invitationId));
     }
 
     private async Task<Guid> CreateUserAsync(string email, MembershipRole role, Guid? tenantId = null)

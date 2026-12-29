@@ -22,8 +22,8 @@ public static class PlatformTenantOwnerEndpoints
     // Code: the authenticator's, as in every other request; the workspace's own short name is ShortName.
     public sealed record OpenRequest(string? DisplayName, string? ShortName, string? OwnerName, string? OwnerEmail, string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
     public sealed record OwnerRequest(string? OwnerName, string? OwnerEmail, string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
-    // Invited: the e-mail has an account, which sees the invitation when it signs in; else TemporaryPassword is the new account's.
-    public sealed record OwnerGivenView(Guid TenantId, bool Invited, string? TemporaryPassword);
+    // Invited: the e-mail has an account, which sees the invitation when it signs in and accepts it with InvitationCode; else TemporaryPassword is the new account's.
+    public sealed record OwnerGivenView(Guid TenantId, bool Invited, string? TemporaryPassword, string? InvitationCode);
 
     public static IEndpointRouteBuilder MapPlatformTenantOwnerEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -96,7 +96,7 @@ public static class PlatformTenantOwnerEndpoints
     private static PlatformOwner? Owner(string? name, string? email) =>
         (TypedName.Clean(name), email?.Trim()) is ({ Length: > 0 and <= PlatformTenantOwnerService.NameLength } ownerName, { } ownerEmail) && UserManagementEndpoints.IsEmail(ownerEmail) ? new(ownerName, ownerEmail) : null;
 
-    private static IResult Given(PlatformOwnerResult given) => Results.Ok(new OwnerGivenView(given.TenantId, given.Invited, given.Password));
+    private static IResult Given(PlatformOwnerResult given) => Results.Ok(new OwnerGivenView(given.TenantId, given.Invited, given.Password, given.InvitationCode));
 
     private static IResult Invalid(string message) => ApiProblems.Of(null, "INVALID_REQUEST", message, 400);
 }

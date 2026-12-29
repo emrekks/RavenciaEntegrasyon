@@ -380,7 +380,7 @@ _Son doğrulama: 9 Aralık 2026._
   (`IdentityModelConfiguration.cs` › `MembershipRoleConverter`).
 - **Kullanıcı yönetimi: Ayarlar › Kullanıcılar** (sahip kararı, 13 Kas 2026; **yalnız Sahip ve Yönetici**, okuma dahil;
   `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
-  ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
+  (başka bir çalışma alanının da üyesi olan kişide yalnız buraya son girişi) ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
   **davet edilir**, aşağıda; e-posta gönderilmez), rol değiştirme, parola sıfırlama (yeni tek kullanımlık parola, oturumlar kapanır, telefon bildirim kayıtları silinir),
   iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Oturum kapatan her işlemin onay penceresi, o
   oturumlardan kayıtlı telefonlara bildirim de gitmeyeceğini söyler (7.1). Her değişiklik çağıranın parolasını (ve
@@ -393,7 +393,11 @@ _Son doğrulama: 9 Aralık 2026._
 - **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,
   `UserManagementEndpoints.cs`, `WorkspaceInvitationsPrompt.tsx`): var olan bir hesabın e-postası eklenince üyelik açılmaz,
   **14 gün** geçerli bir davet yazılır. Kabul edilene kadar davet hiçbir yetki vermez. Davet edilen kişi kendi çalışma alanına
-  girdiğinde daveti görür: **Kabul Et** üyeliği ekler (çalışma alanı girişte seçilir), **Reddet** daveti kapatır. Kabulde
+  girdiğinde daveti görür: davet eden kişinin ilettiği **davet kodunu** yazıp **Kabul Et** derse üyelik eklenir (çalışma alanı girişte
+  seçilir), **Reddet** daveti kapatır. Kod (`InvitationCode.cs`, "ABCD-EFGH" biçiminde sekiz harf ve rakam) davetten sunucunun anahtarıyla
+  türetilir, saklanmaz, yenilenen davette değişir; davet edene ekleme yanıtında ve listede gösterilir, Sahip davetininki yalnız Sahip'e, davet
+  edilen hesaba ise hiçbir yerde. Nedeni: hesabı açan ya da parolasını sıfırlayan başka bir firmanın yöneticisi o hesapla girebilir; kod olmadan
+  daveti kabul edemez (400 `INVITATION_CODE_WRONG`). Kabulde
   davet edenin yetkisi yeniden denetlenir: hesabı ve üyeliği etkin olmalı, rolü daveti verebilmeli (Sahip daveti yalnız
   Sahip'ten, diğerleri Sahip ya da Yönetici'den; üyesi olmadığı çalışma alanına davet eden kurulumun yöneticisinde ise yetkisi sürmelidir). Davet eden pasife alınınca davetleri geri çekilir; rolü düşürülünce artık
   veremeyeceği davetleri geri çekilir. Liste bekleyen davetleri gösterir; **Geri Çek** siler (Sahip davetini yalnız
@@ -424,7 +428,7 @@ _Son doğrulama: 9 Aralık 2026._
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
-    sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez.
+    sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez; davet kodu yanıtta ve Yönet penceresinde görünür, kişiye yönetici iletir.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
     alanına `POST …/{id}/owner` başka bir sahip verir; bekleyen sahip daveti silinir (sahibi varsa 409 `PLATFORM_TENANT_HAS_OWNER`,
     kapalıysa 409 `PLATFORM_TENANT_CLOSED`). Kurulumun yöneticisi sahip yapılamaz (409 `PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR`).

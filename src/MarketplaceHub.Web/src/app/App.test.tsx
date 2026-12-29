@@ -264,10 +264,14 @@ describe('an account without an open workspace', () => {
     expect(hasSessionHint()).toBe(false)
     expect(shell(host)).toBeNull()
     expect(server.calls.map(call => call.url).filter(url => !url.startsWith('/api/v1/auth/'))).toEqual([])
+    // Without the code its sender told, nothing is sent.
+    act(() => button(host, 'Kabul Et')!.click())
+    await waitFor(() => host.querySelector('[role="alert"]')?.textContent?.includes('Davet kodunu yazın'))
     server.me = [{ status: 200, body: active }]
+    host.querySelector<HTMLInputElement>('#invitation-i1')!.value = 'abcd-efgh'
     act(() => button(host, 'Kabul Et')!.click())
     await waitFor(() => shell(host))
-    expect(server.calls.some(call => call.url === '/api/v1/auth/invitations/i1/accept' && call.method === 'POST')).toBe(true)
+    expect(server.calls.filter(call => call.url === '/api/v1/auth/invitations/i1/accept').map(call => [call.method, call.body])).toEqual([['POST', '{"code":"abcd-efgh"}']])
   })
 
   it('signs in again when its session ended meanwhile: no workspace is drawn behind the form', async () => {
@@ -277,6 +281,7 @@ describe('an account without an open workspace', () => {
     const { host } = mount()
     await waitFor(() => host.textContent?.includes('X Tekstil'))
     server.me = [ended]
+    host.querySelector<HTMLInputElement>('#invitation-i1')!.value = 'ABCD-EFGH'
     act(() => button(host, 'Kabul Et')!.click())
     await waitFor(() => host.querySelector('input[type="password"]'))
     expect(shell(host)).toBeNull()

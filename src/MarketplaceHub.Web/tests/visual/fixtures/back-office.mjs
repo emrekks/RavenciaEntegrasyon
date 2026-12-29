@@ -460,7 +460,7 @@ const tenantUsers = {
     { id: 'u2', displayName: 'Mehmet Kara', email: 'depo@example.invalid', role: 'OPERATIONS', active: true, lockedOut: false, mfaEnabled: false, passwordChangePending: false, lastLoginAt: '2026-10-19T14:10:00Z', createdAt: '2026-03-14T10:20:00Z', openSessions: 1, self: false },
     { id: 'u3', displayName: 'Zeynep Aksoy', email: 'muhasebe@example.invalid', role: 'ADMIN', active: false, lockedOut: false, mfaEnabled: true, passwordChangePending: false, lastLoginAt: '2026-09-02T09:00:00Z', createdAt: '2026-04-01T11:00:00Z', openSessions: 0, self: false },
   ],
-  invitations: [{ id: 'inv-u1', displayName: 'Burak Şen', email: 'burak@ravencia.example', role: 'OPERATIONS', invitedAt: '2026-10-18T10:00:00Z', expiresAt: '2026-10-25T10:00:00Z', expired: false }],
+  invitations: [{ id: 'inv-u1', displayName: 'Burak Şen', email: 'burak@ravencia.example', role: 'OPERATIONS', invitedAt: '2026-10-18T10:00:00Z', expiresAt: '2026-10-25T10:00:00Z', expired: false, code: 'K7MP-3XQA' }],
 }
 const resetGroup = (key, label, description, section, count, requires = []) => ({ key, label, description, section, requires, count })
 const factoryReset = {

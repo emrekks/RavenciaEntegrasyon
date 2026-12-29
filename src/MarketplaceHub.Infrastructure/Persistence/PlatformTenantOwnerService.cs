@@ -148,7 +148,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         (invitation.Role, invitation.Email, invitation.DisplayName, invitation.InvitedByUserId) = (MembershipRole.Owner, owner.Email, owner.Name, actorUserId);
         (invitation.CreatedAt, invitation.ExpiresAt, invitation.DeclinedAt) = (now, now + TenantInvitation.Lifetime, null);
         RecordUser(db, tenantId, actorUserId, existing.Id, UserInvited, $"platform; role=OWNER; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", correlation, now);
-        return new(PlatformOwnerOutcome.Done, tenantId, Invited: true);
+        return new(PlatformOwnerOutcome.Done, tenantId, Invited: true, InvitationCode: InvitationCode.Of(services.GetRequiredService<TokenHasher>(), invitation));
     }
 
     private static Task<int> WithdrawWaitingAsync(AppDbContext db, Guid tenantId, Guid? exceptUserId, CancellationToken cancellationToken) =>
@@ -165,5 +165,5 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 
 public sealed record PlatformOwner(string Name, string Email);
 public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken }
-// Invited: the e-mail had an account, which joins when it accepts; else Password, once. Refusal: Identity's codes.
-public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null);
+// Invited: the e-mail had an account, which joins when it accepts with InvitationCode; else Password, once. Refusal: Identity's codes.
+public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null, string? InvitationCode = null);

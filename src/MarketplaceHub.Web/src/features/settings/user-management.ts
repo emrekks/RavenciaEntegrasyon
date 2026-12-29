@@ -26,10 +26,13 @@ export function canWithdrawInvitation(invitation: PendingInvitation, actorRole: 
 }
 
 // What the inviter is told after Kullanıcı Ekle: a new account comes with its one-time password (the one-time window);
-// without one, the e-mail belongs to an existing account that was invited and joins only when it accepts.
-export function invitationSentMessage(email: string, role: string) {
-  return `${email} adresine ${userRoleLabel(role)} rolüyle davet gönderildi. Kişi kendi hesabıyla giriş yaptığında daveti görür; kabul edene kadar bu çalışma alanına erişemez.`
+// without one, the e-mail belongs to an existing account that was invited and joins only when it accepts with the code.
+export function invitationSentMessage(email: string, role: string, code: string | null) {
+  return `${email} adresine ${userRoleLabel(role)} rolüyle davet gönderildi. ${code ? `Davet kodu ${code}: kodu kişiye siz iletin. ` : ''}Kişi kendi hesabıyla girip bu kodla kabul eder; kabul edene kadar bu çalışma alanına erişemez.`
 }
+
+// The invited side, on both screens that answer an invitation.
+export const missingCodeMessage = 'Davet kodunu yazın; kodu sizi davet eden kişi iletir.'
 
 // A repeat of an add that most likely went through already (the same Idempotency-Key answered as withheld, or as reused
 // after a resend with a new authenticator code): the list is read again; a one-time password is shown only once.

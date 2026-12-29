@@ -366,7 +366,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var since = QuotaWindowStart(timeProvider.GetUtcNow());
         // Trendyol's seller buckets name the seller id (the connection's ExternalStoreId) and the API host, so they are known
         // without a recorded owner (review of 27 Nov 2026: right after the deploy the owner table is empty): those with
-        // requests in the hour join the recorded ones. Keys are built and compared whole, never with LIKE.
+        // requests in the hour join the recorded ones. Keys are built and compared whole, never with LIKE. Only of a connection
+        // whose test passed: a seller id is public, and a typed one would show that seller's counts.
         var options = trendyolOptions.Value;
         string[] hosts = [.. new[] { options.ProductionBaseAddress.Host, options.StageBaseAddress.Host }.Distinct(StringComparer.OrdinalIgnoreCase)];
         // A sliding-window bucket counts its requests under its slot keys "{key}#{n}" (SharedRateLimits.WaitAnySlotAsync,
@@ -378,7 +379,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 FROM integration.platform_connections connection
                 CROSS JOIN unnest({hosts}::text[]) AS host(name)
                 CROSS JOIN (VALUES ('orders', ':fg'), ('orders', ':bg'), ('orders', ':spacing'), ('orders', ':spacing:start'), ('finance', ''), ('claim-actions', '')) AS kind(bucket, suffix)
-                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''
+                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> '' AND connection."LastSuccessAt" IS NOT NULL
                 UNION ALL
                 SELECT {HepsiburadaCatalogShare.AllKey}, connection."Id" FROM integration.platform_connections connection
                 WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'HEPSIBURADA'),

@@ -378,6 +378,7 @@ public sealed partial class ApiResponseSchemaTests
                 body: new { email = invitedEmail, displayName = "R5 Davetli", role = "READONLY", password = ApiEndToEndFixture.Password }, same: typeof(MarketplaceHub.Api.Settings.UserManagementEndpoints.AddedBody));
             var listed = await run.ProbeAsync("UserManagementEndpoints", "GET", "/api/v1/settings/users", same: typeof(TenantUsersView));
             Assert.Contains(listed.GetProperty("invitations").EnumerateArray(), item => item.GetProperty("email").GetString() == invitedEmail && !item.GetProperty("expired").GetBoolean());
+            var code = listed.GetProperty("invitations").EnumerateArray().Single(item => item.GetProperty("email").GetString() == invitedEmail).GetProperty("code").GetString();
             using (var invitee = fixture.Host.ClientFromOwnNetwork())
             {
                 var inviteeCsrf = await fixture.Host.CsrfAsync(invitee);
@@ -389,7 +390,7 @@ public sealed partial class ApiResponseSchemaTests
                 var mine = await run.ProbeAsync("WorkspaceInvitationEndpoints", "GET", "/api/v1/auth/invitations", same: typeof(IReadOnlyList<MyInvitationView>));
                 Assert.True(run.Failures.Count == 0, string.Join("\n", run.Failures));
                 var invitationId = mine.EnumerateArray().Single().GetProperty("id").GetGuid();
-                await run.ProbeAsync("WorkspaceInvitationEndpoints", "POST", "/api/v1/auth/invitations/{id}/accept", $"/api/v1/auth/invitations/{invitationId}/accept", same: typeof(InvitationAcceptedView));
+                await run.ProbeAsync("WorkspaceInvitationEndpoints", "POST", "/api/v1/auth/invitations/{id}/accept", $"/api/v1/auth/invitations/{invitationId}/accept", body: new { code }, same: typeof(InvitationAcceptedView));
                 (run.Client, run.Csrf) = (ownerClient, ownerCsrf);
             }
 
