@@ -87,9 +87,10 @@ services:
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"
-      # The tenant write guard and the scope requirement (TenantIsolationChecks): shadow counts, enforce also refuses.
-      Database__TenantWriteGuard: "${MARKETPLACEHUB_TENANT_WRITE_GUARD:-shadow}"
-      Database__TenantScopeRequired: "${MARKETPLACEHUB_TENANT_SCOPE_REQUIRED:-shadow}"
+      # The tenant write guard and the scope requirement (TenantIsolationChecks): enforce refuses, shadow only counts. The way back is shadow in
+      # production.env and a redeploy, or this line back.
+      Database__TenantWriteGuard: "${MARKETPLACEHUB_TENANT_WRITE_GUARD:-enforce}"
+      Database__TenantScopeRequired: "${MARKETPLACEHUB_TENANT_SCOPE_REQUIRED:-enforce}"
       Database__TenantStoreClaims: "${MARKETPLACEHUB_TENANT_STORE_CLAIMS:-shadow}"
       # What a workspace's package allows (TenantQuotas): stores, products, people and file space. shadow counts, enforce also refuses.
       Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-shadow}"

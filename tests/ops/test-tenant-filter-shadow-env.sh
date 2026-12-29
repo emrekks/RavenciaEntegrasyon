@@ -34,7 +34,7 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persi
 filter_line="$(grep -n 'Database__TenantFilter__Enforce' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$filter_line" -lt "$list_end" ] && echo yes || echo no)" "the filter line is in the shared environment list"
 
-# ARC-011 F5: the write guard and the scope requirement, in the same list; without a value they only count.
+# ARC-011 F5: the write guard and the scope requirement, in the same list; without a value they refuse, and shadow is the way back.
 checks="$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantIsolationChecks.cs")"
 for pair in "TenantWriteGuard MARKETPLACEHUB_TENANT_WRITE_GUARD" "TenantScopeRequired MARKETPLACEHUB_TENANT_SCOPE_REQUIRED"; do
   read -r key variable <<<"$pair"
@@ -42,8 +42,8 @@ for pair in "TenantWriteGuard MARKETPLACEHUB_TENANT_WRITE_GUARD" "TenantScopeReq
   check_line="$(grep -n "Database__$key:" "$compose" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$check_line" -lt "$list_end" ] && echo yes || echo no)" "$key: the line is in the shared environment list"
   check_value="$(sed -nE "s/^ *Database__$key: \"?([^\"]*)\"?\$/\1/p" "$compose")"
-  assert_eq "shadow" "$(env -u "$variable" bash -c "printf '%s\n' \"$check_value\"")" "$key: variable absent, counts only"
-  assert_eq "enforce" "$(env "$variable=enforce" bash -c "printf '%s\n' \"$check_value\"")" "$key: enforce reaches the containers"
+  assert_eq "enforce" "$(env -u "$variable" bash -c "printf '%s\n' \"$check_value\"")" "$key: variable absent, refuses"
+  assert_eq "shadow" "$(env "$variable=shadow" bash -c "printf '%s\n' \"$check_value\"")" "$key: shadow reaches the containers"
 done
 
 # The store directory (StoreClaims): the same words in the same list; without a value a clash is only written to the log.
