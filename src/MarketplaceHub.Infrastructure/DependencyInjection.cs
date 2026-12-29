@@ -234,9 +234,11 @@ public static class DependencyInjection
         services.Configure<PazaramaOptions>(configuration.GetSection(PazaramaOptions.SectionName));
         services.Configure<PttAvmOptions>(configuration.GetSection(PttAvmOptions.SectionName));
         services.AddSingleton<ISharedRateLimiter>(_ => new PostgresSharedRateLimiter(Npgsql.NpgsqlDataSource.Create(ForSharedRateLimiter(connection))));
+        services.AddTransient<GatewayStopHandler>();
         services.AddSingleton<TrendyolResilienceState>();
         services.AddTransient<TrendyolResilienceHandler>();
         services.AddHttpClient("Trendyol", client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<TrendyolResilienceHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Trendyol"))
             .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
@@ -245,6 +247,7 @@ public static class DependencyInjection
         services.AddSingleton<MarketplaceCircuitBreakerState>();
         services.AddTransient<MarketplaceCircuitBreakerHandler>();
         services.AddHttpClient("Shopify", client => client.Timeout = TimeSpan.FromSeconds(45))
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Shopify"))
             .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
@@ -255,6 +258,7 @@ public static class DependencyInjection
         services.AddSingleton<HepsiburadaCatalogShare>();
         services.AddTransient<HepsiburadaRateLimitHandler>();
         services.AddHttpClient("Hepsiburada", client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<HepsiburadaRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Hepsiburada"))
@@ -266,6 +270,7 @@ public static class DependencyInjection
         services.AddScoped<StoreOrderCostsService>();
         services.AddTransient<N11RateLimitHandler>();
         services.AddHttpClient("N11", client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<N11RateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("N11"))
@@ -275,6 +280,7 @@ public static class DependencyInjection
         services.AddSingleton<PazaramaTokenCache>();
         services.AddTransient<PazaramaRateLimitHandler>();
         services.AddHttpClient(PazaramaHttpClient.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<PazaramaRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Pazarama"))
@@ -283,6 +289,7 @@ public static class DependencyInjection
         services.AddScoped<PazaramaHttpClient>();
         services.AddTransient<PttAvmRateLimitHandler>();
         services.AddHttpClient(PttAvmHttpClient.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<GatewayStopHandler>()
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<PttAvmRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("PttAvm"))
