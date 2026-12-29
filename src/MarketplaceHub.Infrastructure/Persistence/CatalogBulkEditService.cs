@@ -61,6 +61,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         {
             try
             {
+                await using var place = value.Field == BulkProductFields.Status ? await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken) : null;
                 var outcome = await ApplyBulkFieldAsync(tenantId, family.ProductIds, value, command.Overwrite, reason, actorUserId, correlation, cancellationToken);
                 if (await TenantQuotas.ProductSaveRefusalAsync(db, tenantId, cancellationToken) is { } full) { failures.Add(new(family.Model, full)); continue; }
                 await ProductFieldChangeRecorder.RecordAsync(db, tenantId, ProductChangeSources.BulkEdit, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
@@ -274,6 +275,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
             products.RemoveAll(product => skippedIds.Contains(product.Id));
         }
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        await using var place = status == ProductStatus.Active ? await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken) : null;
         await ApplyBulkStatusAsync(tenantId, products, status, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
         if (await TenantQuotas.ProductSaveRefusalAsync(db, tenantId, cancellationToken) is { } full)
         {

@@ -4,6 +4,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -12,7 +13,8 @@ public enum TenantQuotaKind { Stores, Products, Users, Storage }
 // The one reader of what a workspace may use (tenant plan 5.1), and the question asked before a store, a product, a person or a picture is
 // added. Tenants:Quotas is "shadow" (the default: what would be refused is written to the log, nothing is stopped) or "enforce". The
 // installation's own workspace has no limit; without the marker that names it (HostWorkspace) nobody has one. What is there stays whatever the
-// limit becomes; two additions at the same moment may both pass the last place. A changed limit is in force within a minute.
+// limit becomes. A store, a product and a person are counted and written under one lock per workspace and kind (HoldAsync), so two additions at the
+// same moment never share the last place; an import and a picture may pass it by what is under way. A changed limit is in force within a minute.
 public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogger<TenantQuotas>? logger = null)
 {
     public const string SwitchKey = "Tenants:Quotas";
@@ -92,6 +94,33 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
     public static async Task<string?> RefusalAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, long adds, CancellationToken cancellationToken) =>
         adds > 0 && db.Quotas is { } quotas && await quotas.LimitsAsync(db, tenantId, cancellationToken) is { } limits
             ? await quotas.AskAsync(db, tenantId, limits, kind, adds, cancellationToken) : null;
+
+    // Held from the question until the addition is saved: the next addition of the same kind counts it. Asked before any transaction is opened, so
+    // whoever waits here holds no row and what a transaction reads afterwards is what the one before left. Null: nothing would be refused, nobody waits.
+    public static async Task<IAsyncDisposable?> HoldAsync(AppDbContext db, Guid tenantId, TenantQuotaKind kind, CancellationToken cancellationToken)
+    {
+        if (db.Quotas is not { Enforces: true } quotas || await quotas.LimitsAsync(db, tenantId, cancellationToken) is null) return null;
+        var key = $"tenant-quota:{tenantId:N}:{kind}";
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try { await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0))", cancellationToken); }
+        catch
+        {
+            await db.Database.CloseConnectionAsync();
+            throw;
+        }
+        return new HeldPlace(db, key);
+    }
+
+    private sealed class HeldPlace(AppDbContext db, string key) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try { await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({key}, 0))", CancellationToken.None); }
+            // The connection is gone, and the lock with it.
+            catch (NpgsqlException) { }
+            finally { await db.Database.CloseConnectionAsync(); }
+        }
+    }
 
     // The products the context is about to save beyond those that stand: new cards and cards taken out of the archive, less those that go there.
     internal static async Task<string?> ProductSaveRefusalAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>

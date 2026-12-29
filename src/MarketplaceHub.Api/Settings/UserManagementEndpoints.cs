@@ -151,6 +151,7 @@ public static class UserManagementEndpoints
         if (role == MembershipRole.Owner && !IsOwner(tenant)) return Refused("OWNER_ROLE_RESERVED", "Sahip rolünü yalnız bir sahip verebilir.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
 
+        await using var place = await TenantQuotas.HoldAsync(db, tenant.TenantId, TenantQuotaKind.Users, http.RequestAborted);
         var now = time.GetUtcNow();
         var existing = await users.FindByEmailAsync(email);
         if (existing is not null)
@@ -247,6 +248,7 @@ public static class UserManagementEndpoints
         if (await RefuseAsync(refusals, http, tenant, membership, action, time) is { } refused) return refused;
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
+        await using var place = request.Active ? await TenantQuotas.HoldAsync(db, tenant.TenantId, TenantQuotaKind.Users, http.RequestAborted) : null;
         if (request.Active && await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
         // Without a working membership the account that manages every workspace could not sign in at all, and nobody but that other owner could undo it.
         if (!request.Active && await securityPolicy.IsPlatformAdministratorsLastWorkspaceAsync(membership.UserId, tenant.TenantId, http.RequestAborted))

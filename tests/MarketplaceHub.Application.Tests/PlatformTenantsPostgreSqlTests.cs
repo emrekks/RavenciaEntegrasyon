@@ -138,6 +138,11 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             await Assert.ThrowsAsync<InvalidOperationException>(() => Run("tenant", "disable", "no-such-tenant", "deneme"));
             await Assert.ThrowsAsync<InvalidOperationException>(() => Run("tenant", "disable", $"e2e-{fixture.Run}", "deneme"));
             Assert.Equal("open", await StateAsync(fixture.TenantId));
+            // Nor the installation's own one, whoever works in it.
+            await using (var scope = services.CreateAsyncScope()) await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), other.Tenant);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Run("tenant", "disable", other.Code, "deneme"));
+            Assert.Equal("open", await StateAsync(other.Tenant));
+            await using (var scope = services.CreateAsyncScope()) await HostMarker.ForgetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), other.Tenant);
 
             Assert.True(await Run("tenant", "disable", other.Code, "deneme"));
             Assert.Equal("closed", await StateAsync(other.Tenant));

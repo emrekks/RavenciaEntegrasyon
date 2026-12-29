@@ -97,6 +97,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         var createBarcodeClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId), [],
             [.. command.Variants.Select(x => x.Barcode).OfType<string>().Where(x => !string.IsNullOrWhiteSpace(x))], cancellationToken);
         if (createBarcodeClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkod başka bir üründe kullanılıyor", createBarcodeClashes);
+        await using var place = requestedStatus == ProductStatus.Archived ? null : await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken);
         if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Products, requestedStatus == ProductStatus.Archived ? 0 : 1, cancellationToken) is { } full)
             return CatalogResults.Conflict<ProductView>(TenantQuotas.ReachedCode, full);
 
@@ -278,6 +279,9 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         if (save.VariantUpdates.Count > 0 && await writes.ApplyVariantUpdates(save, cancellationToken) is { } updateRefused) return updateRefused;
         if (save.VariantsToCreate.Count > 0 && await writes.CreateVariants(save, cancellationToken) is { } createRefused) return createRefused;
         await writes.PlanFamilyStatus(save, cancellationToken);
+        // A card taken out of the archive takes a place.
+        await using var place = db.ChangeTracker.Entries<Product>().Any(entry => entry.Property(card => card.Status).OriginalValue == ProductStatus.Archived)
+            ? await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken) : null;
         await using var variantPurgeTransaction = await writes.BeginVariantPurgeTransaction(save, cancellationToken);
         if (await writes.PurgeDeletedVariants(save, cancellationToken) is { } purgeRefused) return purgeRefused;
         writes.WriteCard(save);

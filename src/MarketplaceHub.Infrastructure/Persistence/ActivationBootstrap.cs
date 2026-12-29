@@ -15,6 +15,7 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
     {
         var tenantId = connection.TenantId;
         await new ConnectionSyncPolicies(db, timeProvider, configuration).CancelScheduledSyncsAsync(tenantId, connection.Id, cancellationToken);
+        await CancelSupersededAsync(connection, cancellationToken);
         var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}:";
         var correlationId = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}";
         var includeHepsiburadaCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada
@@ -29,6 +30,42 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
         foreach (var item in MarketplaceConnectionService.ActivationReads(connection.PlatformCode, connection.Environment, connection.Id))
             AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{readsPrefix}{item.KeySuffix}", item.PayloadJson, correlationId);
         await SnapshotPauseAsync(tenantId, connection, cancellationToken);
+    }
+
+    // Outside the installation's own workspace (HostWorkspace) a store opened again and again reads everything at most this often in an hour.
+    public const int FullReadsAnHour = 3;
+
+    // How long the store waits for its next opening; null: it may be opened now.
+    public async Task<TimeSpan?> WaitAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        if (await HostWorkspace.IsHostAsync(db, connection.TenantId, cancellationToken)) return null;
+        var since = timeProvider.GetUtcNow() - ManualReadWait.Slow;
+        var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:";
+        var openings = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(prefix) && job.JobDedupKey.EndsWith(":orders") && job.CreatedAt > since)
+            .OrderByDescending(job => job.CreatedAt).Select(job => job.CreatedAt).Take(FullReadsAnHour).ToListAsync(cancellationToken);
+        return openings.Count == FullReadsAnHour ? openings[^1] - since : null;
+    }
+
+    // Verified and opened for the first time: it has read what is new since its test, never what was there before.
+    public async Task<bool> IsFirstOpeningAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        if (connection.Status != ConnectionStatus.Verified || await HostWorkspace.IsHostAsync(db, connection.TenantId, cancellationToken)) return false;
+        var byHand = ManualReadWait.InitialSyncPrefix(connection.Id);
+        return !await db.SyncCursors.AsNoTracking().AnyAsync(row => row.TenantId == connection.TenantId && row.ConnectionId == connection.Id && row.ResourceType == ReactivationCatchUpPolicy.PauseResource, cancellationToken)
+            && !await db.IntegrationJobs.AsNoTracking().AnyAsync(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(byHand), cancellationToken);
+    }
+
+    // The reads of an earlier opening that still wait: this opening queues every one of them again.
+    private async Task CancelSupersededAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        var (bootstrap, reads) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:", $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:");
+        var waiting = await db.IntegrationJobs.Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id
+            && (job.JobDedupKey.StartsWith(bootstrap) || job.JobDedupKey.StartsWith(reads))
+            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        foreach (var job in waiting) Jobs.JobStateMachine.Cancel(db, job, now, code: null, summary: null, Jobs.JobEvent.None);
+        Jobs.JobStateMachine.PublishBulk(db, connection.TenantId, now, JobStatus.Cancelled, waiting.Count);
     }
 
     // What the catch-up note compares with (ReactivationCatchUpNotice): each data kind's last successful read before this

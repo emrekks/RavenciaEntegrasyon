@@ -263,7 +263,7 @@ birlikte değiştirilir. Kod: `QueueResilienceSettings`; gönderilen konumlar: `
 |---|---|---|---|
 | `Worker:Resilience:WideRetryJitter` | worker + api | 1. tekrar 5 sn'nin %60-120'si (3-6 sn; eski üst sınır 6 sn), sonrakiler adımın %100-200'ü, en çok +3 dk (15-30 sn, 1-2 dk, 2-4 dk, 5-8 dk); deneme sayısı (6) aynı | %0-20 (5-6 sn, 15-18 sn, 1-1,2 dk, 2-2,4 dk, 5-6 dk) |
 | `Worker:Resilience:SharedCircuits` | worker + api | Devre kesicinin açık durumu ve yarı açık tek deneme isteği `integration.marketplace_circuits` üzerinden tüm süreçlerde ortak | Her süreç kendi belleğinde |
-| `Worker:Resilience:LeaseControlPool` | worker | Kira yenileme, tamamlama, geri verme, kota parkı (Faz 3) ve devir işareti 5 bağlantılık ayrı havuzda (`Application Name` sonu `-lease`) | Ana havuzdan |
+| `Worker:Resilience:LeaseControlPool` | worker | Kira yenileme, tamamlama, geri verme, kota parkı (Faz 3) ve devir işareti 5 bağlantılık ayrı havuzda (`Application Name` sonu `-lease`) | Ana havuzdan, işin çalışma alanının kapsamında |
 | `Worker:Resilience:ShutdownHandover` (+ `ShutdownHandoverAfterSeconds`, 25) | worker | Kapanışın 25. sn'sinde hâlâ yazan pazaryeri işi devredilir: kira yenilemesi durur, kira 25 sn'ye kısalır; iş biterse sonucu normal yazılır, süreç önce biterse sonraki worker işi deneme harcamadan hemen sıraya alır | İş kapanış penceresinde öldürülür, kira dolunca `LEASE_EXPIRED` ve bir deneme harcanır |
 
 Ayrıntılar:

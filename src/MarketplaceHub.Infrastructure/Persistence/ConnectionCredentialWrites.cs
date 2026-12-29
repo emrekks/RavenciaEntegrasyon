@@ -63,6 +63,7 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         if (await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Status != "DELETED" && x.PlatformCode == platform
             && x.Environment == environment && x.ExternalStoreId == externalStoreId, cancellationToken)) return ServiceResult<ConnectionView>
             .Fail("CONNECTION_ALREADY_EXISTS", "Bu platform kapsamı ve environment için bağlantı zaten var.", 409);
+        await using var place = await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Stores, cancellationToken);
         if (await TenantQuotas.RefusalAsync(db, tenantId, TenantQuotaKind.Stores, 1, cancellationToken) is { } full) return ServiceResult<ConnectionView>.Fail(TenantQuotas.ReachedCode, full, 409);
 
         var now = timeProvider.GetUtcNow(); var connection = new PlatformConnection

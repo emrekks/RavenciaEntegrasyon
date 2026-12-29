@@ -72,6 +72,47 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         }
     }
 
+    // Many additions at the same moment: each kind takes its one free place once, whoever asks first.
+    [PostgreSqlFact]
+    public async Task AdditionsAtTheSameMomentNeverShareTheLastPlace()
+    {
+        await MarkAsync(host: false);
+        var (active, archived, disabled) = await FillAsync();
+        await using (var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.TenantQuotas.SingleAsync(row => row.TenantId == fixture.TenantId);
+            row.Overrides = row.Overrides with { Stores = 2, Products = 2, Users = row.Overrides.Users + 1 };
+            await db.SaveChangesAsync();
+        }
+        await using var app = AppIn("enforce");
+        var (client, csrf) = await SignInAsync(app);
+        using var _ = client;
+
+        Assert.Equal(1, await TogetherAsync(n => (HttpMethod.Post, "/api/v1/connections", new { displayName = $"Yeni {n}", environment = "STAGE", externalStoreId = Digits(), apiVersion = "V2", platformCode = "TRENDYOL", apiKey = "k", apiSecret = "s" })));
+        // New cards, and the archived one opened from the list at the same time.
+        Assert.Equal(1, await TogetherAsync(n => n == 0
+            ? (HttpMethod.Post, "/api/v1/products/bulk-status", (object)new { productIds = new[] { archived }, status = "ACTIVE" })
+            : (HttpMethod.Post, "/api/v1/products", new { title = $"Kart {n}", description = "Açıklama", status = "DRAFT", variants = new[] { new { sku = $"SKU-{Guid.NewGuid():N}", modelCode = $"M-{Guid.NewGuid():N}", defaultListPrice = 120m, defaultSalePrice = 100m } } })));
+        Assert.Equal(1, await TogetherAsync(n => n == 0
+            ? (HttpMethod.Put, $"/api/v1/settings/users/{disabled}/status", (object)new { active = true, password = ApiEndToEndFixture.Password })
+            : (HttpMethod.Post, "/api/v1/settings/users", new { email = $"yeni-{Guid.NewGuid():N}@example.invalid", displayName = "Yeni Kişi", role = "OPERATIONS", password = ApiEndToEndFixture.Password })));
+
+        async Task<int> TogetherAsync(Func<int, (HttpMethod Method, string Path, object Body)> addition)
+        {
+            var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(async n =>
+            {
+                var (method, path, body) = addition(n);
+                using var request = ApiTestHost.Json(method, path, csrf, body);
+                request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                using var response = await client.SendAsync(request);
+                return (response.IsSuccessStatusCode, Text: $"{path} {response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+            }));
+            Assert.All(answers.Where(answer => !answer.IsSuccessStatusCode), answer => Assert.Contains(TenantQuotas.ReachedCode, answer.Text, StringComparison.Ordinal));
+            return answers.Count(answer => answer.IsSuccessStatusCode);
+        }
+    }
+
     // The editor's save: a card taken out of the archive needs a place, one put there gives its own back.
     [PostgreSqlFact]
     public async Task TheEditorAndTheBulkField_CountTheCardsTheyOpen()

@@ -328,9 +328,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             // connection is still missing orders/products/returns.
             // Under the reopening of its tenant, or left passive by it: the stock and product sends wait for this store's orders too.
             queueActivationBootstrap = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)
-                && connection.Status is not ("ACTIVE" or "VERIFIED");
+                && (connection.Status is not ("ACTIVE" or "VERIFIED") || await activation.IsFirstOpeningAsync(connection, cancellationToken));
             // One that is active already keeps what it waits for.
             joinsReopening = queueActivationBootstrap ? await TenantReopening.ConcernsAsync(db, connection, cancellationToken) : connection.ReopenState == ReopenStates.Reading;
+            if (queueActivationBootstrap && !joinsReopening && await activation.WaitAsync(connection, cancellationToken) is { } wait)
+                return ServiceResult<ConnectionView>.Fail(ManualReadWait.Code, ManualReadWait.OpeningMessage(connection.DisplayName, wait), 409);
             connection.Status = "ACTIVE";
         }
         else

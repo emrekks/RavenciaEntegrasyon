@@ -90,6 +90,12 @@ başlatır (`IntegrationPages.tsx` › `ReferenceConnectionCard`). Plan (`Market
 
 Plana ek olarak etkinleştirmede yalnız okuma yapan iki iş daha kuyruğa girer: müşteri soruları ve finans okuması (ikisi de
 Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`MarketplaceConnectionService.cs` › `ActivationReads`).
+Önceki etkinleştirmenin hâlâ bekleyen okumaları iptal edilir, yenileri aynı işi yapar (`ActivationBootstrap.cs` › `CancelSupersededAsync`).
+
+Kurulumun kendi çalışma alanı dışında iki kural daha vardır (`ActivationBootstrap.cs`): yalnız test edilmiş mağaza (`VERIFIED`) ilk kez
+etkinleştirilince de plan kuyruğa girer, Verileri Çek daha önce basılmadıysa (`IsFirstOpeningAsync`); bir mağaza saatte en çok 3 kez baştan okunur,
+dördüncü etkinleştirme 409 `READ_TOO_SOON` ile ne kadar bekleneceğini yazar ve mağaza pasif kalır (`WaitAsync`). Kapanan çalışma alanının yeniden açılması
+beklemez.
 
 İlk okuma derinliği: Hepsiburada **1 ay**, diğerleri **3 ay** (`ScheduleCadencePolicies.cs` › `PlatformHistoryLimits`); Hepsiburada iadeleri
 30 gün (`SynchronizationPolicies.cs` › `HepsiburadaReturnHistoryPolicy`); Shopify iadeleri 180 gün (`.claude/skills/marketplace-docs/shopify.md` › "Windows and paging").

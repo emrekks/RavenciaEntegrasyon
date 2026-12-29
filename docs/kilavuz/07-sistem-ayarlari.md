@@ -422,7 +422,7 @@ _Son doğrulama: 9 Aralık 2026._
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
-    doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
+    doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu ve kurulumun kendi çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
@@ -454,7 +454,7 @@ _Son doğrulama: 9 Aralık 2026._
     Yönet penceresindeki **Paket** bölümü (`TenantPackage.tsx`) ne kadarının kullanıldığını yazar; **Paketi Değiştir** başka paket ya da **Bu Firmaya Özel** sınır verir.
   - **Sınırların sorulması** (`TenantQuotas.cs`, anahtar `Tenants:Quotas`, varsayılanı `shadow`: yalnız sayar): yeni mağaza, yeni ürün ya da arşivden açılan ürün, yeni kullanıcı ya da davet ve yeni görsel eklenmeden önce kullanılan sayı
     sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
-    kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda yapılan iki ekleme son yeri birlikte kullanabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
+    kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda eklenen mağaza, ürün ve kullanıcılar sırayla sayılır (`HoldAsync`), son yeri yalnız biri alır; ürün aktarımı ve görsel yüklemesi o sırada sürenler kadar aşabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
     sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
     fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
   - **Aynı anda çalışan iş ve kurulumun payı** (`TenantJobShare.cs`, aynı anahtar): Worker'ın 20 iş yerinden öteki çalışma alanları birlikte en çok 12'sini tutar, 8'i hep kurulumun kendi alanına kalır. Bunun içinde bir çalışma alanı

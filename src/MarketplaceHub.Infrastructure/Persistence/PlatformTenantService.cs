@@ -113,9 +113,9 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
     }
 
     // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
-    // workspace cannot sign in to open it again.
-    internal static Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
-        db.TenantMemberships.AsNoTracking().AnyAsync(member => member.TenantId == tenantId && member.Status == RecordStatus.Active
+    // workspace cannot sign in to open it again. The installation's own workspace never is either, whoever works in it.
+    internal static async Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await db.TenantMemberships.AsNoTracking().AnyAsync(member => member.TenantId == tenantId && member.Status == RecordStatus.Active
             && db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId && administrator.RevokedAt == null), cancellationToken);
 
     private async Task<PlatformTenantRow?> RowAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)

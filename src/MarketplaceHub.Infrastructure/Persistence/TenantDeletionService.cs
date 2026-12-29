@@ -34,7 +34,7 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return PlatformTenantChange.NotFound;
-        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return PlatformTenantChange.Own;
+        if (await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return PlatformTenantChange.Own;
         if (tenant.Status != RecordStatus.Disabled) return PlatformTenantChange.NotClosed;
         if (tenant.DeletionRequestedAt is not null) return PlatformTenantChange.Already;
         if (!string.Equals(name?.Trim(), tenant.DisplayName.Trim(), StringComparison.Ordinal)) return PlatformTenantChange.WrongName;
@@ -101,7 +101,7 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { Status: RecordStatus.Disabled, DeletionRequestedAt: not null, DeletedAt: null } tenant) return false;
-        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return false;
+        if (await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return false;
         if (tenant.DeletionStartedAt is not null) return true;
         var now = timeProvider.GetUtcNow();
         if (!IsOn(configuration) || !IsBackedUp(newestBackup, tenant.ClosedAt, now)) return false;

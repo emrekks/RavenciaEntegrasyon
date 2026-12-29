@@ -58,6 +58,9 @@ internal static class ManualReadWait
     public static string ControlMessage(string storeName, TimeSpan left) =>
         $"{storeName} son bir saat içinde elle kontrol edildi; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden başlatılabilir.";
 
+    public static string OpeningMessage(string storeName, TimeSpan left) =>
+        $"{storeName} son bir saat içinde {ActivationBootstrap.FullReadsAnHour} kez açıldı ve her seferinde baştan okundu; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden açılabilir.";
+
     // The jobs of Verileri Çek (MarketplaceConnectionService.EnqueueInitialDataSyncAsync).
     public static string InitialSyncPrefix(Guid connectionId) => $"manual-initial-sync:{connectionId:N}:";
 
