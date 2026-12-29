@@ -279,8 +279,8 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         if (save.VariantUpdates.Count > 0 && await writes.ApplyVariantUpdates(save, cancellationToken) is { } updateRefused) return updateRefused;
         if (save.VariantsToCreate.Count > 0 && await writes.CreateVariants(save, cancellationToken) is { } createRefused) return createRefused;
         await writes.PlanFamilyStatus(save, cancellationToken);
-        // A card taken out of the archive takes a place.
-        await using var place = db.ChangeTracker.Entries<Product>().Any(entry => entry.Property(card => card.Status).OriginalValue == ProductStatus.Archived)
+        // A card taken out of the archive takes a place, and so does a new colour's card.
+        await using var place = db.ChangeTracker.Entries<Product>().Any(entry => entry.State == EntityState.Added || entry.Property(card => card.Status).OriginalValue == ProductStatus.Archived)
             ? await TenantQuotas.HoldAsync(db, tenantId, TenantQuotaKind.Products, cancellationToken) : null;
         await using var variantPurgeTransaction = await writes.BeginVariantPurgeTransaction(save, cancellationToken);
         if (await writes.PurgeDeletedVariants(save, cancellationToken) is { } purgeRefused) return purgeRefused;

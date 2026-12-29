@@ -113,6 +113,108 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         }
     }
 
+    // Every way the editor and the list have to open a card waits for the addition under way: a new colour's card, one taken out of the archive.
+    [PostgreSqlTheory]
+    [InlineData("colour")]
+    [InlineData("editor")]
+    [InlineData("list")]
+    public async Task ACardOpenedWhileAnotherIsAdded_WaitsForIt(string way)
+    {
+        await MarkAsync(host: false);
+        var (_, archived, _) = await FillAsync();
+        await using var app = AppIn("enforce");
+        await using var scope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var model = $"R{Guid.NewGuid():N}"[..12].ToUpperInvariant();
+        var family = way == "colour" ? await FamilyAsync() : Guid.Empty;
+        var row = await db.TenantQuotas.SingleAsync(row => row.TenantId == fixture.TenantId);
+        row.Overrides = row.Overrides with { Products = way == "colour" ? 4 : 2 };
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var catalog = scope.ServiceProvider.GetRequiredService<ICatalogService>();
+
+        await using var other = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var held = (await TenantQuotas.HoldAsync(other.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId, TenantQuotaKind.Products, CancellationToken.None))!;
+        var opening = Task.Run(OpenAsync);
+        for (var tries = 0; tries < 200 && !opening.IsCompleted && await PlaceLocksAsync(TenantQuotaKind.Products, granted: false) == 0; tries++) await Task.Delay(50);
+        Assert.False(opening.IsCompleted, "It did not wait.");
+        await held.DisposeAsync();
+        await opening;
+        Assert.Equal(0, await PlaceLocksAsync(TenantQuotaKind.Products, granted: true));
+
+        async Task OpenAsync()
+        {
+            if (way == "list")
+            {
+                Assert.Equal(1, (await catalog.BulkSetFieldAsync(fixture.TenantId, new([archived], "status", "ACTIVE", false), CancellationToken.None)).Value!.UpdatedCount);
+                return;
+            }
+            var shown = (await catalog.GetProductAsync(fixture.TenantId, way == "colour" ? family : archived, CancellationToken.None)).Value!;
+            var code = $"Y{Guid.NewGuid():N}"[..14].ToUpperInvariant();
+            var saved = await catalog.UpdateProductAsync(fixture.TenantId, shown.Id, shown.Version, way == "colour"
+                ? new(shown.Title, shown.Description, shown.BrandId, shown.CategoryId, VariantsToCreate: [new(code, code, model, new Dictionary<string, string> { ["Renk"] = "Mavi", ["Beden"] = "S" }, Desi: 1m, DefaultListPrice: 120m, DefaultSalePrice: 100m)])
+                : new(shown.Title, shown.Description, shown.BrandId, shown.CategoryId, Status: "ACTIVE"), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+
+        // Two cards of one model, a colour each: a third colour gets a card of its own.
+        async Task<Guid> FamilyAsync()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var like = await db.Products.AsNoTracking().Where(card => card.TenantId == fixture.TenantId && card.Status == ProductStatus.Active).FirstAsync();
+            var category = await db.Categories.AsNoTracking().Select(row => row.Id).FirstAsync();
+            var ids = new List<Guid>();
+            foreach (var colour in new[] { "Siyah", "Beyaz" })
+            {
+                var (id, code) = (Guid.CreateVersion7(), $"Z{Guid.NewGuid():N}"[..14].ToUpperInvariant());
+                ids.Add(id);
+                db.Products.Add(new Product { Id = id, TenantId = fixture.TenantId, Title = $"{model} {colour}", Description = "Açıklama", CategoryId = category, BrandId = like.BrandId, VatRate = 10m, VatInclusion = "INCLUDED", DeliveryDays = 1, WarrantyMonths = 0, DefaultListPrice = 120m, DefaultSalePrice = 100m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now });
+                db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = model, OptionSignature = $"Renk: {colour} | Beden: S", Desi = 1m, DefaultListPrice = 120m, DefaultSalePrice = 100m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now });
+            }
+            await db.SaveChangesAsync();
+            return ids[0];
+        }
+    }
+
+    // A request given up while it waits (a tab closed) may be given the lock at that very moment: the pooled connection must not keep it.
+    [PostgreSqlFact]
+    public async Task AWaitGivenUpAtTheMomentItEnds_LeavesNoLockBehind()
+    {
+        await MarkAsync(host: false);
+        await FillAsync();
+        await using var app = AppIn("enforce");
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        for (var round = 0; round < 150; round++)
+        {
+            await using var first = scopes.CreateTenantScope(fixture.TenantId);
+            await using var second = scopes.CreateTenantScope(fixture.TenantId);
+            var held = (await HoldAsync(first, CancellationToken.None))!;
+            using var stop = new CancellationTokenSource();
+            var waiting = Task.Run(async () => { try { return await HoldAsync(second, stop.Token); } catch (OperationCanceledException) { return null; } });
+            await Task.Delay(5);
+            var release = Task.Run(async () => await held.DisposeAsync());
+            if (round % 3 == 1) await Task.Yield();
+            if (round % 3 == 2) await Task.Delay(1);
+            await stop.CancelAsync();
+            await release;
+            if (await waiting is { } got) await got.DisposeAsync();
+            Assert.Equal(0, await PlaceLocksAsync(TenantQuotaKind.Stores, granted: true));
+        }
+
+        Task<IAsyncDisposable?> HoldAsync(AsyncServiceScope scope, CancellationToken cancellationToken) =>
+            TenantQuotas.HoldAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId, TenantQuotaKind.Stores, cancellationToken);
+    }
+
+    private async Task<long> PlaceLocksAsync(TenantQuotaKind kind, bool granted)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
+        await connection.OpenAsync();
+        await using var count = new Npgsql.NpgsqlCommand("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted = @granted AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(@key, 0)", connection);
+        count.Parameters.AddWithValue("granted", granted);
+        count.Parameters.AddWithValue("key", $"tenant-quota:{fixture.TenantId:N}:{kind}");
+        return (long)(await count.ExecuteScalarAsync())!;
+    }
+
     // The editor's save: a card taken out of the archive needs a place, one put there gives its own back.
     [PostgreSqlFact]
     public async Task TheEditorAndTheBulkField_CountTheCardsTheyOpen()
