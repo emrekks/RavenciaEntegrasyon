@@ -84,7 +84,8 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
     await signOut()
   }
 
-  return <RrModal title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
+  return <RrModal title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false}
+    role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
     foot={
       <>
         <span className="rr-note" />
@@ -93,7 +94,8 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
       </>
     }>
     <form id="session-expired-form" className="rv-session-expired-form" onSubmit={event => void submit(event)}>
-      {elsewhere ? <p id="session-expired-text">Bu tarayıcıda başka bir hesapla ya da firmayla giriş yapıldı; bu sayfada artık kayıt yapılamaz. Bu hesapla devam etmek için yeniden giriş yapın: kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor.</p>
+      {elsewhere ? <p id="session-expired-text">Bu tarayıcıda başka bir hesapla ya da firmayla giriş yapıldı; bu sayfada artık kayıt yapılamaz.
+        Bu hesapla devam etmek için yeniden giriş yapın: kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor.</p>
         : <p id="session-expired-text">Oturum doldu, yeniden giriş yapın. Açık sayfanız ve kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor; giriş yapınca kaldığınız yerden devam edersiniz.</p>}
       <label className="rr-fld"><small>E-Posta</small><input className="rr-in" type="email" name="email" value={me.email} readOnly autoComplete="username" /></label>
       {step === 'password'
