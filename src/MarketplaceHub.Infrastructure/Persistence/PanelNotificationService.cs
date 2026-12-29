@@ -179,7 +179,10 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var digests = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReconcileDigestPolicy.KeyPrefix)}%", PanelNotificationPolicy.Retention.Days, cancellationToken);
         // The other workspaces and the room for new ones (InstallationRoomPolicy, "platform:").
         var platform = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(InstallationRoomPolicy.KeyPrefix)}%", InstallationRoomPolicy.ListLimit, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(platform)
+        // The person's own account notices (PanelNotificationPolicy.SecurityKeyPrefix): no browser wrote them, so the bell learns of them here.
+        var security = await Seen(tenantId, userId).Where(x => x.Row.UserId == userId && x.Row.ClientKey.StartsWith(PanelNotificationPolicy.SecurityKeyPrefix))
+            .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Take(NewOrderNoticePolicy.ListLimit).ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(platform).Concat(security)
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 

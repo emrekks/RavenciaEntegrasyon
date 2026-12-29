@@ -513,6 +513,7 @@ guard_disk_space
 
 # The set is written under a name retention and every reader skip, and gets its timestamp name only once complete
 # and verified; a failure on the way removes the working directory (trap) instead of leaving a half set behind.
+mkdir "$backup_root/.write-probe-$$" && rmdir "$backup_root/.write-probe-$$" || { echo "$backup_root cannot be written: no backup was taken." >&2; exit 1; }
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 target="$backup_root/$stamp"
 staging="$backup_root/.incomplete-$stamp"

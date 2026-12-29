@@ -199,7 +199,7 @@ t="$(mktemp -d)"
 openssl req -x509 -newkey rsa:3072 -sha256 -nodes -subj '/CN=MarketplaceHub Data Protection' -days 1095 -keyout "$t/private.key" -out "$t/certificate.crt"
 printf '%s' "$cert_pw" | openssl pkcs12 -export -inkey "$t/private.key" -in "$t/certificate.crt" -out "$t/dp_certificate.pfx" -passout stdin
 sudo install -o root -g 1654 -m 0640 "$t/dp_certificate.pfx" deploy/secrets/dp_certificate.pfx && rm -rf "$t"; unset cert_pw
-printf '%s\n' 'MARKETPLACEHUB_SITE_ADDRESS=https://panel.ravencia.com' 'MARKETPLACEHUB_ALLOWED_HOSTS=panel.ravencia.com' \
+printf '%s\n' 'MARKETPLACEHUB_SITE_ADDRESS=https://panel.ravencia.com' 'MARKETPLACEHUB_ALLOWED_HOSTS=panel.ravencia.com;127.0.0.1;localhost' \
   | sudo install -o root -g root -m 0600 /dev/stdin deploy/secrets/production.env
 umask 022
 ```

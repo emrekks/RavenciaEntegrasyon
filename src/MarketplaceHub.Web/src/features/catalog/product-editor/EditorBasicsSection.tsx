@@ -29,7 +29,9 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
     setFieldErrors,
     updateField,
     leafCategories,
+    noCategoryYet,
     activeBrands,
+    noBrandYet,
     requiredError,
     requiredFieldInvalid,
     modelCodeHolder,
@@ -85,7 +87,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
               value => updateField('brandId', value)
             }
               options={
-              [{ value: '', label: 'Marka Seçin' }, ...activeBrands.map(item => ({ value: item.id, label: item.name }))]
+              [{ value: '', label: noBrandYet ? 'Önce Eşleştirmeler\'den Ekleyin' : 'Marka Seçin' }, ...activeBrands.map(item => ({ value: item.id, label: item.name }))]
             } />
             <EditorFieldError message={requiredError('brandId') ?? fieldErrors.brandId} />
           </label>
@@ -104,7 +106,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
               changeCategory
             }
               options={
-              [{ value: '', label: 'Kategori Seçin' }, ...leafCategories.map(item => ({ value: item.id, label: item.path }))]
+              [{ value: '', label: noCategoryYet ? 'Önce Eşleştirmeler\'den Ekleyin' : 'Kategori Seçin' }, ...leafCategories.map(item => ({ value: item.id, label: item.path }))]
             } />
             <EditorFieldError message={requiredError('categoryId') ?? fieldErrors.categoryId} />
           </label>

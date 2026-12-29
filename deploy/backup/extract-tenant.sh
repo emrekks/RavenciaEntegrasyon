@@ -79,7 +79,8 @@ report() {
     side -c "create table recover_live.\"$table\" (like $table)"
     live -c "copy (select $columns from $table where $where) to stdout" | side_from -c "copy recover_live.\"$table\" ($columns) from stdin"
     local counts
-    counts="$(side -F ' ' -c "select count(*) filter (where b is null), count(*) filter (where a is not null and b is not null and a::text is distinct from b::text), count(*) filter (where a is null)
+    # "not (a is null)": on a whole row "a is not null" is false as soon as one column is empty.
+    counts="$(side -F ' ' -c "select count(*) filter (where b is null), count(*) filter (where not (a is null) and not (b is null) and a::text is distinct from b::text), count(*) filter (where a is null)
       from (select $columns from $table where $where) a full join (select $columns from recover_live.\"$table\") b on $(same_key "$table")")"
     side -c "drop table recover_live.\"$table\""
     total=$((total + 1))

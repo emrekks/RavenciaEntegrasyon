@@ -9,6 +9,7 @@ import { offerSignInPassword } from '../shared/save-password'
 import { signOut } from '../shared/sign-out'
 import { leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
 import { RrModal } from '../shared/ui/rr-modal'
+import { noWorkspaceMessage } from './no-workspace'
 import './session-expired.css'
 
 // Scan 25 Nov 2026 (D-7): the session ended while the panel was open (idle timeout, revoked elsewhere). The workspace
@@ -29,6 +30,7 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery
   if (reason instanceof ApiRequestError && reason.status === 401 && step === 'password') return 'Parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.'
   if (reason instanceof ApiRequestError && reason.status === 401) return recovery ? 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.' : 'Doğrulama kodu geçersiz veya süresi dolmuş.'
   if (reason instanceof ApiRequestError && reason.code === 'MFA_SECRET_MISSING') return reason.message
+  if (reason instanceof ApiRequestError && reason.code === 'TENANT_NOT_AVAILABLE') return noWorkspaceMessage
   if (reason instanceof ApiRequestError && reason.status === 400) return 'Güvenlik doğrulaması tamamlanamadı. Yeniden deneyin.'
   return 'Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
 }

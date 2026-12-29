@@ -234,7 +234,7 @@ Kolon menüleri: **Boş Barkodlara Yapıştır**, **Tüm Barkodları Panodan De�
 _Son doğrulama: 9 Aralık 2026._
 
 Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Excel"), **Platformdan Ürün Çek** ("Ürün Çek"),
-**Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
+**Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adedi, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
 Süresi dolmuş (1 saat) sayfa adresi 1. sayfayı açar; yeni süzgeç yüklenirken soluk duran eski satırlar kilitlidir
 (`use-product-list-pager.ts` › `useListRowsState`). Kartların ve sekmelerin ipucu neyin sayıldığını söyler: Toplam (Tüm Ürünler), Aktif (Satışa Açık), Stoksuz ve Düşük Stok
 renk kartı; Taslak ve Satışa Kapalı model sayar.

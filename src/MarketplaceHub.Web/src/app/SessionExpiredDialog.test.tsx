@@ -9,8 +9,10 @@ vi.mock('../shared/api', async importOriginal => ({ ...(await importOriginal<typ
   return { id: 'u', tenantId: 't', state: sent.length < 2 ? 'MFA_CHALLENGE' : 'ACTIVE' }
 }) }))
 
+import { api, ApiRequestError } from '../shared/api'
 import { byText, cleanup, click, flush, render, type } from '../test/render'
 import { SessionExpiredDialog } from './SessionExpiredDialog'
+import { noWorkspaceMessage } from './no-workspace'
 
 afterEach(cleanup)
 
@@ -27,4 +29,14 @@ it('takes a recovery code when the phone is not at hand, so the open form is not
   await flush()
   expect(sent[1]).toEqual({ path: '/mfa/challenge', body: { code: null, recoveryCode: 'ABCD-1234' } })
   expect(onResumed).toHaveBeenCalledOnce()
+})
+
+it('says that the workspace is closed, not that the connection failed', async () => {
+  vi.mocked(api).mockRejectedValueOnce(new ApiRequestError('x', 403, 'TENANT_NOT_AVAILABLE'))
+  render(<QueryClientProvider client={new QueryClient()}><SessionExpiredDialog me={{ id: 'u', tenantId: 't', email: 'kisi@example.com', state: 'ACTIVE' } as Me} onResumed={vi.fn()} /></QueryClientProvider>)
+  const form = document.querySelector<HTMLFormElement>('#session-expired-form')!
+  type(form.querySelector('[name="password"]')!, 'x')
+  act(() => form.requestSubmit())
+  await flush()
+  expect(document.body.textContent).toContain(noWorkspaceMessage)
 })

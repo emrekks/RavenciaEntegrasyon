@@ -21,6 +21,7 @@ import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 import { formatIstanbul } from '../shared/format-date'
 import { missingCodeMessage, userRoleLabel } from '../features/settings/user-management'
+import { noWorkspaceMessage } from './no-workspace'
 import './auth-steps.css'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
@@ -262,8 +263,6 @@ function passwordChangeErrorMessage(reason: unknown) {
   if (reason.code === 'PASSWORD_POLICY_FAILED' || reason.code === 'PASSWORD_CHANGE_FAILED') return reason.message
   return reason.message || 'Parola değiştirilemedi.'
 }
-
-const noWorkspaceMessage = 'Bu hesabın açık bir çalışma alanı yok. Çalışma alanınız kapatıldıysa ya da davetinizin süresi dolduysa yazılımın yöneticisiyle görüşün.'
 
 function mfaChallengeErrorMessage(reason: unknown, mode: 'code' | 'recovery') {
   if (reason instanceof ApiRequestError && reason.code === 'MFA_ATTEMPTS_EXCEEDED') return 'Çok fazla hatalı kod girildi; güvenliğiniz için oturum kapatıldı. Giriş ekranına dönüp yeniden giriş yapın.'

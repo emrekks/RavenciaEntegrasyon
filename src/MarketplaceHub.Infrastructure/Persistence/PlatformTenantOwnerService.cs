@@ -97,7 +97,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         foreach (var member in told)
         {
             // A key belongs to one person in a workspace: a second person's notice with the same key is not written.
-            var key = $"security:owner-password-reset:{user.Id:N}:{now.ToUnixTimeSeconds()}:{member:N}";
+            var key = $"{PanelNotificationPolicy.SecurityKeyPrefix}owner-password-reset:{user.Id:N}:{now.ToUnixTimeSeconds()}:{member:N}";
             await bell.SaveAsync(tenantId, member, [new PanelNotificationInput(key, PanelNotificationSeverities.Warning, "ACCOUNT", NoticeTitle, notice)], cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);

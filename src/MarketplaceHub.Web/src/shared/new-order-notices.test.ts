@@ -454,6 +454,12 @@ describe('the result of a send in the bell', () => {
     expect(readNotificationHistory()[0]).toMatchObject({ kind: 'success', title: 'Günlük Stok ve Fiyat Özeti', details: [{ label: 'Deneme Mağaza', value: '37 fark gönderildi ve kapandı', tone: 'success' }] })
   })
 
+  // The owner's password was given anew by the software's administrator ("security:", PlatformTenantOwnerService): a person's own notice.
+  it('takes the notice that a password was reset', () => {
+    expect(syncNewOrderNotices([{ ...told, clientKey: 'security:owner-password-reset:u1:1798542509:u1', severity: 'WARNING', title: 'Sahip Parolası Sıfırlandı', href: null, platformCode: null, storeName: null, payload: null }])).toBe(true)
+    expect(readNotificationHistory()[0]).toMatchObject({ kind: 'warning', title: 'Sahip Parolası Sıfırlandı' })
+  })
+
   // What the installation's administrator is told of the other workspaces ("platform:", InstallationRoomPolicy).
   it('takes the notices about the other workspaces and the room for new ones', () => {
     const rows = [['platform:orders:t1:20261229', 'ERROR', 'Kiracının Siparişleri Okunmuyor'], ['platform:room:DISK:20261229', 'WARNING', 'Yeni Kiracı Alımı Durdu']]

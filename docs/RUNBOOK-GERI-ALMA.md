@@ -254,7 +254,7 @@ Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çal
 `apply` ve `files` adımları sahibin onayıyla çalıştırılır.
 
 1. **Firmayı kapat:** Admin Paneli › Kiracılar › Yönet. Kapalı değilse yazma adımları reddeder.
-2. **Yeni bir yedek al** (`backup.sh`; şimdiki hale dönmenin tek yolu), sonra zarardan önceki seti yan veritabanına aç. Set, çalışan sürümün şemasına yükseltilir; dışarı çıkışı olmayan bir ağda durur, API ve Worker açılmaz:
+2. **Yeni bir yedek al** (`sudo bash deploy/scripts/daily-backup.sh`; şimdiki hale dönmenin tek yolu), sonra zarardan önceki seti yan veritabanına aç. Set, çalışan sürümün şemasına yükseltilir; dışarı çıkışı olmayan bir ağda durur, API ve Worker açılmaz:
    ```bash
    sudo bash deploy/backup/restore-drill.sh --keep-open <set> "$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1))" deploy/secrets
    ```
@@ -272,7 +272,7 @@ Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çal
    stok, fiyat ya da mağaza bölümünden (`catalog`, `inventory`, `integration`) bir tablo geri yazıldıysa **otomatik fiyat-stok gönderimi kapalı kalır** (`apply` söyler): geri gelen stok yedek günündedir, sonraki satışlar ondan düşülmemiştir. Firma stoğunu ve fiyatını gözden geçirir,
    sonra Entegrasyonlar › mağaza › Pazaryerine Yazma'dan açar. Mağaza ya da ayar tablosu geri yazıldıysa öteki yazma anahtarları (dış yazma, kargo, iade) yedekteki hâline dönmüştür. Yedekten sonra iptal edilmiş bir fatura geri geldiyse panelde onaylı görünür; açmadan önce bak.
 
-**Kalıcı olarak silinmiş firma** da aynı adımlarla döner: `report` bütün tablolarını eksik gösterir, `apply` ile hepsi ve `iam.users`, `iam.tenant_memberships` geri yazılır, `files` dosyalarını getirir. `apply` silinmiş işaretini kaldırır, firma yeniden kapalı görünür ve
+**Kalıcı olarak silinmiş firma** da aynı adımlarla döner: `report` bütün tablolarını eksik gösterir, `apply` ile hepsi ve `iam.users`, `iam.user_security`, `iam.tenant_memberships` geri yazılır, `files` dosyalarını getirir. `apply` silinmiş işaretini kaldırır, firma yeniden kapalı görünür ve
 açılabilir. Silinmeyi bekleyen ya da silinmekte olan firmaya `apply` yazmaz. Silmeden önceki set, silmenin başladığı an sunucuda olan yedektir; saklama süresi bitince geri dönüş de biter. Pazaryerindeki webhook kayıtları silindiği için mağazada yeniden açılır.
 
 Hangi tablonun firmaya ait olduğu ve nasıl geri yazıldığı `deploy/backup/tenant-tables.txt` dosyasındadır (`TenantTablesFilePostgreSqlTests` veritabanıyla karşılaştırır). **Hiç yazılmayanlar:** işler ve denemeleri, iç olaylar, gelen bildirimler, pazaryerine gönderim

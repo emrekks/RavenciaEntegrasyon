@@ -50,8 +50,11 @@ RUN set -eu; \
     done; \
     rm -rf /var/lib/apt/lists/*; \
     age --version
+# backups stays root's: a new backup volume takes this folder's owner, and the backup container writes it as root without
+# CAP_DAC_OVERRIDE.
 RUN mkdir -p /var/lib/marketplacehub/files /var/lib/marketplacehub/dp-keys /var/lib/marketplacehub/backups \
- && chown -R ${APP_UID}:${APP_UID} /var/lib/marketplacehub
+ && chown -R ${APP_UID}:${APP_UID} /var/lib/marketplacehub \
+ && chown root:root /var/lib/marketplacehub/backups
 COPY --from=build --chown=${APP_UID}:${APP_UID} /out/api ./api
 COPY --from=build --chown=${APP_UID}:${APP_UID} /out/worker ./worker
 # API and worker both use /app as the content root in the production compose.

@@ -80,7 +80,7 @@ create table integration.platform_connections ("Id" uuid primary key, "TenantId"
 create table integration.connection_sync_policies ("Id" uuid primary key, "TenantId" uuid, "ConnectionId" uuid, "ResourceType" text, "Enabled" boolean, "Version" bigint);
 create table integration.jobs ("Id" uuid primary key, "TenantId" uuid);
 create table sales.orders ("Id" uuid primary key, "TenantId" uuid, "Name" text, "Data" jsonb, "Upper" text generated always as (upper("Name")) stored);
-create table sales.order_lines ("Id" uuid primary key, "TenantId" uuid, "OrderId" uuid references sales.orders);
+create table sales.order_lines ("Id" uuid primary key, "TenantId" uuid, "OrderId" uuid references sales.orders, "Price" numeric default 10, "Note" text);
 create table billing.invoices ("Id" uuid primary key, "TenantId" uuid, "Status" text);
 create table ops.audit_logs ("Id" bigint generated always as identity primary key, "TenantId" uuid, "Action" text not null, "TargetType" text not null, "TargetId" text, "Reason" text not null, "CorrelationId" text not null, "CreatedAt" timestamptz not null);
 insert into iam.tenants values ('$ada', 'ada-moda', 'DISABLED'), ('$own', 'ravencia', 'ACTIVE'), ('$bora', 'bora', 'ACTIVE');
@@ -102,6 +102,7 @@ sql side -f "$(native "$work/schema.sql")"
 sql live -c "
   delete from sales.order_lines where \"OrderId\" in (md5('1')::uuid, md5('2')::uuid); delete from sales.orders where \"Id\" in (md5('1')::uuid, md5('2')::uuid);
   update sales.orders set \"Name\" = 'bozuk' where \"Id\" in (md5('3')::uuid, md5('7')::uuid);
+  update sales.order_lines set \"Price\" = 99 where \"Id\" in (md5('l4')::uuid, md5('l7')::uuid);
   insert into sales.orders values (gen_random_uuid(), '$ada', 'yeni', '{}');
   update billing.invoices set \"Status\" = 'ISSUED' where \"Id\" = '$ada'; delete from billing.invoices where \"Id\" = '$own';
   delete from integration.platform_connections; delete from integration.jobs; delete from ops.audit_logs;
@@ -119,7 +120,7 @@ run report "$set_name" ada-moda
 assert_eq 0 "$status" "the report runs"
 squeezed="$(tr -s ' ' <<<"$output")"
 assert_contains "$squeezed" "sales.orders 2 1 1 all" "an order table with two rows missing, one changed and one newer"
-assert_contains "$squeezed" "sales.order_lines 2 0 0 all" "the lines of the missing orders"
+assert_contains "$squeezed" "sales.order_lines 2 1 0 all" "the lines of the missing orders, and a changed line that has an empty column"
 assert_contains "$squeezed" "billing.invoices 1 1 0 missing" "a missing invoice and one that went on"
 assert_contains "$squeezed" "iam.users 1 0 0 missing" "the person whose membership is gone too"
 assert_not_contains "$output" "integration.jobs" "jobs are not offered"
@@ -152,6 +153,7 @@ assert_eq 0 "$status" "the named tables are written back"
 assert_contains "$output" "sales.orders: 1 changed rows written back" "the overwritten order is told"
 assert_eq "t" "$(sql live -c "select (select string_agg(t::text, ',' order by t::text) from sales.orders t where \"TenantId\" = '$ada' and \"Name\" <> 'yeni') = '$(sql side -c "select replace(string_agg(t::text, ',' order by t::text), '''', '''''') from sales.orders t where \"TenantId\" = '$ada'")'")" "its orders are the backup's, tabs, backslashes and line ends included"
 assert_eq "1|bozuk" "$(sql live -c "select (select count(*) from sales.orders where \"Name\" = 'yeni'), (select \"Name\" from sales.orders where \"Id\" = md5('7')::uuid)")" "a newer order stays, another workspace's is not touched"
+assert_eq "10|99" "$(sql live -c "select (select \"Price\" from sales.order_lines where \"Id\" = md5('l4')::uuid), (select \"Price\" from sales.order_lines where \"Id\" = md5('l7')::uuid)")" "the changed line has the backup's price again, another workspace's is not touched"
 assert_eq "ISSUED,ISSUED" "$(sql live -c "select string_agg(\"Status\", ',') from billing.invoices")" "an invoice that went out is not taken back"
 assert_eq "DISABLED|ACTIVE" "$(sql live -c "select \"Status\", \"StatusBeforeTenantClose\" from integration.platform_connections")" "the store comes back passive, for the reopening to test"
 assert_eq "0" "$(sql live -c "select count(*) from integration.jobs")" "no job came back"

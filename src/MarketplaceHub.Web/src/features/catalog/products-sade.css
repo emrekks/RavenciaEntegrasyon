@@ -428,7 +428,7 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 /* the actions button sits in the middle of its column, over Düzenle */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl .rr-actcell { align-items: center; justify-items: center; }
 
-/* Five summary cards (Stok Adeti joined): one row of five on desktop, three over two on tablet, two per row with the
+/* Five summary cards (Stok Adedi joined): one row of five on desktop, three over two on tablet, two per row with the
    last one full width on phone, like the orders summary. */
 /* Every card starts its label, figure and note on the same lines: grid rows no longer stretch to fill the card, and the
    Düşük Stoklu button no longer centres its content (measured live: labels sat 0-3px apart, figures 6px). */
@@ -490,14 +490,14 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 @layer features { @media (max-width: 760px) { .app-shell.stitch-shell main .rr.rr-products > .rr-ph > .rr-acts > .rr-btn > .rr-ico { flex: none; } } }
 
 
-/* Six summary cards (Taslak Ürün added), ordered Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük
+/* Six summary cards (Taslak Ürün added), ordered Toplam Ürün, Stok Adedi, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük
    Stoklu: one row of six on a wide screen, three over three on a tablet, two per row on a phone. Every card starts its
    label, figure and note on the same lines. */
 .app-shell.stitch-shell main .rr.rr-products .rr-metrics.rr-metrics-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .app-shell.stitch-shell main .rr.rr-products .rr-metrics.rr-metrics-6 > * { min-width: 0; align-content: start; grid-column: auto; }
 @media (max-width: 1280px) { .app-shell.stitch-shell main .rr.rr-products .rr-metrics.rr-metrics-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Above 1280 px the cards' own row decides, as on Siparişler (one-row.css): six in a row only when each card gets
-   180 px, room for an 8-digit Stok Adeti; a pinned sidebar left them ~157 px at 1281 px. 6 × 180 + 5 × 12 = 1140. */
+   180 px, room for an 8-digit Stok Adedi; a pinned sidebar left them ~157 px at 1281 px. 6 × 180 + 5 × 12 = 1140. */
 :root body .app-shell.stitch-shell main section.rr.rr-products { container: rr-productcards / inline-size; }
 @media (min-width: 1281px) {
   @container rr-productcards (max-width: 1139.98px) {

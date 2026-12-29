@@ -15,8 +15,10 @@ public static class PanelNotificationPolicy
 
     // The background notices (AttentionNoticePolicy) and the server's own records: written by the server only.
     public const string AttentionKeyPrefix = "attention:";
+    // What happened to a person's own account ("Sahip Parolası Sıfırlandı"): the person's own notice, shown in the bell too.
+    public const string SecurityKeyPrefix = "security:";
     // "sign-in:": a sign-in from a new device (Api NewSignInNotice).
-    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, "offsite-backup:", "sign-in:",
+    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, SecurityKeyPrefix, "offsite-backup:", "sign-in:",
         NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix,
         InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix, BackgroundRunPolicy.NoticeKeyPrefix, RunningSendNoticePolicy.KeyPrefix,
         ReconcileDigestPolicy.KeyPrefix, InstallationRoomPolicy.KeyPrefix];

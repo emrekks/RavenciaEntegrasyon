@@ -121,6 +121,9 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal("", (await SignInAsync(email, NewPassword)).State);
             Assert.Equal("PASSWORD_CHANGE_REQUIRED", (await SignInAsync(email, reset.Body.GetProperty("temporaryPassword").GetString()!)).State);
             Assert.Equal(new[] { owner, second }.Order(), (await InDb(db => db.PanelNotifications.Where(row => row.TenantId == tenant && row.Title == PlatformTenantOwnerService.NoticeTitle).Select(row => row.UserId!.Value).ToListAsync())).Order());
+            // Each finds it in the bell, his own copy only.
+            foreach (var person in new[] { owner, second })
+                Assert.Single(await InDb(db => new PanelNotificationService(db, TimeProvider.System).NewOrdersAsync(tenant, person, default)), notice => notice.Title == PlatformTenantOwnerService.NoticeTitle);
             await InDb(db => db.TenantMemberships.Where(row => row.TenantId == tenant && row.UserId == second).ExecuteDeleteAsync());
             Assert.Equal([TenantLifecycleService.OwnerPasswordResetAction, TenantLifecycleService.OpenedAction],
                 (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("history").EnumerateArray().Select(row => row.GetProperty("action").GetString()!));
