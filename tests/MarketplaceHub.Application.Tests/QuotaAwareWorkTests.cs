@@ -612,6 +612,7 @@ public sealed class QuotaAwareWorkTests
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
+            .AddTestTenantScope()
             .AddSingleton<IMarketplaceJobProcessor>(leases)
             .BuildServiceProvider();
         var parts = WorkerGraph.CreateParts(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
