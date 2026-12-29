@@ -2220,6 +2220,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var tenant = NewTenant("quota-usage");
         var connection = NewQuestionConnection(tenant);
         connection.ExternalStoreId = $"seller-{Guid.NewGuid():N}";
+        connection.LastSuccessAt = fixture.Now;
         var foregroundKey = $"trendyol:orders:apigw.trendyol.com:{connection.ExternalStoreId}:fg";
         var backgroundKey = $"trendyol:orders:apigw.trendyol.com:{connection.ExternalStoreId}:bg";
         var now = fixture.Now;

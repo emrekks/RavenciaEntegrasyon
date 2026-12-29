@@ -562,6 +562,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
                     ({catalog}, {minute.AddMinutes(-1)}, 43),
                     ({foreign}, {minute.AddMinutes(-1)}, 7)
                     """);
+                await seed.PlatformConnections.Where(row => row.TenantId == tenant.Id || row.TenantId == other.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSuccessAt, now));
                 await QuotaBucketOwners.RecordAsync(seed, hb.Id, [listing, catalog], now, CancellationToken.None);
                 await QuotaBucketOwners.RecordAsync(seed, pazarama.Id, [reads, idle], now, CancellationToken.None);
                 await QuotaBucketOwners.RecordAsync(seed, otherHb.Id, [foreign, catalog], now, CancellationToken.None);
@@ -624,6 +625,8 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
                     INSERT INTO integration.rate_limit_usage ("Key", "Minute", "Requests") VALUES
                     ({background}, {minute.AddMinutes(-2)}, 17), ({finance}, {minute.AddHours(-2)}, 80), ({foreign}, {minute.AddMinutes(-1)}, 9), ({typed}, {minute.AddMinutes(-1)}, 5)
                     """);
+                // Its failed test asked the marketplace once, and the run wrote the connection down as an owner of that seller's bucket.
+                await seed.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO integration.rate_limit_bucket_connections (\"Key\", \"ConnectionId\", \"LastSeenAt\") VALUES ({typed}, {typedOnly.Id}, {now})");
             }
             await using var db = fixture.CreateContext();
             var quota = await new QueueHealthService(db, Options.Create(new TrendyolOptions()), TimeProvider.System).QuotaAsync(tenant.Id, CancellationToken.None);

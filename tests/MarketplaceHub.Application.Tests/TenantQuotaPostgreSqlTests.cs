@@ -262,7 +262,7 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         var asked = await share.BucketsAsync(fixture.TenantId, CancellationToken.None);
         Assert.Equal(host ? [] : [($"hepsiburada:workspace-{fixture.TenantId:N}:catalog", 7), ("hepsiburada:workspaces:catalog", 60)], asked);
 
-        var store = new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = Guid.NewGuid(), TenantId = fixture.TenantId, PlatformCode = "HEPSIBURADA", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "V1.0", Status = "DRAFT" };
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), PublicId = Guid.NewGuid(), TenantId = fixture.TenantId, PlatformCode = "HEPSIBURADA", Environment = "STAGE", DisplayName = "Mağaza", ExternalStoreId = Digits(), ApiVersion = "V1.0", Status = "DRAFT", LastSuccessAt = DateTimeOffset.UtcNow };
         db.PlatformConnections.Add(store);
         await db.SaveChangesAsync();
         await MarketplaceHub.Infrastructure.Jobs.QuotaBucketOwners.RecordAsync(db, store.Id, ["hepsiburada:egress:catalog", "hepsiburada:workspaces:catalog", $"hepsiburada:workspace-{fixture.TenantId:N}:catalog"], DateTimeOffset.UtcNow, CancellationToken.None);

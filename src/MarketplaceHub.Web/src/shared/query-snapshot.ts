@@ -1,4 +1,5 @@
 import { dehydrate, hydrate, type Query, type QueryClient } from '@tanstack/react-query'
+import { queryKeys } from './api/query-keys'
 import { currentStorageScope, storageScopeOf } from './storage-scope'
 
 // A reload (F5) used to start from nothing: the sign-in check, then every list and card asked the server again while
@@ -25,6 +26,9 @@ let confirmedScope: string | null = null
 type Snapshot = { build: string; scope: string; savedAt: number; state: ReturnType<typeof dehydrate> }
 
 const isSession = (query: Pick<Query, 'queryKey'>) => query.queryKey[0] === 'me'
+// Answers that carry a waiting invitation's code: shown on the screen, never written to the browser's storage.
+const withCodes: readonly unknown[] = [queryKeys.managedUsers.root, queryKeys.platformTenant.root]
+const isKept = (query: Pick<Query, 'queryKey'>) => !isSession(query) && !withCodes.includes(query.queryKey[0])
 
 // The running build: a deploy changes the main script's name, and an answer shaped for the old build is not reused.
 function currentBuild() {
@@ -88,7 +92,7 @@ export function saveQuerySnapshot(client: QueryClient, now = Date.now()) {
   const store = storage()
   const scope = currentStorageScope()
   if (!store || stopped || scope === 'anonymous' || scope !== confirmedScope) return
-  const state = dehydrate(client, { shouldDehydrateQuery: query => !isSession(query) && query.state.status === 'success' && query.state.data !== undefined })
+  const state = dehydrate(client, { shouldDehydrateQuery: query => isKept(query) && query.state.status === 'success' && query.state.data !== undefined })
   const queries = state.queries.filter(query => { try { return JSON.stringify(query.state.data).length <= maxQueryChars } catch { return false } })
   const text = JSON.stringify({ build: currentBuild(), scope, savedAt: now, state: { ...state, mutations: [], queries } } satisfies Snapshot)
   try {
