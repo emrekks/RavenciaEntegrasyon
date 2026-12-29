@@ -596,7 +596,8 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     // Review 27 Nov 2026 (5): before any owner is recorded (right after the deploy) a Trendyol seller bucket with requests in
-    // the hour is shown from its key; one without requests is not, and another tenant's seller never.
+    // the hour is shown from its key; one without requests is not, and another tenant's seller never. A store no key ever opened
+    // shows nothing: anyone can type another shop's seller number.
     [PostgreSqlFact]
     public async Task TrendyolSellerBucketsShowFromTheirKeyBeforeAnyOwnerIsRecorded()
     {
@@ -611,14 +612,19 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             var background = $"trendyol:orders:{host}:{trendyol.ExternalStoreId}:bg";
             var finance = $"trendyol:finance:{host}:{trendyol.ExternalStoreId}";
             var foreign = $"trendyol:orders:{host}:{otherTrendyol.ExternalStoreId}:bg";
-            keys.AddRange([background, finance, foreign]);
+            var typedOnly = await ConnectionAsync(tenant.Id, "TRENDYOL", "Denenmemiş");
+            var typed = $"trendyol:orders:{host}:{typedOnly.ExternalStoreId}:bg";
+            keys.AddRange([background, finance, foreign, typed]);
             var now = DateTimeOffset.UtcNow;
             var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
             await using (var seed = fixture.CreateContext())
+            {
+                await seed.PlatformConnections.Where(row => row.Id == trendyol.Id || row.Id == otherTrendyol.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSuccessAt, now));
                 await seed.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO integration.rate_limit_usage ("Key", "Minute", "Requests") VALUES
-                    ({background}, {minute.AddMinutes(-2)}, 17), ({finance}, {minute.AddHours(-2)}, 80), ({foreign}, {minute.AddMinutes(-1)}, 9)
+                    ({background}, {minute.AddMinutes(-2)}, 17), ({finance}, {minute.AddHours(-2)}, 80), ({foreign}, {minute.AddMinutes(-1)}, 9), ({typed}, {minute.AddMinutes(-1)}, 5)
                     """);
+            }
             await using var db = fixture.CreateContext();
             var quota = await new QueueHealthService(db, Options.Create(new TrendyolOptions()), TimeProvider.System).QuotaAsync(tenant.Id, CancellationToken.None);
             var row = Assert.Single(quota);
