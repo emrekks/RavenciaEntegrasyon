@@ -437,9 +437,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return now > runnableSince ? now - runnableSince : TimeSpan.Zero;
     }
 
-    // The lock group a job runs under: its stored group, otherwise its job type's group.
+    // The lock group a refusal of the job holds back (connection_backoffs): its stored group, otherwise its job type's group. The
+    // submissions' group only puts them in a row: a refused sign-in or a full quota is each invoice's own answer, so the owner sees it on
+    // all of them at once, and none goes out later by itself because the first one was refused.
     internal static string LockGroupOf(IntegrationJob job) =>
-        string.IsNullOrWhiteSpace(job.LockGroup) ? MarketplaceSyncExecutionLock.GroupFor(job.JobType) : job.LockGroup;
+        string.IsNullOrWhiteSpace(job.LockGroup) || job.LockGroup == MarketplaceSyncExecutionLock.InvoiceSubmitGroup ? MarketplaceSyncExecutionLock.GroupFor(job.JobType) : job.LockGroup;
 
     // How long a quota backoff a result asks for holds its connection and lock group: its Retry-After, else 30 s, at most
     // 15 minutes (the worker's wait attribution reads the same window).

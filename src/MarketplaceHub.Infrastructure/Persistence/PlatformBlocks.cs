@@ -89,8 +89,7 @@ public static class PlatformBlocks
         var met = until - MarketplaceErrorRules.GatewayBlockWait;
         var since = (met < now - RecentAnswer ? met : now - RecentAnswer).ToUniversalTime();
         var counted = lockGroup is MarketplaceSyncExecutionLock.OrdersGroup or MarketplaceSyncExecutionLock.OrderInvoicesGroup or "returns";
-        // The submissions carry their group on the job, not by their type.
-        var jobTypes = lockGroup == MarketplaceSyncExecutionLock.InvoiceSubmitGroup ? [InvoicingJobTypes.InvoiceSubmit] : JobLeaseService.LockGroupJobTypes.Where(type => MarketplaceSyncExecutionLock.GroupFor(type) == lockGroup
+        var jobTypes = JobLeaseService.LockGroupJobTypes.Where(type => MarketplaceSyncExecutionLock.GroupFor(type) == lockGroup
             && type is not (MarketplaceJobTypes.StockProjectionDispatch or MarketplaceJobTypes.StockReconciliation)).ToArray();
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (

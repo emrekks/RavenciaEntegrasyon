@@ -67,8 +67,9 @@ internal sealed class MarketplaceSyncExecutionLock : IAsyncDisposable
     internal const string OrdersGroup = "orders";
     internal const string OrderInvoicesGroup = "order-invoices";
     internal const string FinanceGroup = "finance";
-    // Stored on the submission jobs (InvoiceJobCommands.AddJob): the lease query runs one submission of a provider connection at a time,
-    // on every worker and in the panel's requests; the next one waits in the queue, not in a slot. No lock is taken for it.
+    // Stored on the submission jobs (InvoiceJobCommands.AddJob): the lease query takes no submission while another of its provider
+    // connection runs, on any worker or in a panel request; the next one waits in the queue, not in a slot. No lock is taken for it, so
+    // two leases at the very same moment may still overlap; that is harmless (InvoiceRunFences).
     internal const string InvoiceSubmitGroup = "invoice-submit";
     private static readonly TimeSpan GroupPollInterval = TimeSpan.FromMilliseconds(200);
 

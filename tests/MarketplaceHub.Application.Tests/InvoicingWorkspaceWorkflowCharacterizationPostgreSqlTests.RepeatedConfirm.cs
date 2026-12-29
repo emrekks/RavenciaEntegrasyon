@@ -157,7 +157,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.NotNull(await LeaseAsync(statusRead.Id));
 
             await using (var context = fixture.CreateContext())
-                Assert.True(await JobLeases.For(context, fixture.TokenHasher, TimeProvider.System).CompleteAsync(jobs[0], running.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
+                Assert.True(await JobLeases.For(context, fixture.TokenHasher, TimeProvider.System).CompleteAsync(jobs[0], running.LeaseToken,
+                    JobExecutionResult.FromAdapterError(new(AdapterErrorClass.Authentication, "EFATURAM_AUTHENTICATION_FAILED", "refused", null, null, null)), CancellationToken.None));
+            // A refused sign-in is the first invoice's own answer: the second is tried at once and says so itself, as before.
             Assert.NotNull(await LeaseAsync(jobs[1]));
         }, db =>
         {
