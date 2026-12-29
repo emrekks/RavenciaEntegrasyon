@@ -44,7 +44,9 @@ internal sealed class InvoiceOldInvoiceAdoption(
     {
         if (await AlreadyUsedAsync(tenantId, orderId, oldInvoiceId, newInvoiceId, cancellationToken) is { } done) return done;
         var found = await FindPairAsync(db.Invoices.AsNoTracking(), tenantId, orderId, cancellationToken);
-        if (!found.Succeeded) return Fail(found.Error!.Code, found.Error.Message, found.Error.Status);
+        // The pair is read in two steps: another tab may have used the old invoice between them, and then it is the order's already.
+        if (!found.Succeeded)
+            return await AlreadyUsedAsync(tenantId, orderId, oldInvoiceId, newInvoiceId, cancellationToken) ?? Fail(found.Error!.Code, found.Error.Message, found.Error.Status);
         var seen = found.Value!;
         if (seen.Old.Id != oldInvoiceId || seen.Draft.Id != newInvoiceId) return Changed();
         // What he approved is worked out again from the two frozen records, never taken from the request.
