@@ -106,6 +106,8 @@ internal sealed partial class InvoiceReconciliationService(
         // Whether the order being read had its invoice state read fail (a counted adapter failure of that read; the
         // opportunistic hydration of a claim-built order before it does not count).
         public bool CurrentOrderFailed { get; set; }
+        // The marketplace's gateway turned the run away (JobRunContext.StopsAtGateway): the orders left keep their place in the rotation.
+        public bool StoppedAtGateway { get; set; }
     }
 
     // Unfinished: a Trendyol run stopped at its slice budget with orders left; it continues shortly. FailedOrders: the orders
@@ -349,6 +351,7 @@ internal sealed partial class InvoiceReconciliationService(
         if (!result.IsSuccess)
         {
             if (result.Error?.Class != AdapterErrorClass.NotFound) TrackResultFailure(result.Error);
+            else run.TrackAnswered();
             // NotFound too: the order's invoice state stays unread (it keeps its issue below).
             check.CurrentOrderFailed = true;
             await RecordIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", result.Error!.Code,
@@ -379,6 +382,11 @@ internal sealed partial class InvoiceReconciliationService(
             if (processedOrders > 0 && timeProvider.GetUtcNow() - batchStartedAt >= timeBudget)
             {
                 stoppedByTimeBudget = true;
+                break;
+            }
+            if (processedOrders > 0 && run.StopsAtGateway(db, check.TenantId))
+            {
+                check.StoppedAtGateway = true;
                 break;
             }
 
@@ -446,7 +454,7 @@ internal sealed partial class InvoiceReconciliationService(
         }
 
         // The sweep is complete once its last orders are read; the next one starts six hours later.
-        if (isTrendyol && invoiceCursor is not null && check.Batch.SweepFinishesWithBatch && !stoppedByTimeBudget && !cancellationToken.IsCancellationRequested)
+        if (isTrendyol && invoiceCursor is not null && check.Batch.SweepFinishesWithBatch && !stoppedByTimeBudget && !check.StoppedAtGateway && !cancellationToken.IsCancellationRequested)
         {
             SyncCursorWrites.SetCursor(invoiceCursor, null);
             SyncCursorWrites.MarkSuccess(invoiceCursor, timeProvider.GetUtcNow());
@@ -472,6 +480,8 @@ internal sealed partial class InvoiceReconciliationService(
                 ? "Kontrol edilecek sipariş bulunamadı"
                 : stoppedByTimeBudget
                     ? $"{TurkishNumber.Count(processedOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi; süre sınırı nedeniyle kalanlar sonraki taramada"
+                : check.StoppedAtGateway
+                    ? $"{TurkishNumber.Count(processedOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi; pazaryeri istekleri geri çevirdiği için kalanlar sonraki taramada"
                     : $"{TurkishNumber.Count(totalOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi",
             cancellationToken,
             isTrendyol ? null : check.ChangedOrders);
@@ -1049,6 +1059,7 @@ internal sealed partial class InvoiceReconciliationService(
                     // endpoint. Keep our last known invoice state, but do not
                     // surface an unavailable historical package as a live
                     // refresh failure in the invoice workspace.
+                    run.TrackAnswered();
                     await ResolveIssue(tenantId, issueKey, cancellationToken);
                     continue;
                 }

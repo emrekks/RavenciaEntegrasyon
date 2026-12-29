@@ -151,15 +151,34 @@ internal sealed class JobRunContext
     public void TrackReceived(bool changed = true)
     {
         ReceivedCount++;
+        GatewayRefusalsInARow = 0;
         if (changed) ChangedCount++;
         else SkippedCount++;
     }
 
     public void TrackSkipped() => SkippedCount++;
 
+    // Tenant plan 5.2: a loop that reads its orders one by one went on asking after the marketplace's gateway had turned it away, one refused
+    // request for each order left (seen 23 in one scan). After so many refusals in a row it stops and leaves the rest unread; a gateway that
+    // passes some calls and stops the next is asked on, and so is one that answers a page of another status (PTT AVM's server fault for one
+    // order, which would hold the orders behind it for good). While the limits are only counted (Tenants:Quotas) the log says where it would stop.
+    internal const int GatewayRefusalsBeforeStop = 3;
+    public int GatewayRefusalsInARow;
+
+    // The marketplace answered without a record ("not found").
+    public void TrackAnswered() => GatewayRefusalsInARow = 0;
+
+    public bool StopsAtGateway(AppDbContext db, Guid tenantId)
+    {
+        if (GatewayRefusalsInARow < GatewayRefusalsBeforeStop || db.Quotas is not { } quotas) return false;
+        quotas.TellWouldStopAtGateway(tenantId);
+        return quotas.Enforces;
+    }
+
     public void TrackResultFailure(MarketplaceHub.Application.AdapterError? error)
     {
         FailedCount++;
+        GatewayRefusalsInARow = error?.HttpStatus == 403 && MarketplaceHub.Application.PlatformBlockPolicy.IsGatewayBlock(error.Code) ? GatewayRefusalsInARow + 1 : 0;
         if (error?.Class == MarketplaceHub.Application.AdapterErrorClass.RateLimit) RateLimitCount++;
         if (error?.Class is MarketplaceHub.Application.AdapterErrorClass.TransientNetwork or MarketplaceHub.Application.AdapterErrorClass.RateLimit or MarketplaceHub.Application.AdapterErrorClass.Remote5xx) RetryCount++;
     }

@@ -81,22 +81,24 @@ public static class PlatformBlocks
     }
 
     // Whether the marketplace has given any store something for this kind of work since the refusal that holds its store until `until`, or
-    // within the last RecentAnswer. A run that received nothing is no answer: it may not have asked.
+    // within the last RecentAnswer. Order, return, invoice and product reads count what they receive, and one that received nothing is no
+    // answer (a webhook's job asks nothing); the other groups count nothing, so there a job that succeeded is the answer.
     private static async Task<bool> AnsweredAsync(AppDbContext db, string platformCode, string environment, string lockGroup, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var met = until - MarketplaceErrorRules.GatewayBlockWait;
         var since = (met < now - RecentAnswer ? met : now - RecentAnswer).ToUniversalTime();
+        var counted = lockGroup is MarketplaceSyncExecutionLock.OrdersGroup or MarketplaceSyncExecutionLock.OrderInvoicesGroup or "returns" or "products";
         var jobTypes = JobLeaseService.LockGroupJobTypes.Where(type => MarketplaceSyncExecutionLock.GroupFor(type) == lockGroup).ToArray();
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (
                 SELECT 1 FROM integration.platform_connections store
                 JOIN integration.jobs run ON run."TenantId" = store."TenantId" AND run."ConnectionId" = store."Id"
                 WHERE store."PlatformCode" = {platformCode} AND store."Environment" = {environment} AND run."JobType" = ANY({jobTypes})
-                  AND run."Status" = 'SUCCEEDED' AND run."CompletedAt" > {since} AND run."ProgressReceived" > 0) AS "Value"
+                  AND run."Status" = 'SUCCEEDED' AND run."CompletedAt" > {since} AND (run."ProgressReceived" > 0 OR NOT {counted})) AS "Value"
             """).SingleAsync(cancellationToken);
     }
 
-    private sealed record BlockRow(string PlatformCode, string Environment, string LockGroup, bool Own, bool Held, bool Several, DateTimeOffset Until);
+    private sealed record BlockRow(string PlatformCode, string Environment, string LockGroup, bool Own, bool Held, DateTimeOffset? Until);
 
     // The bell of the installation's own workspace (and its phones, an ERROR of "İşlem Hataları"): a marketplace refuses its stores at the
     // gateway, or those of two workspaces. A quota is no block. Returns how many notices were written.
@@ -104,18 +106,23 @@ public static class PlatformBlocks
     {
         if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host) return 0;
         var utcNow = now.ToUniversalTime();
+        // Until: of the refusals the stores met themselves the newest of the second workspace, the evidence SpreadAsync weighs.
         var refusals = await db.Database.SqlQuery<BlockRow>($"""
-            SELECT store."PlatformCode", store."Environment", met."LockGroup", bool_or(store."TenantId" = {host}) AS "Own",
-                   bool_or(starts_with(met."Reason", {PlatformBlockPolicy.SharedPrefix})) AS "Held", count(DISTINCT store."TenantId") > 1 AS "Several", min(met."Until") AS "Until"
-            FROM integration.connection_backoffs met
-            JOIN integration.platform_connections store ON store."Id" = met."ConnectionId"
-            WHERE met."Until" > {utcNow} AND right(met."Reason", 16) = '_GATEWAY_BLOCKED'
-            GROUP BY store."PlatformCode", store."Environment", met."LockGroup"
+            SELECT refusal."PlatformCode", refusal."Environment", refusal."LockGroup", bool_or(refusal."TenantId" = {host}) AS "Own", bool_or(refusal."Held") AS "Held",
+                   (array_agg(refusal."Until" ORDER BY refusal."Until" DESC NULLS LAST))[2] AS "Until"
+            FROM (
+                SELECT store."PlatformCode", store."Environment", met."LockGroup", store."TenantId", bool_or(starts_with(met."Reason", {PlatformBlockPolicy.SharedPrefix})) AS "Held",
+                       max(met."Until") FILTER (WHERE NOT starts_with(met."Reason", {PlatformBlockPolicy.SharedPrefix})) AS "Until"
+                FROM integration.connection_backoffs met
+                JOIN integration.platform_connections store ON store."Id" = met."ConnectionId"
+                WHERE met."Until" > {utcNow} AND right(met."Reason", 16) = '_GATEWAY_BLOCKED'
+                GROUP BY store."PlatformCode", store."Environment", met."LockGroup", store."TenantId") refusal
+            GROUP BY refusal."PlatformCode", refusal."Environment", refusal."LockGroup"
             """).ToListAsync(cancellationToken);
         var blocks = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var refusal in refusals)
         {
-            var shared = refusal.Held || refusal.Several && !await AnsweredAsync(db, refusal.PlatformCode, refusal.Environment, refusal.LockGroup, refusal.Until, now, cancellationToken);
+            var shared = refusal.Held || refusal.Until is { } second && !await AnsweredAsync(db, refusal.PlatformCode, refusal.Environment, refusal.LockGroup, second, now, cancellationToken);
             if (shared || refusal.Own) blocks[refusal.PlatformCode] = shared || blocks.GetValueOrDefault(refusal.PlatformCode);
         }
         if (blocks.Count == 0) return 0;

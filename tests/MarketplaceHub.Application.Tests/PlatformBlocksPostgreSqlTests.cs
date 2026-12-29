@@ -81,6 +81,34 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
     }
 
+    // Work whose jobs count nothing they receive: one that succeeded meanwhile is the answer, one from before the refusals is not.
+    [PostgreSqlTheory]
+    [InlineData(2, true)]
+    [InlineData(4, false)]
+    public async Task WorkThatCountsNothingIsAnsweredByAJobThatSucceeded(int minutesAgo, bool answered)
+    {
+        var (host, one, two, three) = (await SeedAsync(), await SeedAsync(), await SeedAsync(), await SeedAsync());
+        try
+        {
+            await MarkAsync(host.Tenant);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            var group = MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.StockReconciliation)!;
+            await RefuseAsync(quotas, one, Blocked, Quarter, group);
+            clock.Now += TimeSpan.FromMinutes(3);
+            await using (var db = fixture.CreateContext())
+            {
+                var id = Guid.CreateVersion7();
+                JobEnqueuer.Add(db, new IntegrationJobRequest(three.Tenant, three.Store, MarketplaceJobTypes.StockReconciliation, "{}", $"answer:{id:N}", "block-test", clock.Now.AddMinutes(-minutesAgo)) { Id = id, Priority = 1 });
+                await db.SaveChangesAsync();
+                await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.jobs SET "Status" = 'SUCCEEDED', "CompletedAt" = {clock.Now.AddMinutes(-minutesAgo).AddSeconds(-1)} WHERE "Id" = {id}""");
+            }
+            await RefuseAsync(quotas, two, Blocked, Quarter, group);
+            Assert.Equal(answered ? null : (clock.Now + Quarter + PlatformBlockPolicy.OthersLater, "SHARED:" + Blocked), await WaitAsync(three.Store, group));
+            Assert.Equal(answered ? 0 : 1, await TellAsync());
+        }
+        finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant, three.Tenant); }
+    }
+
     // One workspace's private refusal that goes on for hours needs another refusal each time: a wait taken over from others is no evidence, nor is
     // one whose store has not been refused again.
     [PostgreSqlFact]

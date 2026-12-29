@@ -300,9 +300,6 @@ public static class JobQuotaScope
 
         public bool Background { get; init; }
 
-        // The gateway pages in a row the run met, by host (GatewayStopHandler).
-        internal ConcurrentDictionary<string, int> GatewayRefusals { get; } = new(StringComparer.OrdinalIgnoreCase);
-
         public IReadOnlyCollection<string> Keys
         {
             get { lock (keys) return [.. keys]; }

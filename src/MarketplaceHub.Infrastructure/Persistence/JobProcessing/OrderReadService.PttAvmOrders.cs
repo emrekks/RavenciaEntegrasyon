@@ -67,11 +67,12 @@ internal sealed partial class OrderReadService
         var received = new List<RemoteOrder>();
         foreach (var externalOrderId in older)
         {
+            if (run.StopsAtGateway(db, tenantId)) break;
             TrackRequest();
             var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-lifecycle:{externalOrderId}"), externalOrderId, cancellationToken);
             if (!result.IsSuccess)
             {
-                if (result.Error?.Class == AdapterErrorClass.NotFound) tally.Answered();
+                if (result.Error?.Class == AdapterErrorClass.NotFound) { tally.Answered(); run.TrackAnswered(); }
                 else { TrackResultFailure(result.Error); tally.Failed(result.Error); }
                 continue;
             }
