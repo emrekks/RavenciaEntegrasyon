@@ -53,10 +53,12 @@ assert_contains "$production" 'Database__TenantStoreClaims: "${MARKETPLACEHUB_TE
 claims_line="$(grep -n 'Database__TenantStoreClaims:' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$claims_line" -lt "$list_end" ] && echo yes || echo no)" "TenantStoreClaims: the line is in the shared environment list"
 
-# The workspaces' limits (TenantQuotas): the same words in the same list; without a value an addition over the limit is only written to the log.
+# The workspaces' limits (TenantQuotas): the same words in the same list; without a value they are in force, and shadow is the way back.
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantQuotas.cs")" '"Tenants:Quotas"' "Tenants:Quotas: the code key matches the compose variable"
 # shellcheck disable=SC2016
-assert_contains "$production" 'Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-shadow}"' "Tenants:Quotas: variable absent, counts only"
+assert_contains "$production" 'Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-enforce}"' "Tenants:Quotas: variable absent, in force"
+quotas_value="$(sed -nE 's/^ *Tenants__Quotas: "?([^"]*)"?$/\1/p' "$compose")"
+assert_eq "shadow" "$(env MARKETPLACEHUB_TENANT_QUOTAS=shadow bash -c "printf '%s\n' \"$quotas_value\"")" "Tenants:Quotas: shadow reaches the containers"
 quotas_line="$(grep -n 'Tenants__Quotas:' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$quotas_line" -lt "$list_end" ] && echo yes || echo no)" "Tenants:Quotas: the line is in the shared environment list"
 

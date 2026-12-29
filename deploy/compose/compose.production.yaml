@@ -92,8 +92,9 @@ services:
       Database__TenantWriteGuard: "${MARKETPLACEHUB_TENANT_WRITE_GUARD:-enforce}"
       Database__TenantScopeRequired: "${MARKETPLACEHUB_TENANT_SCOPE_REQUIRED:-enforce}"
       Database__TenantStoreClaims: "${MARKETPLACEHUB_TENANT_STORE_CLAIMS:-shadow}"
-      # What a workspace's package allows (TenantQuotas): stores, products, people and file space. shadow counts, enforce also refuses.
-      Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-shadow}"
+      # What a workspace's package allows (TenantQuotas): stores, products, people and file space, its jobs' and requests' share.
+      # enforce refuses and holds, shadow only counts; the way back is shadow in production.env and a redeploy, or this line back.
+      Tenants__Quotas: "${MARKETPLACEHUB_TENANT_QUOTAS:-enforce}"
       # Whether the platform administrator can open a new tenant (PlatformTenantOwnerService).
       Platform__TenantOpeningEnabled: "${MARKETPLACEHUB_TENANT_OPENING:-true}"
       # Whether he can delete a closed one for good (TenantDeletionService); it waits for a backup made after the closing.

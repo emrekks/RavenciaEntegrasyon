@@ -45,7 +45,7 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   only counts, `enforce` also holds back what is over it.
 - Catalog share (`HepsiburadaCatalogShare`): a workspace beside the installation's own takes a token of its package's allowance
   (`hepsiburada:workspace-<id>:catalog`) and one of all such workspaces' 60 a minute (`hepsiburada:workspaces:catalog`) before the
-  common catalog token; `Tenants:Quotas` `shadow` only counts. `Hepsiburada:CatalogPacing`: `burst` (default, 36 at once then
+  common catalog token; `Tenants:Quotas` is `enforce` on live, `shadow` only counts. `Hepsiburada:CatalogPacing`: `burst` (default, 36 at once then
   144 a minute) or `even` (one every 0.4 s, 150 a minute).
 - Repo docs say orders 1000/s and catalog 180/min per IP; a May 2024 changelog snippet says 10k per 10 s
   (**unverified** directly). Jan 2026 changelog: catalog burst measured in 5 s windows, excess blocks the IP and
