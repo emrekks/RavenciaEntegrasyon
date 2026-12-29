@@ -32,7 +32,7 @@ public sealed class IntegrationJobMetadataCharacterizationPostgreSqlTests(Postgr
         ("connections", "reset", "manual", ["CONNECTION_FULL_RESET"]),
         ("products", "compare", "manual", ["MARKETPLACE_COMPARISON"]),
         // Every other type: the entity's own values, with the trigger "system" (the job types of JobEnqueueSites that no rule names are here too).
-        ("jobs", "execute", "system", ["EXTERNAL_EFFECT_RECONCILE", "PANEL_FACTORY_RESET", "PRODUCT_MEDIA_ARCHIVE", "TRENDYOL_STAGE_TEST_ORDER", "MARKETPLACE_QUESTION_SYNC", "N11_ORDER_SYNC", "SHOPIFY_ORDER_SYNC", "THIRD_PARTY_ORDERLY_TASK"]),
+        ("jobs", "execute", "system", ["EXTERNAL_EFFECT_RECONCILE", "PANEL_FACTORY_RESET", "PRODUCT_MEDIA_ARCHIVE", "TRENDYOL_STAGE_TEST_ORDER", "MARKETPLACE_QUESTION_SYNC", "N11_CONNECTION_TEST", "N11_ORDER_SYNC", "SHOPIFY_ORDER_SYNC", "THIRD_PARTY_ORDERLY_TASK"]),
     ];
 
     private static readonly string?[] Triggers = [null, "user", "webhook", "manual", "system", "scheduled"];
