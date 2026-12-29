@@ -408,14 +408,16 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     internal static bool LeaseWriteFault(Exception exception) =>
         DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or TimeoutException or FormatException;
 
-    internal async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
+    // tenantId: the job's. The main pool's scope serves it, as the run's own scope did: a scope without a tenant is refused its queries
+    // once the scope requirement is on (Database:TenantScopeRequired), and no job would ever end.
+    internal async Task<T> LeaseWriteAsync<T>(Guid tenantId, Func<IJobLeaseService, Task<T>> write)
     {
         if (LeaseControl() is { } control)
         {
             await using var lease = control.Open();
             return await write(lease.Jobs);
         }
-        await using var scope = scopeFactory.CreateAsyncScope();
+        await using var scope = scopeFactory.CreateTenantScope(tenantId);
         return await write(scope.ServiceProvider.GetRequiredService<IJobLeaseService>());
     }
 
@@ -446,7 +448,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             // A lease write like the others: on the lease writes' own pool when it is on (queue phase 4).
             // With more than one copy the park's end is recorded in the database too (second worker A3), so the others keep off the job.
-            if (!await LeaseWriteAsync(jobs => multipleCopies
+            if (!await LeaseWriteAsync(job.TenantId, jobs => multipleCopies
                     ? jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, until, timeout.Token)
                     : jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
             {

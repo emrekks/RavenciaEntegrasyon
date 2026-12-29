@@ -146,7 +146,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
 
             // A job that finished just as shutdown began still records its real outcome.
             var completed = await CompleteWithRetryAsync(
-                token => lanes.LeaseWriteAsync(jobs => jobs.CompleteAsync(job.Id, job.LeaseToken, result, token, run)),
+                token => lanes.LeaseWriteAsync(job.TenantId, jobs => jobs.CompleteAsync(job.Id, job.LeaseToken, result, token, run)),
                 () => heartbeat.IsCompleted && !heartbeat.Result,
                 (exception, attempt) => logger.LogWarning(exception, "Job {JobId} completion attempt {Attempt} failed; retrying while the lease is held", job.Id, attempt),
                 delay => Task.Delay(delay, CancellationToken.None));
@@ -270,7 +270,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            if (await lanes.LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(job.TenantId, jobs => jobs.ReleaseAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
                 logger.LogInformation("Job {JobId} ({JobType}) released back to the queue {Why}", job.Id, job.JobType, why);
             else
                 logger.LogWarning("Job {JobId} could not be released {Why}; lease expiry will recover it", job.Id, why);
@@ -302,7 +302,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            if (await lanes.LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.TenantId, job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(job.TenantId, jobs => jobs.MarkShutdownHandoverAsync(job.TenantId, job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
                 logger.LogWarning("Job {JobId} ({JobType}) still writes {After} s into the shutdown; handed over: it completes normally if it finishes in time, otherwise the next worker re-queues it without spending an attempt and reads back what it sent",
                     job.Id, job.JobType, lanes.Resilience.ShutdownHandoverAfter.TotalSeconds);
             else
@@ -338,7 +338,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
                 bool renewed;
                 try
                 {
-                    renewed = await lanes.LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.TenantId, job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
+                    renewed = await lanes.LeaseWriteAsync(job.TenantId, jobs => jobs.HeartbeatAsync(job.TenantId, job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
                 }
                 catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     && JobRetryPolicy.KeepRunningAfterHeartbeatFailure(DateTimeOffset.UtcNow - lastRenewal, JobRetryPolicy.DefaultLeaseDuration))
