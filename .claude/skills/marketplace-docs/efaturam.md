@@ -35,7 +35,9 @@ Code: `Adapters/TrendyolEFaturam/` — `TrendyolEFaturamHttpClient.cs`, `Trendyo
   future, and any other failure stay unknown; so does a 200 without a live row when the invoice would go to 11111111111.
 - `createEArchive` documents a 409 `…/invoice/earchive-receiver-is-tax-payer`; not seen live, treated as an unknown result.
 - `createEArchive` answered a 409 once with the detail "Invoice can not be processed at the time. Please try again." (live, 29 Dec 2026;
-  one of 16 invoices sent within three seconds, the other 15 were issued; the cause and the problem type are not known). It is an unknown
+  one of 16 invoices sent within three seconds with 11 submissions open at once, the other 15 were issued; none of the 71 earlier
+  submissions, at most 6 open at once, met it; the problem type is not known and no limit is documented, so concurrency is the likely
+  cause, not a proven one). Since then a connection's submissions run one at a time (lock group `invoice-submit`). This 409 is an unknown
   result like every other 409; the status read by the UUID five minutes later said "not found", so nothing had been issued.
 - Outgoing e-Invoice takes an optional `targetAlias`; several aliases without it give 422 `multiple-aliases-exist`.
 - Rules and decisions: `docs/EFATURA-MUKELLEF-SORGUSU.md`.

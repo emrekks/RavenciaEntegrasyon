@@ -125,6 +125,48 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // Orders confirmed together go to E-Faturam one after another (29 Dec 2026: it refused one of 16 sent at the same moment). The next
+    // submission stays in the queue, with no try spent, until the running one ends; the status read of an invoice does not wait.
+    [PostgreSqlFact]
+    public async Task Confirm_ABulkPress_SendsItsInvoicesOneAtATime()
+    {
+        var world = NewWorld("wf-confirm-one-by-one");
+        var second = NewOrder(world.Tenant.Id, world.Marketplace.Id, "wf-confirm-one-by-one-b", 120m);
+        var secondPackage = NewPackage(world.Tenant.Id, world.Marketplace.Id, second.Id, "wf-confirm-one-by-one-b-package", 120m);
+        await WithWorldAsync(world, async () =>
+        {
+            var rows = (await PreviewAsync(world, [new(world.Order.Id, world.Package.Id, world.Provider.Id), new(second.Id, secondPackage.Id, world.Provider.Id)])).Value!;
+            await using var db = fixture.CreateContext();
+            var confirmed = await Service(db, world).ConfirmWorkspaceInvoicesAsync(world.Tenant.Id, new InvoiceWorkspacePreviewConfirmRequest(
+                rows.Select(row => new InvoiceWorkspacePreviewConfirmation(row.OrderId, row.PackageId, row.ProviderConnectionId, row.PreviewDigest)).ToArray(), true), "wf-confirm-one-by-one", "corr", CancellationToken.None);
+            var jobs = confirmed.Value!.Items.Select(item => item.JobId!.Value).ToArray();
+            Assert.Equal(2, jobs.Length);
+            var statusRead = NewJob(world, InvoicingJobTypes.InvoiceReconcile, confirmed.Value.Items[0].InvoiceId!.Value, JobStatus.Pending);
+            db.IntegrationJobs.Add(statusRead);
+            await db.SaveChangesAsync();
+
+            async Task<LeasedJob?> LeaseAsync(Guid id)
+            {
+                await using var context = fixture.CreateContext();
+                return await JobLeases.For(context, fixture.TokenHasher, TimeProvider.System).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, id);
+            }
+            var running = await LeaseAsync(jobs[0]);
+            Assert.NotNull(running);
+            Assert.Null(await LeaseAsync(jobs[1]));
+            Assert.Equal((JobStatus.Pending, 0), await ReadAsync(read => read.IntegrationJobs.Where(x => x.Id == jobs[1]).Select(x => new ValueTuple<JobStatus, int>(x.Status, x.AttemptCount)).SingleAsync()));
+            Assert.NotNull(await LeaseAsync(statusRead.Id));
+
+            await using (var context = fixture.CreateContext())
+                Assert.True(await JobLeases.For(context, fixture.TokenHasher, TimeProvider.System).CompleteAsync(jobs[0], running.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
+            Assert.NotNull(await LeaseAsync(jobs[1]));
+        }, db =>
+        {
+            db.Orders.Add(second);
+            db.ShipmentPackages.Add(secondPackage);
+            db.OrderLines.Add(NewLine(world, "Karakterizasyon ürünü", 1m, 120m, second.Id));
+        });
+    }
+
     // The lock of the given order meets a serialization failure, as PostgreSQL raises it for a row saved since the snapshot.
     private sealed class FailOrderLock(Guid orderId) : DbCommandInterceptor
     {

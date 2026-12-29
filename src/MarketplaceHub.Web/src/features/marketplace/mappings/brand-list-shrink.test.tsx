@@ -54,6 +54,8 @@ describe('brand list shrink notice', () => {
     await until(() => host.querySelector('.app-toast-success'), 'the success toast')
     expect(apiState.calls.filter(call => call.method === 'DELETE').map(call => call.path)).toEqual(['/reference-data/brands/shrink/approval?connectionId=conn-1'])
     expect(host.querySelector('.app-toast-success')?.textContent).toContain('geri alındı')
+    // The toast can come before the list that is read again.
+    await until(() => !buttons(host).includes('Onayı Geri Al'), 'the list read again')
     expect(buttons(host)).toEqual(['Küçülmeyi Onayla'])
     expect(host.textContent).not.toContain('Küçülme onaylandı')
   })

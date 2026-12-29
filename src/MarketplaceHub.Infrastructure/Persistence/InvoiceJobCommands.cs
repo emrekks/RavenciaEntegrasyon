@@ -329,7 +329,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         var payload = JsonSerializer.Serialize(new { invoiceId = invoice.Id, manualDeliveryRetry });
         // J4 (KUYRUK-8): a job with this key in any state is the job.
         var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(invoice.TenantId, connectionId ?? invoice.ProviderConnectionId, jobType, payload, dedup, correlationId, timeProvider.GetUtcNow())
-        { EffectIdempotencyKey = $"{jobType}:{invoice.Id}:{idempotencyKey}", Priority = InvoiceJobPriority(jobType, bulk) }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
+        { EffectIdempotencyKey = $"{jobType}:{invoice.Id}:{idempotencyKey}", Priority = InvoiceJobPriority(jobType, bulk), LockGroup = InvoiceJobLockGroup(jobType) }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
         if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(enqueued.JobId);
     }
@@ -338,6 +338,11 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     // after the single requests there, so a large batch cannot hold up the next click.
     internal static int InvoiceJobPriority(string jobType, bool bulk = false) =>
         jobType is InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.MarketplaceDelivery ? JobPriorityPolicy.ForUserLane(bulk) : 0;
+
+    // The invoices of one E-Faturam account go out one after another: on 29 Dec 2026 it refused one of 16 confirmed together ("can not be
+    // processed at the time") while 11 submissions were open, and never before with 6 or fewer. It spares the provider and is no fence:
+    // what keeps an invoice from being sent twice is InvoiceRunFences. The other invoice jobs have no group.
+    internal static string? InvoiceJobLockGroup(string jobType) => jobType == InvoicingJobTypes.InvoiceSubmit ? MarketplaceSyncExecutionLock.InvoiceSubmitGroup : null;
 
     // The order's own status says CANCELLED; any other status (or none) is not read as cancelled.
     private Task<bool> OrderCancelledAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>

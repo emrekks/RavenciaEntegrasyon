@@ -76,7 +76,7 @@ public static class JobEnqueueSites
         new("PriceStockService.FullStockRoundAsync", "PRICE_INVENTORY_SYNC", 2, false, true, null, CallerChecked,
             "One batch per run cursor (FullStockReconcilePolicy.BatchDedupKey); the run's row says which batch is current, so a cursor is never batched twice."),
         new("InvoiceJobCommands (order invoice check)", "ORDER_INVOICE_RECONCILIATION", -3, true, false, null, ReuseAnyWithKey),
-        new("InvoiceJobCommands.AddJob", "INVOICE_SUBMIT", -3, true, false, null, ReuseAnyWithKey),
+        new("InvoiceJobCommands.AddJob", "INVOICE_SUBMIT", -3, true, false, "invoice-submit", ReuseAnyWithKey),
         new("InvoiceDueScan.QueuePendingMarketplaceDeliveryRecovery", "INVOICE_MARKETPLACE_DELIVERY", -2, false, false, null, CallerChecked,
             "Recovery keys already taken (any status) and an active delivery job holding the package (InvoiceDeliveryJobHygiene.Holds)."),
         new("InvoiceFollowUpJobs.EnqueueAutomaticJob", "INVOICE_RECONCILE", -3, false, false, null, CallerChecked,

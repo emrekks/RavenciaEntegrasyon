@@ -460,6 +460,10 @@ Bir bağlantıda aynı **kilit grubundaki** iki iş aynı anda çalışmaz (`Mar
 Grup doluysa iş hak yemeden ertelenir: webhook birkaç saniye, kullanıcı işi 10 sn, fatura kontrolü 3 dk, tekil sipariş
 yenileme 30 sn (`MarketplaceSyncExecutionLock.cs` › `ContentionResult`).
 
+Fatura gönderme (`INVOICE_SUBMIT`) grubunu iş türünden değil işin kendi kaydından alır (`InvoiceJobCommands.cs` ›
+`InvoiceJobLockGroup`): bir E-Faturam bağlantısının faturaları teker teker gönderilir, sıradaki fatura kuyrukta bekler ve hak
+yemez. Durum okuma, belge ve pazaryerine iletme beklemez.
+
 ## 6.6 Kota
 _Son doğrulama: 9 Aralık 2026._
 

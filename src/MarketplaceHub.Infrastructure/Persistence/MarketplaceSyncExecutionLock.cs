@@ -67,6 +67,9 @@ internal sealed class MarketplaceSyncExecutionLock : IAsyncDisposable
     internal const string OrdersGroup = "orders";
     internal const string OrderInvoicesGroup = "order-invoices";
     internal const string FinanceGroup = "finance";
+    // Stored on the submission jobs (InvoiceJobCommands.AddJob): the lease query runs one submission of a provider connection at a time,
+    // on every worker and in the panel's requests; the next one waits in the queue, not in a slot. No lock is taken for it.
+    internal const string InvoiceSubmitGroup = "invoice-submit";
     private static readonly TimeSpan GroupPollInterval = TimeSpan.FromMilliseconds(200);
 
     // The API's instant actions project an accepted marketplace write onto the same orders and
