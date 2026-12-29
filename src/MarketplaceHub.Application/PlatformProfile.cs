@@ -89,6 +89,11 @@ public sealed record PlatformProfile
     /// </summary>
     public bool StoreIdNamesStore { get; init; } = true;
 
+    /// <summary>
+    /// Whether a connection test answers the store's own number once the store has a product (n11): StoreClaims asks for it again until it is known.
+    /// </summary>
+    public bool TestAnswersStoreNumber { get; init; }
+
     /// <summary>Whether its order address carries the country as a name (Shopify's "Germany"), not only as a code.</summary>
     public bool AddressNamesCountry { get; init; }
 
@@ -250,7 +255,7 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.N11, DisplayName = "N11", StoreIdNamesStore = false, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
+            Code = PlatformCodes.N11, DisplayName = "N11", StoreIdNamesStore = false, TestAnswersStoreNumber = true, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,

@@ -40,17 +40,19 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         // Counting only, a fault of the directory must not fail the test, nor the transaction a credential save runs it in.
         var transaction = Enforces ? null : db.Database.CurrentTransaction;
         if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
-        try
+        var elsewhere = false;
+        var fault = await StoreFaultOfAsync(async () =>
         {
             await EnterAsync(connection, sellerNumber, cancellationToken);
-            if (!await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken)) return null;
-        }
-        catch (Exception exception) when (!Enforces && DatabaseFaults.IsStoreFault(exception))
+            elsewhere = await UsedElsewhereAsync(db, connection.TenantId, connection.Id, cancellationToken);
+        }, kept: !Enforces);
+        if (fault is not null)
         {
             if (transaction is not null) await transaction.RollbackToSavepointAsync(Savepoint, cancellationToken);
-            logger.LogWarning(exception, "The store directory could not enter connection {ConnectionId}; its test goes on", connection.Id);
+            logger.LogWarning(fault, "The store directory could not enter connection {ConnectionId}; its test goes on", connection.Id);
             return null;
         }
+        if (!elsewhere) return null;
         logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", connection.Id, connection.PlatformCode, Outcome("the connection is not opened"));
         if (!Enforces) return null;
         await ForgetAsync(connection, cancellationToken);
@@ -90,8 +92,9 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
         {
             var now = timeProvider.GetUtcNow();
             var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+            var numbered = PlatformProfile.All.Where(x => x.TestAnswersStoreNumber).Select(x => x.Code).ToArray();
             var numberless = await db.PlatformConnections.AcrossTenants("PlatformConnection@StoreClaims.SettleAsync").AsNoTracking()
-                .Where(x => x.PlatformCode == PlatformCodes.N11 && x.Environment == "PRODUCTION" && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified)
+                .Where(x => numbered.Contains(x.PlatformCode) && x.Environment == "PRODUCTION" && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified)
                     && db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id)
                     && !db.StoreClaims.Any(claim => claim.TenantId == x.TenantId && claim.ConnectionId == x.Id && claim.Kind == StoreKind)
                     && !db.IntegrationJobs.Any(job => job.TenantId == x.TenantId && job.ConnectionId == x.Id && job.JobDedupKey.StartsWith(NumberTestPrefix) && job.CreatedAt >= today))
@@ -114,14 +117,18 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
             logger.LogWarning("Store directory: the store of connection {ConnectionId} ({Platform}) belongs to another workspace; {Outcome}", claim.ConnectionId, claim.PlatformCode, Outcome("it is taken out of use"));
             if (!Enforces) continue;
             // One that could not be closed keeps nobody else's from being closed; the next pass takes it again.
-            try { await TakeOutOfUseAsync(claim.TenantId, claim.ConnectionId, cancellationToken); }
-            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
-            {
-                db.ChangeTracker.Clear();
-                logger.LogWarning(exception, "The store directory could not take connection {ConnectionId} out of use; the next pass tries again", claim.ConnectionId);
-            }
+            if (await StoreFaultOfAsync(() => TakeOutOfUseAsync(claim.TenantId, claim.ConnectionId, cancellationToken), kept: true) is not { } fault) continue;
+            db.ChangeTracker.Clear();
+            logger.LogWarning(fault, "The store directory could not take connection {ConnectionId} out of use; the next pass tries again", claim.ConnectionId);
         }
         return entered;
+    }
+
+    // What the database refused, for the caller to write down; anything else, and with kept false a refusal too, goes up as it is.
+    private static async Task<Exception?> StoreFaultOfAsync(Func<Task> work, bool kept)
+    {
+        try { await work(); return null; }
+        catch (Exception exception) when (kept && DatabaseFaults.IsStoreFault(exception)) { return exception; }
     }
 
     // Closed, its entries gone and its notices written, or none of it. The workspace hears that its store stopped, and the installation's own
