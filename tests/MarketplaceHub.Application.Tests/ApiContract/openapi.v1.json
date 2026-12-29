@@ -62574,7 +62574,7 @@
         }
       },
       "Unauthenticated": {
-        "description": "No signed-in session or no tenant (AUTHENTICATION_REQUIRED).",
+        "description": "No signed-in session or no tenant (AUTHENTICATION_REQUIRED), or a session of another account than the X-Screen-Account header names (SESSION_OF_ANOTHER_ACCOUNT).",
         "content": {
           "application/problem+json": {
             "schema": {

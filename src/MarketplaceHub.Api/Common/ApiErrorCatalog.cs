@@ -197,6 +197,7 @@ public static class ApiErrorCatalog
         new("SECOND_FACTOR_FAILED", 401, "İkinci doğrulama kodu kabul edilmedi."),
         new("SELF_CHANGE_REFUSED", 403, "Kendi hesabınızı buradan değiştiremezsiniz."),
         new("SESSION_NOT_CLOSED", 409, "Yalnız kapanmış oturumlar silinebilir."),
+        new("SESSION_OF_ANOTHER_ACCOUNT", 401, "Bu tarayıcıda başka bir hesapla ya da firmayla giriş yapıldı; sayfayı yenileyin."),
         new("SESSION_STATE_FORBIDDEN", 403, "Oturumun şu anki adımı bu işleme izin vermiyor."),
         new("SHAPE_INVALID", 400, "shape compact olmalıdır."),
         new("SHIPMENT_DOCUMENT_NOT_FOUND", 404, "Gönderi belgesi bulunamadı."),

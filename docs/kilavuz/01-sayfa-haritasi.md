@@ -123,11 +123,14 @@ _Son doğrulama: 9 Aralık 2026._
   (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
   alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
   girilirse sayfa baştan yüklenir. İkinci adımda telefon yoksa **Kurtarma Kodu Gir** ile kurtarma kodu da geçer.
+- Aynı tarayıcının sekmeleri tek oturumu paylaşır. Panelin her isteği ekrandaki firmayı ve kişiyi söyler (`client.ts` › `screenAccountHeader`);
+  başka sekmede başka bir hesapla ya da firmayla giriş yapıldıysa sunucu eski sekmenin isteğini okumadan ve yazmadan reddeder (`ScreenAccount.cs` › `Matches`)
+  ve o sekmede **Başka Hesap Açıldı** penceresi çıkar: yeniden giriş yapan kaldığı yerden sürer, **Açık Hesaba Geç** sayfayı açık hesapla yeniler.
 - **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
   (`sign-out.ts` › `takeSignOutFailure`).
 - Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye
   (`client.ts` › `requestDeadline`, `fileTimeoutMs`, `csrfTimeoutMs`); sonra hata yazılır ve düğme yeniden basılır.
-- Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`).
+- Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`); çıkışta silinir, oturumu kendiliğinden dolan kişininki de sıradaki kişi girince silinir.
 - İki adımlı doğrulama, oturum listesi, giriş hız sınırları: 7.1.
 - Başka bir çalışma alanından gelen davet girişten sonra sorulur (7.5).
 

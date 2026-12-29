@@ -625,6 +625,37 @@ describe('a session that ends while the panel is open', () => {
     expect(host.textContent).not.toContain('Başka Mağaza')
   })
 
+  // The independent trial (29 Dec 2026): the tab went on working in the other account's workspace.
+  it('says that another account is open in the browser, holds the page, and gives way to that account on request', async () => {
+    leaving.count = 0
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount()
+    const workspace = await waitFor(() => shell(host))
+    server.hub = () => ({ status: 401, body: { code: 'SESSION_OF_ANOTHER_ACCOUNT' } })
+    const { hubApi } = await import('../shared/api')
+    await act(async () => { await hubApi('/orders/summary').catch(() => undefined) })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(dialog.textContent).not.toContain('Oturum doldu')
+    expect(shell(host)).toBe(workspace)
+    act(() => [...dialog.querySelectorAll('button')].find(item => item.textContent === 'Açık Hesaba Geç')!.click())
+    expect(leaving.count).toBe(1)
+    // The other person's session is not ended by this tab.
+    expect(server.calls.some(call => call.url === '/api/v1/auth/logout')).toBe(false)
+  })
+
+  it.each([['another person', { id: 'u2', displayName: 'Başka Kişi' }], ['another workspace', { tenantId: 't2', displayName: 'Başka Mağaza' }]])('never hands the open page to %s the session read names', async (_who, other) => {
+    server.me = [{ status: 200, body: active }]
+    const { host, client } = mount()
+    const workspace = await waitFor(() => shell(host))
+    server.me = [{ status: 200, body: { ...active, ...other } }]
+    await act(async () => { await client.refetchQueries({ queryKey: ['me'] }) })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    expect(dialog.textContent).toContain('Başka Hesap Açıldı')
+    expect(shell(host)).toBe(workspace)
+    expect(host.textContent).not.toContain(other.displayName)
+  })
+
   it('asks for the authenticator code in the same window when the account has one', async () => {
     server.me = [{ status: 200, body: active }]
     const { host } = mount()

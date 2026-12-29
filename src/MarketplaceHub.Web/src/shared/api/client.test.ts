@@ -1,9 +1,50 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError, backgroundPollInit, clientTimeoutCode, clientTimeoutMessage, fileTimeoutMs, hubApi, hubFile, hubPoll, onUnauthorized, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, stillRunningMessage, trackUserActivity } from './client'
+import { api, ApiRequestError, backgroundPollInit, clientTimeoutCode, clientTimeoutMessage, fileTimeoutMs, hubApi, hubFile, hubPoll, onUnauthorized, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, stillRunningMessage, trackUserActivity } from './client'
+import { setStorageScope } from '../storage-scope'
 
 const respond = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
 afterEach(() => { vi.unstubAllGlobals() })
+
+// The independent trial (29 Dec 2026): a tab left open as A read and wrote in B's workspace after B signed in in another tab.
+describe('the account on the screen', () => {
+  const sentAs = (fetchMock: ReturnType<typeof respond>) => (fetchMock.mock.calls as unknown as Array<[string, RequestInit?]>).map(([url, init]) => [url, new Headers(init?.headers).get('X-Screen-Account')])
+  afterEach(() => setStorageScope(null, null))
+
+  it('goes with every read, write and file, and with neither the sign-in nor the question who is signed in', async () => {
+    const fetchMock = respond(200, { token: 't' })
+    vi.stubGlobal('fetch', fetchMock)
+    onUnauthorized()
+    await hubApi('/before')
+    setStorageScope('tenant-a', 'user-a')
+    await hubApi('/orders')
+    await hubApi('/settings/shipping-label', { method: 'PUT', body: '{}' })
+    await hubFile('/reports/export')
+    await api('/logout', { method: 'POST' })
+    await api('/me')
+    await api('/login', { method: 'POST', body: '{}' })
+    await api('/mfa/challenge', { method: 'POST', body: '{}' })
+    const own = 'tenant-a:user-a'
+    expect(sentAs(fetchMock)).toEqual([['/api/v1/before', null], ['/api/v1/orders', own], ['/api/v1/auth/csrf', null], ['/api/v1/settings/shipping-label', own], ['/api/v1/reports/export', own],
+      ['/api/v1/auth/logout', own], ['/api/v1/auth/me', null], ['/api/v1/auth/login', null], ['/api/v1/auth/mfa/challenge', null]])
+  })
+
+  it('tells the app that the browser is signed in as someone else, and never sends the write again', async () => {
+    const fetchMock = respond(401, { code: 'SESSION_OF_ANOTHER_ACCOUNT', title: 'Başka hesap.' })
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ token: 't' })))
+    vi.stubGlobal('fetch', fetchMock)
+    onUnauthorized()
+    setStorageScope('tenant-a', 'user-a')
+    const handler = vi.fn()
+    const release = setUnauthorizedHandler(handler)
+    await expect(hubApi('/settings/shipping-label', { method: 'PUT', body: '{}', headers: { 'Idempotency-Key': 'k' } })).rejects.toMatchObject({ status: 401, code: 'SESSION_OF_ANOTHER_ACCOUNT' })
+    expect(handler.mock.calls).toEqual([[true]])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    onUnauthorized('AUTHENTICATION_REQUIRED')
+    expect(handler).toHaveBeenLastCalledWith(false)
+    release()
+  })
+})
 
 describe('hubApi and an ended session', () => {
   it('reports a 401 to the app once per request and still rejects the call', async () => {

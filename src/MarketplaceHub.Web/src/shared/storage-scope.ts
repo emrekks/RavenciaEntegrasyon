@@ -1,25 +1,37 @@
 // What one person saw in the panel (notification history, remembered tab counts) is kept in the browser under a key
 // of its tenant and user, so a colleague signing in on the same browser, or the same person in another tenant, never
-// sees it. Signing out removes it altogether.
+// sees it. Signing out removes it altogether, and so does the next person's sign-in after a session that ran out.
 let scope = 'anonymous'
 let tenant: string | null = null
+let hostWorkspace = false
 
 /** The scope of one tenant and user (`anonymous` when either is missing). */
 export function storageScopeOf(tenantId: string | null | undefined, userId: string | null | undefined) {
   return tenantId && userId ? `${tenantId}:${userId}` : 'anonymous'
 }
 
-export function setStorageScope(tenantId: string | null | undefined, userId: string | null | undefined) {
+/** host: Me.hostWorkspace, the installation's own workspace (a server that does not say serves no other). */
+export function setStorageScope(tenantId: string | null | undefined, userId: string | null | undefined, host = true) {
   const next = storageScopeOf(tenantId, userId)
   if (next === scope) return
   scope = next
   tenant = tenantId && userId ? tenantId : null
+  hostWorkspace = tenant !== null && host
+  if (!tenant) return
+  // A session that ran out was never signed out: what it kept for its own person goes when the next one signs in.
+  clearPersonalKeys(blockedOrMissing(() => localStorage), isOfAnother)
+  clearPersonalKeys(blockedOrMissing(() => sessionStorage), isOfAnother)
   // Claimed at sign-in, not when a page first asks: on a browser used before, the account that comes next is the one that used it.
-  if (tenant) claimDeviceCopies(tenant)
+  if (hostWorkspace) claimDeviceCopies(tenant)
 }
 
 export function currentStorageScope() {
   return scope
+}
+
+/** The tenant and user whose workspace this tab shows (X-Screen-Account, shared/api/client.ts); null before one is known. */
+export function screenAccount() {
+  return tenant ? scope : null
 }
 
 /** The browser-storage key of `base` for the signed-in tenant and user. */
@@ -33,8 +45,8 @@ export function tenantStorageKey(base: string) {
 }
 
 // What a browser kept before it was kept per account (label settings and templates, the Hızlı Güncelle choice, printed labels, price
-// assumptions) says nowhere whose it is. It belongs to the first account seen on the browser, and only that account sees it or
-// takes it over: the sender's name and address on another shop's label would be a leak. The key carries the templates' name because they had it first.
+// assumptions) says nowhere whose it is. Those copies are older than the first workspace opened for another shop, so only the installation's
+// own workspace may claim them, and only the account that claimed them first sees them or takes them over: the sender's name and address on another shop's label would be a leak. The key carries the templates' name because they had it first.
 const deviceCopiesOwnerKey = 'ravencia.shippingLabelTemplatesOwner'
 
 function claimDeviceCopies(tenantId: string): string | null {
@@ -44,9 +56,9 @@ function claimDeviceCopies(tenantId: string): string | null {
   } catch { return null }
 }
 
-/** Whether this browser's copies without a name are the signed-in tenant's; false before sign-in and when the store is blocked. */
+/** Whether this browser's copies without a name are the signed-in tenant's; false before sign-in, in another shop's workspace and when the store is blocked. */
 export function ownsDeviceCopies() {
-  return tenant !== null && claimDeviceCopies(tenant) === tenant
+  return tenant !== null && hostWorkspace && claimDeviceCopies(tenant) === tenant
 }
 
 // Every key that holds one person's view, removed at sign-out; the unscoped keys of earlier versions start with the same
@@ -88,7 +100,7 @@ export const personalStorageKeyPrefixes = [
 // sign-out: it records which labels this device printed (order ids and a format, no buyer data, a bounded recent list)
 // and only backs up the server's labelPrintedAt when the label-printed call failed (label-printed.ts); clearing it would
 // drop that backup for the next person at the same packing desk. It carries the tenant in its key, so another shop's list is
-// never read; the price window's last commission and cargo carry tenant and user.
+// never read; the price window's last commission and cargo carry tenant and user, and go when another shop signs in (shopFigureKeyPrefix).
 export const deviceStorageKeyPrefixes = [
   'ravencia.sidebarPinned', 'ravencia.rememberedEmail', 'ravencia.rememberMe', 'ravencia.visualTheme',
   'ravencia.shippingLabelSettings', 'ravencia.shippingLabelTemplates', 'ravencia.printedShippingLabels',
@@ -104,6 +116,8 @@ export const deviceStorageKeyPrefixes = [
 ] as const
 
 const personalKeyPrefixes: readonly string[] = personalStorageKeyPrefixes
+// Fiyat Hesapla's last figures outlast a sign-out, for the same person's next sign-in, but not another shop's.
+const shopFigureKeyPrefix = 'rv.priceSuggestion.assumptions'
 
 type ClearableStorage = Pick<Storage, 'length' | 'key' | 'removeItem'>
 
@@ -121,13 +135,17 @@ function blockedOrMissing(read: () => Storage): ClearableStorage | null {
   try { return read() } catch { return null }
 }
 
-function clearPersonalKeys(storage: ClearableStorage | null) {
+const startsPersonal = (key: string) => personalKeyPrefixes.some(prefix => key.startsWith(prefix))
+/** A key named for another tenant or user than the signed-in one. */
+const isOfAnother = (key: string) => key.includes('@') && (startsPersonal(key) ? !key.endsWith(`@${scope}`) : key.startsWith(shopFigureKeyPrefix) && !key.includes(`@${tenant}:`))
+
+function clearPersonalKeys(storage: ClearableStorage | null, unwanted = startsPersonal) {
   if (!storage) return
   try {
     const keys: string[] = []
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index)
-      if (key && personalKeyPrefixes.some(prefix => key.startsWith(prefix))) keys.push(key)
+      if (key && unwanted(key)) keys.push(key)
     }
     for (const key of keys) storage.removeItem(key)
   } catch {

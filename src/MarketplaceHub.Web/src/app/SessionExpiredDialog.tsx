@@ -33,7 +33,9 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery
   return 'Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
 }
 
-export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () => void }) {
+// elsewhere: the session did not end, another tab of this browser signed in as someone else or into another workspace. Nothing of this
+// page can be saved there; signing in again as this person takes the browser back, the other button opens the account that is signed in.
+export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me: Me; elsewhere?: boolean; onResumed: () => void }) {
   const client = useQueryClient()
   const [step, setStep] = useState<'password' | 'code'>('password')
   // The phone is not always at hand: a recovery code opens the session here too, as on the sign-in screen (39-5).
@@ -78,19 +80,21 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
 
   async function leave() {
     setLeaving(true)
+    if (elsewhere) { leaveForAnotherAccount(client); return }
     await signOut()
   }
 
-  return <RrModal title="Oturum Doldu" crumb="Güvenli Erişim" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
+  return <RrModal title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
     foot={
       <>
         <span className="rr-note" />
-        <button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void leave()}>{leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button>
+        <button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void leave()}>{elsewhere ? 'Açık Hesaba Geç' : leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button>
         <button type="submit" form="session-expired-form" className="rr-btn rr-primary" disabled={busy || leaving}>{busy ? 'Doğrulanıyor…' : step === 'password' ? 'Giriş Yap' : 'Doğrula'}</button>
       </>
     }>
     <form id="session-expired-form" className="rv-session-expired-form" onSubmit={event => void submit(event)}>
-      <p id="session-expired-text">Oturum doldu, yeniden giriş yapın. Açık sayfanız ve kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor; giriş yapınca kaldığınız yerden devam edersiniz.</p>
+      {elsewhere ? <p id="session-expired-text">Bu tarayıcıda başka bir hesapla ya da firmayla giriş yapıldı; bu sayfada artık kayıt yapılamaz. Bu hesapla devam etmek için yeniden giriş yapın: kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor.</p>
+        : <p id="session-expired-text">Oturum doldu, yeniden giriş yapın. Açık sayfanız ve kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor; giriş yapınca kaldığınız yerden devam edersiniz.</p>}
       <label className="rr-fld"><small>E-Posta</small><input className="rr-in" type="email" name="email" value={me.email} readOnly autoComplete="username" /></label>
       {step === 'password'
         ? <label className="rr-fld"><small>Parola</small><input key="password" className="rr-in" type="password" name="password" required autoComplete="current-password" ref={focusOnMount} /></label>

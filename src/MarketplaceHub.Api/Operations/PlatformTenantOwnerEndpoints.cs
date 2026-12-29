@@ -1,6 +1,7 @@
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Api.Settings;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -38,7 +39,7 @@ public static class PlatformTenantOwnerEndpoints
         TimeProvider time)
     {
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
-        var (displayName, shortName) = (request.DisplayName?.Trim() ?? string.Empty, request.ShortName?.Trim() ?? string.Empty);
+        var (displayName, shortName) = (TypedName.Clean(request.DisplayName), request.ShortName?.Trim() ?? string.Empty);
         if (displayName.Length is 0 or > PlatformTenantOwnerService.NameLength) return Invalid($"Çalışma alanının adı 1-{PlatformTenantOwnerService.NameLength} karakter olmalıdır.");
         if (!PlatformTenantOwnerService.IsCode(shortName)) return Invalid("Kısa ad 3-40 karakter olmalı; yalnız küçük harf (a-z), rakam ve aralarda tek tire içerebilir.");
         if (Owner(request.OwnerName, request.OwnerEmail) is not { } owner) return Invalid(OwnerMessage);
@@ -93,7 +94,7 @@ public static class PlatformTenantOwnerEndpoints
     private const string OwnerMessage = "Sahibin adını (en çok 160 karakter) ve geçerli bir e-posta adresini yazın.";
 
     private static PlatformOwner? Owner(string? name, string? email) =>
-        (name?.Trim(), email?.Trim()) is ({ Length: > 0 and <= PlatformTenantOwnerService.NameLength } ownerName, { } ownerEmail) && UserManagementEndpoints.IsEmail(ownerEmail) ? new(ownerName, ownerEmail) : null;
+        (TypedName.Clean(name), email?.Trim()) is ({ Length: > 0 and <= PlatformTenantOwnerService.NameLength } ownerName, { } ownerEmail) && UserManagementEndpoints.IsEmail(ownerEmail) ? new(ownerName, ownerEmail) : null;
 
     private static IResult Given(PlatformOwnerResult given) => Results.Ok(new OwnerGivenView(given.TenantId, given.Invited, given.Password));
 

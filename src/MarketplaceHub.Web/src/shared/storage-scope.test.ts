@@ -25,8 +25,34 @@ describe('per-person browser storage', () => {
     expect(readNotificationHistory()).toHaveLength(0)
 
     setStorageScope('tenant-a', 'user-1')
-    expect(readNotificationHistory()).toHaveLength(1)
     expect(scopedStorageKey('rv-tab-counts:Soru durumu')).toBe('rv-tab-counts:Soru durumu@tenant-a:user-1')
+  })
+
+  // The independent trial (29 Dec 2026): a session that ran out was never signed out, and its person's keys stayed for good.
+  it('the next person’s sign-in removes what the earlier one left, and keeps its own', () => {
+    setStorageScope('tenant-a', 'user-1')
+    localStorage.setItem('rv-tab-counts:Siparişler@tenant-a:user-1', '{}')
+    sessionStorage.setItem('rv-answer-drafts@tenant-a:user-1', '{}')
+    localStorage.setItem('rv.priceSuggestion.assumptions.v2@tenant-a:user-1', '{}')
+    localStorage.setItem('rv-sort:orders@tenant-a:user-1', 'x')
+    const left = () => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(key => key.includes('@'))
+    setStorageScope(null, null)
+    setStorageScope('tenant-a', 'user-1')
+    expect(left()).toHaveLength(4)
+
+    // A colleague in the same shop: the person's own keys go, the price window's figures stay for the next time.
+    setStorageScope('tenant-a', 'user-2')
+    expect(left().sort()).toEqual(['rv-sort:orders@tenant-a:user-1', 'rv.priceSuggestion.assumptions.v2@tenant-a:user-1'])
+    setStorageScope('tenant-b', 'user-1')
+    expect(left()).toEqual(['rv-sort:orders@tenant-a:user-1'])
+    sessionStorage.clear()
+  })
+
+  it('gives another shop none of the copies without a name, also when it signs in first', () => {
+    setStorageScope('tenant-b', 'user-1', false)
+    expect(ownsDeviceCopies()).toBe(false)
+    setStorageScope('tenant-a', 'user-1')
+    expect(ownsDeviceCopies()).toBe(true)
   })
 
   it('gives the copies without a name to the first account signed in on the browser, for good', () => {

@@ -3,9 +3,10 @@ import { useQueryClient, type Query } from '@tanstack/react-query'
 import type { HubConnection } from '@microsoft/signalr'
 import { RecentOperationEventIds } from '../operations-event-deduplication'
 import { RealtimeInvalidationThrottle, realtimeInvalidationsFor, skipsRealtimeRefetch, type RealtimeEvent } from '../realtime-query-keys'
-import { onUnauthorized } from '../../shared/api/client'
+import { onUnauthorized, screenAccountHeader } from '../../shared/api/client'
 import { queryKeys } from '../../shared/api/query-keys'
 import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
+import { screenAccount } from '../../shared/storage-scope'
 import { installRealtimeCatchUp } from '../realtime-catch-up'
 
 /** How long after an order change the bell looks again for its "Yeni Sipariş" notice (written when the read ends). */
@@ -88,8 +89,10 @@ export function useOperationsRealtime(enabled: boolean) {
     const build = async () => {
       const signalR = await loadSignalR()
       signedOut = error => error instanceof signalR.HttpError && (error.statusCode === 401 || error.statusCode === 403)
+      // Asked at each connect and reconnect: the browser may hold another account's session by then (screenAccountHeader).
+      const account = screenAccount()
       const built = new signalR.HubConnectionBuilder()
-        .withUrl('/hubs/operations')
+        .withUrl('/hubs/operations', account ? { headers: { [screenAccountHeader]: account } } : {})
         .withAutomaticReconnect([0, 1000, 3000, 10_000])
         .configureLogging(signalR.LogLevel.Warning)
         .build()

@@ -144,7 +144,7 @@ public static class UserManagementEndpoints
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
         var email = request.Email?.Trim() ?? string.Empty;
-        var displayName = request.DisplayName?.Trim() ?? string.Empty;
+        var displayName = TypedName.Clean(request.DisplayName);
         if (!IsEmail(email)) return Invalid("Geçerli bir e-posta adresi girin.");
         if (displayName.Length is 0 or > 160) return Invalid("Ad Soyad 1-160 karakter olmalıdır.");
         if (ParseRole(request.Role) is not { } role) return Invalid("Geçerli bir rol seçin.");

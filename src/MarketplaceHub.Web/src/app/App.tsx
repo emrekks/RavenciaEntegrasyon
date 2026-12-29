@@ -425,6 +425,10 @@ export function App() {
     // Another tab signed this browser into another account or workspace: nothing is drawn, the page loads afresh.
     const held = heldMe.current
     if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) { leaveForAnotherAccount(client); return new Promise<Me>(() => undefined) }
+    // The same without the window: the open page is never handed to the other account, it waits behind the window. A session at a
+    // sign-in step of the same person (a changed password asks for the code again) names no workspace and goes on as before.
+    const shown = client.getQueryData<Me>(queryKeys.me())
+    if (shown?.state === 'ACTIVE' && shown.tenantId && (current.id !== shown.id || current.tenantId && current.tenantId !== shown.tenantId)) { endSession(shown, true); return shown }
     confirmQuerySnapshotScope(client, current.tenantId, current.id)
     if (current.state === 'ACTIVE' && current.tenantId) touchSessionHint(); else forgetSessionHint()
     return current
@@ -433,24 +437,30 @@ export function App() {
   // (scan 25 Nov 2026, D-7): open forms keep what they hold in memory and signing in again there continues the work;
   // it used to give way to the sign-in screen, and every unsaved edit was lost.
   const [expiredMe, setExpiredMe] = useState<Me | null>(null)
+  // Not ended but someone else's: the browser is signed in as another account or in another workspace.
+  const [elsewhere, setElsewhere] = useState(false)
   // Held: no request leaves for the API (setSessionHold) until the same person has signed in again.
   const holdWorkspace = useCallback((current: Me) => { heldMe.current ??= current; setSessionHold(true); setExpiredMe(previous => previous ?? current) }, [])
-  const resumeWorkspace = useCallback(() => { heldMe.current = null; setSessionHold(false); setExpiredMe(null) }, [])
-  // The session read itself heard 401 (a refetch on focus): the same window, held until the person signs in again.
-  const sessionReadSignedOut = me.isError && isSignedOut(me.error) && me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId)
-  useEffect(() => { if (sessionReadSignedOut && me.data) holdWorkspace(me.data) }, [sessionReadSignedOut, me.data, holdWorkspace])
-  useEffect(() => setUnauthorizedHandler(() => {
-    const current = client.getQueryData<Me>(queryKeys.me())
-    if (!current || current.state !== 'ACTIVE') return
-    // Signed in without a workspace: there is no unfinished work to hold, so the session is read again and the sign-in form shows.
-    if (!current.tenantId) { void client.invalidateQueries({ queryKey: queryKeys.me() }); return }
+  const resumeWorkspace = useCallback(() => { heldMe.current = null; setSessionHold(false); setExpiredMe(null); setElsewhere(false) }, [])
+  const endSession = useCallback((current: Me, otherAccount: boolean) => {
     // Nothing of the ended session stays in, or is written again to, this tab's reload snapshot until the next sign-in, and
     // the next load does not ask for its answers before the sign-in check.
     clearQuerySnapshot()
     forgetSessionHint()
     void client.cancelQueries({ predicate: query => query.queryKey[0] !== 'me' })
+    if (otherAccount) setElsewhere(true)
     holdWorkspace(current)
-  }), [client, holdWorkspace])
+  }, [client, holdWorkspace])
+  // The session read itself heard 401 (a refetch on focus): the same window, held until the person signs in again.
+  const sessionReadSignedOut = me.isError && isSignedOut(me.error) && me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId)
+  useEffect(() => { if (sessionReadSignedOut && me.data) holdWorkspace(me.data) }, [sessionReadSignedOut, me.data, holdWorkspace])
+  useEffect(() => setUnauthorizedHandler(otherAccount => {
+    const current = client.getQueryData<Me>(queryKeys.me())
+    if (!current || current.state !== 'ACTIVE') return
+    // Signed in without a workspace: there is no unfinished work to hold, so the session is read again and the sign-in form shows.
+    if (!current.tenantId) { void client.invalidateQueries({ queryKey: queryKeys.me() }); return }
+    endSession(current, otherAccount)
+  }), [client, endSession])
   // A write that got no answer in 90 s may still have gone through (WEB-ALTYAPI-11): the screens read what the server
   // holds again; the write itself is never sent again by the panel.
   useEffect(() => setWriteTimeoutHandler(() => { void client.invalidateQueries({ refetchType: 'active' }) }), [client])
@@ -472,7 +482,7 @@ export function App() {
   // The session ended under an open workspace (a request, or the session read itself, heard 401): it stays, with the window.
   const resumeMe = expiredMe ?? (sessionReadSignedOut ? me.data ?? null : null)
   // One tree shape with and without the window, so the workspace (and every form in it) is never mounted afresh.
-  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />{expired && <SessionExpiredDialog me={current} onResumed={resumeWorkspace} />}</>
+  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />{expired && <SessionExpiredDialog me={current} elsewhere={elsewhere} onResumed={resumeWorkspace} />}</>
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
@@ -480,7 +490,7 @@ export function App() {
   if (me.isError) return isSignedOut(me.error) ? signIn('login') : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
-  setStorageScope(me.data.tenantId, me.data.id)
+  setStorageScope(me.data.tenantId, me.data.id, me.data.hostWorkspace !== false)
   setWorkspaceName(me.data.workspaceName)
   if (me.data.state === 'REVOKED') return signIn('login', sessionExpiredNotice)
   if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')

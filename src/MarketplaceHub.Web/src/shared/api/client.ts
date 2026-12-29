@@ -7,12 +7,14 @@ export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
 import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
 import { noteWriteEnded } from './writes'
+import { screenAccount } from '../storage-scope'
 
 let csrfToken: string | null = null
 
 // The session ended while the panel was open (idle timeout, revoked elsewhere, server restart). The app registers one
 // handler that swaps the workspace for the sign-in screen; every request that hears 401 reports it once.
-type UnauthorizedHandler = () => void
+// elsewhere: the browser is signed in, as another account or in another workspace than this screen shows (screenAccountHeader, below).
+type UnauthorizedHandler = (elsewhere: boolean) => void
 let unauthorizedHandler: UnauthorizedHandler | null = null
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   unauthorizedHandler = handler
@@ -25,10 +27,17 @@ let sessionHold = false
 export function setSessionHold(held: boolean) { sessionHold = held }
 const sessionHeldError = () => new ApiRequestError('Oturum doldu; yeniden giriş yapın.', 401, 'AUTHENTICATION_REQUIRED')
 
-export function onUnauthorized() {
+export function onUnauthorized(code?: string) {
   csrfToken = null
-  unauthorizedHandler?.()
+  unauthorizedHandler?.(code === otherAccountCode)
 }
+
+// The browser's tabs share one session cookie. A tab left open as A would go on reading and writing in B's workspace once B signs in
+// in another tab, so every request says whose screen it comes from; the server (ScreenAccount) refuses a session of anyone else before
+// it reads or writes. The requests that ask who is signed in, or sign someone in, belong to no screen.
+export const screenAccountHeader = 'X-Screen-Account'
+export const otherAccountCode = 'SESSION_OF_ANOTHER_ACCOUNT'
+const accountlessRequests = new Set(['/api/v1/auth/me', '/api/v1/auth/login', '/api/v1/auth/mfa/challenge'])
 
 // Client errors that a repeat of the same request cannot fix: signed out, not allowed, gone, stale version, invalid.
 const permanentStatuses = new Set([401, 403, 404, 412, 422])
@@ -39,7 +48,7 @@ export function isPermanentRequestError(error: unknown) {
 // A 401 means "signed out" only when the server says so. A wrong password or code in an authenticator change
 // (REAUTHENTICATION_FAILED, SECOND_FACTOR_FAILED) is a 401 too, but the session is still valid and the screen that asked
 // shows the error.
-const signedOutCodes = new Set(['AUTHENTICATION_REQUIRED', 'MFA_ATTEMPTS_EXCEEDED'])
+const signedOutCodes = new Set(['AUTHENTICATION_REQUIRED', 'MFA_ATTEMPTS_EXCEEDED', otherAccountCode])
 export function isSignedOutProblem(status: number, code: string | undefined) {
   return status === 401 && (code === undefined || signedOutCodes.has(code))
 }
@@ -108,6 +117,8 @@ async function fetchWithCsrf(url: string, init?: RequestInit, refusedToken?: str
   if (early) return early
   const token = mutating ? await csrf(refusedToken) : undefined
   if (token) headers.set('X-CSRF-TOKEN', token)
+  const account = accountlessRequests.has(url) ? null : screenAccount()
+  if (account) headers.set(screenAccountHeader, account)
   if (init?.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const changesBefore = passwordChanges
   const sent = fetch(url, { ...init, headers, credentials: 'same-origin' })
@@ -292,7 +303,7 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
     const { response, resent } = await fetchThroughRestart(`/api/v1${path}`, automaticReadInit(requestInit))
     if (!response.ok) {
       const problem = await response.json().catch(() => ({})) as ApiProblem
-      if (isSignedOutProblem(response.status, problem.code)) onUnauthorized()
+      if (isSignedOutProblem(response.status, problem.code)) onUnauthorized(problem.code)
       const message = response.status === 409 && problem.code === 'IDEMPOTENCY_IN_PROGRESS' ? stillRunningMessage : problemMessage(problem, response.status)
       const refusal = new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
       if (resent) refusal.resent = true
@@ -334,7 +345,7 @@ async function readFile(path: string, init: RequestInit) {
   const response = await fetchWithCsrf(`/api/v1${path}`, automaticReadInit(init))
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as ApiProblem
-    if (isSignedOutProblem(response.status, problem.code)) onUnauthorized()
+    if (isSignedOutProblem(response.status, problem.code)) onUnauthorized(problem.code)
     throw new ApiRequestError(problemMessage(problem, response.status), response.status, problem.code, problem.fieldErrors, problem.tenants)
   }
   const disposition = response.headers.get('Content-Disposition') ?? ''

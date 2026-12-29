@@ -181,6 +181,14 @@ describe('PriceSuggestionDialog costs', () => {
     expect(document.querySelector('button.title-hint[aria-label="Komisyon Oranı (%) hakkında"]')).toBeNull()
   })
 
+  it('starts empty in another workspace: the usual figures are the installation’s own shop’s', async () => {
+    client.setQueryData(queryKeys.me(), { hostWorkspace: false })
+    await open()
+    for (const label of ['Hedef Kâr Oranı (%)', 'Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺ ya da %)'])
+      expect([label, [...document.querySelectorAll<HTMLLabelElement>('.price-suggestion-modal label')].find(item => item.textContent === label) && (label.startsWith('Hedef') ? document.querySelector<HTMLInputElement>('.price-suggestion-fields > label:nth-child(2) input')!.value : box(label).value)]).toEqual([label, ''])
+    expect(button('Fiyatı Uygula').disabled).toBe(true)
+  })
+
   // L41-10: the hint says N11 %2 and PttAVM %1,5, and the box took lira only.
   it('takes the service fee as a share of the price', async () => {
     const base = { cost: 200, targetRate: 65, basis: 'cost', commissionRate: 21.5, cargo: 100, serviceFee: 0, vatRate: 20, vatIncluded: true } as const
