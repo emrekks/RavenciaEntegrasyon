@@ -196,6 +196,56 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
     }
 
+    // The permit for automatic price and stock sending: given for a reason and with the password asked again; taken back, it switches off what was on.
+    [PostgreSqlFact]
+    public async Task TheAutomaticSendingIsPermitted_AndTakenBackWithWhatWasOn()
+    {
+        var other = await SeedOtherAsync();
+        var (client, csrf, codes) = await AdministratorAsync(fixture);
+        using (client)
+        {
+            async Task<(HttpStatusCode Status, string? Code)> PutAsync(Guid tenant, bool permitted, object? credentials)
+            {
+                var (password, recoveryCode) = credentials is int code ? (ApiEndToEndFixture.Password, codes[code]) : ("yanlış", null);
+                using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Tenants}/{tenant}/automatic-writes", csrf, new { permitted, reason = "Stokları doğru", password, recoveryCode }));
+                return (response.StatusCode, response.IsSuccessStatusCode ? null : (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString());
+            }
+            async Task<(bool Permitted, int Open)> StateAsync()
+            {
+                var state = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("automaticWrites");
+                return (state.GetProperty("permittedAt").ValueKind != JsonValueKind.Null, state.GetProperty("openStores").GetInt32());
+            }
+
+            Assert.Equal((false, 0), await StateAsync());
+            Assert.NotEqual(HttpStatusCode.NoContent, (await PutAsync(other.Tenant, true, null)).Status);
+            Assert.Equal((false, 0), await StateAsync());
+            Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await PutAsync(Guid.CreateVersion7(), true, 0));
+            Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(other.Tenant, true, 1)).Status);
+            Assert.Equal((true, 0), await StateAsync());
+
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var store = await db.PlatformConnections.Where(row => row.TenantId == other.Tenant).Select(row => row.Id).FirstAsync();
+                foreach (var type in new[] { "PRICE_WRITE", "STOCK_WRITE", "SHIPMENT_WRITE" })
+                    db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = other.Tenant, ConnectionId = store, ResourceType = type, Enabled = true, Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((true, 1), await StateAsync());
+            Assert.Equal(HttpStatusCode.NoContent, (await PutAsync(other.Tenant, false, 2)).Status);
+            Assert.Equal((false, 0), await StateAsync());
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+                Assert.Equal(["SHIPMENT_WRITE"], await scope.ServiceProvider.GetRequiredService<AppDbContext>().ConnectionSyncPolicies.Where(row => row.TenantId == other.Tenant && row.Enabled).Select(row => row.ResourceType).ToListAsync());
+            var history = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("history").EnumerateArray().Select(entry => entry.GetProperty("action").GetString()!).ToList();
+            Assert.Equal([TenantLifecycleService.AutomaticWritesWithdrawnAction, TenantLifecycleService.AutomaticWritesPermittedAction], history);
+
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), other.Tenant);
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_WITHOUT_PERMIT"), await PutAsync(other.Tenant, true, 3));
+            Assert.Equal(JsonValueKind.Null, (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("automaticWrites").ValueKind);
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.ForgetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), other.Tenant);
+        }
+    }
+
     private static async Task<string?> StateOfAsync(HttpClient client, Guid tenant) =>
         (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("tenant").GetProperty("state").GetString();
 

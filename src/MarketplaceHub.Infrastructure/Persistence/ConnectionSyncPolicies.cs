@@ -78,6 +78,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
                     .Select(group => new { ResourceType = group.Key, FetchedAt = group.Max(x => x.FetchedAt) })
                     .ToDictionaryAsync(x => x.ResourceType, x => x.FetchedAt, cancellationToken)
                 : new Dictionary<string, DateTimeOffset>());
+        var automaticWritesPermitted = !policies.Any(x => AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.ResourceType)) || await AutomaticWritePermit.IsGivenAsync(db, tenantId, cancellationToken);
         var rows = policies.Select(x =>
         {
             var cursor = PolicyCursor(x.ResourceType, cursors);
@@ -126,7 +127,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
                 cursor?.LastUpdatedCount ?? 0, cursor?.LastSkippedCount ?? 0, cursor?.LastFailedCount ?? 0, cursor?.LastRetryCount ?? 0,
                 cursor?.LastRateLimitCount ?? 0, gap.Status, gap.Days, requiresExternalWrites, cursor?.LastDurationMs, connectionBacklog?.Count ?? 0,
                 connectionBacklog?.OldestCreatedAt, manualReviewCount, deadJobCount24h, cursor?.LastCursorAdvancedAt, cursor?.CursorStagnantSince,
-                cursorProgress, cadence);
+                cursorProgress, cadence, NeedsPermit: !automaticWritesPermitted && AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.ResourceType));
         }).ToList();
         return ServiceResult<IReadOnlyList<SyncPolicyView>>.Ok(rows);
     }
@@ -243,6 +244,8 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (normalized == CargoInfo && expectedVersion is null) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
+        if (command.Enabled && AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) && !await AutomaticWritePermit.IsGivenAsync(db, tenantId, cancellationToken))
+            return ServiceResult<StagedSyncPolicy>.Fail(AutomaticWritePermit.MissingCode, AutomaticWritePermit.MissingMessage, 403);
         if (command.Enabled && connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var requiredCapability = normalized switch

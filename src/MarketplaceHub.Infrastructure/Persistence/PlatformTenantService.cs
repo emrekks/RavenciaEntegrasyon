@@ -76,8 +76,14 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             [.. queue.OrderBy(entry => entry.Status).Select(entry => new PlatformTenantQueue(JobOperationsService.Wire(entry.Status), entry.Count))],
             [.. errors.GroupBy(error => CodeOnly(error.Code)!, StringComparer.Ordinal).Select(group => new PlatformTenantError(group.Key, group.Sum(error => error.Count), group.Max(error => error.LastAt)))
                 .OrderByDescending(error => error.Count).ThenBy(error => error.Code, StringComparer.Ordinal).Take(ErrorCodes)],
-            history);
+            await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) ? null : await AutomaticWritesAsync(db, tenantId, cancellationToken), history);
     }
+
+    private static async Task<PlatformTenantAutomaticWrites> AutomaticWritesAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        new(await AutomaticWritePermit.Row(db, tenantId).Select(setting => (DateTimeOffset?)setting.UpdatedAt).SingleOrDefaultAsync(cancellationToken),
+            await db.ConnectionSyncPolicies.AsNoTracking().Where(policy => policy.TenantId == tenantId && policy.Enabled
+                    && (policy.ResourceType == MarketplaceExternalWritePolicies.Price || policy.ResourceType == MarketplaceExternalWritePolicies.Stock))
+                .Select(policy => policy.ConnectionId).Distinct().CountAsync(cancellationToken));
 
     private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
 
@@ -112,6 +118,28 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             TenantReopenResult.BeingDeleted => PlatformTenantChange.BeingDeleted,
             _ => PlatformTenantChange.Already
         };
+    }
+
+    // Whether the workspace may switch its automatic price and stock sending on (AutomaticWritePermit). Taking the permit back also switches off what is on and
+    // cancels what waits to be sent, in the same save (StopAllAutomaticWritesAsync); its stock then changes on no marketplace until somebody sends it by hand.
+    public async Task<PlatformTenantChange> PermitAutomaticWritesAsync(Guid tenantId, bool permitted, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (!await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionStartedAt == null, cancellationToken)) return PlatformTenantChange.NotFound;
+        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return PlatformTenantChange.Host;
+        var settings = scope.ServiceProvider.GetRequiredService<TenantSettingStore>();
+        var given = await settings.FindForWriteAsync(tenantId, AutomaticWritePermit.SettingKey, cancellationToken);
+        if (given is not null == permitted) return PlatformTenantChange.Already;
+        TenantLifecycleService.Audit(db, tenantId, actorUserId, permitted ? TenantLifecycleService.AutomaticWritesPermittedAction : TenantLifecycleService.AutomaticWritesWithdrawnAction, reason, correlationId, timeProvider.GetUtcNow());
+        if (permitted)
+        {
+            settings.Put(null, tenantId, AutomaticWritePermit.SettingKey, "true");
+            return await settings.TrySaveAsync(cancellationToken) ? PlatformTenantChange.Done : PlatformTenantChange.Already;
+        }
+        db.TenantSettings.Remove(given!);
+        await scope.ServiceProvider.GetRequiredService<IPriceStockMonitorService>().StopAllAutomaticWritesAsync(tenantId, actorUserId, correlationId, cancellationToken);
+        return PlatformTenantChange.Done;
     }
 
     // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
@@ -161,7 +189,7 @@ public static class PlatformTenantStates
     public const string ReadingOrders = "READING_ORDERS";
 }
 
-public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff }
+public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff, Host }
 
 // Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
 // workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
@@ -174,5 +202,8 @@ public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset?
 public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
 public sealed record PlatformTenantOwner(Guid UserId, string DisplayName, string Email, bool LockedOut, bool PasswordChangePending, bool MfaEnabled, DateTimeOffset? LastLoginAt);
 public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt, string? Code);
+// PermittedAt: since when the workspace may switch its automatic price and stock sending on; null: it may not. OpenStores: how many of its stores have it on.
+public sealed record PlatformTenantAutomaticWrites(DateTimeOffset? PermittedAt, int OpenStores);
+// AutomaticWrites: null for the installation's own workspace, which needs no permit.
 public sealed record PlatformTenantDetail(PlatformTenantRow Tenant, TenantPackageView? Package, IReadOnlyList<PlatformTenantOwner> Owners, IReadOnlyList<PlatformTenantInvitedOwner> InvitedOwners,
-    IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, IReadOnlyList<PlatformTenantEvent> History);
+    IReadOnlyList<PlatformTenantStore> Stores, IReadOnlyList<PlatformTenantQueue> Queue, IReadOnlyList<PlatformTenantError> Errors, PlatformTenantAutomaticWrites? AutomaticWrites, IReadOnlyList<PlatformTenantEvent> History);

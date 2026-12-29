@@ -260,6 +260,7 @@ public sealed class ExternalWriteGroupPostgreSqlTests(PostgreSqlTenantIsolationF
         var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", Version = 1 };
         await using var seed = fixture.CreateContext();
         seed.Tenants.Add(tenant);
+        seed.TenantSettings.Add(AutomaticWritePermitPostgreSqlTests.Of(tenant.Id));
         seed.PlatformConnections.Add(connection);
         seed.ConnectionSyncPolicies.AddRange(
             new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = MarketplaceExternalWritePolicies.Price, IntervalSeconds = 0, Enabled = false, Version = priceVersion },

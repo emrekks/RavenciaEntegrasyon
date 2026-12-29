@@ -14,12 +14,14 @@ namespace MarketplaceHub.Api.Operations;
 //   GET  /api/v1/platform/tenants/{id}          its stores, queue, error codes and what was done to it
 //   POST /api/v1/platform/tenants/{id}/close    Kapat (TenantLifecycleService.CloseAsync)
 //   POST /api/v1/platform/tenants/{id}/reopen   Aktif Et (TenantLifecycleService.ReopenAsync)
-// Closing and reopening ask for the password (and the code) again. The same work from the server: PlatformTenantCommands.
+//   PUT  /api/v1/platform/tenants/{id}/automatic-writes  whether it may switch its automatic price and stock sending on; taking it back switches off what is on
+// All but the reading ask for the password (and the code) again. The same work from the server: PlatformTenantCommands.
 public static class PlatformTenantEndpoints
 {
     public const int ReasonLength = 512;
 
     public sealed record ChangeRequest(string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
+    public sealed record AutomaticWritesRequest(bool Permitted, string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
 
     public static IEndpointRouteBuilder MapPlatformTenantEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -35,6 +37,11 @@ public static class PlatformTenantEndpoints
                 IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
                 ChangeAsync(request, http, users, protection, totp, hasher, time, (actor, reason) => tenants.ReopenAsync(id, actor, reason, http.TraceIdentifier, http.RequestAborted)))
             .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("reopens a closed workspace; a repeat finds it open and changes nothing").Produces(StatusCodes.Status204NoContent);
+        group.MapPut("/{id:guid}/automatic-writes", (Guid id, AutomaticWritesRequest request, PlatformTenantService tenants, HttpContext http, UserManager<ApplicationUser> users,
+                IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+                ChangeAsync(new(request.Reason, request.Password, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time,
+                    (actor, reason) => tenants.PermitAutomaticWritesAsync(id, request.Permitted, actor, reason, http.TraceIdentifier, http.RequestAborted)))
+            .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the permit; a repeat finds it set and changes nothing").Produces(StatusCodes.Status204NoContent);
         return endpoints;
     }
 
@@ -57,6 +64,7 @@ public static class PlatformTenantEndpoints
         PlatformTenantChange.NotClosed => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_CLOSED", "Önce çalışma alanını kapatın.", 409),
         PlatformTenantChange.WrongName => ApiProblems.Of(null, "PLATFORM_TENANT_NAME_MISMATCH", "Firma adını listede göründüğü gibi yazın.", 400),
         PlatformTenantChange.DeletionIsOff => ApiProblems.Of(null, "PLATFORM_TENANT_DELETION_OFF", "Kalıcı silme bu kurulumda henüz kapalı.", 409),
+        PlatformTenantChange.Host => ApiProblems.Of(null, "PLATFORM_TENANT_WITHOUT_PERMIT", "Kendi çalışma alanınız izne bağlı değildir.", 409),
         _ => Results.NoContent()
     };
 }

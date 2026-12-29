@@ -14,7 +14,7 @@ import { platformLogoClass, platformLogoSource } from '../../../shared/platform-
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { instantNotificationsQueryKey, instantNotificationStateLabel, type InstantNotificationStatus } from '../instant-notification-status'
 import { titleTr } from '../../../shared/ui/rr-components'
-import { externalWriteEvidenceState, externalWriteGroupState } from '../external-write-group-state'
+import { externalWriteEvidenceState, externalWriteGroupState, externalWritePermitState } from '../external-write-group-state'
 import { PanelPriceOffersLine } from './PanelPriceOffersLine'
 import { WriteHoldNotice } from './WriteHoldNotice'
 import { panelPriceOfferNotice, panelPriceOffersPath, panelPriceOffersQueryKey, type PanelPriceOfferPreview } from './panel-price-offers'
@@ -412,7 +412,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
   const externalWriteGroupStatus = (externalGroup: typeof externalWriteGroups[number]) => {
     const policies = visibleSyncPolicies.filter(policy => externalGroup.resourceTypes.includes(policy.resourceType))
     const requiredCapabilities = externalGroup.capabilityCodes?.map(code => ({ code, capability: capabilities.data?.find(value => value.code === code) })) ?? []
-    const evidence = externalWriteEvidenceState(requiredCapabilities.map(value => ({ code: value.code, ...value.capability })), externalWritePlatform, capabilities.isLoading)
+    const evidence = externalWritePermitState(policies, externalWriteEvidenceState(requiredCapabilities.map(value => ({ code: value.code, ...value.capability })), externalWritePlatform, capabilities.isLoading))
     const state = externalWriteGroupState(policies, item.externalWritesEnabled, evidence.blocked, capabilities.isLoading, evidence.label)
     return { policies, evidence, state, label: syncPolicies.isLoading ? 'Yükleniyor' : syncPolicies.isError ? 'Okunamadı' : state.label }
   }

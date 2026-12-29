@@ -37,6 +37,7 @@ export const roomValue = (measure: RoomMeasure) => measure.value == null ? 'Okun
 // TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
 const eventLabels: Record<string, string> = {
   TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_PACKAGE_SET: 'Paket Değişti',
+  AUTOMATIC_WRITES_PERMITTED: 'Otomatik Gönderime İzin Verildi', AUTOMATIC_WRITES_WITHDRAWN: 'Otomatik Gönderim İzni Kaldırıldı',
   TENANT_EXPORTED: 'Verisi İndirildi', TENANT_DELETION_REQUESTED: 'Kalıcı Silme İstendi', TENANT_DELETION_CANCELLED: 'Kalıcı Silmeden Vazgeçildi', TENANT_WEBHOOKS_LEFT: 'Pazaryerinde Bildirimi Kalan Mağazalar', TENANT_DELETED: 'Kalıcı Olarak Silindi'
 }
 export const eventLabel = (action: string) => eventLabels[action] ?? action

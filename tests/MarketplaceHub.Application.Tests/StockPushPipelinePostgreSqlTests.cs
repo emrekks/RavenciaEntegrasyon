@@ -75,6 +75,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
+            seed.TenantSettings.Add(AutomaticWritePermitPostgreSqlTests.Of(tenant.Id));
             seed.PlatformConnections.AddRange(connections);
             foreach (var connection in connections)
             {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { externalWriteEvidenceState, externalWriteGroupState } from './external-write-group-state'
+import { externalWriteEvidenceState, externalWriteGroupState, externalWritePermitState } from './external-write-group-state'
 
 describe('externalWriteGroupState', () => {
   it('explains missing Shopify permissions instead of asking for another successful connection test', () => {
@@ -55,5 +55,12 @@ describe('externalWriteGroupState', () => {
     expect(externalWriteGroupState(half, false, false)).toMatchObject({ blocked: true, enabled: false, disabled: false, label: 'Kısmen açık' })
     expect(externalWriteGroupState(half, true, true)).toMatchObject({ blocked: true, disabled: false })
     expect(externalWriteGroupState(half, true, true, true)).toMatchObject({ disabled: true, label: 'Yetenekler kontrol ediliyor' })
+  })
+
+  it('says a workspace without the permit waits for it, whatever else is missing, and leaves the others as they are', () => {
+    const ready = { blocked: false, label: '', details: '' }
+    const waiting = externalWritePermitState([{ needsPermit: true }], { ...ready, blocked: true, label: 'Bağlantı testi gerekli' })
+    expect(externalWriteGroupState([{ enabled: false }], true, waiting.blocked, false, waiting.label)).toMatchObject({ disabled: true, label: 'İzin Bekliyor' })
+    expect(externalWritePermitState([{ needsPermit: false }, {}], ready)).toBe(ready)
   })
 })

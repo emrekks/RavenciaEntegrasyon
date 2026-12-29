@@ -427,6 +427,9 @@ _Son doğrulama: 9 Aralık 2026._
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu ve kurulumun kendi çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
+  - `PUT …/{id}/automatic-writes` çalışma alanının otomatik fiyat ve stok gönderimini açıp açamayacağını belirler (**Yönet › Otomatik Fiyat ve Stok Gönderimi**; `AutomaticWritePermit.cs`).
+    Yeni çalışma alanı izinsiz başlar. İzin hiçbir anahtarı açmaz, firmanın sahibi mağaza mağaza kendisi açar; **İzni Kaldır** açık olanları kapatır ve bekleyen otomatik gönderimleri iptal eder.
+    Neden, parola ve kod istenir, işlem geçmişine yazılır. Kurulumun kendi çalışma alanı izne bağlı değildir (409 `PLATFORM_TENANT_WITHOUT_PERMIT`).
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez; davet kodu yanıtta ve Yönet penceresinde görünür, kişiye yönetici iletir.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) açılana kadar kapalıdır (409 `PLATFORM_TENANT_OPENING_OFF`; varsayılan kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
