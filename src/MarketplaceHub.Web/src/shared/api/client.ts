@@ -34,10 +34,10 @@ export function onUnauthorized(code?: string) {
 
 // The browser's tabs share one session cookie. A tab left open as A would go on reading and writing in B's workspace once B signs in
 // in another tab, so every request says whose screen it comes from; the server (ScreenAccount) refuses a session of anyone else before
-// it reads or writes. The requests that ask who is signed in, or sign someone in, belong to no screen.
+// it reads or writes. The question who is signed in and a new sign-in belong to no screen.
 export const screenAccountHeader = 'X-Screen-Account'
 export const otherAccountCode = 'SESSION_OF_ANOTHER_ACCOUNT'
-const accountlessRequests = new Set(['/api/v1/auth/me', '/api/v1/auth/login', '/api/v1/auth/mfa/challenge'])
+const accountlessRequests = new Set(['/api/v1/auth/me', '/api/v1/auth/login'])
 
 // Client errors that a repeat of the same request cannot fix: signed out, not allowed, gone, stale version, invalid.
 const permanentStatuses = new Set([401, 403, 404, 412, 422])
@@ -164,6 +164,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     if (response.status === 401) csrfToken = null
     const problem = await response.json().catch(() => ({})) as ApiProblem
+    // A wrong password is the form's to tell; someone else's session is the app's.
+    if (response.status === 401 && problem.code === otherAccountCode) onUnauthorized(problem.code)
     const message = response.status === 401
       ? 'Oturum açılamadı.'
       : response.status === 429

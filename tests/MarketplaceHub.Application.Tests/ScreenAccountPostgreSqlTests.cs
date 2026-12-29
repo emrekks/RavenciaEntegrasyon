@@ -32,7 +32,7 @@ public sealed class ScreenAccountPostgreSqlTests(ApiEndToEndFixture fixture) : I
                 (HttpMethod.Get, "/api/v1/orders", null), (HttpMethod.Get, "/api/v1/auth/sessions", null), (HttpMethod.Put, "/api/v1/settings/shipping-label", new { senderName = "Yanlış Firma" }),
                 (HttpMethod.Post, "/api/v1/auth/logout", null), (HttpMethod.Post, "/hubs/operations/negotiate?negotiateVersion=1", null)
             ];
-            foreach (var screen in new[] { $"{Guid.NewGuid()}:{user}", $"{tenant}:{Guid.NewGuid()}", $"{user}:{tenant}", $"{tenant}", "anonymous" })
+            foreach (var screen in new[] { $"{Guid.NewGuid()}:{user}", $"{tenant}:{Guid.NewGuid()}", $"{user}:{tenant}", $"{tenant}", $"{tenant}:", $":{Guid.NewGuid()}", ":", "anonymous" })
                 foreach (var (method, path, body) in requests)
                 {
                     using var refused = await SendAsync(client, csrf, method, path, body, screen);
@@ -50,7 +50,7 @@ public sealed class ScreenAccountPostgreSqlTests(ApiEndToEndFixture fixture) : I
             using (var label = await client.GetAsync("/api/v1/settings/shipping-label")) Assert.DoesNotContain("Yanlış Firma", await label.Content.ReadAsStringAsync());
 
             // The screen's own account, and a request that belongs to no screen (a link, an image), go by the session.
-            foreach (var screen in new[] { $"{tenant}:{user}", $"{tenant}:{user}".ToUpperInvariant(), null })
+            foreach (var screen in new[] { $"{tenant}:{user}", $"{tenant}:{user}".ToUpperInvariant(), $":{user}", null })
                 using (var allowed = await SendAsync(client, csrf, HttpMethod.Get, "/api/v1/orders", null, screen)) Assert.Equal((screen, HttpStatusCode.OK), (screen, allowed.StatusCode));
 
             // The same person at a sign-in step (a changed password asks for the code again) is told that, not that someone else is signed in.
@@ -83,6 +83,9 @@ public sealed class TypedNameTests
     [InlineData("Moda\tEvi\n", "Moda Evi")]
     [InlineData("Şık & Güzel <Butik> \"1\"", "Şık & Güzel <Butik> \"1\"")]
     [InlineData("\u202E\u200B ", "")]
+    [InlineData("Moda\u2028Evi\u2029", "Moda Evi")]
+    [InlineData("Moda\U000E0001 Evi\U000E0041\U000E007F", "Moda Evi")]
+    [InlineData("Çiçek 🌸 Evi", "Çiçek 🌸 Evi")]
     [InlineData(null, "")]
     public void A_typed_name_keeps_what_is_seen(string? typed, string kept) => Assert.Equal(kept, TypedName.Clean(typed));
 }

@@ -16,8 +16,9 @@ public static class ScreenAccount
 
     public static bool Matches(HttpRequest request, UserSession session) =>
         !request.Headers.TryGetValue(HeaderName, out var named)
-        || named.ToString().Split(':') is [var tenant, var user] && IsSame(user, session.UserId) && (session.TenantId is null || IsSame(tenant, session.TenantId.Value));
+        || named.ToString().Split(':') is [var tenant, var user] && IsSame(user, session.UserId) && (tenant.Length == 0 || session.TenantId is null || IsSame(tenant, session.TenantId.Value));
 
-    // The same person's session without a workspace (a sign-in step, an invitation) is SessionStateBoundaryMiddleware's to answer.
+    // A screen at a sign-in step names the person alone. The same person's session without a workspace (a sign-in step, an invitation)
+    // is SessionStateBoundaryMiddleware's to answer.
     private static bool IsSame(string named, Guid id) => Guid.TryParse(named, out var parsed) && parsed == id;
 }

@@ -422,9 +422,14 @@ export function App() {
   const heldMe = useRef<Me | null>(null)
   const me = useQuery({ queryKey: queryKeys.me(), queryFn: async ({ signal }) => {
     const current = await api<Me>('/me', { signal })
-    // Another tab signed this browser into another account or workspace: nothing is drawn, the page loads afresh.
+    // Another tab signed this browser into another account or workspace: the window says so and the page stays behind it, with what was
+    // typed into it. Nothing of the other account is drawn, and only the window's own button leaves. A session of the same person at a
+    // sign-in step names no workspace: the window goes on.
     const held = heldMe.current
-    if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) { leaveForAnotherAccount(client); return new Promise<Me>(() => undefined) }
+    if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) {
+      if (current.id !== held.id || current.tenantId) setElsewhere(true)
+      return held
+    }
     // The same without the window: the open page is never handed to the other account, it waits behind the window. A session at a
     // sign-in step of the same person (a changed password asks for the code again) names no workspace and goes on as before.
     const shown = client.getQueryData<Me>(queryKeys.me())
@@ -456,6 +461,8 @@ export function App() {
   useEffect(() => { if (sessionReadSignedOut && me.data) holdWorkspace(me.data) }, [sessionReadSignedOut, me.data, holdWorkspace])
   useEffect(() => setUnauthorizedHandler(otherAccount => {
     const current = client.getQueryData<Me>(queryKeys.me())
+    // A sign-in step or an invitation holds no work: the page of the account the browser is signed in as takes its place.
+    if (otherAccount && !(current?.state === 'ACTIVE' && current.tenantId)) { leaveForAnotherAccount(); return }
     if (!current || current.state !== 'ACTIVE') return
     // Signed in without a workspace: there is no unfinished work to hold, so the session is read again and the sign-in form shows.
     if (!current.tenantId) { void client.invalidateQueries({ queryKey: queryKeys.me() }); return }
