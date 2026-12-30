@@ -158,6 +158,8 @@ public sealed class WorkspaceWallPostgreSqlTests(ApiEndToEndFixture fixture) : I
             foreach (var method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
             {
                 var path = System.Text.RegularExpressions.Regex.Replace(pattern, "\\{[^}]*\\}", b.Tenant.ToString());
+                // One session takes only so many steps a minute (RateLimitPolicies.StepsPerMinute); a refusal for that would say nothing of the wall.
+                if (tried > 0 && tried % 8 == 0) owner = await SignInAsync(b.Email, ApiEndToEndFixture.Password);
                 using var request = ApiTestHost.Json(new HttpMethod(method), path, owner.Csrf, method == "GET" ? null : new { });
                 request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
                 using var response = await owner.Client.SendAsync(request);

@@ -178,7 +178,6 @@ internal static class TenantFilterShadowKnownPaths
         ["UserSession@OneTimePassword.ResetAsync"] = (BeforeTenant, "A reset password ends the account's sessions in every workspace (filtered by the user, not by a tenant)."),
         ["UserSession@SecondFactorReset.ClearAsync"] = (BeforeTenant, "A cleared second factor ends the account's sessions in every workspace (filtered by the user, not by a tenant)."),
         ["UserSession@SessionAuthMiddleware.InvokeAsync"] = (BeforeTenant, "The session is found by its token hash before any tenant is known."),
-        ["UserSession@OperationsSessionCheck.ValidAsync"] = (BeforeTenant, "The realtime watcher asks whether the administrator's own session behind a support session is still good (filtered by its id and the user)."),
         ["UserSession@SupportSessionService.EndAsync"] = (BeforeTenant, "The administrator's own session, given back at the end of a look at a firm, is in his own workspace (filtered by the user)."),
         ["UserSession@SupportSessionService.EnterAsync"] = (BeforeTenant, "One firm at a time: the administrator's earlier support sessions, whichever firm they are in (filtered by the user)."),
         ["UserSession@SupportSessionService.IsGoodAsync"] = (BeforeTenant, "Whether the administrator's own session, in his own workspace, is still good (filtered by the user); asked with every request."),
