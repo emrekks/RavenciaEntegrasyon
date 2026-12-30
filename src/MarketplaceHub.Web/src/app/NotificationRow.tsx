@@ -9,7 +9,7 @@ import { notificationSubjectLabels, type AppNotification } from '../shared/notif
 import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { noticeRunId } from '../shared/notice-run-id'
 import { NotificationDetail } from './NotificationDetail'
-import { bellKindIcons } from './bell-kind-icons'
+import { BellKindIcon } from './BellKindIcon'
 
 function shortTime(iso: string) {
   const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60000)
@@ -23,15 +23,20 @@ const categoryIcons: Partial<Record<NotificationCategory, UiIconName>> = {
   ORDER: 'orders', PACKAGE: 'truck', INVOICE: 'invoice', RETURN: 'returns', PRODUCT: 'products', CONNECTION: 'platforms', JOB: 'jobs', MAPPING: 'mappings', QUESTION: 'questions', ACCOUNT: 'settings'
 }
 
+// The logo files are 192 px: a browser that shrinks one to the 36 px tile in a hurry smears its thin letters. public/platforms/tile holds each
+// at the tile's exact size on a 100, 125, 150 and 200% screen (the same picture, resampled well); a denser one takes the file itself, and so does
+// E-Faturam's mark, which is drawn smaller than its tile.
+const logoSizes = (source: string) => source.includes('efaturam') ? undefined : [...[36, 45, 54, 72].map(size => `${source.replace('/platforms/', '/platforms/tile/').replace('.webp', `-${size}.webp`)} ${size}w`), `${source} 192w`].join(', ')
+
 // The marketplace's logo (or what the notice is about) with the kind as a small round badge on its corner: nothing else of a row tells it.
 function Tile({ notification, platformCode }: { notification: AppNotification; platformCode: string | null }) {
   const logo = platformLogoSource(platformCode)
   const kind = bellKind(notification)
   return <span className="rv-notification-tile" aria-hidden="true">
     <span className="rv-notification-icon">{logo
-      ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} alt="" />
-      : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={18} />}</span>
-    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}><UiIcon name={bellKindIcons[kind]} size={14} /></i>
+      ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} srcSet={logoSizes(logo)} sizes="36px" alt="" />
+      : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={20} />}</span>
+    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}><BellKindIcon kind={kind} /></i>
   </span>
 }
 

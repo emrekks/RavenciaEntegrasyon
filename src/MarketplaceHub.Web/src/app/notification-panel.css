@@ -8,6 +8,14 @@
 /* The window keeps its height from tab to tab. */
 @media (min-width: 761px) { .rv-notification-panel { height: min(70vh, 600px); } }
 
+/* Sharp on every screen (owner, 30 Dec 2026): the main icon set is drawn on 24 px, so under 20 px its lines are thinner than two pixels and
+   fall between them. The kinds have their own 16 px drawing (BellKindIcon.tsx); the others are 20 px where there is room, a little
+   heavier, and on a 100% screen half a pixel in, so a line fills its pixel. */
+.rv-bell-glyph { display: block; flex: none; width: 16px; height: 16px; overflow: visible; }
+.rv-notification-panel .ui-icon { stroke-width: 2.25; }
+.rv-notification-history-heading .ui-icon { width: 20px; height: 20px; }
+@media (max-resolution: 1.1dppx) { .rv-notification-panel .ui-icon { translate: .5px .5px; } }
+
 /* Head: one line, 52 px. */
 .rv-notification-history-heading { display: flex; flex: none; align-items: center; gap: 4px; min-height: 52px; padding: 0 12px 0 16px; }
 .rv-notification-history-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -31,7 +39,7 @@
 .rv-notification-filters > button[aria-selected="true"] { color: var(--rv-color-ink); background: var(--rv-color-surface); box-shadow: 0 0 0 1px var(--rv-color-border); }
 .rv-notification-filters > button:hover { color: var(--rv-color-ink); }
 /* As on every tab strip of the panel: the icons are quiet, the open tab's is purple. */
-.rv-notification-filters > button[aria-selected="true"] > .ui-icon { color: var(--rv-color-primary-text); }
+.rv-notification-filters > button[aria-selected="true"] > .rv-bell-glyph { color: var(--rv-color-primary-text); }
 
 /* The stream: days with sticky headings, rows under them. */
 .rv-notification-timeline { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 1px solid var(--rv-color-border); outline: 0; }
@@ -45,7 +53,7 @@
 .rv-notification-tile { position: relative; width: 36px; height: 36px; }
 .rv-notification-icon { display: grid; width: 36px; height: 36px; place-items: center; overflow: hidden; border-radius: 7px; }
 /* A notice of the panel itself, without a marketplace: the icon tile of İşlem Takibi's rows and the settings cards. */
-.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 7px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 /* The marketplace's logo fills its tile (the logo files carry their own background). */
 .rv-notification-logo { display: block; width: 36px; height: 36px; padding: 0; object-fit: cover; background: transparent; border: 0; }
 /* E-Faturam's mark is a wordmark on a transparent file: it keeps a light tile so it stays legible. */

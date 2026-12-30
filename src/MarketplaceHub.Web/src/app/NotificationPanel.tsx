@@ -1,22 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { UiIcon } from '../shared/components'
-import type { UiIconName } from '../shared/components/UiIcon'
 import './notification-panel.css'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { notificationCenterHref } from '../shared/notification-center'
 import { bellKind, type BellKind } from '../shared/notification-kind'
 import { markNotificationsRead, markNotificationsUnread, removeNotifications, type AppNotification } from '../shared/notifications'
 import { NewOrderGroup, NotificationRow } from './NotificationRow'
-import { bellKindIcons } from './bell-kind-icons'
+import { BellKindIcon } from './BellKindIcon'
 import { notificationStream, type StreamEntry } from './notification-stream'
 import { useUndoOffer } from './hooks/useUndoOffer'
 
 type Tab = 'ALL' | BellKind
-const tabs: Array<{ value: Tab; label: string; icon: UiIconName; empty: string; hint: string }> = [
-  { value: 'ALL', label: 'Tümü', icon: 'list', empty: 'Bildirim Yok', hint: 'Yeni sipariş, fatura ve hata bildirimleri burada görünür.' },
-  { value: 'PROBLEM', label: 'Sorunlar', icon: bellKindIcons.PROBLEM, empty: 'Sorun Yok', hint: 'Hatalar ve sizi bekleyen işler burada görünür.' },
-  { value: 'ORDER', label: 'Siparişler', icon: bellKindIcons.ORDER, empty: 'Sipariş Bildirimi Yok', hint: 'Yeni ve iptal edilen siparişler, iadeler ve müşteri soruları burada görünür.' },
-  { value: 'INFO', label: 'Bilgiler', icon: bellKindIcons.INFO, empty: 'Bilgi Yok', hint: 'Tamamlanan işler ve kesilen faturalar burada görünür.' }
+const tabs: Array<{ value: Tab; label: string; empty: string; hint: string }> = [
+  { value: 'ALL', label: 'Tümü', empty: 'Bildirim Yok', hint: 'Yeni sipariş, fatura ve hata bildirimleri burada görünür.' },
+  { value: 'PROBLEM', label: 'Sorunlar', empty: 'Sorun Yok', hint: 'Hatalar ve sizi bekleyen işler burada görünür.' },
+  { value: 'ORDER', label: 'Siparişler', empty: 'Sipariş Bildirimi Yok', hint: 'Yeni ve iptal edilen siparişler, iadeler ve müşteri soruları burada görünür.' },
+  { value: 'INFO', label: 'Bilgiler', empty: 'Bilgi Yok', hint: 'Tamamlanan işler ve kesilen faturalar burada görünür.' }
 ]
 
 // The rows the first frame of an open draws; the rest follow once the panel has opened. Opening with all 20 cards
@@ -156,10 +155,10 @@ export function NotificationPanel({ notifications, onNavigate }: PanelProps) {
         title="Okunmuşları Temizle"
         aria-label="Okunmuşları Temizle"
         disabled={clearable.length === 0}
-        onClick={() => remove(idsOf(clearable), count => `${count} okunmuş bildirim kaldırıldı.`)}><UiIcon name="trash" size={18} /></button>
+        onClick={() => remove(idsOf(clearable), count => `${count} okunmuş bildirim kaldırıldı.`)}><UiIcon name="trash" size={20} /></button>
     </div>
     <div className="rv-notification-filters" role="tablist" aria-label="Bildirim türü" tabIndex={-1} onKeyDown={moveTab}>
-      {tabs.map(({ value, label, icon }) => {
+      {tabs.map(({ value, label }) => {
         const count = inTab(value).filter(notification => !notification.read).length
         return <button key={value}
           type="button"
@@ -168,7 +167,7 @@ export function NotificationPanel({ notifications, onNavigate }: PanelProps) {
           aria-selected={tab === value}
           aria-controls="rv-notification-rows"
           tabIndex={tab === value ? 0 : -1}
-          onClick={() => show(value, unreadOnly)}><UiIcon name={icon} size={16} /><span>{label}</span>{count > 0 && <b>{count}<span className="sr-only"> okunmamış</span></b>}</button>
+          onClick={() => show(value, unreadOnly)}><BellKindIcon kind={value} /><span>{label}</span>{count > 0 && <b>{count}<span className="sr-only"> okunmamış</span></b>}</button>
       })}
     </div>
     <div ref={listRef} id="rv-notification-rows" className="rv-notification-timeline" role="tabpanel" aria-label={current.label} tabIndex={-1}>
