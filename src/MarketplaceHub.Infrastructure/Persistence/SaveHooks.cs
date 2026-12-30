@@ -133,7 +133,7 @@ internal static class SaveHooks
             [typeof(Order), typeof(OrderLine), typeof(ShipmentPackage), typeof(PackageLineAllocation), typeof(Product), typeof(ProductVariant), typeof(ProductMedia),
                 typeof(InventoryItem), typeof(StockLedgerEntry), typeof(StockReservation), typeof(ReturnClaim), typeof(ReturnLine), typeof(Invoice), typeof(InvoiceLine),
                 typeof(InvoiceDocument), typeof(ManualOrderInvoiceDocument), typeof(ManualOrderInvoiceDeliveryState), typeof(MarketplaceInvoiceReferenceHistory),
-                typeof(MarketplaceDelivery), typeof(MarketplaceDeliveryState), typeof(PlatformConnection), typeof(MarketplaceQuestion),
+                typeof(MarketplaceDelivery), typeof(MarketplaceDeliveryState), typeof(PlatformConnection), typeof(StoreCostFigures), typeof(MarketplaceQuestion),
                 // Not a trigger: the events the caller already added are read, so none is announced twice.
                 typeof(IntegrationOutboxEvent)], Always,
             "One IntegrationOutboxEvent per resource type, aggregate and save for every added, changed or deleted row of these types (except a row whose " +

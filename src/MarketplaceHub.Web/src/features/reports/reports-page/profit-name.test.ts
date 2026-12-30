@@ -47,6 +47,14 @@ describe('the profit is named by what its figures are', () => {
     expect(profitSentence(account(several))).toContain('kalan tahmini kâr.')
   })
 
+  // A shop may type 0: the amount is 0, but no marketplace has said so yet.
+  it('Tahmini Net Kâr when the shop typed 0 for a deduction still waiting for its record', () => {
+    expect(named({ cargo: { unbilledOrders: 1 } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Kargo.'])
+    expect(named({ cargo: { unbilledReturns: 1 } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Kargo.'])
+    expect(named({ costs: { lines: [{ category: 'SERVICE_FEE', label: 'Hizmet', isCost: true, amount: 0, records: 0, orderLinked: 0, estimated: 0, typedOrders: 2 }] } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Hizmet Bedeli.'])
+    expect(named({ commission: { typedOrders: 1 } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Komisyon.'])
+  })
+
   it('Tahmini Net Kâr when the commission of some orders is unknown', () => {
     expect(named({ commission: { missingOrders: 3 } })).toEqual(['Tahmini Net Kâr', 'Düşülemeyen: Komisyon (bir kısmı).'])
     expect(named({ coverage: 0.8 })).toEqual(['Tahmini Net Kâr', 'Düşülemeyen: Komisyon (bir kısmı).'])

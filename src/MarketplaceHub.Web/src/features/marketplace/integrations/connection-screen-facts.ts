@@ -3,6 +3,9 @@
 // every page loads does not carry them.
 import type { MarketplaceCode, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
 
+/** How a marketplace takes its service fee, whether it writes the commission rate on the order, and whether its cargo is learned from its invoices. */
+export type CostFigureFacts = { serviceFee: 'amount' | 'share'; commissionOnOrder: boolean; cargoFromInvoices?: true }
+
 /**
  * What the connection screens (Entegrasyonlar) show per platform: labels, help texts and which read-only parts appear. Nothing
  * here decides a write; each value is what the screen's own branch on the code answered (14 Dec 2026, connection-screen-facts.test.ts).
@@ -34,6 +37,8 @@ export interface ConnectionScreenFacts {
   connectionTools: boolean
   /** An own store: no marketplace bills its orders, so the shop enters what one costs (Sipariş Masrafları). */
   orderCosts?: true
+  /** A marketplace store: the shop may put its own commission, cargo and service fee in place of the panel's estimates (Masraf Sayıları). */
+  costFigures?: CostFigureFacts
   /**
    * The nightly stock and price check sends a product whole, with every variant (PTT AVM), so a variant missing from the marketplace's
    * list is only reported; elsewhere it is left out of the send. Shopify too leaves it out: its check sends variant by variant.
@@ -57,13 +62,14 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
   TRENDYOL: {
     ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', createStoreNumeric: true, instantNotifications: true,
     createStoreHelp: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranındaki Satıcı ID. API Key ve API Secret aynı ekrandadır; onları sonraki adımda girersiniz.',
-    credentialSource: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranından kopyalayın; bu ekranı yalnız ana kullanıcı görür. '
+    credentialSource: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranından kopyalayın; bu ekranı yalnız ana kullanıcı görür. ',
+    costFigures: { serviceFee: 'amount', commissionOnOrder: true, cargoFromInvoices: true }
   },
   HEPSIBURADA: {
     ...otherScreenFacts, cardStoreLabel: 'Hepsiburada Mağaza ID', namedByStore: true, createNamePlaceholder: 'Hepsiburada mağaza adı',
     createStoreLabel: 'Hepsiburada Mağaza ID', createStorePlaceholder: 'Mağaza ID',
     createStoreHelp: 'Hepsiburada Entegratör Bilgileri ekranındaki mağaza ID’yi girin. SIT ve canlı bağlantılar için ayrı kayıt oluşturun.',
-    settingsStoreLabel: 'Hepsiburada Mağaza ID', credentialTitle: 'Hepsiburada Servis Kimlik Bilgileri', instantNotifications: true,
+    settingsStoreLabel: 'Hepsiburada Mağaza ID', credentialTitle: 'Hepsiburada Servis Kimlik Bilgileri', instantNotifications: true, costFigures: { serviceFee: 'amount', commissionOnOrder: true },
     financeFlowDescription: 'Hepsiburada’dan komisyon, kargo ve hizmet bedeli hareketleri günde birkaç kez okunur; Hepsiburada’ya hiçbir şey yazılmaz.',
     flowDescriptions: {
       ORDERS: 'Hepsiburada siparişlerini ve paket bilgilerini panele alır; Hepsiburada’ya hiçbir şey yazmaz.',
@@ -76,19 +82,20 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
   N11: {
     ...otherScreenFacts, cardStoreLabel: 'Mağaza Adı', storeFactLabel: 'Mağaza Adı', createStoreLabel: 'N11 Mağaza Adı', createStorePlaceholder: 'N11’deki mağaza adınız',
     createStoreHelp: 'N11’de görünen mağaza adını yazın. Bağlantı testi API anahtarının bu mağazaya ait olduğunu kontrol eder.', productionOnly: true,
-    settingsStoreLabel: 'N11 Mağaza Adı', apiKeyLabel: 'N11 API Anahtarı (App Key)', apiSecretLabel: 'N11 API Şifresi (App Secret)', connectionTools: true,
+    settingsStoreLabel: 'N11 Mağaza Adı', apiKeyLabel: 'N11 API Anahtarı (App Key)', apiSecretLabel: 'N11 API Şifresi (App Secret)', connectionTools: true, costFigures: { serviceFee: 'share', commissionOnOrder: true },
     financeFlowDescription: 'N11’den komisyon ve kesinti hareketleri günde birkaç kez okunur; N11’e hiçbir şey yazılmaz.'
   },
   PAZARAMA: {
     ...otherScreenFacts, cardStoreLabel: 'Mağaza Adı', storeFactLabel: 'Mağaza Adı', createStoreLabel: 'Pazarama Mağaza Adı',
     createStorePlaceholder: 'Pazarama’daki mağaza adınız', createStoreHelp: 'Panelde bağlantıyı ayırt etmek için kullanılır; Pazarama API’si mağaza adını doğrulamaz.',
-    productionOnly: true, settingsStoreLabel: 'Pazarama Mağaza Adı', apiKeyLabel: 'Pazarama Client ID', apiSecretLabel: 'Pazarama Client Secret', connectionTools: true,
+    productionOnly: true, settingsStoreLabel: 'Pazarama Mağaza Adı', apiKeyLabel: 'Pazarama Client ID', apiSecretLabel: 'Pazarama Client Secret', connectionTools: true, costFigures: { serviceFee: 'amount', commissionOnOrder: false },
     financeFlowDescription: 'Pazarama’dan son siparişlerin komisyon ve kesinti hareketleri günde birkaç kez okunur; Pazarama’ya hiçbir şey yazılmaz.'
   },
   PTTAVM: {
     ...otherScreenFacts, cardStoreLabel: 'Mağaza ID', createStoreLabel: 'Mağaza ID', createStorePlaceholder: 'Örn. 123456', createStoreNumeric: true,
     createStoreHelp: 'PttAVM satıcı paneli › Hesap Yönetimi › Entegrasyon Bilgileri ekranındaki Mağaza ID. Yalnız rakam; PttAVM’nin test ortamı yok, bağlantı canlı mağazaya kurulur.',
-    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true, stockCheckSendsWholeProduct: true
+    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true,
+    costFigures: { serviceFee: 'share', commissionOnOrder: true }, stockCheckSendsWholeProduct: true
   },
   SHOPIFY: {
     ...otherScreenFacts, cardStoreLabel: 'Shopify Mağazası', createStoreLabel: 'Shopify Mağaza Adresi', createStorePlaceholder: 'magazaniz.myshopify.com',

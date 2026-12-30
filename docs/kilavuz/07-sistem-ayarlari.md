@@ -248,6 +248,7 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
+| Mağaza masraf tutarları | `integration.store_cost_figures` |
 
 Stok kurallarını ve depo eşleşmelerini yazan bir ekran ya da kod yoktur: kayıt varsa okunur (yeni teklifin varsayılan Güvenlik
 Stoğu, Shopify depo stoğunun iç depoyla eşleşmesi), yoksa Güvenlik Stoğu 0 sayılır ve depo eşleşmesiz kalır.
