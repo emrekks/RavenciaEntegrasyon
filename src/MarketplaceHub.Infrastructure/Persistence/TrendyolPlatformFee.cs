@@ -47,13 +47,17 @@ internal static class TrendyolPlatformFee
     internal const string SnapshotFields =
         "jsonb_build_object('fastDeliveryType', c->'fastDeliveryType', 'fastDelivery', c->'fastDelivery', 'shipmentPackageId', c->'shipmentPackageId', 'packageHistories', c->'packageHistories')::text";
 
-    internal static decimal PerPackage(TrendyolSameDay sameDay, bool azerbaijan = false) =>
-        azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder
+    // typed: the fee the shop typed for its store (OwnStoreCosts), in place of all three. Only an estimate passes it: the split and the
+    // match of a real invoice (ReportFeeAllocation, PayoutBuilder.WithServiceFeeRegions) go by what Trendyol bills.
+    internal static decimal PerPackage(TrendyolSameDay sameDay, bool azerbaijan = false, decimal? typed = null) =>
+        typed is { } own ? own
+        : azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder
         : sameDay == TrendyolSameDay.SameDay ? ReportCosts.SameDayPlatformServiceFeePerOrder
         : ReportCosts.PlatformServiceFeePerOrder;
 
     // An order's fee: each of its sale packages at its own.
-    internal static decimal PerOrder(IReadOnlyList<TrendyolSameDay> packages, bool azerbaijan = false) => packages.Sum(package => PerPackage(package, azerbaijan));
+    internal static decimal PerOrder(IReadOnlyList<TrendyolSameDay> packages, bool azerbaijan = false, decimal? typed = null) =>
+        packages.Sum(package => PerPackage(package, azerbaijan, typed));
 
     // customerJson: the order's customer snapshot, or only its SnapshotFields. orderedAt: the real instant of the order
     // (Order.OrderedAt; Trendyol's orderDate itself is Turkey wall-clock).

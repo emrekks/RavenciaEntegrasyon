@@ -10052,7 +10052,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <dd>₺48.252,90</dd>
 <span role="tooltip" class="reports-hover-tip">
 <b>Tahmini Komisyon</b>
-<span>Pazaryeri kaydı olmayan siparişlerde, siparişteki komisyon oranından.</span>
+<span>Pazaryeri kaydı olmayan siparişlerde, siparişteki, yoksa mağazanın komisyon oranından.</span>
 </span>
 </div>
 <div class="reports-tip-host">

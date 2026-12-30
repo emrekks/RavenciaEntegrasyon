@@ -69,13 +69,14 @@ public static class EndpointHelpers
         return failure is null;
     }
 
-    /// <summary>An optional If-Match "v{version}": null when absent; a malformed one sets <paramref name="failure"/> (400 INVALID_ETAG).</summary>
-    public static long? OptionalIfMatch(HttpContext http, out IResult? failure)
+    /// <summary>An optional If-Match "v{version}": null when absent; a malformed one sets <paramref name="failure"/> (400 INVALID_ETAG).
+    /// <paramref name="unsaved"/>: "v0" is a version too, the ETag of a resource whose GET answers before anything was saved.</summary>
+    public static long? OptionalIfMatch(HttpContext http, out IResult? failure, bool unsaved = false)
     {
         failure = null;
         var value = http.Request.Headers.IfMatch.ToString();
         if (string.IsNullOrWhiteSpace(value)) return null;
-        if (value.Length >= 4 && value.StartsWith("\"v", StringComparison.Ordinal) && value.EndsWith('"') && long.TryParse(value[2..^1], out var version) && version > 0) return version;
+        if (value.Length >= 4 && value.StartsWith("\"v", StringComparison.Ordinal) && value.EndsWith('"') && long.TryParse(value[2..^1], out var version) && version >= (unsaved ? 0 : 1)) return version;
         failure = Problem(http, new("INVALID_ETAG", "İstekteki kayıt sürümü okunamadı; sayfayı yenileyip yeniden deneyin.", 400));
         return null;
     }

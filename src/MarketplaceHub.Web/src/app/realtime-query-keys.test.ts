@@ -41,8 +41,8 @@ describe('realtime refresh map', () => {
     expect(roots('products')).toEqual(sorted(['products', 'product', 'publication-status', 'dashboard-bootstrap']))
     expect(roots('inventory')).toEqual(sorted(['products', 'product', 'dashboard-bootstrap']))
     expect(roots('invoices')).toEqual(sorted(['invoice', 'invoice-viewer', 'invoice-workspace-page', 'invoice-workspace-summary', 'orders', 'dashboard-bootstrap']))
-    // The Masraflar form of a connection reads its figures again when the connection changes.
-    expect(roots('connections')).toEqual(sorted(['connections', 'connection', 'order-costs', 'invoice-workspace-page', 'invoice-workspace-summary', 'dashboard-bootstrap', 'dashboard']))
+    // The Masraflar forms of a connection and Fiyat Hesapla read the figures again when the connection or its figures change.
+    expect(roots('connections')).toEqual(sorted(['connections', 'connection', 'order-costs', 'cost-figures', 'cost-figures-list', 'invoice-workspace-page', 'invoice-workspace-summary', 'dashboard-bootstrap', 'dashboard']))
     expect(roots('questions')).toEqual(['questions'])
     expect(roots('dashboard')).toEqual(['dashboard-bootstrap'])
     expect(roots('jobs')).toEqual(sorted(['jobs', 'job']))

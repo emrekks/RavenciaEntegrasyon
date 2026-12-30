@@ -14,7 +14,8 @@ internal sealed class ReportFinance(
     IReadOnlyList<ReportCargoItemRow> cargoItems,
     IReadOnlySet<(Guid ConnectionId, string Serial)> itemizedInvoices,
     IReadOnlyDictionary<Guid, MarketplaceFinanceSyncState?> states,
-    IReadOnlyDictionary<Guid, ReportCargoSample>? cargoSamples = null)
+    IReadOnlyDictionary<Guid, ReportCargoSample>? cargoSamples = null,
+    IReadOnlySet<Guid>? neverBilledCargo = null)
 {
     public IReadOnlyList<ReportFinanceRow> Rows { get; } = rows;
     public IReadOnlyList<ReportCargoItemRow> CargoItems { get; } = cargoItems;
@@ -24,6 +25,12 @@ internal sealed class ReportFinance(
     // By store: the shipping cargo billed per order over the cargo invoices of the 30 days before the period's end (60 when none was
     // dated then).
     public IReadOnlyDictionary<Guid, ReportCargoSample> CargoSamples { get; } = cargoSamples ?? new Dictionary<Guid, ReportCargoSample>();
+    // A store whose statement is read and has never held a cargo invoice: its parcels start with OwnStoreCosts.StartingTrendyolCargo. A
+    // store that had one, in any period, is not here: without a recent sample its cargo is unknown.
+    public bool StartsCargo(Guid connectionId) => neverBilledCargo?.Contains(connectionId) == true && Read(connectionId);
+    // A store whose statement has been read: a window of it covered, or a record or cargo line of it here.
+    public bool Read(Guid connectionId) => States.TryGetValue(connectionId, out var state) && state?.CoveredThrough is not null || recorded.Contains(connectionId);
+    private readonly HashSet<Guid> recorded = [.. rows.Select(row => row.ConnectionId), .. cargoItems.Select(item => item.ConnectionId)];
 }
 
 // Shipping cargo (return cargo apart) billed for Orders distinct orders, Amount in total.
@@ -100,10 +107,12 @@ internal static class ReportCosts
 
     // A Trendyol order's estimated platform service fee, the part of it that carries VAT, and the base of its withholding
     // tax (its kept sale without VAT; none on the Azerbaijan storefront).
-    internal static decimal TrendyolServiceFee(ReportBuilder.OrderFact order) =>
-        TrendyolPlatformFee.PerOrder(order.PackageFees, order.Country == Azerbaijan)
+    // own: what the shop typed for the store, whose service fee then takes the place of the panel's.
+    internal static decimal TrendyolServiceFee(ReportBuilder.OrderFact order, OwnStoreCosts own) =>
+        TrendyolPlatformFee.PerOrder(order.PackageFees, order.Country == Azerbaijan, own.ServiceFee)
         + (ReportBuckets.Abroad(order.Country) ? order.Kept * InternationalServiceFeeRate : 0m);
-    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerOrder(order.PackageFees);
+    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order, OwnStoreCosts own) =>
+        order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerOrder(order.PackageFees, typed: own.ServiceFee);
     internal static decimal TrendyolStoppageBase(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : order.Lines.Sum(VatFree);
 
     // A service fee record that carries Turkish VAT: not the international fee, not one of Trendyol's Azerbaijan company.
@@ -298,18 +307,18 @@ internal static class ReportCosts
 
         public (ReportCargoCostView CargoView, Dictionary<Guid, decimal> EstimatedCargo, decimal PlatformVatFees) CostCargo()
         {
-            // The period's Trendyol cargo not billed yet, at the store's cargo tariff, each way as the order profit costs it
-            // (ReportOrderProfit): the shipment of an order without a shipping cargo line, and the return of an order that
-            // went back without a return cargo line. A store without a tariff (no cargo billed in the 60 days before the
-            // period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is short
-            // of them, never costed at 0 as if complete.
+            // The period's Trendyol cargo not billed yet, at the store's amount (OwnStoreCosts.TrendyolCargo: typed, else its cargo
+            // tariff, else a never billed store's starting amount), each way as the order profit costs it (ReportOrderProfit): the
+            // shipment of an order without a shipping cargo line, and the return of an order that went back without a return cargo
+            // line, unless the shop said it does not pay for returns. A store without any of them (no cargo billed in the 60 days
+            // before the period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is
+            // short of them, never costed at 0 as if complete.
             var unbilledShipments = financeOrders.Where(order => !billed.Contains(order.Order.Id)).ToList();
-            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id)).ToList();
-            var unbilledByStore = unbilledShipments.Concat(unbilledReturns).GroupBy(order => order.Order.ConnectionId).ToDictionary(group => group.Key, group => group.Count());
+            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id) && input.Own(order.Order.ConnectionId).PaysReturn).ToList();
             var estimatedCargo = new Dictionary<Guid, decimal>();
             // Every estimate is rounded to kuruş per order before it is summed, as the order profit shows it: the two pages agree.
-            foreach (var storeId in unbilledByStore.Keys)
-                if (finance.CargoSamples.GetValueOrDefault(storeId)?.PerOrder is { } perOrder)
+            foreach (var storeId in unbilledShipments.Concat(unbilledReturns).Select(order => order.Order.ConnectionId).Distinct())
+                if (input.Own(storeId).TrendyolCargo(finance.CargoSamples.GetValueOrDefault(storeId)?.PerOrder, finance.StartsCargo(storeId)) is { } perOrder)
                     estimatedCargo[storeId] = unbilledShipments.Concat(unbilledReturns).Where(order => order.Order.ConnectionId == storeId)
                         .GroupBy(order => order.Order.Id).Sum(ways => MoneyRounding.Round(ways.Count() * perOrder));
             var unestimatedOrders = unbilledShipments.Concat(unbilledReturns).Where(order => !estimatedCargo.ContainsKey(order.Order.ConnectionId))
@@ -317,15 +326,15 @@ internal static class ReportCosts
             var samples = finance.CargoSamples.Where(sample => financeOrders.Any(order => order.Order.ConnectionId == sample.Key) && sample.Value.Orders > 0).Select(sample => sample.Value).ToList();
             var sampleOrders = samples.Sum(sample => sample.Orders);
             var realCargo = MoneyRounding.Round(lines.TryGetValue(MarketplaceFinanceCategories.Cargo, out var cargoLine) ? cargoLine.Amount : 0m);
-            var unbilledCount = unbilledByStore.Values.Sum();
-            decimal? cargoEstimate = unbilledCount == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
+            decimal? cargoEstimate = unbilledShipments.Count + unbilledReturns.Count == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
+            var estimatedStores = estimatedCargo.Keys.ToList();
             // The statement table's line holds the estimate too; the profit takes the cargo from the view below, never from the line.
             if (cargoEstimate is > 0m) Line(MarketplaceFinanceCategories.Cargo).Estimate(cargoEstimate.Value);
 
             // The other platforms' orders: what their finance records charged, else their tariffs (ReportPlatformOrderCost).
             var carriers = Carriers(input);
             decimal platformCargo = 0m, platformReal = 0m, platformVatFees = 0m;
-            var (platformBilled, storeCostsMissing) = (0, 0);
+            var (platformBilled, storeCostsMissing, typedCargo) = (0, 0, 0);
             var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var order in platformOrders)
             {
@@ -352,6 +361,7 @@ internal static class ReportCosts
                 Count(MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee, chargedReal.ServiceFee is not null);
                 Count(MarketplaceFinanceCategories.Stoppage, cost.Stoppage, chargedReal.Stoppage is not null);
                 Count(MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee, false);
+                if (chargedReal.ServiceFee is null && input.Own(store).TypedFee) Line(MarketplaceFinanceCategories.ServiceFee).Typed++;
                 foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
                     if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
                 if (chargedReal.Cargo is not null)
@@ -363,25 +373,28 @@ internal static class ReportCosts
                 }
                 else
                 {
-                    desiSources[costed.DesiSource] = desiSources.GetValueOrDefault(costed.DesiSource) + 1;
+                    // A typed amount asks no desi.
+                    if (costed.TypedCargo) typedCargo++; else desiSources[costed.DesiSource] = desiSources.GetValueOrDefault(costed.DesiSource) + 1;
                     estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
                     platformCargo += cost.Cargo;
                 }
                 financeStores.Add(store);
             }
             foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
-                if (lines.TryGetValue(category, out var empty) && empty.Amount == 0m && empty.Records == 0) lines.Remove(category);
+                if (lines.TryGetValue(category, out var empty) && empty is { Amount: 0m, Records: 0, Typed: 0 }) lines.Remove(category);
             platformCargo = MoneyRounding.Round(platformCargo);
             foreach (var store in estimatedCargo.Keys.ToList()) estimatedCargo[store] = MoneyRounding.Round(estimatedCargo[store]);
             var allEstimated = (cargoEstimate ?? 0m) + platformCargo;
+            decimal? average = sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null;
             var cargoView = new ReportCargoCostView(realCargo, financeOrders.Count(order => billed.Contains(order.Order.Id)), unbilledShipments.Count,
-                sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null, sampleOrders,
+                average, sampleOrders,
                 cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + platformReal + allEstimated, platformOrders.Count, platformCargo,
-                platformOrders.Count == platformBilled + storeCostsMissing ? null : new ReportDesiSourcesView(
+                platformOrders.Count == platformBilled + storeCostsMissing + typedCargo ? null : new ReportDesiSourcesView(
                     desiSources.GetValueOrDefault(ReportParcelDesi.Marketplace), desiSources.GetValueOrDefault(ReportParcelDesi.Manual),
                     desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), (input.Desi ?? ReportDesiInput.None).Learned.Parcels),
                 unbilledReturns.Count, unestimatedOrders,
-                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords, platformReal, platformBilled, storeCostsMissing);
+                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords, platformReal, platformBilled, storeCostsMissing)
+            { EstimateBasis = estimatedStores.Count == 0 ? null : OwnStoreCostTexts.TrendyolCargoBasis(input, estimatedStores, average, sampleOrders) };
             return (cargoView, estimatedCargo, platformVatFees);
         }
 
@@ -395,9 +408,10 @@ internal static class ReportCosts
                 var feeOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).ToList();
                 var taxOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.Stoppage))).ToList();
                 if (feeOrders.Count == 0 && taxOrders.Count == 0) continue;
-                var serviceFee = feeOrders.Sum(order => MoneyRounding.Round(TrendyolServiceFee(order)));
+                var serviceFee = feeOrders.Sum(order => MoneyRounding.Round(TrendyolServiceFee(order, input.Own(store.Key))));
                 var stoppage = taxOrders.Sum(order => MoneyRounding.Round(TrendyolStoppageBase(order) * StoppageRate));
                 Line(MarketplaceFinanceCategories.ServiceFee).Estimate(serviceFee);
+                if (input.Own(store.Key).TypedFee) Line(MarketplaceFinanceCategories.ServiceFee).Typed += feeOrders.Count;
                 Line(MarketplaceFinanceCategories.Stoppage).Estimate(stoppage);
                 channelCosts[(store.Key, MarketplaceFinanceCategories.ServiceFee)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.ServiceFee)) + serviceFee;
                 channelCosts[(store.Key, MarketplaceFinanceCategories.Stoppage)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.Stoppage)) + stoppage;
@@ -428,7 +442,8 @@ internal static class ReportCosts
             var estimatedSettled = MoneyRounding.Round(realFacts.Sum(order => settled.Contains(order.Order.Id) ? Estimated(order) : order.EstimatedCommission ?? 0m));
             var estimatedOther = MoneyRounding.Round(orders.Where(order => !Real(order)).Sum(Estimated));
             var commissionView = new ReportRealCommissionView(real, realFacts.Count, estimatedSettled, estimatedOther, real + estimatedOther,
-                orders.Count(order => !Real(order) && CommissionUnknown(order)));
+                orders.Count(order => !Real(order) && CommissionUnknown(order)),
+                orders.Count(order => !Real(order) && order.Lines.Any(line => line.TypedCommission)) is > 0 and var typedRate ? typedRate : null);
             var settledFinanceOrders = financeOrders.Count(order => settled.Contains(order.Order.Id));
 
             // Trendyol's orders not settled yet, on its commission line as an estimate (the profit takes commissionView).
@@ -436,7 +451,8 @@ internal static class ReportCosts
             if (trendyolEstimate != 0m) Line(MarketplaceFinanceCategories.Commission).Estimate(trendyolEstimate);
             var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
                 .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
-                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated), TrendyolPart(category)))
+                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated), TrendyolPart(category),
+                    lines[category].Typed > 0 ? lines[category].Typed : null))
                 .ToList();
             var unlinkedViews = MarketplaceFinanceCategories.All.Where(category => unlinked.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
                 .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(unlinked[category].Amount), unlinked[category].Records))
@@ -477,7 +493,7 @@ internal static class ReportCosts
             // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs, but advertising does:
             // it is entered with its VAT (owner, 23 Dec 2026), names no order and is taken off the profit in full.
             var trendyolCommission = trendyolReal + MoneyRounding.Round(trendyolEstimate);
-            var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(TrendyolVatFee);
+            var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(order => TrendyolVatFee(order, input.Own(order.Order.ConnectionId)));
             var advertising = (lines.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m) + (unlinked.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m);
             var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();
             var platformCommission = MoneyRounding.Round(platformOrders.Concat(unreadOrders).Sum(Estimated));
@@ -591,8 +607,8 @@ internal static class ReportCosts
                 : "";
             yield return cargo.UnbilledOrders == 0 && cargo.UnbilledReturns == 0
                 ? billed
-                : cargo.Estimated is not null && cargo.AveragePerOrder is { } average && (cargo.UnestimatedOrders == 0 || estimated > 0m)
-                    ? $"{billed} Trendyol kargoyu gönderiden haftalar sonra faturalar; faturası henüz gelmeyen {unbilled} mağazanın güncel kargo tarifesiyle ({Money(average)}: dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün {cargo.SampleOrders.ToString("N0", tr)} faturalı siparişinde en sık kesilen tutar) tahmin edildi: {Money(estimated)}.{missing}"
+                : cargo.EstimateBasis is { } basis
+                    ? $"{billed} Trendyol kargoyu gönderiden haftalar sonra faturalar; faturası henüz gelmeyen {unbilled} {basis} tahmin edildi: {Money(estimated)}.{missing}"
                     : $"{billed} Faturası henüz gelmeyen {unbilled} tahmin edilemedi (son 60 günde faturalanmış kargo yok); kargo eksiktir.";
         }
         if (CommissionGapNote(costs, tr) is { } gap) yield return gap;
@@ -603,7 +619,7 @@ internal static class ReportCosts
     // What the other platforms' cargo and fees rest on.
     private static string? PlatformNote(ReportCostsView costs, ReportInput input, CultureInfo tr) =>
         costs.Cargo is { PlatformOrders: > 0 } cargo && cargo.PlatformOrders - cargo.StoreCostsMissingOrders is > 0 and var costed
-            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {costed.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır.{StoreCostsNote(input, tr)}"
+            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {costed.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır.{StoreCostsNote(input, tr)}{OwnStoreCostTexts.Platforms(input)}"
             : null;
 
     // What the own stores' orders were costed at: the store's own figures, said when the stores with orders share them.
@@ -660,11 +676,7 @@ internal static class ReportCosts
             ? $"{commission.MissingOrders.ToString("N0", tr)} siparişin komisyonu bilinmiyor: siparişte komisyon oranı yok ve mağazanın bu dönemde oranı bilinen satışı yok. Tahmini komisyon bu siparişler olmadan, eksiktir."
             : null;
 
-    // A Trendyol store whose statement has been read: a window of it covered, or a record or cargo line of it here.
-    internal static bool StoreRead(ReportFinance? finance, Guid connectionId) =>
-        finance is not null
-        && ((finance.States.TryGetValue(connectionId, out var state) && state?.CoveredThrough is not null)
-            || finance.Rows.Any(row => row.ConnectionId == connectionId) || finance.CargoItems.Any(item => item.ConnectionId == connectionId));
+    internal static bool StoreRead(ReportFinance? finance, Guid connectionId) => finance?.Read(connectionId) == true;
 
     // The live Trendyol stores with orders in the period whose statement is not read (their costs are missing).
     private static int UnreadStoresWithOrders(ReportInput input) =>
@@ -699,6 +711,8 @@ internal static class ReportCosts
         public decimal Linked;
         public decimal Estimated;
         public int Records;
+        // The orders estimated at the figure the shop typed for the store.
+        public int Typed;
 
         public void Estimate(decimal amount)
         {

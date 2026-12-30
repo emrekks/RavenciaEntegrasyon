@@ -8481,6 +8481,45 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("store_claims", "integration");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.StoreCostFigures", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Cargo")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("CommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool?>("PaysReturnCargo")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("ServiceFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("ServiceFeeRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId", "ConnectionId");
+
+                    b.ToTable("store_cost_figures", "integration");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.SyncCursor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10938,6 +10977,16 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.StoreClaim", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConnectionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.StoreCostFigures", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.PlatformConnection", null)
                         .WithMany()

@@ -62,13 +62,13 @@ public sealed record CommissionTariffRowView(
     decimal? Stock = null);
 
 // What one unit sold at a price pays besides its commission, costed as the order profit report costs an order Trendyol
-// has not settled yet: the product cost, the store's current cargo tariff, the service fee, the withholding tax (1 % of
+// has not settled yet: the product cost, the store's cargo and service fee (typed for the store, else the panel's estimate), the withholding tax (1 % of
 // the VAT-free price) and the net VAT (the sale's VAT less the VAT in the cost, the commission, the cargo and the fee;
 // negative when the expenses carry more). VatRate: the product's VAT rate the sale and the cost are taken at.
 public sealed record UnitProfitCostsView(decimal Cost, decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal NetVat, decimal VatRate);
 
 // One band as a price the seller can pick (CommissionTariffBands.TargetPrice), its commission and the profit the price
-// leaves after the commission and Costs (null without a cost, the product's VAT rate or the store's cargo tariff).
+// leaves after the commission and Costs (null without a cost, the product's VAT rate or a known cargo).
 // RecommendedTier: the band that leaves the most.
 public sealed record CommissionChoiceView(int Tier, decimal Price, decimal Rate, decimal Commission, decimal? Remaining, UnitProfitCostsView? Costs = null);
 
