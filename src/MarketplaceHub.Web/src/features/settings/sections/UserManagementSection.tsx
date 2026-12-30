@@ -206,7 +206,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
     <SettingsPaneHead section="users"
       description="Bu çalışma alanının kullanıcıları. Yalnız hesap sahibi ve yöneticiler görür; her değişiklik parolanızla onaylanır ve kayda geçer."
       actions={
-      list && !forbidden ? <button type="button" className="ss-btn is-primary" onClick={() => open({ kind: 'add' })}><SettingsIcon name="plus" />Kullanıcı Ekle</button> : undefined
+      list && !forbidden ? <button data-write type="button" className="ss-btn is-primary" onClick={() => open({ kind: 'add' })}><SettingsIcon name="plus" />Kullanıcı Ekle</button> : undefined
     } />
     {query.isPending ? <div className="ss-body"><LoadingState>Kullanıcılar yükleniyor…</LoadingState></div>
       : forbidden ? <div className="ss-body"><SettingsCallout icon="lock" role="alert">Kullanıcıları yalnız hesap sahibi ve yöneticiler görür ve yönetir.</SettingsCallout></div>

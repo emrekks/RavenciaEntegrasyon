@@ -35,6 +35,7 @@
   .pt-form .ss-pair small { height: 15px; line-height: 15px; }
   .pt-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 16px; }
   .pt-state > button { order: 1; margin-left: auto; }
+  .pt-state > button ~ button { margin-left: 0; }
   .pt-parts { display: grid; gap: 18px; }
   .pt-part { display: grid; gap: 8px; }
   .pt-part h3 { font-size: 13px; font-weight: 600; }

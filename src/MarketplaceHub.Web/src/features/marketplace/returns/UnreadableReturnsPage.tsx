@@ -42,7 +42,7 @@ export function UnreadableReturnsPage() {
   return <section className="content f3 rr rr-unreadable-orders">
     <div className="rr-ph"><div>{!shellBack && <Link to="/returns" className="rr-btn rr-link"><RrIcon name="left" /> İadeler</Link>}<h1>Okunamayan İadeler</h1></div><div className="rr-acts">
       <button type="button" className="rr-btn" aria-pressed={includeResolved} onClick={() => setIncludeResolved(value => !value)}><RrIcon name="filter" />{includeResolved ? 'Çözülenleri Gizle' : 'Çözülenleri Göster'}</button>
-      {canAct && <button type="button" className="rr-btn" disabled={!unseen.length || seen.isPending} onClick={() => seen.mutate(unseen)}><RrIcon name="check" />Tümünü Görüldü Say</button>}
+      {canAct && <button data-write type="button" className="rr-btn" disabled={!unseen.length || seen.isPending} onClick={() => seen.mutate(unseen)}><RrIcon name="check" />Tümünü Görüldü Say</button>}
     </div></div>
     {error && <NoticeToast kind="error" message={error} onClose={() => setError(null)} durationMs={6000} />}
     <div className="rr-tblwrap">{query.isLoading ? <RrLoading text="Okunamayan iadeler yükleniyor…" /> : query.isError ? <RrError error={query.error} onRetry={() => void query.refetch()} /> : !items.length
@@ -63,7 +63,7 @@ export function UnreadableReturnsPage() {
           </td>
           <td data-l="Deneme" className="rr-num">{item.attemptCount}</td>
           <td data-l="İşlemler">{canAct && item.status !== 'RESOLVED' && !item.seenAt && <span className="rr-unreadable-actions">
-            <button type="button" className="rr-btn" disabled={seen.isPending} onClick={() => seen.mutate([item.id])}><RrIcon name="check" />Görüldü</button>
+            <button data-write type="button" className="rr-btn" disabled={seen.isPending} onClick={() => seen.mutate([item.id])}><RrIcon name="check" />Görüldü</button>
           </span>}</td>
         </tr>)}</tbody>
       </table>}</div>
