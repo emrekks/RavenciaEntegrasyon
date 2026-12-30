@@ -1,5 +1,4 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { connectionProblem } from '../marketplace/integrations/connection-auth-alert'
 import type { SettingsGlyphState } from '../settings/settings-ui'
 
 export type TenantList = ApiAnswer<'getPlatformTenants'>
@@ -13,13 +12,14 @@ export type OwnerGiven = ApiAnswer<'postPlatformTenants'>
 // A closed one that is to be deleted for good stays closed; only its row and its history are left at the end.
 export const isClosed = (state: string) => ['CLOSED', 'DELETION_WAITS', 'DELETING', 'DELETED'].includes(state)
 
-export function tenantState(row: Pick<TenantRow, 'state' | 'failingStores'>): { label: string; tone: '' | ' is-ok' | ' is-warn' | ' is-bad'; glyph: SettingsGlyphState; hint?: string } {
+export function tenantState(row: Pick<TenantRow, 'state' | 'problems'>): { label: string; tone: '' | ' is-ok' | ' is-warn' | ' is-bad'; glyph: SettingsGlyphState; hint?: string } {
   if (row.state === 'CLOSED') return { label: 'Kapalı', tone: '', glyph: 'none', hint: 'Kimse giremez, hiçbir işi çalışmaz.' }
   if (row.state === 'DELETION_WAITS') return { label: 'Silinmeyi Bekliyor', tone: ' is-warn', glyph: 'pending', hint: 'Kapanıştan sonraki ilk yedek doğrulanınca silinir; o ana kadar vazgeçebilirsiniz.' }
   if (row.state === 'DELETING') return { label: 'Siliniyor', tone: ' is-bad', glyph: 'pending', hint: 'Kayıtları, dosyaları ve kullanıcıları siliniyor.' }
   if (row.state === 'DELETED') return { label: 'Silindi', tone: '', glyph: 'none', hint: 'Kayıtları, dosyaları ve kullanıcıları silindi; adı ve işlem geçmişi kaldı.' }
+  // The same count as the window's Dikkat İsteyenler (PlatformTenantProblems.Judged.Count).
+  if (row.problems > 0) return { label: `${row.problems.toLocaleString('tr-TR')} Sorun`, tone: ' is-bad', glyph: 'bad', hint: 'Yönet’e basınca sorunlar ve kimin çözeceği görünür.' }
   if (row.state === 'READING_ORDERS') return { label: 'Siparişler Okunuyor', tone: ' is-warn', glyph: 'pending', hint: 'Yeni açıldı. Mağazalarının siparişleri okununca stok, fiyat ve ürün gönderimi başlar.' }
-  if (row.failingStores > 0) return { label: 'Sorunlu', tone: ' is-bad', glyph: 'bad', hint: `${row.failingStores} mağazanın bağlantısı ya da sipariş okuması hata veriyor.` }
   return { label: 'Açık', tone: ' is-ok', glyph: 'done' }
 }
 
@@ -37,19 +37,11 @@ export const roomValue = (measure: RoomMeasure) => measure.value == null ? 'Okun
 // TenantLifecycleService.PlatformActions; an unknown one is shown as it came.
 const eventLabels: Record<string, string> = {
   TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_RENAMED: 'Adı Değişti', TENANT_PACKAGE_SET: 'Paket Değişti',
-  TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_OWNER_MFA_RESET: 'Sahibin Doğrulaması Sıfırlandı',
+  TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_OWNER_MFA_RESET: 'Sahibin Doğrulaması Sıfırlandı', TENANT_OWNER_UNLOCKED: 'Sahibin Kilidi Açıldı', TENANT_NOTIFIED: 'Firmaya Bildirildi',
   TENANT_EXPORTED: 'Verisi İndirildi', TENANT_DELETION_REQUESTED: 'Kalıcı Silme İstendi', TENANT_DELETION_CANCELLED: 'Kalıcı Silmeden Vazgeçildi',
   TENANT_WEBHOOKS_LEFT: 'Pazaryerinde Bildirimi Kalan Mağazalar', TENANT_DELETED: 'Kalıcı Olarak Silindi', PLATFORM_CONTACT_CHANGED: 'İletişim Bilgisi Değişti'
 }
 export const eventLabel = (action: string) => eventLabels[action] ?? action
-
-/** What an error code means in the panel's words, or null for one without a plain name (the code is shown then). */
-export function errorLabel(code: string): string | null {
-  if (code === 'OTHER') return 'Diğer'
-  const problem = connectionProblem(code)
-  return problem === 'credentials' ? 'Kimlik bilgileri reddedildi' : problem === 'access' ? 'Pazaryeri erişim izni vermiyor'
-    : problem === 'gateway' ? 'Pazaryeri istekleri engelliyor' : problem === 'transient' ? 'Pazaryeri yanıt vermedi' : null
-}
 
 /** A short name made from the company's: "Ada Moda Tekstil" gives "ada-moda-tekstil". The server takes a-z, digits and single dashes between them. */
 export function shortNameFrom(displayName: string) {

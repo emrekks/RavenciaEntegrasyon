@@ -4,9 +4,8 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { ApiRequestError, hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
-import { jobStatusLabel } from '../../shared/job-status-labels'
 import { notPersonalField } from '../../shared/not-personal-field'
-import { PlatformSquareMark } from '../../shared/platform-square-mark'
+import { UiIcon } from '../../shared/components/UiIcon'
 import { RrModal } from '../../shared/ui/rr-modal'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
@@ -14,9 +13,13 @@ import { formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, Setti
 import { reauthBody } from '../settings/user-management'
 import { NewTenantWindow } from './NewTenantWindow'
 import { PackagePart, TenantPackageWindow } from './TenantPackage'
-import { errorLabel, eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
+import { NoticePreview, TenantProblems, type ProblemStep } from './TenantProblems'
+import { TenantStores } from './TenantStores'
+import { whenText } from './tenant-problem-text'
+import { isProblem, problemKey, retryingText, solversText } from './tenant-problems'
+import { eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
-type Step = { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner }
+type Step = { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner } | ProblemStep
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
   rename: {
@@ -49,10 +52,18 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
     title: 'İki Adımlı Doğrulamayı Sıfırla', confirm: 'Doğrulamayı Sıfırla', danger: true,
     warning: <><b>Hesaba yeni doğrulayıcı kurulana kadar yalnız parolayla girilir.</b> Bunu isteyenin sahibin kendisi olduğundan emin olun. Eski doğrulayıcısı ve kurtarma kodları geçersiz olur,
       bütün oturumları kapanır. Başka bir firmada da çalışıyorsa oradaki girişi de böyle olur. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
+  },
+  unlock: {
+    title: 'Giriş Kilidini Aç', confirm: 'Kilidi Aç',
+    warning: <><b>Yanlış denemeleri yapanın sahibin kendisi olduğundan emin olun.</b> Kilit açılınca parolasını yeniden deneyebilir; parolası değişmez. Çalışma alanının sahip ve yöneticilerine bildirim gider.</>
+  },
+  tell: {
+    title: 'Firmaya Bildir', confirm: 'Bildir',
+    warning: 'Aşağıdaki yazı firmanın sahip ve yöneticilerinin ziline düşer. Aynı sorun 12 saat içinde yeniden bildirilmez.'
   }
 }
 
-const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename'>, string> = {
+const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename' | 'unlock' | 'tell'>, string> = {
   close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
 }
 
@@ -73,7 +84,11 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const detail = query.data
-  const state = tenantState(row)
+  const problems = detail?.problems.filter(isProblem) ?? []
+  // The window counts for itself; the list may be a minute behind.
+  const state = tenantState(detail ? { state: row.state, problems: problems.length } : row)
+  // Colour only on what is wrong: a firm without problems has a plain badge here.
+  const calm = Boolean(detail) && row.state === 'ACTIVE' && problems.length === 0
   const copy = step ? stepCopy[step.kind] : null
 
   const sameName = name.trim() === row.displayName.trim()
@@ -93,6 +108,12 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       } else if (step.kind === 'mfa') {
         await hubApi(`/platform/tenants/${row.id}/owners/${step.owner.userId}/mfa-reset`, { method: 'POST', body })
         onDone({ kind: 'success', message: `${step.owner.displayName} için iki adımlı doğrulama sıfırlandı; parolasıyla girip yeni doğrulayıcı kurabilir.` })
+      } else if (step.kind === 'unlock') {
+        await hubApi(`/platform/tenants/${row.id}/owners/${step.owner.userId}/unlock`, { method: 'POST', body })
+        onDone({ kind: 'success', message: `${step.owner.displayName} yeniden giriş yapabilir.` })
+      } else if (step.kind === 'tell') {
+        await hubApi(`/platform/tenants/${row.id}/notices`, { method: 'POST', body: JSON.stringify({ kind: step.problem.kind, connectionId: step.problem.connectionId }) })
+        onDone({ kind: 'success', message: `${row.displayName} firmasına bildirildi.` })
       } else if (step.kind === 'rename') {
         await hubApi(`/platform/tenants/${row.id}/name`, { method: 'PUT', headers: { 'If-Match': `"v${row.version}"` }, body })
         onDone({ kind: 'success', message: `${row.displayName} firmasının adı ${name.trim()} oldu.` })
@@ -111,7 +132,7 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       setFactor('')
       setError(failure instanceof Error ? failure.message : 'İşlem tamamlanamadı.')
       // Changed by somebody else meanwhile: the window shows it as it is now, and the next try is written over that.
-      if (failure instanceof ApiRequestError && failure.status === 412) await Promise.all([client.invalidateQueries({ queryKey: queryKeys.platformTenants() }), client.invalidateQueries({ queryKey: queryKeys.platformTenant(row.id) })])
+      if (failure instanceof ApiRequestError && [409, 412].includes(failure.status)) await Promise.all([client.invalidateQueries({ queryKey: queryKeys.platformTenants() }), client.invalidateQueries({ queryKey: queryKeys.platformTenant(row.id) })])
     } finally { setBusy(false) }
   }
 
@@ -139,35 +160,38 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
         <input {...notPersonalField} className="ss-in" required value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
       {step.kind === 'rename' && <label className="ss-fld"><small>Yeni Ad</small>
         <input {...notPersonalField} className="ss-in" required maxLength={160} value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
-      <label className="ss-fld"><small>Neden</small>
+      {step.kind === 'tell' ? <NoticePreview problem={step.problem} /> : <><label className="ss-fld"><small>Neden</small>
         <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={(step.kind !== 'delete' && step.kind !== 'rename') || undefined} /></label>
-      <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
+      <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa /></>}
       <SettingsError>{error}</SettingsError>
     </form> : <>
-      <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
-        {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <button type="button" className="ss-btn is-xs" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button>}
-        {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
+      <div className="pt-state tw-head"><span className={`ss-tag${calm ? '' : state.tone}`}><SettingsGlyph state={state.glyph} />{calm ? 'Sorun Yok' : state.label}</span>
+        <span className="ss-faint">{problems.length > 0 ? solversText(problems) : calm && detail ? allWell(detail) : state.hint}</span>
+        {row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}
+        {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <button type="button" className="ss-btn is-xs tw-rename" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
-        : <TenantDetailView detail={detail} own={row.own} onReset={(kind, owner) => choose({ kind, owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
+        : <TenantDetailView detail={detail} own={row.own} onReset={(kind, owner) => choose({ kind, owner })} onStep={choose} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
     </>}
   </RrModal>
 }
 
-function Part({ title, empty, children }: { title: string; empty?: string | false; children?: ReactNode }) {
-  return <section className="pt-part"><h3>{title}</h3>{empty ? <span className="ss-faint">{empty}</span> : <div className="pt-rows">{children}</div>}</section>
+const allWell = (detail: TenantDetail) => detail.stores.length === 0 ? 'Henüz mağaza bağlanmadı.'
+  : detail.problems.length === 0 && detail.stores.every(store => store.state === 'WORKING') ? 'Bütün mağazalar çalışıyor.' : 'Çözülecek bir şey yok.'
+
+function Part({ title, side, empty, plain, children }: { title: string; side?: string; empty?: string | false; plain?: boolean; children?: ReactNode }) {
+  return <section className="pt-part"><h3>{title}{side && <span className="ss-faint tw-side">{side}</span>}</h3>
+    {empty ? <span className="ss-faint">{empty}</span> : plain ? children : <div className="pt-rows">{children}</div>}</section>
 }
 
-const ownerNote = (owner: TenantOwner) => owner.lockedOut ? 'Kilitli' : owner.passwordChangePending ? 'Parola Bekliyor'
-  : `Son Giriş: ${owner.lastLoginAt ? formatSettingsDate(owner.lastLoginAt) : 'Hiç Girmedi'}`
+const ownerNote = (owner: TenantOwner) => owner.lockedOut ? 'girişi engelli' : owner.passwordChangePending ? 'yeni parolasını henüz belirlemedi'
+  : owner.lastLoginAt ? `son giriş ${whenText(owner.lastLoginAt)}` : 'hiç girmedi'
 
-const storeProblem = (store: TenantDetail['stores'][number]) =>
-  [store.orderReadStalled && 'Sipariş okuması durdu', store.errorCode && (errorLabel(store.errorCode)?.toLocaleLowerCase('tr-TR') ?? store.errorCode)].filter(Boolean).join(', ')
+type DetailProps = {
+  detail: TenantDetail; own: boolean; onReset: (kind: 'password' | 'mfa', owner: TenantOwner) => void; onStep: (step: ProblemStep) => void; onName: () => void; onPackage: () => void
+}
 
-// The code stands under its plain name, for whoever looks it up.
-const errorNote = (entry: TenantDetail['errors'][number]) =>
-  [errorLabel(entry.code) && entry.code !== 'OTHER' && entry.code, entry.lastAt && `son: ${formatSettingsDate(entry.lastAt)}`].filter(Boolean).join(', ')
-
-function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail: TenantDetail; own: boolean; onReset: (kind: 'password' | 'mfa', owner: TenantOwner) => void; onName: () => void; onPackage: () => void }) {
+function TenantDetailView({ detail, own, onReset, onStep, onName, onPackage }: DetailProps) {
+  const problems = detail.problems.filter(isProblem)
   const history = <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
     {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
       <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>
@@ -180,13 +204,18 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail:
       <SettingsIcon name="save" /><span><span className="pt-name">Tek Dosyada İndir</span><span className="pt-sub">Ürün, sipariş ve fatura listeleri (Excel) ile fatura PDF’leri. Müşteri adları içerir.</span></span>
       <a className="ss-btn is-xs" href={`/api/v1/platform/tenants/${detail.tenant.id}/export`} download>İndir</a>
     </div></Part>}
+    {problems.length > 0 && <Part title="Dikkat İsteyenler" plain><TenantProblems problems={problems} stores={detail.stores} onStep={onStep} /></Part>}
+    <Part title="Mağazalar" side={detail.stores.length > 0 ? 'Son aktarım saatleri' : undefined} empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'} plain>
+      <TenantStores tenantId={detail.tenant.id} stores={detail.stores} />
+      {detail.problems.filter(problem => !isProblem(problem)).map(problem => <p key={problemKey(problem)} className="tw-quiet">{retryingText(problem, detail.stores)}</p>)}
+    </Part>
     <Part title="Sahip">
-      {detail.owners.map(owner => <div key={owner.userId} className="pt-person">
-        <SettingsGlyph state={owner.lockedOut ? 'bad' : owner.passwordChangePending ? 'pending' : 'done'} />
-        <span><span className="pt-name">{owner.displayName}</span><span className="pt-sub">{owner.email}</span></span>
-        <span className="pt-side"><span>{ownerNote(owner)}</span>
-          {!own && <button type="button" className="ss-btn is-xs" onClick={() => onReset('password', owner)}>Parolasını Sıfırla</button>}
-          {!own && owner.mfaEnabled && <button type="button" className="ss-btn is-xs" onClick={() => onReset('mfa', owner)}>İki Adımlı Doğrulamayı Sıfırla</button>}</span>
+      {detail.owners.map(owner => <div key={owner.userId} className="tw-owner">
+        <span className="tw-icon"><UiIcon name="users" /></span>
+        <span><span className="pt-name">{owner.displayName}</span><span className={`pt-sub${owner.lockedOut ? ' is-bad' : ''}`}>{owner.email}, {ownerNote(owner)}</span></span>
+        {!own && <span className="pt-side">
+          <button type="button" className="ss-btn is-xs" onClick={() => onReset('password', owner)}>Parolasını Sıfırla</button>
+          {owner.mfaEnabled && <button type="button" className="ss-btn is-xs" onClick={() => onReset('mfa', owner)}>İki Adımlı Doğrulamayı Sıfırla</button>}</span>}
       </div>)}
       {detail.invitedOwners.map(owner => <div key={owner.email}>
         <SettingsGlyph state="pending" /><span><span className="pt-name">{owner.displayName}</span><span className="pt-sub">{owner.email}</span></span>
@@ -198,22 +227,6 @@ function TenantDetailView({ detail, own, onReset, onName, onPackage }: { detail:
       </div>}
     </Part>
     {detail.package && <PackagePart given={detail.package} onEdit={onPackage} />}
-    <Part title="Mağazalar" empty={detail.stores.length === 0 && 'Henüz mağaza bağlanmadı.'}>
-      {detail.stores.map(store => <div key={`${store.platformCode}-${store.displayName}`} className="pt-store">
-        <PlatformSquareMark code={store.platformCode} size="sm" />
-        <span><span className="pt-name">{store.displayName}</span>{storeProblem(store) && <span className="pt-sub is-bad">{storeProblem(store)}</span>}</span>
-        <span className="pt-side">{store.lastOrderReadAt ? `Sipariş Okuması: ${formatSettingsDate(store.lastOrderReadAt)}` : 'Sipariş Hiç Okunmadı'}</span>
-      </div>)}
-    </Part>
-    <Part title="İş Kuyruğu" empty={detail.queue.length === 0 && 'Bekleyen iş yok.'}>
-      {detail.queue.map(entry => <div key={entry.status} className="pt-count"><SettingsGlyph state={entry.status === 'DEAD' || entry.status === 'BLOCKED' ? 'bad' : 'pending'} />
-        <span>{jobStatusLabel(entry.status)}</span><span className="pt-side">{entry.count.toLocaleString('tr-TR')}</span></div>)}
-    </Part>
-    <Part title="Son 7 Günün Hataları" empty={detail.errors.length === 0 && 'Hatayla biten iş yok.'}>
-      {detail.errors.map(entry => <div key={entry.code}>
-        <SettingsGlyph state="bad" /><span><span className="pt-name">{errorLabel(entry.code) ?? entry.code}</span><span className="pt-sub">{errorNote(entry)}</span></span>
-        <span className="pt-side">{entry.count.toLocaleString('tr-TR')} kez</span></div>)}
-    </Part>
     {history}
   </div>
 }

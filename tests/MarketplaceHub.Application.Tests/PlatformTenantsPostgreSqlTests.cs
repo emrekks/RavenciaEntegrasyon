@@ -31,17 +31,18 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             var rows = list.GetProperty("items").EnumerateArray().ToList();
             var (mine, theirs) = (Row(rows, fixture.TenantId), Row(rows, other.Tenant));
             Assert.Equal((true, "ACTIVE", 0), (mine.GetProperty("own").GetBoolean(), mine.GetProperty("state").GetString(), mine.GetProperty("stores").GetInt32()));
-            Assert.Equal((false, "ACTIVE", 1, 1, 1), (theirs.GetProperty("own").GetBoolean(), theirs.GetProperty("state").GetString(), theirs.GetProperty("stores").GetInt32(), theirs.GetProperty("failingStores").GetInt32(), theirs.GetProperty("waitingJobs").GetInt32()));
+            Assert.Equal((false, "ACTIVE", 1, 3, 1), (theirs.GetProperty("own").GetBoolean(), theirs.GetProperty("state").GetString(), theirs.GetProperty("stores").GetInt32(), theirs.GetProperty("problems").GetInt32(), theirs.GetProperty("waitingJobs").GetInt32()));
             Assert.Equal((list.GetProperty("total").GetInt32(), rows.Count), (list.GetProperty("open").GetInt32() + list.GetProperty("closed").GetInt32(), list.GetProperty("total").GetInt32()));
 
             // Codes and counts, never a failure's text: it may hold an order number or a buyer's name.
             var body = await client.GetStringAsync($"{Tenants}/{other.Tenant}");
             Assert.DoesNotContain("SECRET-BUYER", body, StringComparison.Ordinal);
             var detail = JsonDocument.Parse(body).RootElement;
-            Assert.Equal([("OTHER", 2), ("REMOTE_RATE_LIMITED", 1)], detail.GetProperty("errors").EnumerateArray().Select(error => (error.GetProperty("code").GetString()!, error.GetProperty("count").GetInt32())));
-            Assert.Equal(["PENDING", "MANUAL_REVIEW", "DEAD"], detail.GetProperty("queue").EnumerateArray().Select(entry => entry.GetProperty("status").GetString()!));
+            // The failures its own people have not settled, the store whose last test failed, and nobody who owns it.
+            Assert.Equal([("STORE_TEST_FAILED", 1, "OTHER"), ("OWNER_MISSING", 1, null), ("WORK_FAILED", 4, "OTHER")],
+                detail.GetProperty("problems").EnumerateArray().Select(line => (line.GetProperty("kind").GetString()!, line.GetProperty("count").GetInt32(), line.GetProperty("code").GetString())));
             Assert.Equal(0, detail.GetProperty("history").GetArrayLength());
-            Assert.Equal(("TRENDYOL", "ACTIVE", "AUTH_FAILED"), (detail.GetProperty("stores")[0].GetProperty("platformCode").GetString(), detail.GetProperty("stores")[0].GetProperty("status").GetString(), detail.GetProperty("stores")[0].GetProperty("errorCode").GetString()));
+            Assert.Equal(("TRENDYOL", "WORKING"), (detail.GetProperty("stores")[0].GetProperty("platformCode").GetString(), detail.GetProperty("stores")[0].GetProperty("state").GetString()));
 
             Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await PostAsync(client, csrf, other.Tenant, "close", new { reason = " ", password = ApiEndToEndFixture.Password, recoveryCode = codes[0] }));
             Assert.Equal("open", await StateAsync(other.Tenant));
@@ -104,9 +105,9 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
     }
 
-    // İş Kuyruğu tells a retry apart as İşlem Takibi does: one that goes on in slices runs, one the marketplace still works on waits.
+    // Bekleyen İş tells a retry apart as İşlem Takibi does: one that goes on in slices runs, one the marketplace still works on waits.
     [PostgreSqlFact]
-    public async Task TheQueueCountsAJobInSlicesAsRunning_AndOneTheMarketplaceWorksOnAsWaiting()
+    public async Task TheWaitingJobsLeaveOutOneInSlices_AndCountOneTheMarketplaceWorksOn()
     {
         var other = await SeedOtherAsync();
         var now = DateTimeOffset.UtcNow;
@@ -131,11 +132,8 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
         await using var read = fixture.Host!.Services.CreateAsyncScope();
         var detail = await read.ServiceProvider.GetRequiredService<PlatformTenantService>().DetailAsync(other.Tenant, default);
-        // Beside the rows above: one queued, two for review and two dead of SeedOtherAsync.
-        Assert.Equal([("BLOCKED", 1), ("DEAD", 2), ("LEASED", 3), ("MANUAL_REVIEW", 2), ("PENDING", 3), ("RETRY_SCHEDULED", 2)],
-            detail!.Queue.Select(entry => (entry.Status, entry.Count)).OrderBy(entry => entry.Status, StringComparer.Ordinal));
-        // The list's Bekleyen İş is the same count: what waits and what is tried again, without the two between slices.
-        Assert.Equal(3 + 2, detail.Tenant.WaitingJobs);
+        // One queued of SeedOtherAsync, the two the marketplace works on, and the two that are tried again.
+        Assert.Equal(1 + 2 + 2, detail!.Tenant.WaitingJobs);
     }
 
     // The name alone: the short name, and with it the commands and file names, stays; the workspace's own people read the new one at once.

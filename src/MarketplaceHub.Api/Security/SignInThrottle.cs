@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Api.Security;
 
@@ -22,7 +23,7 @@ namespace MarketplaceHub.Api.Security;
 // so second-factor failures keep counting across new sign-ins.
 //
 // The state is in memory: the API runs as one instance, and a restart only forgets blocks and trust.
-public sealed class SignInThrottle(TimeProvider time)
+public sealed class SignInThrottle(TimeProvider time) : ISignInBlocks
 {
     public const int FailuresPerBlock = 5;
     public const int AccountFailuresPerWindow = 30;
@@ -93,6 +94,27 @@ public sealed class SignInThrottle(TimeProvider time)
     // While the account is under attack (here or by the Identity lockout), may this network still try?
     public bool RefusesWhileUnderAttack(Guid userId, string network) =>
         !IsTrusted(userId, network) && HasFailedRecently(userId, network);
+
+    public SignInBlock? Of(Guid userId)
+    {
+        var now = time.GetUtcNow();
+        SignInBlock? longest = null;
+        foreach (var (key, entry) in entries)
+        {
+            if (key.UserId != userId) continue;
+            lock (entry)
+                if (entry.BlockedUntil is { } until && until > now && (longest is null || until > longest.Until)) longest = new(until - BlockLength(entry.Blocks), until);
+        }
+        return longest;
+    }
+
+    // The platform administrator's "Kilidi Aç": the account alone, every network of it.
+    public void Clear(Guid userId)
+    {
+        foreach (var key in entries.Keys) if (key.UserId == userId) entries.TryRemove(key, out _);
+        foreach (var key in failedGroups.Keys) if (key.UserId == userId) failedGroups.TryRemove(key, out _);
+        accountWindows.TryRemove(userId, out _);
+    }
 
     public static TimeSpan BlockLength(int block)
     {

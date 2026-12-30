@@ -1,0 +1,71 @@
+/* Admin Paneli › Yönet: the list of problems with the chosen one beside it, and the table of the stores. Everything stays in the features layer; no
+   small or b in here, for the shell's unlayered rules for those in main would win over it. */
+@layer features {
+  .tw-head .tw-rename { margin-left: auto; }
+  .pt-part h3 > .tw-side { margin-left: 8px; font-size: 12px; font-weight: 400; }
+  .tw-icon { display: grid; width: 20px; height: 20px; place-items: center; color: var(--rv-color-muted); }
+  .tw-icon svg { width: 18px; height: 18px; }
+  .pt-rows > .tw-owner { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .tw-quiet { margin: 0; color: var(--rv-color-muted); font-size: 12px; }
+
+  .tw-focus { display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  /* The window's own button rule keeps 1px 6px around a button's text, so the row's room is inside it. */
+  .tw-pick { grid-column: 1; width: 100%; height: auto; color: inherit; background: none; border: 0; border-radius: 0; font-size: 13px; text-align: left; cursor: pointer; }
+  .tw-pick > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) 14px; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; }
+  .tw-pick.is-on, .tw-pick:hover { background: var(--rv-color-surface-raised); }
+  .tw-pick:focus-visible { outline-offset: -2px; }
+  .tw-pick > span > svg { width: 14px; height: 14px; color: var(--rv-color-muted); }
+  .tw-detail { display: grid; grid-row: 1 / -1; grid-column: 2; align-content: start; gap: 14px; padding: 18px 20px; border-left: 1px solid var(--rv-color-border); }
+  .tw-detail h4 { margin: 0; font-size: 16px; font-weight: 600; }
+  .tw-detail dl { display: grid; gap: 12px; margin: 0; }
+  .tw-detail dt { color: var(--rv-color-muted); font-size: 12px; }
+  .tw-detail dd { margin: 2px 0 0; font-size: 13px; line-height: 1.5; }
+  .tw-acts { display: flex; gap: 8px; margin-top: 4px; }
+  .tw-preview { display: grid; align-items: start; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
+
+  .tw-stores { overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .tw-stores table { width: 100%; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tw-stores :is(th, td, tr, thead, tbody) { background: none; box-shadow: none; }
+  .tw-stores :is(th, td) { padding: 6px 8px; border: 0; font-weight: 400; text-align: left; white-space: nowrap; }
+  .tw-stores thead th { padding-block: 9px; font-size: 12px; font-weight: 500; }
+  .tw-stores thead span { color: var(--rv-color-muted); }
+  .tw-stores :is(th, td):first-child { padding-left: 14px; }
+  .tw-stores .tw-store-row > :is(th, td) { border-top: 1px solid var(--rv-color-border); }
+  .tw-stores tbody th { font-weight: 500; }
+  .tw-store-row > td { color: var(--rv-color-muted); }
+  .tw-store-row > td.is-bad, .tw-more dd.is-bad { color: var(--rv-color-danger); font-weight: 500; }
+  .tw-stores td.tw-end { width: 28px; padding: 6px 6px 6px 0; }
+  .tw-store { display: flex; align-items: center; gap: 10px; }
+  .tw-chev { display: grid; width: 28px; height: 36px; place-items: center; color: var(--rv-color-muted); background: none; border: 0; cursor: pointer; }
+  .tw-chev svg { width: 16px; height: 16px; }
+  .tw-chev.is-up svg { rotate: 180deg; }
+  .tw-stores .tw-more td { padding: 0 14px 12px 44px; }
+  .tw-more h5 { margin: 2px 0 4px; font-size: 12px; font-weight: 600; }
+  .tw-more dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin: 0; }
+  .tw-more dl > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); padding: 5px 0; }
+  .tw-more dt { color: var(--rv-color-muted); }
+  .tw-more dd { margin: 0; white-space: normal; }
+
+  @media (max-width: 640px) {
+    .pt-state.tw-head { gap: 10px; }
+    .tw-head .tw-rename { flex: 1 1 100%; margin-left: 0; }
+    .tw-focus { display: block; }
+    .tw-detail { padding: 4px 14px 16px 42px; background: var(--rv-color-surface-raised); border-left: 0; }
+    .tw-detail h4 { display: none; }
+    .tw-stores :is(table, tbody) { display: block; }
+    .tw-stores thead { display: none; }
+    .tw-stores tbody + tbody { border-top: 1px solid var(--rv-color-border); }
+    .tw-store-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px 14px 12px; }
+    .tw-stores .tw-store-row > :is(th, td) { padding: 0; border: 0; }
+    .tw-store-row > th { grid-row: 1; grid-column: 1 / 4; }
+    .tw-store { height: 36px; }
+    .tw-stores .tw-store-row > td.tw-end { grid-row: 1; grid-column: 4; width: auto; justify-self: end; margin-right: -6px; }
+    .tw-stores .tw-store-row > td.tw-whole { grid-column: 1 / -1; white-space: normal; }
+    .tw-store-row > td[data-l]::before { display: block; content: attr(data-l); color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
+    .tw-stores .tw-more, .tw-stores .tw-more td { display: block; }
+    .tw-stores .tw-more td { padding: 0 14px 12px; }
+    .tw-more dl { grid-template-columns: 1fr; }
+    .pt-rows > .tw-owner:not(.pt-uses) { grid-template-columns: 20px minmax(0, 1fr); }
+    .pt-rows > .tw-owner .pt-side { flex-wrap: wrap; gap: 8px; }
+  }
+}

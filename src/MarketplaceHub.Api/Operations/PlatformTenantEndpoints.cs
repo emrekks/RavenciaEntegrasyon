@@ -13,7 +13,7 @@ namespace MarketplaceHub.Api.Operations;
 
 // The installation's workspaces, for the platform administrator alone (ApiGate.Platform; the panel's Admin Paneli).
 //   GET  /api/v1/platform/tenants               every workspace with its state
-//   GET  /api/v1/platform/tenants/{id}          its stores, queue, error codes and what was done to it
+//   GET  /api/v1/platform/tenants/{id}          its problems with who solves each, its stores and what was done to it
 //   PUT  /api/v1/platform/tenants/{id}/name     Adını Değiştir (PlatformTenantService.RenameAsync), over the version read
 //   POST /api/v1/platform/tenants/{id}/close    Kapat (TenantLifecycleService.CloseAsync)
 //   POST /api/v1/platform/tenants/{id}/reopen   Aktif Et (TenantLifecycleService.ReopenAsync)

@@ -1,0 +1,123 @@
+import { platformDisplayName } from '../../shared/platform-names'
+import type { UiIconName } from '../../shared/components/UiIcon'
+import type { TenantDetail } from './platform-tenants'
+import { count, listed, partOf, sinceText, suffixed, whenText } from './tenant-problem-text'
+
+export type TenantProblem = TenantDetail['problems'][number]
+export type TenantStore = TenantDetail['stores'][number]
+export type StoreCells = NonNullable<TenantStore['cells']>
+export type StoreCell = StoreCells['orders']
+
+/** What passes by itself is one quiet line, no problem (PlatformProblemSolvers.Itself). */
+export const isProblem = (problem: TenantProblem) => problem.solver !== 'ITSELF'
+export const problemKey = (problem: TenantProblem) => [problem.kind, problem.connectionId, problem.ownerUserId, problem.area].join(':')
+
+/** The marketplace's name; the store's own where a firm has two stores of one marketplace. */
+export function storeName(store: { platformCode?: string | null; displayName?: string | null }, stores: readonly TenantStore[]) {
+  const twice = stores.filter(other => other.platformCode === store.platformCode).length > 1
+  return (twice && store.displayName) || platformDisplayName(store.platformCode, store.displayName ?? 'Mağaza')
+}
+
+const solvers: Record<string, string> = { ADMIN: 'Sen Çözersin', FIRM: 'Firma Çözer', SOFTWARE: 'Yazılım Hatası' }
+export const solverLabel = (problem: TenantProblem) => solvers[problem.solver] ?? problem.solver
+
+/** "3’ünü sen, 2’sini firma çözer." */
+export function solversText(problems: readonly TenantProblem[]) {
+  const of = (solver: string) => problems.filter(problem => problem.solver === solver).length
+  const [mine, firm, software] = [of('ADMIN'), of('FIRM'), of('SOFTWARE')]
+  const fault = software === 0 ? '' : software === problems.length ? 'Yazılımın kendi hatası.' : ` ${partOf(software)} yazılımın kendi hatası.`
+  if (mine + firm === 0) return fault
+  if (problems.length === mine || problems.length === firm) return mine > 0 ? 'Sen çözersin.' : 'Firma çözer.'
+  return `${[mine > 0 && `${listed(mine)} sen`, firm > 0 && `${listed(firm)} firma`].filter(Boolean).join(', ')} çözer.${fault}`
+}
+
+const icons: Record<string, UiIconName> = { OWNER_LOCKED: 'lock', OWNER_MISSING: 'users', PACKAGE_FULL: 'package' }
+/** For a problem of the whole firm; one of a store shows the marketplace's mark. */
+export const problemIcon = (kind: string): UiIconName => icons[kind] ?? 'alert'
+
+const areas: Record<string, [title: string, what: string]> = {
+  ORDERS: ['Sipariş Okuması Durdu', 'Siparişler'], RETURNS: ['İade Okuması Durdu', 'İadeler'], QUESTIONS: ['Soru Okuması Durdu', 'Müşteri soruları'],
+  PRODUCTS: ['Ürün Okuması Durdu', 'Ürünler'], REFERENCE: ['Kategori Okuması Durdu', 'Kategori, marka ve özellik listesi'], INVOICES: ['Fatura Kontrolü Durdu', 'Pazaryerindeki faturalar'],
+  FINANCE: ['Hakediş Okuması Durdu', 'Hakediş ve kesintiler'], STOCK_CHECK: ['Stok Kontrolü Durdu', 'Pazaryerindeki stoklar']
+}
+
+// PlatformProblemCodes.Told: a sort of failure, a code the panel knows, or OTHER, which says nothing.
+function reason(code: string | null | undefined, store: string) {
+  if (!code || code === 'OTHER') return ''
+  return code === 'NO_ANSWER' ? ` ${store} yanıt vermedi.` : code === 'RATE_LIMITED' ? ` ${store} istek sınırına takıldı.` : code === 'REQUEST_REFUSED' ? ` ${store} isteği kabul etmedi.` : ` Hata kodu: ${code}.`
+}
+
+export type ProblemText = { title: string; why: string; todo: string }
+
+/** What one line of Dikkat İsteyenler says (PlatformProblemKinds). A kind this page does not know yet is shown by its code. */
+export function problemText(problem: TenantProblem, stores: readonly TenantStore[], now = new Date()): ProblemText {
+  const store = problem.connectionId ? storeName({ platformCode: problem.platformCode, displayName: problem.storeName }, stores) : 'Pazaryeri'
+  const n = count(problem.count)
+  const tell = problem.notice ? 'Firmaya bildir. ' : ''
+  const why = reason(problem.code, store)
+  const inProblems = 'Mağaza sahibi nedenini kendi panelinde Sorunlar’da görüp çözer.'
+  switch (problem.kind) {
+    case 'KEY_REJECTED': return { title: 'Anahtar Reddedildi', why: `${store} kayıtlı anahtarı artık kabul etmiyor. Bu mağazada hiçbir aktarım çalışmıyor.`, todo: `${tell}${store} panelinden yeni anahtarı alıp Entegrasyonlar’da girmeleri gerekir.` }
+    case 'STORE_TEST_FAILED': return { title: 'Bağlantı Testi Geçmedi', why: `${store} bağlantısının son testi geçmedi.${why}`, todo: `${tell}Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.` }
+    case 'STORE_UNTESTED': return { title: 'Bağlantı Test Edilmedi', why: `${store} mağazası test edilmediği için siparişleri okunmuyor.`, todo: `${tell}Entegrasyonlar’da Bağlantıyı Test Et’e basmaları gerekir.` }
+    case 'STORE_ELSEWHERE': return { title: 'Mağaza Başka Firmada Kayıtlı', why: `Bu ${store} mağazası başka bir firmada bağlı olduğu için burada çalışmıyor.`, todo: 'Firma doğru mağazanın bilgilerini girer.' }
+    case 'ACCESS_MISSING': return { title: 'Erişim İzni Eksik', why: `${store} bu anahtarla bazı bilgilere erişim vermiyor.`, todo: `Firma ${store} panelinde anahtarın izinlerini açar.` }
+    case 'ORDERS_STALLED': return { title: 'Sipariş Okuması Durdu', why: `${store} siparişleri okunamıyor. Yeni siparişler panele düşmüyor.`, todo: 'Panel okumayı kendiliğinden yeniden dener. Sürerse pazaryerinin düzelmesi beklenir.' }
+    case 'READ_STOPPED': {
+      const [title, what] = areas[problem.area ?? ''] ?? ['Okuma Durdu', 'Bilgiler']
+      return { title, why: `${what} ${store} mağazasından okunamadı.${why}`, todo: 'Panel sonraki okumada yeniden dener. Okuma geçince bu satır kalkar.' }
+    }
+    case 'SENDS_HELD': return { title: 'Gönderimler Bekliyor', why: 'Firma yeniden açıldı ama siparişleri hâlâ okunamadı. O zamana kadar stok, fiyat ve ürün gönderilmez.', todo: 'Firma mağazalarının bağlantısını kontrol eder.' }
+    case 'OWNER_LOCKED': return { title: 'Sahibin Girişi Engelli', why: `${problem.ownerName ?? 'Sahip'} hesabında art arda yanlış parola ya da kod girildi.`,
+      todo: problem.until ? `Kilidi aç ya da bekle, ${suffixed(whenText(problem.until, now), 'at')} kendiliğinden açılır.` : 'Kilidi aç.' }
+    case 'OWNER_MISSING': return { title: 'Firmanın Sahibi Yok', why: 'Bu firmanın etkin sahibi yok, bekleyen daveti de yok.', todo: 'Aşağıdaki Sahip bölümünden bir sahip ata.' }
+    case 'PACKAGE_FULL': return problem.area === 'STORAGE'
+      ? { title: 'Dosya Alanı Doldu', why: `Paketindeki ${n} GB dosya alanının hepsi dolu. Yeni resim ve belge yüklenemez.`, todo: 'Paketini değiştir ya da sınırını artır.' }
+      : { title: 'Ürün Sınırı Doldu', why: `Paketindeki ${n} ürünün hepsi kullanılıyor. Yeni ürün eklenemez.`, todo: 'Paketini değiştir ya da sınırını artır.' }
+    case 'PANEL_FAULT': return { title: 'Panel Hatası', why: `Panelin kendi hatası yüzünden ${n} iş durdu.`, todo: 'Ekrandan çözülmez, yazılımın düzeltilmesi gerekir.' }
+    case 'PRICE_REJECTED': return { title: `${n} Fiyat Reddedildi`, why: `${store} bu fiyatları kabul etmedi. Orada eski fiyat duruyor.${why}`, todo: 'Fiyatı yalnız mağaza sahibi düzeltir.' }
+    case 'STOCK_REJECTED': return { title: `${n} Stok Reddedildi`, why: `${store} bu stokları kabul etmedi. Orada eski stok duruyor.${why}`, todo: 'Mağaza sahibi nedenini kendi panelinde Loglar’da görüp düzeltir.' }
+    case 'PRICE_STOCK_REJECTED': return { title: `${n} Fiyat ve Stok Reddedildi`, why: `${store} bu fiyat ve stokları kabul etmedi. Orada eskileri duruyor.${why}`, todo: 'Mağaza sahibi nedenini kendi panelinde Loglar’da görüp düzeltir.' }
+    case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi tamamlanamadı.${why}`, todo: inProblems }
+    case 'STOCK_DIFFERENCE': return { title: `${n} Bedende Stok Farkı`, why: `${store} mağazasındaki stok paneldekinden farklı.`, todo: 'Farkı mağaza sahibi kendi panelinden gönderir.' }
+    case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadı.${why}`, todo: inProblems }
+    case 'INVOICE_PROBLEM': return { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi ya da pazaryerine iletilemedi.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
+    case 'ORDERS_UNREADABLE': return { title: `${n} Sipariş İçeri Alınamadı`, why: `${store} siparişi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan Siparişler’den çözer.' }
+    case 'RETURNS_UNREADABLE': return { title: `${n} İade İçeri Alınamadı`, why: `${store} iadesi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan İadeler’den çözer.' }
+    case 'LISTING_MISSING': return { title: `${n} İlan Bulunamadı`, why: `${store} mağazasında bu ürünlerin ilanı yok. Stok ve fiyatı gitmiyor.`, todo: inProblems }
+    case 'OFFER_UNSENDABLE': return { title: `${n} Ürün Gönderilemiyor`, why: `Eksik ya da hatalı bilgi yüzünden bu ürünlerin stok ve fiyatı ${store} mağazasına gitmiyor.`, todo: inProblems }
+    case 'ORDER_LINE_UNMATCHED': return { title: `${n} Sipariş Satırı Eşleşmedi`, why: `${store} siparişindeki ürün panelde bulunamadı, stoğu düşmedi.`, todo: 'Mağaza sahibi satırı kendi panelinde Sorunlar’da eşleştirir.' }
+    case 'STOCK_SHORTFALL': return { title: `${n} Üründe Stok Yetersiz`, why: 'Eldeki stoktan çok satış var.', todo: inProblems }
+    case 'WORK_FAILED': return { title: `${n} İş Tamamlanamadı`, why: `${n} iş durdu ve mağaza sahibinden karar bekliyor.${why}`, todo: inProblems }
+    default: return { title: problem.kind, why: `${n} kayıt.${why}`, todo: 'Bu satırın açıklaması için sayfayı yenile.' }
+  }
+}
+
+/** "n11 şu an yanıt vermiyor…": what the panel tries again by itself. */
+export const retryingText = (problem: TenantProblem, stores: readonly TenantStore[]) =>
+  `${storeName({ platformCode: problem.platformCode, displayName: problem.storeName }, stores)} şu an yanıt vermiyor, panel kendiliğinden yeniden deniyor.`
+
+/** The columns of Mağazalar, in its order. */
+export const flows: ReadonlyArray<[key: keyof StoreCells, label: string]> = [['orders', 'Sipariş'], ['returns', 'İade'], ['questions', 'Soru'], ['products', 'Ürün'], ['stock', 'Stok'], ['price', 'Fiyat'], ['invoices', 'Fatura']]
+
+const cellWords: Record<string, (n: string) => string> = { STOPPED: () => 'Durdu', REJECTED: n => `${n} Ret`, DIFFERENT: n => `${n} Fark`, UNREADABLE: n => `${n} Alınamadı`, FAILED: n => `${n} Hata` }
+/** The time of the last transfer, or in a word what is wrong with it; "—" when none is known. */
+export function cellText(cell: StoreCell, now = new Date()): { text: string; bad: boolean } {
+  const word = cellWords[cell.state]
+  return word ? { text: word(count(cell.count)), bad: true } : { text: cell.at ? whenText(cell.at, now) : '—', bad: false }
+}
+
+/** What stands in place of the cells of a store that does not work as a whole (PlatformStoreStates). */
+export function storeStateText(store: TenantStore, now = new Date()): { text: string; bad: boolean } {
+  switch (store.state) {
+    case 'KEY_REJECTED': return { text: store.since ? `Anahtar reddedildi, ${sinceText(store.since, now)} aktarım yok` : 'Anahtar reddedildi, aktarım yok', bad: true }
+    case 'ACCESS_MISSING': return { text: 'Erişim izni eksik, aktarım yok', bad: true }
+    case 'UNTESTED': return { text: 'Bağlantısı test edilmedi, aktarım yok', bad: true }
+    case 'TEST_FAILED': return { text: 'Bağlantı testi geçmedi, aktarım yok', bad: true }
+    case 'ELSEWHERE': return { text: 'Başka bir firmada kayıtlı, aktarım yok', bad: true }
+    case 'TESTING': return { text: 'Bağlantısı deneniyor', bad: false }
+    case 'OFF': return { text: 'Firma kapatmış', bad: false }
+    case 'CLOSED': return { text: 'Çalışma alanı kapalı', bad: false }
+    default: return { text: '—', bad: false }
+  }
+}

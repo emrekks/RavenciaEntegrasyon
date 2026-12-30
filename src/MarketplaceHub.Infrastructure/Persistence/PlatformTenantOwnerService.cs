@@ -16,12 +16,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the workspace concerned. Opening is off until the installation says otherwise (OpeningKey).
 // The owner is a new account with a one-time password, or, when the e-mail has an account already, an invitation: nobody is added to a
 // workspace without accepting it (owner decision 16 Nov 2026).
-public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider timeProvider, TenantHealthReader health)
+public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider timeProvider, TenantHealthReader health, ISignInBlocks? blocks = null)
 {
     public const string OpeningKey = "Platform:TenantOpeningEnabled";
     public const int NameLength = 160;
     // The same actions Ayarlar › Kullanıcılar records.
-    private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET", UserMfaReset = "USER_MFA_RESET";
+    private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET", UserMfaReset = "USER_MFA_RESET", UserUnlocked = "USER_UNLOCKED";
     private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
     public static bool IsOpeningOn(IConfiguration configuration) => configuration.GetValue(OpeningKey, false);
@@ -89,7 +89,23 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
                 ? (new(PlatformOwnerOutcome.Done, tenantId), $"platform; authenticator-and-recovery-codes-removed; {await SecondFactorReset.ClearAsync(db, user, now, cancellationToken)}")
                 : (new(PlatformOwnerOutcome.MfaIsOff), string.Empty), cancellationToken);
 
-    private sealed record OwnerReset(string Action, string UserAction, string NoticeKey, string Title, string What);
+    // "Kilidi Aç": the owner may try to sign in again at once; the password, the second factor and the open sessions stay. The same rules hold,
+    // since it gives whoever guesses at that account new tries.
+    public async Task<PlatformOwnerResult> UnlockAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        var result = await ResetAsync(tenantId, userId, actorUserId, reason, correlationId, new(TenantLifecycleService.OwnerUnlockedAction, UserUnlocked, "owner-unlock", UnlockNoticeTitle, "giriş engeli", "kaldırıldı"), (_, _, user, now) =>
+        {
+            var locked = user.LockoutEnd > now;
+            if (!locked && blocks?.Of(userId) is null) return Task.FromResult((new PlatformOwnerResult(PlatformOwnerOutcome.NotLocked), string.Empty));
+            (user.LockoutEnd, user.AccessFailedCount) = (null, 0);
+            return Task.FromResult((new PlatformOwnerResult(PlatformOwnerOutcome.Done, tenantId), $"platform; sign-in-block-removed; account-lockout={(locked ? "yes" : "no")}"));
+        }, cancellationToken);
+        // The blocks of the networks are the process's own: they go once the record of it stands.
+        if (result.Outcome is PlatformOwnerOutcome.Done) blocks?.Clear(userId);
+        return result;
+    }
+
+    private sealed record OwnerReset(string Action, string UserAction, string NoticeKey, string Title, string What, string Did = "sıfırlandı");
 
     private async Task<PlatformOwnerResult> ResetAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, OwnerReset kind,
         Func<AppDbContext, UserManager<ApplicationUser>, ApplicationUser, DateTimeOffset, Task<(PlatformOwnerResult Result, string Detail)>> work, CancellationToken cancellationToken)
@@ -113,7 +129,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         Record(db, tenantId, actorUserId, kind.Action, reason, correlationId, now);
         RecordUser(db, tenantId, actorUserId, user.Id, kind.UserAction, detail, correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        var notice = PlatformContact.After(Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, kind.What, now), await PlatformContact.TextAsync(db, cancellationToken));
+        var notice = PlatformContact.After(Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, kind.What, now, kind.Did), await PlatformContact.TextAsync(db, cancellationToken));
         var told = await db.TenantMemberships.Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))
             .Select(member => member.UserId).ToListAsync(cancellationToken);
         var bell = services.GetRequiredService<IPanelNotificationService>();
@@ -130,8 +146,10 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
     public const string NoticeTitle = "Sahip Parolası Sıfırlandı";
     public const string MfaNoticeTitle = "Sahibin İki Adımlı Doğrulaması Sıfırlandı";
 
-    internal static string Notice(string who, string what, DateTimeOffset at) =>
-        $"{who} hesabının {what} yazılımın yöneticisi tarafından sıfırlandı: {TimeZoneInfo.ConvertTime(at, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))} (TSİ). Haberiniz yoksa yazılımın yöneticisiyle görüşün.";
+    public const string UnlockNoticeTitle = "Sahibin Giriş Engeli Kaldırıldı";
+
+    internal static string Notice(string who, string what, DateTimeOffset at, string did = "sıfırlandı") =>
+        $"{who} hesabının {what} yazılımın yöneticisi tarafından {did}: {TimeZoneInfo.ConvertTime(at, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))} (TSİ). Haberiniz yoksa yazılımın yöneticisiyle görüşün.";
 
     // Lower case letters, digits and single hyphens inside; it goes into commands and file names.
     public static bool IsCode(string code) => code.Length is >= 3 and <= 40 && CodeShape().IsMatch(code);
@@ -188,6 +206,6 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 }
 
 public sealed record PlatformOwner(string Name, string Email);
-public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken, Host, MfaIsOff }
+public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken, Host, MfaIsOff, NotLocked }
 // Invited: the e-mail had an account, which joins when it accepts with InvitationCode; else Password, once. Refusal: Identity's codes.
 public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null, string? InvitationCode = null);

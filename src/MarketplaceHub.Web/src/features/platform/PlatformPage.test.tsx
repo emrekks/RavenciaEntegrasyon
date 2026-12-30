@@ -3,15 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], problems: [] as unknown[], stores: [] as unknown[], day: null as unknown, read: [] as string[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
-  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
+  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, problems: 3, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
   const limits = { stores: 2, products: 1000, users: 2, storageGb: 5, jobs: 2, catalogRequests: 15, panelRequests: 8, querySeconds: 30 }
   const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
   const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
   const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
-  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state }, get displayName() { return server.name }, get version() { return server.version } }]
+  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, problems: 0, packageName: null }, { ...row, get state() { return server.state }, get displayName() { return server.name }, get version() { return server.version } }]
   const hubApi = async (path: string, init?: RequestInit) => {
     if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); if (server.answer instanceof Error) throw server.answer; return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
@@ -20,12 +20,12 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items: items.map(item => ({ ...item })),
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
     if (path === '/platform/contact') return server.contact
+    if (path.endsWith('/today')) { server.read.push(path); return server.day }
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
       tenant: { ...items.find(item => path.endsWith(item.id)) }, owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: server.ownerMfa, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
-      stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
-      queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: []
+      ...(path.endsWith('t0') ? { problems: [], stores: [] } : { problems: server.problems, stores: server.stores }), history: []
     }
   }
   return { ...actual, hubApi, hubPoll: hubApi }
@@ -46,16 +46,86 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], answer: null }) })
+const since = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+const problem = (kind: string, solver: string, extra: Record<string, unknown> = {}) => ({ kind, solver, connectionId: null, platformCode: null, storeName: null, since: null, count: 1, code: null, area: null, ownerUserId: null, ownerName: null, until: null, notice: null, ...extra })
+const n11 = { connectionId: 'c1', platformCode: 'N11', storeName: 'Ada n11' }, hepsiburada = { connectionId: 'c2', platformCode: 'HEPSIBURADA', storeName: 'Ada Hepsiburada' }
+const problems = [
+  problem('KEY_REJECTED', 'ADMIN', { ...n11, since: since(7), notice: { title: 'n11 Anahtarı Yenilenmeli', message: 'n11 kayıtlı anahtarınızı artık kabul etmiyor.', sentAt: null } }),
+  problem('OWNER_LOCKED', 'ADMIN', { ownerUserId: 'u1', ownerName: 'Ece Kara', until: since(-0.2) }),
+  problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, since: since(2), notice: { title: 'Hepsiburada: 4 Fiyat Reddedildi', message: 'Dört fiyat.', sentAt: since(1) } }),
+  problem('RETRYING', 'ITSELF', hepsiburada)
+]
+const cell = (state = 'OK', count = 0, at: string | null = '2026-10-16T06:28:00Z') => ({ at, state, count })
+const stores = [
+  { id: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Ada Hepsiburada', state: 'WORKING', since: null, cells: { orders: cell(), returns: cell('STOPPED'), questions: cell('OK', 0, null), products: cell(), stock: cell('DIFFERENT', 20), price: cell('REJECTED', 4), invoices: cell() } },
+  { id: 'c1', platformCode: 'N11', displayName: 'Ada n11', state: 'KEY_REJECTED', since: '2026-10-16T06:28:00Z', cells: null }
+]
+const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
+
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], problems, stores, day, read: [], answer: null }) })
 afterEach(cleanup)
 
-it('lists the workspaces and says why one is in trouble', async () => {
+const picks = () => [...document.querySelectorAll('.tw-pick')].map(item => [item.querySelector('.pt-name')!.textContent, item.querySelector('.pt-sub')!.textContent])
+const detail = () => document.querySelector('.tw-detail')!
+
+it('lists the problems with who solves each, and shows the chosen one', async () => {
   const host = open()
+  expect((await waitFor(() => host.querySelector('.ss-tag.is-bad'))).textContent).toBe('3 Sorun')
   await manage(host, 'Ada Moda')
-  const window = await waitFor(() => document.querySelector('.pt-parts'))
-  expect(window.textContent).toContain('Sipariş okuması durdu, kimlik bilgileri reddedildi')
-  // A code without a plain name is shown as it is.
-  expect([...window.querySelectorAll('.pt-name')].map(item => item.textContent)).toEqual(expect.arrayContaining(['Kimlik bilgileri reddedildi', 'SOMETHING_ELSE']))
+  await waitFor(() => document.querySelector('.tw-focus'))
+  expect(document.querySelector('.tw-head')!.textContent).toContain('3 Sorun2’sini sen, 1’ini firma çözer.')
+  expect(picks()).toEqual([['Anahtar Reddedildi', 'Sen Çözersin'], ['Sahibin Girişi Engelli', 'Sen Çözersin'], ['4 Fiyat Reddedildi', 'Firma Çözer']])
+  expect(detail().textContent).toContain('N11 kayıtlı anahtarı artık kabul etmiyor.')
+  expect([button('Firmaya Bildir') !== undefined, button('Kilidi Aç')]).toEqual([true, undefined])
+  // Told an hour ago: it says so and offers no second telling.
+  click(document.querySelectorAll<HTMLElement>('.tw-pick')[2])
+  expect(detail().textContent).toContain('Firmaya Bildirildi')
+  expect(button('Firmaya Bildir')).toBeUndefined()
+  // What the panel tries again by itself is a quiet line, not a problem.
+  expect(document.querySelector('.tw-quiet')!.textContent).toBe('Hepsiburada şu an yanıt vermiyor, panel kendiliğinden yeniden deniyor.')
+})
+
+it('says in one line that nothing is wrong, and has no list then', async () => {
+  server.problems = []; server.stores = [stores[0]]
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => document.querySelector('.tw-stores'))
+  expect(document.querySelector('.tw-head')!.textContent).toContain('Sorun YokBütün mağazalar çalışıyor.')
+  expect([...document.querySelectorAll('.pt-part h3')].map(item => item.firstChild!.textContent)).toEqual(['Mağazalar', 'Sahip', 'Paket', 'İşlem Geçmişi'])
+})
+
+it('writes the last transfer of each kind, what is wrong instead, and reads a store\'s day only when its row opens', async () => {
+  await manage(open(), 'Ada Moda')
+  const rows = (await waitFor(() => document.querySelector('.tw-stores')))!.querySelectorAll('.tw-store-row')
+  const year = new Date().getFullYear() === 2026 ? '' : '.2026'
+  expect([...rows[0].querySelectorAll('td[data-l]')].map(item => item.textContent)).toEqual([`16.10${year}`, 'Durdu', '—', `16.10${year}`, '20 Fark', '4 Ret', `16.10${year}`])
+  expect(rows[1].querySelector('.tw-whole')!.textContent).toMatch(/^Anahtar reddedildi, 16 Ekim.* beri aktarım yok$/)
+  expect(server.read).toEqual([])
+  click(rows[0].querySelector('button')!)
+  await waitFor(() => document.querySelector('.tw-more dl'))
+  expect(server.read).toEqual(['/platform/tenants/t1/stores/c2/today'])
+  // Its questions are not read by the panel: no line for them.
+  expect([...document.querySelectorAll('.tw-more dd')].map(item => [item.textContent, item.className])).toEqual([['38 yeni sipariş', ''], ['Yeni iade yok', ''], ['Gönderilen yok', ''],
+    ['1.214 beden gönderildi, 20 bedende fark var', 'is-bad'], ['32 fiyat gönderildi, 4’ü reddedildi', 'is-bad'], ['35 fatura iletildi', '']])
+})
+
+it('tells the firm only after its words were shown, without a password', async () => {
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Firmaya Bildir')))
+  expect(document.querySelector('.tw-preview')!.textContent).toBe('n11 Anahtarı Yenilenmelin11 kayıtlı anahtarınızı artık kabul etmiyor.')
+  expect(document.querySelectorAll('#pt-step input')).toHaveLength(0)
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toEqual([{ path: '/platform/tenants/t1/notices', body: { kind: 'KEY_REJECTED', connectionId: 'c1' } }])
+})
+
+it('lets a locked owner in again with a reason, the password and a code', async () => {
+  await manage(open(), 'Ada Moda')
+  click((await waitFor(() => document.querySelectorAll<HTMLElement>('.tw-pick')[1])))
+  click(button('Kilidi Aç')!)
+  type(field('Neden'), 'Telefonla aradı'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toEqual([{ path: '/platform/tenants/t1/owners/u1/unlock', body: expect.objectContaining({ reason: 'Telefonla aradı', password: 'gizli', code: '123456' }) }])
 })
 
 it('shows how full the server is and stops new workspaces past a limit', async () => {
@@ -87,7 +157,7 @@ it('says when the last copies went to Drive, and what is wrong with them', async
 
 it('opens the firm a notice leads to', async () => {
   open('/admin?firma=t1')
-  expect((await waitFor(() => document.querySelector('.pt-parts'))).textContent).toContain('Ada n11')
+  expect((await waitFor(() => document.querySelector('.pt-parts'))).textContent).toContain('N11')
 })
 
 it('closes a workspace only with a reason, the password and a code, and asks for a fresh code after a refusal', async () => {

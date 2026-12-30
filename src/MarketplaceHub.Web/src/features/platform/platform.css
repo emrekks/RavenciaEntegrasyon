@@ -41,7 +41,6 @@
   .pt-rows { overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .pt-rows > div { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; font-size: 13px; }
   .pt-rows > div + div { border-top: 1px solid var(--rv-color-border); }
-  .pt-rows > .pt-store { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .pt-rows > div > span { min-width: 0; overflow-wrap: anywhere; }
   .pt-rows a.ss-btn, .pt-box a.ss-btn { text-decoration: none; }
   .pt-name { display: block; font-weight: 500; }
@@ -103,8 +102,6 @@
   @media (max-width: 1100px) { .pt-server { grid-template-columns: minmax(0, 1fr); } }
   /* An owner's buttons stand under the name, on a second line where one is too narrow. */
   @media (max-width: 900px) {
-    .pt-rows > .pt-person { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
-    .pt-rows > .pt-person > .pt-side { flex-wrap: wrap; grid-column: 2; gap: 6px 12px; }
   }
   @media (max-width: 640px) {
     .pt-state > button { order: 0; }
@@ -114,8 +111,7 @@
     .pt-room > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding-block: 10px; }
     .pt-room dd { display: flex; }
     .pt-room i { grid-row: 2; grid-column: 1 / -1; }
-    .pt-rows > div:not(.pt-count, .pt-uses) { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
-    .pt-rows > .pt-store:not(.pt-count) { grid-template-columns: 20px minmax(0, 1fr); }
-    .pt-rows > div:not(.pt-count, .pt-uses) > :nth-child(3) { grid-column: 2; justify-self: start; }
+    .pt-rows > div:not(.pt-uses) { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
+    .pt-rows > div:not(.pt-uses) > :nth-child(3) { grid-column: 2; justify-self: start; }
   }
 }

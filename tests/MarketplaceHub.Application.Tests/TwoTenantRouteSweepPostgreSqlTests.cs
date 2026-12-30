@@ -181,11 +181,12 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         [
             "POST /api/v1/auth/login", "POST /api/v1/auth/mfa/challenge", "POST /api/v1/auth/mfa/confirm", "DELETE /api/v1/auth/sessions/{id:guid}",
         ],
-        ["The platform administrator's alone, whatever the role; PlatformTenantsPostgreSqlTests, PlatformTenantOwnersPostgreSqlTests, PlatformContactPostgreSqlTests, WorkspacePackagesPostgreSqlTests and AdminNoticesPostgreSqlTests hold who gets in and what the answers name"] =
+        ["The platform administrator's alone, whatever the role; PlatformTenantsPostgreSqlTests, PlatformTenantProblemsPostgreSqlTests, PlatformTenantOwnersPostgreSqlTests, PlatformContactPostgreSqlTests, WorkspacePackagesPostgreSqlTests and AdminNoticesPostgreSqlTests hold who gets in and what the answers name"] =
         [
             "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "POST /api/v1/platform/tenants/{id:guid}/close", "POST /api/v1/platform/tenants/{id:guid}/reopen",
             "POST /api/v1/platform/tenants/{id:guid}/owner", "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset",
-            "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset", "PUT /api/v1/platform/tenants/{id:guid}/name", "GET /api/v1/platform/contact/",
+            "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset", "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/unlock", "PUT /api/v1/platform/tenants/{id:guid}/name", "GET /api/v1/platform/contact/",
+            "GET /api/v1/platform/tenants/{id:guid}/stores/{connectionId:guid}/today", "POST /api/v1/platform/tenants/{id:guid}/notices",
             "GET /api/v1/platform/packages", "PUT /api/v1/platform/packages/{id:guid}", "PUT /api/v1/platform/tenants/{id:guid}/package",
             "GET /api/v1/platform/notifications/", "POST /api/v1/platform/notifications/read", "POST /api/v1/platform/notifications/unread", "POST /api/v1/platform/notifications/dismiss",
             "GET /api/v1/platform/tenants/{id:guid}/export", "POST /api/v1/platform/tenants/{id:guid}/deletion", "POST /api/v1/platform/tenants/{id:guid}/deletion/cancel",

@@ -2770,6 +2770,11 @@ export type NoRemoteInvoiceStatement = {
   searchedByOrderNumber?: boolean
 }
 
+export type NoticeRequest = {
+  kind?: null | string
+  connectionId?: null | string
+}
+
 export type NotificationsSavedView = {
   saved: number
 }
@@ -3666,21 +3671,42 @@ export type PlatformSaleRequestView = {
   outcome: string
 }
 
+export type PlatformStoreCell = {
+  at?: null | string
+  state: string
+  count: number
+}
+
+export type PlatformStoreCells = {
+  orders: PlatformStoreCell
+  returns: PlatformStoreCell
+  questions: PlatformStoreCell
+  products: PlatformStoreCell
+  stock: PlatformStoreCell
+  price: PlatformStoreCell
+  invoices: PlatformStoreCell
+}
+
+export type PlatformStoreDayView = {
+  orders: number
+  returns: number
+  questions?: null | number
+  products: number
+  stockSent: number
+  stockRejected: number
+  priceSent: number
+  priceRejected: number
+  invoices: number
+}
+
 export type PlatformTenantDetail = {
   tenant: PlatformTenantRow
   package?: null | TenantPackageView
   owners: PlatformTenantOwner[]
   invitedOwners: PlatformTenantInvitedOwner[]
+  problems: PlatformTenantProblem[]
   stores: PlatformTenantStore[]
-  queue: PlatformTenantQueue[]
-  errors: PlatformTenantError[]
   history: PlatformTenantEvent[]
-}
-
-export type PlatformTenantError = {
-  code: string
-  count: number
-  lastAt?: null | string
 }
 
 export type PlatformTenantEvent = {
@@ -3719,9 +3745,26 @@ export type PlatformTenantOwner = {
   lastLoginAt?: null | string
 }
 
-export type PlatformTenantQueue = {
-  status: string
+export type PlatformTenantProblem = {
+  kind: string
+  solver: string
+  connectionId?: null | string
+  platformCode?: null | string
+  storeName?: null | string
+  since?: null | string
   count: number
+  code?: null | string
+  area?: null | string
+  ownerUserId?: null | string
+  ownerName?: null | string
+  until?: null | string
+  notice?: null | PlatformTenantProblemNotice
+}
+
+export type PlatformTenantProblemNotice = {
+  title: string
+  message: string
+  sentAt?: null | string
 }
 
 export type PlatformTenantRow = {
@@ -3733,7 +3776,7 @@ export type PlatformTenantRow = {
   ownerName?: null | string
   ownerEmail?: null | string
   stores: number
-  failingStores: number
+  problems: number
   lastLoginAt?: null | string
   lastOrderReadAt?: null | string
   waitingJobs: number
@@ -3744,12 +3787,12 @@ export type PlatformTenantRow = {
 }
 
 export type PlatformTenantStore = {
+  id: string
   platformCode: string
   displayName: string
-  status: string
-  errorCode?: null | string
-  lastOrderReadAt?: null | string
-  orderReadStalled: boolean
+  state: string
+  since?: null | string
+  cells?: null | PlatformStoreCells
 }
 
 export type PlusOfferView = {
@@ -9021,6 +9064,20 @@ export interface ApiOperations {
     response: unknown
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
+  getPlatformTenantsByIdStoresByConnectionIdToday: {
+    method: "GET"
+    path: "/api/v1/platform/tenants/{id}/stores/{connectionId}/today"
+    pathParams: {
+      id: string
+      connectionId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PlatformStoreDayView
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
   getPriceStockMonitor: {
     method: "GET"
     path: "/api/v1/price-stock-monitor"
@@ -12287,6 +12344,24 @@ export interface ApiOperations {
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  postPlatformTenantsByIdNotices: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/notices"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: NoticeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   postPlatformTenantsByIdOwner: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/owner"
@@ -12341,6 +12416,25 @@ export interface ApiOperations {
     body: ChangeRequest
     status: 200
     response: TemporaryPasswordView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdOwnersByUserIdUnlock: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/owners/{userId}/unlock"
+    pathParams: {
+      id: string
+      userId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postPlatformTenantsByIdReopen: {

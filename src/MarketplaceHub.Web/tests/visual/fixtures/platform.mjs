@@ -2,23 +2,45 @@
 import { ist } from './sales.mjs'
 
 const row = (id, code, displayName, extra = {}) => ({
-  id, code, displayName, state: 'ACTIVE', own: false, ownerName: null, ownerEmail: null, stores: 0, failingStores: 0,
+  id, code, displayName, state: 'ACTIVE', own: false, ownerName: null, ownerEmail: null, stores: 0, problems: 0,
   lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 0, createdAt: ist('2026-10-01 10:00'), closedAt: null, packageName: null, version: 1, ...extra
 })
 const items = [
   row('t-own', 'ravencia', 'Ravencia Moda', { own: true, ownerName: 'Deniz Yılmaz', ownerEmail: 'deniz@example.com', stores: 6, lastLoginAt: ist('2026-10-20 09:02'), lastOrderReadAt: ist('2026-10-20 09:28'), waitingJobs: 14, createdAt: ist('2026-01-05 10:00') }),
-  row('t-ada', 'ada-moda', 'Ada Moda', { packageName: 'Orta', ownerName: 'Ece Kara', ownerEmail: 'ece@adamoda.example', stores: 3, failingStores: 1, lastLoginAt: ist('2026-10-19 18:40'), lastOrderReadAt: ist('2026-10-20 09:27'), waitingJobs: 5 }),
+  row('t-ada', 'ada-moda', 'Ada Moda', { packageName: 'Orta', ownerName: 'Ece Kara', ownerEmail: 'ece@adamoda.example', stores: 3, problems: 5, lastLoginAt: ist('2026-10-19 18:40'), lastOrderReadAt: ist('2026-10-20 09:27'), waitingJobs: 5 }),
   row('t-kuzey', 'kuzey-giyim', 'Kuzey Giyim', { packageName: 'Küçük', state: 'READING_ORDERS', ownerName: 'Mert Aydın', ownerEmail: 'mert@kuzey.example', stores: 2, lastLoginAt: ist('2026-10-20 08:55'), lastOrderReadAt: ist('2026-10-12 21:10'), waitingJobs: 31 }),
   row('t-lale', 'lale-butik', 'Lale Butik', { packageName: 'Orta', state: 'CLOSED', ownerName: 'Selin Demir', ownerEmail: 'selin@lale.example', stores: 1, lastLoginAt: ist('2026-10-02 11:20'), lastOrderReadAt: ist('2026-10-03 09:58'), closedAt: ist('2026-10-03 10:00') }),
 ]
-const store = (platformCode, displayName, lastOrderReadAt, errorCode = null, orderReadStalled = false) => ({ platformCode, displayName, status: 'ACTIVE', errorCode, lastOrderReadAt, orderReadStalled })
+// The Yönet window's stores: the last transfer of each kind, or what is wrong with it.
+const at = (time, state = 'OK', count = 0) => ({ at: time && ist(time.length > 5 ? time : `2026-10-20 ${time}`), state, count })
+const cells = ([orders, returns, questions, products, stock, price, invoices]) => ({ orders, returns, questions, products, stock, price, invoices })
+const working = (id, platformCode, displayName, times) => ({ id, platformCode, displayName, state: 'WORKING', since: null, cells: cells(times) })
+const problem = (kind, solver, extra = {}) => ({ kind, solver, connectionId: null, platformCode: null, storeName: null, since: null, count: 1, code: null, area: null, ownerUserId: null, ownerName: null, until: null, notice: null, ...extra })
+const at11 = { connectionId: 's-n11', platformCode: 'N11', storeName: 'Ada Moda n11' }
+const atHb = { connectionId: 's-hb', platformCode: 'HEPSIBURADA', storeName: 'Ada Moda Hepsiburada' }
+const problems = [
+  problem('KEY_REJECTED', 'ADMIN', { ...at11, since: ist('2026-10-19 02:14'), notice: { title: 'N11 Anahtarı Yenilenmeli', message: "N11 kayıtlı anahtarınızı artık kabul etmiyor; bu mağazada aktarım çalışmıyor. Yeni anahtarı N11 panelinizden alıp Entegrasyonlar'da girin.", sentAt: null } }),
+  problem('ORDERS_STALLED', 'ADMIN', { connectionId: 's-ty', platformCode: 'TRENDYOL', storeName: 'Ada Moda Trendyol', since: ist('2026-10-20 07:52') }),
+  problem('OWNER_LOCKED', 'ADMIN', { ownerUserId: 'u-ece', ownerName: 'Ece Kara', since: ist('2026-10-20 09:26'), until: ist('2026-10-20 09:41') }),
+  problem('PRICE_REJECTED', 'FIRM', { ...atHb, count: 4, since: ist('2026-10-20 08:40'), notice: { title: 'Hepsiburada: 4 Fiyat Reddedildi', message: "Hepsiburada 4 bedenin fiyatını kabul etmedi; orada eski fiyat duruyor. Nedenini Loglar'da görüp fiyatı düzeltin.", sentAt: null } }),
+  problem('STOCK_DIFFERENCE', 'FIRM', { ...atHb, count: 20, since: ist('2026-10-20 06:10'), notice: { title: 'Hepsiburada: 20 Bedende Stok Farkı', message: "Hepsiburada mağazanızda 20 bedenin stoğu paneldekinden farklı. Farkı Pazaryeri Karşılaştırması'nda görüp gönderin.", sentAt: ist('2026-10-20 08:15') } }),
+]
+const stores = [
+  working('s-hb', 'HEPSIBURADA', 'Ada Moda Hepsiburada', [at('09:27'), at('09:20'), at('09:25'), at('2026-10-19 17:30'), at('09:26', 'DIFFERENT', 20), at('08:40', 'REJECTED', 4), at('09:10')]),
+  { id: 's-n11', platformCode: 'N11', displayName: 'Ada Moda n11', state: 'KEY_REJECTED', since: ist('2026-10-19 02:14'), cells: null },
+  working('s-ty', 'TRENDYOL', 'Ada Moda Trendyol', [at('07:46', 'STOPPED', 1), at('09:24'), at('09:27'), at('09:05'), at('09:28'), at('08:40'), at('09:12')]),
+]
+const storesWell = [
+  working('s-hb', 'HEPSIBURADA', 'Hepsiburada', [at('09:27'), at('09:20'), at('09:25'), at('2026-10-19 17:30'), at('09:26'), at('08:40'), at('09:10')]),
+  working('s-n11', 'N11', 'n11', [at('09:26'), at('09:18'), at('09:24'), at('2026-10-16 11:00'), at('09:26'), at('2026-10-19 19:05'), at('09:02')]),
+  working('s-ty', 'TRENDYOL', 'Trendyol', [at('09:28'), at('09:24'), at('09:27'), at('09:05'), at('09:28'), at('08:40'), at('09:12')]),
+]
+const today = { orders: 38, returns: 3, questions: 5, products: 0, stockSent: 214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
 const detail = {
   tenant: items[1],
-  owners: [{ userId: 'u-ece', displayName: 'Ece Kara', email: 'ece@adamoda.example', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: ist('2026-10-19 18:40') }],
+  owners: [{ userId: 'u-ece', displayName: 'Ece Kara', email: 'ece@adamoda.example', lockedOut: true, passwordChangePending: false, mfaEnabled: true, lastLoginAt: ist('2026-10-19 18:40') }],
   invitedOwners: [],
-  stores: [store('HEPSIBURADA', 'Ada Moda Hepsiburada', ist('2026-10-20 09:27')), store('N11', 'Ada Moda n11', ist('2026-10-19 02:14'), 'N11_CREDENTIALS_REJECTED', true), store('TRENDYOL', 'Ada Moda Trendyol', ist('2026-10-20 09:26'))],
-  queue: [{ status: 'PENDING', count: 4 }, { status: 'RETRY_SCHEDULED', count: 1 }],
-  errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 12, lastAt: ist('2026-10-20 08:31') }, { code: 'TRENDYOL_TIMEOUT', count: 2, lastAt: ist('2026-10-18 14:05') }],
+  problems, stores,
   history: [{ action: 'TENANT_OPENED', reason: 'Ekim 2026 anlaşması', actorName: 'Deniz Yılmaz', at: ist('2026-10-01 10:00') }],
 }
 
@@ -79,7 +101,8 @@ export const platform = [
   ['GET /platform/contact', { text: 'destek@example.com', version: 1 }],
   ['GET /auth/contact', { text: 'destek@example.com' }],
   ['GET /platform/packages', { items: packages, cadenceRules }],
-  ['^/platform/tenants/([^/]+)$', ({ match }) => ({ ...detail, package: match[1] === 't-own' ? null : given, tenant: items.find(item => item.id === match[1]) ?? items[1] })],
+  ['^/platform/tenants/([^/]+)$', ({ match }) => ({ ...detail, ...(match[1] === 't-ada' ? {} : { problems: [], stores: storesWell, owners: detail.owners.map(owner => ({ ...owner, lockedOut: false })) }), package: match[1] === 't-own' ? null : given, tenant: items.find(item => item.id === match[1]) ?? items[1] })],
+  ['^/platform/tenants/([^/]+)/stores/([^/]+)/today$', today],
 ]
 
 /** Google Drive's copies as they run, for Admin Paneli › Sunucu (the settings page's own fixture is not connected yet). */

@@ -77,6 +77,7 @@ public sealed partial class MemoryKeyTenantArchitectureTests
         [I + "Persistence/OrderQueryService.OrderSummary.cs|OrderFacetsCache"] = Tenant("var key = $\"{tenantId:N}|{JsonSerializer.Serialize(options with"),
         [I + "Persistence/OrderQueryService.OrderSummary.cs|OrderSummaryCache"] = Tenant("var key = $\"{tenantId:N}|{string.Join(',', requested)}"),
         [I + "Persistence/ProductListingHealth.cs|MatchesFilterCompiled"] = Nothing("The filter's name: a compiled condition."),
+        [I + "Persistence/PlatformTenantProblemCounts.cs|Set(new Key(tenantId)"] = Tenant("cache.Set(new Key(tenantId)"),
         [I + "Persistence/ProductTagReads.cs|Generations"] = Tenant("Generations.AddOrUpdate(tenantId"),
         [I + "Persistence/ReportCache.cs|caches"] = Tenant("caches.GetOrAdd(tenantId"),
         [I + "Persistence/ReportsService.cs|Set(tenantId"] = Tenant("ReportCache.Key(tenantId"),

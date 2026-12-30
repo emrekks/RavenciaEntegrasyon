@@ -17,8 +17,10 @@ public static class PanelNotificationPolicy
     public const string AttentionKeyPrefix = "attention:";
     // What happened to a person's own account ("Sahip Parolası Sıfırlandı"): the person's own notice, shown in the bell too.
     public const string SecurityKeyPrefix = "security:";
+    // "Firmaya Bildir" of the Admin Paneli (PlatformTenantNotices): a problem this workspace has to solve, its owners' and administrators' own notice.
+    public const string AdminRequestKeyPrefix = "admin-request:";
     // "sign-in:": a sign-in from a new device (Api NewSignInNotice).
-    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, SecurityKeyPrefix, AdminNoticePolicy.BackupPrefix, "sign-in:",
+    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, SecurityKeyPrefix, AdminRequestKeyPrefix, AdminNoticePolicy.BackupPrefix, "sign-in:",
         NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix,
         InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix, BackgroundRunPolicy.NoticeKeyPrefix, RunningSendNoticePolicy.KeyPrefix,
         ReconcileDigestPolicy.KeyPrefix, InstallationRoomPolicy.KeyPrefix];

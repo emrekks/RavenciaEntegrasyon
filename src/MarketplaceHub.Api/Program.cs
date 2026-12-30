@@ -82,6 +82,7 @@ builder.Services.AddHostedService<CategoryRequirementsChangeListener>();
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Persistence.ReadWarmupTenants>();
 builder.Services.AddHostedService<ReadPathWarmup>();
 builder.Services.AddSingleton<SignInThrottle>();
+builder.Services.AddSingleton<ISignInBlocks>(services => services.GetRequiredService<SignInThrottle>());
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -213,6 +214,7 @@ app.MapSecurityPolicyEndpoints();
 app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
+app.MapPlatformTenantProblemEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
 app.MapPlatformNotificationEndpoints();
 app.MapWorkspacePackageEndpoints();

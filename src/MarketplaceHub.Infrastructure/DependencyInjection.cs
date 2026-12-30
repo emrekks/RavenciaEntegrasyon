@@ -145,6 +145,9 @@ public static class DependencyInjection
         services.AddScoped<TenantHealthReader>();
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<PlatformTenantOwnerService>();
+        services.AddScoped<PlatformTenantNoticeService>();
+        services.AddScoped<PlatformTenantStoreDay>();
+        services.AddSingleton<PlatformTenantProblemCounts>();
         services.AddScoped<TenantDeletionService>();
         services.AddScoped<TenantExport>();
         services.AddScoped<WorkspacePackageService>();

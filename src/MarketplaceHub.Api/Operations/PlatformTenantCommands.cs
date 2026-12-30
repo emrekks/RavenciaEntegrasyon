@@ -20,7 +20,7 @@ public static class PlatformTenantCommands
         {
             BreakGlassService.EnsureAuthorized("list");
             foreach (var row in (await tenants.ListAsync(cancellationToken)).Items)
-                await output.WriteLineAsync($"{row.Code}\t{row.State}{(row.Own ? " (own)" : "")}\tstores={row.Stores} failing={row.FailingStores} waiting={row.WaitingJobs}\tlast order read={row.LastOrderReadAt:u}");
+                await output.WriteLineAsync($"{row.Code}\t{row.State}{(row.Own ? " (own)" : "")}\tstores={row.Stores} problems={row.Problems} waiting={row.WaitingJobs}\tlast order read={row.LastOrderReadAt:u}");
             return true;
         }
         if (args is not ["tenant", "disable" or "enable", var code, var reason]) throw new ArgumentException("Not a tenant command.");

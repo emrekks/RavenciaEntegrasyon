@@ -19723,6 +19723,81 @@
         }
       }
     },
+    "/api/v1/platform/tenants/{id}/notices": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "postPlatformTenantsByIdNotices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/platform/tenants/{id}/owner": {
       "post": {
         "tags": [
@@ -19981,6 +20056,90 @@
         }
       }
     },
+    "/api/v1/platform/tenants/{id}/owners/{userId}/unlock": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "postPlatformTenantsByIdOwnersByUserIdUnlock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/platform/tenants/{id}/package": {
       "put": {
         "tags": [
@@ -20136,6 +20295,64 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{id}/stores/{connectionId}/today": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getPlatformTenantsByIdStoresByConnectionIdToday",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformStoreDayView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -44525,6 +44742,24 @@
           }
         }
       },
+      "NoticeRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "NotificationsSavedView": {
         "required": [
           "saved"
@@ -48827,14 +49062,125 @@
           }
         }
       },
+      "PlatformStoreCell": {
+        "required": [
+          "state",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlatformStoreCells": {
+        "required": [
+          "orders",
+          "returns",
+          "questions",
+          "products",
+          "stock",
+          "price",
+          "invoices"
+        ],
+        "type": "object",
+        "properties": {
+          "orders": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "returns": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "questions": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "products": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "price": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          },
+          "invoices": {
+            "$ref": "#/components/schemas/PlatformStoreCell"
+          }
+        }
+      },
+      "PlatformStoreDayView": {
+        "required": [
+          "orders",
+          "returns",
+          "products",
+          "stockSent",
+          "stockRejected",
+          "priceSent",
+          "priceRejected",
+          "invoices"
+        ],
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "returns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "questions": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stockSent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stockRejected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceSent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceRejected": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invoices": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PlatformTenantDetail": {
         "required": [
           "tenant",
           "owners",
           "invitedOwners",
+          "problems",
           "stores",
-          "queue",
-          "errors",
           "history"
         ],
         "type": "object",
@@ -48864,22 +49210,16 @@
               "$ref": "#/components/schemas/PlatformTenantInvitedOwner"
             }
           },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformTenantProblem"
+            }
+          },
           "stores": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlatformTenantStore"
-            }
-          },
-          "queue": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformTenantQueue"
-            }
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformTenantError"
             }
           },
           "history": {
@@ -48887,29 +49227,6 @@
             "items": {
               "$ref": "#/components/schemas/PlatformTenantEvent"
             }
-          }
-        }
-      },
-      "PlatformTenantError": {
-        "required": [
-          "code",
-          "count"
-        ],
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "lastAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -49057,19 +49374,113 @@
           }
         }
       },
-      "PlatformTenantQueue": {
+      "PlatformTenantProblem": {
         "required": [
-          "status",
+          "kind",
+          "solver",
           "count"
         ],
         "type": "object",
         "properties": {
-          "status": {
+          "kind": {
             "type": "string"
+          },
+          "solver": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "count": {
             "type": "integer",
             "format": "int32"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "area": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownerUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "until": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "notice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlatformTenantProblemNotice"
+              }
+            ]
+          }
+        }
+      },
+      "PlatformTenantProblemNotice": {
+        "required": [
+          "title",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -49081,7 +49492,7 @@
           "state",
           "own",
           "stores",
-          "failingStores",
+          "problems",
           "waitingJobs",
           "createdAt",
           "version"
@@ -49120,7 +49531,7 @@
             "type": "integer",
             "format": "int32"
           },
-          "failingStores": {
+          "problems": {
             "type": "integer",
             "format": "int32"
           },
@@ -49167,37 +49578,42 @@
       },
       "PlatformTenantStore": {
         "required": [
+          "id",
           "platformCode",
           "displayName",
-          "status",
-          "orderReadStalled"
+          "state"
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "platformCode": {
             "type": "string"
           },
           "displayName": {
             "type": "string"
           },
-          "status": {
+          "state": {
             "type": "string"
           },
-          "errorCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lastOrderReadAt": {
+          "since": {
             "type": [
               "null",
               "string"
             ],
             "format": "date-time"
           },
-          "orderReadStalled": {
-            "type": "boolean"
+          "cells": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlatformStoreCells"
+              }
+            ]
           }
         }
       },
@@ -63575,6 +63991,9 @@
     },
     {
       "name": "PlatformTenantOwnerEndpoints"
+    },
+    {
+      "name": "PlatformTenantProblemEndpoints"
     },
     {
       "name": "WorkspacePackageEndpoints"
