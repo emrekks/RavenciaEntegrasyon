@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261230153000_AddStoreCostFigures")]
+    [Migration("20261230210000_AddStoreCostFigures")]
     partial class AddStoreCostFigures
     {
         /// <inheritdoc />
