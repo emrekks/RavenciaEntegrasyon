@@ -1,4 +1,8 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { hubApi } from '../../../shared/api'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { queryKeys } from '../../../shared/api/query-keys'
 import { TitleHint } from '../../../shared/components'
 import { useIsHostWorkspace } from '../../host-workspace'
 import { ownsDeviceCopies, scopedStorageKey } from '../../../shared/storage-scope'
@@ -82,10 +86,17 @@ export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApp
   const [targetRate, setTargetRate] = useState(ownFigures ? '65' : '')
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
   const [targetAmount, setTargetAmount] = useState(ownFigures ? '200' : '')
-  const [assumptions, setAssumptions] = useState(readAssumptions)
+  // What the shop saved as its Trendyol store's own figures (Entegrasyonlar › Masraflar) comes before what this browser kept: the kept
+  // figures may be the starting ones. What is typed here wins over both. Until the read answers, or without a figure, nothing changes.
+  const own = useQuery({ queryKey: queryKeys.costFiguresList(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsCostFigures'>>('/connections/cost-figures', { signal }) }).data?.items.find(store => store.platformCode === 'TRENDYOL')
+  const [kept] = useState(readAssumptions)
+  const [typedCosts, setTypedCosts] = useState<Partial<Assumptions>>({})
+  const saved = { commissionRate: own?.commissionRate, cargo: own?.cargo, serviceFee: own?.serviceFee }
+  const costOf = (name: keyof Assumptions) => typedCosts[name] ?? (saved[name] == null ? kept[name] : shown(saved[name]))
+  const assumptions: Assumptions = { commissionRate: costOf('commissionRate'), cargo: costOf('cargo'), serviceFee: costOf('serviceFee') }
   // The profit's KDV is the product's own: without one there is no suggestion, never a usual rate in its place.
   const vatRate = rateOf(fields.vatRate)
-  const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
+  const updateAssumption = (name: keyof Assumptions, value: string) => { setTypedCosts(current => ({ ...current, [name]: value })); writeAssumptions({ ...assumptions, [name]: value }) }
 
   // Yuvarla: on, the result is carried up to the next price ending in 9,00 and stays so while an input changes.
   const [roundOn, setRoundOn] = useState(false)

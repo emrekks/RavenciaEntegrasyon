@@ -3,12 +3,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiState = vi.hoisted(() => ({ paths: [] as string[] }))
+const apiState = vi.hoisted(() => ({ paths: [] as string[], figures: [] as unknown[] }))
 
-// The hints are static text: the dialog must not ask the API for anything.
+// The hints are static text: the dialog asks the API for the shop's own cost figures only.
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  return { ...original, hubApi: vi.fn(async (path: string) => { apiState.paths.push(path); throw new Error('the dialog must not call the API') }) }
+  return { ...original, hubApi: vi.fn(async (path: string) => { if (path === '/connections/cost-figures') return { items: apiState.figures }; apiState.paths.push(path); throw new Error('the dialog must not call the API') }) }
 })
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
@@ -26,6 +26,7 @@ let client: QueryClient
 beforeEach(() => {
   try { window.localStorage.clear() } catch { /* no storage */ }
   apiState.paths = []
+  apiState.figures = []
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   container = document.createElement('main')
   document.body.append(container)
@@ -187,6 +188,21 @@ describe('PriceSuggestionDialog costs', () => {
     expect(['Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺ ya da %)'].map(label => box(label).value)).toEqual(['21,5', '100', '13,19'])
     expect(document.querySelector<HTMLInputElement>('.price-suggestion-fields > label:nth-child(2) input')!.value).toBe('')
     expect(button('Fiyatı Uygula').disabled).toBe(true)
+  })
+
+  it('opens with the figures the shop saved for its Trendyol store, over what the browser kept', async () => {
+    client.setQueryData(queryKeys.me(), { hostWorkspace: false })
+    const ty = { connectionId: 'c-ty', platformCode: 'TRENDYOL', commissionRate: 18, cargo: null, serviceFee: null, serviceFeeRate: null }
+    await open()
+    type('Kargo Ücreti (₺)', '90')
+    act(() => root.render(null))
+    apiState.figures = [{ ...ty, platformCode: 'HEPSIBURADA', commissionRate: 5 }, ty]
+    client.clear()
+    client.setQueryData(queryKeys.me(), { hostWorkspace: false })
+    await open()
+    expect([box('Komisyon Oranı (%)').value, box('Kargo Ücreti (₺)').value, box('Hizmet Bedeli (₺ ya da %)').value]).toEqual(['18', '90', '13,19'])
+    type('Komisyon Oranı (%)', '17,5')
+    expect(box('Komisyon Oranı (%)').value).toBe('17,5')
   })
 
   // L41-10: the hint says N11 %2 and PttAVM %1,5, and the box took lira only.

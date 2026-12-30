@@ -73,6 +73,8 @@ describe('connection screen facts', () => {
   it('names the instant notification and tools platforms as before, and a missing code is an unknown one', () => {
     expect(platformDisplayOrder.filter(code => connectionScreenFacts(code).instantNotifications)).toEqual(['TRENDYOL', 'HEPSIBURADA', 'SHOPIFY'])
     expect(platformDisplayOrder.filter(code => connectionScreenFacts(code).connectionTools)).toEqual(['N11', 'PAZARAMA', 'PTTAVM'])
+    // Every marketplace store takes the shop's own cost figures; the shop's own store has its own form.
+    expect(platformDisplayOrder.filter(code => connectionScreenFacts(code).costFigures)).toEqual(platformDisplayOrder.filter(code => !connectionScreenFacts(code).orderCosts))
     expect(connectionScreenFacts(undefined)).toBe(connectionScreenFacts('ETSY'))
     expect(connectionScreenFacts(null)).toBe(connectionScreenFacts('ETSY'))
     expect(connectionScreenFacts('toString').cardStoreLabel).toBe('Mağaza Kimliği (Seller ID)')
