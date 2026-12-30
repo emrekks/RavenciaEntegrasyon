@@ -4,6 +4,7 @@ import { FieldHelp, StickyActionBar, TitleHint, UnsavedChangesGuard } from '../.
 import { useUnsavedChangesGuard } from '../../shared/draft-edits'
 import { uiGlyph16, type UiIconName } from '../../shared/components/UiIcon'
 import { formatIstanbul } from '../../shared/format-date'
+import { PasswordOwnerField } from '../../shared/reauth'
 
 // System settings as a section list (docs/tasarim-onerileri/sistem-ayarlari.html, option 2): the four former tabs are
 // split into ten small sections; the list on the left shows each section's state, the pane on the right shows one.
@@ -218,6 +219,7 @@ export function mfaErrorMessage(reason: unknown, fallback: string) {
 // The caller's password, and with an authenticator on, its code: every change on this page asks for them again.
 export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { password: string; onPassword: (value: string) => void; factor: string; onFactor: (value: string) => void; mfa: boolean }) {
   return <div className={mfa ? 'ss-pair' : 'ss-stack'}>
+    <PasswordOwnerField />
     <label className="ss-fld"><small>Parolanız</small><input className="ss-in" type="password" autoComplete="current-password" required value={password} onChange={event => onPassword(event.target.value)} placeholder="••••••••" /></label>
     {
       mfa && <label className="ss-fld">
