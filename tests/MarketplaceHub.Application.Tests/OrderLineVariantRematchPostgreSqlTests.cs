@@ -368,10 +368,18 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
             seed.OrderLines.AddRange(lines);
             seed.StockLedgerEntries.Add(new StockLedgerEntry
             {
-                Id = Guid.CreateVersion7(), TenantId = tenant.Id, InventoryItemId = item.Id,
-                MovementType = openingStock == 0 ? MarketplaceStockImportPolicy.EmptyOpeningMovementType : ProductActivityTypes.ImportOpening, QuantityDelta = openingStock,
-                SourceType = MarketplaceStockImportPolicy.SourceType, SourceId = trendyol.Id.ToString("D"), SourceEventId = $"opening-{item.Id:N}", IdempotencyKey = $"opening-{item.Id:N}",
-                OccurredAt = openedAt, RecordedAt = openedAt.AddMinutes(1), CorrelationId = "test"
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                InventoryItemId = item.Id,
+                MovementType = openingStock == 0 ? MarketplaceStockImportPolicy.EmptyOpeningMovementType : ProductActivityTypes.ImportOpening,
+                QuantityDelta = openingStock,
+                SourceType = MarketplaceStockImportPolicy.SourceType,
+                SourceId = trendyol.Id.ToString("D"),
+                SourceEventId = $"opening-{item.Id:N}",
+                IdempotencyKey = $"opening-{item.Id:N}",
+                OccurredAt = openedAt,
+                RecordedAt = openedAt.AddMinutes(1),
+                CorrelationId = "test"
             });
             await seed.SaveChangesAsync();
         }
