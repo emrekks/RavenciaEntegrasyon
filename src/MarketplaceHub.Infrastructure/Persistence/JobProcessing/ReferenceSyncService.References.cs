@@ -298,7 +298,8 @@ internal sealed partial class ReferenceSyncService
             const int pageSize = 2000;
             var result = await references.ReadAsync(Context(tenantId, connectionId, correlationId, $"reference-sync:BRANDS::{cursor}"), new("BRANDS", null), new(cursor, pageSize), cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
-            var pageItems = result.Value!.Items;
+            run.RequestCount += result.Value!.ExtraRequests;
+            var pageItems = result.Value.Items;
             if (itemCount > MaxBrandReferenceItems - pageItems.Count) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_RESULT_LIMIT_EXCEEDED", "Trendyol marka referansı güvenli işleme sınırını aştı."));
             var uniquePageItems = new List<RemoteReferenceItem>(pageItems.Count);
             foreach (var item in pageItems)

@@ -68,7 +68,7 @@ public sealed partial class TrendyolHttpClient
             cursor = step.NextCursor;
             if (!step.HasMore) break;
         }
-        return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(brands, cursor, cursor is not null), rateLimit);
+        return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(brands, cursor, cursor is not null) { ExtraRequests = pages - 1 }, rateLimit);
     }
 
     public async Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)

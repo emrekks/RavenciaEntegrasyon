@@ -531,6 +531,7 @@ public sealed class TrendyolAdapterAuditTests
         {
             var result = await Client(handler).ReadBrandPagesAsync(Account(), new(cursor, 2_000), CancellationToken.None);
             if (!result.IsSuccess) return (read, result.Error, calls);
+            Assert.Equal(cursor is null || cursor.EndsWith(":short", StringComparison.Ordinal) ? 0 : TrendyolHttpClient.BrandPagesAtOnce - 1, result.Value!.ExtraRequests);
             read.AddRange(result.Value!.Items.Select(item => item.ExternalId));
             if (!result.Value.HasMore) return (read, null, calls);
             cursor = result.Value.NextCursor;
