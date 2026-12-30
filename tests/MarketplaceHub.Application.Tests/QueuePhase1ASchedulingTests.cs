@@ -38,9 +38,9 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.InRange(local, TimeSpan.FromHours(6), TimeSpan.FromHours(10));
 
         // Due once per slot; yesterday's read (a few minutes after yesterday's slot) is stale at today's slot.
-        Assert.True(ReferenceReadSchedulePolicy.IsDue(null, slot, 86_400));
-        Assert.True(ReferenceReadSchedulePolicy.IsDue(slot.AddDays(-1).AddMinutes(1), slot, 86_400));
-        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddSeconds(1), slot, 86_400));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(null, slot, 86_400, slot));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(slot.AddDays(-1).AddMinutes(1), slot, 86_400, slot.AddSeconds(1)));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddSeconds(1), slot, 86_400, slot.AddMinutes(1)));
         var fetched = new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = slot.AddDays(-1).AddMinutes(3), ["BRANDS"] = slot.AddHours(-2) };
         Assert.Equal(["CATEGORIES"], ReferenceReadSchedulePolicy.StaleResources(["CATEGORIES", "BRANDS"], fetched, slot, 86_400));
         // Scan 4 Dec 2026 (B9): the brand list is read at one slot a week, the category tree at every slot.

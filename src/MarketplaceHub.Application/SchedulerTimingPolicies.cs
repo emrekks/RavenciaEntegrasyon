@@ -45,12 +45,13 @@ public static class ReferenceReadSchedulePolicy
         return (slot <= now ? slot : slot.AddDays(-1)).ToUniversalTime();
     }
 
-    // Due once per slot: not queued since the latest slot began (a longer interval than a day also waits that long, less
-    // half a day so a read that ended late does not skip its slot). Measured at the slot, as StaleResources does: by the clock a
-    // three-day read fell due half a day after the second slot, found nothing stale, and ran every fifth day.
-    public static bool IsDue(DateTimeOffset? lastScheduledAt, DateTimeOffset slot, int intervalSeconds) =>
+    // Due once per slot: not queued since the latest slot began, nor in the last half a day. A longer interval than a day also
+    // waits that long, less half a day so a read that ended late does not skip its slot, and measured at the slot, as
+    // StaleResources does: by the clock a three-day read fell due half a day after the second slot, found nothing stale, and ran
+    // every fifth day.
+    public static bool IsDue(DateTimeOffset? lastScheduledAt, DateTimeOffset slot, int intervalSeconds, DateTimeOffset now) =>
         lastScheduledAt is not { } last
-        || slot - last >= TimeSpan.FromSeconds(Math.Max(intervalSeconds, 86_400)) - TimeSpan.FromDays(1) + FreshBeforeSlot;
+        || last < slot && (intervalSeconds <= 86_400 ? now - last >= FreshBeforeSlot : slot - last >= TimeSpan.FromSeconds(intervalSeconds) - FreshBeforeSlot);
 
     // The lists to read at this slot, in the given order: those never fetched and those fetched before the slot (less half a
     // day; a longer interval than a day keeps a list fresh that much longer).

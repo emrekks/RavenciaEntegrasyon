@@ -700,7 +700,7 @@ _Son doğrulama: 9 Aralık 2026._
     | Kullanıcı | Panelden tek tek başlatılan işler (öncelik -3 ve altı): paket, iade, etiket, elle sipariş yenileme, fatura kesme ve iletme | 2 | 0 | Kullanıcı bekler (hedef 5 sn); iki slot pay değil garanti |
     | Webhook | Pazaryeri bildirimleri (öncelik 0 ve üstü) | 1 | 0 | Kısa işler; kendi slotu hiç dolmaz, hedef 5 sn |
     | Pazaryerine Yazma | Yazmalar (öncelik 0 ve üstü); öncelik -3 olsa da fiyat-stok gönderimi (toplu fiyat yayınında ürün başına bir iş) ve otomatik geri okumalar (`INVOICE_RECONCILE`, `*ORDER_INVOICE_RECONCILIATION`, `EXTERNAL_EFFECT_RECONCILE`) | 1 | 1 | Bir yazma okumaların arkasında beklememeli; yüzlerce fiyat işi Kullanıcı slotunu tutmasın |
-    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2), öteki firmaların müşteri soruları (`JobPriorityPolicy.ForScheduled`) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
+    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2), öteki firmaların müşteri soruları (`JobPriorityPolicy.ForRead`) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
     | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
     | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
     | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |

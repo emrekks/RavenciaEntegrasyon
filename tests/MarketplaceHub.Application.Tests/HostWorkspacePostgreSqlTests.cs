@@ -210,6 +210,42 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
         });
     }
 
+    // Another firm's one long job would hold a background read back, and an open refresh is what the scheduled read waits for: both buttons
+    // queue its questions as short work. The installation's own keep their place behind the returns.
+    [PostgreSqlFact]
+    public async Task AnotherFirmsRefreshedQuestionsAreShortWork()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            async Task<int[]> PrioritiesAsync()
+            {
+                var priorities = new List<int>();
+                foreach (var press in new Func<Task<ServiceResult<Guid>>>[]
+                {
+                    () => RunNowAsync(tenantId, connectionId, "QUESTIONS"),
+                    () => SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, null, "read-pace", CancellationToken.None))
+                })
+                {
+                    var queued = await press();
+                    Assert.Null(queued.Error);
+                    await using var db = fixture.CreateContext();
+                    priorities.Add(await db.IntegrationJobs.Where(job => job.Id == queued.Value).Select(job => job.Priority).SingleAsync());
+                    await db.IntegrationJobs.Where(job => job.Id == queued.Value).ExecuteDeleteAsync();
+                }
+                return [.. priorities];
+            }
+
+            var own = JobPriorityPolicy.ForUser(MarketplaceJobTypes.QuestionSync);
+            await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, tenantId);
+            Assert.All(await PrioritiesAsync(), priority => Assert.Equal(own, priority));
+            await WithStoreAsync("TRENDYOL", async (hostId, _) =>
+            {
+                await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, hostId);
+                Assert.All(await PrioritiesAsync(), priority => Assert.Equal(JobPriorityPolicy.Interactive, priority));
+            });
+        });
+    }
+
     // İade Senkronizasyonu reads everything: the smaller read of a "Şimdi Çalıştır" still open is not its answer, and once it has read, the wait holds for both.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]

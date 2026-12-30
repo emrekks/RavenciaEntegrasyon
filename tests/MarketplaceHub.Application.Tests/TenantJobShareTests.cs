@@ -76,11 +76,11 @@ public sealed class TenantJobShareTests
     [Fact]
     public void CustomerQuestionsAreReadBesideTheOneLongJob()
     {
-        string Lane(string type) => DispatcherLanes.LaneFor(type, JobPriorityPolicy.ForScheduled(type, otherWorkspace: true));
+        string Lane(string type) => DispatcherLanes.LaneFor(type, JobPriorityPolicy.ForRead(type, otherWorkspace: true));
         var limits = new Dictionary<Guid, int> { [Others[0]] = 2 };
         var reading = TenantJobShare.Decide(Lane(MarketplaceJobTypes.QuestionSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits);
         Assert.False(reading.Holds(Others[0]));
-        Assert.Equal(DispatcherLanes.Background, DispatcherLanes.LaneFor(MarketplaceJobTypes.QuestionSync, JobPriorityPolicy.ForScheduled(MarketplaceJobTypes.QuestionSync, otherWorkspace: false)));
+        Assert.Equal(DispatcherLanes.Background, DispatcherLanes.LaneFor(MarketplaceJobTypes.QuestionSync, JobPriorityPolicy.ForRead(MarketplaceJobTypes.QuestionSync, otherWorkspace: false)));
         Assert.True(TenantJobShare.Decide(Lane(MarketplaceJobTypes.TrendyolFinanceSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits).Holds(Others[0]));
     }
 

@@ -51,9 +51,9 @@ public sealed class SyncCadencePolicyTests
     {
         var slot = Now.AddMinutes(-1);
         var queued = slot.AddDays(-1).AddMinutes(1);
-        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddMinutes(1), slot, 21_600));
-        Assert.True(ReferenceReadSchedulePolicy.IsDue(queued, slot, 86_400));
-        Assert.False(ReferenceReadSchedulePolicy.IsDue(queued, slot, 259_200));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddMinutes(1), slot, 21_600, Now.AddMinutes(1)));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(queued, slot, 86_400, Now));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(queued, slot, 259_200, Now));
         Assert.Equal((86_400, 259_200), (SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MinimumSeconds, SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MaximumSeconds));
     }
 
@@ -72,7 +72,7 @@ public sealed class SyncCadencePolicyTests
         var (fetched, last, read) = (new Dictionary<string, DateTimeOffset>(), (DateTimeOffset?)null, new List<DateTimeOffset>());
         for (var at = first; at < first.AddDays(30); at = at.AddMinutes(10))
         {
-            if (!ReferenceReadSchedulePolicy.IsDue(last, Slot(at), intervalSeconds)) continue;
+            if (!ReferenceReadSchedulePolicy.IsDue(last, Slot(at), intervalSeconds, at)) continue;
             last = at;
             if (ReferenceReadSchedulePolicy.StaleResources([list], fetched, Slot(at), intervalSeconds).Count == 0) continue;
             read.Add(at);

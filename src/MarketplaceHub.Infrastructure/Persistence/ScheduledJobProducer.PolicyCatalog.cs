@@ -290,7 +290,7 @@ public sealed partial class ScheduledJobProducer
     // spread over the next minutes (StartupSpreadPolicy).
     internal static DateTimeOffset StartAt(DateTimeOffset now, bool atStartup, SchedulerTimingSettings timing, Guid? connectionId, string jobType) =>
         atStartup && timing.StartupSpread
-            && StartupSpreadPolicy.Spreads(jobType, Priority(jobType), timing.HotPriorityCeiling, JobTypeRegistry.IsOrderReadSync(jobType), JobTypeRegistry.WritingJobTypes.Contains(jobType))
+            && StartupSpreadPolicy.Spreads(jobType, JobPriorityPolicy.For(jobType, userInitiated: false), timing.HotPriorityCeiling, JobTypeRegistry.IsOrderReadSync(jobType), JobTypeRegistry.WritingJobTypes.Contains(jobType))
             ? now + StartupSpreadPolicy.Delay(connectionId, jobType, timing.StartupSpreadSeconds)
             : now;
 
