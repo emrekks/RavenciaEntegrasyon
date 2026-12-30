@@ -41,6 +41,8 @@ export function credentialHelp(item: Connection) {
     ? item.hasCredential
     ? 'Uygulama bilgileri şifreli kaydedildi; değerler tekrar gösterilmez. Son 60 günden eski siparişler için read_all_orders izni gerekir.'
     : 'Shopify uygulama bilgileri bekleniyor.'
+    : item.platformCode === 'TRENDYOL' && !item.hasCredential
+    ? 'Trendyol API bilgileri bekleniyor. Mağaza ve Kimlik sekmesinde girilir; Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranında yer alır.'
     : item.hasCredential
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
     : 'API bilgileri bekleniyor.'

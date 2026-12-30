@@ -24,6 +24,8 @@ export interface ConnectionScreenFacts {
   /** The connection settings: the store field's label, the credential card's title and the generic key and secret labels. */
   settingsStoreLabel: string
   credentialTitle: string
+  /** Where the seller finds the keys, ending with a space; said in the credential card of a marketplace whose creation form takes none. */
+  credentialSource?: string
   apiKeyLabel: string
   apiSecretLabel: string
   /** The marketplace sends instant notifications, so the connection shows their state. */
@@ -53,7 +55,9 @@ const otherScreenFacts: ConnectionScreenFacts = {
 
 const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, ConnectionScreenFacts> = {
   TRENDYOL: {
-    ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', createStoreNumeric: true, instantNotifications: true
+    ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', createStoreNumeric: true, instantNotifications: true,
+    createStoreHelp: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranındaki Satıcı ID. API Key ve API Secret aynı ekrandadır; onları sonraki adımda girersiniz.',
+    credentialSource: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranından kopyalayın; bu ekranı yalnız ana kullanıcı görür. '
   },
   HEPSIBURADA: {
     ...otherScreenFacts, cardStoreLabel: 'Hepsiburada Mağaza ID', namedByStore: true, createNamePlaceholder: 'Hepsiburada mağaza adı',

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, credentialFailure: null as null | { code: string; message: string } }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, credentialFailure: null as null | { code: string; message: string } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -24,7 +24,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       lastTestedAt: null,
       lastSuccessAt: null,
       lastErrorCode: null,
-      hasCredential: true,
+      hasCredential: apiState.keysSaved,
       externalWritesEnabled: apiState.writes,
       version: apiState.version,
       invoiceCreationEnabled: false,
@@ -61,7 +61,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       return connection()
     }
     if (path === '/connections/c1' && (method === 'GET' || method === 'PATCH')) return connection()
-    if (path === '/connections' && method === 'POST') return connection()
+    if (path === '/connections' && method === 'POST') { apiState.keysSaved = !(JSON.parse(String(init?.body)) as { platformCode: string }).platformCode.startsWith('TRENDYOL'); return connection() }
     if (method === 'GET') {
       if (path === '/connections/c1/sync-policies') return syncPolicies
       if (path === '/connections/c1/capabilities') return capabilities
@@ -101,6 +101,7 @@ beforeEach(() => {
   apiState.unanswered = []
   apiState.version = 4
   apiState.writes = false
+  apiState.keysSaved = true
   apiState.credentialFailure = null
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
@@ -348,6 +349,23 @@ describe('IntegrationsPage filters (W16)', () => {
     const body = await form.submit()
     expect(body).toMatchObject({ platformCode: 'TRENDYOL', externalStoreId: '123456' })
     expect(body).not.toHaveProperty('userAgentIdentity')
+  })
+
+  it('opens the new connection on its next step: the keys the form took none of, else its overview', async () => {
+    const trendyol = await openCreateForm('Trendyol')
+    trendyol.fill({ displayName: 'Trendyol Canlı', externalStoreId: '123456' })
+    await trendyol.submit()
+    await settle()
+    expect(container.querySelector('form.integration-modal')).toBeNull()
+    expect(container.querySelector('.integration-settings-modal input[name="apiKey"]')).not.toBeNull()
+    expect(container.querySelector('.integration-settings-modal')!.textContent).toContain('Hesap Bilgilerim → Entegrasyon Bilgileri')
+    act(() => root.unmount())
+    const n11 = await openCreateForm('N11')
+    n11.fill({ displayName: 'N11', externalStoreId: 'magaza', n11AppKey: 'a', n11AppSecret: 'b' })
+    await n11.submit()
+    await settle()
+    expect(container.querySelector('.integration-settings-modal')).not.toBeNull()
+    expect(container.querySelector('.integration-settings-modal input[name="apiKey"]')).toBeNull()
   })
 
   it('shows the Hepsiburada integrator user with the steps that authorise it, and sends only the service key', async () => {
