@@ -29,7 +29,7 @@ import { SessionExpiredDialog } from './SessionExpiredDialog'
 import { MfaReminder } from './MfaReminder'
 import { NewBuildNotice } from './NewBuildNotice'
 import { Dashboard, GoogleDriveCallbackPage, SystemSettingsPage, NewProductPage, ProductDetailPage, ProductsPage, PromotionsPage, IntegrationDetailRedirect, IntegrationsPage, MappingPage, OrdersPage, UnreadableOrdersPage, UnreadableReturnsPage, QuestionsPage, ReturnDetailPage, ReturnsPage, ShipmentDetailPage, InvoiceDetailPage, InvoicesPage, JobsPage, ReportsPage } from './route-components'
-import { PlatformPage } from './route-components'
+import { AdminNoticesPage, PlatformPage } from './route-components'
 import { useOperationsRealtime } from './hooks/useOperationsRealtime'
 import { usePageEntryReveal } from './hooks/usePageEntryReveal'
 import { releaseOrphanedScrollLock } from '../shared/hooks/useScrollLock'
@@ -64,6 +64,8 @@ import './topbar-steady.css'
 import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components/back-target'
+import { adminColors, adminDock, adminHome, adminMenu, adminNoticesPath, adminNoticesQuery, adminPageNames, adminReturn, isAdminPath, unreadAdminNotices, urgentAdminNotices } from './admin-panel'
+import { platformTenantsQuery } from '../features/platform/platform-queries'
 import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, phoneMenuLayout, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
 import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
@@ -73,6 +75,8 @@ import { dropBootLook, dropReadsOfOthers, forgetSessionHint, hasSessionHint, lan
 // Loaded ahead when the page is idle (NotificationPanel.preload() below), so the first open does not wait for it. Always drawn as this
 // one element: lazyPage draws a loaded panel directly, and an open panel is never mounted anew by the shell's next render.
 const NotificationPanel = lazyPage(() => import('./NotificationPanel').then(module => ({ default: module.NotificationPanel })))
+// The same window in the Admin Paneli, with its own notices.
+const AdminNoticePanel = lazyPage(() => import('./AdminNotices').then(module => ({ default: module.AdminNoticePanel })))
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
 // The sign-in screens (AuthScreens.tsx) come in their own chunk: a browser with a session never shows them. With no session
@@ -91,9 +95,9 @@ const detailParents = [['/products/', 'Ürünler'], ['/returns/', 'İadeler'], [
 // cost 100-220 ms per open on a 4x slowed CPU), so every open stuttered. Only `me` and the address re-render it.
 const ShellPages = memo(function ShellPages({ me }: { me: Me }) {
   const location = useLocation()
-  return <ToastStackProvider><NewBuildNotice /><ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && 
-    <Route path="/admin" element={<PlatformPage />} />
-    }<Route path="*" element={<Navigate to={landingPath} replace />} /></Routes></Suspense></ErrorBoundary></ToastStackProvider>
+  return <ToastStackProvider><NewBuildNotice /><ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && <>
+    <Route path="/admin" element={<PlatformPage />} /><Route path="/admin/paketler" element={<PlatformPage />} /><Route path="/admin/sunucu" element={<PlatformPage />} />
+    <Route path="/admin/bildirimler" element={<AdminNoticesPage />} /></>}<Route path="*" element={<Navigate to={landingPath} replace />} /></Routes></Suspense></ErrorBoundary></ToastStackProvider>
 })
 
 function Shell({ me, held }: { me: Me; held: boolean }) {
@@ -159,6 +163,8 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   }, [])
   const location = useLocation()
   const navigate = useNavigate()
+  // Which of the two panels is open: the account that manages the installation has the Admin Paneli beside its own (app/admin-panel.ts).
+  const admin = Boolean(me.platformAdministrator) && isAdminPath(location.pathname)
   // Every block of a page plays the page entry (styles/motion.css) once, when it is first on screen.
   const mainRef = useRef<HTMLElement>(null)
   usePageEntryReveal(mainRef, { quietFirstPage: true })
@@ -196,6 +202,10 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   // the attention notices keep their own polls: no realtime announcement refreshes them.
   const newOrderNotices = useQuery({ queryKey: queryKeys.newOrderNotices(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getNotificationsNewOrders'>>('/notifications/new-orders', { signal }), staleTime: 30_000, refetchInterval: pollUnlessRealtime(60_000, realtimeBellBackupPollMs), refetchOnWindowFocus: true })
   useEffect(() => { if (Array.isArray(newOrderNotices.data)) syncNewOrderNotices(newOrderNotices.data) }, [newOrderNotices.data])
+  // The Admin Paneli's notices: its own bell and, in the own panel, the red shield. The server asks for the authenticator, so without it nothing is asked.
+  const adminNotices = useQuery({ ...adminNoticesQuery, enabled: Boolean(me.platformAdministrator) && me.twoFactorEnabled !== false }).data
+  const urgentNotices = urgentAdminNotices(adminNotices)
+  const firms = useQuery({ ...platformTenantsQuery, enabled: admin }).data
   const [sidebarPinned, setSidebarPinned] = useState(() => readStoredItem('ravencia.sidebarPinned') !== 'false')
   const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -240,6 +250,8 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   const notificationHistoryRef = useRef<HTMLDivElement>(null)
   const notificationsShown = phone ? notificationSheet.open : notificationsOpen
   const openNotifications = () => { notificationOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; if (phone) notificationSheet.openSheet(); else setNotificationsOpen(true) }
+  const preloadBell = () => void (admin ? AdminNoticePanel : NotificationPanel).preload()
+  const openFromBell = (href: string) => { if (phone) notificationSheet.leaveTo(href); else { setNotificationsOpen(false); navigate(href) } }
   const closeNotifications = () => { if (phone) notificationSheet.closeSheet(); else setNotificationsOpen(false) }
   // The sheet: Esc closes it, Tab stays inside it, the focus comes back to what opened it.
   const sheetOpen = phone && notificationSheet.open
@@ -311,7 +323,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     const applyTheme = () => {
       document.documentElement.dataset.theme = visualTheme
       document.documentElement.dataset.themeMode = visualTheme
-      const palette = appearanceSettings.settings.colors[visualTheme]
+      const palette = admin ? { ...appearanceSettings.settings.colors[visualTheme], ...adminColors[visualTheme] } : appearanceSettings.settings.colors[visualTheme]
       appearanceColorTokenOptions.forEach(({ key }) => document.documentElement.style.setProperty(appearanceColorCssVariable(key), palette[key]))
     }
     applyTheme()
@@ -320,13 +332,13 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     appearanceColorTokenOptions.forEach(({ key }) => { variables[appearanceColorCssVariable(key)] = appearanceSettings.settings.colors[visualTheme][key] })
     rememberBootLook(visualTheme, variables)
   })
-  useLayoutEffect(() => applyAppearance(), [appearanceSettings.settings.fontFamily, appearanceSettings.settings.fontSize, appearanceSettings.settings.themeMode, appearanceColorsKey, visualTheme])
-  const pageNames: Record<string, string> = { '/dashboard': 'Genel Bakış', '/products': 'Ürünler', '/products/new': 'Yeni Ürün', '/orders': 'Siparişler', '/orders/unreadable': 'Okunamayan Siparişler', '/returns': 'İadeler', '/returns/unreadable': 'Okunamayan İadeler', '/invoices': 'Faturalar', '/reports': 'Raporlar', '/promotions': 'Promosyon', '/questions': 'Ürün Soruları', '/jobs': 'İşlem Takibi', '/integrations': 'Entegrasyonlar', '/mappings/categories': 'Eşleştirmeler', '/settings': 'Sistem Ayarları', '/settings/appearance': 'Görünüm Ayarları', '/admin': 'Admin Paneli' }
+  useLayoutEffect(() => applyAppearance(), [appearanceSettings.settings.fontFamily, appearanceSettings.settings.fontSize, appearanceSettings.settings.themeMode, appearanceColorsKey, visualTheme, admin])
+  const pageNames: Record<string, string> = { '/dashboard': 'Genel Bakış', '/products': 'Ürünler', '/products/new': 'Yeni Ürün', '/orders': 'Siparişler', '/orders/unreadable': 'Okunamayan Siparişler', '/returns': 'İadeler', '/returns/unreadable': 'Okunamayan İadeler', '/invoices': 'Faturalar', '/reports': 'Raporlar', '/promotions': 'Promosyon', '/questions': 'Ürün Soruları', '/jobs': 'İşlem Takibi', '/integrations': 'Entegrasyonlar', '/mappings/categories': 'Eşleştirmeler', '/settings': 'Sistem Ayarları', '/settings/appearance': 'Görünüm Ayarları', ...adminPageNames }
   const pageName = pageNames[location.pathname] ?? (location.pathname.startsWith('/products/') ? 'Ürün Düzenle' : location.pathname.startsWith('/returns/') ? 'İade Detayları' : location.pathname.startsWith('/integrations/') ? 'Platform Ayrıntıları' : location.pathname.startsWith('/shipments/') ? 'Gönderi Ayrıntıları' : location.pathname.startsWith('/invoices/') ? 'Fatura Detayı' : 'Ravencia')
   // A detail page stands under its list in the top bar's path (Faturalar, Fatura Detayı).
   const parentPage = pageNames[location.pathname] ? undefined : detailParents.find(([prefix]) => location.pathname.startsWith(prefix))?.[1]
   const displayName = me.displayName || me.email
-  const unreadNotificationCount = notifications.filter(notification => !notification.read).length
+  const unreadNotificationCount = admin ? unreadAdminNotices(adminNotices).length : notifications.filter(notification => !notification.read).length
   function toggleSidebarPinned() {
     const nextPinned = !sidebarPinned
     setSidebarPinned(nextPinned)
@@ -364,8 +376,8 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   const settingsEntry: MenuEntry = { to: '/settings', icon: 'settings', label: 'Sistem Ayarları', end: true }
   const entryItem = (entry: MenuEntry) => item(entry.to, entry.icon, entry.label, entry.end, entry.count, entry.showZero, entry.noun, entry.warn)
   // Only the account that manages the installation has the page (Me.platformAdministrator); no role gives it.
-  const systemEntries: MenuEntry[] = me.platformAdministrator ? [{ to: '/admin', icon: 'shield', label: 'Admin Paneli', end: true }, settingsEntry] : [settingsEntry]
-  const navigation = <>{menuGroups.map(group => <div className="nav-group" key={group.label}>{group.entries.map(entryItem)}</div>)}</>
+  const systemEntries: MenuEntry[] = admin ? [adminReturn] : me.platformAdministrator ? [{ to: adminHome, icon: 'shield', label: 'Admin Paneli', end: true, count: urgentNotices, noun: 'acil bildirim', warn: true }, settingsEntry] : [settingsEntry]
+  const navigation = <>{(admin ? [{ label: 'Admin Paneli', entries: adminMenu(firms?.total) }] : menuGroups).map(group => <div className="nav-group" key={group.label}>{group.entries.map(entryItem)}</div>)}</>
   // The phone's full-screen menu: the same groups, and the settings page as its own group.
   const phoneMenuGroups: MenuGroup[] = phoneMenuLayout([...menuGroups, { label: 'Sistem', entries: systemEntries }])
   // Hızlı Arama lists every page of the menu, in the menu's order.
@@ -382,29 +394,40 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     { to: '/mappings/categories', label: 'Eşleştirmeler', description: 'Kategori ve özellik eşlemeleri', icon: 'layers' },
     { to: '/jobs', label: 'İşlem Takibi', description: 'Arka plan işleri, loglar ve API sağlığı', icon: 'jobs' },
     { to: '/settings', label: 'Sistem Ayarları', description: 'Güvenlik ve görünüm ayarları', icon: 'settings' },
-    ...(me.platformAdministrator ? [{ to: '/admin', label: 'Admin Paneli', description: 'Kiracılar, sahipleri ve durumları', icon: 'shield' as const }] : []),
+    ...(me.platformAdministrator ? [{ to: adminHome, label: 'Admin Paneli', description: 'Firmalar, paketler ve sunucu', icon: 'shield' as const }] : []),
   ]
-  return <BackTargetContext.Provider value={backHost}><DockContext.Provider value={dock.host}><div className={`app-shell stitch-shell ${menuCollapsed ? 'sidebar-collapsed' : ''} ${sidebarHovering ? 'sidebar-hover-expanded' : ''} ${sidebarPinned ? 'sidebar-pinned' : ''}`}>
-    <aside aria-label="Ravencia ana menüsü" onMouseEnter={handleSidebarMouseEnter} onMouseLeave={handleSidebarMouseLeave}>
-      <div className="sidebar-brand-row"><Link className="sidebar-brand-home" to="/dashboard" aria-label="Genel bakışa git"><span className="stitch-brand-mark" aria-hidden="true"><BrandSymbol /></span><span className="brand wordmark"><strong>Ravencia</strong></span></Link><button type="button" className={`sidebar-pin-toggle ${sidebarPinned ? 'is-pinned' : ''}`} aria-label={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} aria-pressed={sidebarPinned} title={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} onClick={toggleSidebarPinned}><UiIcon name="pin" size={18} /></button></div>
+  return <BackTargetContext.Provider value={backHost}>
+    <DockContext.Provider value={dock.host}><div className={`app-shell stitch-shell ${admin ? 'is-admin ' : ''}${menuCollapsed ? 'sidebar-collapsed' : ''} ${sidebarHovering ? 'sidebar-hover-expanded' : ''} ${sidebarPinned ? 'sidebar-pinned' : ''}`}>
+    <aside aria-label={admin ? 'Admin Paneli menüsü' : 'Ravencia ana menüsü'} onMouseEnter={handleSidebarMouseEnter} onMouseLeave={handleSidebarMouseLeave}>
+      <div className="sidebar-brand-row"><Link className="sidebar-brand-home" to={admin ? adminHome : '/dashboard'} aria-label={admin ? 'Firmalara git' : 'Genel bakışa git'}><span className="stitch-brand-mark" aria-hidden="true"><BrandSymbol /></span><span className="brand wordmark"><strong>{admin ? 'Admin Paneli' : 'Ravencia'}</strong></span></Link><button type="button" className={`sidebar-pin-toggle ${sidebarPinned ? 'is-pinned' : ''}`} aria-label={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} aria-pressed={sidebarPinned} title={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} onClick={toggleSidebarPinned}><UiIcon name="pin" size={18} /></button></div>
       <nav aria-label="Ana menü">{navigation}</nav>
-      <div className="sidebar-side-bottom"><div className="settings-nav">{systemEntries.map(entryItem)}<button type="button" className="logout-link" aria-label="Oturumu Kapat" title="Oturumu Kapat" onClick={() => void signOut()}>{icon('logout')}<span className="logout-label">Oturumu Kapat</span></button></div><div className="sidebar-profile"><UserAvatar className="sidebar-avatar" name={displayName} fallback="RA" /><span className="sidebar-profile-copy"><strong>{displayName}</strong></span></div></div>
+      <div className="sidebar-side-bottom"><div className="settings-nav">{systemEntries.map(entryItem)}{!admin && <button type="button" className="logout-link" aria-label="Oturumu Kapat" title="Oturumu Kapat" onClick={() => void signOut()}>{icon('logout')}<span className="logout-label">Oturumu Kapat</span></button>}</div><div className="sidebar-profile"><UserAvatar className="sidebar-avatar" name={displayName} fallback="RA" /><span className="sidebar-profile-copy"><strong>{displayName}</strong></span></div></div>
     </aside>
     <main ref={mainRef}>
-      <header className={`rv-topbar${topbarHidden ? ' is-hidden' : ''}`}><div className="rv-topbar-leading"><button className="rv-mobile-menu-toggle rv-icon-button" type="button" aria-label="Ana menüyü aç" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><UiIcon name="menu" size={22} /></button>{phone && backTarget ? <div className="rv-topbar-backbar"><button type="button" className="rv-topbar-back" aria-label={backLabel(backTarget.label)} onClick={goBack}><UiIcon name="arrowLeft" size={18} /><span>{backTarget.label}</span></button><strong className="rv-topbar-back-title">{pageName}</strong></div> : <div className="rv-breadcrumb"><UiIcon name="layers" size={16} /><WorkspaceName me={me} /><UiIcon name="chevronRight" size={14} />{parentPage && <><span>{parentPage}</span><span aria-hidden="true"><UiIcon name="chevronRight" size={14} /></span></>}<strong>{pageName}</strong></div>}</div><div className="rv-topbar-actions"><div ref={notificationRef} className="rv-topbar-notifications"><button type="button" className="rv-topbar-notification-trigger" aria-label="Bildirim geçmişini aç" aria-expanded={notificationsShown} aria-controls="rv-notification-history" onPointerEnter={() => void NotificationPanel.preload()} onFocus={() => void NotificationPanel.preload()} onClick={() => { if (notificationsShown) closeNotifications(); else openNotifications() }}><UiIcon name="bell" size={18} />{unreadNotificationCount > 0 && <span className="rv-topbar-notification-count" aria-label={`${unreadNotificationCount} okunmamış bildirim`}>{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button></div><ReleaseNotesButton /><RunningWorkButton onNavigate={href => navigate(href)} /><button type="button" className="rv-topbar-theme" aria-label={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} title={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} aria-pressed={visualTheme === 'dark'} onClick={() => switchVisualThemeSmoothly(visualTheme === 'light' ? 'dark' : 'light')}><UiIcon name={visualTheme === 'light' ? 'moon' : 'sun'} size={18} /><span>{visualTheme === 'light' ? 'Koyu Tema' : 'Açık Tema'}</span></button><button className="rv-topbar-search rv-topbar-search-icon" type="button" aria-label="Hızlı aramayı aç" aria-keyshortcuts="Control+k Meta+k" onClick={() => setQuickSearchOpen(true)}><UiIcon name="search" size={20} /></button></div></header>
-      {notificationsShown && createPortal(<><div className="rv-notification-dim" aria-hidden="true" onClick={phone ? closeNotifications : undefined} /><div ref={notificationHistoryRef} id="rv-notification-history" className="rv-notification-history" role="dialog" aria-modal={phone || undefined} aria-label="Bildirim geçmişi" tabIndex={-1}><ErrorBoundary title="Bildirimler Açılamadı"><Suspense fallback={null}><NotificationPanel notifications={notifications} onNavigate={href => { if (phone) notificationSheet.leaveTo(href); else { setNotificationsOpen(false); navigate(href) } }} /></Suspense></ErrorBoundary></div></>, document.body)}
+      <header className={`rv-topbar${topbarHidden ? ' is-hidden' : ''}`}><div className="rv-topbar-leading"><button className="rv-mobile-menu-toggle rv-icon-button" type="button" aria-label="Ana menüyü aç" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><UiIcon name="menu" size={22} /></button>{phone && backTarget ? <div className="rv-topbar-backbar"><button type="button" className="rv-topbar-back" aria-label={backLabel(backTarget.label)} onClick={goBack}><UiIcon name="arrowLeft" size={18} /><span>{backTarget.label}</span></button><strong className="rv-topbar-back-title">{pageName}</strong></div> : <div className="rv-breadcrumb"><UiIcon name={admin ? 'shield' : 'layers'} size={16} />{admin ? <span>Admin Paneli</span> : <WorkspaceName me={me} />}<UiIcon name="chevronRight" size={14} />{parentPage && <><span>{parentPage}</span><span aria-hidden="true"><UiIcon name="chevronRight" size={14} /></span></>}<strong>{pageName}</strong></div>}</div>
+        <div className="rv-topbar-actions">
+          {!admin && urgentNotices > 0 && <Link className="rv-topbar-notification-trigger rv-topbar-alarm" to={adminNoticesPath} aria-label={`Admin Paneli, ${urgentNotices} acil bildirim`}
+            title="Admin Paneli’nde acil bildirim var"><UiIcon name="shield" size={18} /><span className="rv-topbar-notification-count" aria-hidden="true">{urgentNotices > 99 ? '99+' : urgentNotices}</span></Link>}
+          <div ref={notificationRef} className="rv-topbar-notifications"><button type="button" className="rv-topbar-notification-trigger" aria-label="Bildirim geçmişini aç" aria-expanded={notificationsShown} aria-controls="rv-notification-history" onPointerEnter={preloadBell} onFocus={preloadBell} onClick={() => { if (notificationsShown) closeNotifications(); else openNotifications() }}><UiIcon name="bell" size={18} />{unreadNotificationCount > 0 && <span className="rv-topbar-notification-count" aria-label={`${unreadNotificationCount} okunmamış bildirim`}>{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button></div>
+          {!admin && <><ReleaseNotesButton /><RunningWorkButton onNavigate={href => navigate(href)} /></>}
+          <button type="button" className="rv-topbar-theme" aria-label={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'}
+            title={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} aria-pressed={visualTheme === 'dark'}
+            onClick={() => switchVisualThemeSmoothly(visualTheme === 'light' ? 'dark' : 'light')}><UiIcon name={visualTheme === 'light' ? 'moon' : 'sun'} size={18} /><span>{visualTheme === 'light' ? 'Koyu Tema' : 'Açık Tema'}</span></button>
+          {!admin && <button className="rv-topbar-search rv-topbar-search-icon" type="button" aria-label="Hızlı aramayı aç"
+            aria-keyshortcuts="Control+k Meta+k" onClick={() => setQuickSearchOpen(true)}><UiIcon name="search" size={20} /></button>}</div></header>
+      {notificationsShown && createPortal(<><div className="rv-notification-dim" aria-hidden="true" onClick={phone ? closeNotifications : undefined} /><div ref={notificationHistoryRef} id="rv-notification-history" className="rv-notification-history" role="dialog" aria-modal={phone || undefined} aria-label="Bildirim geçmişi" tabIndex={-1}><ErrorBoundary title="Bildirimler Açılamadı"><Suspense fallback={null}>{admin ? <AdminNoticePanel onNavigate={openFromBell} /> : <NotificationPanel notifications={notifications} onNavigate={openFromBell} />}</Suspense></ErrorBoundary></div></>, document.body)}
       {invitations.data?.length && !invitationsClosed ? <ErrorBoundary fallback={null}>
         <Suspense fallback={null}><WorkspaceInvitationsPrompt invitations={invitations.data} onClose={closeInvitations} onSignOut={() => void signOut()} /></Suspense>
       </ErrorBoundary> : null}
       {quickSearchOpen && <RrModal title="Hızlı Arama" size="lg" onClose={() => setQuickSearchOpen(false)}><nav className="rv-command-list" aria-label="Hızlı arama sonuçları">{quickSearchItems.map(itemOption => <Link key={itemOption.to} className="rv-command-item" to={itemOption.to} onClick={() => setQuickSearchOpen(false)}><UiIcon name={itemOption.icon} size={20} /><span><strong>{itemOption.label}</strong><small>{itemOption.description}</small></span><UiIcon name="chevronRight" size={16} /></Link>)}</nav></RrModal>}
-      <Drawer open={mobileMenuOpen && !phone} className="rv-mobile-drawer" title={<BrandWordmark className="rv-drawer-logo" />} description={null} onClose={() => setMobileMenuOpen(false)}><nav className="rv-mobile-navigation" aria-label="Mobil ana menü">{navigation}<div className="rv-mobile-nav-foot">{systemEntries.map(entryItem)}<button type="button" className="rv-mobile-logout" onClick={() => void signOut()}>{icon('logout')}<span className="nav-label">Oturumu Kapat</span></button></div></nav></Drawer>
+      <Drawer open={mobileMenuOpen && !phone} className="rv-mobile-drawer" title={admin ? 'Admin Paneli' : <BrandWordmark className="rv-drawer-logo" />} description={null} onClose={() => setMobileMenuOpen(false)}><nav className="rv-mobile-navigation" aria-label="Mobil ana menü">{navigation}<div className="rv-mobile-nav-foot">{systemEntries.map(entryItem)}{!admin && <button type="button" className="rv-mobile-logout" onClick={() => void signOut()}>{icon('logout')}<span className="nav-label">Oturumu Kapat</span></button>}</div></nav></Drawer>
       <MfaReminder me={me} />
       <ShellPages me={me} />
     </main>
     {/* Phone: the dock, its task bar and the full-screen menu (BottomDock.tsx, bottom-nav.css); the sidebar belongs to wider screens. */}
     {phone && fullMenuShown.present && <FullScreenMenu closing={fullMenuShown.closing} groups={phoneMenuGroups} profile={{ name: displayName, role: userRoleLabels[(me.role ?? '').toUpperCase() as UserRole] ?? me.role ?? undefined, email: me.displayName ? me.email : undefined,
       workspace: me.workspaceName ?? undefined }} onLogout={() => void signOut()} onClose={fullMenu.closeMenu} onNavigate={fullMenu.leaveTo} pathname={location.pathname} />}
-    <BottomDock menuOpen={phone && fullMenu.open} menuCount={menuPendingTotal(phoneMenuGroups, ['/orders', '/questions'])} slotCounts={{ '/orders': Math.max(0, orderNavigationCount(orderSummary.data) ?? 0), '/questions': Math.max(0, questionWaitingSummary.data?.totalCount ?? 0) }} taskActive={dock.taskActive} hasInfo={dock.hasInfo} setActionsEl={dock.setActionsEl} setStripEl={dock.setStripEl} menuSlotRef={menuSlotRef} onToggleMenu={fullMenu.open ? fullMenu.closeMenu : fullMenu.openMenu} onNavigate={fullMenu.leaveTo} />
+    <BottomDock {...(admin ? { pages: adminDock, menu: false } : {})} menuOpen={phone && fullMenu.open} menuCount={menuPendingTotal(phoneMenuGroups, ['/orders', '/questions'])} slotCounts={{ '/orders': Math.max(0, orderNavigationCount(orderSummary.data) ?? 0), '/questions': Math.max(0, questionWaitingSummary.data?.totalCount ?? 0) }} taskActive={dock.taskActive} hasInfo={dock.hasInfo} setActionsEl={dock.setActionsEl} setStripEl={dock.setStripEl} menuSlotRef={menuSlotRef} onToggleMenu={fullMenu.open ? fullMenu.closeMenu : fullMenu.openMenu} onNavigate={fullMenu.leaveTo} />
     </div></DockContext.Provider></BackTargetContext.Provider>
 }
 

@@ -9,7 +9,8 @@ internal sealed partial class ReferenceSyncService
 {
     // ISLEYICI-11 (16 Nov 2026): reference pages in one read, guards against a list that never ends with empty pages
     // (the item limits never fill then). 1,000 items a page reach MaxReferenceItems in 500 pages, 2,000 brands a page
-    // MaxBrandReferenceItems in 1,000.
+    // MaxBrandReferenceItems in 1,000. A page here is one answer of the adapter: Trendyol's holds several of the
+    // marketplace's brand pages (TrendyolHttpClient.ReadBrandPagesAsync).
     internal const int ReferencePageCap = 2_000;
     internal const int BrandReferencePageCap = 5_000;
     private static readonly PageGuard BrandReferencePageGuard = new(MaxPages: BrandReferencePageCap, StopOnRepeatedCursor: true);
@@ -23,7 +24,8 @@ internal sealed partial class ReferenceSyncService
     {
         var (resourceType, parentExternalId) = ReferenceResource(payloadJson);
         if (!await IsValidReferenceScope(tenantId, connectionId, resourceType, parentExternalId, cancellationToken)) return false;
-        if (resourceType == "BRANDS") return await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
+        if (resourceType == "BRANDS") return await new SharedBrandList(db, sharedStore, Shrink, timeProvider).TakeAsync(tenantId, connectionId, run.JobId, RevalidateMappingsForCurrentSnapshotAsync, cancellationToken)
+            || await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
         var reused = mayReuse ? await SharedReferenceReuse.FindAsync(db, sharedStore, tenantId, connectionId, resourceType, parentExternalId, timeProvider, cancellationToken) : null;
         var items = reused?.Items ?? [];
         var visitedCursors = new HashSet<string>(StringComparer.Ordinal);
@@ -297,7 +299,8 @@ internal sealed partial class ReferenceSyncService
             const int pageSize = 2000;
             var result = await references.ReadAsync(Context(tenantId, connectionId, correlationId, $"reference-sync:BRANDS::{cursor}"), new("BRANDS", null), new(cursor, pageSize), cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
-            var pageItems = result.Value!.Items;
+            run.RequestCount += result.Value!.ExtraRequests;
+            var pageItems = result.Value.Items;
             if (itemCount > MaxBrandReferenceItems - pageItems.Count) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_RESULT_LIMIT_EXCEEDED", "Trendyol marka referansı güvenli işleme sınırını aştı."));
             var uniquePageItems = new List<RemoteReferenceItem>(pageItems.Count);
             foreach (var item in pageItems)

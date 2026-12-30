@@ -60,7 +60,7 @@ export function useDockHostState(phone: boolean) {
 
 export { DockContext }
 
-type DockTarget = { to: string; icon: UiIconName; label: string; end?: boolean; aria?: string; noun?: string }
+export type DockTarget = { to: string; icon: UiIconName; label: string; end?: boolean; aria?: string; noun?: string }
 // The capsule: five icon-only slots, Ana Sayfa, Siparişler, Ürünler, Sorular and (a button) Menü last. İadeler lives in the menu (its count is in the Menü badge).
 const homePage: DockTarget = { to: '/dashboard', icon: 'dashboard', label: 'Ana Sayfa', end: true }
 const pillPages: DockTarget[] = [
@@ -73,8 +73,10 @@ const pillPages: DockTarget[] = [
 // The keyboard is open while a text box has focus: the dock steps aside (bottom-nav.css, html[data-rv-typing]).
 // One floating opaque capsule in dock mode (our own icons and colours): five equal slots with a lighter inner pill under the open page that glides to the next
 // slot (stretching over both on the way). In task mode it gives way to one wide panel (the page's buttons), with the warning strip as a small pill above it.
-const menuIndex = pillPages.length
-export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInfo, setActionsEl, setStripEl, menuSlotRef, onToggleMenu, onNavigate }: {
+export function BottomDock({ pages = pillPages, menu = true, menuOpen, menuCount, slotCounts, taskActive, hasInfo, setActionsEl, setStripEl, menuSlotRef, onToggleMenu, onNavigate }: {
+  /** Another panel's own targets, and whether Menü stands after them. */
+  pages?: DockTarget[]
+  menu?: boolean
   menuOpen: boolean
   menuCount: number
   // The pending count drawn on a page's own target ("/orders": 9).
@@ -134,7 +136,8 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
     </Link>
   }
   // Where the inner pill stands: the open page's slot (Menü while the menu is open); outside the dock's pages it keeps its last place, undrawn.
-  const found = menuOpen ? menuIndex : pillPages.findIndex(page => isActive(page.to, page.end))
+  const slots = pages.length + (menu ? 1 : 0)
+  const found = menuOpen && menu ? pages.length : pages.findIndex(page => isActive(page.to, page.end))
   const lastIndex = useRef(Math.max(found, 0))
   const glideRef = useRef<HTMLSpanElement>(null)
   const index = found >= 0 ? found : lastIndex.current
@@ -147,13 +150,13 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
     // The pill starts where it is drawn now (an unfinished glide goes on from its current place) and ends in the open slot. Places are in slots, written as
     // percentages of the capsule, so a capsule that is easing between its sizes carries the pill with it. On the way it stretches by 0.6 slot at most (1.6 slots
     // wide): its edges stay between the two slots, so it never reaches past the capsule's inner edge.
-    const step = (dock.clientWidth - 8) / 5
+    const step = (dock.clientWidth - 8) / slots
     const now = glide.getBoundingClientRect()
     const start = (now.left - dock.getBoundingClientRect().left - 4.5) / step
     const span = (now.width + 1) / step
     if (Math.abs(start - found) < 0.01 && Math.abs(span - 1) < 0.01) return
-    const left = (slots: number) => 'calc(4.5px + ' + slots + ' * ((100% - 8px) / 5))'
-    const width = (slots: number) => 'calc(' + slots + ' * ((100% - 8px) / 5) - 1px)'
+    const left = (at: number) => 'calc(4.5px + ' + at + ' * ((100% - 8px) / ' + slots + '))'
+    const width = (span: number) => 'calc(' + span + ' * ((100% - 8px) / ' + slots + ') - 1px)'
     const reach = Math.abs(found - start)
     const extra = Math.min(reach, 0.6)
     const easing = getComputedStyle(document.documentElement).getPropertyValue('--rv-ease-sheet').trim() || 'ease'
@@ -162,16 +165,16 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
       [{ left: left(start), width: width(span) }, { left: left((start + found) / 2 - extra / 2), width: width(1 + extra), offset: 0.5 }, { left: left(found), width: width(1) }],
       { duration: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rv-dock-glide-motion')) || 420, easing }
     )
-  }, [found])
+  }, [found, slots])
   const menuAria = menuOpen ? 'Menüyü Kapat' : menuCount > 0 ? 'Menü, ' + menuCount + ' bekleyen işlem' : 'Menü'
   return <div className="rv-dock-layer" data-mode={task ? 'task' : 'dock'} data-rows={rows} data-layer={layerOpen ? 'open' : undefined} inert={layerOpen || undefined}>
-    <nav className="rv-dock" aria-label="Alt menü" data-none={found < 0 ? '' : undefined} style={{ '--rv-dock-i': index } as CSSProperties} inert={task || undefined}>
+    <nav className="rv-dock" aria-label="Alt menü" data-none={found < 0 ? '' : undefined} style={{ '--rv-dock-i': index, '--rv-dock-n': slots } as CSSProperties} inert={task || undefined}>
       <span ref={glideRef} className="rv-dock-glide" aria-hidden="true" />
-      {pillPages.map(page => slot(page))}
-      <button type="button" ref={menuSlotRef} className={'rv-dock-slot' + (menuOpen ? ' is-active' : '')} aria-label={menuAria} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onToggleMenu}>
+      {pages.map(page => slot(page))}
+      {menu && <button type="button" ref={menuSlotRef} className={'rv-dock-slot' + (menuOpen ? ' is-active' : '')} aria-label={menuAria} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onToggleMenu}>
         <span className="rv-dock-icon"><UiIcon name={menuOpen ? 'close' : 'menu'} size={22} />{!menuOpen ? badge(menuCount) : null}</span>
         <span className="rv-dock-label">{menuOpen ? 'Kapat' : 'Menü'}</span>
-      </button>
+      </button>}
     </nav>
     <div className="rv-dock-panel" inert={!task || undefined}>
       <div className="rv-dock-top" data-top={rows === 2 ? 'info' : 'none'} inert={rows === 1 || undefined}>

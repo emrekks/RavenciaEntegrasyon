@@ -298,10 +298,15 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // store cap, its queued order read ahead, or a bulkhead class at its cap); null: free for a lease now.
     public sealed record JobKindRow(string JobType, int Priority, Guid? ConnectionId, Guid? HeldBy, Guid TenantId);
 
-    // The oldest AvailableAt among queued jobs a slot could take now, across every tenant, for /health/queues. Same
-    // rule as RunnableDepthAsync (keep the two in step): a job waiting for its connection's busy lock group or a quota
-    // backoff is waiting by design, so it does not make the queue look stuck. busy is MATERIALIZED (read once).
-    public static async Task<DateTimeOffset?> OldestRunnableAvailableAtAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // Since when the longest waiting queued job waits: Free, a job a slot could take now; HeldByRule, one its workspace's own
+    // limit or another's first import keeps in the queue (TenantJobShare).
+    public sealed record OldestWaits(DateTimeOffset? Free, DateTimeOffset? HeldByRule);
+
+    // The oldest AvailableAt among queued jobs, across every tenant, for /health/queues. Same rule as RunnableDepthAsync (keep
+    // the two in step): a job waiting for its connection's busy lock group or a quota backoff is waiting by design, so it does
+    // not make the queue look stuck. Nor does one its workspace's own limit holds, the rule the lane alarm goes by
+    // (LaneWaitMonitor): it is told apart, not left out. busy is MATERIALIZED (read once).
+    public static async Task<OldestWaits> OldestRunnableAvailableAtAsync(AppDbContext db, Func<string, int, string> laneOf, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<OldestRunnableRow>($"""
             WITH busy AS MATERIALIZED (
@@ -310,7 +315,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
                 WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL)
-            SELECT min(job."AvailableAt") AS "OldestAvailableAt"
+            SELECT job."TenantId" AS "TenantId", job."JobType" AS "JobType", job."Priority" AS "Priority", min(job."AvailableAt") AS "OldestAvailableAt"
             FROM integration.jobs job
             LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS job_group(job_type, lock_group)
               ON job_group.job_type = job."JobType"
@@ -323,11 +328,15 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
               AND NOT (job."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND job."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
               AND NOT (job."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
                   AND coalesce(job."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" = 'TESTING' AND back."Status" = 'DISABLED'), false))
+            GROUP BY 1, 2, 3
             """).ToListAsync(cancellationToken);
-        return rows.Count == 0 ? null : rows[0].OldestAvailableAt;
+        if (rows.Count == 0) return new(null, null);
+        var byRule = await TenantJobShare.WaitsByRuleAsync(db, now, cancellationToken);
+        var waits = rows.ToLookup(row => byRule?.Invoke(row.TenantId, laneOf(row.JobType, row.Priority)) == true, row => (DateTimeOffset?)row.OldestAvailableAt);
+        return new(waits[false].Min(), waits[true].Min());
     }
 
-    public sealed record OldestRunnableRow(DateTimeOffset? OldestAvailableAt);
+    public sealed record OldestRunnableRow(Guid TenantId, string JobType, int Priority, DateTimeOffset OldestAvailableAt);
 
     // The panel's lane codes; the four lanes it knew before keep their codes.
     internal static string LaneCode(string lane) => lane switch

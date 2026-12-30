@@ -700,7 +700,7 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 ## Sunucu doluluğu: yeni çalışma alanı alımı
 
 `InstallationRoomPolicy.cs`: disk %70, Google Drive yedek alanı %70, kurulumun kendi işlerinin kuyruk beklemesi 5 saniye, veritabanı bağlantısı %80. Biri aşılınca yalnız yeni çalışma alanı açılmaz (409 `PLATFORM_TENANT_NO_ROOM`), değer inince kendiliğinden açılır.
-Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Kiracılar sekmesinde yazar.
+Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Sunucu sayfasında yazar.
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
@@ -1632,7 +1632,7 @@ denetler.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `read-paces`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.

@@ -207,7 +207,7 @@ export const backgroundRunPrefix = 'background-run:'
 // The result of a person's marketplace send that no browser told (RunningSendNoticePolicy, owner 20 Dec 2026): one per send.
 export const sendResultPrefix = 'send-result:'
 const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix,
-  sendResultPrefix, 'stock-check-digest:', 'platform:', 'security:'] as const
+  sendResultPrefix, 'stock-check-digest:', 'security:'] as const
 
 // How many told send jobs a notice names: the server needs one of each send, and the notice stays well within the center's payload.
 const toldJobLimit = 100
@@ -509,6 +509,8 @@ export function readNotificationHistory(): AppNotification[] {
       if (typeof value.id !== 'string' || typeof value.message !== 'string' || typeof value.createdAt !== 'string'
         || (value.kind !== 'success' && value.kind !== 'error' && value.kind !== 'info' && value.kind !== 'warning')) return []
       if (ids.has(value.id)) return []
+      // Notices of the Admin Paneli stood in this bell until 30 Dec 2026; they have a bell of their own (app/AdminNotices.tsx).
+      if (value.id.startsWith('platform:')) return []
       ids.add(value.id)
       const title = text(value.title, 80)
       const kind = normalizeNotificationKind(value.message, value.kind as AppNotification['kind'])
@@ -941,6 +943,9 @@ export function syncNewOrderNotices(rows: NewOrderNoticeRow[]) {
   let changed = false
   const listed = rows.filter(row => typeof row.clientKey === 'string' && isServerNoticeKey(row.clientKey) && typeof row.message === 'string' && typeof row.createdAt === 'string')
     .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+  // A marketplace that refuses the whole server is told in the Admin Paneli's bell: a row of it from before goes once the server lists it here no more.
+  const kept = history.filter(({ id }) => !(id.startsWith('job-alert:platform-block:') && id.endsWith(':all')) || listed.some(row => row.clientKey === id))
+  if (kept.length < history.length) { next = kept; changed = true }
   for (const row of listed) {
     nextSeen[row.clientKey] = row.updatedAt
     const index = next.findIndex(notification => notification.id === row.clientKey)

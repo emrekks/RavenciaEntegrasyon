@@ -68,7 +68,7 @@ const laneLabels: Record<string, { label: string; hint: string; detail?: string 
   ACIL: {
     label: 'Elle Başlatılan Okuma',
     hint: 'Elle başlatılan kısa okumalar.',
-    detail: 'Panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi). Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.'
+    detail: 'Panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi) ve öteki firmaların müşteri soruları. Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.'
   },
   SIPARIS_OKUMA: { label: 'Sipariş Okuma', hint: 'Bütün pazaryerlerinin yeni sipariş ve geçmiş okumaları.', detail: 'Trendyol, Hepsiburada, N11, Pazarama, PTT AVM ve Shopify yeni sipariş okumaları ve sipariş geçmişi taramaları.' },
   DURUM_TARAMASI: { label: 'Durum Taraması', hint: 'Bütün pazaryerlerinin açık sipariş durumları.', detail: 'Açık siparişlerin durumlarının yeniden okunması, bütün pazaryerleri.' },

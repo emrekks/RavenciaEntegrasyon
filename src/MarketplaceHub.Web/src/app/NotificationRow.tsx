@@ -9,6 +9,7 @@ import { notificationSubjectLabels, type AppNotification } from '../shared/notif
 import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { noticeRunId } from '../shared/notice-run-id'
 import { NotificationDetail } from './NotificationDetail'
+import { BellKindIcon } from './BellKindIcon'
 
 function shortTime(iso: string) {
   const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60000)
@@ -22,20 +23,28 @@ const categoryIcons: Partial<Record<NotificationCategory, UiIconName>> = {
   ORDER: 'orders', PACKAGE: 'truck', INVOICE: 'invoice', RETURN: 'returns', PRODUCT: 'products', CONNECTION: 'platforms', JOB: 'jobs', MAPPING: 'mappings', QUESTION: 'questions', ACCOUNT: 'settings'
 }
 
+// The logo files are 192 px: a browser that shrinks one to the 36 px tile in a hurry smears its thin letters. public/platforms/tile holds each
+// at the tile's exact size on a 100, 125, 150 and 200% screen (the same picture, resampled well); a denser one takes the file itself, and so does
+// E-Faturam's mark, which is drawn smaller than its tile.
+const logoSizes = (source: string) => source.includes('efaturam') ? undefined
+  : [36, 45, 54, 72].map(size => `${source.replace(/(\w+)\.webp/u, `tile/$1-${size}.webp`)} ${size}w, `).join('') + `${source} 192w`
+
 // The marketplace's logo (or what the notice is about) with the kind as a small round badge on its corner: nothing else of a row tells it.
-function Tile({ notification, platformCode }: { notification: AppNotification; platformCode: string | null }) {
+function Tile({ kind, platformCode, children }: { kind: BellKind; platformCode: string | null; children: ReactNode }) {
   const logo = platformLogoSource(platformCode)
-  const kind = bellKind(notification)
   return <span className="rv-notification-tile" aria-hidden="true">
     <span className="rv-notification-icon">{logo
-      ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} alt="" />
-      : <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={18} />}</span>
-    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}>{kind === 'ORDER' ? <UiIcon name="bag" size={10} /> : <svg viewBox="0 0 10 10"><path d={kind === 'INFO' ? 'M5 2h0M5 4.8V8' : 'M5 2v3.2M5 8h0'} /></svg>}</i>
+      ? <img className={`rv-notification-logo ${platformLogoClass(platformCode)}`} src={logo} srcSet={logoSizes(logo)} sizes="36px" alt="" />
+      : children}</span>
+    <i className={`rv-notification-kind is-${kind.toLowerCase()}`}><BellKindIcon kind={kind} /></i>
   </span>
 }
 
 type LineProps = {
-  notification: AppNotification
+  kind: BellKind
+  createdAt: string
+  /** What stands on the tile where there is no marketplace. */
+  mark: ReactNode
   unread: boolean
   title: ReactNode
   /** The title as plain words, for the read button's name. */
@@ -57,21 +66,24 @@ function pressesRow(event: MouseEvent<HTMLElement>) {
   return window.getSelection()?.isCollapsed ?? true
 }
 
-function Line({ notification, unread, title, name, text, platformCode, expanded, onToggle, onToggleRead, children }: LineProps) {
+/** One row of a bell, the shop's or the Admin Paneli's. */
+export function Line({ kind, createdAt, mark, unread, title, name, text, platformCode, expanded, onToggle, onToggleRead, children }: LineProps) {
   const action = unread ? 'Okundu Yap' : 'Okunmadı Yap'
   // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the whole row is a press target; its button is the keyboard control
   return <article className={`rv-notification-history-item ${unread ? 'is-unread' : 'is-read'}${expanded ? ' is-expanded' : ''}`} onClick={event => { if (pressesRow(event)) onToggle() }}>
-    <Tile notification={notification} platformCode={platformCode} />
+    <Tile kind={kind} platformCode={platformCode}>{mark}</Tile>
     <button type="button" className="rv-notification-open" aria-expanded={expanded}>
-      <span className="sr-only">{kindNames[bellKind(notification)]}{unread ? ', Okunmamış' : ''}: </span>
+      <span className="sr-only">{kindNames[kind]}{unread ? ', Okunmamış' : ''}: </span>
       <strong className="rv-notification-title">{title}</strong>
       <span className="rv-notification-text">{text}</span>
     </button>
-    <time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{shortTime(notification.createdAt)}</time>
+    <time dateTime={createdAt} title={formatDateTime(createdAt)}>{shortTime(createdAt)}</time>
     <button type="button" className="rv-notification-mark" title={action} aria-label={`${name}: ${action}`} onClick={onToggleRead}><i aria-hidden="true" /></button>
     {children}
   </article>
 }
+
+const lineOf = (notification: AppNotification) => ({ kind: bellKind(notification), createdAt: notification.createdAt, mark: <UiIcon name={categoryIcons[notificationCategory(notification)] ?? 'bell'} size={20} /> })
 
 export type RowProps = { notification: AppNotification; expanded: boolean; onToggle: () => void; onToggleRead: () => void; onOpen: (href: string) => void; onRemove: () => void }
 
@@ -83,7 +95,7 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
   // "Trendyol'dan 1 yeni sipariş geldi." says no more than the title and the logo do: the order's number does.
   const text = !newOrder ? summary : about ? `Sipariş No ${about.label}` : `${newOrderCount(notification)} sipariş`
   const place = platformName ?? storeName
-  return <Line notification={notification}
+  return <Line {...lineOf(notification)}
     unread={!notification.read}
     name={title}
     title={<><span>{title}</span>{count > 1 && <b className="rv-notification-count" aria-label={`${count} kez`}>{count}×</b>}</>}
@@ -112,7 +124,7 @@ export function NewOrderGroup({ rows, expanded, onToggle, onToggleRead, children
   const shown = rows.map(presentNotification)
   const name = `${rows.reduce((total, row) => total + newOrderCount(row), 0)} Yeni Sipariş`
   return <div className="rv-notification-orders">
-    <Line notification={latest}
+    <Line {...lineOf(latest)}
       unread={rows.some(row => !row.read)}
       name={name}
       title={<><span>{name}</span><UiIcon name="chevronDown" size={15} /></>}

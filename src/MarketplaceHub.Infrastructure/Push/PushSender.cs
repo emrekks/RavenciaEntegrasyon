@@ -35,7 +35,7 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     private const int MaximumAttempts = 3;
     private const string ActiveUser = "ACTIVE";
 
-    private static readonly string[] KeyPrefixes = [.. PanelNotificationPolicy.ServerKeyPrefixes.Where(prefix => PushKinds.Of(prefix) is not null)];
+    private static readonly string[] KeyPrefixes = [.. PanelNotificationPolicy.ServerKeyPrefixes.Where(prefix => PushKinds.Of(prefix) is not null).Union(AdminNoticePolicy.KeyPrefixes)];
 
     private sealed record Waiting(Guid Id, Guid DeviceId, Guid NotificationId, string Kind, string Body, string Href, int AttemptCount, Guid? NoticeUserId);
 
@@ -139,8 +139,9 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
         var rows = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
             .Select(x => new { x.Id, x.ClientKey, x.Severity, x.UserId, x.PlatformCode, x.StoreName, x.Href, x.Payload, x.CreatedAt }).ToListAsync(ct);
         var notices = rows.Select(row => (Row: row, Kind: PushKinds.Of(row.ClientKey))).Where(x => x.Kind is not null && PushKinds.Qualifies(x.Kind, x.Row.Severity, x.Row.ClientKey))
-            .Select(x => new PushNotice(x.Row.Id, x.Kind!, x.Row.UserId, x.Row.PlatformCode, x.Row.StoreName, x.Row.Href, PushText.CountOf(x.Row.Payload), x.Row.CreatedAt,
-                InvoiceProblemNoticePolicy.IsResultUnknownKey(x.Row.ClientKey), x.Kind == PushKinds.StockCheckDigest ? ReconcileDigestPolicy.PhoneText(x.Row.Payload) : null)).ToList();
+            .Select(x => new PushNotice(x.Row.Id, x.Kind!, x.Row.UserId, x.Row.PlatformCode, x.Row.StoreName, AdminNoticePolicy.IsSharedBlock(x.Row.ClientKey) ? null : x.Row.Href, PushText.CountOf(x.Row.Payload), x.Row.CreatedAt,
+                InvoiceProblemNoticePolicy.IsResultUnknownKey(x.Row.ClientKey), x.Kind == PushKinds.StockCheckDigest ? ReconcileDigestPolicy.PhoneText(x.Row.Payload)
+                    : x.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PhoneWords(x.Row.ClientKey) : null)).ToList();
         var recipients = notices.Count == 0 ? [] : await RecipientsAsync(tenantId, ct);
         var deliveries = recipients.SelectMany(recipient => PushPlan.For(recipient, notices).Select(push => new PushDelivery
         {
@@ -167,16 +168,23 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     private async Task<IReadOnlyList<PushRecipient>> RecipientsAsync(Guid tenantId, CancellationToken ct)
     {
         var ended = PushDeviceStore.OfEndedSessions(db, tenantId).Select(x => x.Id);
+        var managers = PanelNotificationService.AdministratorsWithPanel(db);
         var devices = await (from device in db.PushDevices.AsNoTracking().Where(x => x.TenantId == tenantId && !ended.Contains(x.Id))
                              join member in db.TenantMemberships.AsNoTracking().Where(x => x.TenantId == tenantId && x.Status == RecordStatus.Active) on device.UserId equals member.UserId
                              join user in db.Users.AsNoTracking().Where(x => x.Status == ActiveUser) on device.UserId equals user.Id
                              join tenant in db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active) on device.TenantId equals tenant.Id
-                             select new { Device = device, member.Role, Workspace = tenant.DisplayName }).ToListAsync(ct);
+                             select new
+                             {
+                                 Device = device,
+                                 member.Role,
+                                 Workspace = tenant.DisplayName,
+                                 Administers = managers.Contains(device.UserId)
+                             }).ToListAsync(ct);
         if (devices.Count == 0) return [];
         var switches = (await db.PushKindPreferences.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(ct))
             .GroupBy(x => x.UserId).ToDictionary(group => group.Key, group => group.ToDictionary(x => x.Kind, x => x.Enabled, StringComparer.Ordinal));
         return [.. devices.Select(x => new PushRecipient(x.Device.Id, x.Device.UserId, x.Device.DeviceToken, x.Device.Environment, x.Device.CreatedAt, x.Device.LastSeenAt, x.Role, x.Workspace,
-            switches.GetValueOrDefault(x.Device.UserId) ?? []))];
+            switches.GetValueOrDefault(x.Device.UserId) ?? [], x.Administers))];
     }
 
     private async Task<Settled> SendDueAsync(Guid tenantId, CancellationToken ct)

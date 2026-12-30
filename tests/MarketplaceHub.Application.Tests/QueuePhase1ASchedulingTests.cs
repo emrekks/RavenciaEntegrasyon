@@ -149,6 +149,8 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         await using var db = fixture.CreateStrictContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        // Another workspace reads its lists every three days (its package), this one every day.
+        await HostMarker.SetAsync(db, tenantId);
         var connection = ids[0];
         var now = ReferenceReadSchedulePolicy.LatestSlot(Base, connection, ReferenceReadSchedulePolicy.DefaultWindowStart, ReferenceReadSchedulePolicy.DefaultWindowLength).AddMinutes(1);
 
@@ -202,6 +204,25 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         // Off: Trendyol's and Pazarama's two lists and PttAVM's tree, all in the same pass (as before).
         Assert.Equal(5, (await ReferenceJobsAsync(legacy, legacyTenant)).Count);
         await legacyTransaction.RollbackAsync();
+    }
+
+    // Another workspace's question read is short work, so its one long job does not hold it; the installation's own stays as it was.
+    [PostgreSqlTheory]
+    [InlineData(true, JobPriorityPolicy.Default)]
+    [InlineData(false, JobPriorityPolicy.Interactive)]
+    public async Task Another_workspaces_questions_are_queued_as_short_work(bool installationsOwn, int priority)
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, _) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        var (otherId, _) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        await HostMarker.SetAsync(db, installationsOwn ? tenantId : otherId);
+        await new ScheduledJobProducer(db, new FixedClock(Base), Defaults()).EnqueueDueAsync(CancellationToken.None);
+        var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
+        Assert.Equal(priority, jobs.Single(job => job.JobType == MarketplaceJobTypes.QuestionSync).Priority);
+        Assert.All(jobs.Where(job => job.JobType != MarketplaceJobTypes.QuestionSync), job => Assert.Equal(JobPriorityPolicy.For(job.JobType, userInitiated: false), job.Priority));
+        await transaction.RollbackAsync();
     }
 
     [PostgreSqlFact]

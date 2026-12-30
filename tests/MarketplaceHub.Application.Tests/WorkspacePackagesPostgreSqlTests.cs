@@ -111,17 +111,11 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             var list = (await client.GetFromJsonAsync<WorkspacePackageList>(Packages))!;
             var second = list.Items[1];
             // Every read a marketplace has is in every package: the smaller the package, the longer its interval; the application's where none is given.
-            foreach (var (package, orders, open, openPtt, returns, questions) in new[] { (0, 480, 900, 1800, 1800, 480), (1, 300, 600, 900, 1200, 300), (2, 120, 300, 900, 600, 120) })
-                Assert.Equal(list.CadenceRules.Select(rule => new WorkspaceReadPace(rule.PlatformCode, rule.ResourceType, rule.ResourceType switch
-                {
-                    "ORDERS" => orders,
-                    "RETURNS" => returns,
-                    "QUESTIONS" => questions,
-                    _ => rule.PlatformCode switch { PlatformCodes.Hepsiburada or PlatformCodes.Pazarama => open, PlatformCodes.PttAvm => openPtt, _ => 1800 }
-                })), list.Items[package].Cadences);
+            for (var package = 0; package < 3; package++)
+                Assert.Equal(list.CadenceRules.Select(rule => new WorkspaceReadPace(rule.PlatformCode, rule.ResourceType, Approved(rule.PlatformCode, rule.ResourceType)[package])), list.Items[package].Cadences);
             Assert.DoesNotContain(list.Items.SelectMany(item => item.Cadences), pace => list.CadenceRules.Single(rule => (rule.PlatformCode, rule.ResourceType) == (pace.PlatformCode, pace.ResourceType)) is var rule && (pace.Seconds < rule.MinimumSeconds || pace.Seconds > rule.MaximumSeconds));
             Assert.DoesNotContain(list.CadenceRules, rule => rule.DefaultSeconds < rule.MinimumSeconds || rule.DefaultSeconds > rule.MaximumSeconds);
-            Assert.DoesNotContain(list.CadenceRules, rule => (rule.PlatformCode, rule.ResourceType) is (PlatformCodes.PttAvm, "QUESTIONS") or (PlatformCodes.Shopify, "QUESTIONS") or (PlatformCodes.N11, "ORDER_LIFECYCLE"));
+            Assert.DoesNotContain(list.CadenceRules, rule => (rule.PlatformCode, rule.ResourceType) is (PlatformCodes.PttAvm, "QUESTIONS") or (PlatformCodes.Shopify, "QUESTIONS") or (PlatformCodes.N11, "ORDER_LIFECYCLE") or (_, "LISTING_VERIFY"));
             Assert.Equal((FullStockReconcilePolicy.Daily, FullStockReconcilePolicy.Every4Hours, FullStockReconcilePolicy.Every2Hours), (list.Items[0].FullStockFrequency, second.FullStockFrequency, list.Items[2].FullStockFrequency));
 
             // The package given: what the workspace had saved gives way, the control it closed stays closed.
@@ -154,19 +148,28 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal((600, 600, 5, true, (int?)null), rows.Orders[store]);
             await MaintainAsync();
             Assert.Equal(rows.Versions, (await RowsAsync(other)).Versions);
+            // Every read of its stores runs at what its package says, and the installation's own stores at the application's.
+            var paces = await PacesAsync(other);
+            Assert.All(paces, row => Assert.Equal(row.Key == (PlatformCodes.Trendyol, "ORDERS") ? 600 : Approved(row.Key.Platform, row.Key.Read)[1], row.Value));
+            Assert.Equal(list.CadenceRules.Where(rule => rule.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.PttAvm).Select(rule => (rule.PlatformCode, rule.ResourceType)).Order(), paces.Keys.Order());
+            Assert.All(await PacesAsync(fixture.TenantId), row => Assert.Equal(row.Key == (PlatformCodes.Trendyol, "ORDERS") ? 240 : list.CadenceRules.Single(rule => (rule.PlatformCode, rule.ResourceType) == row.Key).DefaultSeconds, row.Value));
             var hostNow = await RowsAsync(fixture.TenantId);
             Assert.Equal((hostRows.Orders[hostStore], hostRows.Schedules[hostStore], hostRows.Schedules[hostPtt]), (hostNow.Orders[hostStore], hostNow.Schedules[hostStore], hostNow.Schedules[hostPtt]));
 
-            // Without the marker nobody can tell the installation's own workspace from the others: no workspace is paced.
+            // Without the marker nobody can tell the installation's own workspace from the others: no workspace is paced. A pace that is also an
+            // earlier default of the application goes to today's until the marker is back, as in the installation's own workspace.
             await using (var scope = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.ForgetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId);
             try
             {
                 Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version, list.Items[0].Name, list.Items[0].Limits, Pace(900), FullStockReconcilePolicy.Weekly));
                 await MaintainAsync();
                 Assert.Equal(hostNow.Versions, (await RowsAsync(fixture.TenantId)).Versions);
-                Assert.Equal(rows.Versions, (await RowsAsync(other)).Versions);
+                var unpaced = await RowsAsync(other);
+                Assert.Equal((rows.Orders[store], rows.Schedules[store], rows.Schedules[ptt]), (unpaced.Orders[store], unpaced.Schedules[store], unpaced.Schedules[ptt]));
             }
             finally { await fixture.AsHostAsync(); }
+            await MaintainAsync();
+            Assert.Equal(paces, await PacesAsync(other));
             Assert.Equal(HttpStatusCode.NoContent, await SaveAsync(client, csrf, list.Items[0].Id, list.Items[0].Version + 1, list.Items[0].Name, list.Items[0].Limits, Pace(480), list.Items[0].FullStockFrequency));
 
             // Back at the application's interval nothing is stored for it.
@@ -178,11 +181,43 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         }
     }
 
+    // The table the owner approved on 30 Dec 2026: Küçük, Orta, Büyük.
+    private static int[] Approved(string platform, string read) => (platform, read) switch
+    {
+        (_, "ORDERS") => [480, 300, 180],
+        (PlatformCodes.Hepsiburada or PlatformCodes.Pazarama, "ORDER_LIFECYCLE") => [900, 600, 300],
+        (PlatformCodes.PttAvm, "ORDER_LIFECYCLE") => [1800, 1200, 1200],
+        (_, "ORDER_LIFECYCLE" or "ORDER_RECOVERY" or "ORDER_CARGO_INFO" or "ORDER_RECONCILE_SHORT") => [3600, 3600, 3600],
+        (PlatformCodes.Shopify, "ORDER_RECONCILE_DAILY") => [259_200, 259_200, 259_200],
+        (_, "ORDER_RECONCILE_DAILY" or "RETURN_RECONCILE_DAILY") => [259_200, 172_800, 172_800],
+        (_, "RETURNS") => [1500, 1200, 900],
+        (_, "RETURN_LIFECYCLE" or "RETURN_RECONCILE_SHORT") => [7200, 5400, 3600],
+        (_, "QUESTIONS") => [900, 600, 300],
+        (PlatformCodes.Shopify, "ORDER_INVOICE_RECONCILIATION") => [21_600, 21_600, 21_600],
+        (_, "ORDER_INVOICE_RECONCILIATION") => [3600, 2700, 1800],
+        (_, "FINANCE") => [43_200, 43_200, 28_800],
+        (_, "REFERENCE_DATA") => [259_200, 259_200, 259_200],
+        _ => throw new ArgumentOutOfRangeException(nameof(read), $"{platform} {read}")
+    };
+
     private async Task<(int, bool)> StockWriteAsync(Guid connection)
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ConnectionSyncPolicies.AsNoTracking().SingleAsync(policy => policy.ConnectionId == connection && policy.ResourceType == MarketplaceExternalWritePolicies.Stock);
         return (row.IntervalSeconds, row.Enabled);
+    }
+
+    // The interval of every read a package paces, by marketplace.
+    private async Task<Dictionary<(string Platform, string Read), int>> PacesAsync(Guid tenant)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var reads = WorkspaceReadPaces.Rules(scope.ServiceProvider.GetRequiredService<IConfiguration>()).Select(rule => rule.ResourceType).Distinct().ToArray();
+        return await (from policy in db.ConnectionSyncPolicies.AsNoTracking()
+                      join connection in db.PlatformConnections.AsNoTracking() on policy.ConnectionId equals connection.Id
+                      where policy.TenantId == tenant && connection.TenantId == tenant && reads.Contains(policy.ResourceType)
+                      select new { connection.PlatformCode, policy.ResourceType, policy.IntervalSeconds })
+            .ToDictionaryAsync(row => (row.PlatformCode, row.ResourceType), row => row.IntervalSeconds);
     }
 
     private async Task MaintainAsync()

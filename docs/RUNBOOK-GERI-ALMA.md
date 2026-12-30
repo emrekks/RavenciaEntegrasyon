@@ -253,7 +253,7 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
 Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çalışırken yalnız onunki yedekten geri yazılır (`deploy/backup/extract-tenant.sh`). Kurulumun kendi çalışma alanında kullanılamaz, onun yolu bölüm 3'tür. Sunucuda çalışır ve canlıya yazar:
 `apply` ve `files` adımları sahibin onayıyla çalıştırılır.
 
-1. **Firmayı kapat:** Admin Paneli › Kiracılar › Yönet. Kapalı değilse yazma adımları reddeder.
+1. **Firmayı kapat:** Admin Paneli › Firmalar › Yönet. Kapalı değilse yazma adımları reddeder.
 2. **Yeni bir yedek al** (`sudo bash deploy/scripts/daily-backup.sh`; şimdiki hale dönmenin tek yolu), sonra zarardan önceki seti yan veritabanına aç. Set, çalışan sürümün şemasına yükseltilir; dışarı çıkışı olmayan bir ağda durur, API ve Worker açılmaz:
    ```bash
    sudo bash deploy/backup/restore-drill.sh --keep-open <set> "$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1))" deploy/secrets
@@ -1116,12 +1116,14 @@ hepsi listeyi depodan okur (`ReferenceEntries.cs`); marka seçicinin kararları 
 `/prod-logs logs api --since 24h --grep "Shared reference reads"`.
 
 **Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES`,
-`_READS` ya da `_CONNECTION_WRITES` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
+`_READS`, `_CONNECTION_WRITES` ya da `_ONE_BRAND_LIST` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose dördünü de boş
 geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
 Bir yazım sorununda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` ve yeniden deploy'dur (aşağıda D6, 1. adım):
 okumalar listeyi bağlantıya da yazar; veri silinmez. Reads kapatılırsa yalnız kendi satırı olan bir bağlantının marka seçicisi o satırları okur;
 satırı olmayan (D6'dan beri hepsi) yine depodan okur. Günlük karşılaştırma (Verify) D7 ile kalktı.
+Tek marka okuması (`MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST`, varsayılan kapalı; kılavuz §2.13) sorun çıkarırsa `false` ve yeniden deploy:
+öteki çalışma alanları bir sonraki okumalarında listeyi pazaryerinden okur, veri geri yazmak gerekmez.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
 şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene

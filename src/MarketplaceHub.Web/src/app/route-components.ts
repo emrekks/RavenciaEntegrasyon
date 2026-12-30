@@ -33,7 +33,9 @@ export const ReportsPage = page(() => import('../features/reports/ReportsPage').
 export const PromotionsPage = page(() => import('../features/promotions/PromotionsPage').then(module => ({ default: module.PromotionsPage })))
 export const JobsPage = page(() => import('../features/operations').then(module => ({ default: module.JobsPage })))
 export const QuestionsPage = page(() => import('../features/questions').then(module => ({ default: module.QuestionsPage })))
+// Admin Paneli: its pages, and its Bildirimler beside the window of its bell (App.tsx).
 export const PlatformPage = page(() => import('../features/platform/PlatformPage').then(module => ({ default: module.PlatformPage })))
+export const AdminNoticesPage = page(() => import('./AdminNotices').then(module => ({ default: module.AdminNoticesPage })))
 
 // The screen each address opens (the same paths as App.tsx's routes; the first match wins); "/" and unknown paths go to Genel Bakış.
 const routePages: Array<[RegExp, { preload: () => Promise<void> }]> = [
@@ -42,7 +44,7 @@ const routePages: Array<[RegExp, { preload: () => Promise<void> }]> = [
   [/^\/mappings\/categories$/, MappingPage], [/^\/questions$/, QuestionsPage], [/^\/orders$/, OrdersPage], [/^\/orders\/unreadable$/, UnreadableOrdersPage],
   [/^\/returns$/, ReturnsPage], [/^\/returns\/unreadable$/, UnreadableReturnsPage], [/^\/returns\/[^/]+$/, ReturnDetailPage], [/^\/shipments\/[^/]+$/, ShipmentDetailPage],
   [/^\/invoices$/, InvoicesPage], [/^\/invoices\/[^/]+$/, InvoiceDetailPage], [/^\/reports$/, ReportsPage], [/^\/promotions$/, PromotionsPage], [/^\/jobs$/, JobsPage],
-  [/^\/settings$/, SystemSettingsPage], [/^\/settings\/google-drive-callback$/, GoogleDriveCallbackPage], [/^\/admin$/, PlatformPage],
+  [/^\/settings$/, SystemSettingsPage], [/^\/settings\/google-drive-callback$/, GoogleDriveCallbackPage], [/^\/admin\/bildirimler$/, AdminNoticesPage], [/^\/admin(\/|$)/, PlatformPage],
 ]
 
 /** Starts loading the code of the screen `pathname` opens (a reload of that address), before the sign-in check answers. */

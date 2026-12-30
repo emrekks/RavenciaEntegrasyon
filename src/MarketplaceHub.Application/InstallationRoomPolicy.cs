@@ -14,11 +14,33 @@ public static class InstallationRoomPolicy
     public const string LimitKeyPrefix = "Platform:Room:";
     // What the installation says of its workspaces: only a platform administrator sees these notices (PanelNotificationService).
     public const string KeyPrefix = "platform:";
-    public const int ListLimit = 20;
-    public const string Title = "Yeni Kiracı Alımı Durdu";
-    public const string StalledTitle = "Kiracının Siparişleri Okunmuyor";
-    public const string Href = "/admin";
-    public const string ActionLabel = "Admin Paneli'ne Git";
+    public const string StalledPrefix = KeyPrefix + "orders:";
+    public const string FullPrefix = KeyPrefix + "limit:";
+    public const string FirstSignInPrefix = KeyPrefix + "first-sign-in:";
+    public const string StoreElsewherePrefix = KeyPrefix + "store-used-elsewhere:";
+    public const string DeletedPrefix = KeyPrefix + "deleted:";
+    private const string RoomPrefix = KeyPrefix + "room:";
+
+    public const string Title = "Yeni Firma Alımı Durdu";
+    public const string StalledTitle = "Siparişler Okunmuyor";
+    public const string ProductsFullTitle = "Ürün Sınırı Doldu";
+    public const string StorageFullTitle = "Dosya Alanı Doldu";
+    public const string FirstSignInTitle = "Firma Sahibi İlk Kez Girdi";
+    public const string StoreElsewhereTitle = "Bir Mağaza İki Firmada Bağlı";
+    public const string DeletedTitle = "Firma Kalıcı Olarak Silindi";
+    public const string ServerHref = "/admin/sunucu";
+    public const string ServerActionLabel = "Sunucu Sayfasını Aç";
+    public const string FirmActionLabel = "Firmayı Aç";
+
+    // An older sign-in is no news; shorter than the notices are kept, so a notice that was removed is never written a second time.
+    public static readonly TimeSpan FirstSignInNews = TimeSpan.FromDays(3);
+
+    // Every key of this policy but the server's own figures is about one workspace.
+    public static bool IsFirmKey(string clientKey) => clientKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && !clientKey.StartsWith(RoomPrefix, StringComparison.Ordinal);
+
+    // Its window in the Admin Paneli.
+    public static string FirmHref(Guid tenantId) => $"/admin?firma={tenantId:D}";
+    public static Guid? FirmOf(string? href) => href?.Split("?firma=") is [_, var id] && Guid.TryParse(id, out var firm) ? firm : null;
 
     // Percent; of the queue the seconds 95 of 100 of the installation's own jobs start within (the last half hour).
     public static double DefaultLimitOf(string code) => code switch { Queue => 5, Connections => 80, _ => 70 };
@@ -26,8 +48,11 @@ public static class InstallationRoomPolicy
     public static bool IsOver(double? value, double limit) => value > limit;
 
     // Once a figure and Istanbul day.
-    public static string ClientKey(string code, DateTimeOffset now) => $"{KeyPrefix}room:{code}:{Day(now)}";
-    public static string StalledClientKey(Guid tenantId, DateTimeOffset now) => $"{KeyPrefix}orders:{tenantId:N}:{Day(now)}";
+    public static string ClientKey(string code, DateTimeOffset now) => $"{RoomPrefix}{code}:{Day(now)}";
+    public static string StalledClientKey(Guid tenantId, DateTimeOffset now) => $"{StalledPrefix}{tenantId:N}:{Day(now)}";
+    // Once a limit: a bigger package that fills up as well is told again. What stays full is told again once a week, when the notice is removed.
+    public static string FullClientKey(Guid tenantId, string what, long limit) => $"{FullPrefix}{tenantId:N}:{what}:{limit}";
+    public static string FirstSignInClientKey(Guid tenantId) => $"{FirstSignInPrefix}{tenantId:N}";
 
     public static string Message(string code, double value, double limit)
     {
@@ -39,12 +64,18 @@ public static class InstallationRoomPolicy
             Backup => $"Google Drive yedek alanı %{now} dolu; sınır %{most}.",
             Connections => $"Veritabanı bağlantılarının %{now} kadarı kullanılıyor; sınır %{most}.",
             _ => $"Senin işlerin kuyrukta {now} saniye bekliyor; sınır {most} saniye."
-        }) + " Değer sınırın altına inene kadar yeni kiracı açılamaz; açık olanlar çalışmaya devam eder.";
+        }) + " Değer sınırın altına inene kadar yeni firma açılamaz; açık olanlar çalışmaya devam eder.";
     }
 
     // It names the workspace and its marketplaces, never an order or a buyer.
     public static string StalledMessage(string workspace, IReadOnlyCollection<string> marketplaces) =>
-        $"{workspace} firmasında yeni sipariş okuması durdu: {string.Join(", ", marketplaces)}. Admin Paneli'nde firmayı açınca hata nedeni görünür.";
+        $"{workspace} firmasında yeni sipariş okuması durdu: {string.Join(", ", marketplaces)}. Firmayı açınca hata nedeni görünür.";
+
+    public static string ProductsFullMessage(string workspace, int limit) =>
+        $"{workspace} paketindeki {limit.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} ürünün hepsini kullanıyor; yeni ürün ekleyemez. Yer açmak için paketini büyüt ya da bu firmaya özel sınır ver.";
+    public static string StorageFullMessage(string workspace, int limitGb) =>
+        $"{workspace} paketindeki {limitGb} GB dosya alanını doldurdu; yeni görsel yükleyemez. Yer açmak için paketini büyüt ya da bu firmaya özel sınır ver.";
+    public static string FirstSignInMessage(string workspace, string owner) => $"{owner}, {workspace} firmasına ilk kez giriş yaptı.";
 
     private static string Day(DateTimeOffset now) => now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 }

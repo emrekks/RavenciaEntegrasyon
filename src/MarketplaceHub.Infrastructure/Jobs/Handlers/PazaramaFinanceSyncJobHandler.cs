@@ -48,9 +48,13 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             .ToListAsync(cancellationToken);
         var refreshed = stored.GroupBy(x => x.OrderNumber!, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.Min(row => row.UpdatedAt), StringComparer.Ordinal);
-        // A widened run goes on in slices within the same six hours: its rotation also moves with the gap orders read so far,
+        var interval = await db.ConnectionSyncPolicies.AsNoTracking()
+            .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.ResourceType == "FINANCE")
+            .Select(x => (int?)x.IntervalSeconds)
+            .SingleOrDefaultAsync(cancellationToken) ?? DefaultIntervalSeconds;
+        // A widened run goes on in slices within the same interval: its rotation also moves with the gap orders read so far,
         // so a slice asks the next block of unread orders instead of the same idle ones again.
-        var rotation = Rotation(now) + (since < fixedStart ? orders.Count(x => x.OrderedAt < fixedStart && refreshed.ContainsKey(x.OrderNumber)) : 0);
+        var rotation = Rotation(now, interval) + (since < fixedStart ? orders.Count(x => x.OrderedAt < fixedStart && refreshed.ContainsKey(x.OrderNumber)) : 0);
         var due = Due(orders.Select(x => (x.OrderNumber, x.OrderedAt)), refreshed, Setting("OrdersPerRun", 100, 1, 500), rotation);
 
         var context = new AdapterContext(request.TenantId, request.ConnectionId, request.CorrelationId, $"pazarama-finance:{request.ConnectionId:N}", now.AddMinutes(10), Operation: IntegrationOperation.Automatic);
@@ -191,8 +195,10 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
         return due;
     }
 
-    // Which block of the unread orders a run reads: the six-hour runs since the epoch.
-    internal static long Rotation(DateTimeOffset now) => now.ToUnixTimeSeconds() / 21_600;
+    // Which block of the unread orders a run reads: the store's runs since the epoch, at the interval it is read at. Counted in
+    // six hours for a store read every twelve, every second block would never be asked.
+    internal static long Rotation(DateTimeOffset now, int intervalSeconds) => now.ToUnixTimeSeconds() / Math.Max(1, intervalSeconds);
+    private const int DefaultIntervalSeconds = 21_600;
 
     // A refusal of one order (not found, refused, an answer that cannot be read) does not stop the others; a quota,
     // network, server or credential failure does, as the next order would meet it too.

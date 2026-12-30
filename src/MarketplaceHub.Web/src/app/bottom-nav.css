@@ -76,7 +76,7 @@
      so it keeps 4.5 px from the capsule's inner edge all round (4 px padding + .5) and is concentric with its round ends; its place is --rv-dock-i slots from the left, in
      percentages of the capsule, so it follows the capsule while it eases between its two sizes (BottomDock.tsx animates left and width the same way when the open
      page changes, stretching to 1.6 slots at most). No open page (a page outside the dock): it is not drawn. */
-  .rv-dock-glide { position: absolute; top: 4.5px; bottom: 4.5px; left: calc(4.5px + var(--rv-dock-i, 0) * ((100% - 8px) / 5)); z-index: 0; width: calc((100% - 8px) / 5 - 1px); border-radius: 999px; background-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-dock-pill-alpha), transparent); pointer-events: none; transition: none; }
+  .rv-dock-glide { position: absolute; top: 4.5px; bottom: 4.5px; left: calc(4.5px + var(--rv-dock-i, 0) * ((100% - 8px) / var(--rv-dock-n, 5))); z-index: 0; width: calc((100% - 8px) / var(--rv-dock-n, 5) - 1px); border-radius: 999px; background-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-dock-pill-alpha), transparent); pointer-events: none; transition: none; }
   .rv-dock[data-none] > .rv-dock-glide { opacity: 0; }
   /* Icon-only targets: five equal slots, the capsule's inner height; the open one has the accent icon (its pill is the glide behind it). Hover, press and keyboard focus
      draw the same pill shape as the glide (the slot less 1 px all round) behind the icon: a lighter tone for hover (only where a real pointer hovers), the open
