@@ -19,7 +19,7 @@ public sealed class OrderReadStallTests
         Assert.Equal(1, stalled.Data["stalledOrderReads"]);
         Assert.Contains("N11", stalled.Description);
         Assert.Equal(HealthStatus.Healthy, OrderReadHealthCheck.Evaluate([]).Status);
-        Assert.Equal(HealthStatus.Healthy, JobQueueHealthCheck.Evaluate(Now, null, 0, TimeSpan.FromMinutes(10)).Status);
+        Assert.Equal(HealthStatus.Healthy, JobQueueHealthCheck.Evaluate(Now, null, null, 0, TimeSpan.FromMinutes(10), TimeSpan.FromHours(4)).Status);
     }
 
     [Theory]
