@@ -189,6 +189,10 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             "GET /api/v1/platform/packages", "PUT /api/v1/platform/packages/{id:guid}", "PUT /api/v1/platform/tenants/{id:guid}/package",
             "GET /api/v1/platform/tenants/{id:guid}/export", "POST /api/v1/platform/tenants/{id:guid}/deletion", "POST /api/v1/platform/tenants/{id:guid}/deletion/cancel",
         ],
+        ["An installation that names no workspace as its own has no packages; TenantQuotaPostgreSqlTests holds that a workspace reads its own alone"] =
+        [
+            "GET /api/v1/settings/package/",
+        ],
         ["Takes an uploaded file"] =
         [
             "POST /api/v1/connections/{connectionId:guid}/ad-reports", "POST /api/v1/connections/{connectionId:guid}/commission-tariffs", "POST /api/v1/connections/{connectionId:guid}/promotion-offers", "POST /api/v1/invoices/{id:guid}/documents/manual",

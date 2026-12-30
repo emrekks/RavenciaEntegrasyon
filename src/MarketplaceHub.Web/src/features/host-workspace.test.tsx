@@ -20,11 +20,12 @@ vi.mock('../shared/api', async importOriginal => {
       schedule: { frequency: 'EVERY_2_HOURS', hour: 1, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'DIFF', cycleMode: 'DIFF', closedFrequency: null, closedCycleMode: null }
     }]
     if (path === '/settings/alert-email') return { senderAddress: 'alarm@example.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-12-28T08:00:00Z', version: 2 }
+    if (path === '/settings/package') return { packageName: 'Küçük', stores: { used: 2, limit: 2 }, products: { used: 1240, limit: 5000 }, users: { used: 1, limit: 2 }, storageBytes: { used: 1.5 * 1024 ** 3, limit: 5 * 1024 ** 3 } }
     if (path === '/auth/security-status') return { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false }
     if (path === '/auth/sessions') return []
     return {}
   }
-  return { ...actual, hubApi: answer, hubPoll: answer }
+  return { ...actual, hubApi: answer, hubPoll: answer, api: async (path: string) => path === '/contact' ? { text: '0500 000 00 00' } : {} }
 })
 
 const policy = {
@@ -89,6 +90,23 @@ describe('the installation’s own workspace', () => {
     await render(<SystemSettingsPage />, false, '/settings?tab=offsite')
     expect(tabs().some(tab => tab.includes('Yapay Zekâ') || tab.includes('Google Drive Yedeği'))).toBe(false)
     expect(state.calls.some(call => call.path.startsWith('/settings/offsite-backup') || call.path.startsWith('/settings/ai'))).toBe(false)
+    expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Güvenlik')
+  })
+
+  it('shows a workspace its package and what it uses, and whom to ask for more', async () => {
+    await render(<SystemSettingsPage />, false, '/settings?tab=package')
+    expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe('Paketim')
+    const rows = [...document.querySelectorAll('.ss-sum > div')].map(row => row.querySelector('.ss-tag')?.textContent)
+    expect(rows).toEqual(['Küçük', '2 / 2, dolu', '1.240 / 5.000', '1 / 2', '1,5 / 5 GB'])
+    expect(document.querySelectorAll('.ss-sum .ss-tag.is-bad')).toHaveLength(1)
+    expect(document.querySelector('.ss-sum')!.textContent).toContain('Her renk kartı bir ürün sayılır')
+    expect(document.querySelector('.ss-callout')!.textContent).toBe('Paketinizi büyütmek için yazılımın yöneticisiyle görüşün. İletişim: 0500 000 00 00')
+  })
+
+  it('has no package in the installation’s own workspace, a direct link included', async () => {
+    await render(<SystemSettingsPage />, true, '/settings?tab=package')
+    expect(tabs().some(tab => tab.includes('Paketim'))).toBe(false)
+    expect(state.calls.some(call => call.path === '/settings/package')).toBe(false)
     expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Güvenlik')
   })
 

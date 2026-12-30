@@ -417,6 +417,7 @@ POST   /api/v1/settings/offsite-backup/google/complete | gate=Owner | sameOrigin
 POST   /api/v1/settings/offsite-backup/google/disconnect | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/settings/offsite-backup/run | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/settings/offsite-backup/test | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+GET    /api/v1/settings/package/ | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/settings/platform-update | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/platform-update | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PLATFORM_UPDATE_CHOICE_INVALID | ownerIfMatch=400 PLATFORM_UPDATE_CHOICE_INVALID
 GET    /api/v1/settings/resend-reminder | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

@@ -138,7 +138,7 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
         var used = await UsedAsync(db, tenantId, kind, cancellationToken);
         if (used + adds <= limit) return null;
         logger?.LogInformation("Workspace limits ({Mode}): {Kind} of workspace {TenantId} full, {Used} used and {Adds} more asked, {Limit} allowed", enforces ? "enforce" : "counting only", kind, tenantId, used, adds, limit);
-        return enforces ? Message(kind, limit, used, adds) : null;
+        return enforces ? $"{Message(kind, limit, used, adds)} {PlatformContact.After(WhatToDo, await PlatformContact.TextAsync(db, cancellationToken))}" : null;
     }
 
     internal static long Limit(WorkspaceLimits limits, TenantQuotaKind kind) => kind switch
@@ -168,6 +168,9 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
         _ => await db.FileAssets.AsNoTracking().Where(asset => asset.TenantId == tenantId && asset.Status != Files.FileAssetReferences.DeletedStatus && asset.Classification != "PRODUCT_MEDIA_URL").SumAsync(asset => asset.SizeBytes, cancellationToken)
             + await db.FileAssetArchives.AsNoTracking().Where(copy => copy.TenantId == tenantId && copy.ArchivePath != null).SumAsync(copy => copy.SizeBytes ?? 0, cancellationToken),
     };
+
+    // How a reason ends, and what Paketim says too.
+    internal const string WhatToDo = "Paketinizi büyütmek için yazılımın yöneticisiyle görüşün.";
 
     internal static string Message(TenantQuotaKind kind, long limit, long used, long adds)
     {

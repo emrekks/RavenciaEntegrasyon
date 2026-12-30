@@ -69,6 +69,7 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
             if (!refused) return;
             Assert.Contains(TenantQuotas.ReachedCode, body, StringComparison.Ordinal);
             Assert.Contains(reason, JsonSerializer.Deserialize<JsonElement>(body).ToString(), StringComparison.Ordinal);
+            Assert.Contains(TenantQuotas.WhatToDo, JsonSerializer.Deserialize<JsonElement>(body).ToString(), StringComparison.Ordinal);
         }
     }
 
@@ -292,7 +293,9 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
         await AskAsync(await StageAsync(("main:1", "YENI-S"), ("main:1", held), ("main:1", "YENI-L")));
         var over = await StageAsync(("main:1", held), ("main:2", "YENI-2S"), ("main:2", "YENI-2M"));
         var refused = await Assert.ThrowsAsync<JobProcessingException>(() => AskAsync(over));
+        Assert.StartsWith("Hiçbir ürün aktarılmadı. ", refused.Result.ErrorSummary, StringComparison.Ordinal);
         Assert.Contains("eklenmek istenen 1.", refused.Result.ErrorSummary, StringComparison.Ordinal);
+        Assert.EndsWith(TenantQuotas.WhatToDo, refused.Result.ErrorSummary, StringComparison.Ordinal);
         Assert.False(await db.ProductImportStagingRecords.AnyAsync(row => row.JobId == over) || await db.ProductImportSessions.AnyAsync(row => row.JobId == over));
 
         async Task<Guid> StageAsync(params (string Product, string Sku)[] rows)
@@ -309,6 +312,60 @@ public sealed class TenantQuotaPostgreSqlTests(ApiEndToEndFixture fixture) : ICl
             db.ChangeTracker.Clear();
             return run;
         }
+    }
+
+    // Ayarlar › Paketim: every role reads the package and the use of the workspace it is signed in to, counted as the limits are, and of no other one.
+    [PostgreSqlFact]
+    public async Task AWorkspaceReadsItsOwnPackageAlone()
+    {
+        const string path = "/api/v1/settings/package";
+        await MarkAsync(host: false);
+        await FillAsync();
+        using (var anybody = fixture.Host!.ClientFromOwnNetwork())
+        using (var refused = await anybody.GetAsync(path)) Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var other = new Tenant { Id = Guid.CreateVersion7(), Code = $"pk-{Guid.NewGuid():N}"[..20], DisplayName = "Başka Firma", CreatedAt = now, UpdatedAt = now };
+        db.Tenants.Add(other);
+        db.TenantQuotas.Add(new TenantQuota { TenantId = other.Id, Overrides = WorkspaceLimitOverrides.None with { Stores = 77 }, UpdatedAt = now });
+        await db.SaveChangesAsync();
+        var people = await db.TenantMemberships.CountAsync(row => row.TenantId == fixture.TenantId && row.Status == RecordStatus.Active);
+        var name = await db.WorkspacePackages.OrderBy(row => row.Position).Select(row => row.Name).FirstAsync();
+
+        var (client, _, signIn) = await fixture.SignInAsync(MembershipRole.ReadOnly, ownNetwork: true);
+        using (client)
+        using (signIn)
+        {
+            foreach (var asked in new[] { path, $"{path}?tenantId={other.Id}&id={other.Id}" })
+            {
+                var package = await client.GetFromJsonAsync<JsonElement>(asked);
+                Assert.Equal(["packageName", "products", "storageBytes", "stores", "users"], package.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+                Assert.Equal(name, package.GetProperty("packageName").GetString());
+                Assert.Equal([(1, 1), (1, 1), (people, people), (TenantQuotas.Gigabyte, TenantQuotas.Gigabyte)], new[] { "stores", "products", "users", "storageBytes" }
+                    .Select(part => (package.GetProperty(part).GetProperty("used").GetInt64(), package.GetProperty(part).GetProperty("limit").GetInt64())));
+            }
+            using (var route = await client.GetAsync($"{path}/{other.Id}")) Assert.False(route.IsSuccessStatusCode);
+
+            // The installation's own workspace has none.
+            await MarkAsync(host: true);
+            using var none = await client.GetAsync(path);
+            Assert.Equal((HttpStatusCode.NotFound, "WORKSPACE_WITHOUT_PACKAGE"), (none.StatusCode, (await ApiTestHost.ProblemAsync(none)).GetProperty("code").GetString()));
+        }
+    }
+
+    // The reason ends with what to do and, once the administrator wrote it, how to reach them.
+    [PostgreSqlFact]
+    public async Task AReasonEndsWithWhomToAsk()
+    {
+        await MarkAsync(host: false);
+        await FillAsync();
+        await using var app = AppIn("enforce");
+        await using var scope = app.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.EndsWith(TenantQuotas.WhatToDo, await TenantQuotas.RefusalAsync(db, fixture.TenantId, TenantQuotaKind.Stores, 1, CancellationToken.None), StringComparison.Ordinal);
+        Assert.Equal(PlatformContactOutcome.Done, await scope.ServiceProvider.GetRequiredService<PlatformContact>().SaveAsync("0500 000 00 00", 0, await db.Users.Select(user => user.Id).FirstAsync(), "test", CancellationToken.None));
+        Assert.EndsWith($"{TenantQuotas.WhatToDo} İletişim: 0500 000 00 00", await TenantQuotas.RefusalAsync(db, fixture.TenantId, TenantQuotaKind.Stores, 1, CancellationToken.None), StringComparison.Ordinal);
     }
 
     [Fact]

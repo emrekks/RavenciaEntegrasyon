@@ -232,6 +232,7 @@ public static class ApiErrorCatalog
         new("VALIDATION_FAILED", 422, "Beceri dosyası (file) gönderilmedi."),
         new("WEBHOOK_ROUTE_NOT_FOUND", 404, "Webhook route bulunamadı."),
         new("WEBHOOK_TOO_LARGE", 413, "Webhook gövdesi kabul edilen üst sınırı aşıyor."),
+        new("WORKSPACE_WITHOUT_PACKAGE", 404, "Bu çalışma alanı bir pakete bağlı değil."),
     ];
 
     private static readonly Dictionary<string, ApiErrorCode> ByCode = All.ToDictionary(entry => entry.Code, StringComparer.Ordinal);

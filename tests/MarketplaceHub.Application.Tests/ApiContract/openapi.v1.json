@@ -29055,6 +29055,38 @@
         }
       }
     },
+    "/api/v1/settings/package": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "getSettingsPackage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnPackageView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/settings/platform-update": {
       "get": {
         "tags": [
@@ -46386,6 +46418,33 @@
           }
         }
       },
+      "OwnPackageView": {
+        "required": [
+          "packageName",
+          "stores",
+          "products",
+          "users",
+          "storageBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "packageName": {
+            "type": "string"
+          },
+          "stores": {
+            "$ref": "#/components/schemas/PackageUse"
+          },
+          "products": {
+            "$ref": "#/components/schemas/PackageUse"
+          },
+          "users": {
+            "$ref": "#/components/schemas/PackageUse"
+          },
+          "storageBytes": {
+            "$ref": "#/components/schemas/PackageUse"
+          }
+        }
+      },
       "PackageCreateLineRequest": {
         "required": [
           "orderLineId",
@@ -46440,6 +46499,23 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PackageUse": {
+        "required": [
+          "used",
+          "limit"
+        ],
+        "type": "object",
+        "properties": {
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

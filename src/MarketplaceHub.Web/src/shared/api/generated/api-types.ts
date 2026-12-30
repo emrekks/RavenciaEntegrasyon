@@ -3237,6 +3237,14 @@ export type OwnerRequest = {
   recoveryCode?: null | string
 }
 
+export type OwnPackageView = {
+  packageName: string
+  stores: PackageUse
+  products: PackageUse
+  users: PackageUse
+  storageBytes: PackageUse
+}
+
 export type PackageCreateLineRequest = {
   orderLineId: string
   quantity: number | string
@@ -3247,6 +3255,11 @@ export type PackageRequest = {
   limits?: null | WorkspaceLimits
   cadences?: null | WorkspaceReadPace[]
   fullStockFrequency?: null | string
+}
+
+export type PackageUse = {
+  used: number
+  limit: number
 }
 
 export type PageResultOfAttributeView = {
@@ -9986,6 +9999,17 @@ export interface ApiOperations {
     status: 200
     response: OffsiteBackupSettingsView
     errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getSettingsPackage: {
+    method: "GET"
+    path: "/api/v1/settings/package"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: OwnPackageView
+    errorStatus: 400 | 401 | 429 | 500
   }
   getSettingsPlatformUpdate: {
     method: "GET"

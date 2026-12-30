@@ -3,13 +3,14 @@
 # 7. Sistem Ayarları, Kullanıcılar, Bildirimler ve Veri Temizliği
 _Son doğrulama: 9 Aralık 2026._
 
-**Sistem Ayarları** altı grup sekmesinden oluşur; bir grubun birden çok bölümü varsa grup içinde ikinci sekme satırı çıkar.
+**Sistem Ayarları** yedi grup sekmesinden oluşur (kurulumun kendi çalışma alanında **Paketim**, ötekilerde **Yapay Zekâ** yoktur); bir grubun birden çok bölümü varsa grup içinde ikinci sekme satırı çıkar.
 Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı açar (`SystemSettingsPage.tsx` › `settingsSectionFrom`).
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
 | Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
+| Paketim | Paketim (`package`) | Okuma herkes, değiştirilemez; kurulumun kendi çalışma alanında yoktur (paketi yoktur) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5); yalnız kurulumun kendi çalışma alanında |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici; yalnız kurulumun kendi çalışma alanında |
 | Kargo Ayarları | Gönderici ve Yazdırma (`sender`), Etiket Ölçüleri (`dims`), Etiket Tasarımı (`designer`) | Okuma herkes; kaydetme Sahip ve Yönetici |
@@ -444,7 +445,7 @@ _Son doğrulama: 9 Aralık 2026._
     Yöneticinin kendi hesabı buradan sıfırlanmaz.
   - **İletişim Bilgisi** (listenin altındaki kart; `ContactCard.tsx`, `PlatformContact.cs`): firmaların kurulumun yöneticisine nasıl ulaşacağını söyleyen, isteğe bağlı tek satır (en çok 120 karakter); bütün kurulum için birdir.
     `GET` ve `PUT /api/v1/platform/contact` okur ve okunan sürümün üstüne yazar (eskiyse 412 `PLATFORM_CONTACT_STALE`); değişiklik kurulumun kendi çalışma alanının işlem geçmişine düşer. Metin o çalışma alanının ayarlarında durur; onu gösteren kayıt yoksa yazılamaz (409 `PLATFORM_CONTACT_NO_WORKSPACE`).
-    Yazılıysa yöneticiye ya da desteğe gönderen metinlerin sonuna düz metin olarak "İletişim: …" eklenir: **Parolamı Unuttum**, açık çalışma alanı olmayan hesabın girişi (**Oturum Doldu** penceresinde de), açılamayan **Faturalama** anahtarı, sıfırlanan sahip parolasının bildirimi ve silinemeyen dosya sorunu. Boşsa metinler olduğu gibi kalır.
+    Yazılıysa yöneticiye ya da desteğe gönderen metinlerin sonuna düz metin olarak "İletişim: …" eklenir: **Parolamı Unuttum**, açık çalışma alanı olmayan hesabın girişi (**Oturum Doldu** penceresinde de), açılamayan **Faturalama** anahtarı, **Paketim**, dolan paketin uyarısı, sıfırlanan sahip parolasının bildirimi ve silinemeyen dosya sorunu. Boşsa metinler olduğu gibi kalır.
     Giriş ekranında göründüğü için **herkese açıktır**: `GET /api/v1/auth/contact` oturumsuz yanıtlar ve yalnız bu metni verir.
   - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
     kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
@@ -452,6 +453,9 @@ _Son doğrulama: 9 Aralık 2026._
     `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
     değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
     geçer, okunan sürümün üstüne yazılır, parola ve doğrulama kodu yeniden sorulur, işlem geçmişinde görünür. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
+  - Firma paketini **Sistem Ayarları › Paketim**'de görür (`PackageSection.tsx`): paketin adı ve Mağaza, Ürün, Kullanıcı ve Dosya Alanı için kullanılan ve sınır; dolan satır kırmızıdır. `GET /api/v1/settings/package` yalnız oturumun kendi çalışma alanını okur, her rol açar;
+    paketi olmayan çalışma alanı 404 `WORKSPACE_WITHOUT_PACKAGE` alır. Sayılar sınır sorulurken kullanılanlardır (`TenantQuotas.cs` › `UsedAsync`): her renk kartı bir üründür, Mağaza'ya fatura sağlayıcısının bağlantısı ve gizlenen bağlantı da girer (Admin Paneli'ndeki mağaza sayısı ikisini saymaz).
+    Altında paketi büyütmek için kiminle görüşüleceği ve yazılmışsa iletişim bilgisi durur.
   - Paketin **okuma hızları** (`iam.package_cadences`; `WorkspaceReadPaces.cs`): Yeni Siparişler, Açık Siparişler, İadeler ve Sorular için her pazaryerinde kaç dakikada bir okunduğu ve Stok ve Fiyat Kontrolü'nün sıklığı
     (ilk değerler: Küçük günde bir, Orta 4 saatte bir, Büyük 2 saatte bir). Okumaların ilk değerleri Küçük, Orta ve Büyük sırasıyla: Yeni Siparişler ve Sorular 8, 5 ve 2 dk; İadeler 30, 20 ve 10 dk; Açık Siparişler Hepsiburada ve
     Pazarama'da 15, 10 ve 5 dk, PTT AVM'de 30, 15 ve 15 dk, Trendyol ve Shopify'da hep 30 dk. Bildirimi sağlıklı mağazada yeni sipariş okuması yalnız güvenlik ağıdır, 8 dakikadan sık olmaz; bildirimi olmayan mağazada (N11, Pazarama, PTT AVM) satılan ürünün stoğu öteki
@@ -461,8 +465,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Ekranda **Paketler** sekmesi (`PackagesView.tsx`, `PackageWindow.tsx`) her paketi yan yana bir kartta gösterir: üstte mağaza, ürün, kullanıcı ve dosya alanı, altta öteki sınırlar ve okuma hızları; **Düzenle** adı, sınırları ve hızları değiştirir; değişen hızın mağaza başına dakikada kaç istek harcayacağı kaydetmeden önce yazar.
     Yönet penceresindeki **Paket** bölümü (`TenantPackage.tsx`) ne kadarının kullanıldığını yazar; **Paketi Değiştir** başka paket ya da **Bu Firmaya Özel** sınır verir.
   - **Sınırların sorulması** (`TenantQuotas.cs`, anahtar `Tenants:Quotas`, canlıda `enforce`: uygular; kodun kendi varsayılanı `shadow` yalnız sayar): yeni mağaza, yeni ürün ya da arşivden açılan ürün, yeni kullanıcı ya da davet ve yeni görsel eklenmeden önce kullanılan sayı
-    sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
-    kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda eklenen mağaza, ürün ve kullanıcılar sırayla sayılır (`HoldAsync`), son yeri yalnız biri alır; ürün aktarımı ve görsel yüklemesi o sırada sürenler kadar aşabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
+    sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini, paketi büyütmek için kiminle görüşüleceğini ve yazılmışsa iletişim bilgisini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
+    kimsenin sınırı yoktur. Sayılar Paketim'dekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda eklenen mağaza, ürün ve kullanıcılar sırayla sayılır (`HoldAsync`), son yeri yalnız biri alır; ürün aktarımı ve görsel yüklemesi o sırada sürenler kadar aşabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
     sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
     fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
   - **Aynı anda çalışan iş ve kurulumun payı** (`TenantJobShare.cs`, aynı anahtar): Worker'ın 20 iş yerinden öteki çalışma alanları birlikte en çok 12'sini tutar, 8'i hep kurulumun kendi alanına kalır. Bunun içinde bir çalışma alanı
