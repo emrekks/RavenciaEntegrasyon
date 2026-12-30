@@ -9,7 +9,7 @@ public sealed record PromotionOfferUploadResult(PromotionOfferSummary Offer, int
 
 // A price, the commission it pays and the profit it leaves after the commission and Costs (UnitProfitCostsView). Rate
 // is null when the commission at that price is not known (no commission tariff covers it); Remaining is null then, or
-// without a cost, the VAT rate or the store's cargo tariff. RemainingHigh: the most a model's variants leave when their
+// without a cost or the VAT rate. RemainingHigh: the most a model's variants leave when their
 // costs differ (Remaining and Costs are then the dearest variant's).
 public sealed record PromotionPriceView(decimal Price, decimal? Rate, decimal? Commission, decimal? Remaining, decimal? RemainingHigh = null, UnitProfitCostsView? Costs = null);
 

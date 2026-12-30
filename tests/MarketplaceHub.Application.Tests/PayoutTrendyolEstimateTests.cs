@@ -86,6 +86,21 @@ public sealed class PayoutTrendyolEstimateTests
         Assert.Equal(1165.85m + 344.76m, view.Expected);
     }
 
+    // What the shop typed for its store (OwnStoreCosts) stands in for the parcel's tariff and the platform fee; the 6 % and 1 % stay.
+    [Fact]
+    public void A_stores_own_figures_replace_the_cargo_and_platform_fee_estimates()
+    {
+        PayoutRow[] rows = [Line("o1", "P1", "Sale", 599m, 0m, 470.21m, Thursday12), Line("o2", "P1", "Return", 0m, 599m, 470.21m, Thursday12), Line("o3", "P2", "Sale", 1100m, 0m, 863.50m, Thursday12)];
+        Dictionary<string, decimal> Estimates(OwnStoreCosts own) => Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [],
+                forecast: Forecast() with { CargoTariff = new Dictionary<Guid, decimal> { [Store] = own.TrendyolCargo(98.34m) }, OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = own } }).Upcoming)
+            .Estimates!.ToDictionary(x => x.Kind, x => x.Amount);
+
+        var typed = Estimates(new OwnStoreCosts(Cargo: 80m, ServiceFee: 5m));
+        Assert.Equal((160m, 80m, 10m), (typed["CARGO"], typed["RETURN_CARGO"], typed["PLATFORM_FEE"]));
+        Assert.DoesNotContain("RETURN_CARGO", Estimates(new OwnStoreCosts(PaysReturnCargo: false)).Keys);
+        Assert.Equal((2 * 98.34m, 98.34m, 2 * 13.19m), (Estimates(OwnStoreCosts.None)["CARGO"], Estimates(OwnStoreCosts.None)["RETURN_CARGO"], Estimates(OwnStoreCosts.None)["PLATFORM_FEE"]));
+    }
+
     [Fact]
     public void A_turkiye_payout_day_loses_cargo_platform_fee_withholding_tax_and_the_gulf_international_fee()
     {

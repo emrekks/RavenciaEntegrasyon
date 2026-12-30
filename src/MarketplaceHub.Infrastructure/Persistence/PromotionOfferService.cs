@@ -96,28 +96,31 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
         if (file is null) return ServiceResult<PromotionOfferDetail>.Fail("RESOURCE_NOT_FOUND", "Bu promosyon için yüklenmiş dosya yok.", 404);
         var summary = await SummaryAsync(file, cancellationToken);
         var now = timeProvider.GetUtcNow();
+        // The shop's typed figures (OwnStoreCosts): its rate prices only what neither the file nor the panel has a rate for.
+        var own = await OwnStoreCosts.ForStoreAsync(db, tenantId, connectionId, cancellationToken);
         if (file.Kind == PromotionOfferKinds.Plus)
         {
             var rows = JsonSerializer.Deserialize<List<PlusOfferRow>>(file.RowsJson, Json) ?? [];
-            var facts = await VariantFactsAsync(tenantId, connectionId, rows.Select(x => x.Barcode).Concat(rows.Where(x => x.SellerSku != null).Select(x => x.SellerSku!)).ToArray(), cancellationToken);
-            return ServiceResult<PromotionOfferDetail>.Ok(new(summary, rows.Select(row => PlusView(row, facts.Of(row.Barcode) ?? (row.SellerSku is null ? null : facts.Of(row.SellerSku)))).ToList(), null, null));
+            var facts = await VariantFactsAsync(tenantId, connectionId, rows.Select(x => x.Barcode).Concat(rows.Where(x => x.SellerSku != null).Select(x => x.SellerSku!)).ToArray(), own, cancellationToken);
+            return ServiceResult<PromotionOfferDetail>.Ok(new(summary, rows.Select(row => PlusView(row with { CurrentRate = row.CurrentRate ?? own.CommissionRate },
+                facts.Of(row.Barcode) ?? (row.SellerSku is null ? null : facts.Of(row.SellerSku)))).ToList(), null, null));
         }
         if (file.Kind == PromotionOfferKinds.Advantage)
         {
             var rows = JsonSerializer.Deserialize<List<AdvantageOfferRow>>(file.RowsJson, Json) ?? [];
             var barcodes = rows.Select(x => x.Barcode).ToArray();
-            var facts = await VariantFactsAsync(tenantId, connectionId, barcodes, cancellationToken);
+            var facts = await VariantFactsAsync(tenantId, connectionId, barcodes, own, cancellationToken);
             var tariff = await TariffRowsAsync(tenantId, connectionId, barcodes, now, cancellationToken);
             // A product outside the commission tariff pays one rate at any price: its current rate, read where it is known.
             var outside = rows.Where(row => row.InTariff == false && !tariff.ContainsKey(row.Barcode)).Select(row => row.Barcode).ToArray();
             var fixedRates = outside.Length == 0 ? [] : await CurrentRatesAsync(tenantId, connectionId, outside, cancellationToken);
             return ServiceResult<PromotionOfferDetail>.Ok(new(summary, null, rows.Select(row => AdvantageView(row, facts.Of(row.Barcode), tariff.GetValueOrDefault(row.Barcode),
-                fixedRates.TryGetValue(row.Barcode, out var rate) ? rate : null)).ToList(), null));
+                fixedRates.TryGetValue(row.Barcode, out var rate) ? rate : own.CommissionRate)).ToList(), null));
         }
 
         var flashRows = JsonSerializer.Deserialize<List<FlashOfferRow>>(file.RowsJson, Json) ?? [];
         var flashCodes = flashRows.SelectMany(x => x.Barcodes).Distinct(StringComparer.Ordinal).ToArray();
-        var flashFacts = await VariantFactsAsync(tenantId, connectionId, flashCodes, cancellationToken);
+        var flashFacts = await VariantFactsAsync(tenantId, connectionId, flashCodes, own, cancellationToken);
         // The tariff in force when each slot starts (a flash runs in the coming days).
         var tariffs = new Dictionary<DateTimeOffset, Dictionary<string, CommissionTariffRow>>();
         var views = new List<FlashOfferView>(flashRows.Count);
@@ -129,13 +132,14 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
             decimal? low = costs.Count == row.Barcodes.Count && costs.Count > 0 ? costs.Min() : null;
             decimal? high = low is null ? null : costs.Max();
             var basis = known.FirstOrDefault(x => x.VatRate is not null) ?? known.FirstOrDefault();
-            var current = row.CustomerPrice is { } price && row.CurrentRate is { } rate ? Ranged(price, rate, low, high, basis) : null;
+            var ownRate = row.CurrentRate ?? own.CommissionRate;
+            var current = row.CustomerPrice is { } price && ownRate is { } rate ? Ranged(price, rate, low, high, basis) : null;
             var slots = new List<FlashSlotView>(2);
             foreach (var (slot, offered, start, end) in new[] { ("24 Saat", row.Price24h, row.Start24h, row.End24h), ("3 Saat", row.Price3h, row.Start3h, row.End3h) })
             {
                 if (offered is not { } flashPrice || flashPrice <= 0) continue;
                 // A product in the commission tariff pays its band at the flash price; one outside it keeps its rate.
-                decimal? flashRate = row.CurrentRate;
+                var flashRate = ownRate;
                 if (row.InTariff != false)
                 {
                     var at = ParseLocal(start) ?? now;
@@ -171,8 +175,8 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
     }
 
     // Stock: the panel's own stock of the variant (on hand in the main location), what the file's stock gives way to.
-    // VatRate: the VAT rate of the variant's model; Cargo: the store's current cargo tariff (UnitProfit).
-    internal sealed record VariantFact(decimal? Cost, string? Color, string? ImageUrl, decimal? Stock = null, decimal? VatRate = null, decimal? Cargo = null);
+    // VatRate: the VAT rate of the variant's model; Cargo and ServiceFee: the store's (UnitProfit, OwnStoreCosts).
+    internal sealed record VariantFact(decimal? Cost, string? Color, string? ImageUrl, decimal? Stock = null, decimal? VatRate = null, decimal? Cargo = null, decimal? ServiceFee = null);
 
     // Now: the commission-basis price at the current rate; Plus: the Plus ceiling at the offered rate.
     internal static PlusOfferView PlusView(PlusOfferRow row, VariantFact? fact)
@@ -197,12 +201,12 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
     }
 
     // The profit (UnitProfit) of a price for the dearest variant, and for the cheapest when the costs differ; Basis gives
-    // the VAT rate and the store's cargo tariff.
+    // the VAT rate and the store's cargo and service fee.
     internal static PromotionPriceView Ranged(decimal price, decimal rate, decimal? lowCost, decimal? highCost, VariantFact? basis)
     {
         var commission = decimal.Round(price * rate / 100m, 2, MidpointRounding.AwayFromZero);
-        var (least, costs) = UnitProfit.Of(price, commission, new(highCost, basis?.VatRate, basis?.Cargo));
-        decimal? most = lowCost != highCost ? UnitProfit.Of(price, commission, new(lowCost, basis?.VatRate, basis?.Cargo)).Profit : null;
+        var (least, costs) = UnitProfit.Of(price, commission, new(highCost, basis?.VatRate, basis?.Cargo, basis?.ServiceFee));
+        decimal? most = lowCost != highCost ? UnitProfit.Of(price, commission, new(lowCost, basis?.VatRate, basis?.Cargo, basis?.ServiceFee)).Profit : null;
         return new(price, rate, commission, least, most, costs);
     }
 
@@ -276,7 +280,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
     }
 
     // The panel variant with each code as its barcode or SKU: its cost, colour and picture (its own, else its product's).
-    private async Task<VariantFacts> VariantFactsAsync(Guid tenantId, Guid connectionId, string[] codes, CancellationToken cancellationToken)
+    private async Task<VariantFacts> VariantFactsAsync(Guid tenantId, Guid connectionId, string[] codes, OwnStoreCosts own, CancellationToken cancellationToken)
     {
         var variants = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Barcode != null && codes.Contains(x.Barcode) || codes.Contains(x.Sku)))
@@ -285,7 +289,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
         var productIds = variants.Select(x => x.ProductId).Distinct().ToArray();
         var variantIds = variants.Select(x => x.Id).ToArray();
         var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, variantIds, cancellationToken);
-        var cargo = (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder;
+        var cargo = own.TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder);
         var stocks = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .GroupBy(x => x.VariantId).Select(group => new { VariantId = group.Key, OnHand = group.Sum(x => x.OnHand) }).ToDictionaryAsync(x => x.VariantId, x => x.OnHand, cancellationToken);
         var media = await (from item in db.ProductMedia.AsNoTracking()
@@ -301,7 +305,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
             var picked = media.FirstOrDefault(x => x.VariantId == variant.Id) ?? media.FirstOrDefault(x => x.ProductId == variant.ProductId && x.VariantId == null) ?? media.FirstOrDefault(x => x.ProductId == variant.ProductId);
             var fact = new VariantFact(variant.CostPrice is > 0 ? variant.CostPrice : null, CommissionTariffService.ColorOf(variant.OptionSignature),
                 picked is null ? null : CatalogMediaDisplay.Url(picked.Id, picked.Classification, picked.Url), stocks.TryGetValue(variant.Id, out var onHand) ? onHand : null,
-                vats.GetValueOrDefault(variant.Id), cargo);
+                vats.GetValueOrDefault(variant.Id), cargo, own.ServiceFee);
             if (variant.Barcode is not null) byBarcode.TryAdd(variant.Barcode, fact);
             bySku.TryAdd(variant.Sku, fact);
         }

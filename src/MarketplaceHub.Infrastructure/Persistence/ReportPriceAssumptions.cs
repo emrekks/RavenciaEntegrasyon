@@ -79,19 +79,23 @@ internal static class ReportPriceAssumptions
             var real = sample.Count(view => !view.Costs.First(cost => cost.Key == "commission").Estimated);
 
             // An own store's figures are the ones it entered (StoreOrderCosts); none entered is none shown.
+            var typed = input.Own(channel.Id);
             var storeCosts = input.StoreCosts?.GetValueOrDefault(channel.Id);
             var (cargo, cargoSource) = channel.PlatformCode switch
             {
+                // What the shop typed for the store, before what the panel knows of it.
+                not PlatformCodes.Shopify when typed.Cargo is { } typedCargo => (typedCargo, "own"),
                 // Trendyol's current tariff from its cargo invoices (ReportCargoSample.Tariff: 98.34 TL in Oct 2026).
-                PlatformCodes.Trendyol => (input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? MoneyRounding.Round(perOrder) : (decimal?)null, "invoice"),
+                PlatformCodes.Trendyol => input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? (MoneyRounding.Round(perOrder), "invoice")
+                    : (OwnStoreCosts.StartingTrendyolCargo, "start"),
                 PlatformCodes.Shopify => (storeCosts?.Cargo, "assumption"),
                 _ => (Mode(own.Where(order => order.Amount > 0).Select(order => MoneyRounding.Round(OneWayCargo(order, carriers, desiInput)))), "tariff")
             };
 
-            var fee = ReportPlatformCosts.ServiceFee(channel.PlatformCode);
+            var fee = typed.FeeOf(channel.PlatformCode);
             var trendyol = channel.PlatformCode == PlatformCodes.Trendyol;
-            var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
-                PercentRounding.Percent(fee.OfSale * 100m), "tariff", 0);
+            var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol && !typed.TypedFee ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
+                PercentRounding.Percent(fee.OfSale * 100m), typed.TypedFee ? "own" : "tariff", 0);
             // Hepsiburada: the mean of what its records charged the clothing orders it has billed (a commission record of
             // their own), once there are enough of them.
             if (channel.PlatformCode == PlatformCodes.Hepsiburada)

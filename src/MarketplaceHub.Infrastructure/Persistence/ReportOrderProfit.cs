@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // paying, less the product cost, the commission, the cargo (shipping and return), the platform's fees, the withholding
 // tax and the net VAT. Trendyol's statement gives the real amounts of a settled order and its billed cargo; the rest is
 // estimated the way the report estimates it (the line's commission rate, the store's current cargo tariff, 13.19 TL
-// service fee, 1 % withholding tax) and the other platforms are costed from their tariffs until their finance records charge them (ReportPlatformOrderCost).
+// service fee, or what the shop typed for them (OwnStoreCosts), 1 % withholding tax) and the other platforms are costed from their tariffs until their finance records charge them (ReportPlatformOrderCost).
 internal static class ReportOrderProfit
 {
     public static List<ReportOrderProfitView> Build(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders)
@@ -65,6 +65,9 @@ internal static class ReportOrderProfit
         var carriers = input.Packages.Where(package => !string.IsNullOrWhiteSpace(package.CargoProvider))
             .GroupBy(package => package.OrderId).ToDictionary(group => group.Key, group => group.First().CargoProvider);
 
+        // The starting cargo amount is only for a store whose statement is read (ReportCosts leaves the others out).
+        var statementRead = orders.Select(order => order.Order.ConnectionId).Distinct().Where(store => ReportCosts.StoreRead(finance, store)).ToHashSet();
+
         var views = new List<ReportOrderProfitView>(orders.Count);
         foreach (var order in orders.Where(order => order.Currency == "TRY" && (order.Amount > 0 || order.Back > 0)))
         {
@@ -72,6 +75,7 @@ internal static class ReportOrderProfit
             var store = order.Order.ConnectionId;
             // An order whose country is unknown (ReportBuckets.UnknownCountry) carries VAT and withholding as one in Turkey,
             // as an estimate: an unknown VAT is never 0 (owner, 23 Dec 2026). It pays no international fee.
+            var own = input.Own(store);
             var abroad = ReportBuckets.Abroad(order.Country);
             var unknownCountry = order.Country == ReportBuckets.UnknownCountry;
             var trendyol = order.PlatformCode == PlatformCodes.Trendyol;
@@ -97,6 +101,7 @@ internal static class ReportOrderProfit
                 orderCommission is null ? "Siparişte komisyon oranı yok ve mağazanın bu dönemde oranı bilinen satışı yok; komisyon ve kâr hesaplanamadı"
                 : settledCommission ? "Trendyol cari hesabından"
                 : realCommission ? ReportMarketplaceCommissions.SourceLabel(order.PlatformCode)
+                : OwnStoreCostTexts.Commission(order.Lines, own) is { } typedCommission ? typedCommission
                 // The line's rate is read again on every order sync, so Trendyol's discounted rate, sent once the order is
                 // being processed, replaces the first one.
                 : trendyol ? "Siparişten gelen oran; Trendyol indirimli komisyonu sipariş işleme alınınca bildirir, oran o zaman güncellenir"
@@ -106,27 +111,30 @@ internal static class ReportOrderProfit
             decimal serviceFee, stoppage, vatFees;
             if (trendyol)
             {
-                var perOrder = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
+                var learned = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
+                decimal? perOrder = own.Cargo is null && learned is null && !statementRead.Contains(store) ? null : own.TrendyolCargo(learned);
                 var billed = cargo.GetValueOrDefault(id);
-                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && !returnBilled.Contains(id) ? 1 : 0);
+                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && own.PaysReturn && !returnBilled.Contains(id) ? 1 : 0);
                 var estimated = unbilled * (perOrder ?? 0m);
-                // A cargo neither billed nor estimable (no store tariff: no cargo billed in the 60 days before the period's
-                // end) is unknown, and so the profit, as the report's cargo is (ReportCosts.Notes); never 0 "from the invoice".
+                // A cargo neither billed nor estimable (a store whose statement is not read, with nothing learned or typed) is
+                // unknown, and so the profit; never 0 "from the invoice".
+                var isEstimate = unbilled > 0 && perOrder is not null;
                 orderCargo = unbilled > 0 && perOrder is null ? null : MoneyRounding.Round(billed + estimated);
-                costs.Add(new("cargo", order.Back > 0 ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo, estimated > 0,
+                costs.Add(new("cargo", order.Back > 0 ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo, isEstimate,
                     orderCargo is null ? "Kargo faturası henüz yok ve son 60 günde faturalanmış kargo olmadığı için tahmin edilemedi"
-                    : estimated > 0 ? "Mağazanın güncel kargo tarifesinden; fatura kesilince kesin tutar yansır" : "Kargo faturasından"));
+                    : isEstimate ? OwnStoreCostTexts.TrendyolCargo(own, learned) : "Kargo faturasından"));
                 // Trendyol bills the service fee and the withholding tax by payment day on invoices tied to no order, so an
                 // order (settled or not) without a record of its own is estimated, as the report's costs are (ReportCosts).
                 var realFee = fees.ContainsKey((id, MarketplaceFinanceCategories.ServiceFee));
                 var realTax = fees.ContainsKey((id, MarketplaceFinanceCategories.Stoppage));
                 // The withholding tax on every storefront but Azerbaijan's, micro-export ones included (ReportCosts).
                 var azerbaijan = order.Country == ReportCosts.Azerbaijan;
-                serviceFee = MoneyRounding.Round(realFee ? fees[(id, MarketplaceFinanceCategories.ServiceFee)] : ReportCosts.TrendyolServiceFee(order));
+                serviceFee = MoneyRounding.Round(realFee ? fees[(id, MarketplaceFinanceCategories.ServiceFee)] : ReportCosts.TrendyolServiceFee(order, own));
                 stoppage = MoneyRounding.Round(realTax ? fees[(id, MarketplaceFinanceCategories.Stoppage)] : ReportCosts.TrendyolStoppageBase(order) * ReportCosts.StoppageRate);
-                vatFees = realFee ? domesticFee.GetValueOrDefault(id) : ReportCosts.TrendyolVatFee(order);
+                vatFees = realFee ? domesticFee.GetValueOrDefault(id) : ReportCosts.TrendyolVatFee(order, own);
                 costs.Add(new("serviceFee", abroad ? "Hizmet Bedeli (Uluslararası Dahil)" : "Hizmet Bedeli", serviceFee, !realFee,
-                    !realFee ? EstimatedFeeSource(order.PackageFees, azerbaijan, abroad)
+                    !realFee && own.ServiceFee is { } typedFee ? OwnStoreCostTexts.TrendyolFee(typedFee, order.PackageFees.Count, abroad)
+                    : !realFee ? EstimatedFeeSource(order.PackageFees, azerbaijan, abroad)
                     : shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)) && order.PackageFees.Contains(TrendyolSameDay.ShippingUnknown) ? UnknownDayShare
                     : RecordSource(shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)))));
                 costs.Add(new("stoppage", "Stopaj", stoppage, !realTax, realTax ? RecordSource(shared.Contains((id, MarketplaceFinanceCategories.Stoppage)))
@@ -146,10 +154,11 @@ internal static class ReportOrderProfit
                 costs.Add(new("cargo", "Kargo", orderCargo, costed.Real.Cargo is null, costed.Real.Cargo is not null ? record
                     : costed.StoreCostsMissing ? "Mağazanın sipariş masrafları girilmemiş"
                     : PlatformProfile.TryOf(order.PlatformCode)?.ShopEntersOrderCosts == true ? "Mağazanın sipariş başına kargo ücretinden"
+                    : costed.TypedCargo ? OwnStoreCostTexts.TypedCargo
                     : costed.UnknownCarrier ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
                     : costed.UnstatedDesi ? "Bu desi için tarifede kesin fiyat yok; en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
                     : "Platformun 2026 kargo tarifesinden"));
-                costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is null ? "Platformun 2026 tarifesinden" : record));
+                costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is not null ? record : own.TypedFee ? OwnStoreCostTexts.TypedFee : "Platformun 2026 tarifesinden"));
                 costs.Add(new("stoppage", "Stopaj", stoppage, costed.Real.Stoppage is null, costed.Real.Stoppage is null ? "KDV hariç satışın %1'i" : record));
                 if (paymentFee != 0m) costs.Add(new("paymentFee", "Ödeme Komisyonu", paymentFee, true, paymentFee is null ? "Mağazanın sipariş masrafları girilmemiş" : "Ödeme kuruluşunun oranından"));
             }

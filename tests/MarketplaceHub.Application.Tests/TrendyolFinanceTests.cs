@@ -664,7 +664,7 @@ public sealed class TrendyolFinanceTests
         costs.Lines.Single(line => line.Category == category) is var line ? (line.Amount, line.Estimated, line.Records) : default;
 
     [Fact]
-    public void Without_a_recent_cargo_sample_the_unbilled_cargo_is_reported_missing_not_zero()
+    public void Without_a_recent_cargo_sample_the_unbilled_cargo_starts_with_the_starting_amount()
     {
         var (input, _, _, store) = ReportFixture();
         var finance = new ReportFinance(
@@ -677,8 +677,8 @@ public sealed class TrendyolFinanceTests
         Assert.Equal(0m, cargo.Real);
         Assert.Equal(2, cargo.UnbilledOrders);
         Assert.Null(cargo.AveragePerOrder);
-        Assert.Null(cargo.Estimated);
-        Assert.Contains(report.DataNotes, note => note.Contains("tahmin edilemedi", StringComparison.Ordinal));
+        Assert.Equal(200m, cargo.Estimated);
+        Assert.Contains(report.DataNotes, note => note.Contains("100,00 ₺ başlangıç tutarıyla", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -145,15 +145,17 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
     }
 
     // What the Trendyol payout days to come need for their estimated deductions (PayoutBuilder.Estimate): each store's cargo
-    // tariff, the orders whose cargo is billed already and the VAT rate of the products their open records sold.
+    // amount (OwnStoreCosts.TrendyolCargo), the orders whose cargo is billed already and the VAT rate of the products their open records sold.
     private async Task<PayoutForecast> ForecastAsync(Guid tenantId, IReadOnlyDictionary<Guid, PayoutStore> stores, IReadOnlyList<PayoutRow> rows, CancellationToken cancellationToken)
     {
         var open = rows.Where(x => x.PlatformCode == PlatformCodes.Trendyol && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.Settlements && x.OrderNumber != null).ToList();
         var connections = open.Select(x => x.ConnectionId).Distinct().Where(stores.ContainsKey).ToArray();
         var now = timeProvider.GetUtcNow();
+        var own = await OwnStoreCosts.ForAsync(db, tenantId, connections, cancellationToken);
         var tariffs = new Dictionary<Guid, decimal>();
         foreach (var connection in connections)
-            if ((await ReportsService.CargoTariffAsync(db, tenantId, connection, now, cancellationToken))?.PerOrder is { } perOrder) tariffs[connection] = perOrder;
+            tariffs[connection] = (own.GetValueOrDefault(connection) ?? OwnStoreCosts.None)
+                .TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connection, now, cancellationToken))?.PerOrder);
         var orderNumbers = open.Select(x => x.OrderNumber!).Distinct().ToArray();
         var billed = (await db.MarketplaceCargoInvoiceItems.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && connections.Contains(x.ConnectionId) && x.OrderNumber != null && orderNumbers.Contains(x.OrderNumber))
@@ -170,7 +172,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             billed.Where(x => !x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             billed.Where(x => x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             vat.GroupBy(x => (x.ConnectionId, x.OrderNumber, x.Barcode)).ToDictionary(group => group.Key, group => group.Max(x => x.VatRate)),
-            feeMarks);
+            feeMarks, own);
     }
 
     public async Task<ServiceResult<PayoutLinesPage>> LinesAsync(Guid tenantId, PayoutQuery scope, PayoutLinesQuery query, CancellationToken cancellationToken)
@@ -337,10 +339,11 @@ internal sealed record PayoutRow
 
 // What a Trendyol payout day's estimate needs beyond its records: the store's cargo tariff per parcel, the orders whose
 // shipment and return cargo is billed already, the VAT rate of each sold product (order, barcode) and the orders marked
-// "Bugün Kargoda", which decide the platform service fee (TrendyolPlatformFee).
+// "Bugün Kargoda", which decide the platform service fee (TrendyolPlatformFee). OwnCosts: what the shop typed for its stores.
 internal sealed record PayoutForecast(
     IReadOnlyDictionary<Guid, decimal> CargoTariff,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ShippingBilled,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ReturnBilled,
     IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber, string Barcode), decimal> VatRates,
-    IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber), TrendyolFeeMark>? FeeMarks = null);
+    IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber), TrendyolFeeMark>? FeeMarks = null,
+    IReadOnlyDictionary<Guid, OwnStoreCosts>? OwnCosts = null);

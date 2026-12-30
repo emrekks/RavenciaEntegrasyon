@@ -157,7 +157,7 @@ public sealed class ReportPriceAssumptionsTests
     }
 
     [Fact]
-    public void Trendyols_cargo_is_its_invoice_tariff_and_unknown_without_one()
+    public void Trendyols_cargo_is_its_invoice_tariff_and_the_starting_amount_without_one()
     {
         var seed = new Seed();
         var store = seed.Store("TRENDYOL");
@@ -170,9 +170,8 @@ public sealed class ReportPriceAssumptionsTests
         // The platform fee per order (10.99 + VAT), the Azerbaijan storefront's and the micro-export one.
         Assert.Equal((13.19m, 10.99m, 6m), (priced.ServiceFee, priced.AzerbaijanServiceFee!.Value, priced.InternationalServiceFeeRate!.Value));
 
-        var unknown = Assert.Single(Build(seed).Stores);
-        Assert.Null(unknown.Cargo);
-        Assert.Null(unknown.CargoSource);
+        var started = Assert.Single(Build(seed).Stores);
+        Assert.Equal((100m, "start"), (started.Cargo!.Value, started.CargoSource));
     }
 
     [Fact]

@@ -144,9 +144,9 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 | **Net Ciro** | Toplam Ciro − İade Edilen Tutar | düşülmüş | `ReportBuilder.cs` › `Summary` |
 | **Maliyeti Olan Ciro** | Maliyeti girili (>0) satırların müşteride kalan adetlerinin satış tutarı, Net Ciro gibi (iadeler düşülmüş; `CostedRevenue`, sahip 14 Kas 2026) | düşülmüş | `ReportBuilder.cs` › `CostView` |
 | **Ürün Maliyeti** | Σ maliyet × **müşteride kalan adet**; yalnız maliyeti girili satırlar | iade adedi hariç | `ReportBuilder.cs` › `CostView` |
-| **Komisyon** | Trendyol: hesap kesiminde gerçek, kesinleşmeyende satırdaki orandan tahmin. HB, N11, Pazarama: finans kaydı okunan siparişte gerçek, diğerlerinde tahmin. Oran yoksa mağazanın dönem ortalaması; o da yoksa **bilinmiyor** (0 sayılmaz, "N siparişin komisyonu bilinmiyor"). Shopify: komisyon yok. | kalan adet üzerinden | `ReportBuilder.cs` › `Facts`; `ReportCosts.cs` › `LineCommission` |
-| **Kargo** | Trendyol: kargo faturası gelende gerçek; gelmeyende mağazanın güncel tarifesi (kargo faturalarının son 30 gününde, o aralıkta fatura yoksa son 60 gününde en sık faturalanan tutar), iadede dönüş kargosu da. Hepsiburada, N11, Pazarama: finans kaydı okunan siparişte pazaryerinin kestiği tutar. Kaydı olmayanlar, PttAVM: 2026 sözleşme tarifeleri, tahmin (desi ve kargo firmasına göre, KDV dahil; desi yoksa 1 desi; tamamen iade edilen siparişte iki yön). Shopify: mağazanın sipariş masrafları (kargo, kart, Shopify kesintisi; `StoreOrderCosts.cs` › `StoreOrderCosts.ForAsync`). Kurulumun kendi mağazasında sipariş başı 120 TL; masrafı girilmemiş başka mağazanın siparişinde kargo ve kart kesintisi **bilinmiyor**: sayısı yazılır, o dönemin kârı hesaplanmaz, Sipariş Başına Kargo yalnız kargosu bilinen siparişlerden bulunur. | dönüş kargosu eklenir | `ReportCosts.cs` › `ReportCargoSample`; `ReportsService.cs` › `CargoTariffAsync`; `ReportMarketplaceCharges.cs` › `ByOrder`; `ReportPlatformCosts.cs` › `ReportPlatformCosts.For` |
-| **Kesintiler** (Hizmet Bedeli, Ödeme Komisyonu, Stopaj) | Trendyol: ödeme günü faturası siparişlere paylaştırılır; yoksa tahmin — hizmet bedeli 13,19 TL, aynı gün kargoya verilen "Bugün Kargoda" siparişinde 5,99 TL (Azerbaycan 10,99 KDV'siz), yurt dışında +%6 uluslararası hizmet bedeli, stopaj KDV'siz satışın %1'i. HB, N11 ve Pazarama'da hizmet bedeli ile stopaj finans kaydı okunan siparişte gerçek; kaydı olmayanda tahmin: HB 10,99+KDV; N11 %1,67+KDV; Pazarama 6,90+KDV; PttAVM %1,5; Shopify'da kartlı siparişte mağazanın kart ve Shopify kesintisi (kurulumun kendi mağazasında %4,29+0,25 TL ve %2), havale ve kapıda ödemede kesinti yok (`StoreOrderCosts.cs` › `StoreOrderCosts.PaymentFee`; ödeme yolu yazmayan sipariş kartlı sayılır). | — | `TrendyolPlatformFee.cs` › `PerPackage`; `ReportCosts.cs` › `PlatformServiceFeePerOrder`; `ReportPlatformCosts.cs` › `ServiceFee` |
+| **Komisyon** | Trendyol: hesap kesiminde gerçek, kesinleşmeyende satırdaki orandan tahmin. HB, N11, Pazarama: finans kaydı okunan siparişte gerçek, diğerlerinde tahmin. Oran yoksa mağazanın girdiği komisyon yüzdesi; o yoksa mağazanın dönem ortalaması; o da yoksa **bilinmiyor** (0 sayılmaz, "N siparişin komisyonu bilinmiyor"). Shopify: komisyon yok. | kalan adet üzerinden | `ReportBuilder.cs` › `Facts`; `ReportCosts.cs` › `LineCommission`; `OwnStoreCosts.cs` › `Commission` |
+| **Kargo** | Trendyol: kargo faturası gelende gerçek; gelmeyende mağazanın girdiği tutar; o yoksa mağazanın güncel tarifesi (kargo faturalarının son 30 gününde, o aralıkta fatura yoksa son 60 gününde en sık faturalanan tutar); o da yoksa 100 TL başlangıç tahmini; iadede dönüş kargosu da. Hepsiburada, N11, Pazarama: finans kaydı okunan siparişte pazaryerinin kestiği tutar. Kaydı olmayanlar, PttAVM: mağazanın girdiği tutar, yoksa 2026 sözleşme tarifeleri, tahmin (desi ve kargo firmasına göre, KDV dahil; desi yoksa 1 desi; tamamen iade edilen siparişte iki yön). Shopify: mağazanın sipariş masrafları (kargo, kart, Shopify kesintisi; `StoreOrderCosts.cs` › `StoreOrderCosts.ForAsync`). Kurulumun kendi mağazasında sipariş başı 120 TL; masrafı girilmemiş başka mağazanın siparişinde kargo ve kart kesintisi **bilinmiyor**: sayısı yazılır, o dönemin kârı hesaplanmaz, Sipariş Başına Kargo yalnız kargosu bilinen siparişlerden bulunur. | dönüş kargosu eklenir; mağaza iade kargosunu ödemediğini yazdıysa tahminde eklenmez | `OwnStoreCosts.cs` › `TrendyolCargo`; `ReportCosts.cs` › `ReportCargoSample`; `ReportsService.cs` › `CargoTariffAsync`; `ReportMarketplaceCharges.cs` › `ByOrder`; `ReportPlatformCosts.cs` › `ReportPlatformCosts.For` |
+| **Kesintiler** (Hizmet Bedeli, Ödeme Komisyonu, Stopaj) | Trendyol: ödeme günü faturası siparişlere paylaştırılır; yoksa tahmin — hizmet bedeli mağazanın girdiği tutar (her pakete), girilmemişse 13,19 TL, aynı gün kargoya verilen "Bugün Kargoda" siparişinde 5,99 TL (Azerbaycan 10,99 KDV'siz), yurt dışında +%6 uluslararası hizmet bedeli, stopaj KDV'siz satışın %1'i. HB, N11 ve Pazarama'da hizmet bedeli ile stopaj finans kaydı okunan siparişte gerçek; kaydı olmayanda tahmin: mağazanın girdiği hizmet bedeli, yoksa HB 10,99+KDV; N11 %1,67+KDV; Pazarama 6,90+KDV; PttAVM %1,5; Shopify'da kartlı siparişte mağazanın kart ve Shopify kesintisi (kurulumun kendi mağazasında %4,29+0,25 TL ve %2), havale ve kapıda ödemede kesinti yok (`StoreOrderCosts.cs` › `StoreOrderCosts.PaymentFee`; ödeme yolu yazmayan sipariş kartlı sayılır). | — | `OwnStoreCosts.cs` › `FeeOf`; `TrendyolPlatformFee.cs` › `PerPackage`; `ReportCosts.cs` › `PlatformServiceFeePerOrder`; `ReportPlatformCosts.cs` › `ServiceFee` |
 | **Masraflar Sonrası** | Toplam Ciro − (İade + Komisyon + Kargo + Kesintiler) | — | `report-parts.tsx` › `moneyBreakdown` |
 | **Maliyet Öncesi Kalan** (Kâr Köprüsü, maliyet girilmemişken) | Masraflar Sonrası − Net KDV − Reklam ve Diğer Kesintiler; ürün maliyeti düşülmeden. "Masraflar Sonrası" adı yalnız KDV öncesi tutardır (iki farklı tutar aynı adı taşımaz). | — | `ProfitBridge.tsx` › `ProfitLedger` |
 | **Net KDV** | Yurt içi satışların (ülkesi okunamayanlar dahil) KDV'si − ürün maliyetinin KDV'si − pazaryeri giderlerinin ve reklamın %20 KDV'si; eksiyse devreden KDV'dir, kârı artırır | kalan satış | `ReportCosts.cs` › `ReportCosts.Build` |
@@ -155,6 +155,14 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 | **Net Kâr / Satış Fiyatı Oranı** = Genel Bakış'taki **Kâr Marjı** | Net Kâr ÷ Net Ciro | — | `report-parts.tsx` › `moneyBreakdown` |
 | **Net Kâr / Ürün Maliyeti Oranı** = **Maliyete Göre Kâr** | Net Kâr ÷ Ürün Maliyeti | — | `OverviewTab.tsx` › `onCost` |
 
+- **Mağazanın girdiği tutarlar** (2. bölümdeki mağaza masraf tutarları) yalnız pazaryerinin kaydı olmayan yerde kullanılır. Sıra komisyonda finans kaydı,
+  satırdaki oran, girilen yüzde, dönem ortalaması, bilinmiyor; kargoda siparişin kendi kaydı ya da faturası, girilen tutar, öğrenilen tutar ya da tarife;
+  hizmet bedelinde kayıt, girilen tutar, panelin sabiti; iade kargosunda kayıt, mağazanın yazdığı ödeyen, panelin kuralı (`OwnStoreCosts.cs` ›
+  `OwnStoreCosts`). Girilen komisyon KDV dahildir, Hepsiburada'da üstüne KDV eklenmez. Açıklamalar gerçekten kullanılan tutarı "mağazanın girdiği tutar"
+  diye yazar. Gerçek bir faturanın siparişlere paylaştırılması, stopaj ve KDV oranları bu tutarlardan etkilenmez. Hiçbir tutar girilmemişse hesap panelin
+  tahminleriyle yapılır.
+- Trendyol'da kargo faturası henüz öğrenilmemiş ve kargo tutarı girilmemiş mağazada kargo sipariş başına **100 TL** sayılır
+  (`OwnStoreCosts.cs` › `StartingTrendyolCargo`); cari hesabı hiç okunmamış mağazanın raporunda sayılmaz.
 - Tahmini hizmet bedeli, stopaj, ödeme komisyonu ve kargo her siparişte ayrı ayrı kuruşa yuvarlanır, sonra toplanır (Hepsiburada'da
   sipariş başına 13,19 TL): kesintilerin toplamı ile Sipariş Kârlılığı'ndaki siparişlerin toplamı aynıdır (`ReportCosts.cs` › `CostCargo`).
 - Trendyol platform hizmet bedelinin paket kuralı tek yerdedir (`TrendyolPlatformFee.cs` › `PerPackage`); Hakediş tahmini, Kârlılık tahmini
@@ -281,10 +289,11 @@ yapılmıştır, tutarı kayıtların toplamıdır. Durum süzgeci o günü "Öd
 Trendyol gelecek ödeme tutarı = kayıtlar − **ödemeden önceki akşam kesilecek** tahmini kesintiler; o ödeme için faturası zaten
 kesilmiş tür yeniden tahmin edilmez (`PayoutsService.cs` › `PayoutBuilder.Estimate`;
 sabitler `ReportCosts.cs` › `PlatformServiceFeePerOrder`):
-- Türkiye-Körfez ve Azerbaycan: kargo ve iade kargosu (mağazanın kargo tarifesinin paket fiyatı; kargo faturası kesilmiş sipariş
+- Türkiye-Körfez ve Azerbaycan: kargo ve iade kargosu (mağazanın girdiği tutar, yoksa kargo tarifesinin paket fiyatı; kargo faturası kesilmiş sipariş
   hariç); platform hizmet bedeli paket başına **13,19 TL** ("Bugün Kargoda" işaretli ve sipariş günü kargoya verilen paket **5,99 TL**, Azerbaycan **10,99 TL**; `TrendyolPlatformFee.cs` › `PerPackage`);
   uluslararası hizmet bedeli yurt dışı satırların **%6**'sı; stopaj yurt içi satırların **KDV hariç** tutarının %1'i + yurt dışı
   satırların %1'i (KDV oranı bilinmeyen yurt içi satır stopaja girmez, sayısı tahminde yazılır; hiçbirinin oranı bilinmiyorsa "Stopaj tahmin edilemedi"); Azerbaycan'da stopaj yok.
+- Mağazanın girdiği hizmet bedeli bu paket bedellerinin yerine geçer; mağaza iade kargosunu ödemediğini yazdıysa iade kargosu tahmin edilmez.
 - Avrupa: faturası kesilmemiş paketlerin kargo ve platform bedeli, bölgenin tüm satırlarının %6'sı ve %1 stopaj (KDV ayrılmadan).
 
 **Toplam Güncel Bakiye bu tahmini içermez.**
@@ -340,8 +349,9 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
   dosyayı Trendyol'a **satıcı kendisi** yükler. İki dönemli dosyada aynı fiyat "7 Günlük Fiyat" olarak yazılır.
   Seçim yapmak ve Excel İndir Sahip, Yönetici ve İşletme içindir; Muhasebe ve Salt Okunur seçilenleri kapalı düğmelerle görür (`TariffPlan.tsx` › `TariffPlanBody`).
   **Toplu Seçim**'deki "Yapılan Seçimleri Kaldır" ve "Tüm Kolonlardan Seçimleri Kaldır" ancak onaydan sonra kaldırır (`TariffFilters.tsx` › `BulkPicker`).
-- Kâr = fiyat − komisyon − maliyet (güncel) − mağazanın kargo tarifesi − 13,19 TL hizmet bedeli − %1 stopaj − Net KDV.
-  Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**; KDV ürün modelininkidir. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
+- Kâr = fiyat − komisyon − maliyet (güncel) − kargo − hizmet bedeli − %1 stopaj − Net KDV. Kargo mağazanın girdiği tutar, yoksa öğrenilen kargo
+  tarifesi, o da yoksa 100 TL'dir; hizmet bedeli mağazanın girdiği tutar, yoksa 13,19 TL'dir (`OwnStoreCosts.cs` › `TrendyolCargo`).
+  Maliyet ya da KDV yoksa kâr **bilinmiyor**; KDV ürün modelininkidir. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
   Panelin ipucu bunu aynen söyler (`PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
 - Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir (sahip kararı, 13 Kas 2026; ipucu da böyle yazar,
   `CommissionTariffsPanel.tsx`).
@@ -355,7 +365,7 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 - Hesap: teklif fiyatındaki komisyon ve kalan kâr, bugünkü fiyatla kalanın yanında. Plus: Plus üst fiyat limitinde önerilen
   komisyon. Avantajlı Ürün Etiketi: her yıldızın üst fiyatı, yürürlükteki Ürün Komisyon Tarifesi bandıyla (tarife yoksa oran
   bilinmez). Flash: tarifeye dahil üründe flaşın başladığı haftanın bandı. Mevcut komisyon sırası: son Plus dosyası → son
-  flash dosyası → son 120 günde o barkodun sipariş satırındaki oran. Varyant maliyetleri farklıysa kâr aralık olarak gösterilir.
+  flash dosyası → son 120 günde o barkodun sipariş satırındaki oran → mağazanın girdiği komisyon yüzdesi. Varyant maliyetleri farklıysa kâr aralık olarak gösterilir.
 - **Excel'e aktarma yok**; Excel İndir yalnız Ürün Komisyon Tarifesi'nde.
 
 ## 5.5 Saat dilimi özeti

@@ -319,12 +319,11 @@ public sealed record ReportRealCommissionView(decimal Real, int RealOrders, deci
 
 // The cargo of the period's Trendyol orders. Trendyol bills cargo weeks after shipping, so a recent order
 // often has no cargo invoice line yet. Real: the cargo invoice lines counted (BilledOrders of the period have one);
-// UnbilledOrders: the period's Trendyol orders without one, estimated at the store's cargo tariff: the amount most
-// shipping lines of its last 30 days were billed at (AveragePerOrder; SampleOrders billed orders behind it). UnbilledReturns:
-// the period's returned Trendyol orders without a return cargo line, whose return cargo is estimated at the same tariff
-// (as the order profit has it). UnestimatedOrders: the orders of those whose cargo could not be estimated (their store
-// has no tariff): the estimate is short of them, so Estimated and Combined are partial while it is above 0. Estimated is
-// null when no store has such a sample; Combined = Real + PlatformReal + Estimated.
+// UnbilledOrders: the period's Trendyol orders without one, estimated at the amount the shop typed for the store, else at
+// its cargo tariff: the amount most shipping lines of its last 30 days were billed at (AveragePerOrder; SampleOrders billed
+// orders behind it), else at a starting amount (OwnStoreCosts). UnbilledReturns: the period's returned Trendyol orders without
+// a return cargo line, whose return cargo is estimated at the same amount (as the order profit has it), none where the shop does
+// not pay for returns. UnestimatedOrders: always 0, every read store has an amount. Combined = Real + PlatformReal + Estimated.
 // PlatformOrders: the orders of the other platforms (Hepsiburada, n11, Pazarama, PTT AVM, Shopify). PlatformReal: the
 // cargo the marketplace's own finance records charged PlatformBilledOrders of them (part of Combined, not of Real);
 // PlatformEstimated: the rest's, from the platforms' tariffs (part of Estimated and Combined).
@@ -440,8 +439,10 @@ public sealed record PriceAssumptionsView(DateOnly From, DateOnly To, int Days, 
 // TakesCommission false: no marketplace commission (the own Shopify store). RealCommissionOrders: of Orders, those
 // whose commission the marketplace's own record gave. Cargo: one parcel, VAT included (null: unknown), with its source
 // ("invoice": the store's current tariff from its cargo invoices; "tariff": the most frequent amount the platform's
-// 2026 tariff gives its clothing orders; "assumption": the own store's assumed cargo). ServiceFee (₺ per order) and
-// ServiceFeeRate (% of the sale), VAT included, with their source ("tariff": the fee the reports cost; "records": the
+// 2026 tariff gives its clothing orders; "assumption": the own store's assumed cargo; "own": the amount the shop typed for
+// the store; "start": the starting amount of a Trendyol store that has billed no cargo yet). ServiceFee (₺ per order) and
+// ServiceFeeRate (% of the sale), VAT included, with their source ("tariff": the fee the reports cost; "own": typed by the
+// shop; "records": the
 // mean the marketplace's own records charged its billed clothing orders, ServiceFeeOrders of them);
 // AzerbaijanServiceFee and InternationalServiceFeeRate: Trendyol's AZ storefront fee and its micro-export fee;
 // PaymentFeeRate (%) and PaymentFeeFixed (₺): the own store's card fees.

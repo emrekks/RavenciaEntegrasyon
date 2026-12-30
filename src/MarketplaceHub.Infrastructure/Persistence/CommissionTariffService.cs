@@ -587,7 +587,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     }
 
     // What each row's profit needs, from the panel's variant with the row's barcode (else its seller SKU): its cost and
-    // the VAT rate of its model, and the store's current cargo tariff (ReportsService.CargoTariffAsync).
+    // the VAT rate of its model, and the store's cargo and service fee (OwnStoreCosts, over the tariff ReportsService.CargoTariffAsync learned).
     private async Task<Func<CommissionTariffRow, UnitProfitFacts>> ProfitFactsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<CommissionTariffRow> rows, CancellationToken cancellationToken)
     {
         var barcodes = rows.Select(x => x.Barcode).ToArray();
@@ -598,16 +598,17 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             .ToListAsync(cancellationToken);
         var ids = variants.Select(x => x.Id).ToArray();
         var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, ids, cancellationToken);
-        var cargo = (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder;
+        var own = await OwnStoreCosts.ForStoreAsync(db, tenantId, connectionId, cancellationToken);
+        var cargo = own.TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder);
         var byBarcode = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         var bySku = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         foreach (var variant in variants)
         {
-            var fact = new UnitProfitFacts(variant.CostPrice is > 0 ? variant.CostPrice : null, vats.GetValueOrDefault(variant.Id), cargo);
+            var fact = new UnitProfitFacts(variant.CostPrice is > 0 ? variant.CostPrice : null, vats.GetValueOrDefault(variant.Id), cargo, own.ServiceFee);
             if (variant.Barcode is not null) byBarcode.TryAdd(variant.Barcode, fact);
             bySku.TryAdd(variant.Sku, fact);
         }
-        var none = new UnitProfitFacts(null, null, cargo);
+        var none = new UnitProfitFacts(null, null, cargo, own.ServiceFee);
         return row => byBarcode.GetValueOrDefault(row.Barcode) ?? (row.SellerSku is null ? null : bySku.GetValueOrDefault(row.SellerSku)) ?? none;
     }
 
