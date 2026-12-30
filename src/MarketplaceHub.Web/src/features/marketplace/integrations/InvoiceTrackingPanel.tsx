@@ -35,7 +35,7 @@ export function InvoiceTrackingPanel({ item, onFeedback }: { item: Connection; o
       <span className={`integration-detail-write-status ${tracked ? 'is-enabled' : ''}`}>{state}</span>
     </div>
     <label className="integration-write-toggle"><em className="cs-switch-state">{state}</em>
-      <input type="checkbox" role="switch" checked={tracked} disabled={item.invoiceCreationEnabled || save.isPending} onChange={event => save.mutate(event.target.checked)} />
+      <input data-write type="checkbox" role="switch" checked={tracked} disabled={item.invoiceCreationEnabled || save.isPending} onChange={event => save.mutate(event.target.checked)} />
       <span><strong>Bu Bağlantıda Fatura Takibi</strong><small>{item.invoiceCreationEnabled ? invoiceTrackingLockedReason : tracked
         ? 'Faturasız siparişler bekleyen ve süresi yaklaşan sayılarına girer. Faturalarınızı panelin dışında kesiyorsanız kapatabilirsiniz.'
         : 'Faturasız siparişler bekleyen ve süresi yaklaşan sayılarına girmez. Var olan faturalar ve fatura durumunun pazaryerinden okunması etkilenmez.'}</small></span></label>
