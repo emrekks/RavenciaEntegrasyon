@@ -700,13 +700,13 @@ _Son doğrulama: 9 Aralık 2026._
     | Kullanıcı | Panelden tek tek başlatılan işler (öncelik -3 ve altı): paket, iade, etiket, elle sipariş yenileme, fatura kesme ve iletme | 2 | 0 | Kullanıcı bekler (hedef 5 sn); iki slot pay değil garanti |
     | Webhook | Pazaryeri bildirimleri (öncelik 0 ve üstü) | 1 | 0 | Kısa işler; kendi slotu hiç dolmaz, hedef 5 sn |
     | Pazaryerine Yazma | Yazmalar (öncelik 0 ve üstü); öncelik -3 olsa da fiyat-stok gönderimi (toplu fiyat yayınında ürün başına bir iş) ve otomatik geri okumalar (`INVOICE_RECONCILE`, `*ORDER_INVOICE_RECONCILIATION`, `EXTERNAL_EFFECT_RECONCILE`) | 1 | 1 | Bir yazma okumaların arkasında beklememeli; yüzlerce fiyat işi Kullanıcı slotunu tutmasın |
-    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
+    | Kısa Okuma | Müşteri soruları, elle başlatılan okumalar ve diğer kısa okumalar (öncelik 0-2) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
     | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
     | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
     | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |
     | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
     | Katalog | Ürün çekme, yapı aktarımı, yayın doğrulaması | 0 | 2 | |
-    | Arka Plan | Uzlaştırma, soru, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
+    | Arka Plan | Uzlaştırma, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
     | İlk Çekim | Yeni mağazanın ilk çekimi (öncelik -1) | 0 | 2 | |
 
     Ayrılmış 4 + asgari 5 = 9 slot başka şeride hiç verilmez; kalan 11 ortak slottan her şerit işi varken payı kadarını önce

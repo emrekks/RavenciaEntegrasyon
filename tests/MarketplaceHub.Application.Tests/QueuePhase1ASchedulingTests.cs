@@ -63,14 +63,14 @@ public sealed class QueuePhase1ASchedulingTests
         foreach (var urgent in new[]
                  {
                      MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.PttAvmOrderSync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.PazaramaOrderStatusSync,
-                     MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ReturnSync,
+                     MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.QuestionSync,
                      InvoicingJobTypes.InvoiceDueScan, InvoicingJobTypes.InvoiceSubmit, MarketplaceJobTypes.StockReconciliation, MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.ProductUpdate
                  })
             Assert.False(Spreads(urgent), urgent);
-        foreach (var background in new[] { MarketplaceJobTypes.QuestionSync, MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.ReturnReconciliation, MarketplaceJobTypes.ListingVerify })
+        foreach (var background in new[] { MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.ReturnReconciliation, MarketplaceJobTypes.ListingVerify })
             Assert.True(Spreads(background), background);
-        var delay = StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.QuestionSync, 180);
-        Assert.Equal(delay, StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.QuestionSync, 180));
+        var delay = StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.TrendyolFinanceSync, 180);
+        Assert.Equal(delay, StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.TrendyolFinanceSync, 180));
         Assert.InRange(delay, TimeSpan.Zero, TimeSpan.FromSeconds(179));
     }
 
@@ -217,7 +217,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(Base, At(MarketplaceJobTypes.OrderSync));
         Assert.Equal(Base, At(MarketplaceJobTypes.ReturnSync));
         Assert.Equal(Base, At(MarketplaceJobTypes.OrderInvoiceReconciliation));
-        Assert.Equal(Base + StartupSpreadPolicy.Delay(ids[0], MarketplaceJobTypes.QuestionSync, 180), At(MarketplaceJobTypes.QuestionSync));
+        Assert.Equal(Base, At(MarketplaceJobTypes.QuestionSync));
         Assert.Equal(Base + StartupSpreadPolicy.Delay(ids[0], MarketplaceJobTypes.TrendyolFinanceSync, 180), At(MarketplaceJobTypes.TrendyolFinanceSync));
         Assert.Contains(jobs, job => job.AvailableAt > Base);
         Assert.All(jobs, job => Assert.InRange(job.AvailableAt, Base, Base.AddSeconds(180)));

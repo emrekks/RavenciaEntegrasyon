@@ -52,7 +52,7 @@ export const scenarios = [
   { name: 'platform-new', path: '/admin', me: { platformAdministrator: true }, act: async page => { await page.locator('.pt-head button').click(); await page.locator('#pt-new').waitFor() } },
   { name: 'platform-packages', path: '/admin', me: { platformAdministrator: true }, act: async page => { await page.getByRole('tab', { name: /Paketler/ }).click(); await page.getByRole('button', { name: 'Orta paketini düzenle' }).waitFor() } },
   { name: 'platform-package', path: '/admin', me: { platformAdministrator: true },
-    act: async page => { await page.getByRole('tab', { name: /Paketler/ }).click(); await page.getByRole('button', { name: 'Orta paketini düzenle' }).click(); await page.locator('.pt-package').waitFor() } },
+    act: async page => { await page.getByRole('tab', { name: /Paketler/ }).click(); await page.getByRole('button', { name: 'Orta paketini düzenle' }).click(); await page.locator('.pt-cadences').waitFor() } },
   { name: 'platform-tenant-package', path: '/admin', me: { platformAdministrator: true },
     act: async page => { await page.getByRole('button', { name: 'Ada Moda çalışma alanını yönet' }).click(); await page.getByRole('button', { name: 'Paketi Değiştir' }).click(); await page.locator('#pt-tenant-package').waitFor() } },
   { name: 'jobs', path: '/jobs' },

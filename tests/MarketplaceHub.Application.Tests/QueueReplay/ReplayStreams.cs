@@ -66,7 +66,7 @@ internal static class ReplayStreams
             for (var at = offset + TimeSpan.FromSeconds(90); at < start + length; at += TimeSpan.FromSeconds(600))
             {
                 builder.Add(at, MarketplaceJobTypes.ReturnSync, 2, tenant, connection, platform, builder.Seconds(0.2, 4));
-                builder.Add(at + TimeSpan.FromSeconds(20), MarketplaceJobTypes.QuestionSync, 3, tenant, connection, platform, builder.Seconds(0.5, 2));
+                builder.Add(at + TimeSpan.FromSeconds(20), MarketplaceJobTypes.QuestionSync, 2, tenant, connection, platform, builder.Seconds(0.5, 2));
             }
             if (platform == "TRENDYOL")
                 for (var at = start + builder.Seconds(0, 90); at < start + length; at += builder.Seconds(30, 150))
@@ -192,7 +192,7 @@ internal static class ReplayStreams
                 0 => (orderSync, 0),
                 1 => (statusSync, 0),
                 2 => (MarketplaceJobTypes.ReturnSync, 2),
-                3 => (MarketplaceJobTypes.QuestionSync, 3),
+                3 => (MarketplaceJobTypes.QuestionSync, 2),
                 4 => (MarketplaceJobTypes.OrderReconciliation, 4),
                 _ => (MarketplaceJobTypes.ReferenceSync, 5)
             };

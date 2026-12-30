@@ -105,7 +105,9 @@ public static class JobPriorityPolicy
         // never held for its quota nor spread at startup.
         MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate => Default,
 
-        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => Interactive,
+        // A customer waits for the answer: the question read takes a second or two, so it runs beside the store's long reads
+        // and does not wait for them (30 Dec 2026: a workspace's one long place read a brand list for an hour).
+        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction or MarketplaceJobTypes.QuestionSync => Interactive,
 
         MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync =>
             userInitiated

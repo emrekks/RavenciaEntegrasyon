@@ -62,8 +62,8 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
         HB|HEPSIBURADA_ORDER_SYNC|scheduled:orders:HB:14956920|0
         HB|HEPSIBURADA_REFERENCE_SYNC|scheduled:reference:HB:20773|5
         HB|HEPSIBURADA_RETURN_SYNC|scheduled:returns:HB:997128|3
-        HB|MARKETPLACE_QUESTION_SYNC|scheduled:questions:HB:2991384|3
-        N11|MARKETPLACE_QUESTION_SYNC|scheduled:questions:N11:3739230|3
+        HB|MARKETPLACE_QUESTION_SYNC|scheduled:questions:HB:2991384|2
+        N11|MARKETPLACE_QUESTION_SYNC|scheduled:questions:N11:3739230|2
         N11|N11_ORDER_SYNC|scheduled:orders:N11:14956920|0
         N11|N11_REFERENCE_SYNC|scheduled:reference:N11:20773|5
         N11|N11_SETTLEMENT_SYNC|scheduled:finance:N11:83094|4
@@ -71,13 +71,13 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
         PTT|PTTAVM_ORDER_SYNC|scheduled:orders:PTT:14956920|0
         PTT|PTTAVM_REFERENCE_SYNC|scheduled:reference:PTT:20773|5
         PTT|RETURN_SYNC|scheduled:returns:PTT:997128|2
-        PZ1|MARKETPLACE_QUESTION_SYNC|scheduled:questions:PZ1:2991384|3
+        PZ1|MARKETPLACE_QUESTION_SYNC|scheduled:questions:PZ1:2991384|2
         PZ1|PAZARAMA_FINANCE_SYNC|scheduled:finance:PZ1:83094|4
         PZ1|PAZARAMA_ORDER_SYNC|scheduled:orders:PZ1:14956920|0
         PZ1|PAZARAMA_REFERENCE_SYNC|scheduled:reference:PZ1:20773|5
         PZ1|PAZARAMA_REFERENCE_SYNC|scheduled:reference:PZ1:brands:20773|5
         PZ1|RETURN_SYNC|scheduled:returns:PZ1:997128|2
-        PZ2|MARKETPLACE_QUESTION_SYNC|scheduled:questions:PZ2:2991384|3
+        PZ2|MARKETPLACE_QUESTION_SYNC|scheduled:questions:PZ2:2991384|2
         PZ2|PAZARAMA_FINANCE_SYNC|scheduled:finance:PZ2:83094|4
         PZ2|PAZARAMA_ORDER_SYNC|scheduled:orders:PZ2:14956920|0
         PZ2|PAZARAMA_REFERENCE_SYNC|scheduled:reference:PZ2:20773|5
@@ -85,7 +85,7 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
         PZ2|RETURN_SYNC|scheduled:returns:PZ2:997128|2
         SH|RETURN_SYNC|scheduled:returns:SH:997128|2
         SH|SHOPIFY_ORDER_SYNC|scheduled:orders:SH:14956920|0
-        T1|MARKETPLACE_QUESTION_SYNC|scheduled:questions:T1:2991384|3
+        T1|MARKETPLACE_QUESTION_SYNC|scheduled:questions:T1:2991384|2
         T1|ORDER_INVOICE_RECONCILIATION|scheduled:order-invoice-reconciliation:T1:1994256|3
         T1|RETURN_SYNC|scheduled:returns:T1:2991384|2
         T1|TRENDYOL_FINANCE_SYNC|scheduled:finance:T1:83094|4
@@ -93,7 +93,7 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
         T1|TRENDYOL_ORDER_SYNC|scheduled:orders:T1:14956920|0
         T1|TRENDYOL_REFERENCE_SYNC|scheduled:reference:T1:20773|5
         T1|TRENDYOL_REFERENCE_SYNC|scheduled:reference:T1:brands:20773|5
-        T2|MARKETPLACE_QUESTION_SYNC|scheduled:questions:T2:2991384|3
+        T2|MARKETPLACE_QUESTION_SYNC|scheduled:questions:T2:2991384|2
         T2|ORDER_INVOICE_RECONCILIATION|scheduled:order-invoice-reconciliation:T2:1994256|3
         T2|RETURN_SYNC|scheduled:returns:T2:997128|2
         T2|TRENDYOL_FINANCE_SYNC|scheduled:finance:T2:83094|4

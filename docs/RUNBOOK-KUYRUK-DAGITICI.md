@@ -160,7 +160,7 @@ işleri slot doluyken burada görünebilir. Bu yüzden Q5 bir geri dönüş teti
 ### Q6 Şerit sayfasının kendi uyarıları
 
 Kuyruk ve Kota sayfasında her şeridin Durum sütunu (Hedefte / Hedef Aşıldı) ve açık uyarının başlama zamanı; aynı bilgi
-`/jobs/metrics/lanes` yanıtında. Hedefler: Kullanıcı ve Webhook 5 sn, Pazaryerine Yazma, Elle Başlatılan Okuma, Sipariş
+`/jobs/metrics/lanes` yanıtında. Hedefler: Kullanıcı ve Webhook 5 sn, Pazaryerine Yazma, Kısa Okuma, Sipariş
 Okuma ve Katalog 60 sn, İlk Çekim 120 sn, Durum Taraması ve İade 300 sn, Toplu İşler ve Arka Plan 600 sn.
 
 ### Q7 Boşta işlem hızı
@@ -180,7 +180,7 @@ açılışıyla karşılaştırılır.
 
 | Eşik | Kaynak |
 |---|---|
-| Kısa iş şeritlerinde (Kullanıcı, Webhook, Pazaryerine Yazma, Elle Başlatılan Okuma, Sipariş Okuma, Durum Taraması, İade) bir denemenin `WaitSlotMs` değeri > 16 sn (güvenlik sayımı 15 sn + 1 sn: kaçmış bir uyandırma); her worker açılışından sonraki 10 dk hariç | Q1 `slot_max_s`, "normal" ve "referans" dilimleri |
+| Kısa iş şeritlerinde (Kullanıcı, Webhook, Pazaryerine Yazma, Kısa Okuma, Sipariş Okuma, Durum Taraması, İade) bir denemenin `WaitSlotMs` değeri > 16 sn (güvenlik sayımı 15 sn + 1 sn: kaçmış bir uyandırma); her worker açılışından sonraki 10 dk hariç | Q1 `slot_max_s`, "normal" ve "referans" dilimleri |
 | Kullanıcı p95 > 5 sn (n ≥ 10) ya da herhangi biri > 15 sn | Q1 |
 | Webhook slot beklemesi p95 > 1 sn ya da başlama > 60 sn (başlama kilit beklemesini de içerir: bir Trendyol sipariş okuması "orders" kilidini 36 sn'ye kadar tutar; canlıda bugün en uzun 24 sn, replay'de dağıtıcı 39-52 sn) | Q2 |
 | Sipariş Okuma başlama p95 > 60 sn ya da herhangi biri > 180 sn | Q1 |

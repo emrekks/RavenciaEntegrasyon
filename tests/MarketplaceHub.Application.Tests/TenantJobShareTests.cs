@@ -72,6 +72,17 @@ public sealed class TenantJobShareTests
         TenantJobShare Decide(string lane) => TenantJobShare.Decide(lane, Host, Rows(running), limits);
     }
 
+    // The smallest package runs one long job at a time: while a list is read for an hour, the customers' questions are still read.
+    [Fact]
+    public void CustomerQuestionsAreReadBesideTheOneLongJob()
+    {
+        string Lane(string type) => DispatcherLanes.LaneFor(type, JobPriorityPolicy.For(type, userInitiated: false));
+        var limits = new Dictionary<Guid, int> { [Others[0]] = 2 };
+        var reading = TenantJobShare.Decide(Lane(MarketplaceJobTypes.QuestionSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits);
+        Assert.False(reading.Holds(Others[0]));
+        Assert.True(TenantJobShare.Decide(Lane(MarketplaceJobTypes.TrendyolFinanceSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits).Holds(Others[0]));
+    }
+
     // A held job is tried again when one of these stores' jobs ends: only those that can let it start.
     [Fact]
     public void AHeldJobWaitsForTheStoresThatHoldIt()

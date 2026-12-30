@@ -45,7 +45,7 @@ const laneLabels: Record<string, { label: string; hint: string; detail?: string 
   BACKGROUND: {
     label: 'Arka Plan',
     hint: 'Geçmiş taramaları, uzlaştırma, soru, finans, listeler.',
-    detail: 'Zamanlanmış diğer okumalar: sipariş geçmişi taramaları (Hepsiburada, Pazarama ve PTT AVM dahil), uzlaştırmalar, müşteri soruları, finans, kategori ve marka listeleri, fatura süre takibi.'
+    detail: 'Zamanlanmış diğer okumalar: sipariş geçmişi taramaları (Hepsiburada, Pazarama ve PTT AVM dahil), uzlaştırmalar, finans, kategori ve marka listeleri, fatura süre takibi.'
   },
   // Queue phase 2: the dispatcher's lanes, one per kind of work (DispatcherLanes on the server). Their codes differ from the
   // earlier lanes' (job_attempts keeps both around a switch), and the Arka Plan code too.
@@ -66,15 +66,15 @@ const laneLabels: Record<string, { label: string; hint: string; detail?: string 
     detail: 'Panelden toplu başlatılan işler (toplu fatura, toplu ürün güncelleme ve yayın), dosyadan içe aktarma, panel ve bağlantı sıfırlaması: payı kadar slotu önce alır, tekil kullanıcı işlerinin önüne geçmez.'
   },
   ACIL: {
-    label: 'Elle Başlatılan Okuma',
-    hint: 'Elle başlatılan kısa okumalar.',
-    detail: 'Panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi). Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.'
+    label: 'Kısa Okuma',
+    hint: 'Müşteri soruları ve elle başlatılan kısa okumalar.',
+    detail: 'Müşteri soruları ve panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi). Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.'
   },
   SIPARIS_OKUMA: { label: 'Sipariş Okuma', hint: 'Bütün pazaryerlerinin yeni sipariş ve geçmiş okumaları.', detail: 'Trendyol, Hepsiburada, N11, Pazarama, PTT AVM ve Shopify yeni sipariş okumaları ve sipariş geçmişi taramaları.' },
   DURUM_TARAMASI: { label: 'Durum Taraması', hint: 'Bütün pazaryerlerinin açık sipariş durumları.', detail: 'Açık siparişlerin durumlarının yeniden okunması, bütün pazaryerleri.' },
   IADE: { label: 'İade', hint: 'Bütün pazaryerlerinin iadeleri ve iade durumları.', detail: 'Bütün pazaryerlerinin yeni iade okumaları ve açık iade durum kontrolleri.' },
   KATALOG: { label: 'Katalog', hint: 'Ürün çekme, yayın doğrulaması, varyant arama.', detail: 'Ürün çekme, ürün yapısı aktarımı, gece yayın doğrulaması ve varyant arama.' },
-  ARKA_PLAN: { label: 'Arka Plan', hint: 'Uzlaştırma, soru, finans, kategori ve marka listeleri.', detail: 'Zamanlanmış diğer okumalar: uzlaştırmalar, müşteri soruları, finans, kategori ve marka listeleri, fatura süre takibi.' },
+  ARKA_PLAN: { label: 'Arka Plan', hint: 'Uzlaştırma, finans, kategori ve marka listeleri.', detail: 'Zamanlanmış diğer okumalar: uzlaştırmalar, finans, kategori ve marka listeleri, fatura süre takibi.' },
   ILK_CEKIM: { label: 'İlk Çekim', hint: 'Yeni bağlanan mağazanın ilk veri çekimi.' }
 }
 

@@ -19,8 +19,8 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   durum-taramasi  every platform's open-order status scans (priority 0 and above)
 //   iade            return reads (priority 0 and above)
 //   katalog         product catalogue reads, link checks and the picture archive (priority 0 and above)
-//   acil            any other job of priority 0..hot ceiling (reads a user started, the read-back of uncertain writes)
-//   arka-plan       everything else above the hot ceiling (reconciliations, reference lists, finance, questions)
+//   acil            any other job of priority 0..hot ceiling (customer questions, reads a user started, the read-back of uncertain writes)
+//   arka-plan       everything else above the hot ceiling (reconciliations, reference lists, finance)
 // The ids are Turkish and differ from the earlier lanes' ids on purpose: job_attempts.Lane holds both kinds around a switch.
 // Each lane's slots (DispatcherSettings): Reserved slots only that lane ever uses; a Share of the shared slots the lane is
 // served first on when it has work (lent while it is idle). WorkerLane.DefaultSlots is the two together.
@@ -177,7 +177,7 @@ public static class DispatcherLanes
         Bulk => "Toplu İşler",
         Webhooks => "Webhook",
         Writes => "Pazaryerine Yazma",
-        Urgent => "Elle Başlatılan Okuma",
+        Urgent => "Kısa Okuma",
         OrderReads => "Sipariş Okuma",
         StatusScans => "Durum Taraması",
         Returns => "İade",

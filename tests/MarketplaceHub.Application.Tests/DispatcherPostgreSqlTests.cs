@@ -734,7 +734,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             Add(MarketplaceJobTypes.OrderStatusSync, 0);
             Add(MarketplaceJobTypes.ReturnSync, 2);
             Add(MarketplaceJobTypes.ProductSync, 5, milliseconds: 800);
-            Add(MarketplaceJobTypes.QuestionSync, 3, index == 2 ? "blocked" : "success");
+            Add(MarketplaceJobTypes.QuestionSync, 2, index == 2 ? "blocked" : "success");
             Add(MarketplaceJobTypes.OrderReconciliation, 4, milliseconds: 600);
             Add(MarketplaceJobTypes.StockReconciliation, 4, milliseconds: 600);
             Add(MarketplaceJobTypes.TrendyolFinanceSync, 4, index == 3 ? "retry-once" : "success", 600);
