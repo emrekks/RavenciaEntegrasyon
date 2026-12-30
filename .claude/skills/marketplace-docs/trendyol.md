@@ -60,6 +60,8 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
+  From 15 January 2027 the service returns only claims of the last six months (Trendyol's announcement to its partners, Dec 2026; which date
+  it goes by is not said): an older one asked for by claimIds is missing from the answer, which does not mean it was deleted.
   `startDate`/`endDate` work on the claim's lastModifiedDate (offline docs `trendyol-api-son.md` getClaims parameter
   table, ~6822). A 404 on a bucket's page 0 is an empty bucket (Stage answers so, d9f341625; the docs list no
   WaitingFraudCheck status); a 404 on a later page fails the read with TRENDYOL_CLAIM_PAGE_NOT_FOUND (since 7 Dec 2026;

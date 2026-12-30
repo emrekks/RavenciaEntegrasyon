@@ -664,7 +664,7 @@ Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBU
 gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Geri almak: aynı yolla, `burst` (güvenli pay kalmaz: Hepsiburada'ya yol
 tıkanıp açılınca ya da ortak sayaç kısmen yanıtsızken 180'in biraz üstüne çıkılabilir; `even` iken çıkılmaz).
 
-Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose'un ve kodun varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
+Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose varsayılanı `on`, kodun kendi varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
 alanlarına verilir, okunmuş kategori alanı ve değer listeleri 24 saat ötekilere de yeter, 429'dan sonra herkes 30 dakika yarı hızla gider (ISLEYIS-KILAVUZU 2. bölüm, "Hepsiburada"). Geri almak: aynı yolla, `off`.
 
 ## Kiracı filtresi gölgesi
@@ -1632,7 +1632,7 @@ denetler.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`, `trendyol-old-returns`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
