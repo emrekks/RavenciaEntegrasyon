@@ -43,7 +43,8 @@ const largestChunkMaximumBytes = 350 * 1024
 // 24 Dec 2026, 3510 to 3540: owner-requested screens and the Sürüm Notları window, a lazy chunk; the first-visit budget is unchanged. 24 Dec 2026, 3540 to 3560: the variant stock table's edit mode and the day's owner-requested screens (3535.9 KiB measured with the table); the first-visit budget is unchanged.
 // 28 Dec 2026, 3560 to 3600: the packages and read paces of Admin Paneli (3568.4 KiB measured), in the lazy page only the platform administrator loads; the first-visit budget is unchanged.
 // 30 Dec 2026, 3600 to 3650: the store's own cost figures (3605.8 KiB measured) and a workspace's package and contact cards (3606.5 KiB measured), both in lazy chunks; the first-visit budget is unchanged.
-export const totalJsCeilingBytes = 3650 * 1024
+// 31 Dec 2026, 3650 to 3665: the firm window of Admin Paneli (3652.6 KiB measured), in the lazy chunk only the administrator loads; the first-visit budget is unchanged.
+export const totalJsCeilingBytes = 3665 * 1024
 
 export const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 
