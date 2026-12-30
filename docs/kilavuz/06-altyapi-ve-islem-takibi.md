@@ -812,6 +812,7 @@ _Son doğrulama: 9 Aralık 2026._
     Topluda bildirim açılınca (zilde ve İşlem Takibi › Bildirimler'de; `InvoiceRunDetails.cs` › `ReadAsync`, web `RunResults.tsx`) faturaların hepsi pazaryeri, sipariş numarası, tutar ve
     sonucuyla listelenir: Başarısız, Kontrol Gerekli, Sürüyor, Kapanan ve Başarılı düğmeleri sayılarıyla süzer, sorunlular önce gelir, ilk 10 satırdan sonrası "Hepsini Göster" ile açılır.
     Satırda Neden, Ne Yapmalı (4.4'teki açıklamanın aynısı), Fatura No, Kesim Zamanı ve Faturaya Git, İşe Git, Siparişe Git vardır; ekrandan fatura gönderilmez.
+    İşe Git, İşlem Takibi'nde o işin ayrıntı penceresini (Fatura Durumu ve hatasıyla) açar; pencere kapatılmışsa aynı bağlantı yeniden açar.
     Durum bildirimin yazıldığı andan değil faturanın bugünkü kaydından okunur: işlem bittikten sonra kesilip iletilen fatura "Sonradan Çözüldü" yazar ve ilk denemenin nedenini söyler, İşe Git onu kesen işi açar. Kenara alınan
     kayıtta siparişin yerine geçen faturası (yeni taslak ya da Eski Faturayı Kullan ile dönen eski fatura) anlatılır. Kapanan: iptal edilen, çözüldü işaretlenen, yerine manuel belge eklenen ve
     siparişi bütünüyle iptal ya da iade edildiği için gerekmeyen fatura.

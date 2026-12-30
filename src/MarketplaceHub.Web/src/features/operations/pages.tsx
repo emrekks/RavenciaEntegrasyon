@@ -4,7 +4,7 @@ import { lazyPage } from '../../shared/lazy-page'
 import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { hubApi, hubPoll, type Me } from '../../shared/api'
 import { RrLogo, RrPageSize } from '../../shared/ui/rr-components'
 import { ChoiceField, OpsFilterCard, SearchField, type FilterMenuGroup } from './filter-fields'
@@ -516,15 +516,19 @@ export function JobsPage({ me }: { me: Me }) {
   const lookupFailed = Boolean(lookupTerm) && lookup.isError
   const lookupItems = useMemo(() => lookupTerm ? lookup.data?.items ?? [] : [], [lookupTerm, lookup.data])
   const lookupIds = useMemo(() => new Set(lookupItems.map(job => job.id)), [lookupItems])
-  // A whole job id opens its detail once the lookup found it (once per term, so closing the drawer keeps it closed).
+  // A whole job id opens its detail once the lookup found it (once per visit, so closing the drawer keeps it closed; the same link
+  // pressed again, such as a notice's İşe Git, is a new visit and opens it again, while the page's own filters only replace the address).
+  const visit = useLocation().key
+  const pushed = useNavigationType() === 'PUSH'
   const openedLookup = useRef<string | null>(null)
+  useEffect(() => { if (pushed) openedLookup.current = null }, [visit, pushed])
   useEffect(() => {
     if (!lookupTerm || !isJobIdSearch(lookupTerm) || openedLookup.current === lookupTerm) return
     const job = lookupItems.find(item => item.id.toLowerCase() === lookupTerm.toLowerCase())
     if (!job) return
     openedLookup.current = lookupTerm
     setSelectedId(job.id)
-  }, [lookupTerm, lookupItems])
+  }, [lookupTerm, lookupItems, visit])
   const rawJobs = useMemo(() => {
     // A refetch can shift rows between pages while new jobs arrive, so a job is shown once; a looked-up job already in
     // a model row stays in that row.

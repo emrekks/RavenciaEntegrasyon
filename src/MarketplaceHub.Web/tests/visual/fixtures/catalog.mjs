@@ -414,7 +414,10 @@ function jobRows(items) {
   return rows
 }
 
+// The job of the n11 invoice E-Faturam refused in the bulk run notice (fixtures/monitoring.mjs): found by its id only, as İşe Git looks it up; the lists do not hold it.
+const refusedInvoiceJob = job({ id: '0190a1b2-0000-7000-8000-000000000016', connectionId: 'c-ef', jobType: 'INVOICE_SUBMIT', status: 'MANUAL_REVIEW', attemptCount: 1, createdAt: '2026-10-20T03:15:00+03:00', startedAt: '2026-10-20T03:15:04+03:00', completedAt: '2026-10-20T03:15:09+03:00', marketplace: 'Trendyol E-Faturam', errorCode: 'EFATURAM_REQUEST_REJECTED', errorSummary: 'E-Faturam fatura isteğini reddetti; hiçbir fatura kesilmedi.', correlationId: 'corr-5d20c7f1' })
 function jobsMatching(url) {
+  if (url.searchParams.get('search') === refusedInvoiceJob.id) return [refusedInvoiceJob]
   const query = url.searchParams
   let since = query.get('dateFrom') ?? query.get('since')
   // A clock far past the fixture's world (a preview in a live browser) would hide every job: no lower bound then.
@@ -446,7 +449,7 @@ function jobCounts({ url }) {
 
 const jobOrder = { orderId: 'o-1042', orderNumber: '10400000004', externalOrderId: '10400000004', status: 'SHIPPED', currency: 'TRY', netAmount: 2499.9, orderedAt: '2026-10-19T13:12:00+03:00', externalPackageId: 'PKG-3381920', cargoProvider: 'Trendyol Express', cargoTrackingNumber: '7280012345671', customerName: 'Elif Demir', lineCount: 2 }
 function jobDetail({ match }) {
-  const item = jobs.find(entry => entry.id === decodeURIComponent(match[1]))
+  const item = [...jobs, refusedInvoiceJob].find(entry => entry.id === decodeURIComponent(match[1]))
   if (!item) return undefined
   const attempts = Array.from({ length: item.attemptCount }, (_, index) => {
     const last = index === item.attemptCount - 1
@@ -461,7 +464,7 @@ function jobDetail({ match }) {
     relatedOrders: orderJob && !item.jobType.includes('SHIPMENT') ? [jobOrder, { ...jobOrder, orderId: 'o-1043', orderNumber: '10400000005', externalOrderId: '10400000005', status: 'CREATED', netAmount: 899, customerName: 'Mert Kaya', lineCount: 1, cargoTrackingNumber: null }] : [],
     scan: orderJob ? { mode: 'INCREMENTAL', label: 'Artımlı tarama', detail: 'Son başarılı taramadan bu yana değişen siparişler okunur.', window: '20.10.2026 09:13 – 09:28', plannedIntervalSeconds: 300, plannedIntervalLabel: '5 dakika', previousScheduledAt: '2026-10-20T09:23:00+03:00', actualIntervalLabel: '5 dakika' } : null,
     failureReasons: item.status === 'MANUAL_REVIEW' ? [{ key: 'MISSING_ATTRIBUTE', title: 'Zorunlu özellik eksik', description: 'Trendyol bu kategoride "Kumaş Tipi" özelliğini zorunlu tutuyor.', technicalDetail: 'CREATE_REJECTED: attributeId=1192 missing', affectedRecords: 3, sampleProductIds: ['p8'] }] : null,
-    invoice: item.jobType.includes('INVOICE') ? { invoiceId: 'inv-418', orderNumber: '10400000004', status: 'ISSUED', invoiceType: 'E_ARCHIVE', currency: 'TRY', payableTotal: 2499.9, invoiceNumber: 'RVN2026000418', externalPackageId: 'PKG-3381920' } : null
+    invoice: item === refusedInvoiceJob ? { invoiceId: 'inv-run-fixture-2-6', orderNumber: '221000006', status: 'REJECTED', invoiceType: 'E_ARCHIVE', currency: 'TRY', payableTotal: 1259.9, invoiceNumber: null, externalPackageId: null } : item.jobType.includes('INVOICE') ? { invoiceId: 'inv-418', orderNumber: '10400000004', status: 'ISSUED', invoiceType: 'E_ARCHIVE', currency: 'TRY', payableTotal: 2499.9, invoiceNumber: 'RVN2026000418', externalPackageId: 'PKG-3381920' } : null
   }
 }
 
