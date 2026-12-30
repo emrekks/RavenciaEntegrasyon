@@ -71,6 +71,17 @@ public static class InvoiceRunOutcomes
         _ => null
     };
 
+    /// <summary>
+    /// Why the first try of an invoice settled since had stopped: the reason's first sentence. What follows it tells what to do then
+    /// ("oluşmadıysa yeniden gönderebilirsiniz"), which is no longer true of an issued invoice. "T.C. kimlik" ends no sentence.
+    /// </summary>
+    public static string FirstTry(string reason)
+    {
+        for (var end = reason.IndexOf(". ", StringComparison.Ordinal); end > 0; end = reason.IndexOf(". ", end + 1, StringComparison.Ordinal))
+            if (!char.IsUpper(reason[end - 1])) return reason[..(end + 1)];
+        return reason;
+    }
+
     /// <summary>Why nothing is left to do for an invoice that was not issued, or was set aside.</summary>
     public static string? Settled(string outcome, NoInvoiceDueKind due) => outcome switch
     {

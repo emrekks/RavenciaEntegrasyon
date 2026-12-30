@@ -98,7 +98,7 @@ internal static class InvoiceRunDetails
 
     // Only a sentence of the reasons tables: a provider's own words or a bare code are İşlem Takibi's.
     private static string? FirstReason(string? code) =>
-        code is null ? null : InvoiceProblemNoticePolicy.Reasons.TryGetValue(code.Trim(), out var known) || JobErrorMessages.Messages.TryGetValue(code.Trim(), out known) ? known : null;
+        code is null ? null : InvoiceProblemNoticePolicy.Reasons.TryGetValue(code.Trim(), out var known) || JobErrorMessages.Messages.TryGetValue(code.Trim(), out known) ? InvoiceRunOutcomes.FirstTry(known) : null;
 
     private static bool IsOpen(Job job) => job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled;
 

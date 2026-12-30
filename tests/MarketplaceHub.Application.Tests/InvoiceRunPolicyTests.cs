@@ -149,4 +149,12 @@ public sealed class InvoiceRunPolicyTests
     [InlineData(InvoiceRunState.Unsettled, null, null, InvoiceRunOutcomes.Unknown)]
     public void The_opened_run_names_what_became_of_the_invoice(InvoiceRunState state, InvoiceStatus? status, string? code, string outcome) =>
         Assert.Equal(outcome, InvoiceRunOutcomes.Of(state, status, code));
+
+    // An invoice issued since: the first try's reason stays, its "yeniden gönderebilirsiniz" does not.
+    [Theory]
+    [InlineData("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "Sağlayıcıya gönderim sonucu alınamadı.")]
+    [InlineData("EFATURAM_REQUEST_REJECTED", "E-Faturam isteği reddetti.")]
+    [InlineData("EFATURAM_RECIPIENT_TAX_ID_INVALID", "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).")]
+    public void The_first_try_of_an_invoice_settled_since_says_only_why_it_stopped(string code, string told) =>
+        Assert.Equal(told, InvoiceRunOutcomes.FirstTry(InvoiceProblemNoticePolicy.Reasons[code]));
 }
