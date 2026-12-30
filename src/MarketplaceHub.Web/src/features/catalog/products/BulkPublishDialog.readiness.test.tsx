@@ -213,8 +213,9 @@ async function settle(rounds = 8) {
 
 const done = vi.fn()
 async function render(productIds: string[], connections = [connection], listRecords: unknown[] = [], window: { cardCount?: number; scope?: 'filter' } = {}) {
-  // The cards and "Eksikleri Gider" are chunks of their own; here they are there at once.
-  await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab')])
+  // The cards, "Eksikleri Gider" and a store's second check are chunks of their own; here they are there at once: settle() waits for
+  // the client's requests, not for a chunk, so on a busy machine a test read the card before its check had even begun.
+  await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab'), import('./bulk-publish-recheck')])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
