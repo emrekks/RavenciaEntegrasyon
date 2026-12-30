@@ -142,6 +142,7 @@ public static class ApiErrorCatalog
         new("PLATFORM_PACKAGE_NAME_TAKEN", 409, "Bu adla bir paket var; başka bir ad yazın."),
         new("PLATFORM_PACKAGE_NOT_FOUND", 404, "Paket ya da firma bulunamadı."),
         new("PLATFORM_PACKAGE_STALE", 412, "Paket başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin."),
+        new("PLATFORM_SUPPORT_OFF", 409, "Firmanın paneline girmek bu kurulumda kapalı."),
         new("PLATFORM_TENANT_BEING_DELETED", 409, "Bu çalışma alanı için kalıcı silme istendi ya da yapıldı."),
         new("PLATFORM_TENANT_CLOSED", 409, "Bu çalışma alanı kapalı; önce Aktif Et, sonra sahip atayın."),
         new("PLATFORM_TENANT_CODE_TAKEN", 409, "Bu kısa ad kullanılıyor; başka bir kısa ad yazın."),
