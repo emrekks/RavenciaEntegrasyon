@@ -180,7 +180,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 
 - **Genel Bakış**: Kimlik Bilgisi, Son Doğrulama, **Pazaryerine Yazma** özeti ("Otomatik: … · Manuel: …"), **Akış
   Sağlığı** (güncel akış / toplam), **Dikkat İsteyenler** (gecikmiş, hatalı ya da ilerlemeyen akışlar ve sahibin onayını
-  ya da kararını bekleyen kontrol). Test bağlantısında üçüncü kutu "Test Ortamı İşlemleri: Hazır / Bloke" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
+  ya da kararını bekleyen kontrol). Bekleyen Stok ve Fiyat Gönderimi, pazaryerinin yanıtını bekleyen bir stok ya da fiyat gönderimi sürerken
+  sırasını bekler; bu süre gecikme sayılmaz, hata ve yarım saati aşan bekleme sayılır (`ConnectionSyncPolicies.cs` › `SyncPoliciesAsync`). Test bağlantısında üçüncü kutu "Test Ortamı İşlemleri: Hazır / Bloke" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 - **Veri Eşitleme**: zamanlanmış akışlar tablosu (Akış · Durum · Son Başarılı · Açık/Kapalı anahtarı), filtre çipleri
   Tümü / Dikkat / Bekleyen / Kapalı, grup başına "Tümünü Aç/Kapat" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Akışın adına
   tıklayınca sıklık penceresi açılır: **Otomatik Çalışma**, **Kontrol Sıklığı**, **Tekrar Payı**, **Seyrekleşme /

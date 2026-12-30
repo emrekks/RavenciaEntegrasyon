@@ -1,20 +1,17 @@
 import type { BellKind } from '../shared/notification-kind'
 
-// The menu's box, İşlem Takibi's "!", the panel's "i" and list, drawn on a 16 px grid: the main set is drawn on 24, and at 16 px on a
-// 100% screen its 1.33 px lines fall between two pixels and turn grey (owner, 30 Dec 2026: "hd durmuyor"). Here a line stands on a
-// pixel: straight 1.5 px lines at .5, the 2 px stems at whole numbers.
-// Its strokes are CSS (notification-panel.css), a glyph is its lines and its 2 px stem: the bell's chunk is close to its size budget.
-const ring = 'M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13'
-const glyphs: Record<BellKind | 'ALL', [lines: string, stem?: string]> = {
-  ALL: ['M6 3.5h8.5M6 7.5h8.5M6 11.5h8.5M2.5 3.5h.01M2.5 7.5h.01M2.5 11.5h.01'],
-  PROBLEM: [ring, 'M8 5v3.2M8 11h.01'],
-  ORDER: ['M6.75 1.9a1.5 1.5 0 0 1 1.5 0l4.5 2.55a1.5 1.5 0 0 1 .75 1.3v4.5a1.5 1.5 0 0 1-.75 1.3l-4.5 2.55a1.5 1.5 0 0 1-1.5 0l-4.5-2.55a1.5 1.5 0 0 1-.75-1.3v-4.5a1.5 1.5 0 0 1 .75-1.3z'
-    + 'M7.5 14.2V8M1.8 4.9 7.5 8l5.7-3.1M4.5 3.2l5.8 3.2'],
-  INFO: [ring, 'M8 8v3M8 5h.01']
+// The menu's box, İşlem Takibi's "!", the panel's "i" and list, drawn on a 16 px grid (owner, 30 Dec 2026: "hd durmuyor", then "1920 de
+// hala bi tırtıklı"). Every line is 2 px and its edges stand on whole pixels: Windows draws them with the graphics card, which breaks a
+// 1.5 px line of a 100% screen into steps. So little detail that 16 px holds it. The strokes are CSS (notification-panel.css).
+const ring = 'M8 1a7 7 0 1 1 0 14 7 7 0 0 1 0-14z'
+const glyphs: Record<BellKind | 'ALL', string> = {
+  ALL: 'M1 3h2M5 3h10M1 8h2M5 8h10M1 13h2M5 13h10',
+  PROBLEM: `${ring}M8 4v5M8 10v2`,
+  ORDER: 'M8 1.2l6 3.3v7l-6 3.3-6-3.3v-7zM2 4.5 8 8l6-3.5M8 8v6.8',
+  INFO: `${ring}M8 4v2M8 7v5`
 }
 
+export const BellGlyph = ({ lines }: { lines: string }) => <svg className="rv-bell-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={lines} /></svg>
+
 /** One icon per kind, on its tab and on its rows. */
-export function BellKindIcon({ kind }: { kind: BellKind | 'ALL' }) {
-  const [lines, stem] = glyphs[kind]
-  return <svg className="rv-bell-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={lines} />{stem && <path d={stem} />}</svg>
-}
+export const BellKindIcon = ({ kind }: { kind: BellKind | 'ALL' }) => <BellGlyph lines={glyphs[kind]} />

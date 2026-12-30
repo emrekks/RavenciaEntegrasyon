@@ -6,5 +6,5 @@ const files = Object.keys(import.meta.glob('../../public/platforms/tile/*.webp',
 // NotificationRow asks for these by name (srcSet): a marketplace added without them would show a broken logo in the bell.
 it.each(['N11', 'PTTAVM', 'PAZARAMA', 'TRENDYOL', 'HEPSIBURADA', 'SHOPIFY'])('has the bell tile sizes of the %s logo', code => {
   const name = platformLogoSource(code)!.split('/').pop()!.replace('.webp', '')
-  for (const size of [36, 45, 54, 72]) expect(files).toContain(`${name}-${size}.webp`)
+  for (const size of [40, 50, 60, 80]) expect(files).toContain(`${name}-${size}.webp`)
 })
