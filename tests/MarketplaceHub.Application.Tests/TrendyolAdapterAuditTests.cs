@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -478,6 +479,62 @@ public sealed class TrendyolAdapterAuditTests
         var second = await Client(handler).PollClaimsByStatusAsync(Account(), window, new MarketplaceHub.Application.AdapterPageRequest(first.Value.NextCursor, 1), CancellationToken.None);
         Assert.False(second.IsSuccess);
         Assert.Equal(("TRENDYOL_CLAIM_PAGE_NOT_FOUND", MarketplaceHub.Application.AdapterErrorClass.NotFound, 404), (second.Error!.Code, second.Error.Class, second.Error.HttpStatus));
+    }
+
+    // Incident 30 Dec 2026: read page by page the brand list took an hour and was cut at the job's 60 minute limit. The pages after
+    // the first are asked for four at a time; what is read is the list a page-by-page read gives, and never one with a hole.
+    [Theory]
+    [InlineData(1, 0)] // the list ends on a full page: page 1 is the empty one
+    [InlineData(4, 1)]
+    [InlineData(5, 0)]
+    [InlineData(9, 2)]
+    public async Task BrandPagesAfterTheFirstAreReadTogetherAndGiveTheWholeList(int fullPages, int onLastPage)
+    {
+        const int size = 3;
+        var brands = Enumerable.Range(1, (fullPages * size) + onLastPage).ToArray();
+        var handler = new UrlStatusStream(url => (HttpStatusCode.OK, BrandBody(brands.Skip(BrandPageOf(url) * size).Take(size))));
+
+        var (read, error, calls) = await ReadBrandListAsync(handler);
+
+        Assert.Null(error);
+        Assert.Equal(brands.Select(id => id.ToString(CultureInfo.InvariantCulture)), read);
+        // Page 0 alone, then four pages a call until the empty page (or the one after the short page).
+        var pages = fullPages + 1 + (onLastPage > 0 ? 1 : 0);
+        Assert.InRange(calls, 1, 1 + (int)Math.Ceiling((pages - 1) / (double)TrendyolHttpClient.BrandPagesAtOnce));
+    }
+
+    [Fact]
+    public async Task ABrandPageThatFailsOrLeavesAHoleFailsTheReadAndOneAskedPastTheEndDoesNot()
+    {
+        const int size = 3;
+        static IEnumerable<int> Full(int page) => Enumerable.Range((page * size) + 1, size);
+
+        var failed = await ReadBrandListAsync(new UrlStatusStream(url => BrandPageOf(url) == 3 ? (HttpStatusCode.BadRequest, "{}") : (HttpStatusCode.OK, BrandBody(BrandPageOf(url) < 6 ? Full(BrandPageOf(url)) : []))));
+        Assert.NotNull(failed.Error);
+
+        var hole = await ReadBrandListAsync(new UrlStatusStream(url => (HttpStatusCode.OK, BrandBody(BrandPageOf(url) == 2 ? Full(2).Take(1) : BrandPageOf(url) < 6 ? Full(BrandPageOf(url)) : []))));
+        Assert.Equal(TrendyolReferencePaging.InconsistentCode, hole.Error?.Code);
+
+        var pastTheEnd = await ReadBrandListAsync(new UrlStatusStream(url => BrandPageOf(url) > 2 ? (HttpStatusCode.BadRequest, "{}") : (HttpStatusCode.OK, BrandBody(BrandPageOf(url) < 2 ? Full(BrandPageOf(url)) : []))));
+        Assert.Null(pastTheEnd.Error);
+        Assert.Equal(6, pastTheEnd.Read.Count);
+    }
+
+    private static int BrandPageOf(string url) => int.Parse(System.Text.RegularExpressions.Regex.Match(url, @"product/brands\?page=(\d+)&size=2000$").Groups[1].Value, CultureInfo.InvariantCulture);
+    private static string BrandBody(IEnumerable<int> ids) => "{\"brands\":[" + string.Join(',', ids.Select(id => $"{{\"id\":{id},\"name\":\"Brand {id}\"}}")) + "]}";
+
+    private static async Task<(List<string> Read, MarketplaceHub.Application.AdapterError? Error, int Calls)> ReadBrandListAsync(HttpMessageHandler handler)
+    {
+        var read = new List<string>();
+        string? cursor = null;
+        for (var calls = 1; ; calls++)
+        {
+            var result = await Client(handler).ReadBrandPagesAsync(Account(), new(cursor, 2_000), CancellationToken.None);
+            if (!result.IsSuccess) return (read, result.Error, calls);
+            read.AddRange(result.Value!.Items.Select(item => item.ExternalId));
+            if (!result.Value.HasMore) return (read, null, calls);
+            cursor = result.Value.NextCursor;
+        }
     }
 
     private sealed class UrlStatusStream(Func<string, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler

@@ -775,7 +775,9 @@ atlanır; seçilen değer şablon olur) (`mapping-conflict-unify.ts` › `planUn
 
 **Referans listeleri indirme**: `{PLATFORM}_REFERENCE_SYNC` işiyle salt okunur: kategoriler, markalar, kategori alanları,
 alan değerleri. Zamanlayıcı günde bir çalışır; son 24 saatte alınmış liste yeniden okunmaz. **Marka listesi yalnız
-Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Alan ve
+Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Trendyol'un marka
+listesi (836 bin marka, sayfada 200) ilk sayfadan sonra dörder sayfa birlikte okunur (`TrendyolHttpClient.Catalog.cs` › `ReadBrandPagesAsync`);
+okuma yarıda kesilirse baştan başlar. Alan ve
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
 **Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste

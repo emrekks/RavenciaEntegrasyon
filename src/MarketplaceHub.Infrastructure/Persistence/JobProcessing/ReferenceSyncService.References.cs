@@ -9,7 +9,8 @@ internal sealed partial class ReferenceSyncService
 {
     // ISLEYICI-11 (16 Nov 2026): reference pages in one read, guards against a list that never ends with empty pages
     // (the item limits never fill then). 1,000 items a page reach MaxReferenceItems in 500 pages, 2,000 brands a page
-    // MaxBrandReferenceItems in 1,000.
+    // MaxBrandReferenceItems in 1,000. A page here is one answer of the adapter: Trendyol's holds several of the
+    // marketplace's brand pages (TrendyolHttpClient.ReadBrandPagesAsync).
     internal const int ReferencePageCap = 2_000;
     internal const int BrandReferencePageCap = 5_000;
     private static readonly PageGuard BrandReferencePageGuard = new(MaxPages: BrandReferencePageCap, StopOnRepeatedCursor: true);
