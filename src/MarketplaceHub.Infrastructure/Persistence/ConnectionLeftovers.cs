@@ -58,10 +58,15 @@ public static class ConnectionLeftovers
         using var part = db.ServeTenant(tenantId);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status == DeletedStatus, cancellationToken)) return false;
+        // The typed cost figures (at most one row) go as a tracked delete: reports are worked out with them, so the save steps run.
+        if (await db.StoreCostFigures.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken) is { } figures)
+        {
+            db.StoreCostFigures.Remove(figures);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.store_claims WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
-            DELETE FROM integration.store_cost_figures WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.platform_capabilities WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.connection_sync_policies WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.full_stock_reconcile_schedules WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
