@@ -66,6 +66,15 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             && policies.Any(x => x.ResourceType == "ORDER_LIFECYCLE" && x.Enabled)
             && !await ScheduledJobProducer.OpenPackagesExistAsync(db, tenantId, id, cancellationToken);
         var retiredStockOn = policies.Any(x => x.Enabled && ScheduledJobProducer.IsRetiredStockPolicy(x.ResourceType));
+        // The stock retry is not queued while a stock or price job of the connection is open (ScheduledJobProducer: one job of a lane at a
+        // time), so it waits behind a send the marketplace has not answered yet. Live 31 Dec 2026: such a send took 5 minutes, the retry
+        // began 6 minutes after its turn and the card said "1 akış gecikti" (gaps over 18 minutes: 17 in 14 days, 25 minutes at most).
+        var openJobTypes = policies.Any(x => x.ResourceType == ScheduledJobProducer.StockRetryPolicy)
+            ? await db.IntegrationJobs.AsNoTracking().ExcludingInlineRuns()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == id && openJobStatuses.Contains(x.Status))
+                .Select(x => x.JobType).Distinct().ToListAsync(cancellationToken)
+            : [];
+        var stockLaneBusy = openJobTypes.Any(x => MarketplaceSyncExecutionLock.GroupFor(x) == MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.StockReconciliation));
         var referenceResources = ScheduledJobProducer.ScheduledReferenceResources(connection.PlatformCode);
         var coverageInputs = new CoverageInputs(
             connection.PlatformCode == PlatformCodes.Trendyol && policies.Any(x => x.ResourceType == "FINANCE")
@@ -104,6 +113,9 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             // A write policy is a permission switch, not a scheduled read: it has no cursor to judge.
             if (MarketplaceExternalWritePolicies.IsPermissionPolicy(x.ResourceType)) health = "PERMISSION";
             else if (inputs.StockReconcileHeld && ScheduledJobProducer.IsStockReconcilePolicy(x.ResourceType)) health = "PAUSED_WRITES_OFF";
+            // Waiting for its turn, not late. Only the age is excused, up to the OFFLINE limit: a failed run and a lane that never frees still show.
+            else if (stockLaneBusy && x.ResourceType == ScheduledJobProducer.StockRetryPolicy && cursor is { ConsecutiveFailureCount: 0, LastFailedCount: 0 }
+                && health is "DELAYED" or "DEGRADED") health = "HEALTHY";
             // The open-return scan is not queued while no claim is open (ScheduledJobProducer): held, not late.
             else if (x.ResourceType == "RETURN_LIFECYCLE" && x.Enabled && !inputs.HasOpenReturns && (cursor?.ConsecutiveFailureCount ?? 0) == 0) health = "PAUSED_NO_OPEN_RETURNS";
             else if (x.ResourceType == "ORDER_LIFECYCLE" && lifecycleWaitsForPackages && (cursor?.ConsecutiveFailureCount ?? 0) == 0) health = "PAUSED_NO_OPEN_PACKAGES";
