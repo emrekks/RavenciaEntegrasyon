@@ -1632,7 +1632,7 @@ denetler.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `read-paces`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
@@ -1964,6 +1964,6 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3600 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
+  durumda 3650 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
   korur ya da düşürür; 240, 450, 460, 350 ve 3600 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

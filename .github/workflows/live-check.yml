@@ -22,7 +22,7 @@ on:
       query:
         description: "sql: which checked-in query (.github/live-checks)"
         type: choice
-        options: [hepsiburada-update-count, jobs-by-status, low-stock, open-issues, platform-administrators, shopify-payments, store-claims, tenant-links, tenant-names]
+        options: [hepsiburada-update-count, jobs-by-status, low-stock, open-issues, platform-administrators, read-paces, shopify-payments, store-claims, tenant-links, tenant-names]
         default: jobs-by-status
 
 permissions:
