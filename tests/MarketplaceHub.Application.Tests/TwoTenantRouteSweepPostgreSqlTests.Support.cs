@@ -21,7 +21,9 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests
     private static readonly string[] ClosedReads =
     [
         "GET /api/v1/auth/invitations/", "GET /api/v1/auth/security-status", "GET /api/v1/auth/sessions",
-        "GET /api/v1/platform/contact/", "GET /api/v1/platform/notifications/", "GET /api/v1/platform/packages", "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "GET /api/v1/platform/tenants/{id:guid}/export",
+        "GET /api/v1/platform/contact/", "GET /api/v1/platform/notifications/", "GET /api/v1/platform/packages",
+        "GET /api/v1/platform/queue/lanes", "GET /api/v1/platform/queue/order-latency", "GET /api/v1/platform/queue/quota", "GET /api/v1/platform/queue/states",
+        "GET /api/v1/platform/queue/types", "GET /api/v1/platform/queue/types/failures", "GET /api/v1/release-notes/owner", "GET /api/v1/settings/offsite-backup/", "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "GET /api/v1/platform/tenants/{id:guid}/export",
         "GET /api/v1/connections/{id:guid}/instant-notifications", "GET /api/v1/connections/{id:guid}/n11-shipment-templates", "GET /api/v1/orders/{id:guid}/finance", "GET /api/v1/returns/{id:guid}/audits",
         "GET /api/v1/returns/{id:guid}/rejection-reasons", "GET /api/v1/returns/{id:guid}/return-shipment-companies", "GET /api/v1/shipments/{id:guid}/changeable-cargo-companies",
         "GET /api/v1/connections/full-stock-reconcile/preview.xlsx", "GET /api/v1/jobs/{id:guid}/changes/export.xlsx", "GET /api/v1/jobs/{id:guid}/read-records/export.xlsx",
@@ -43,7 +45,8 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests
                     using var response = await session.SendAsync(new HttpRequestMessage(HttpMethod.Get, Address("GET", pattern, endpoint, id)));
                     var body = await response.Content.ReadAsByteArrayAsync();
                     output.WriteLine($"{pattern} {(int)response.StatusCode} {(response.IsSuccessStatusCode ? "" : Beginning(body))}");
-                    if (Encoding.UTF8.GetString(body).Contains(SupportSessionMiddleware.RefusedCode, StringComparison.Ordinal)) closed.Add($"GET {pattern}");
+                    // The server's own pages (its backup, the release notes) are closed by their own gate.
+                    if (new[] { SupportSessionMiddleware.RefusedCode, "PERMISSION_DENIED" }.Any(Encoding.UTF8.GetString(body).Contains)) closed.Add($"GET {pattern}");
                     // What only the installation's own workspace has is the firm's own refusal (HostWorkspace).
                     else if ((int)response.StatusCode is >= 500 or 401 or 403 && !Encoding.UTF8.GetString(body).Contains("HOST_WORKSPACE_ONLY", StringComparison.Ordinal)) problems.Add($"{pattern}: {(int)response.StatusCode} {Beginning(body)}");
                     if (Contents(body).Any(text => text.Contains(OtherMark, StringComparison.OrdinalIgnoreCase))) seen++;
