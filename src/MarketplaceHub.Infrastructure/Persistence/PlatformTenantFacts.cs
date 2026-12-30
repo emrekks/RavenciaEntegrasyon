@@ -142,15 +142,20 @@ internal sealed class PlatformTenantFacts
         var seen = db.IntegrationJobs.AsNoTracking().Where(SeenMarks.Expand((IntegrationJob job) => SeenMarks.JobSeen(db, job)));
         var lines = db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && stores.Contains(line.ConnectionId) && line.CreatedAt >= since
             && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == line.VariantId) && !seen.Any(job => job.TenantId == tenantId && job.Id == line.JobId));
-        var stock = await PriceStockRefusals.OfStock(db, lines).Select(line => new { line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, true, false) }).ToListAsync(cancellationToken);
-        var price = await PriceStockRefusals.OfPrice(db, lines).Select(line => new { line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, false, true) }).ToListAsync(cancellationToken);
+        var stock = await PriceStockRefusals.OfStock(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, true, false) }).ToListAsync(cancellationToken);
+        var price = await PriceStockRefusals.OfPrice(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, false, true) }).ToListAsync(cancellationToken);
         var rows = stock.Concat(price).ToList();
         if (rows.Count == 0) return new([], new HashSet<Guid>());
-        // A line of the same send that failed without a refusal, or whose answer never came, is told by the send's own failure.
+        // A line of the same send that these rows do not tell keeps the send's own failure: one that failed without a refusal, one whose answer never came,
+        // and one refused at a value the marketplace already held (nothing changed, so no row) whose size it has not taken since.
         var jobs = rows.Select(row => row.JobId).ToHashSet();
-        var jobIds = jobs.ToArray();
+        var (jobIds, told, taken) = (jobs.ToArray(), rows.Select(row => row.Id).Distinct().ToArray(), OpenJobFailures.TakenResults);
         string[] unanswered = [PriceStockSendResults.Failed, PriceStockSendResults.Unknown];
-        jobs.ExceptWith(await db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && jobIds.Contains(line.JobId) && unanswered.Contains(line.Result)).Select(line => line.JobId).Distinct().ToListAsync(cancellationToken));
+        jobs.ExceptWith(await db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && jobIds.Contains(line.JobId)
+                && (unanswered.Contains(line.Result) || line.Result == PriceStockSendResults.Rejected && !told.Contains(line.Id)
+                    && !db.PriceStockSendLogs.Any(later => later.TenantId == tenantId && later.ConnectionId == line.ConnectionId && later.VariantId == line.VariantId && later.CreatedAt > line.CreatedAt
+                        && taken.Contains(later.Result))))
+            .Select(line => line.JobId).Distinct().ToListAsync(cancellationToken));
         var perVariant = OperationalProblems.VariantKinds;
         var listed = (await OperationalProblems.Records(db, tenantId).Where(issue => issue.Status != IssueStatus.Resolved && perVariant.Contains(issue.Kind) && issue.ConnectionId != null && issue.Subject != null)
                 .Select(issue => new { issue.ConnectionId, issue.Subject }).ToListAsync(cancellationToken))

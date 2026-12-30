@@ -221,6 +221,12 @@ public sealed class SignInThrottleTests
         throttle.Clear(user);
         Assert.False(throttle.IsAccountUnderAttack(user));
         Assert.True(throttle.HasFailedRecently(user, "198.51.100.3"));
+
+        // One short of an attack: the owner's next slip does not hold them back with nothing shown.
+        for (var failure = 1; failure < SignInThrottle.AccountFailuresPerWindow; failure++) throttle.RegisterFailure(user, $"198.51.100.{failure}");
+        throttle.Clear(user);
+        throttle.RegisterFailure(user, "198.51.100.3");
+        Assert.False(throttle.IsAccountUnderAttack(user));
     }
 
     [Fact]

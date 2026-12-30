@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +22,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
         {
             Reads(db, firm, now);
             var billing = new Billing(db, firm);
-            // Returned or cancelled after it was issued: it needs a correction. Refused, with nothing issued: it needs none.
+            // Returned after it was issued: it needs a correction. Refused, with nothing issued: it needs none. A cancelled order is only in İptaller.
             billing.Sale("returned-issued", InvoiceStatus.AdjustmentRequired, issued: true, returned: true);
             billing.Sale("cancelled-issued", InvoiceStatus.AdjustmentRequired, issued: true, cancelled: true);
             billing.Sale("returned-refused", InvoiceStatus.Rejected, returned: true);
@@ -33,7 +34,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             billing.Sale("marked-old-known", InvoiceStatus.Rejected, mark: refused + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix, oldFound: true);
         });
         var line = Assert.Single((await JudgeAsync(firm)).Problems);
-        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 4), (line.Kind, line.Count));
+        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 3), (line.Kind, line.Count));
     }
 
     // A refused size takes only the failure of its own send with it, and the workspace's "Görüldü" takes both.
@@ -67,6 +68,43 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
         await InFirm(firm, db => db.IntegrationJobAcknowledgements.AddRange(new[] { partly, mixed }.Select(job =>
             new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, JobId = job, AcknowledgedByUserId = firm.Owner, AcknowledgedAt = now })));
         Assert.Equal([("SENDS_FAILED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+    }
+
+    // Pazarama takes price and stock in two requests and names the one it refused.
+    [PostgreSqlFact]
+    public async Task ARefusalThatNamesItsValueIsToldForThatValueAlone()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            foreach (var (size, code) in new[] { ("S0", PazaramaBatchMapper.PriceRejected), ("S1", PazaramaBatchMapper.PriceRejected), ("S2", PazaramaBatchMapper.StockRejected) })
+                Sent(db, firm, Variant(db, firm.Tenant, size), now.AddHours(-1), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: code);
+        });
+        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+        await InFirm(firm, db => Sent(db, firm, Variant(db, firm.Tenant, "S3"), now.AddHours(-1), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: PazaramaBatchMapper.PriceAndStockRejected));
+        Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 2)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+    }
+
+    // Refused at the value the marketplace already held: no changed value to tell it by, so its send is told, until the size is taken.
+    [PostgreSqlFact]
+    public async Task ARefusedLineThatChangedNothingLeavesItsSendTold_UntilTheSizeIsTaken()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        var same = Guid.Empty;
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            var send = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", Secret, now.AddHours(-2));
+            same = Variant(db, firm.Tenant, "S1");
+            Sent(db, firm, Variant(db, firm.Tenant, "S0"), now.AddHours(-2), PriceStockSendResults.Rejected, price: (100, 90), job: send);
+            Sent(db, firm, same, now.AddHours(-2), PriceStockSendResults.Rejected, stock: (5, 5), price: (100, 100), job: send);
+        });
+        Assert.Equal([("PRICE_REJECTED", 1), ("SENDS_FAILED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+        await InFirm(firm, db => Sent(db, firm, same, now.AddHours(-1), PriceStockSendResults.Unchanged, stock: (5, 5), price: (100, 100)));
+        Assert.Equal([("PRICE_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
     }
 
     [PostgreSqlTheory]

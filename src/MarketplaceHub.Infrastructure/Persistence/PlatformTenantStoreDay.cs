@@ -18,8 +18,7 @@ public sealed class PlatformTenantStoreDay(IServiceScopeFactory scopes, TimeProv
         var platform = await PlatformTenantService.Stores(db, tenantId).Where(store => store.Id == connectionId).Select(store => store.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (platform is null) return null;
         var start = ReturnQueryService.IstanbulDayStart(timeProvider.GetUtcNow());
-        var answered = PriceStockRefusals.Answered;
-        var lines = db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && line.ConnectionId == connectionId && line.CreatedAt >= start && answered.Contains(line.Result));
+        var lines = db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && line.ConnectionId == connectionId && line.CreatedAt >= start);
         return new(
             await db.Orders.AsNoTracking().CountAsync(order => order.TenantId == tenantId && order.ConnectionId == connectionId && order.OrderedAt >= start, cancellationToken),
             await db.ReturnClaims.AsNoTracking().CountAsync(claim => claim.TenantId == tenantId && claim.ConnectionId == connectionId && claim.RequestedAt >= start, cancellationToken),
@@ -27,8 +26,8 @@ public sealed class PlatformTenantStoreDay(IServiceScopeFactory scopes, TimeProv
                 : await db.MarketplaceQuestions.AsNoTracking().CountAsync(question => question.TenantId == tenantId && question.ConnectionId == connectionId && question.CreatedAt >= start, cancellationToken),
             await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && job.ConnectionId == connectionId && ProductSends.Contains(job.JobType)
                 && job.Status == JobStatus.Succeeded && job.CompletedAt >= start, cancellationToken),
-            await SizesAsync(PriceStockRefusals.StockChanged(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfStock(db, lines), cancellationToken),
-            await SizesAsync(PriceStockRefusals.PriceChanged(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfPrice(db, lines), cancellationToken),
+            await SizesAsync(PriceStockRefusals.StockAnswered(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfStock(db, lines), cancellationToken),
+            await SizesAsync(PriceStockRefusals.PriceAnswered(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfPrice(db, lines), cancellationToken),
             await db.MarketplaceDeliveryStates.AsNoTracking().CountAsync(state => state.TenantId == tenantId && state.ConnectionId == connectionId && state.Status == PlatformTenantFacts.DeliveredState && state.CompletedAt >= start, cancellationToken)
                 + await db.ManualOrderInvoiceDeliveryStates.AsNoTracking()
                     .CountAsync(state => state.TenantId == tenantId && state.ConnectionId == connectionId && state.Status == PlatformTenantFacts.DeliveredState && state.CompletedAt >= start, cancellationToken));
@@ -38,6 +37,5 @@ public sealed class PlatformTenantStoreDay(IServiceScopeFactory scopes, TimeProv
 }
 
 // New orders, returns and questions of the day; product sends completed; the sizes whose stock or price the marketplace answered, and those it refused of
-// them and has not taken since; invoices the
-// marketplace has. Questions: null on a marketplace whose questions the panel does not read.
+// them and has not taken since; invoices the marketplace has. Questions: null on a marketplace whose questions the panel does not read.
 public sealed record PlatformStoreDayView(int Orders, int Returns, int? Questions, int Products, int StockSent, int StockRejected, int PriceSent, int PriceRejected, int Invoices);

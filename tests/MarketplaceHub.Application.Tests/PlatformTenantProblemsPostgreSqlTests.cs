@@ -260,6 +260,8 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             Sent(db, firm, second, today.AddTicks(20), PriceStockSendResults.Applied, stock: (5, 3));
             Sent(db, firm, Variant(db, firm.Tenant, "S2"), today, PriceStockSendResults.Submitted, stock: (5, 4), price: (100, 90));
             Sent(db, firm, Variant(db, firm.Tenant, "S3"), today, PriceStockSendResults.Unknown, stock: (5, 4));
+            // Refused by Trendyol for its price: its stock was neither written nor refused.
+            Sent(db, firm, Variant(db, firm.Tenant, "S4"), today, PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: TrendyolPriceRefusal.Code);
             Succeeded(db, firm, MarketplaceJobTypes.ProductUpdate, today);
         });
         await InFirm(other, db => Question(db, other, now));
@@ -267,7 +269,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         using (client)
         {
             var day = await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{firm.Tenant}/stores/{firm.Store}/today");
-            Assert.Equal([0, 0, 2, 1, 2, 0, 1, 1, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "stockRejected", "priceSent", "priceRejected", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
+            Assert.Equal([0, 0, 2, 1, 2, 0, 2, 2, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "stockRejected", "priceSent", "priceRejected", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
             using var foreign = await client.GetAsync($"{Tenants}/{firm.Tenant}/stores/{other.Store}/today");
             Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         }

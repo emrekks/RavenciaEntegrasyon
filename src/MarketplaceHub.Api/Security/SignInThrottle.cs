@@ -109,8 +109,8 @@ public sealed class SignInThrottle(TimeProvider time) : ISignInBlocks
     }
 
     // The platform administrator's "Kilidi Aç": the blocks that run now end, on every network of the account. What was counted stays: the next block of a
-    // network is still twice its last one, and a network that failed is still held back when the account is under attack again. While it is under attack
-    // now, that count goes too: the owner's own network, which failed, could not try otherwise.
+    // network is still twice its last one, and a network that failed is still held back when the account comes under attack again. The account's own
+    // count starts anew, reached or not: with it one more slip would hold the owner's network, which failed, back again with no block to show for it.
     public void Clear(Guid userId)
     {
         foreach (var (key, entry) in entries)
@@ -118,7 +118,7 @@ public sealed class SignInThrottle(TimeProvider time) : ISignInBlocks
             if (key.UserId != userId) continue;
             lock (entry) (entry.BlockedUntil, entry.Failures) = (null, 0);
         }
-        if (IsAccountUnderAttack(userId)) accountWindows.TryRemove(userId, out _);
+        accountWindows.TryRemove(userId, out _);
     }
 
     public static TimeSpan BlockLength(int block)

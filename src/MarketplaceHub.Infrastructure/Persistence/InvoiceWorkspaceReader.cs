@@ -247,14 +247,14 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         return await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, timeProvider.GetUtcNow(), includeCustomerName: false, cancellationToken, packageIds);
     }
 
-    // The rows of the named packages whose invoice is a problem nobody marked as settled: İncelenecekler's, and İptaller's of an order cancelled after
-    // its invoice, where the row says so too.
+    // The rows of the named packages that İncelenecekler lists for a problem of their invoice and nobody marked as settled. A cancelled package or order is
+    // never among them (MatchesWorkspaceTab): it is only in İptaller, where no mark can be made.
     internal async Task<IReadOnlyList<WorkspaceCandidate>> OpenProblemsAsync(Guid tenantId, IReadOnlyCollection<Guid> packageIds, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var connections = await ReadWorkspaceConnectionsAsync(tenantId, cancellationToken);
         if (connections.Count == 0 || packageIds.Count == 0) return [];
-        return [.. (await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, now, includeCustomerName: false, cancellationToken, packageIds, includeCancelled: true))
-            .Where(row => !row.OutsideLists && !row.NeedsNoInvoice && WorkspaceProblem(row) is not null && !IsReviewMarked(row))];
+        return [.. (await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, now, includeCustomerName: false, cancellationToken, packageIds))
+            .Where(row => !row.CancelledRow && !row.NeedsNoInvoice && WorkspaceProblem(row) is not null && !IsReviewMarked(row))];
     }
 
     private async Task<IReadOnlyList<WorkspaceCandidate>> ReadWorkspaceCandidateBatchAsync(
