@@ -234,7 +234,7 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
     // workspace's. A workspace that came first keeps all of its connections to the store.
     private static IQueryable<StoreClaim> Clashes(AppDbContext db)
     {
-        var claims = db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.Clashes").AsNoTracking();
+        var claims = db.StoreClaims.AcrossTenants("StoreClaim@StoreClaims.SettleAsync", "StoreClaim@StoreClaims.UsedElsewhereAsync").AsNoTracking();
         var live = claims.Where(x => db.PlatformConnections.Any(c => c.TenantId == x.TenantId && c.Id == x.ConnectionId && c.Status != ConnectionStatus.Deleted));
         return claims.Where(mine => live.Any(other => other.Fingerprint == mine.Fingerprint && other.TenantId != mine.TenantId
             && (other.ClaimedAt < mine.ClaimedAt || (other.ClaimedAt == mine.ClaimedAt && other.ConnectionId < mine.ConnectionId))

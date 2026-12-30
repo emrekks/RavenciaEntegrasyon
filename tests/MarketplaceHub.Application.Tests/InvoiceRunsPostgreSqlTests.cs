@@ -243,7 +243,7 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
     private async Task SweepAsync(DateTimeOffset at)
     {
-        await using var db = fixture.CreateContext();
+        await using var db = fixture.CreateStrictContext();
         await BackgroundRunSweep.SweepAsync(db, new At(at), CancellationToken.None);
     }
 

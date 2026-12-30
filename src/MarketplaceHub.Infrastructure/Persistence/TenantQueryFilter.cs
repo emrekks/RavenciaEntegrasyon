@@ -151,6 +151,7 @@ public static class TenantQueryFilter
         ["PlatformConnection@WebhookRouteLookup.ActiveRouteTenantAsync"] = "A webhook address (public id and route token) names its tenant before any is known.",
         ["PlatformConnection@OrderReadStalls.JudgeAsync"] = "The order read health probe judges every tenant's connections when it is asked for the whole installation (no tenant given).",
         ["PushDevice@PushDeviceStore.RegisterAsync"] = "A phone has one owner: registering it takes it from whichever user and workspace had it.",
+        ["StoreClaim@StoreClaims.UsedElsewhereAsync"] = "Whether another tenant connected this store first: the answer is yes or no, never whose it is.",
         ["TenantInvitation@WorkspaceInvitationEndpoints.ListAsync"] = "A person's own invitations come from other workspaces than the one signed into (filtered by the person).",
         ["TenantMembership@AuthEndpoints.ActiveTenantMemberships"] = "A person's own memberships across workspaces, to choose the workspace at sign-in (filtered by the person).",
         ["TenantMembership@UserManagementEndpoints.ListAsync"] = "Which of this workspace's people also belong to another: their sign-ins there are not told here.",

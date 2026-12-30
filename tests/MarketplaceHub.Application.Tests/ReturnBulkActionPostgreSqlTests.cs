@@ -241,9 +241,9 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
             var queued = Assert.Single(started.Queued);
             await using (var db = fixture.CreateContext())
                 await db.IntegrationJobs.Where(x => x.Id == queued.JobId).ExecuteUpdateAsync(x => x.SetProperty(j => j.Status, JobStatus.Cancelled));
-            await using (var db = fixture.CreateContext())
+            await using (var db = fixture.CreateStrictContext())
                 await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
-            await using (var db = fixture.CreateContext())
+            await using (var db = fixture.CreateStrictContext())
                 await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
             await using var verify = fixture.CreateContext();
             var item = await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId);
@@ -340,7 +340,7 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
                 Assert.Equal((PanelNotificationSeverities.Warning, "1 iadenin sonucu doğrulanıyor."), (first.Severity, first.Message));
                 await db.ReturnDecisions.Where(x => x.IdempotencyKey == key).ExecuteUpdateAsync(x => x.SetProperty(d => d.Status, "SUCCEEDED").SetProperty(d => d.ErrorCode, (string?)null));
             }
-            await using (var db = fixture.CreateContext())
+            await using (var db = fixture.CreateStrictContext())
                 await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
             await using var verify = fixture.CreateContext();
             var item = await verify.Set<BackgroundRunItem>().AsNoTracking().SingleAsync(x => x.Id == queued.ItemId);
@@ -421,7 +421,7 @@ public sealed class ReturnBulkActionPostgreSqlTests(PostgreSqlTenantIsolationFix
             var running = await RunWithItemsAsync(seed, BackgroundRunStatuses.Running, old.AddDays(-9), BackgroundRunItemStatuses.Running);
             await using (var db = fixture.CreateContext())
                 await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
-            await using (var db = fixture.CreateContext())
+            await using (var db = fixture.CreateStrictContext())
                 await BackgroundRunSweep.SweepAsync(db, TimeProvider.System, CancellationToken.None);
             await using var verify = fixture.CreateContext();
             Assert.False(await verify.Set<BackgroundRun>().AnyAsync(x => x.Id == finished));

@@ -24,7 +24,7 @@ public static class BackgroundRunSweep
         var openItems = db.Set<BackgroundRunItem>().AcrossTenants("BackgroundRunItem@BackgroundRunSweep.SweepAsync");
         var running = await db.Set<BackgroundRun>().AcrossTenants("BackgroundRun@BackgroundRunSweep.SweepAsync").AsNoTracking().Where(x => x.Status == BackgroundRunStatuses.Running && !InvoiceRunPolicy.Kinds.Contains(x.Kind)
                 && !openItems.Any(item => item.TenantId == x.TenantId && item.RunId == x.Id && (item.Status == BackgroundRunItemStatuses.Queued || item.Status == BackgroundRunItemStatuses.Running)))
-            .Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
+            .OrderBy(x => x.CreatedAt).Select(x => new { x.TenantId, x.Id }).Take(MaximumPerPass).ToListAsync(cancellationToken);
         foreach (var run in running)
         {
             using var part = db.ServeTenant(run.TenantId);

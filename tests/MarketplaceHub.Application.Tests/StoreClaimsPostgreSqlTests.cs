@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // The installation's store directory (StoreClaims): one store, or one marketplace account, is used by one workspace.
 [Collection("postgres-integration")]
-public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed class StoreClaimsPostgreSqlTests(PostgreSqlTenantIsolationShadowFixture fixture) : IClassFixture<PostgreSqlTenantIsolationShadowFixture>
 {
     private const string UsedElsewhere = "CONNECTION_USED_ELSEWHERE";
     private readonly EphemeralDataProtectionProvider _dataProtection = new();
