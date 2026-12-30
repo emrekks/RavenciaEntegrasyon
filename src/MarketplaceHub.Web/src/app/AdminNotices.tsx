@@ -8,7 +8,7 @@ import { formatDateTime } from '../shared/format-date'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { phoneShellQuery } from '../shared/phone-shell'
 import { adminNoticesPath, adminNoticesQuery, type AdminNotice } from './admin-panel'
-import { BellKindIcon } from './BellKindIcon'
+import { BellGlyph, BellKindIcon } from './BellKindIcon'
 import { useUndoOffer } from './hooks/useUndoOffer'
 import { DoubleCheck, UndoStrip } from './NotificationPanel'
 import { Line } from './NotificationRow'
@@ -26,11 +26,10 @@ export { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './
 // The bell of the Admin Paneli (owner, 30 Dec 2026): the firms' problems, the server and its backup. The same window and rows as the shop's
 // bell, with tabs of its own; its marks are the server's (PlatformNotificationEndpoints), so they are the same on every device.
 type Tab = 'ALL' | 'FIRM' | 'SERVER'
-const Glyph = ({ lines, stem }: { lines: string; stem?: string }) => <svg className="rv-bell-glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={lines} />{stem && <path d={stem} />}</svg>
 const tabs: Array<{ value: Tab; label: string; icon: ReactNode; empty: string; hint: string }> = [
   { value: 'ALL', label: 'Tümü', icon: <BellKindIcon kind="ALL" />, empty: 'Bildirim Yok', hint: 'Firmaların, sunucunun ve yedeğin bildirimleri burada görünür.' },
-  { value: 'FIRM', label: 'Firmalar', icon: <Glyph lines="M2.5 4.5h11v9h-11zM2.5 4.5l1.5-2h8l1.5 2M5.5 7a2.5 2.5 0 0 0 5 0" />, empty: 'Firma Bildirimi Yok', hint: 'Siparişi okunmayan, sınırı dolan ve yeni açılan firmalar burada görünür.' },
-  { value: 'SERVER', label: 'Sunucu', icon: <Glyph lines="M1.5 2.5h13v8h-13zM5.5 13.5h5" stem="M8 11v2" />, empty: 'Sunucu Bildirimi Yok', hint: 'Sunucunun doluluğu, yedek ve pazaryeri engelleri burada görünür.' }
+  { value: 'FIRM', label: 'Firmalar', icon: <BellGlyph lines="M2 6h12v8H2zM2 6l2-4h8l2 4M6 10h4" />, empty: 'Firma Bildirimi Yok', hint: 'Siparişi okunmayan, sınırı dolan ve yeni açılan firmalar burada görünür.' },
+  { value: 'SERVER', label: 'Sunucu', icon: <BellGlyph lines="M2 3h12v8H2zM8 11v3M5 14h6" />, empty: 'Sunucu Bildirimi Yok', hint: 'Sunucunun doluluğu, yedek ve pazaryeri engelleri burada görünür.' }
 ]
 const initials = (name: string) => name.trim().split(/\s+/u).slice(0, 2).map(word => word.charAt(0).toLocaleUpperCase('tr-TR')).join('')
 const serverIcon = (key: string): UiIconName => key.includes('offsite') ? 'save' : 'monitor'
