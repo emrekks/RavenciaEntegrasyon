@@ -1,0 +1,65 @@
+using MarketplaceHub.Domain;
+
+namespace MarketplaceHub.Application;
+
+/// <summary>
+/// One invoice of a run as it stands NOW, for the opened notice and Çalışanlar: the end notice keeps what the run came to, while an
+/// invoice it could not issue may have been issued since. Outcome: InvoiceRunOutcomes. SettledLater: the run ended without it and it is
+/// done by now. Reason and NextStep: the Faturalar row's own words (InvoiceReviewReasonTexts); FirstReason: why the run's own try
+/// stopped, only when it was settled later. MarkedAt: the owner marked the problem as solved ("Çözüldü Olarak İşaretle").
+/// </summary>
+public sealed record BackgroundRunInvoiceView(string Outcome, bool SettledLater, bool DeliveryOnly, decimal? Amount, string? Currency, string? InvoiceNumber, DateTimeOffset? IssuedAt,
+    string? Reason, string? NextStep, string? FirstReason, DateTimeOffset? MarkedAt);
+
+public static class InvoiceRunOutcomes
+{
+    public const string Issuing = "ISSUING";
+    public const string AwaitingProvider = "AWAITING_PROVIDER";
+    public const string Delivering = "DELIVERING";
+    public const string Delivered = "DELIVERED";
+    public const string IssuedNotDelivered = "ISSUED_NOT_DELIVERED";
+    public const string NotIssued = "NOT_ISSUED";
+    public const string BuyerRejected = "BUYER_REJECTED";
+    public const string AdjustmentRequired = "ADJUSTMENT_REQUIRED";
+    public const string Cancelling = "CANCELLING";
+    public const string Cancelled = "CANCELLED";
+    public const string Withdrawn = "WITHDRAWN";
+    public const string DeliveryUnconfirmed = "DELIVERY_UNCONFIRMED";
+    public const string Unknown = "UNKNOWN";
+
+    /// <summary>
+    /// The outcome of a stored invoice; status null: the record is gone. A cancellation, a later return and a buyer's rejection have words of
+    /// their own here: the run's state counts them with the undelivered ones, which would be untrue of an invoice that had arrived.
+    /// </summary>
+    public static string Of(InvoiceRunState state, InvoiceStatus? status, string? lastErrorCode) => status switch
+    {
+        InvoiceStatus.Cancelled => Cancelled,
+        InvoiceStatus.CancellationPending or InvoiceStatus.CancellationRejected => Cancelling,
+        InvoiceStatus.AdjustmentRequired => AdjustmentRequired,
+        { } known when InvoiceProblemNoticePolicy.IsBuyerRejected(known, lastErrorCode) => BuyerRejected,
+        _ => state switch
+        {
+            InvoiceRunState.Issuing => Issuing,
+            InvoiceRunState.AwaitingProvider => AwaitingProvider,
+            InvoiceRunState.Delivering => Delivering,
+            InvoiceRunState.Delivered => Delivered,
+            InvoiceRunState.IssuedNotDelivered => IssuedNotDelivered,
+            InvoiceRunState.NotIssued => NotIssued,
+            InvoiceRunState.Withdrawn => Withdrawn,
+            InvoiceRunState.IssuedUnsettled => DeliveryUnconfirmed,
+            _ => Unknown
+        }
+    };
+
+    /// <summary>Why and what to do for an outcome without a problem state (InvoiceProblemNoticePolicy.Classify gives none); null: the outcome says it all.</summary>
+    public static (string Reason, string NextStep)? Plain(string outcome, string? lastErrorCode) => outcome switch
+    {
+        NotIssued when lastErrorCode == InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode =>
+            ("Faturanın E-Faturam'da olmadığını siz onayladınız; sipariş şu an faturasız.", "Faturalar sayfasında önizlemeyi onaylayarak faturayı yeniden kesin."),
+        NotIssued => ("Fatura kesilmedi; sipariş şu an faturasız.", "Faturalar sayfasında inceleyin."),
+        Withdrawn => ("Fatura kaydı iptal edildi; sipariş şu an faturasız.", "Fatura gerekiyorsa Faturalar sayfasından yeniden kesin."),
+        DeliveryUnconfirmed => ("Fatura kesildi; pazaryerine iletildiği doğrulanamadı.", "Pazaryerinin satıcı panelinde faturaya bakın; yeni fatura kesilmez."),
+        Unknown => ("Fatura işlemi sonuçlanmadı; kesilip kesilmediği bilinmiyor.", "E-Faturam portalında ve Faturalar sayfasında inceleyin."),
+        _ => null
+    };
+}

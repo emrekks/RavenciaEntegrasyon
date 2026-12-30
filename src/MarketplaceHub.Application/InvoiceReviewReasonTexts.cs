@@ -36,8 +36,8 @@ public static class InvoiceReviewReasonTexts
         foreach (var state in Enum.GetValues<State>())
         {
             if (InvoiceProblemNoticePolicy.StateCode(state) != reason || status is not { } invoiceStatus) continue;
-            var why = Sentence(InvoiceProblemNoticePolicy.Why(state, invoiceStatus, lastErrorCode, externalReference, PlainReason(lastErrorCode)));
-            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend, canUseOldInvoice, newInvoiceMayExist, invoiceType)}";
+            var (why, next) = Problem(state, invoiceStatus, lastErrorCode, externalReference, canResend, canUseOldInvoice, newInvoiceMayExist, invoiceType);
+            return $"{why} Ne yapmalı: {next}";
         }
         return reason switch
         {
@@ -54,6 +54,11 @@ public static class InvoiceReviewReasonTexts
             _ => null
         };
     }
+
+    /// <summary>The explanation of a problem state in its two parts, why and what to do (the second starts in lower case).</summary>
+    public static (string Why, string Next) Problem(State state, InvoiceStatus status, string? lastErrorCode, string? externalReference, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist, string? invoiceType) =>
+        (Sentence(InvoiceProblemNoticePolicy.Why(state, status, lastErrorCode, externalReference, PlainReason(lastErrorCode))),
+            Next(state, lastErrorCode, canResend, canUseOldInvoice, newInvoiceMayExist, invoiceType));
 
     private static string Next(State state, string? lastErrorCode, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist, string? invoiceType) => state switch
     {
