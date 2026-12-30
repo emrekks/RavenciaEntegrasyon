@@ -3,26 +3,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', backup: null as unknown, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
-  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
+  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
   const limits = { stores: 2, products: 1000, users: 2, storageGb: 5, jobs: 2, catalogRequests: 15, panelRequests: 8, querySeconds: 30 }
   const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
   const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
   const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
-  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state } }]
+  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state }, get displayName() { return server.name }, get version() { return server.version } }]
   const hubApi = async (path: string, init?: RequestInit) => {
-    if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
+    if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); if (server.answer instanceof Error) throw server.answer; return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (path === '/settings/offsite-backup') return server.backup
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
-    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items,
+    if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items: items.map(item => ({ ...item })),
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
+    if (path === '/platform/contact') return server.contact
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
-      tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
+      tenant: { ...items.find(item => path.endsWith(item.id)) }, owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: server.ownerMfa, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
       stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
       queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: []
     }
@@ -45,7 +46,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -139,7 +140,55 @@ it('offers neither closing nor a password reset for the workspace of the adminis
   const host = open()
   await manage(host, 'Biz')
   await waitFor(() => document.querySelector('.pt-parts'))
-  expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla')]).toEqual([undefined, undefined])
+  expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla'), button('İki Adımlı Doğrulamayı Sıfırla')]).toEqual([undefined, undefined, undefined])
+})
+
+it('corrects the name of a workspace with a reason, the password and a code, and only to another name', async () => {
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Adını Değiştir')))
+  expect([field('Yeni Ad').value, button('Adı Kaydet')?.disabled]).toEqual(['Ada Moda', true])
+  type(field('Yeni Ad'), ' '); expect(button('Adı Kaydet')?.disabled).toBe(true)
+  type(field('Yeni Ad'), ' Ada Tekstil '); type(field('Neden'), 'Yazım hatası'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toMatchObject([{ path: '/platform/tenants/t1/name', version: '"v5"', body: { displayName: 'Ada Tekstil', reason: 'Yazım hatası', password: 'gizli', code: '123456' } }])
+  cleanup()
+  server.state = 'DELETION_WAITS'
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => button('Silmekten Vazgeç'))
+  expect(button('Adını Değiştir')).toBeUndefined()
+})
+
+it('reads the workspace again when somebody changed it meanwhile, and writes the next try over what it reads', async () => {
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Adını Değiştir')))
+  type(field('Yeni Ad'), 'Ada Tekstil'); type(field('Neden'), 'Yazım hatası'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  Object.assign(server, { answer: new ApiRequestError('Çalışma alanı bu sırada değişti.', 412, 'PLATFORM_TENANT_STALE'), name: 'Ada Giyim', version: 6 })
+  send('#pt-step')
+  await waitFor(() => document.querySelector('#pt-step')?.textContent?.includes('bu sırada değişti') && document.querySelector('[role="dialog"]')?.textContent?.includes('Ada Giyim'))
+  // What was typed stays; the code was used up.
+  expect([field('Yeni Ad').value, field('Doğrulama Kodu').value]).toEqual(['Ada Tekstil', ''])
+  server.answer = null
+  type(field('Doğrulama Kodu'), '654321')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent.map(item => item.version)).toEqual(['"v5"', '"v6"'])
+})
+
+it('takes a lost authenticator off its owner with a reason, the password and a code, and only where one is on', async () => {
+  const host = open()
+  await manage(host, 'Ada Moda')
+  click(await waitFor(() => button('İki Adımlı Doğrulamayı Sıfırla')))
+  expect(document.querySelector('#pt-step')?.textContent).toContain('yalnız parolayla girilir')
+  type(field('Neden'), 'Telefonu kayboldu'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toEqual([{ path: '/platform/tenants/t1/owners/u1/mfa-reset', body: expect.objectContaining({ reason: 'Telefonu kayboldu', password: 'gizli', code: '123456' }) }])
+  cleanup()
+  server.ownerMfa = false
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => button('Parolasını Sıfırla'))
+  expect(button('İki Adımlı Doğrulamayı Sıfırla')).toBeUndefined()
 })
 
 it('opens a workspace with a short name made from the company, and shows the owner password once', async () => {
@@ -222,4 +271,25 @@ it('gives a workspace another package and keeps an emptied limit the package’s
   send('#pt-tenant-package')
   await waitFor(() => server.sent.length > 0)
   expect(server.sent[0]).toMatchObject({ path: '/platform/tenants/t1/package', version: '"v7"', body: { packageId: 'p1', own: { products: 2500, users: null }, password: 'gizli' } })
+})
+
+it('writes the contact everybody sees, the first time without a version and later over the one it read', async () => {
+  let host = open()
+  await waitFor(() => host.querySelector('.ss-auth-copy')?.textContent?.startsWith('Yazılmadı.'))
+  click(await waitFor(() => host.querySelector('[aria-label="İletişim bilgisini düzenle"]:not(:disabled)')))
+  expect((await waitFor(() => document.querySelector('#pt-contact'))).textContent).toContain('Giriş ekranında herkese görünür.')
+  type(field('Telefon ya da E-posta'), ' destek@example.invalid ')
+  send('#pt-contact')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toEqual({ path: '/platform/contact', version: null, body: { text: 'destek@example.invalid' } })
+  cleanup()
+  Object.assign(server, { contact: { text: 'destek@example.invalid', version: 4 }, sent: [] })
+  host = open()
+  await waitFor(() => host.querySelector('.ss-auth-copy')?.textContent === 'destek@example.invalid')
+  click(await waitFor(() => host.querySelector('[aria-label="İletişim bilgisini düzenle"]:not(:disabled)')))
+  await waitFor(() => document.querySelector('#pt-contact'))
+  type(field('Telefon ya da E-posta'), '')
+  send('#pt-contact')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toEqual({ path: '/platform/contact', version: '"v4"', body: { text: '' } })
 })

@@ -152,6 +152,17 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
         return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, (int)await Used(TenantQuotaKind.Products), (int)await Used(TenantQuotaKind.Users), await Used(TenantQuotaKind.Storage)), tenant.Version);
     }
 
+    // What a workspace is told of its own package (Ayarlar › Paketim); null: it has none. The stores are counted as the limit counts them, the
+    // invoice provider's connection among them, so the numbers say when the next one is refused.
+    public async Task<OwnPackageView?> OwnAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (await db.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { } tenant) return null;
+        var stores = (int)await TenantQuotas.UsedAsync(db, tenantId, TenantQuotaKind.Stores, now, cancellationToken);
+        if (await OfAsync(db, tenant, stores, now, cancellationToken) is not { Limits: var limits, Used: var used } package) return null;
+        return new(package.PackageName, new(used.Stores, limits.Stores), new(used.Products, limits.Products), new(used.Users, limits.Users), new(used.StorageBytes, TenantQuotas.Limit(limits, TenantQuotaKind.Storage)));
+    }
+
     // Without the marker nobody can tell the installation's own workspace from the others, so nobody has a package then.
     internal static async Task<WorkspacePackage?> PackageOfAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken) =>
         await HostWorkspace.FindAsync(db, cancellationToken) is not { } host || host == tenant.Id ? null
@@ -165,8 +176,8 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
             ("Aynı Anda Panel İsteği", limits.PanelRequests, 4, 64), ("Ekran Sorgusu Süresi", limits.QuerySeconds, 5, 120)])
             if (value < least || value > most) return $"{label} {least} ile {most} arasında olmalıdır.";
         // The last place is always left to orders, returns, stock and price, so one place would run no long job.
-        if (limits.Jobs is < 2 or > JobPool) return $"Aynı Anda Çalışan İş 2 ile {JobPool} arasında olmalıdır; kiracıların bütün payı {JobPool}.";
-        return limits.CatalogRequests is < 1 or > CatalogRequestPool ? $"Hepsiburada Katalog İsteği dakikada 1 ile {CatalogRequestPool} arasında olmalıdır; kiracıların bütün payı {CatalogRequestPool}." : null;
+        if (limits.Jobs is < 2 or > JobPool) return $"Aynı Anda Çalışan İş 2 ile {JobPool} arasında olmalıdır; firmaların bütün payı {JobPool}.";
+        return limits.CatalogRequests is < 1 or > CatalogRequestPool ? $"Hepsiburada Katalog İsteği dakikada 1 ile {CatalogRequestPool} arasında olmalıdır; firmaların bütün payı {CatalogRequestPool}." : null;
     }
 
     // Each interval must lie within what the marketplace allows.
@@ -205,3 +216,5 @@ public sealed record WorkspacePackageSave(string Name, WorkspaceLimits Limits, I
 public sealed record WorkspaceUse(int Stores, int Products, int Users, long StorageBytes);
 // Own: the limits given to this workspace alone; Limits: what it runs with; Version: the workspace's, which a change of its package is made over.
 public sealed record TenantPackageView(Guid PackageId, string PackageName, WorkspaceLimitOverrides Own, WorkspaceLimits Limits, WorkspaceUse Used, long Version);
+public sealed record PackageUse(long Used, long Limit);
+public sealed record OwnPackageView(string PackageName, PackageUse Stores, PackageUse Products, PackageUse Users, PackageUse StorageBytes);
