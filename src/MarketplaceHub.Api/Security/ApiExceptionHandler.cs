@@ -11,6 +11,7 @@ namespace MarketplaceHub.Api.Security;
 //   - a row another session changed meanwhile (DbUpdateConcurrencyException): 409 CONCURRENCY_CONFLICT;
 //   - a save that met another one on the same rows (40001, 40P01, or 55P03 when the model-row lock wait ran out, review
 //     18 Nov 2026): 409 SAVE_CONFLICT_RETRY, try again (its transaction was rolled back);
+//   - a write in a support session that got past SupportSessionMiddleware (SupportView): 403 SUPPORT_VIEW_ONLY;
 //   - a tenant that was closed while its request ran (TenantGate): 403 TENANT_CLOSED;
 //   - a screen's query cut by its workspace's limit (PanelRequestShare): 503 SCREEN_QUERY_TOO_LONG;
 //   - an ArgumentException, in every endpoint group (RequestArgumentError): 400, and logged unless it is the panel's own check of the request;
@@ -51,6 +52,11 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler>? logger = n
                 // A deadlock stays an Error line so the error scan sees a repeating one; a lock wait or a serialization retry is a Warning.
                 logger?.Log(IsDeadlock(exception) ? LogLevel.Error : LogLevel.Warning, exception, "Save conflict for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path.Value);
                 await ApiProblems.WriteAsync(httpContext, "SAVE_CONFLICT_RETRY", "Kayıt aynı anda başka bir işlemle çakıştı; tekrar deneyin.", StatusCodes.Status409Conflict);
+                return true;
+            // A read that writes on its side: refused by the database itself. It is a fault of that endpoint, so it is logged.
+            case not null when SupportView.Refused(exception):
+                logger?.LogError(exception, "{Method} {Path} tried to write in a support session.", httpContext.Request.Method, httpContext.Request.Path.Value);
+                await ApiProblems.WriteAsync(httpContext, SupportSessionMiddleware.RefusedCode, SupportSessionMiddleware.RefusedMessage, StatusCodes.Status403Forbidden);
                 return true;
             case TenantClosedException:
                 await ApiProblems.WriteAsync(httpContext, TenantGate.ClosedCode, TenantGate.ClosedSummary, StatusCodes.Status403Forbidden);

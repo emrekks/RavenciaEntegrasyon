@@ -74,9 +74,11 @@ public static class DependencyInjection
             services.AddSingleton<TenantFilterShadow>();
             services.AddHostedService<TenantFilterShadowStartup>();
         }
+        var supportReads = new SupportView.ReadOnlyConnections();
         services.AddDbContext<AppDbContext>((provider, options) =>
         {
             options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(120));
+            options.AddInterceptors(supportReads);
             if (tenantFilterShadow) options.AddInterceptors(provider.GetRequiredService<TenantFilterShadow>());
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
@@ -145,6 +147,7 @@ public static class DependencyInjection
         services.AddScoped<TenantHealthReader>();
         services.AddScoped<PlatformTenantService>();
         services.AddScoped<PlatformTenantOwnerService>();
+        services.AddScoped<SupportSessionService>();
         services.AddScoped<TenantDeletionService>();
         services.AddScoped<TenantExport>();
         services.AddScoped<WorkspacePackageService>();

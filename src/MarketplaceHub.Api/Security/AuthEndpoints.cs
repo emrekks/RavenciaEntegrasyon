@@ -27,6 +27,7 @@ public static class AuthEndpoints
         group.MapGet("/csrf", (HttpResponse response) => Results.Ok(new { token = RequestSecurityMiddleware.IssueCsrf(response) })).Produces<CsrfTokenView>();
         group.MapPost("/login", LoginAsync).RequireRateLimiting(SignInRateLimit).NotIdempotent("each sign-in opens a new session and is audited as its own attempt").Produces<SignInView>();
         group.MapPost("/logout", LogoutAsync).Idempotent("ends the current session; a repeat finds none").Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/support/end", EndSupportAsync).Idempotent("gives the administrator's own session back; a repeat finds it given back").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("checks the current password, which the first call changed").Produces<SessionStateView>();
         group.MapGet("/me", MeAsync).Produces<CurrentUserView>();
         group.MapGet("/security-status", SecurityStatusAsync).Produces<SecurityStatusView>();
@@ -130,6 +131,7 @@ public static class AuthEndpoints
             session.State = SessionState.Revoked; session.RevokedAt = time.GetUtcNow();
             AuthAudit.Record(db, context, AuthAudit.SessionRevoked, session.UserId, session.TenantId, "logout", session.RevokedAt.Value, session.Id);
             await db.SaveChangesAsync(context.RequestAborted);
+            if (session.SupportOfSessionId is not null) await SupportSessionService.EndOwnAsync(db, session, session.RevokedAt.Value, context.RequestAborted);
         }
         if (deviceToken is not null && transaction is not null)
         {
@@ -137,6 +139,18 @@ public static class AuthEndpoints
             await transaction.CommitAsync(context.RequestAborted);
         }
         context.Response.Cookies.Delete(SessionAuthMiddleware.CookieName(context), new CookieOptions { Secure = SecureCookie(context), Path = "/" });
+        return Results.NoContent();
+    }
+
+    // "Kendi Panelime Dön", and the end of the hour: the cookie of the support session is exchanged for the administrator's own session. A cookie
+    // that names no support session is left as it is: another tab has already gone back.
+    private static async Task<IResult> EndSupportAsync(HttpContext context, SupportSessionService support)
+    {
+        if (CurrentSession(context) is { SupportOfSessionId: null }) return Results.NoContent();
+        if (!context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token)
+            || await support.EndAsync(token, SessionLifetime.IdleExpiry, context.TraceIdentifier, context.RequestAborted) is not { } given)
+            return Problem("AUTHENTICATION_REQUIRED", "Kendi oturumunuz da sona erdi; yeniden giriş yapın.", 401);
+        SetSessionCookie(context.Response, given.Token, SessionLifetime.CookieExpiry(given.Own));
         return Results.NoContent();
     }
 
@@ -229,7 +243,8 @@ public static class AuthEndpoints
             twoFactorEnabled,
             mfaRequired,
             platformAdministrator,
-            hostWorkspace
+            hostWorkspace,
+            support = session.SupportOfSessionId is null ? null : new SupportSessionView(user.WorkspaceName ?? string.Empty, session.AbsoluteExpiresAt)
         });
     }
 
@@ -650,7 +665,7 @@ public static class AuthEndpoints
             .Join(db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active), membership => membership.TenantId, tenant => tenant.Id, (membership, _) => membership);
     private static Task<bool> HasActiveTenantMembershipAsync(AppDbContext db, Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
         ActiveTenantMemberships(db, userId).AnyAsync(x => x.TenantId == tenantId, cancellationToken);
-    private static void SetSessionCookie(HttpResponse response, string token, DateTimeOffset? expires) =>
+    internal static void SetSessionCookie(HttpResponse response, string token, DateTimeOffset? expires) =>
         response.Cookies.Append(SessionAuthMiddleware.CookieName(response.HttpContext), token,
             new CookieOptions
             {

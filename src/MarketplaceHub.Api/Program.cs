@@ -180,6 +180,7 @@ app.UseMiddleware<RequestSecurityMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<SessionAuthMiddleware>();
 app.UseMiddleware<SessionStateBoundaryMiddleware>();
+app.UseMiddleware<SupportSessionMiddleware>();
 app.UseMiddleware<RoleAuthorizationMiddleware>();
 app.UseMiddleware<ElevatedRoleMfaMiddleware>();
 // Before the idempotency record is opened: a request that waits for its workspace's place holds nothing meanwhile.
@@ -213,6 +214,7 @@ app.MapSecurityPolicyEndpoints();
 app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
+app.MapSupportSessionEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
 app.MapPlatformNotificationEndpoints();
 app.MapWorkspacePackageEndpoints();

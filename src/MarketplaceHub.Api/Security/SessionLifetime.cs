@@ -13,13 +13,16 @@ public static class SessionLifetime
     public static readonly TimeSpan RememberedIdle = TimeSpan.FromDays(7);
     public static readonly TimeSpan RememberedAbsolute = TimeSpan.FromDays(30);
 
+    // The platform administrator in a firm's panel (SupportSessionService.Length is the whole of it).
+    public static readonly TimeSpan SupportIdle = TimeSpan.FromMinutes(15);
+
     public static DateTimeOffset AbsoluteExpiry(DateTimeOffset issuedAt, bool remembered) => issuedAt + (remembered ? RememberedAbsolute : Absolute);
 
     public static bool IsRemembered(UserSession session) => session.AbsoluteExpiresAt - session.IssuedAt > Absolute;
 
     public static DateTimeOffset IdleExpiry(UserSession session, DateTimeOffset now)
     {
-        var window = session.State == SessionState.Active && IsRemembered(session) ? RememberedIdle : Idle;
+        var window = session.SupportOfSessionId is not null ? SupportIdle : session.State == SessionState.Active && IsRemembered(session) ? RememberedIdle : Idle;
         var expiry = now + window;
         return expiry < session.AbsoluteExpiresAt ? expiry : session.AbsoluteExpiresAt;
     }

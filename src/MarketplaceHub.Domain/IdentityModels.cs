@@ -131,6 +131,9 @@ public sealed class UserSession
     public DateTimeOffset? LastSeenAt { get; set; }
     // Wrong second-factor codes (TOTP or recovery) entered in this session; the session is revoked at five.
     public int MfaFailedAttempts { get; set; }
+    // The platform administrator looking at a firm's panel (SupportSessionService): his own session this one was opened from, which waits meanwhile.
+    // UserId is his, TenantId the firm's, and he is no member of it. Null for every other session.
+    public Guid? SupportOfSessionId { get; set; }
 }
 
 public sealed class BootstrapState : IConcurrencyVersioned

@@ -13,6 +13,9 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
     public const string MfaClaim = "mfa";
     // Only an active session of an account in iam.platform_administrators carries it; read again on every request.
     public const string PlatformAdministratorClaim = "platform_admin";
+    // A support session (SupportSessionService): the platform administrator looks at the firm in tenant_id and is no member of it.
+    // It never comes together with PlatformAdministratorClaim: the Admin Paneli is not reached from a firm's panel.
+    public const string SupportClaim = "support";
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db, TokenHasher hasher, TimeProvider timeProvider)
     {
@@ -25,6 +28,13 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
             if (found is not null && session is not null && session.State != SessionState.Revoked && session.ExpiresAt > now && session.AbsoluteExpiresAt > now
                 && found.UserSessionVersion == session.SessionVersion && found.UserStatus == "ACTIVE")
             {
+                // The browser holds a support session: it is that or nothing, never his own session or a membership instead.
+                var support = session.SupportOfSessionId is not null;
+                if (support && !(found.PlatformAdministrator && session.State == SessionState.Active && await SupportSessionService.IsGoodAsync(db, session, now, context.RequestAborted)))
+                {
+                    await EndedSupportAsync(context);
+                    return;
+                }
                 // Before the idle clock below: a tab left open as someone else does not keep this person's session alive.
                 if (!ScreenAccount.Matches(context.Request, session))
                 {
@@ -37,12 +47,18 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
                     new("session_id", session.Id.ToString()), new("session_state", session.State.ToString()),
                     new(MfaClaim, found.TotpState == TotpState.Enabled ? "enabled" : "disabled")
                 };
-                if (session.State == SessionState.Active && session.TenantId is Guid tenantId && found.Role is { } role)
+                if (support)
+                {
+                    claims.Add(new("tenant_id", session.TenantId!.Value.ToString()));
+                    claims.Add(new(ClaimTypes.Role, SupportSessionMiddleware.Role));
+                    claims.Add(new(SupportClaim, "true"));
+                }
+                else if (session.State == SessionState.Active && session.TenantId is Guid tenantId && found.Role is { } role)
                 {
                     claims.Add(new("tenant_id", tenantId.ToString()));
                     claims.Add(new(ClaimTypes.Role, role.ToString().ToUpperInvariant()));
                 }
-                if (session.State == SessionState.Active && found.PlatformAdministrator) claims.Add(new(PlatformAdministratorClaim, "true"));
+                if (!support && session.State == SessionState.Active && found.PlatformAdministrator) claims.Add(new(PlatformAdministratorClaim, "true"));
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "ServerSession"));
                 context.Items["UserSession"] = session;
                 // A background poll (menu counters in a hidden tab) is not activity: it must not keep an idle session alive.
@@ -53,10 +69,22 @@ public sealed class SessionAuthMiddleware(RequestDelegate next)
                 {
                     session.LastSeenAt = now; session.ExpiresAt = SessionLifetime.IdleExpiry(session,
                         now); await db.SaveChangesAsync(context.RequestAborted);
+                    if (support) await SupportSessionService.KeepOwnAsync(db, session, SessionLifetime.IdleExpiry, now, context.RequestAborted);
                 }
+            }
+            else if (session?.SupportOfSessionId is not null)
+            {
+                await EndedSupportAsync(context);
+                return;
             }
         }
         await next(context);
+
+        // What a signed-out browser may ask goes on without a session; every other call hears that the look at the firm is over, so its
+        // screen goes back (POST /auth/support/end) instead of asking for a password.
+        Task EndedSupportAsync(HttpContext ended) => SupportSessionMiddleware.AnswersWithoutSession(ended.Request.Path)
+            ? next(ended)
+            : ApiProblems.WriteAsync(ended, SupportSessionMiddleware.EndedCode, SupportSessionMiddleware.EndedMessage, StatusCodes.Status401Unauthorized);
     }
 
     // The session row is tracked: endpoints change it (state, session version) and save it.
