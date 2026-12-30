@@ -8,13 +8,17 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // of an hour at best, an hour at worst, and are the same for every seller. The installation's own workspace reads them on its own weekly slot
 // and writes them into the store; every other workspace's read takes the store's version instead of asking the marketplace, and a later
 // version comes to it with that read (SharedBrandFollowers).
-internal sealed partial class ReferenceSyncService
+internal sealed class SharedBrandList(AppDbContext db, SharedReferenceStore? store, ReferenceListShrink shrink, TimeProvider timeProvider)
 {
+    // ReferenceSyncService.RevalidateMappingsForCurrentSnapshotAsync: the mappings of the connection's earlier lists on its current one.
+    internal delegate Task Revalidation(Guid tenantId, Guid connectionId, string resourceType, string scope, ReferenceSnapshot current, DateTimeOffset now, CancellationToken cancellationToken,
+        IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem>? previous);
+
     // The weekly read plus one three-day slot. Older than this the store's list has no reader any more (the installation's own store is closed,
     // or its read keeps failing), and the workspace asks the marketplace itself.
-    internal static readonly TimeSpan SharedBrandsServeFor = TimeSpan.FromDays(10);
+    private static readonly TimeSpan ServesFor = TimeSpan.FromDays(10);
 
-    private sealed record SharedBrandList(string ContentHash, int ItemCount, string SourceVersion, DateTimeOffset FetchedAt);
+    private sealed record StoreVersion(string ContentHash, int ItemCount, string SourceVersion, DateTimeOffset FetchedAt);
 
     // The list was asked for on the screen ("Marka Listesini Yenile"): a brand opened since the weekly read is looked for, so only today's list answers.
     private static bool AskedFor(string payloadJson)
@@ -22,23 +26,21 @@ internal sealed partial class ReferenceSyncService
         try
         {
             using var payload = JsonDocument.Parse(payloadJson);
-            return payload.RootElement.ValueKind == JsonValueKind.Object && payload.RootElement.TryGetProperty(AskedForKey, out var value) && value.ValueKind == JsonValueKind.True;
+            return payload.RootElement.ValueKind == JsonValueKind.Object && payload.RootElement.TryGetProperty("askedFor", out var value) && value.ValueKind == JsonValueKind.True;
         }
         catch (JsonException) { return false; }
     }
 
-    internal const string AskedForKey = "askedFor";
-
     // True: the connection's current brand list is the store's version now. False: nothing changed, the marketplace is read.
-    private async Task<bool> TakeSharedBrandsAsync(Guid tenantId, Guid connectionId, string payloadJson, CancellationToken cancellationToken)
+    public async Task<bool> TakeAsync(Guid tenantId, Guid connectionId, string payloadJson, Revalidation revalidate, CancellationToken cancellationToken)
     {
-        if (sharedStore is not { OneBrandList: true, ConnectionWrites: false } || db.Quotas is not { } quotas
+        if (store is not { OneBrandList: true, ConnectionWrites: false } || db.Quotas is not { } quotas
             || await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host || host == tenantId) return false;
         var now = timeProvider.GetUtcNow();
-        var since = (now - (AskedFor(payloadJson) ? ConnectionReferencePlan.FreshFor : SharedBrandsServeFor)).ToUniversalTime();
+        var since = (now - (AskedFor(payloadJson) ? ConnectionReferencePlan.FreshFor : ServesFor)).ToUniversalTime();
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         // Locked against a read that is about to change it. Not when the connection read another list itself later than the store's.
-        var list = (await db.Database.SqlQuery<SharedBrandList>($"""
+        var list = (await db.Database.SqlQuery<StoreVersion>($"""
             /* shared_reference_store: the brand list every workspace takes */
             SELECT l."ContentHash", l."ItemCount", l."SourceVersion", l."FetchedAt"
             FROM integration.shared_reference_lists l
@@ -66,10 +68,10 @@ internal sealed partial class ReferenceSyncService
             });
         (snapshot.IsCurrent, snapshot.ItemCount, snapshot.FetchedAt) = (true, list.ItemCount, list.FetchedAt > snapshot.FetchedAt ? list.FetchedAt : snapshot.FetchedAt);
         var previous = await ReferenceMappingArchive.PreviousEntriesAsync(db, tenantId, connectionId, "BRANDS", "", snapshot.Id, cancellationToken);
-        await Shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken);
+        await shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ConnectionReferenceRows.DropAsync(db, tenantId, snapshot.Id, cancellationToken);
-        await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken, previous);
+        await revalidate(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken, previous);
         await db.SaveChangesAsync(cancellationToken);
         await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, "BRANDS", "", previous, snapshot.Id, now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);

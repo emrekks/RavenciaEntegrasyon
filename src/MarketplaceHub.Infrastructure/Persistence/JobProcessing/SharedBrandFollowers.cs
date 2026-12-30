@@ -6,7 +6,7 @@ using Npgsql;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // One read of a brand list for every workspace (References:SharedStore:OneBrandList). The other workspaces take the list from the store
-// (ReferenceSyncService.TakeSharedBrandsAsync) and never read it themselves, so the rule that a read leaves the store alone while another
+// (SharedBrandList.TakeAsync) and never read it themselves, so the rule that a read leaves the store alone while another
 // active connection reads its version (SharedReferenceHolders) would never let it move again. With the switch on a read of a brand list
 // carries those connections along in its own transaction instead: their snapshot names the new version, and a mapping whose brand vanished
 // or changed keeps the entry it was verified on in a RETIRED- snapshot, exactly as its own read would have left it.
