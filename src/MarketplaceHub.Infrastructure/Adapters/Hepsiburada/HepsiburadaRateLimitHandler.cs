@@ -30,7 +30,8 @@ public sealed class HepsiburadaRateLimitHandler(
     ILogger<HepsiburadaRateLimitHandler>? logger = null,
     IOptions<HepsiburadaOptions>? options = null,
     HepsiburadaCatalogShare? share = null,
-    HepsiburadaAddress? address = null) : DelegatingHandler
+    HepsiburadaAddress? address = null,
+    HepsiburadaCatalogPlaces? places = null) : DelegatingHandler
 {
     // Invoked once the request has its quota token, right before it is sent; the caller starts the request
     // timeout there, so time spent waiting for the quota is not counted as a timeout.
@@ -43,10 +44,10 @@ public sealed class HepsiburadaRateLimitHandler(
     private const int ProductUpdateLimitPerMinute = 100;
     // "even": no five seconds hold more than 13 requests, no minute more than 151.
     internal static readonly TimeSpan CatalogEvenSpacing = TimeSpan.FromSeconds(0.4);
-    // Enforced, an update takes its own token first and then waits for the catalog's, one at a time in each process: a request
-    // that holds a token and still waits is sent in a later minute than its token's. So at most one per process does, and the
-    // bucket keeps a request free for each of them (at most four workers, and two API copies while a deploy hands over).
-    internal const int ProductUpdateEnforcedPerMinute = ProductUpdateLimitPerMinute - 6;
+    // Enforced, one update every 0.9 s, at most 67 in any minute. An update takes its own token first and then waits for the catalog's, one at a
+    // time in each process: a request that holds a token and still waits is sent in a later minute than its token's, and so arrives one that is on
+    // its way (HepsiburadaCatalogPlaces). The quota keeps room for all of them.
+    internal static readonly TimeSpan ProductUpdateEvenSpacing = TimeSpan.FromSeconds(0.9);
     private static readonly SemaphoreSlim ProductUpdateGate = new(1, 1);
     // A count that takes longer than this is given up: counting never holds a request back.
     private static readonly TimeSpan CountTimeout = TimeSpan.FromSeconds(2);
@@ -55,8 +56,8 @@ public sealed class HepsiburadaRateLimitHandler(
 
     // D17: when the shared limiter cannot be reached, a catalog call does not go out unthrottled. This process spaces its catalog calls so far
     // apart that six processes (four workers, and two API copies while a deploy hands over) stay under the quota beside what the shared
-    // bucket still hands out to those that reach it: 150 + 6 x 4 a minute; of updates 94 + 6 x 1.
-    internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromSeconds(15);
+    // bucket still hands out to those that reach it.
+    internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan ProductUpdateFallbackSpacing = TimeSpan.FromMinutes(1);
     // One that waits for its place asks the shared limiter again this often: at these spacings nobody may wait on for a failure that is over.
     internal static readonly TimeSpan LimiterRetry = TimeSpan.FromSeconds(5);
@@ -65,6 +66,7 @@ public sealed class HepsiburadaRateLimitHandler(
 
     // Slowed down: half of the quota, one by one.
     private static readonly (double Capacity, double TokensPerSecond) SlowCatalogShape = SharedRateLimits.ForSpacing(2 * CatalogEvenSpacing);
+    private static readonly (double Capacity, double TokensPerSecond) ProductUpdateShape = SharedRateLimits.ForSpacing(ProductUpdateEvenSpacing);
     private readonly (double Capacity, double TokensPerSecond) catalogShape = HepsiburadaOptions.PacesCatalogEvenly(options?.Value.CatalogPacing)
         ? SharedRateLimits.ForSpacing(CatalogEvenSpacing) : SharedRateLimits.ForWindow(CatalogLimitPerMinute, TimeSpan.FromMinutes(1));
 
@@ -73,18 +75,9 @@ public sealed class HepsiburadaRateLimitHandler(
         var onCatalog = sharedLimiter is not null && BucketFor(request.RequestUri)?.Name == CatalogBucket;
         // Before the product update gate and the common bucket: a workspace waiting for its own allowance keeps nobody else waiting.
         if (onCatalog && share is not null) await WaitShareAsync(sharedLimiter!, share, request, cancellationToken);
-        if (sharedLimiter is not null && enforceProductUpdateQuota && IsProductUpdate(request.RequestUri))
-        {
-            await WaitProductUpdateAsync(sharedLimiter, request, cancellationToken);
-        }
-        else if (sharedLimiter is not null && BucketFor(request.RequestUri) is { } bucket)
-        {
-            // A missing limiter does not stop marketplace traffic: the requests are spaced in this process instead.
-            if (bucket.Name == CatalogBucket) await WaitCatalogAsync(sharedLimiter, request, cancellationToken);
-            else if (!await TakeTokenAsync(sharedLimiter, request, bucket.Name, bucket.LimitPerMinute, cancellationToken))
-                await SharedRateLimits.WaitLocallyAsync(QuotaKey(request, bucket.Name), SharedRateLimits.ForWindow(bucket.LimitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken);
-            if (IsProductUpdate(request.RequestUri)) await CountProductUpdateAsync(sharedLimiter, request, cancellationToken);
-        }
+        using var place = new HepsiburadaCatalogPlaces.Place(places);
+        await TakeTokensAsync(request, place, cancellationToken);
+        if (onCatalog) request.Options.Set(MarketplaceRedirectHandler.BeforeHopKey, (next, time) => TakeTokensAsync(next, place, time));
         // The circuit's half-open probe is claimed only now that the token is held (G11).
         if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
@@ -96,6 +89,23 @@ public sealed class HepsiburadaRateLimitHandler(
             await MarkAsync(sharedLimiter!, HepsiburadaAddress.RefusedKey, CancellationToken.None);
         }
         return response;
+    }
+
+    // The common tokens of one request to that address: also of one that follows a redirect (Hepsiburada counts that one too).
+    private async Task TakeTokensAsync(HttpRequestMessage request, HepsiburadaCatalogPlaces.Place place, CancellationToken cancellationToken)
+    {
+        if (sharedLimiter is not null && enforceProductUpdateQuota && IsProductUpdate(request.RequestUri))
+        {
+            await WaitProductUpdateAsync(sharedLimiter, request, place, cancellationToken);
+        }
+        else if (sharedLimiter is not null && BucketFor(request.RequestUri) is { } bucket)
+        {
+            // A missing limiter does not stop marketplace traffic: the requests are spaced in this process instead.
+            if (bucket.Name == CatalogBucket) await WaitCatalogAsync(sharedLimiter, request, place, cancellationToken);
+            else if (SharedRateLimits.ForWindow(bucket.LimitPerMinute, TimeSpan.FromMinutes(1)) is var shape && !await TakeTokenAsync(sharedLimiter, request, bucket.Name, shape, cancellationToken))
+                await SharedRateLimits.WaitLocallyAsync(QuotaKey(request, bucket.Name), shape, timeProvider, cancellationToken);
+            if (IsProductUpdate(request.RequestUri)) await CountProductUpdateAsync(sharedLimiter, request, cancellationToken);
+        }
     }
 
     private ValueTask<HepsiburadaAddress.State> AddressAsync(CancellationToken cancellationToken) =>
@@ -153,8 +163,14 @@ public sealed class HepsiburadaRateLimitHandler(
         }
     }
 
-    private Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken) =>
-        WaitOrSpaceAsync(Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape), QuotaKey(request, CatalogBucket), catalogShape, CatalogFallbackSpacing, cancellationToken);
+    private async Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, HepsiburadaCatalogPlaces.Place place, CancellationToken cancellationToken)
+    {
+        var key = QuotaKey(request, CatalogBucket);
+        var asking = new HepsiburadaCatalogPlaces.Asking(Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape), key, place);
+        await WaitOrSpaceAsync(asking, key, catalogShape, CatalogFallbackSpacing, cancellationToken);
+        // Sent by this process's own spacing: the place is still to be taken.
+        await place.HoldAsync(cancellationToken);
+    }
 
     // The bucket's token; while the shared limiter cannot be reached, this process's next free place of that spacing. No place is reserved:
     // whoever waits asks the limiter again first, so the waiting ends with the failure and one that gave up holds nobody back.
@@ -171,7 +187,7 @@ public sealed class HepsiburadaRateLimitHandler(
 
     // Enforce: both tokens, behind this process's gate. A request waiting at the gate waits for the update bucket like any other
     // waiter of a bucket (the job's token wait and the quota-aware lease see it).
-    private async Task WaitProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task WaitProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, HepsiburadaCatalogPlaces.Place place, CancellationToken cancellationToken)
     {
         if (!ProductUpdateGate.Wait(0, CancellationToken.None))
         {
@@ -186,7 +202,7 @@ public sealed class HepsiburadaRateLimitHandler(
         }
         try
         {
-            for (var first = true; !await TakeTokenAsync(limiter, request, ProductUpdateBucket, ProductUpdateEnforcedPerMinute, cancellationToken, tell: first); first = false)
+            for (var first = true; !await TakeTokenAsync(limiter, request, ProductUpdateBucket, ProductUpdateShape, cancellationToken, tell: first); first = false)
             {
                 // Unreachable: this process's place, taken after the catalog's wait (only one update passes the gate at a time), so that no two leave
                 // closer together than the spacing.
@@ -194,13 +210,13 @@ public sealed class HepsiburadaRateLimitHandler(
                 var wait = SharedRateLimits.LocalSlotIn(key, timeProvider.GetUtcNow());
                 if (wait <= TimeSpan.Zero)
                 {
-                    await WaitCatalogAsync(limiter, request, cancellationToken);
+                    await WaitCatalogAsync(limiter, request, place, cancellationToken);
                     SharedRateLimits.TakeLocalSlot(key, ProductUpdateFallbackSpacing, timeProvider.GetUtcNow());
                     return;
                 }
                 await WaitFallbackAsync(wait, cancellationToken);
             }
-            await WaitCatalogAsync(limiter, request, cancellationToken);
+            await WaitCatalogAsync(limiter, request, place, cancellationToken);
             // Should the limiter fail right now, the next one's place counts from this one.
             SharedRateLimits.TakeLocalSlot(QuotaKey(request, ProductUpdateBucket), ProductUpdateFallbackSpacing, timeProvider.GetUtcNow());
         }
@@ -208,8 +224,8 @@ public sealed class HepsiburadaRateLimitHandler(
     }
 
     // True when the token was taken, false when the shared limiter could not be reached.
-    private Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken, bool tell = true) =>
-        ReachedAsync(bucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken), cancellationToken, tell);
+    private Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, (double Capacity, double TokensPerSecond) shape, CancellationToken cancellationToken, bool tell = true) =>
+        ReachedAsync(bucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), shape, timeProvider, cancellationToken), cancellationToken, tell);
 
     // Shadow: the request is counted (and its bucket recorded for the quota card) and goes on at once, whatever the answer.
     private async Task CountProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)

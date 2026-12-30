@@ -133,7 +133,7 @@ arasında 1 sn beklenir. Genel kota uç nokta başına 10 sn'de 50 istektir (`Tr
 | Sorular | 2–10 dk | Son 7 gün |
 
 **Kota (dakikada):** OMS 600, listeleme (fiyat ve stok) 100, katalog 180 ve ürün güncelleme 100 (ikisi de sunucu IP'si ortak;
-istekler 0,4 saniye arayla gider; güncellemeye dakikada en çok 94 izin verilir, fazlası bekler; 429 gelirse ve `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on` ise 30 dakika yarı hız), Satıcıya Sor 60, finans 60 (`HepsiburadaRateLimitHandler`).
+istekler 0,4 saniye arayla gider; güncellemeye dakikada en çok 67 izin verilir, fazlası bekler; 429 gelirse ve `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on` ise 30 dakika yarı hız), Satıcıya Sor 60, finans 60 (`HepsiburadaRateLimitHandler`).
 
 ### 4.3 N11
 | Veri türü | Aralık | Kapsam |

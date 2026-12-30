@@ -657,7 +657,7 @@ yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yold
 ## Hepsiburada ürün güncelleme kotası
 
 Anahtar `Hepsiburada:ProductUpdateQuota`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA`; compose varsayılanı `enforce`, kodun kendi varsayılanı `shadow`. `shadow` dakikada 100
-istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak dakikada en çok 94 izin verir (18'i birlikte, sonrası dakikada 76), fazlasını bekletir; gönderilen istek hiçbir dakikada 100'ü geçmez (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Geri almak: `deploy/secrets/production.env` içine `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA=shadow` yazıp
+istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak 0,9 saniyede bir, dakikada en çok 67 izin verir, fazlasını bekletir; gönderilen istek hiçbir dakikada 100'ü geçmez (sınır, `shadow` çalışan son kopya kapandıktan bir dakika sonra tam geçerlidir). Geri almak: `deploy/secrets/production.env` içine `MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA=shadow` yazıp
 yeniden deploy (uygulama açılırken okunur) ya da compose varsayılanını `shadow` yapıp yayınlamak.
 
 Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_PACING`; compose varsayılanı `even`, kodun kendi varsayılanı `burst`. `burst` katalog isteklerinin 36'ya kadarını birlikte, sonrasını dakikada 144 hızla gönderir; `even` 0,4 saniyede bir istek

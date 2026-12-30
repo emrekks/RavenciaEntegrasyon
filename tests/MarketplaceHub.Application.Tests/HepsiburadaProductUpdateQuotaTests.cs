@@ -38,8 +38,21 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         Assert.Equal(300, remote.SentAt.Count);
         // Each request paid both quotas: the catalog's and the update's.
         Assert.Equal((300, 300), (limiter.Granted(UpdateKey), limiter.Granted(CatalogKey)));
-        Assert.InRange(MostInAMinute(remote.SentAt), 1, 100);
+        Assert.InRange(MostInAMinute(remote.SentAt), 60, 67);
     });
+
+    // Hepsiburada counts the request a redirect leads to as well.
+    [Fact]
+    public async Task AFollowedRedirectOnTheCatalogTakesItsOwnTokens()
+    {
+        var limiter = new Buckets(TimeProvider.System);
+        using var remote = new Redirects(new() { [Status.AbsolutePath] = new(Catalog, "/product/api/moved"), ["/product/api/moved"] = new("https://elsewhere.example.invalid/file") });
+        using var client = Client(limiter, TimeProvider.System, new MarketplaceRedirectHandler(remote), "enforce");
+        using var request = new HttpRequestMessage(HttpMethod.Get, Status);
+        using var response = await client.SendAsync(request, CancellationToken.None);
+        Assert.Equal((HttpStatusCode.OK, 3), (response.StatusCode, remote.Asked));
+        Assert.Equal((1, 2), (limiter.Granted(UpdateKey), limiter.Granted(CatalogKey)));
+    }
 
     // Updates parked behind their own bucket must not come out on top of a full minute of catalog calls.
     [Fact]
@@ -188,6 +201,19 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         {
             if (key == UpdateKey) await Task.Delay(Timeout.Infinite, cancellationToken);
             return TimeSpan.Zero;
+        }
+    }
+
+    private sealed class Redirects(Dictionary<string, Uri> moved) : HttpMessageHandler
+    {
+        public int Asked { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked++;
+            var response = new HttpResponseMessage(moved.TryGetValue(request.RequestUri!.AbsolutePath, out var target) ? HttpStatusCode.Redirect : HttpStatusCode.OK);
+            response.Headers.Location = target;
+            return Task.FromResult(response);
         }
     }
 

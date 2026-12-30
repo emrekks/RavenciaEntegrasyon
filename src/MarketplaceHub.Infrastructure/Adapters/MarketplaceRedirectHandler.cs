@@ -11,6 +11,9 @@ internal sealed class MarketplaceRedirectHandler(HttpMessageHandler inner) : Del
 {
     internal const int MaxRedirects = 5;
 
+    // Asked before each further request of a followed redirect, for a client whose marketplace counts every request it gets.
+    internal static readonly HttpRequestOptionsKey<Func<HttpRequestMessage, CancellationToken, Task>> BeforeHopKey = new("MarketplaceHub.Redirect.BeforeHop");
+
     public static MarketplaceRedirectHandler Create() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -32,6 +35,7 @@ internal sealed class MarketplaceRedirectHandler(HttpMessageHandler inner) : Del
             foreach (var header in request.Headers.Where(header => withHeaders || header.Key.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
                 next.Headers.TryAddWithoutValidation(header.Key, header.Value);
             response.Dispose();
+            if (request.Options.TryGetValue(BeforeHopKey, out var beforeHop)) await beforeHop(next, cancellationToken);
             response = await base.SendAsync(next, cancellationToken);
             from = target;
         }

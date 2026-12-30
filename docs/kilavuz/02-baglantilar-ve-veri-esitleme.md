@@ -410,14 +410,18 @@ Ortak kurallar:
 **Hepsiburada** (REST, birden çok sunucu, Basic; `.claude/skills/marketplace-docs/hepsiburada.md`)
 - Kota: katalog dakikada 180 **IP başına** (tüm hesaplar paylaşır; istekler 0,4 saniye arayla gider, dakikada en çok 151), sipariş 600, listing 100, soru 60 (`.claude/skills/marketplace-docs/hepsiburada.md` › "Limits").
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
-  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye dakikada en çok 94 izin verilir
-  (18'i birlikte, sonrası dakikada 76), fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
+  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
+  izin verilir, fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
 - Tek adresin bütün çalışma alanlarına yetmesi (`MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on`; `off` iken hiçbiri çalışmaz; `HepsiburadaAddress.cs`): (1) kurulumun
   kendi mağazası 3 dakika katalog isteği göndermezse öteki çalışma alanları payının iki katını kullanır (birlikte dakikada 60 yerine 120); kendi mağazanın ilk isteği
   bunu en geç 10 saniyede geri alır. (2) Hepsiburada kotayı reddederse (429) bütün süreçler 30 dakika yarı hızla gider (dakikada 75). (3) Bir çalışma alanının okuduğu
   kategori alanı ve değer listesi, 24 saatten yeniyse, ötekilerin işine de yeter: ortak depodan alınır, Hepsiburada'ya yeniden sorulmaz; listenin okuma zamanı değişmez
   (`SharedReferenceReuse.cs`). Kurulumun kendi mağazası ve ekrandan adıyla istenen liste hep Hepsiburada'dan okunur.
-- Ortak sayaç yanıt vermezse her süreç 15 saniyede bir katalog isteği, dakikada bir ürün güncelleme gönderir; altı süreçle bile iki sınırın altında kalır (istekler eşit aralıkla giderken).
+- Güvenli pay: sayım dakika başına göre değil, hangi andan başlanırsa başlansın 60 saniyeye göredir. Olağan durumda bir dakikada en çok 151 katalog isteği (sınır 180) ve
+  67 ürün güncelleme (sınır 100) gider. Bir süreçten aynı anda en çok 3 katalog isteği yolda olur (`HepsiburadaCatalogPlaces.cs`):
+  Hepsiburada'ya yol bir süre tıkanıp sonra açılınca birikenler sonraki dakikanın üstüne binmez. İzlenen yönlendirme de bir istek sayılır. Altı süreç, tıkanan yol ve yanıt
+  vermeyen ortak sayaç aynı dakikaya denk gelse bile en çok 175 ve 97 istek ulaşır.
+- Ortak sayaç yanıt vermezse her süreç dakikada bir katalog isteği ve bir ürün güncelleme gönderir (istekler eşit aralıkla giderken).
   Bekleyen istek 5 saniyede bir ortak sayacı yeniden dener; öteki çalışma alanları birlikte en çok iki sıradan birini alır, gerisi kurulumun mağazasına kalır.
 - Saat: İstanbul yerel saatini ofsetsiz yazar; sorgular da İstanbul saatiyle (`.claude/skills/marketplace-docs/hepsiburada.md` › "Time").
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/

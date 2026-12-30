@@ -254,6 +254,7 @@ public static class DependencyInjection
         services.AddScoped<ShopifyWebhookVerifier>();
         services.AddSingleton<HepsiburadaCatalogShare>();
         services.AddSingleton<HepsiburadaAddress>();
+        services.AddSingleton<HepsiburadaCatalogPlaces>();
         services.AddTransient<HepsiburadaRateLimitHandler>();
         services.AddHttpClient("Hepsiburada", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
