@@ -1,4 +1,5 @@
 import { Connection } from '../shared'
+import { connectionScreenFacts } from './connection-screen-facts'
 
 // The panel's integrator user at Hepsiburada, the same for every store; the server writes it (IntegratorIdentity.HepsiburadaUsername).
 export const hepsiburadaIntegratorUsername = 'ravencia_dev'
@@ -41,11 +42,9 @@ export function credentialHelp(item: Connection) {
     ? item.hasCredential
     ? 'Uygulama bilgileri şifreli kaydedildi; değerler tekrar gösterilmez. Son 60 günden eski siparişler için read_all_orders izni gerekir.'
     : 'Shopify uygulama bilgileri bekleniyor.'
-    : item.platformCode === 'TRENDYOL' && !item.hasCredential
-    ? 'Trendyol API bilgileri bekleniyor. Mağaza ve Kimlik sekmesinde girilir; Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranında yer alır.'
     : item.hasCredential
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
-    : 'API bilgileri bekleniyor.'
+    : `API bilgileri bekleniyor. ${connectionScreenFacts(item.platformCode).credentialSource ?? ''}`.trimEnd()
 }
 /** The store is connected in another workspace of the panel (StoreClaims); which one is not told. */
 const usedElsewhereHelp = 'Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir. '

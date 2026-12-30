@@ -1,7 +1,6 @@
 Kategori: Faturalar
 Tür: Düzeltme
 Başlık: Toplu Kesimde Faturalar Sırayla Gönderilir
-Kime: Herkes
 
 Birlikte kesilen faturalar E-Faturam'a artık aynı anda değil, teker teker gönderilir.
 Çok sayıda faturada kesim eskisinden biraz daha uzun sürer.

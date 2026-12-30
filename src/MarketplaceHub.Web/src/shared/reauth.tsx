@@ -1,10 +1,9 @@
 // The re-check a sensitive change carries: the signed-in user's password, and with an authenticator on, its 6-digit code
 // or a recovery code (Ayarlar › Kullanıcılar, Google Drive Yedeği, and every reset that empties data).
 import type { ApiAnswer } from './api/api-answer'
-import { useQuery } from '@tanstack/react-query'
-import { hubApi } from './api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { hubApi, type Me } from './api'
 import { queryKeys } from './api/query-keys'
-
 
 // Whether the signed-in user's authenticator is on, so the code field is shown (the same query Güvenlik uses).
 export function useSecondFactorEnabled() {
@@ -23,6 +22,15 @@ export function reauthReady(password: string, secondFactor: string, mfa: boolean
   return password.length > 0 && (!mfa || secondFactor.trim().length > 0)
 }
 
+// Out of sight, for the browser's password manager: whose password the next field asks. Without it the browser takes the text field
+// before the password ("Neden", an owner's e-mail) for the user name and writes the person's sign-in address there. The style is on
+// the element itself, so no window's own input rules can bring it into view.
+export function PasswordOwnerField() {
+  const email = useQueryClient().getQueryData<Me>(queryKeys.me())?.email ?? ''
+  return <input type="text" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" data-password-owner=""
+    style={{ position: 'absolute', width: 1, height: 1, minWidth: 0, minHeight: 0, margin: 0, padding: 0, border: 0, overflow: 'hidden', clipPath: 'inset(50%)', pointerEvents: 'none' }} />
+}
+
 // The two fields in the caller's own field style: each field is a <label> holding its caption and input, or with bare
 // the inputs alone (named by aria-label and placeholder) for a one-line confirmation row.
 export function ReauthInputs({ idPrefix, password, onPassword, factor, onFactor, mfa, disabled, fieldClassName, inputClassName, captionClassName, bare }: {
@@ -39,6 +47,7 @@ export function ReauthInputs({ idPrefix, password, onPassword, factor, onFactor,
   bare?: boolean
 }) {
   if (bare) return <>
+    <PasswordOwnerField />
     <input id={
       `${idPrefix}-password`
     }
@@ -88,6 +97,7 @@ export function ReauthInputs({ idPrefix, password, onPassword, factor, onFactor,
     }
   </>
   return <>
+    <PasswordOwnerField />
     <label className={fieldClassName} htmlFor={`${idPrefix}-password`}>
       <span className={captionClassName}>Parolanız</span>
       <input id={`${idPrefix}-password`} className={inputClassName} type="password" autoComplete="current-password" required value={password} disabled={disabled} onChange={event => onPassword(event.target.value)} placeholder="••••••••" />

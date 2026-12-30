@@ -936,7 +936,6 @@ export type CurrentUserView = {
   state: string
   tenantId?: null | string
   workspaceName?: null | string
-  workspaceOpenedAt?: null | string
   twoFactorEnabled: boolean
   mfaRequired: boolean
   platformAdministrator: boolean

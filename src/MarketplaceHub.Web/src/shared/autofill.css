@@ -1,0 +1,15 @@
+/* A field the browser filled in keeps the panel's look. Chrome and Safari paint such a field in their own blue or yellow with
+   `!important`, which no author background can beat, so the panel's own colour is drawn over it as an inset shadow; Firefox tints it
+   with a filter. The two `!important`s: a window's own focus ring is a box-shadow too and would uncover the browser's colour.
+   The sign-in fields (.rv-auth-control) have their own rules in design-system.css. */
+@layer utilities {
+  :is(input, select, textarea):autofill:not(.rv-auth-control *) {
+    -webkit-text-fill-color: var(--rv-color-ink);
+    caret-color: var(--rv-color-ink);
+    box-shadow: 0 0 0 1000px var(--rv-color-surface) inset !important;
+    filter: none;
+  }
+  :is(input, select, textarea):autofill:focus:not(.rv-auth-control *) {
+    box-shadow: 0 0 0 1000px var(--rv-color-surface) inset, 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent) !important;
+  }
+}

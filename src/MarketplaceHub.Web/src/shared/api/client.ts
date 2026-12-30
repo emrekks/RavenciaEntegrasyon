@@ -1,8 +1,8 @@
 export type SessionState = 'PASSWORD_CHANGE_REQUIRED' | 'MFA_CHALLENGE' | 'ACTIVE' | 'REVOKED'
-// hostWorkspace: the installation's own workspace (features/host-workspace). workspaceOpenedAt: since when it exists (its release notes).
+// hostWorkspace: the installation's own workspace (features/host-workspace).
 // twoFactorEnabled and mfaRequired: the panel's reminder for an owner or administrator without an authenticator (MfaReminder).
 export type Me = { id: string; email: string; displayName: string; role: string | null; state: SessionState; tenantId: string | null; workspaceName?: string | null; twoFactorEnabled?: boolean; mfaRequired?: boolean; platformAdministrator?: boolean;
-  hostWorkspace?: boolean; workspaceOpenedAt?: string | null }
+  hostWorkspace?: boolean }
 export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
 import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
@@ -147,11 +147,11 @@ export function fetchPanelShell(): Promise<Response> {
 }
 
 /**
- * The release notes of the build the server runs now, past every cache (the Sürüm Notları window). The ones for everyone are an open file, read
- * without the session as the shell; every note, the owner's own included, is behind it (ReleaseNotesEndpoints on the server).
+ * The release notes of the build the server runs now, past every cache (the Sürüm Notları window). They are behind the session: only the
+ * installation's own workspace gets them (ReleaseNotesEndpoints on the server).
  */
-export function fetchReleaseNotes(owner: boolean): Promise<Response> {
-  return fetch(owner ? '/owner/release-notes.json' : '/release-notes.json', { cache: 'no-store', credentials: owner ? 'same-origin' : 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+export function fetchReleaseNotes(): Promise<Response> {
+  return fetch('/owner/release-notes.json', { cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
 /** A data file the build emitted under /assets with a content hash (the sales map outlines): no session, the browser's cache kept. */
