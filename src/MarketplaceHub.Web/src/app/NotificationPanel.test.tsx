@@ -30,6 +30,12 @@ function render(notifications: AppNotification[], onNavigate = vi.fn()) {
 const now = '2026-12-27T09:00:00.000Z'
 const openRow = (panel: HTMLElement) => act(() => panel.querySelector<HTMLButtonElement>('.rv-notification-open')?.click())
 
+// Several records' list is a lazy chunk: it is drawn once that has loaded.
+const openRecords = async (panel: HTMLElement) => {
+  await act(async () => openRow(panel))
+  await vi.waitFor(() => expect(panel.querySelector('.rv-notification-items')).not.toBeNull())
+}
+
 describe('notification panel', () => {
   it('shows where it happened, what it was about and the specific title', () => {
     const panel = render([{
@@ -108,7 +114,7 @@ describe('notification panel', () => {
     })
   })
 
-  it('opens a collapsed burst with its count and the records it touched', () => {
+  it('opens a collapsed burst with its count and the records it touched', async () => {
     const onNavigate = vi.fn()
     const panel = render([{
       id: 'b', message: 'Pazarama yayın durumu sorgulanamadı (p2).', kind: 'error', createdAt: now, read: false, title: 'Yayın Durumu Sorgulanamadı', platformCode: 'PAZARAMA',
@@ -117,7 +123,7 @@ describe('notification panel', () => {
     }], onNavigate)
     expect(panel.querySelector('.rv-notification-count')?.textContent).toBe('3×')
     expect(panel.querySelector('.rv-notification-text')?.textContent).toBe('2 ürün için Pazarama yayın durumu sorgulanamadı.')
-    openRow(panel)
+    await openRecords(panel)
     const links = Array.from(panel.querySelectorAll<HTMLButtonElement>('.rv-notification-items button'))
     expect(links.map(link => link.textContent)).toEqual(['Ürün B', 'Ürün A'])
     act(() => links[1].click())
@@ -125,7 +131,7 @@ describe('notification panel', () => {
   })
 
   // Owner, 13 Dec 2026: seven colour cards of one model were seven identical lines; now one row names the colours.
-  it('lists the colour cards of one model on one row with a link per colour', () => {
+  it('lists the colour cards of one model on one row with a link per colour', async () => {
     const onNavigate = vi.fn()
     const colours = ['Yeşil', 'Siyah', 'Bordo', 'Lacivert', 'Gri', 'Bej', 'Ekru']
     const panel = render([{
@@ -133,7 +139,7 @@ describe('notification panel', () => {
       title: 'Ürün Kartındaki Değer Gönderildi', platformCode: 'HEPSIBURADA', operation: 'Platformlarda Güncelle', actor: 'emre', source: 'Ürünler', count: 7, jobId: 'job-1', href: '/products',
       items: colours.map((colour, index) => ({ kind: 'product' as const, id: `p${index}`, label: 'Kadın V Yaka Bluz (SLR007VCD)', href: `/products/p${index}`, colour }))
     }], onNavigate)
-    openRow(panel)
+    await openRecords(panel)
     expect(panel.querySelectorAll('.rv-notification-items li')).toHaveLength(1)
     expect(panel.querySelector('.rv-notification-item-name')?.textContent).toBe('Kadın V Yaka Bluz')
     expect(panel.querySelector('.rv-notification-item-code')?.textContent).toBe('SLR007VCD')
@@ -149,12 +155,12 @@ describe('notification panel', () => {
     expect(panel.querySelector('.rv-notification-small-facts')?.textContent).toContain('Hepsiburada')
   })
 
-  it('names only a count for colour cards saved before colours were kept', () => {
+  it('names only a count for colour cards saved before colours were kept', async () => {
     const panel = render([{
       id: 'e', message: 'x', kind: 'info', createdAt: now, read: false, title: 'Bildirim', count: 3,
       items: Array.from({ length: 3 }, (_, index) => ({ kind: 'product' as const, id: `p${index}`, label: 'Bluz (SLR007)', href: `/products/p${index}` }))
     }])
-    openRow(panel)
+    await openRecords(panel)
     expect(panel.querySelector('.rv-notification-item-chips > span')?.textContent).toBe('3 kayıt')
     expect(Array.from(panel.querySelectorAll('.rv-notification-item-chips button')).map(chip => chip.textContent)).toEqual(['1', '2', '3'])
   })
