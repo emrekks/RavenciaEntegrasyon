@@ -1964,6 +1964,6 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3600 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
+  durumda 3650 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
   korur ya da düşürür; 240, 450, 460, 350 ve 3600 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.
