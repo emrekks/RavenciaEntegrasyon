@@ -715,7 +715,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     // Invoice creation stays off until the n11 invoice-link phase is live. The shipment
     // template (the template name in the n11 seller panel) and preparing day are written
     // into every n11 product create; n11 requires both.
-    internal sealed record N11ConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, string? N11ShipmentTemplate = null, int N11PreparingDay = N11ProductPublicationComposer.DefaultPreparingDay, bool InvoiceTrackingEnabled = true);
+    internal sealed record N11ConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, string? N11ShipmentTemplate = null,
+        int N11PreparingDay = N11ProductPublicationComposer.DefaultPreparingDay, bool InvoiceTrackingEnabled = true);
     // Pazarama invoice creation stays off until its invoice-link phase is live; Pazarama
     // contracted cargo is the only cargo model (docs/PAZARAMA-ENTEGRASYON-PLANI.md §2).
     internal sealed record PazaramaConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, bool InvoiceTrackingEnabled = true);
