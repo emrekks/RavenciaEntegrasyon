@@ -16,8 +16,9 @@ public sealed class OperationsSessionCheck(AppDbContext db)
     // The same conditions SessionAuthMiddleware applies to a request that carries a tenant; a support session (SupportSessionService) has no membership.
     public static IQueryable<ValidSession> ValidSessions(AppDbContext db, Guid[] sessionIds, DateTimeOffset now)
     {
-        // The administrator's own session is in his own workspace, the support session in the firm's.
         var sessions = db.UserSessions.AcrossTenants("UserSession@OperationsSessionCheck.ValidSessions").AsNoTracking();
+        // The administrator's own session is in his own workspace, the support session in the firm's: found by its id, whatever its tenant.
+        var ownSessions = db.UserSessions.AcrossTenants("UserSession@OperationsSessionCheck.ValidAsync").AsNoTracking();
         return from session in sessions
                join user in db.Users.AsNoTracking() on session.UserId equals user.Id
                where sessionIds.Contains(session.Id)
@@ -29,7 +30,7 @@ public sealed class OperationsSessionCheck(AppDbContext db)
                    && user.Status == "ACTIVE"
                    && (session.SupportOfSessionId != null ? db.PlatformAdministrators.Any(administrator => administrator.UserId == session.UserId && administrator.RevokedAt == null)
                        && db.Tenants.Any(tenant => tenant.Id == session.TenantId && tenant.Status == RecordStatus.Active)
-                       && sessions.Any(own => own.Id == session.SupportOfSessionId && own.UserId == session.UserId && own.State == SessionState.Active && own.ExpiresAt > now && own.AbsoluteExpiresAt > now)
+                       && ownSessions.Any(own => own.Id == session.SupportOfSessionId && own.UserId == session.UserId && own.State == SessionState.Active && own.ExpiresAt > now && own.AbsoluteExpiresAt > now)
                    : db.TenantMemberships.Any(membership => membership.TenantId == session.TenantId && membership.UserId == session.UserId && membership.Status == RecordStatus.Active
                        && db.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.Status == RecordStatus.Active)))
                select new ValidSession(session.Id, session.TenantId!.Value);
