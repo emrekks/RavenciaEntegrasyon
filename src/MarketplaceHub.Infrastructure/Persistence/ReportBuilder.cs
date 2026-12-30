@@ -171,7 +171,7 @@ internal sealed class ReportPackageRow
     public MarketplaceInvoiceStatus MarketplaceInvoiceStatus { get; init; }
     public string? ManualInvoiceStatus { get; init; }
     public bool PanelInvoiced { get; init; }
-    // The store's "Fatura Takibi" is off and the panel holds no invoice for the package (ReportsService.MarkOutsidePanelAsync).
+    // The store's "Fatura Takibi" is off and the panel holds no invoice for the package (ReportInvoiceTracking.MarkOutsidePanelAsync).
     public bool OutsidePanel { get; set; }
     public DateTimeOffset? ShippedAt { get; init; }
     public DateTimeOffset? DeliveredAt { get; init; }
