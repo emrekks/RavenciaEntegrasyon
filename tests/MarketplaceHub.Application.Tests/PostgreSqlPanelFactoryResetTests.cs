@@ -78,7 +78,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                     // SEC-002: the audit log stays whole and gains the request's row and the run's row.
                     _ when table is "ops.audit_logs" => aBefore[table] + 2,
                     // The revoked credential and the deleted connection with its sync policy and store directory row went (Eski Bağlantı Kayıtları).
-                    _ when table is "iam.tenant_settings" or "integration.platform_credentials" or "integration.platform_connections" or "integration.store_claims" or "integration.connection_sync_policies" => aBefore[table] - 1,
+                    _ when table is "iam.tenant_settings" or "integration.platform_credentials" or "integration.platform_connections" or "integration.store_claims" or "integration.store_cost_figures" or "integration.connection_sync_policies" => aBefore[table] - 1,
                     _ => aBefore[table]
                 };
                 Assert.True(expected == aAfter[table], $"{table}: expected {expected}, found {aAfter[table]}");

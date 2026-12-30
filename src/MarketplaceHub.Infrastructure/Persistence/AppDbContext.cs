@@ -63,6 +63,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TenantInvitation> TenantInvitations => Set<TenantInvitation>();
     public DbSet<UserSecurity> UserSecurities => Set<UserSecurity>();
     public DbSet<StoreClaim> StoreClaims => Set<StoreClaim>();
+    public DbSet<StoreCostFigures> StoreCostFigures => Set<StoreCostFigures>();
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
     public DbSet<WorkspacePackage> WorkspacePackages => Set<WorkspacePackage>();
     public DbSet<WorkspacePackageCadence> WorkspacePackageCadences => Set<WorkspacePackageCadence>();

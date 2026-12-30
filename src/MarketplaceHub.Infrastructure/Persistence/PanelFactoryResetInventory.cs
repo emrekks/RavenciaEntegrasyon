@@ -171,6 +171,7 @@ public static class PanelFactoryResetInventory
         S("integration.platform_connections", Jobs, "bağlantı kalır; yalnız son hata kodu temizlenir"),
         S("integration.platform_credentials", LegacyConnections, "geçerli giriş bilgileri kalır; iptal edilmişler ve silinmiş bağlantılarınki gider"),
         K("integration.store_claims", "bağlı mağazanın hangi çalışma alanına ait olduğu (mağaza dizini); bağlantıyla gider"),
+        K("integration.store_cost_figures", "mağazaya girilen komisyon, kargo ve hizmet bedeli (bağlantı ayarı)"),
         K("integration.platform_capabilities", "bağlantının yetenek bilgisi (bağlantı ayarı)"),
         K("integration.connection_sync_policies", "bağlantının eşitleme kuralları (bağlantı ayarı)"),
         K("integration.full_stock_reconcile_schedules", "bağlantının stok ve fiyat kontrolü zamanlaması (bağlantı ayarı)"),
