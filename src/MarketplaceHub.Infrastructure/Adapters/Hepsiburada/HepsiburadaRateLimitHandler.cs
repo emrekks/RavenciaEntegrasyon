@@ -76,7 +76,7 @@ public sealed class HepsiburadaRateLimitHandler(
         // Before the product update gate and the common bucket: a workspace waiting for its own allowance keeps nobody else waiting.
         var ofOther = onCatalog && share is not null && await WaitShareAsync(sharedLimiter!, share, request, cancellationToken);
         using var place = new HepsiburadaCatalogPlaces.Place(places);
-        if (ofOther) await WaitingAsync(QuotaKey(request, CatalogBucket), place.EnterAsOtherAsync(cancellationToken));
+        if (ofOther) await WaitingAsync(HepsiburadaCatalogShare.AllKey, place.EnterAsOtherAsync(cancellationToken));
         await TakeTokensAsync(request, place, cancellationToken);
         // The request before is answered: its place is free, and the next one stands in line without one like any other.
         request.Options.Set(MarketplaceRedirectHandler.BeforeHopKey, (next, time) =>

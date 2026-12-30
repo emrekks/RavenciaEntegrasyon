@@ -19,7 +19,7 @@ public sealed class HepsiburadaCatalogLinesTests
     public void ReadsThatAreRedirectedDoNotHoldEachOtherUp() => WithLines(() => Pumped((pump, clock) =>
     {
         using var run = new HepsiburadaCatalogShareTests.Run(clock, enforce: true, perMinute: 40, pacing: "even", updates: "enforce", sharing: "on") { Moves = true, Latency = TimeSpan.FromSeconds(1) };
-        var sends = Enumerable.Range(0, 30).Select(_ => run.SendAsync(Import, Guid.NewGuid(), method: HttpMethod.Get)).ToList();
+        var sends = Enumerable.Range(0, 30).Select(_ => run.SendAsync(Import, HepsiburadaCatalogShareTests.Host, method: HttpMethod.Get)).ToList();
         RunUntil(pump, clock, () => sends.All(send => send.IsCompleted), TimeSpan.FromMinutes(5));
         Assert.All(sends, send => Assert.True(send.IsCompletedSuccessfully));
         Assert.Equal(60, run.Sent.Count);

@@ -18,7 +18,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("hepsiburada-product-update-gate")]
 public sealed class HepsiburadaCatalogShareTests
 {
-    private static readonly Guid Host = Guid.NewGuid();
+    internal static readonly Guid Host = Guid.NewGuid();
     private static readonly Guid[] Others = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
 
     [Fact]
@@ -264,6 +264,29 @@ public sealed class HepsiburadaCatalogShareTests
         Assert.All(senders, sender => Assert.True(sender.IsCompletedSuccessfully));
     });
 
+    // Nor do their requests that are given up without an answer, one after another.
+    [Fact]
+    public void RequestsOfTheOthersThatTimeOutLeaveTheInstallationsRequestsAWay() => Pumped((pump, clock) =>
+    {
+        var ends = Start + TimeSpan.FromMinutes(5);
+        using var run = new Run(clock, enforce: true, perMinute: 40, pacing: "even", sharing: "on") { Blocked = (Start, ends), BlocksOnly = workspace => workspace != Host };
+        async Task OtherAsync(Guid workspace)
+        {
+            while (clock.GetUtcNow() < ends)
+            {
+                using var givesUp = new CancellationTokenSource(TimeSpan.FromSeconds(30), clock);
+                try { await run.SendAsync(Import, workspace, giveUp: givesUp.Token); }
+                catch (OperationCanceledException) { }
+            }
+        }
+        var senders = Enumerable.Range(0, 12).Select(job => OtherAsync(Others[job % 3])).ToList();
+        var own = new List<TimeSpan>();
+        for (var index = 0; index < 25; index++) clock.Schedule(Start + TimeSpan.FromSeconds(10 + (10 * index)), () => senders.Add(TimedAsync(run, clock, Host, own)));
+        RunUntil(pump, clock, () => clock.GetUtcNow() >= ends && senders.All(sender => sender.IsCompleted), TimeSpan.FromMinutes(15));
+        Assert.Equal(25, own.Count);
+        Assert.InRange(own.Max(), TimeSpan.Zero, TimeSpan.FromSeconds(1.5));
+    });
+
     // The shared limiter fails for two seconds while requests wait: they go on with it when it is back, not after places taken meanwhile.
     [Fact]
     public void AShortFailureOfTheSharedLimiterHoldsNobodyBackAfterwards() => Pumped((pump, clock) =>
@@ -419,6 +442,7 @@ public sealed class HepsiburadaCatalogShareTests
         public TimeSpan Latency { get; init; }
         // What is sent meanwhile arrives at its end.
         public (DateTimeOffset From, DateTimeOffset To)? Blocked { get; init; }
+        public Func<Guid, bool> BlocksOnly { get; init; } = _ => true;
 
         // The catalog reads that are answered with a redirect to another address of the catalog.
         public bool Moves { get; init; }
@@ -434,7 +458,7 @@ public sealed class HepsiburadaCatalogShareTests
         {
             var moved = request.RequestUri!.AbsolutePath == MovedTo;
             Assert.True(request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace) || moved);
-            if (Blocked is { } blocked && Now >= blocked.From && Now < blocked.To) await Task.Delay(blocked.To - Now, clock, cancellationToken);
+            if (Blocked is { } blocked && BlocksOnly(workspace) && Now >= blocked.From && Now < blocked.To) await Task.Delay(blocked.To - Now, clock, cancellationToken);
             Sent.Add((workspace, clock.GetUtcNow()));
             if (Latency > TimeSpan.Zero) await Task.Delay(Latency, clock, cancellationToken);
             if (request.RequestUri == Upload) Updates.Add(clock.GetUtcNow());

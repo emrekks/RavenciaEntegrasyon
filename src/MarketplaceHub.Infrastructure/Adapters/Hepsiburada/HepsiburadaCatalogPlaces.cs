@@ -44,14 +44,16 @@ public sealed class HepsiburadaCatalogPlaces(TimeProvider timeProvider)
         // Sent, and given up before an answer came: the place is given back only once nothing of it can be on its way.
         public void GiveBackLater()
         {
-            if (held) _ = LaterAsync(places!);
-            held = false;
+            if (!held) return;
+            _ = LaterAsync(places!, amongOthers);
+            held = amongOthers = false;
         }
 
-        private static async Task LaterAsync(HepsiburadaCatalogPlaces places)
+        private static async Task LaterAsync(HepsiburadaCatalogPlaces places, bool amongOthers)
         {
             await Task.Delay(KeptUnanswered, places.clock);
             places.free.Release();
+            if (amongOthers) places.others.Release();
         }
 
         public void Dispose()
