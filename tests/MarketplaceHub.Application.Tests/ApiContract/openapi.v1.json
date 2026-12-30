@@ -54313,6 +54313,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "ownWebColors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

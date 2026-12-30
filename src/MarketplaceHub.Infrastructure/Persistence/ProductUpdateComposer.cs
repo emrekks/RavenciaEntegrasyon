@@ -63,7 +63,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // An empty required attribute stops only what carries the attributes: the whole card of an unapproved product and the
         // attribute list (owner, 23 Dec 2026). The publish check (run) lists it as Yayınla would.
         var gaps = run is null ? new RequiredAttributeGaps() : null;
-        var create = await new ProductPublicationComposer(db, configuration, run?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run, gaps: gaps);
+        var create = await new ProductPublicationComposer(db, configuration, run?.Shared, timeProvider)
+            .BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run, gaps: gaps);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var productLink = await db.MarketplaceProductLinks.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);

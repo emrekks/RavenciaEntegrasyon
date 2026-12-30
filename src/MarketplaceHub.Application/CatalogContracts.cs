@@ -286,8 +286,10 @@ public sealed record PublicationStatusView(Guid ProductId, Guid ConnectionId, Gu
 /// card within seven days (ReadAt); HeldFieldIds, the fields it showed plus those of the panel's sends since. Basis SENDS: no recent read;
 /// Known when a send of the panel that carried the attribute list succeeded and the card did not come from the marketplace, HeldFieldIds the
 /// fields any send carried. A value a send would leave out may be held there (and the send would delete it) unless Known and its field is
-/// not among HeldFieldIds.</summary>
-public sealed record PublicationAttributeHistoryView(bool Known, IReadOnlyList<string> HeldFieldIds, string Basis = PublicationAttributeHistoryBasis.Sends, DateTimeOffset? ReadAt = null);
+/// not among HeldFieldIds. OwnWebColors: the card's colours a send gives the marketplace's own Web Color where the panel has no match for
+/// them (TrendyolOwnWebColors); null for none.</summary>
+public sealed record PublicationAttributeHistoryView(bool Known, IReadOnlyList<string> HeldFieldIds, string Basis = PublicationAttributeHistoryBasis.Sends, DateTimeOffset? ReadAt = null,
+    IReadOnlyList<string>? OwnWebColors = null);
 public static class PublicationAttributeHistoryBasis
 {
     public const string Read = "READ";
