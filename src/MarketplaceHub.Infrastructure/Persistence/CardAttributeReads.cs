@@ -1,11 +1,19 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // One field a marketplace's catalog list showed on a card: the field's id and its value id (null for a free-text value).
-internal sealed record CardAttribute(string Id, string? ValueId);
+internal sealed record CardAttribute(string Id, string? ValueId)
+{
+    // On the Renk field alone: the content's colour as the marketplace writes it, the value id of its Web Color (null for none) and the
+    // category it is in (TrendyolOwnWebColors). A list kept before 30 Dec 2026 has none of them.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Colour { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WebColor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Category { get; init; }
+}
 
 // The fields Trendyol's approved catalog list shows on each card, kept on the card's listing profile with the moment of the read
 // (owner decision 19 Dec 2026: most Trendyol cards came from an import, so the panel's own send history knows nothing of them and
@@ -32,7 +40,7 @@ internal static class CardAttributeReads
     // filterApprovedProducts, offline trendyol-api-son.md ~30020-30070): the content's attributes and its variants', each value once,
     // a value with an id or a non-empty text only (a field with no value, attributeValues [], is not held). Null when the answer carries no attribute list at all: that says
     // nothing of the card (unknown stays unknown), unlike an empty list.
-    internal static IReadOnlyList<CardAttribute>? FromRawJson(string rawJson)
+    internal static IReadOnlyList<CardAttribute>? FromRawJson(string rawJson, string? category = null)
     {
         try
         {
@@ -40,10 +48,11 @@ internal static class CardAttributeReads
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("attributes", out var own) || own.ValueKind != JsonValueKind.Array) return null;
             var found = new List<CardAttribute>();
-            Collect(root, found);
+            var colours = new ContentColours();
+            Collect(root, found, colours);
             if (root.TryGetProperty("variants", out var variants) && variants.ValueKind == JsonValueKind.Array)
-                foreach (var variant in variants.EnumerateArray().Where(variant => variant.ValueKind == JsonValueKind.Object)) Collect(variant, found);
-            return Normalize(found);
+                foreach (var variant in variants.EnumerateArray().Where(variant => variant.ValueKind == JsonValueKind.Object)) Collect(variant, found, colours);
+            return Normalize(colours.NotedOn(found, category));
         }
         catch (JsonException)
         {
@@ -87,7 +96,7 @@ internal static class CardAttributeReads
     {
         if (PlatformProfile.TryOf(platformCode) is not { ReadsCardAttributes: true }) return 0;
         var cards = page.Where(card => !card.IsPendingApproval && !card.IsDraft && card.Variants.Count > 0)
-            .Select(card => (Codes: Codes(card), Attributes: FromRawJson(card.RawJson))).ToList();
+            .Select(card => (Codes: Codes(card), Attributes: FromRawJson(card.RawJson, card.CategoryExternalId))).ToList();
         // A card whose answer carried no attribute list leaves its products unread (below: never complete).
         var unread = cards.Where(card => card.Attributes is null).SelectMany(card => card.Codes).ToHashSet(StringComparer.Ordinal);
         var allCodes = cards.SelectMany(card => card.Codes).ToHashSet(StringComparer.Ordinal);
@@ -145,7 +154,19 @@ internal static class CardAttributeReads
         card.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Barcode?.Trim() })
             .Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).ToHashSet(StringComparer.Ordinal);
 
-    private static void Collect(JsonElement owner, List<CardAttribute> found)
+    // The colour of one content and its Web Color. A content that names several colours is noted with none: which one a value is of is not known.
+    private sealed class ContentColours
+    {
+        public HashSet<string> FieldIds { get; } = new(StringComparer.Ordinal);
+        public List<string> Names { get; } = [];
+        public HashSet<string> WebColors { get; } = new(StringComparer.Ordinal);
+
+        public IEnumerable<CardAttribute> NotedOn(List<CardAttribute> found, string? category) =>
+            Names.Count == 0 || Names.Any(name => !CatalogKeyNormalizer.SameKey(name, Names[0], 320)) ? found
+                : found.Select(field => FieldIds.Contains(field.Id) ? field with { Colour = Names[0], WebColor = WebColors is { Count: 1 } && WebColors.First() is { Length: > 0 } webColor ? webColor : null, Category = category } : field);
+    }
+
+    private static void Collect(JsonElement owner, List<CardAttribute> found, ContentColours colours)
     {
         if (!owner.TryGetProperty("attributes", out var attributes) || attributes.ValueKind != JsonValueKind.Array) return;
         foreach (var attribute in attributes.EnumerateArray())
@@ -158,8 +179,14 @@ internal static class CardAttributeReads
                 : [attribute];
             foreach (var value in values)
             {
-                var valueId = Text(value, "attributeValueId");
-                if (valueId is not null || Text(value, "attributeValue") is not null || Text(value, "customAttributeValue") is not null) found.Add(new(id, valueId));
+                var (valueId, text) = (Text(value, "attributeValueId"), Text(value, "attributeValue") ?? Text(value, "customAttributeValue"));
+                if (valueId is null && text is null) continue;
+                found.Add(new(id, valueId));
+                if (Text(attribute, "attributeName") is not { } name) continue;
+                if (CatalogAttributeService.IsWebColorOptionKey(name)) colours.WebColors.Add(valueId ?? "");
+                if (text is null || !TrendyolColorValuePolicy.UsesCustomPanelColorValue(name)) continue;
+                colours.FieldIds.Add(id);
+                colours.Names.Add(text);
             }
         }
     }
@@ -173,5 +200,6 @@ internal static class CardAttributeReads
         } : null;
 
     private static List<CardAttribute> Normalize(IEnumerable<CardAttribute> attributes) =>
-        [.. attributes.Distinct().OrderBy(x => x.Id, StringComparer.Ordinal).ThenBy(x => x.ValueId, StringComparer.Ordinal)];
+        [.. attributes.Distinct().OrderBy(x => x.Id, StringComparer.Ordinal).ThenBy(x => x.ValueId, StringComparer.Ordinal)
+            .ThenBy(x => x.Colour, StringComparer.Ordinal).ThenBy(x => x.WebColor, StringComparer.Ordinal).ThenBy(x => x.Category, StringComparer.Ordinal)];
 }

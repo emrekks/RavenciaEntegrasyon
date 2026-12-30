@@ -28,12 +28,12 @@ public static class PlatformTenantProblemEndpoints
     private static async Task<IResult> NotifyAsync(Guid id, NoticeRequest request, PlatformTenantNoticeService notices, HttpContext http)
     {
         if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
-        if (request.Kind is not { } kind || !PlatformProblemKinds.All.Contains(kind)) return ApiProblems.Of(null, "INVALID_REQUEST", "Bildirilecek sorun belirtilmedi.", 400);
+        if (request.Kind is not { } kind || !PlatformProblemKinds.All.Contains(kind)) return ApiProblems.Of(null, "INVALID_REQUEST", "Hangi sorunun bildirileceği belirtilmedi.", 400);
         return await notices.SendAsync(id, kind, request.ConnectionId, session.UserId, http.TraceIdentifier, http.RequestAborted) switch
         {
             PlatformNoticeOutcome.Done => Results.NoContent(),
             PlatformNoticeOutcome.Over => ApiProblems.Of(null, "PLATFORM_TENANT_PROBLEM_OVER", "Bu sorun artık yok; pencereyi yenileyin.", 409),
-            PlatformNoticeOutcome.ToldAlready => ApiProblems.Of(null, "PLATFORM_TENANT_TOLD_ALREADY", "Firmaya bu sorun son 12 saatte bildirildi.", 409),
+            PlatformNoticeOutcome.ToldAlready => ApiProblems.Of(null, "PLATFORM_TENANT_TOLD_ALREADY", "Bu sorun firmaya son 12 saat içinde bildirildi.", 409),
             PlatformNoticeOutcome.Nobody => ApiProblems.Of(null, "PLATFORM_TENANT_NOBODY_TO_TELL", "Firmanın bildirimi görecek etkin bir sahibi ya da yöneticisi yok.", 409),
             _ => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Firma bulunamadı.", 404)
         };

@@ -9,6 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the field's Trendyol id, the panel attribute and value, whether its mapping is on an older value list, and the panel value's id.
 internal sealed record PublicationLeftOutValue(string FieldId, string Attribute, string Value, bool Stale, Guid? LocalValueId = null);
 
+// A create or update job of a card that left the panel, or may have.
+internal sealed record PublicationSend(string JobType, JobStatus Status, string PayloadJson, DateTimeOffset? CompletedAt);
+
 // Whether Trendyol may hold a value a send would now leave out (review of 19 Dec 2026, live MZ048: put up on Trendyol without
 // "Ürün Detayı: Yıkamalı", its picture update then refused for that value). A send that writes the attribute list (an update of
 // it, or variants added to the live content) replaces Trendyol's list, so a value Trendyol holds would be deleted. Trendyol may hold
@@ -50,22 +53,12 @@ internal static class PublicationLeftOutHistory
             .Select(x => new { x.Source, x.RemoteAttributesJson, x.RemoteAttributesReadAt })
             .FirstOrDefaultAsync(cancellationToken);
         var imported = profile?.Source == ChannelListingProfileSource.MarketplaceImport;
-        var (createPrefix, updatePrefix) = ($"product-create:{connectionId:N}:{productId:N}:", $"product-update:{connectionId:N}:{productId:N}:");
-        var jobs = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix))
-                    || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith(updatePrefix))))
-            // A send that never left the panel carried nothing there: cancelled before its first run, or stopped on that one run
-            // because the connection or its write switch was off. After a second run nothing proves the first did not go out.
-            .Where(x => !(x.Status == JobStatus.Cancelled && x.AttemptCount == 0)
-                && !(x.Status == JobStatus.Blocked && x.AttemptCount <= 1 && x.LastErrorCode != null && NeverSentCodes.Contains(x.LastErrorCode)))
-            .Select(x => new { x.JobType, x.Status, x.PayloadJson, x.CompletedAt })
-            .ToListAsync(cancellationToken);
+        var jobs = await SendsAsync(db, tenantId, connectionId, productId, cancellationToken);
         if (CardAttributeReads.IsFresh(profile?.RemoteAttributesReadAt, now) && CardAttributeReads.Parse(profile!.RemoteAttributesJson) is { } read)
         {
             var readAt = profile.RemoteAttributesReadAt!.Value;
             var held = read.Select(field => field.Id).ToHashSet(StringComparer.Ordinal);
-            foreach (var job in jobs.Where(job => job.CompletedAt is not { } completed || completed > readAt - SendSettle))
+            foreach (var job in jobs.Where(job => MayBeNewer(job, readAt)))
                 if (AttributeLists(job.JobType, job.PayloadJson, productId) is { } lists) held.UnionWith(lists.SelectMany(FieldIds));
             return new(true, [.. held.Order(StringComparer.Ordinal)], PublicationAttributeHistoryBasis.Read, readAt);
         }
@@ -81,6 +74,25 @@ internal static class PublicationLeftOutHistory
         }
         return new(listDelivered && !imported, [.. sent.Order(StringComparer.Ordinal)]);
     }
+
+    // The creates and updates of the card that left the panel, or may have.
+    internal static async Task<List<PublicationSend>> SendsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
+    {
+        var (createPrefix, updatePrefix) = ($"product-create:{connectionId:N}:{productId:N}:", $"product-update:{connectionId:N}:{productId:N}:");
+        return await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix))
+                    || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith(updatePrefix))))
+            // A send that never left the panel carried nothing there: cancelled before its first run, or stopped on that one run
+            // because the connection or its write switch was off. After a second run nothing proves the first did not go out.
+            .Where(x => !(x.Status == JobStatus.Cancelled && x.AttemptCount == 0)
+                && !(x.Status == JobStatus.Blocked && x.AttemptCount <= 1 && x.LastErrorCode != null && NeverSentCodes.Contains(x.LastErrorCode)))
+            .Select(x => new PublicationSend(x.JobType, x.Status, x.PayloadJson, x.CompletedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    // Whether a send may not be in what the marketplace's list showed at that read.
+    internal static bool MayBeNewer(PublicationSend send, DateTimeOffset readAt) => send.CompletedAt is not { } completed || completed > readAt - SendSettle;
 
     // The item lists of a create or update job of this card that carry attributes; null when the payload is not one of this card.
     // An update counts only for the request it sends: an approved product's job keeps the whole card beside its content request
@@ -117,11 +129,14 @@ internal static class PublicationLeftOutHistory
 
     // The Trendyol attribute ids the items of a payload carry.
     internal static IEnumerable<string> FieldIds(string payloadJson) =>
-        Items(payloadJson).SelectMany(item => Attributes(item)?.EnumerateArray().ToList() ?? [])
+        AttributesOfItems(payloadJson).SelectMany(attributes => attributes.EnumerateArray())
             .Where(attribute => attribute.ValueKind == JsonValueKind.Object && attribute.TryGetProperty("attributeId", out _))
             .Select(attribute => attribute.GetProperty("attributeId"))
             .Select(id => id.ValueKind == JsonValueKind.Number ? id.GetRawText() : id.GetString() ?? "")
             .ToList();
+
+    // The attribute list of each item of a payload that carries one.
+    internal static IEnumerable<JsonElement> AttributesOfItems(string payloadJson) => Items(payloadJson).Select(Attributes).OfType<JsonElement>();
 
     private static List<JsonElement> Items(string payloadJson)
     {

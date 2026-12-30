@@ -32,6 +32,9 @@ internal sealed class TrendyolDraftState(Guid tenantId, Guid productId, Guid con
     public List<ProductAttributeAssignment> Assignments { get; set; } = [];
     // The assignments of an optional field whose value has no current Trendyol value, with the refusal that names it: left out of every item.
     public Dictionary<Guid, PublicationLeftOutValue> LeftOutAssignments { get; } = [];
+    // A colour Trendyol's own Web Color goes for (TrendyolOwnWebColors), read once a variant asks; and the colours the list goes without one for.
+    public IReadOnlyList<TrendyolOwnWebColor>? OwnWebColors { get; set; }
+    public List<PublicationLeftOutValue> LeftOutWebColors { get; } = [];
     public List<AttributeDefinition> MappedLocalAttributes { get; set; } = [];
     public List<AttributeValue> MappedLocalValues { get; set; } = [];
     public List<CatalogVariant> CardVariants { get; set; } = [];

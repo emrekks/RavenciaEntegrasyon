@@ -162,7 +162,7 @@ public static class ApiErrorCatalog
         new("PLATFORM_TENANT_STALE", 412, "Çalışma alanı bu sırada değişti; güncel adını kontrol edip yeniden deneyin."),
         new("PLATFORM_TENANT_STILL_RUNNING", 409, "Kapatılırken başlamış bir gönderim henüz bitmedi; birkaç dakika sonra yeniden deneyin."),
         new("PLATFORM_TENANT_STORE_NOT_FOUND", 404, "Mağaza bulunamadı."),
-        new("PLATFORM_TENANT_TOLD_ALREADY", 409, "Firmaya bu sorun son 12 saatte bildirildi."),
+        new("PLATFORM_TENANT_TOLD_ALREADY", 409, "Bu sorun firmaya son 12 saat içinde bildirildi."),
         new("PLATFORM_TENANT_WITHOUT_PACKAGE", 409, "Kendi çalışma alanınız pakete bağlı değildir."),
         new("PLATFORM_UPDATE_CHOICE_INVALID", 400, "İstek geçersiz; değerleri kontrol edip yeniden deneyin."),
         new("PLATFORM_UPDATE_CHOICE_TOO_LARGE", 413, "Hızlı Güncelle ayarı çok büyük."),
