@@ -36,6 +36,8 @@ public static class OrphanedOperationalIssues
     // The actors that run the pass: the worker's daily step, and the owner's deletes (a product, a connection, a reset).
     public const string MaintenanceActor = "sistem, günlük bakım";
     public const string DeleteActor = "sistem, silme sonrası";
+    // A product import that closes a Web Color warning of a live variant writes the same words (WebColorIssues).
+    internal const string ImportActor = "sistem, ürün çekme";
 
     // A uuid in the D or N form (the writers use both), else NULL: the CASE keeps a key that does not hold one from the cast.
     private static string Uuid(string text) =>
@@ -107,7 +109,7 @@ public static class OrphanedOperationalIssues
         public string Suffix(string actor) => SuffixOf(Reason, Detail, actor);
     }
 
-    private static string SuffixOf(string reason, string detail, string actor) => $" · Otomatik kapatıldı ({actor}): {ReasonLabel(reason)} — {detail}";
+    internal static string SuffixOf(string reason, string detail, string actor) => $" · Otomatik kapatıldı ({actor}): {ReasonLabel(reason)} — {detail}";
 
     private static Rule VariantGoneRule(string name, string code, string keyCondition) =>
         new(name, code, SubjectGone, "kaydın panel varyantı silinmiş.", $"{keyCondition} AND {VariantGone}");
@@ -467,8 +469,8 @@ public static class OrphanedOperationalIssues
         {
             foreach (var (code, cleared) in await ResolveClearedOffersAsync(db, tenantId, resolvedAt, batchSize, maxBatches, actor, cancellationToken))
                 counts[(code, ConditionCleared)] = counts.GetValueOrDefault((code, ConditionCleared)) + cleared;
-            var mapped = await WebColorIssues.ResolveMappedAsync(db, tenantId, resolvedAt, batchSize, maxBatches, SuffixOf(ConditionCleared, WebColorIssues.MappedDetail, actor), cancellationToken);
-            if (mapped > 0) counts[(WebColorIssues.MappingRequiredCode, ConditionCleared)] = counts.GetValueOrDefault((WebColorIssues.MappingRequiredCode, ConditionCleared)) + mapped;
+            foreach (var (code, settled) in await WebColorIssues.ResolveSettledAsync(db, tenantId, resolvedAt, batchSize, maxBatches, actor, cancellationToken))
+                counts[(code, ConditionCleared)] = counts.GetValueOrDefault((code, ConditionCleared)) + settled;
         }
         return counts;
     }
@@ -487,6 +489,7 @@ public static class OrphanedOperationalIssues
 
                   WHEN i."Code" IN ('{PriceStockOfferIssueCodes.ChannelOfferInvalid}', '{PriceStockOfferIssueCodes.PazaramaBarcodeInvalid}') AND position('— {OfferPassesDetail}' in i."Summary") > 0 THEN '{Rules.Count:D2} {OfferPassesName}|{ConditionCleared}'
                   WHEN i."Code" = '{WebColorIssues.MappingRequiredCode}' AND position('— {WebColorIssues.MappedDetail}' in i."Summary") > 0 THEN '{Rules.Count + 1:D2} web-color-mapped|{ConditionCleared}'
+                  WHEN i."Code" IN ('{WebColorIssues.MappingRequiredCode}', '{WebColorIssues.ValueUnmappedCode}') AND position('— {WebColorIssues.LiveDetail}' in i."Summary") > 0 THEN '{Rules.Count + 2:D2} web-color-live|{ConditionCleared}'
             """;
         var tenant = tenantCondition is null ? "" : $" AND {tenantCondition}";
         return $"""

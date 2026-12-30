@@ -1,5 +1,5 @@
 import { locative } from '../../shared/job-outcome'
-import { canonicalKey } from '../../shared/value-matching'
+import { canonicalKey, matchingKey } from '../../shared/value-matching'
 import { leftOutValueText } from './publish-issue-chips'
 import { currentValueMapping } from './value-mapping-rule'
 
@@ -86,7 +86,16 @@ export type PublicationAttributeIssues = {
 // (an imported card with no recent read, no send known yet): every one may be. The server refuses the same values, so the card and
 // the send agree.
 export const addsToListingText = 'Trendyol\'da kayıtlı olabilir ve yayındaki karta eklenen varyantlarla silinirdi; eşleyin.'
-export type AttributeHistory = { known: boolean; heldFieldIds: readonly string[] }
+export type AttributeHistory = { known: boolean; heldFieldIds: readonly string[]; ownWebColors?: readonly string[] | null }
+
+// A colour without a Web Color match goes with the Web Color the store itself shows for it (server TrendyolOwnWebColors): no gap.
+export function withoutOwnWebColors<T extends PublicationAttributeIssues | undefined>(issues: T, history?: AttributeHistory | null): T {
+  const own = new Set((history?.ownWebColors ?? []).map(matchingKey))
+  const goes = (issue: PublicationAttributeIssue) => Boolean(issue.fix) && isWebColorAttributeName(issue.attribute) && own.has(matchingKey(issue.fix!.valueLabel))
+  return issues && own.size && issues.requiredIssues.some(goes) ? { ...issues, requiredIssues: issues.requiredIssues.filter(issue => !goes(issue)) } : issues
+}
+export const lacksWebColorMatch = (issues: PublicationAttributeIssues | undefined) => issues?.requiredIssues.some(issue => issue.fix && isWebColorAttributeName(issue.attribute)) === true
+
 export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean, history?: AttributeHistory | null): T {
   if (!issues || !addsToListing || !issues.optionalWarnings.some(issue => issue.leftOut)) return issues
   const mayHold = (issue: PublicationAttributeIssue) => Boolean(issue.leftOut) && (!history?.known || history.heldFieldIds.includes(issue.externalAttributeId ?? ''))
