@@ -1,7 +1,6 @@
 Kategori: Stok ve Fiyat
 Tür: Düzeltme
 Başlık: Eski Siparişler Yeni Çekilen Stoktan Düşmüyor
-Kime: Herkes
 
 Ürünlerini yeni çektiğinde geçmiş siparişler stoğundan bir kez daha düşmez.
 Bu yüzden eksik kalan stoklar kendiliğinden geri kondu.
