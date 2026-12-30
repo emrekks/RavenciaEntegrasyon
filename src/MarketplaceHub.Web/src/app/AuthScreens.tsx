@@ -21,7 +21,8 @@ import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 import { formatIstanbul } from '../shared/format-date'
 import { missingCodeMessage, userRoleLabel } from '../features/settings/user-management'
-import { noWorkspaceMessage } from './no-workspace'
+import { forgottenPasswordMessage, noWorkspaceMessage } from './no-workspace'
+import { SignInError } from './SignInError'
 import './auth-steps.css'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
@@ -203,13 +204,13 @@ function Login({ notice }: { notice?: string }) {
             <div className="rv-auth-field"><label htmlFor="login-email">E-posta Adresi</label><div className="rv-auth-control"><UiIcon name="mail" size={18} /><input id="login-email" name="email" type="email" value={email}
               onChange={event => setEmail(event.target.value)} required autoComplete="username" placeholder="ornek@example.com" ref={focusOnMount} /></div></div>
             <div className="rv-auth-field"><div className="rv-auth-label-row"><label htmlFor="login-password">Parola</label><button type="button"
-              onClick={() => setError('Parola sıfırlama için sistem yöneticinizle iletişime geçin.')}>Parolamı Unuttum</button></div><div className="rv-auth-control"><UiIcon name="lock" size={18} /><input id="login-password" name="password"
+              onClick={() => setError(forgottenPasswordMessage)}>Parolamı Unuttum</button></div><div className="rv-auth-control"><UiIcon name="lock" size={18} /><input id="login-password" name="password"
               type={showPw ? 'text' : 'password'} required autoComplete="current-password" placeholder="Parolanızı girin" /><button type="button" className="rv-auth-password-toggle" aria-label={showPw ? 'Parolayı gizle' : 'Parolayı göster'}
               onClick={() => setShowPw(value => !value)}><UiIcon name={showPw ? 'eye' : 'eyeOff'} size={18} /></button></div></div>
             {tenantOptions.length > 0 && <div className="rv-auth-field"><label id="login-tenant-label" htmlFor="login-tenant">Çalışma Alanı</label><PanelSelect id="login-tenant" ariaLabelledBy="login-tenant-label" value={tenantId}
               onChange={setTenantId} placeholder="Çalışma Alanı Seçin" options={tenantOptions.map(option => ({ value: option.id, label: option.displayName }))} /></div>}
             <label className="rv-auth-remember"><input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)} /><span>Beni Hatırla (30 gün)</span></label>
-            {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
+            {error && <div className="rv-auth-error" role="alert"><i /><span><SignInError text={error} /></span></div>}
             <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Oturum Doğrulanıyor…</> : <><span>Güvenli Giriş Yap</span><UiIcon name="arrowRight" /></>}</button>
           </form>
   </>
@@ -249,7 +250,7 @@ function ChangePassword() {
         className="rv-auth-hint">15–64 karakter; büyük ve küçük harf, rakam ve simge içeren, yaygın kelimelerden, adınızdan ve e-postanızdan oluşmayan bir parola kullanın.</small></div>
       <div className="rv-auth-field"><label htmlFor="confirm-password">Yeni Parola (Tekrar)</label><div className="rv-auth-control"><UiIcon name="lock" /><input id="confirm-password" name="confirm" type="password"
         autoComplete="new-password" minLength={15} maxLength={64} required placeholder="Yeni parolayı tekrar girin" /></div></div>
-      {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
+      {error && <div className="rv-auth-error" role="alert"><i /><span><SignInError text={error} /></span></div>}
       <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Parola Güncelleniyor…</> : <><span>Parolayı Güncelle</span><UiIcon name="arrowRight" /></>}</button>
     </form>
   </>
@@ -321,7 +322,7 @@ function MfaChallenge() {
         htmlFor="mfa-code">6 Haneli Doğrulama Kodu</label><div className="rv-auth-control"><UiIcon name="shield" /><input id="mfa-code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6}
         maxLength={6} required ref={focusOnMount} placeholder="000000" /></div></div> : <div className="rv-auth-field"><label htmlFor="mfa-recovery">Kurtarma Kodu</label><div className="rv-auth-control"><UiIcon name="lock" /><input
         id="mfa-recovery" name="recovery" autoComplete="off" required ref={focusOnMount} placeholder="Kurtarma kodunu girin" /></div></div>}
-      {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
+      {error && <div className="rv-auth-error" role="alert"><i /><span><SignInError text={error} /></span></div>}
       <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Doğrulanıyor…</> : <><span>{choosingTenant ? 'Çalışma Alanına Gir' : 'Erişimi Doğrula'}</span><UiIcon name="arrowRight" /></>}</button>
     </form>
   </>
@@ -368,7 +369,7 @@ function WorkspaceInvitation() {
         </form>
         <button type="button" className="rv-auth-back" disabled={busy} onClick={() => void answer(invitation.id, false)}>Reddet</button>
       </section>)}
-      {invitations.isSuccess && !waiting.length && <div className="rv-auth-error" role="status"><i /><span>{noWorkspaceMessage}</span></div>}
+      {invitations.isSuccess && !waiting.length && <div className="rv-auth-error" role="status"><i /><span><SignInError text={noWorkspaceMessage} /></span></div>}
       {(error || invitations.isError) && <div className="rv-auth-error" role="alert"><i /><span>{error || 'Davetler okunamadı. Oturumu kapatıp yeniden giriş yapın.'}</span></div>}
     </div>
   </>

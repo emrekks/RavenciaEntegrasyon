@@ -21,10 +21,11 @@ internal static class StuckFileIssue
         var limit = now - Age;
         var recorder = new IssueRecorder(db);
         var stuck = refused.Where(item => item.Value < limit).Select(item => item.Key).ToHashSet();
+        var summary = stuck.Count == 0 ? Summary : PlatformContact.After(Summary, await PlatformContact.TextAsync(db, cancellationToken));
         foreach (var tenantId in stuck)
         {
             using var part = db.ServeTenant(tenantId);
-            await recorder.RecordAsync(tenantId, Key, Code, Summary, now, cancellationToken);
+            await recorder.RecordAsync(tenantId, Key, Code, summary, now, cancellationToken);
         }
 
         var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@StuckFileIssue.ReviewAsync").AsNoTracking()

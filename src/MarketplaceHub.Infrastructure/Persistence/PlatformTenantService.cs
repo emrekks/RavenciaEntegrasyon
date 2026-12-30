@@ -21,6 +21,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
     // A stored code that is a sentence: a marketplace that answers without a code leaves its text in that column.
     public const string OtherError = "OTHER";
     private static readonly JobStatus[] Unfinished = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead];
+    private static readonly string[] WaitingCodes = [.. JobWaitingPolicy.Codes];
 
     public async Task<PlatformTenantList> ListAsync(CancellationToken cancellationToken)
     {
@@ -47,8 +48,18 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var reads = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource)
             .Select(cursor => new { cursor.ConnectionId, cursor.LastSuccessAt }).ToDictionaryAsync(cursor => cursor.ConnectionId, cursor => cursor.LastSuccessAt, cancellationToken);
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
-        var queue = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && Unfinished.Contains(job.Status))
-            .GroupBy(job => job.Status).Select(group => new { Status = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
+        // As İşlem Takibi tells them apart: a job that goes on in slices is running, and one that asks the marketplace again about a request it
+        // accepted is waiting. Every other retry stays one.
+        var queue = (await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && Unfinished.Contains(job.Status))
+            .GroupBy(job => new
+            {
+                job.Status,
+                Continuing = job.Status == JobStatus.RetryScheduled && job.LastErrorCode == JobExecutionResult.ContinueCode,
+                Waiting = job.Status == JobStatus.RetryScheduled && job.LastErrorCode != null && WaitingCodes.Contains(job.LastErrorCode)
+            })
+            .Select(group => new { group.Key.Status, group.Key.Continuing, group.Key.Waiting, Count = group.Count() }).ToListAsync(cancellationToken))
+            .GroupBy(entry => entry.Continuing ? JobStatus.Leased : entry.Waiting ? JobStatus.Pending : entry.Status)
+            .Select(group => new { Status = group.Key, Count = group.Sum(entry => entry.Count) }).ToList();
         var since = now - ErrorWindow;
         // Jobs that ended as a failure; one a switch of the workspace stopped, or a newer job replaced, is none (OpenJobFailures).
         var errors = await db.IntegrationJobs.AsNoTracking()
@@ -114,6 +125,27 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         };
     }
 
+    // The name alone: its short name (Code) stays, which commands and file names use. Nothing on the server keeps a copy of the name; every
+    // reader takes it from the row. It is written over the version the administrator read. The history shows the old name beside the new one; a reason that no longer fits after them is cut.
+    public async Task<PlatformTenantChange> RenameAsync(Guid tenantId, long version, string name, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return PlatformTenantChange.NotFound;
+        // Its deletion was asked for under the name it has.
+        if (tenant.DeletionRequestedAt is not null) return PlatformTenantChange.BeingDeleted;
+        if (tenant.Version != version) return PlatformTenantChange.Stale;
+        if (string.Equals(tenant.DisplayName, name, StringComparison.Ordinal)) return PlatformTenantChange.Already;
+        var now = timeProvider.GetUtcNow();
+        TenantLifecycleService.Audit(db, tenantId, actorUserId, TenantLifecycleService.RenamedAction, CatalogText.Truncate($"Eski adı: {tenant.DisplayName}, yeni adı: {name}. {reason}", 512), correlationId, now);
+        (tenant.DisplayName, tenant.UpdatedAt) = (name, now);
+        tenant.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlatformTenantChange.Done;
+    }
+
     // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
     // workspace cannot sign in to open it again. The installation's own workspace never is either, whoever works in it.
     internal static async Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
@@ -130,14 +162,16 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var stores = await Stores(db, tenantId).Select(connection => new { connection.Id, connection.Status, connection.LastErrorCode }).ToListAsync(cancellationToken);
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
         var lastOrderRead = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource).MaxAsync(cursor => cursor.LastSuccessAt, cancellationToken);
-        var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled), cancellationToken);
+        // The window's rule (DetailAsync): a job between two slices is running, not waiting.
+        var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId
+            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled && job.LastErrorCode != JobExecutionResult.ContinueCode), cancellationToken);
         var state = tenant.DeletedAt is not null ? PlatformTenantStates.Deleted : tenant.DeletionStartedAt is not null ? PlatformTenantStates.Deleting
             : tenant.DeletionRequestedAt is not null ? PlatformTenantStates.DeletionWaits
             : tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
         return new(tenant.Id, tenant.Code, tenant.DisplayName, state, await IsOwnAsync(db, tenantId, cancellationToken), owner?.DisplayName, owner?.Email, stores.Count,
             stores.Count(store => stalled.Contains(store.Id) || store.Status is ConnectionStatus.Active or ConnectionStatus.Verified && store.LastErrorCode is not null),
             members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt,
-            (await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken))?.Name);
+            (await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken))?.Name, tenant.Version);
     }
 
     // The marketplace stores the workspace's own list shows; not the invoice provider, which reads no order.
@@ -161,12 +195,13 @@ public static class PlatformTenantStates
     public const string ReadingOrders = "READING_ORDERS";
 }
 
-public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff }
+public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff, Stale }
 
 // Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
-// workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
+// workspace. WaitingJobs: queued, waiting for the marketplace or waiting to retry; not one between two slices, which is running. PackageName: null for the
+// installation's own workspace, which has no package. Version: what a new name is written over.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
-    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName);
+    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName, long Version);
 public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);

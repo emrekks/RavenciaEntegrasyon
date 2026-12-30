@@ -16,19 +16,9 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
     {
         EnsureAuthorized(reason);
         var user = await FindAsync(email, cancellationToken);
-        var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, cancellationToken);
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null;
-        security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null;
-        security.RecoveryBatchId = null; security.BumpVersion();
-        await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), cancellationToken);
-        user.BumpSessionVersion();
-        var open = db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetMfaAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked);
-        var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
-        var ended = await open.Where(x => ids.Contains(x.Id))
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
-        await SessionEnd.WithPhonesAsync(db, user.Id, ids, ended, cancellationToken);
+        await SecondFactorReset.ClearAsync(db, user, now, cancellationToken);
         db.AuditLogs.Add(new AuditLog { ActorUserId = null, Action = "IDENTITY_MFA_BREAK_GLASS_RESET", TargetType = "User", TargetId = user.Id.ToString(), Reason = reason, CorrelationId = Guid.NewGuid().ToString("N"), CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken); await transaction.CommitAsync(cancellationToken);
     }

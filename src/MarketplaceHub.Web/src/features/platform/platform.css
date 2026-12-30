@@ -21,6 +21,11 @@
   .pt-room .is-bad u { background: var(--rv-color-danger); }
   .pt-full { margin-bottom: 16px; }
   .pt-cards .is-bad dd { color: var(--rv-color-danger); }
+  /* Ayarlar › Paketim: the same cards with the limit beside the number and what it counts under it. */
+  .ss-stack > .pt-cards { margin: 0; }
+  .pt-cards dt:has(.ss-tag) { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 18px; }
+  .pt-cards dd small { color: var(--rv-color-muted); font-size: 14px; font-weight: 500; }
+  .pt-cards > div > .pt-hint { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
   /* The body's own frame clips; a table wider than it scrolls sideways in here. */
   .pt-list { min-width: 0; overflow-x: auto; }
   .pt-owner b { display: block; max-width: 220px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; }
@@ -29,6 +34,7 @@
   /* A label with a help mark and one without stand on one line. */
   .pt-form .ss-pair small { height: 15px; line-height: 15px; }
   .pt-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 16px; }
+  .pt-state > button { order: 1; margin-left: auto; }
   .pt-parts { display: grid; gap: 18px; }
   .pt-part { display: grid; gap: 8px; }
   .pt-part h3 { font-size: 13px; font-weight: 600; }
@@ -95,7 +101,14 @@
   .pt-reads { margin: 0; font-size: 12px; }
 
   @media (max-width: 1100px) { .pt-server { grid-template-columns: minmax(0, 1fr); } }
+  /* An owner's buttons stand under the name, on a second line where one is too narrow. */
+  @media (max-width: 900px) {
+    .pt-rows > .pt-person { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
+    .pt-rows > .pt-person > .pt-side { flex-wrap: wrap; grid-column: 2; gap: 6px 12px; }
+  }
   @media (max-width: 640px) {
+    .pt-state > button { order: 0; }
+    .pt-state > button ~ span { flex-basis: 100%; }
     .pt-limits, .pt-rows > .pt-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-room > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding-block: 10px; }

@@ -824,6 +824,10 @@ export type ConnectionView = {
   webhookNoticeCode?: null | string
 }
 
+export type ContactRequest = {
+  text?: null | string
+}
+
 export type CreateAttributeCommand = {
   code: string
   name: string
@@ -3250,6 +3254,14 @@ export type OwnerRequest = {
   recoveryCode?: null | string
 }
 
+export type OwnPackageView = {
+  packageName: string
+  stores: PackageUse
+  products: PackageUse
+  users: PackageUse
+  storageBytes: PackageUse
+}
+
 export type PackageCreateLineRequest = {
   orderLineId: string
   quantity: number | string
@@ -3260,6 +3272,11 @@ export type PackageRequest = {
   limits?: null | WorkspaceLimits
   cadences?: null | WorkspaceReadPace[]
   fullStockFrequency?: null | string
+}
+
+export type PackageUse = {
+  used: number
+  limit: number
 }
 
 export type PageResultOfAttributeView = {
@@ -3638,6 +3655,11 @@ export type PazaramaSaleStatusRequest = {
   close: boolean
 }
 
+export type PlatformContactView = {
+  text?: null | string
+  version: number
+}
+
 export type PlatformSaleRequestView = {
   request: string
   requestedAt: string
@@ -3718,6 +3740,7 @@ export type PlatformTenantRow = {
   createdAt: string
   closedAt?: null | string
   packageName?: null | string
+  version: number
 }
 
 export type PlatformTenantStore = {
@@ -4775,6 +4798,10 @@ export type PublicationStatusView = {
   attributeHistory?: null | PublicationAttributeHistoryView
 }
 
+export type PublicContactView = {
+  text?: null | string
+}
+
 export type PushBadgeView = {
   count: number
 }
@@ -5007,6 +5034,14 @@ export type RemoteQuestionConversation = {
 
 export type RenameAttributeCommand = {
   name: string
+}
+
+export type RenameRequest = {
+  displayName?: null | string
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
 }
 
 export type ReorderAttributeValuesCommand = {
@@ -7252,6 +7287,17 @@ export interface ApiOperations {
     errorStatus: 400 | 401 | 404 | 429 | 500
     paging: "page+pageSize"
   }
+  getAuthContact: {
+    method: "GET"
+    path: "/api/v1/auth/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PublicContactView
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
   getAuthCsrf: {
     method: "GET"
     path: "/api/v1/auth/csrf"
@@ -8971,6 +9017,17 @@ export interface ApiOperations {
     response: OrderSummaryView
     errorStatus: 400 | 401 | 429 | 500
   }
+  getPlatformContact: {
+    method: "GET"
+    path: "/api/v1/platform/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PlatformContactView
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
   getPlatformNotifications: {
     method: "GET"
     path: "/api/v1/platform/notifications"
@@ -10045,6 +10102,17 @@ export interface ApiOperations {
     status: 200
     response: OffsiteBackupSettingsView
     errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getSettingsPackage: {
+    method: "GET"
+    path: "/api/v1/settings/package"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: OwnPackageView
+    errorStatus: 400 | 401 | 429 | 500
   }
   getSettingsPlatformUpdate: {
     method: "GET"
@@ -12303,6 +12371,25 @@ export interface ApiOperations {
     response: OwnerGivenView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  postPlatformTenantsByIdOwnersByUserIdMfaReset: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/owners/{userId}/mfa-reset"
+    pathParams: {
+      id: string
+      userId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   postPlatformTenantsByIdOwnersByUserIdPasswordReset: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/owners/{userId}/password-reset"
@@ -13989,6 +14076,24 @@ export interface ApiOperations {
     response: ShopifyOrderStatusResult
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
+  putPlatformContact: {
+    method: "PUT"
+    path: "/api/v1/platform/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}"); without it the write does not check the version, unless the service requires one once a value is stored. */
+      "If-Match"?: string
+    }
+    body: ContactRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 409 | 412 | 422 | 428 | 429 | 500
+  }
   putPlatformPackagesById: {
     method: "PUT"
     path: "/api/v1/platform/packages/{id}"
@@ -14005,6 +14110,26 @@ export interface ApiOperations {
       "If-Match": string
     }
     body: PackageRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putPlatformTenantsByIdName: {
+    method: "PUT"
+    path: "/api/v1/platform/tenants/{id}/name"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
+      "If-Match": string
+    }
+    body: RenameRequest
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
