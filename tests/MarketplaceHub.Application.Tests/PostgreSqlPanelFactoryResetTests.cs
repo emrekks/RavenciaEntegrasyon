@@ -79,8 +79,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                     PanelResetAction.Delete => table is "integration.jobs" or "integration.job_attempts" or "integration.outbox_events" ? 1 : 0,
                     // SEC-002: the audit log stays whole and gains the request's row and the run's row.
                     _ when table is "ops.audit_logs" => aBefore[table] + 2,
-                    // The revoked credential and the deleted connection with its sync policy and store directory row went (Eski Bağlantı Kayıtları).
-                    _ when table is "iam.tenant_settings" or "integration.platform_credentials" or "integration.platform_connections" or "integration.store_claims" or "integration.connection_sync_policies" => aBefore[table] - 1,
+                    // The revoked credential and the deleted connection with its sync policy, cost figures and store directory row went (Eski Bağlantı Kayıtları).
+                    _ when table is "iam.tenant_settings" or "integration.platform_credentials" or "integration.platform_connections" or "integration.store_claims" or "integration.store_cost_figures" or "integration.connection_sync_policies" => aBefore[table] - 1,
                     _ => aBefore[table]
                 };
                 Assert.True(expected == aAfter[table], $"{table}: expected {expected}, found {aAfter[table]}");
@@ -352,6 +352,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         // Its store directory row goes with it (the foreign key restricts).
         db.StoreClaims.Add(new() { TenantId = tenantId, ConnectionId = deletedConnection.Id, Kind = "KEY", PlatformCode = deletedConnection.PlatformCode, Fingerprint = new string('a', 64), ClaimedAt = fixture.Now });
         db.PlatformConnections.Add(deletedConnection);
+        // So do its cost figures; those of the store that stays are a setting and stay.
+        db.StoreCostFigures.AddRange(new[] { connectionId, deletedConnection.Id }.Select(store => new StoreCostFigures { TenantId = tenantId, ConnectionId = store, Cargo = 80m, UpdatedAt = fixture.Now }));
         db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = deletedConnection.Id, ResourceType = "ORDERS", IntervalSeconds = 180, Enabled = false });
         db.PlatformCredentials.Add(new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, CredentialType = "BASIC", ProtectedPayload = "old", MaskedHint = "***0", CreatedAt = fixture.Now.AddDays(-3), RevokedAt = fixture.Now.AddDays(-1), Version = 1 });
         db.Brands.Add(new Brand { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = "Ravencia", NormalizedName = "ravencia", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });

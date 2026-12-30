@@ -34,7 +34,7 @@ public static class ConnectionDataInventory
 
     public static readonly IReadOnlyList<string> Kept =
     [
-        "integration.platform_credentials", "integration.store_claims", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
+        "integration.platform_credentials", "integration.store_claims", "integration.store_cost_figures", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
         "inventory.connection_inventory_policies",
     ];

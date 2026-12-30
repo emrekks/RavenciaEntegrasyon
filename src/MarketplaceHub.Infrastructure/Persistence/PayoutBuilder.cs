@@ -640,6 +640,7 @@ internal static class PayoutBuilder
     // - international service fee: 6 % of the micro-export storefronts' sales net of discounts (Gulf, Azerbaycan);
     // - withholding tax (Law 7524): 1 % of the domestic sales net of discounts and returns without their VAT, 1 % of the
     //   Gulf sales (no VAT); none on Azerbaycan.
+    // What the shop typed for the store (OwnStoreCosts) stands in for the parcel's tariff and the platform service fee.
     // A kind already billed for the payout (its invoice is among the day's records) is not estimated again. Trendyol knows
     // each parcel's desi and fee tier; the estimate takes the usual ones, so it can differ by a few lira a package.
     internal static IReadOnlyList<PayoutEstimateView> Estimate(IReadOnlyList<(PayoutRow Row, PayoutLineView Line)> records, string region, PayoutForecast forecast)
@@ -648,6 +649,7 @@ internal static class PayoutBuilder
         if (settlements.Count == 0) return [];
         var invoices = records.Select(x => x.Row).Where(row => row.Source != TrendyolFinanceRequestContract.Settlements).ToList();
         var connection = settlements[0].ConnectionId;
+        var own = forecast.OwnCosts?.GetValueOrDefault(connection) ?? OwnStoreCosts.None;
         var azerbaijan = region == Azerbaijan;
         static string Package(PayoutRow row) => row.ShipmentPackageId ?? row.OrderNumber ?? row.ExternalId;
         static bool International(PayoutRow row) => TrendyolFinanceCategorizer.Fold(row.TransactionType).Contains("uluslararasi", StringComparison.Ordinal);
@@ -659,7 +661,7 @@ internal static class PayoutBuilder
         void AddPlatformFees(IEnumerable<PayoutRow> packages)
         {
             TrendyolSameDay SameDay(PayoutRow row) => row.OrderNumber is not null && forecast.FeeMarks?.GetValueOrDefault((connection, row.OrderNumber)) is { } mark ? mark.Of(row.ShipmentPackageId) : TrendyolSameDay.Unmarked;
-            foreach (var tariff in packages.GroupBy(row => TrendyolPlatformFee.PerPackage(SameDay(row), azerbaijan)).OrderByDescending(group => group.Key))
+            foreach (var tariff in packages.GroupBy(row => TrendyolPlatformFee.PerPackage(SameDay(row), azerbaijan, own.ServiceFee)).OrderByDescending(group => group.Key))
                 result.Add(new("PLATFORM_FEE", tariff.Count(), tariff.Count() * tariff.Key, tariff.Key));
         }
 
@@ -689,7 +691,8 @@ internal static class PayoutBuilder
         {
             decimal? tariff = forecast.CargoTariff.TryGetValue(connection, out var known) ? known : null;
             var shipped = sales.Count(row => row.OrderNumber is null || !forecast.ShippingBilled.Contains((connection, row.OrderNumber)));
-            var returned = returns.Count(row => row.OrderNumber is null || !forecast.ReturnBilled.Contains((connection, row.OrderNumber)));
+            // A shop that said it pays nothing for a return's way back is charged none.
+            var returned = !own.PaysReturn ? 0 : returns.Count(row => row.OrderNumber is null || !forecast.ReturnBilled.Contains((connection, row.OrderNumber)));
             if (shipped > 0) result.Add(new("CARGO", shipped, tariff is { } rate ? MoneyRounding.Round(shipped * rate) : 0m, tariff));
             if (returned > 0) result.Add(new("RETURN_CARGO", returned, tariff is { } rate2 ? MoneyRounding.Round(returned * rate2) : 0m, tariff));
         }

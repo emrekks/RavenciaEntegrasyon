@@ -19,6 +19,7 @@ public sealed class FinanceHistoryForeignKeyModelTests
     [InlineData(typeof(AdReportFile))]
     [InlineData(typeof(MarketplaceFinanceSyncState))]
     [InlineData(typeof(MarketplaceQuestionSyncState))]
+    [InlineData(typeof(StoreCostFigures))]
     public void FinanceHistoryRestrictsConnectionDelete(Type entityType)
     {
         using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()

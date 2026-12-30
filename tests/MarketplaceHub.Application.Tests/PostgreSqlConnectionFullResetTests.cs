@@ -546,6 +546,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM ops.file_assets WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.store_claims WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.store_cost_figures WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.connection_sync_policies WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.webhook_subscriptions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.attribute_mapping_templates WHERE "TenantId"={{tenantId}};

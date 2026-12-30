@@ -177,7 +177,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
             costHidden ? 'Dosyadaki fiyatlar ve her fiyatta ödenen komisyon gösterilir. Pazaryerine hiçbir şey gönderilmez.' : <>
               {
                 promotionHelp[kind]
-              } Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tarifesi, 13,19 TL hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tarifesi yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</>
+              } Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tutarı ve hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tutarı yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</>
           }
         </TitleHint>
       </h3>
