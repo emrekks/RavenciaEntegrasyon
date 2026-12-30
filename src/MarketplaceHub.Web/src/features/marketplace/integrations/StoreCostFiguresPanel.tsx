@@ -46,10 +46,13 @@ function CostFiguresForm({ connectionId, facts, figures, onFeedback }: { connect
       hint: facts.commissionOnOrder ? 'Siparişte oran yazıyorsa o kullanılır. Bu sayı, oranı yazmayan siparişte ve Fiyat Hesapla’da geçerlidir.' : 'Pazaryeri oranı siparişte bildirmez; kesinti kaydı gelene kadar bu oran kullanılır.'
     },
     {
-      key: 'cargo', label: 'Sipariş Başına Kargo (₺)', parse: parseTrEntry, empty: panel.cargo == null ? 'Desiye göre tarife' : twoDigits.format(panel.cargo),
+      key: 'cargo', label: 'Sipariş Başına Kargo (₺)', parse: parseTrEntry, empty: panel.cargo != null ? twoDigits.format(panel.cargo) : facts.cargoFromInvoices ? 'Son 60 günde fatura yok' : 'Desiye göre tarife',
       hint: panel.cargoLearned ? 'KDV dahil. Gri yazan tutar, mağazanızın kargo faturalarında en çok görülen tutardır.' : 'KDV dahil. Kendi kargo anlaşmanız varsa sipariş başına ödediğiniz tutarı yazın.'
     },
-    { key: 'fee', label: feeIsShare ? 'Hizmet Bedeli (%)' : 'Hizmet Bedeli (₺)', parse: feeIsShare ? parseTrPercent : parseTrEntry, empty: panelFee == null ? 'Panelin tahmini' : twoDigits.format(panelFee), hint: 'KDV dahil, sipariş başına.' }
+    {
+      key: 'fee', label: feeIsShare ? 'Hizmet Bedeli (%)' : 'Hizmet Bedeli (₺)', parse: feeIsShare ? parseTrPercent : parseTrEntry, empty: panelFee == null ? 'Panelin tahmini' : twoDigits.format(panelFee),
+      hint: feeIsShare ? 'KDV dahil, satışın yüzdesi.' : 'KDV dahil, sipariş başına.'
+    }
   ] as const
   // null: the box is empty, so the panel's estimate stays; undefined: it cannot be read.
   const read = (key: keyof typeof typed, parse: (raw: string) => number | null) => typed[key].trim() === '' ? null : parse(typed[key]) ?? undefined
@@ -64,7 +67,8 @@ function CostFiguresForm({ connectionId, facts, figures, onFeedback }: { connect
     onSuccess: result => {
       onFeedback({ kind: 'success', title: 'Masraf Sayıları Kaydedildi', message: 'Raporlar, gerçek kesintisi gelmemiş siparişleri bundan sonra bu sayılarla hesaplar.' })
       client.setQueryData(queryKeys.costFigures(connectionId), result)
-      for (const report of [queryKeys.costFiguresList(), queryKeys.reportsSales(), queryKeys.reportOrderProfit(), queryKeys.reportsProfitRate(), queryKeys.dashboard()]) void client.invalidateQueries({ queryKey: report })
+      for (const report of [queryKeys.costFiguresList(), queryKeys.reportsSales(), queryKeys.reportOrderProfit(), queryKeys.reportsProfitRate(), queryKeys.reportsPayouts(), queryKeys.reportsPayoutLines(),
+        queryKeys.commissionTariffRows(), queryKeys.promotionOffer(), queryKeys.dashboard()]) void client.invalidateQueries({ queryKey: report })
     },
     onError: reason => onFeedback(failureNotice(reason, 'Masraf sayıları kaydedilemedi.'))
   })
@@ -72,7 +76,8 @@ function CostFiguresForm({ connectionId, facts, figures, onFeedback }: { connect
     <div className="cs-form-head"><h3>Masraf Sayıları<TitleHint label="Masraf Sayıları">Raporlar, Hakediş ve Fiyat Hesapla bu mağazada bu sayıları kullanır. Yalnız kendi mağazanızı etkiler.</TitleHint></h3></div>
     <form onSubmit={event => { event.preventDefault(); if (complete && !lacksRole) save.mutate() }}>
       <div className="cs-form-grid">
-        {fields.map(field => <label key={field.key}><span>{field.label}<TitleHint label={field.label}>{field.hint}</TitleHint></span><input type="text" inputMode="decimal" autoComplete="off" aria-label={field.label} value={typed[field.key]} placeholder={field.empty} readOnly={lacksRole}
+        {fields.map(field => <label key={field.key}><span>{field.label}<TitleHint label={field.label}>{field.hint}</TitleHint></span><input type="text" inputMode="decimal" autoComplete="off"
+          aria-label={field.label} value={typed[field.key]} placeholder={field.empty} readOnly={lacksRole}
           aria-invalid={read(field.key, field.parse) === undefined} onChange={event => setTyped({ ...typed, [field.key]: event.target.value })} /></label>)}
         <label>İade Kargosunu Ödeyen<PanelSelect ariaLabel="İade Kargosunu Ödeyen" value={shopPaysReturn ? 'shop' : 'other'} disabled={lacksRole} onChange={value => setShopPaysReturn(value === 'shop')}
           options={[{ value: 'shop', label: 'Mağaza' }, { value: 'other', label: 'Müşteri ya da Pazaryeri' }]} /></label>

@@ -3,8 +3,8 @@
 // every page loads does not carry them.
 import type { MarketplaceCode, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
 
-/** How a marketplace takes its service fee, and whether it writes the commission rate on the order. */
-export type CostFigureFacts = { serviceFee: 'amount' | 'share'; commissionOnOrder: boolean }
+/** How a marketplace takes its service fee, whether it writes the commission rate on the order, and whether its cargo is learned from its invoices. */
+export type CostFigureFacts = { serviceFee: 'amount' | 'share'; commissionOnOrder: boolean; cargoFromInvoices?: true }
 
 /**
  * What the connection screens (Entegrasyonlar) show per platform: labels, help texts and which read-only parts appear. Nothing
@@ -63,7 +63,7 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
     ...otherScreenFacts, createNamePlaceholder: 'Örn. Trendyol Canlı', createStoreLabel: 'Mağaza Kimliği', createStorePlaceholder: 'Mağaza ID', createStoreNumeric: true, instantNotifications: true,
     createStoreHelp: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranındaki Satıcı ID. API Key ve API Secret aynı ekrandadır; onları sonraki adımda girersiniz.',
     credentialSource: 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranından kopyalayın; bu ekranı yalnız ana kullanıcı görür. ',
-    costFigures: { serviceFee: 'amount', commissionOnOrder: true }
+    costFigures: { serviceFee: 'amount', commissionOnOrder: true, cargoFromInvoices: true }
   },
   HEPSIBURADA: {
     ...otherScreenFacts, cardStoreLabel: 'Hepsiburada Mağaza ID', namedByStore: true, createNamePlaceholder: 'Hepsiburada mağaza adı',
@@ -94,7 +94,8 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
   PTTAVM: {
     ...otherScreenFacts, cardStoreLabel: 'Mağaza ID', createStoreLabel: 'Mağaza ID', createStorePlaceholder: 'Örn. 123456', createStoreNumeric: true,
     createStoreHelp: 'PttAVM satıcı paneli › Hesap Yönetimi › Entegrasyon Bilgileri ekranındaki Mağaza ID. Yalnız rakam; PttAVM’nin test ortamı yok, bağlantı canlı mağazaya kurulur.',
-    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true, costFigures: { serviceFee: 'share', commissionOnOrder: true }, stockCheckSendsWholeProduct: true
+    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true,
+    costFigures: { serviceFee: 'share', commissionOnOrder: true }, stockCheckSendsWholeProduct: true
   },
   SHOPIFY: {
     ...otherScreenFacts, cardStoreLabel: 'Shopify Mağazası', createStoreLabel: 'Shopify Mağaza Adresi', createStorePlaceholder: 'magazaniz.myshopify.com',

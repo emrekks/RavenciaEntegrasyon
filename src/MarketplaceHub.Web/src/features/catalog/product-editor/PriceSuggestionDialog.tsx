@@ -5,6 +5,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { TitleHint } from '../../../shared/components'
 import { useIsHostWorkspace } from '../../host-workspace'
+import { priceCalculatorPlatform } from '../../../shared/platform-names'
 import { ownsDeviceCopies, scopedStorageKey } from '../../../shared/storage-scope'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
@@ -87,8 +88,10 @@ export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApp
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
   const [targetAmount, setTargetAmount] = useState(ownFigures ? '200' : '')
   // What the shop saved as its Trendyol store's own figures (Entegrasyonlar › Masraflar) comes before what this browser kept: the kept
-  // figures may be the starting ones. What is typed here wins over both. Until the read answers, or without a figure, nothing changes.
-  const own = useQuery({ queryKey: queryKeys.costFiguresList(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsCostFigures'>>('/connections/cost-figures', { signal }) }).data?.items.find(store => store.platformCode === 'TRENDYOL')
+  // figures may be the starting ones. The product is on every store, so with two of them no one's figures are taken (onlyStore). What is
+  // typed here wins over both. Until the read answers, or without a figure, nothing changes.
+  const own = useQuery({ queryKey: queryKeys.costFiguresList(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsCostFigures'>>('/connections/cost-figures', { signal }) })
+    .data?.items.find(store => store.onlyStore && store.platformCode === priceCalculatorPlatform)
   const [kept] = useState(readAssumptions)
   const [typedCosts, setTypedCosts] = useState<Partial<Assumptions>>({})
   const saved = { commissionRate: own?.commissionRate, cargo: own?.cargo, serviceFee: own?.serviceFee }

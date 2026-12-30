@@ -61,6 +61,11 @@ describe('Masraf Sayıları', () => {
     expect(await save()).toEqual({ body: { commissionRate: null, cargo: null, serviceFee: null, serviceFeeRate: null, paysReturnCargo: null }, ifMatch: '"v3"' })
   })
 
+  it('says that a Trendyol store without a recent cargo invoice has no estimate', async () => {
+    const { inputs } = await open({ ...none, panel: { ...panel, cargo: null, cargoLearned: false } })
+    expect(inputs()[1].placeholder).toBe('Son 60 günde fatura yok')
+  })
+
   it('takes the service fee as a share where the marketplace does', async () => {
     const { host, inputs, type, save } = await open({ ...none, panel: { ...panel, cargo: null, cargoLearned: false, serviceFee: null, serviceFeeRate: 1.5 } }, 'PTTAVM')
     expect(host.textContent).toContain('Hizmet Bedeli (%)')

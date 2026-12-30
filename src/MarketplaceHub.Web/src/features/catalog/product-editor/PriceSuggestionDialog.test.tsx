@@ -192,7 +192,7 @@ describe('PriceSuggestionDialog costs', () => {
 
   it('opens with the figures the shop saved for its Trendyol store, over what the browser kept', async () => {
     client.setQueryData(queryKeys.me(), { hostWorkspace: false })
-    const ty = { connectionId: 'c-ty', platformCode: 'TRENDYOL', commissionRate: 18, cargo: null, serviceFee: null, serviceFeeRate: null }
+    const ty = { connectionId: 'c-ty', platformCode: 'TRENDYOL', commissionRate: 18, cargo: null, serviceFee: null, serviceFeeRate: null, onlyStore: true }
     await open()
     type('Kargo Ücreti (₺)', '90')
     act(() => root.render(null))
@@ -203,6 +203,14 @@ describe('PriceSuggestionDialog costs', () => {
     expect([box('Komisyon Oranı (%)').value, box('Kargo Ücreti (₺)').value, box('Hizmet Bedeli (₺ ya da %)').value]).toEqual(['18', '90', '13,19'])
     type('Komisyon Oranı (%)', '17,5')
     expect(box('Komisyon Oranı (%)').value).toBe('17,5')
+  })
+
+  // The window names no store: with a second Trendyol store neither one's figures may price the product.
+  it('takes no store’s figures when the shop has two Trendyol stores', async () => {
+    client.setQueryData(queryKeys.me(), { hostWorkspace: false })
+    apiState.figures = [{ connectionId: 'c-1', platformCode: 'TRENDYOL', commissionRate: 18, cargo: 80, serviceFee: 5, serviceFeeRate: null, onlyStore: false }]
+    await open()
+    expect([box('Komisyon Oranı (%)').value, box('Kargo Ücreti (₺)').value, box('Hizmet Bedeli (₺ ya da %)').value]).toEqual(['21,5', '100', '13,19'])
   })
 
   // L41-10: the hint says N11 %2 and PttAVM %1,5, and the box took lira only.
