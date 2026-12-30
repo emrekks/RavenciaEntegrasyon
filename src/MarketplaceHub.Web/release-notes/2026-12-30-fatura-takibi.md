@@ -1,7 +1,6 @@
 Kategori: Faturalar
 Tür: Yeni
 Başlık: Mağaza Başına Fatura Takibi
-Kime: Herkes
 
 Faturanı panelin dışında kesiyorsan o mağazanın bekleyen fatura sayısını kapatabilirsin.
 "Fatura Yükle", mağazada fatura oluşturma kapalıyken de siparişin menüsünde açık.

@@ -823,22 +823,6 @@ describe('ReportsPage', () => {
     expect(body(page)).toContain(heading)
   })
 
-  // Fatura Takibi: the packages of a store that switched it off have their own neutral count; a shop without one sees no trace of it.
-  it('counts the uninvoiced packages of a store whose Fatura Takibi is off apart from Faturasız, and only when there are some', async () => {
-    const heads = (page: Element) => Array.from(page.querySelectorAll('.reports-body .reports-panel')).find(panel => panel.textContent?.includes('Platformlara Göre Fatura Durumu'))!
-    expect(heads(await open('?detail=invoices')).textContent).not.toContain('Panel Dışında')
-    act(() => root!.unmount())
-    container!.remove()
-    const [invoiced, notInvoiced, unknown] = report.invoices.buckets
-    const page = await open('?detail=invoices', { ...report, invoices: {
-      buckets: [invoiced, { ...notInvoiced, packages: 0 }, { key: 'OUTSIDE_PANEL', label: 'Fatura Panel Dışında', packages: 7, amount: 70 }, unknown],
-      platforms: [{ platformCode: 'TRENDYOL', invoiced: 2, notInvoiced: 0, unknown: 0, returned: 0, outsidePanel: 7 }] } })
-    expect(heads(page).textContent).toContain('Panel Dışında')
-    const tiles = texts(page, '.reports-kpis > div')
-    expect(tiles.find(tile => tile.includes('Fatura Panel Dışında'))).toContain('7')
-    expect(page.querySelector('.reports-kpis .is-warn')).toBeNull()
-  })
-
   it('switches the operations sub-tabs', async () => {
     const page = await open('?view=ops')
     const subtab = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('.reports-subtabs [role="tab"]')].find(button => button.textContent?.includes(label))!

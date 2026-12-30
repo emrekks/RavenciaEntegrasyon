@@ -30,7 +30,10 @@ export function InvoiceTrackingPanel({ item, onFeedback }: { item: Connection; o
   const tracked = item.invoiceTrackingEnabled !== false
   const state = tracked ? 'Açık' : 'Kapalı'
   return <section className="panel integration-detail-write-panel invoice-tracking-setting-panel" aria-labelledby="invoice-tracking-setting-title">
-    <div className="integration-detail-write-heading"><div><h2 id="invoice-tracking-setting-title">Fatura Takibi<TitleHint label="Fatura Takibi">{invoiceTrackingHint}</TitleHint></h2></div><span className={`integration-detail-write-status ${tracked ? 'is-enabled' : ''}`}>{state}</span></div>
+    <div className="integration-detail-write-heading">
+      <div><h2 id="invoice-tracking-setting-title">Fatura Takibi<TitleHint label="Fatura Takibi">{invoiceTrackingHint}</TitleHint></h2></div>
+      <span className={`integration-detail-write-status ${tracked ? 'is-enabled' : ''}`}>{state}</span>
+    </div>
     <label className="integration-write-toggle"><em className="cs-switch-state">{state}</em>
       <input type="checkbox" role="switch" checked={tracked} disabled={item.invoiceCreationEnabled || save.isPending} onChange={event => save.mutate(event.target.checked)} />
       <span><strong>Bu Bağlantıda Fatura Takibi</strong><small>{item.invoiceCreationEnabled ? invoiceTrackingLockedReason : tracked

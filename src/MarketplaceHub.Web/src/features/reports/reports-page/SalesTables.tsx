@@ -681,11 +681,17 @@ function statementRows(costs: ReportCosts): CostLine[] {
 const returnedShort = 'Fatura Gerekmez'
 const invoiceLabel = (bucket: { key: string; label: string }) => bucket.key === 'RETURNED' ? returnedShort : bucket.label
 
+const outsidePanelColumn = {
+  key: 'outsidePanel', header: 'Panel Dışında', numeric: true,
+  value: (row: ReportSales['invoices']['platforms'][number]) => row.outsidePanel, render: (row: ReportSales['invoices']['platforms'][number]) => formatCount(row.outsidePanel)
+}
+
 // Fatura: the packages by invoice state as one bar beside each platform's counts.
 export function Invoices({ data }: { data: ReportSales }) {
   const total = data.invoices.buckets.reduce((sum, bucket) => sum + bucket.packages, 0)
   // Only a shop with "Fatura Takibi" off in a store has such packages; the column stands for it alone.
   const outsidePanel = data.invoices.platforms.some(row => row.outsidePanel > 0)
+  const counted = (['invoiced', 'notInvoiced', 'outsidePanel', 'returned', 'unknown'] as const).filter(key => key !== 'outsidePanel' || outsidePanel)
   const tone = (key: string) => key === 'INVOICED' ? 'left' : key === 'NOT_INVOICED' ? 'returned' : key === 'RETURNED' ? 'cargo' : 'fees'
   const parts: Part[] = data.invoices.buckets.map(bucket => ({ key: bucket.key, label: invoiceLabel(bucket), value: bucket.packages, tone: tone(bucket.key) }))
   return <div className="reports-grid">
@@ -707,14 +713,14 @@ export function Invoices({ data }: { data: ReportSales }) {
       footer={
         data.invoices.platforms.length > 1 && <tr>
           <td>Toplam</td>
-          {(['invoiced', 'notInvoiced', ...(outsidePanel ? ['outsidePanel' as const] : []), 'returned', 'unknown'] as const).map(key => <td key={key} className="is-num">{formatCount(data.invoices.platforms.reduce((sum, row) => sum + row[key], 0))}</td>)}
+          {counted.map(key => <td key={key} className="is-num">{formatCount(data.invoices.platforms.reduce((sum, row) => sum + row[key], 0))}</td>)}
         </tr>
       }
       columns={[
       { key: 'platform', header: 'Platform', value: row => platformName(row.platformCode) },
       { key: 'invoiced', header: 'Faturalı', value: row => row.invoiced, render: row => formatCount(row.invoiced), numeric: true },
       { key: 'notInvoiced', header: 'Faturasız', value: row => row.notInvoiced, render: row => formatCount(row.notInvoiced), numeric: true },
-      ...(outsidePanel ? [{ key: 'outsidePanel', header: 'Panel Dışında', value: (row: ReportSales['invoices']['platforms'][number]) => row.outsidePanel, render: (row: ReportSales['invoices']['platforms'][number]) => formatCount(row.outsidePanel), numeric: true }] : []),
+      ...(outsidePanel ? [outsidePanelColumn] : []),
       { key: 'returned', header: returnedShort, value: row => row.returned, render: row => formatCount(row.returned), numeric: true },
       { key: 'unknown', header: unknownLabel, value: row => row.unknown, render: row => formatCount(row.unknown), numeric: true }
     ]} empty="Bu dönemde paket yok." /></div>
