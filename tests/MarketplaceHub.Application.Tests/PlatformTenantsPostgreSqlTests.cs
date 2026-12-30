@@ -104,6 +104,38 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
     }
 
+    // İş Kuyruğu tells a retry apart as İşlem Takibi does: one that goes on in slices runs, one the marketplace still works on waits.
+    [PostgreSqlFact]
+    public async Task TheQueueCountsAJobInSlicesAsRunning_AndOneTheMarketplaceWorksOnAsWaiting()
+    {
+        var other = await SeedOtherAsync();
+        var now = DateTimeOffset.UtcNow;
+        await using (var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(other.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var store = await db.PlatformConnections.Where(row => row.TenantId == other.Tenant).Select(row => row.Id).SingleAsync();
+            foreach (var (index, status, code) in new (int, JobStatus, string?)[]
+                     {
+                         (1, JobStatus.Leased, null), (2, JobStatus.RetryScheduled, JobExecutionResult.ContinueCode), (3, JobStatus.RetryScheduled, JobExecutionResult.ContinueCode),
+                         (4, JobStatus.RetryScheduled, "PRODUCT_BATCH_PENDING"), (5, JobStatus.RetryScheduled, JobWaitingPolicy.ApprovalPendingCode),
+                         (6, JobStatus.RetryScheduled, "REMOTE_TIMEOUT"), (7, JobStatus.RetryScheduled, null),
+                         // The code of an earlier run says nothing about a job that is no retry.
+                         (8, JobStatus.Blocked, JobExecutionResult.ContinueCode)
+                     })
+            {
+                var job = IntegrationJobFactory.New(new(other.Tenant, store, "PLATFORM_TENANTS_TEST", "{}", $"pt-queue-{index}:{other.Tenant:N}", "platform-tenants-test", now.AddHours(1)) { CreatedAt = now });
+                (job.Status, job.LastErrorCode) = (status, code);
+                db.IntegrationJobs.Add(job);
+            }
+            await db.SaveChangesAsync();
+        }
+        await using var read = fixture.Host!.Services.CreateAsyncScope();
+        var detail = await read.ServiceProvider.GetRequiredService<PlatformTenantService>().DetailAsync(other.Tenant, default);
+        // Beside the rows above: one queued, two for review and two dead of SeedOtherAsync.
+        Assert.Equal([("BLOCKED", 1), ("DEAD", 2), ("LEASED", 3), ("MANUAL_REVIEW", 2), ("PENDING", 3), ("RETRY_SCHEDULED", 2)],
+            detail!.Queue.Select(entry => (entry.Status, entry.Count)).OrderBy(entry => entry.Status, StringComparer.Ordinal));
+    }
+
     // The name alone: the short name, and with it the commands and file names, stays; the workspace's own people read the new one at once.
     [PostgreSqlFact]
     public async Task ANameIsCorrected_UnderTheRulesOfAChange_AndTheShortNameStays()

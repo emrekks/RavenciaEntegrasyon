@@ -21,6 +21,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
     // A stored code that is a sentence: a marketplace that answers without a code leaves its text in that column.
     public const string OtherError = "OTHER";
     private static readonly JobStatus[] Unfinished = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead];
+    private static readonly string[] WaitingCodes = [.. JobWaitingPolicy.Codes];
 
     public async Task<PlatformTenantList> ListAsync(CancellationToken cancellationToken)
     {
@@ -47,8 +48,18 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var reads = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource)
             .Select(cursor => new { cursor.ConnectionId, cursor.LastSuccessAt }).ToDictionaryAsync(cursor => cursor.ConnectionId, cursor => cursor.LastSuccessAt, cancellationToken);
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
-        var queue = await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && Unfinished.Contains(job.Status))
-            .GroupBy(job => job.Status).Select(group => new { Status = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
+        // As İşlem Takibi tells them apart: a job that goes on in slices is running, and one that asks the marketplace again about a request it
+        // accepted is waiting. Every other retry stays one.
+        var queue = (await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && Unfinished.Contains(job.Status))
+            .GroupBy(job => new
+            {
+                job.Status,
+                Continuing = job.Status == JobStatus.RetryScheduled && job.LastErrorCode == JobExecutionResult.ContinueCode,
+                Waiting = job.Status == JobStatus.RetryScheduled && job.LastErrorCode != null && WaitingCodes.Contains(job.LastErrorCode)
+            })
+            .Select(group => new { group.Key.Status, group.Key.Continuing, group.Key.Waiting, Count = group.Count() }).ToListAsync(cancellationToken))
+            .GroupBy(entry => entry.Continuing ? JobStatus.Leased : entry.Waiting ? JobStatus.Pending : entry.Status)
+            .Select(group => new { Status = group.Key, Count = group.Sum(entry => entry.Count) }).ToList();
         var since = now - ErrorWindow;
         // Jobs that ended as a failure; one a switch of the workspace stopped, or a newer job replaced, is none (OpenJobFailures).
         var errors = await db.IntegrationJobs.AsNoTracking()

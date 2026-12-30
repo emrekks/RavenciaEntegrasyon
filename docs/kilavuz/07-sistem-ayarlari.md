@@ -426,6 +426,7 @@ _Son doğrulama: 9 Aralık 2026._
   **Kiracının Siparişleri Okunmuyor** (firma başına; firmanın ve pazaryerinin adı yazar). İkisini de yalnız kurulumun yöneticisi görür, telefona gitmez. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`; kalıcı silmede `DELETION_WAITS`, `DELETING`, `DELETED`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
+    Kuyruk İşlem Takibi'ndeki gibi sayılır: parça parça süren iş (`SLICE_CONTINUES`) **Çalışıyor**, pazaryerinin yanıtını bekleyen iş (`JobWaitingPolicy.cs`) **Bekliyor**, yeniden denenecek öteki işler **Yeniden Denenecek** görünür.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu ve kurulumun kendi çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
