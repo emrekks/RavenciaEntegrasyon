@@ -30,10 +30,8 @@
   font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-notification-filters > button[aria-selected="true"] { color: var(--rv-color-ink); background: var(--rv-color-surface); box-shadow: 0 0 0 1px var(--rv-color-border); }
 .rv-notification-filters > button:hover { color: var(--rv-color-ink); }
-/* A kind's icon has the colour of its badge in the rows. */
-.rv-notification-filters > [data-tab="PROBLEM"] > .ui-icon { color: var(--rv-color-danger); }
-.rv-notification-filters > [data-tab="ORDER"] > .ui-icon { color: var(--rv-color-info); }
-.rv-notification-filters > [data-tab="INFO"] > .ui-icon { color: var(--rv-color-accent); }
+/* As on every tab strip of the panel: the icons are quiet, the open tab's is purple. */
+.rv-notification-filters > button[aria-selected="true"] > .ui-icon { color: var(--rv-color-primary-text); }
 
 /* The stream: days with sticky headings, rows under them. */
 .rv-notification-timeline { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 1px solid var(--rv-color-border); outline: 0; }
@@ -46,19 +44,15 @@
 @media (hover: hover) { .rv-notification-history-item:not(.is-expanded):hover { background: var(--rv-hover, var(--rv-color-surface-raised)); } }
 .rv-notification-tile { position: relative; width: 36px; height: 36px; }
 .rv-notification-icon { display: grid; width: 36px; height: 36px; place-items: center; overflow: hidden; border-radius: 7px; }
-/* A notice of the panel itself, without a marketplace, is as much a coloured tile as a logo (owner, 27 Dec 2026). */
-.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; color: #fff; background: var(--rv-color-primary); }
+/* A notice of the panel itself, without a marketplace: the icon tile of İşlem Takibi's rows and the settings cards. */
+.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 /* The marketplace's logo fills its tile (the logo files carry their own background). */
 .rv-notification-logo { display: block; width: 36px; height: 36px; padding: 0; object-fit: cover; background: transparent; border: 0; }
 /* E-Faturam's mark is a wordmark on a transparent file: it keeps a light tile so it stays legible. */
 .rv-notification-logo.platform-logo-trendyol-efaturam { box-sizing: border-box; padding: 3px; object-fit: contain; background: #fff; }
-/* The kind: the surface's own colour on the tone reads in every theme, as the tone does on the surface. */
-.rv-notification-kind { position: absolute; right: -4px; bottom: -4px; display: grid; width: 16px; height: 16px; place-items: center; color: var(--rv-color-surface); background: var(--rv-color-accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--rv-color-surface); }
-.rv-notification-kind.is-problem { background: var(--rv-color-danger); }
-.rv-notification-kind.is-order { background: var(--rv-color-info); }
-/* Drawn, not typed: a letter sits off the middle by its font's own spacing. */
-.rv-notification-kind > svg { display: block; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.rv-notification-kind > .ui-icon { stroke-width: 3; }
+/* The kind: its tab's line icon on a round of the window's own colour. Only a problem has a colour. */
+.rv-notification-kind { position: absolute; right: -5px; bottom: -5px; display: grid; width: 18px; height: 18px; place-items: center; color: var(--rv-color-muted); background: var(--rv-color-surface); border-radius: 50%; }
+.rv-notification-kind.is-problem { color: var(--rv-color-danger); }
 
 .rv-notification-open { position: relative; display: block; min-width: 0; height: auto; min-height: 44px; padding: 2px 0; color: inherit; background: none; border: 0; border-radius: 7px; font: inherit; text-align: left; cursor: pointer; }
 .rv-notification-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }
