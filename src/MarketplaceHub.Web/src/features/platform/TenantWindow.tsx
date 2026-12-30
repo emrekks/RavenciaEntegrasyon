@@ -16,9 +16,13 @@ import { NewTenantWindow } from './NewTenantWindow'
 import { PackagePart, TenantPackageWindow } from './TenantPackage'
 import { errorLabel, eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
-type Step = { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner }
+type Step = { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner }
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
+  rename: {
+    title: 'Adını Değiştir', confirm: 'Adı Kaydet',
+    warning: 'Firma kendi panelinde, davetlerde ve uyarı e-postalarında bu adla görünür. Kısa adı değişmez. Markası yazılmamış ürünleri Shopify’a satıcı olarak bu adla gider.'
+  },
   close: {
     title: 'Çalışma Alanını Kapat', confirm: 'Çalışma Alanını Kapat', danger: true,
     warning: <><b>Kimse giremez ve bütün işleri durur.</b> Stok eşitlemesi de durduğu için pazaryerinde olmayan ürün satılabilir. Kayıtları silinmez; dilediğiniz an yeniden açabilirsiniz.</>
@@ -48,7 +52,7 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
   }
 }
 
-const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa'>, string> = {
+const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename'>, string> = {
   close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
 }
 
@@ -72,15 +76,16 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
   const state = tenantState(row)
   const copy = step ? stepCopy[step.kind] : null
 
-  const unnamed = step?.kind === 'delete' && name.trim() !== row.displayName.trim()
+  const sameName = name.trim() === row.displayName.trim()
+  const blocked = step?.kind === 'delete' && !sameName ? 'Firma adını göründüğü gibi yazın.' : step?.kind === 'rename' && (sameName || !name.trim()) ? 'Yeni adı yazın.' : undefined
 
-  function choose(next: Step | null) { setStep(next); setReason(''); setName(''); setPassword(''); setFactor(''); setError('') }
+  function choose(next: Step | null) { setStep(next); setReason(''); setName(next?.kind === 'rename' ? row.displayName : ''); setPassword(''); setFactor(''); setError('') }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!step) return
     setBusy(true); setError('')
-    const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : {}), reason: reason.trim(), ...reauthBody(password, factor) })
+    const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : step.kind === 'rename' ? { displayName: name.trim() } : {}), reason: reason.trim(), ...reauthBody(password, factor) })
     try {
       if (step.kind === 'password') {
         const given = await hubApi<ApiAnswer<'postPlatformTenantsByIdOwnersByUserIdPasswordReset'>>(`/platform/tenants/${row.id}/owners/${step.owner.userId}/password-reset`, { method: 'POST', body })
@@ -88,6 +93,11 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       } else if (step.kind === 'mfa') {
         await hubApi(`/platform/tenants/${row.id}/owners/${step.owner.userId}/mfa-reset`, { method: 'POST', body })
         onDone({ kind: 'success', message: `${step.owner.displayName} için iki adımlı doğrulama sıfırlandı; parolasıyla girip yeni doğrulayıcı kurabilir.` })
+      } else if (step.kind === 'rename') {
+        await hubApi(`/platform/tenants/${row.id}/name`, { method: 'PUT', body })
+        onDone({ kind: 'success', message: `${row.displayName} firmasının adı ${name.trim()} oldu.` })
+        // His own workspace's name stands in the top bar.
+        if (row.own) await client.invalidateQueries({ queryKey: queryKeys.me() })
       } else {
         const path = step.kind === 'delete' ? 'deletion' : step.kind === 'keep' ? 'deletion/cancel' : step.kind
         await hubApi(`/platform/tenants/${row.id}/${path}`, { method: 'POST', body })
@@ -109,8 +119,8 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
     foot={step ? <>
       <span className="rr-note" />
       <button type="button" className="ss-btn" disabled={busy} onClick={() => choose(null)}><SettingsIcon name="back" />Geri</button>
-      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || unnamed}
-        title={unnamed ? 'Firma adını göründüğü gibi yazın.' : undefined}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
+      <button type="submit" form="pt-step" className={`ss-btn${copy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || Boolean(blocked)}
+        title={blocked}>{busy ? 'İşlem Yapılıyor…' : copy?.confirm}</button>
     </> : <>
       {row.state === 'CLOSED' ? <>
         <button type="button" className="ss-btn is-primary" onClick={() => choose({ kind: 'reopen' })}>Aktif Et</button>
@@ -125,12 +135,15 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       <SettingsCallout tone="warn">{copy.warning}</SettingsCallout>
       {step.kind === 'delete' && <label className="ss-fld"><small>Onay için firma adını yazın: <b>{row.displayName}</b></small>
         <input {...notPersonalField} className="ss-in" required value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
+      {step.kind === 'rename' && <label className="ss-fld"><small>Yeni Ad</small>
+        <input {...notPersonalField} className="ss-in" required maxLength={160} value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
       <label className="ss-fld"><small>Neden</small>
-        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={step.kind !== 'delete' || undefined} /></label>
+        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={(step.kind !== 'delete' && step.kind !== 'rename') || undefined} /></label>
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
       <SettingsError>{error}</SettingsError>
     </form> : <>
       <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
+        {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <button type="button" className="ss-btn is-xs" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button>}
         {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
         : <TenantDetailView detail={detail} own={row.own} onReset={(kind, owner) => choose({ kind, owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}

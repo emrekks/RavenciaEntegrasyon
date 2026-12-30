@@ -1,5 +1,6 @@
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -9,17 +10,20 @@ using Microsoft.AspNetCore.Identity;
 
 namespace MarketplaceHub.Api.Operations;
 
-// The installation's workspaces, for the platform administrator alone (ApiGate.Platform; no screen calls it yet).
+// The installation's workspaces, for the platform administrator alone (ApiGate.Platform; the panel's Admin Paneli).
 //   GET  /api/v1/platform/tenants               every workspace with its state
 //   GET  /api/v1/platform/tenants/{id}          its stores, queue, error codes and what was done to it
+//   PUT  /api/v1/platform/tenants/{id}/name     Adını Değiştir (PlatformTenantService.RenameAsync)
 //   POST /api/v1/platform/tenants/{id}/close    Kapat (TenantLifecycleService.CloseAsync)
 //   POST /api/v1/platform/tenants/{id}/reopen   Aktif Et (TenantLifecycleService.ReopenAsync)
-// Closing and reopening ask for the password (and the code) again. The same work from the server: PlatformTenantCommands.
+// Renaming, closing and reopening ask for the password (and the code) again. The same work from the server: PlatformTenantCommands.
 public static class PlatformTenantEndpoints
 {
     public const int ReasonLength = 512;
 
     public sealed record ChangeRequest(string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
+
+    public sealed record RenameRequest(string? DisplayName, string? Reason, string? Password, string? Code = null, string? RecoveryCode = null);
 
     public static IEndpointRouteBuilder MapPlatformTenantEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -27,6 +31,12 @@ public static class PlatformTenantEndpoints
         group.MapGet("", async (PlatformTenantService tenants, HttpContext http) => Results.Ok(await tenants.ListAsync(http.RequestAborted))).Produces<PlatformTenantList>();
         group.MapGet("/{id:guid}", async (Guid id, PlatformTenantService tenants, HttpContext http) =>
             await tenants.DetailAsync(id, http.RequestAborted) is { } detail ? Results.Ok(detail) : Answer(PlatformTenantChange.NotFound)).Produces<PlatformTenantDetail>();
+        group.MapPut("/{id:guid}/name", async (Guid id, RenameRequest request, PlatformTenantService tenants, HttpContext http, UserManager<ApplicationUser> users,
+                IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+            NameOf(request.DisplayName) is not { } name ? ApiProblems.Of(null, "INVALID_REQUEST", NameMessage, 400)
+                : await ChangeAsync(new(request.Reason, request.Password, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time,
+                    (actor, reason) => tenants.RenameAsync(id, name, actor, reason, http.TraceIdentifier, http.RequestAborted)))
+            .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("replaces the name; a repeat finds it and changes nothing").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/{id:guid}/close", (Guid id, ChangeRequest request, PlatformTenantService tenants, HttpContext http, UserManager<ApplicationUser> users,
                 IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
                 ChangeAsync(request, http, users, protection, totp, hasher, time, (actor, reason) => tenants.CloseAsync(id, actor, reason, http.TraceIdentifier, http.RequestAborted)))
@@ -37,6 +47,10 @@ public static class PlatformTenantEndpoints
             .RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("reopens a closed workspace; a repeat finds it open and changes nothing").Produces(StatusCodes.Status204NoContent);
         return endpoints;
     }
+
+    // A workspace's name, as opening one and renaming one take it; null: refused with NameMessage.
+    internal static string? NameOf(string? typed) => TypedName.Clean(typed) is { Length: > 0 and <= PlatformTenantOwnerService.NameLength } name ? name : null;
+    internal static readonly string NameMessage = $"Çalışma alanının adı 1-{PlatformTenantOwnerService.NameLength} karakter olmalıdır.";
 
     internal static async Task<IResult> ChangeAsync(ChangeRequest request, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
         Func<Guid, string, Task<PlatformTenantChange>> change)

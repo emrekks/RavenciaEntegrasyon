@@ -278,6 +278,7 @@ POST   /api/v1/platform/tenants/{id:guid}/close | gate=Platform | sameOrigin=no 
 POST   /api/v1/platform/tenants/{id:guid}/deletion | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/deletion/cancel | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/tenants/{id:guid}/export | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
+PUT    /api/v1/platform/tenants/{id:guid}/name | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/owner | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED

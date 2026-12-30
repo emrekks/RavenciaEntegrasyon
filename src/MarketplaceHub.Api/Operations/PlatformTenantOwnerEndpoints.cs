@@ -42,8 +42,8 @@ public static class PlatformTenantOwnerEndpoints
         TimeProvider time)
     {
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
-        var (displayName, shortName) = (TypedName.Clean(request.DisplayName), request.ShortName?.Trim() ?? string.Empty);
-        if (displayName.Length is 0 or > PlatformTenantOwnerService.NameLength) return Invalid($"Çalışma alanının adı 1-{PlatformTenantOwnerService.NameLength} karakter olmalıdır.");
+        var shortName = request.ShortName?.Trim() ?? string.Empty;
+        if (PlatformTenantEndpoints.NameOf(request.DisplayName) is not { } displayName) return Invalid(PlatformTenantEndpoints.NameMessage);
         if (!PlatformTenantOwnerService.IsCode(shortName)) return Invalid("Kısa ad 3-40 karakter olmalı; yalnız küçük harf (a-z), rakam ve aralarda tek tire içerebilir.");
         if (Owner(request.OwnerName, request.OwnerEmail) is not { } owner) return Invalid(OwnerMessage);
         return await RunAsync(request.Reason, new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time,

@@ -80,6 +80,9 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             var email = fixture.Email(MembershipRole.Operations);
             administrator = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
             db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = administrator, CreatedAt = DateTimeOffset.UtcNow });
+            // Another test may have left the owner, who signs in with the password alone here, an authenticator.
+            await db.UserSecurities.Where(row => db.Users.Any(user => user.Id == row.UserId && user.Email == fixture.Email(MembershipRole.Owner)))
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.TotpState, TotpState.Disabled).SetProperty(row => row.ProtectedTotpSecret, (string?)null));
             membership = Guid.CreateVersion7();
             db.TenantMemberships.Add(new TenantMembership { Id = membership, TenantId = home.Tenant, UserId = administrator, Role = MembershipRole.Owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
@@ -101,6 +104,44 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         }
     }
 
+    // The name alone: the short name, and with it the commands and file names, stays; the workspace's own people read the new one at once.
+    [PostgreSqlFact]
+    public async Task ANameIsCorrected_UnderTheRulesOfAChange_AndTheShortNameStays()
+    {
+        var other = await SeedOtherAsync();
+        var (client, csrf, codes) = await AdministratorAsync(fixture);
+        using (client)
+        {
+            object Body(string? displayName, int code) => new { displayName, reason = "Yazım hatası", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] };
+            Task<(HttpStatusCode Status, string? Code)> RenameAsync(Guid tenant, object body) => SendAsync(client, csrf, HttpMethod.Put, tenant, "name", body);
+            var before = await TenantAsync(other.Tenant);
+
+            foreach (var refused in new[] { " ", new string('a', PlatformTenantOwnerService.NameLength + 1) })
+                Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await RenameAsync(other.Tenant, Body(refused, 0)));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await RenameAsync(other.Tenant, new { displayName = "Başka", reason = "x", password = ApiEndToEndFixture.Password })).Status);
+            Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await RenameAsync(Guid.CreateVersion7(), Body("Başka", 1)));
+            Assert.Equal((before.DisplayName, before.Version), ((await TenantAsync(other.Tenant)).DisplayName, (await TenantAsync(other.Tenant)).Version));
+
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("  Öteki Tekstil ", 2))).Status);
+            // The same name again writes nothing.
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("Öteki Tekstil", 3))).Status);
+            var after = await TenantAsync(other.Tenant);
+            Assert.Equal(("Öteki Tekstil", before.Code, before.Version + 1), (after.DisplayName, after.Code, after.Version));
+            var history = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("history");
+            Assert.Equal((1, TenantLifecycleService.RenamedAction, "Eski adı: Öteki Firma, yeni adı: Öteki Tekstil. Yazım hatası", "E2E Owner"),
+                (history.GetArrayLength(), history[0].GetProperty("action").GetString(), history[0].GetProperty("reason").GetString(), history[0].GetProperty("actorName").GetString()));
+
+            // His own workspace too, and his open panel reads the new name with its next question.
+            var own = await TenantAsync(fixture.TenantId);
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(fixture.TenantId, Body("Yeni Ad", 4))).Status);
+            Assert.Equal("Yeni Ad", (await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me")).GetProperty("workspaceName").GetString());
+            await ChangeTenantAsync(fixture.TenantId, tenant => tenant.DisplayName = own.DisplayName);
+
+            await ChangeTenantAsync(other.Tenant, tenant => { tenant.Status = RecordStatus.Disabled; tenant.DeletionRequestedAt = DateTimeOffset.UtcNow; });
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_BEING_DELETED"), await RenameAsync(other.Tenant, Body("Başka", 5)));
+        }
+    }
+
     [PostgreSqlFact]
     public async Task TheOwnerOfAWorkspaceReachesNoneOfIt()
     {
@@ -113,6 +154,8 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
                 using (var read = await client.GetAsync(path)) Assert.Equal(HttpStatusCode.Forbidden, read.StatusCode);
             foreach (var change in new[] { "close", "reopen" })
                 Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PostAsync(client, csrf, other.Tenant, change, new { reason = "deneme", password = ApiEndToEndFixture.Password }));
+            foreach (var tenant in new[] { other.Tenant, fixture.TenantId })
+                Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await SendAsync(client, csrf, HttpMethod.Put, tenant, "name", new { displayName = "Başka", reason = "deneme", password = ApiEndToEndFixture.Password }));
             Assert.Equal("open", await StateAsync(other.Tenant));
         }
     }
@@ -207,9 +250,25 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AnyAsync(row => row.Id == tenant && row.Status == RecordStatus.Disabled) ? "closed" : "open";
     }
 
-    private static async Task<(HttpStatusCode Status, string? Code)> PostAsync(HttpClient client, string csrf, Guid tenant, string change, object body)
+    private async Task<Tenant> TenantAsync(Guid id)
     {
-        using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"{Tenants}/{tenant}/{change}", csrf, body));
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.AsNoTracking().SingleAsync(row => row.Id == id);
+    }
+
+    private async Task ChangeTenantAsync(Guid id, Action<Tenant> change)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        change(await db.Tenants.SingleAsync(row => row.Id == id));
+        await db.SaveChangesAsync();
+    }
+
+    private static Task<(HttpStatusCode Status, string? Code)> PostAsync(HttpClient client, string csrf, Guid tenant, string change, object body) => SendAsync(client, csrf, HttpMethod.Post, tenant, change, body);
+
+    private static async Task<(HttpStatusCode Status, string? Code)> SendAsync(HttpClient client, string csrf, HttpMethod method, Guid tenant, string change, object body)
+    {
+        using var response = await client.SendAsync(ApiTestHost.Json(method, $"{Tenants}/{tenant}/{change}", csrf, body));
         return (response.StatusCode, response.IsSuccessStatusCode ? null : (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString());
     }
 

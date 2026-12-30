@@ -122,6 +122,22 @@ it('offers neither closing nor a password reset for the workspace of the adminis
   expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla'), button('İki Adımlı Doğrulamayı Sıfırla')]).toEqual([undefined, undefined, undefined])
 })
 
+it('corrects the name of a workspace with a reason, the password and a code, and only to another name', async () => {
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Adını Değiştir')))
+  expect([field('Yeni Ad').value, button('Adı Kaydet')?.disabled]).toEqual(['Ada Moda', true])
+  type(field('Yeni Ad'), ' '); expect(button('Adı Kaydet')?.disabled).toBe(true)
+  type(field('Yeni Ad'), ' Ada Tekstil '); type(field('Neden'), 'Yazım hatası'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toMatchObject([{ path: '/platform/tenants/t1/name', body: { displayName: 'Ada Tekstil', reason: 'Yazım hatası', password: 'gizli', code: '123456' } }])
+  cleanup()
+  server.state = 'DELETION_WAITS'
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => button('Silmekten Vazgeç'))
+  expect(button('Adını Değiştir')).toBeUndefined()
+})
+
 it('takes a lost authenticator off its owner with a reason, the password and a code, and only where one is on', async () => {
   const host = open()
   await manage(host, 'Ada Moda')

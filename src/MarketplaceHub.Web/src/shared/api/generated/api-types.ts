@@ -5018,6 +5018,14 @@ export type RenameAttributeCommand = {
   name: string
 }
 
+export type RenameRequest = {
+  displayName?: null | string
+  reason?: null | string
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
 export type ReorderAttributeValuesCommand = {
   valueIds: string[]
 }
@@ -13942,6 +13950,24 @@ export interface ApiOperations {
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putPlatformTenantsByIdName: {
+    method: "PUT"
+    path: "/api/v1/platform/tenants/{id}/name"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: RenameRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   putPlatformTenantsByIdPackage: {
     method: "PUT"

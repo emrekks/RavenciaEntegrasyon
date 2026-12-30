@@ -114,6 +114,26 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         };
     }
 
+    // The name alone: its short name (Code) stays, which commands and file names use. Nothing on the server keeps a copy of the name; every
+    // reader takes it from the row. The history shows the old name beside the new one; a reason that no longer fits after them is cut.
+    public async Task<PlatformTenantChange> RenameAsync(Guid tenantId, string name, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return PlatformTenantChange.NotFound;
+        // Its deletion was asked for under the name it has.
+        if (tenant.DeletionRequestedAt is not null) return PlatformTenantChange.BeingDeleted;
+        if (string.Equals(tenant.DisplayName, name, StringComparison.Ordinal)) return PlatformTenantChange.Already;
+        var now = timeProvider.GetUtcNow();
+        TenantLifecycleService.Audit(db, tenantId, actorUserId, TenantLifecycleService.RenamedAction, CatalogText.Truncate($"Eski adı: {tenant.DisplayName}, yeni adı: {name}. {reason}", 512), correlationId, now);
+        (tenant.DisplayName, tenant.UpdatedAt) = (name, now);
+        tenant.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlatformTenantChange.Done;
+    }
+
     // A workspace the administrator works in is never closed from here, nor by a command: it ends his sessions, and an account without an open
     // workspace cannot sign in to open it again. The installation's own workspace never is either, whoever works in it.
     internal static async Task<bool> IsOwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>

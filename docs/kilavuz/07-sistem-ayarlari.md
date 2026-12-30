@@ -417,7 +417,7 @@ _Son doğrulama: 9 Aralık 2026._
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
   kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Ekranı
   **Admin Paneli**'dir (`/admin`; `features/platform/PlatformPage.tsx`): menüde yalnız ona görünür; Toplam, Açık, Kapalı ve Sorunlu kartları, kiracı listesi,
-  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, **İki Adımlı Doğrulamayı Sıfırla**, sahibi
+  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Adını Değiştir**, **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, **İki Adımlı Doğrulamayı Sıfırla**, sahibi
   yoksa **Sahip Ata**) ve **Yeni Kiracı** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma, parola ve doğrulama sıfırlama düğmesi yoktur. Bağlantısı ya da
   sipariş okuması hata veren mağazası olan kiracı **Sorunlu** görünür. Kartların altındaki satır sunucunun doluluğunu ve sınırını yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
   Sunucu Diski (en çok %70), Yedek Alanı (Google Drive, en çok %70; son 3 günde okunmadıysa "Okunamadı"), Kuyruk Beklemesi (sahibin kendi sipariş okuma, iade, arka plan ve toplu işlerinin son 30 dakikadaki p95 beklemesinin
@@ -429,6 +429,9 @@ _Son doğrulama: 9 Aralık 2026._
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu ve kurulumun kendi çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
+  - `PUT …/{id}/name` (**Adını Değiştir**) çalışma alanının adını düzeltir: 1-160 karakter (açarken istenenle aynı), neden, parola ve doğrulama kodu sorulur; eski ve yeni ad işlem geçmişine yazılır (`TENANT_RENAMED`). Aynı ad hiçbir şey yazmaz, kalıcı silmesi istenmiş
+    olanın adı değişmez (409 `PLATFORM_TENANT_BEING_DELETED`). Kısa ad (sunucu komutları, indirilen verinin dosya adı, Shopify ürün adresi) hiç değişmez. Ad şuralarda kullanılır: panelin üst satırı ve panelden indirilen dosyaların adı, gönderici adı yazılmamış kargo etiketi, girişteki çalışma alanı seçimi ve davetler,
+    uyarı ve güvenlik e-postaları, telefon bildirimleri, Admin Paneli'nin listesi, uyarıları ve kalıcı silmenin onayı, markası yazılmamış ürünün Shopify'daki satıcısı (`vendor`; mağazadaki, ürün yeniden gönderilince değişir). Sunucu adın kopyasını tutmaz; açık bir panel yeni adı sayfa yenilenince gösterir, eskiden yazılmış bildirimler eski adla kalır.
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez; davet kodu yanıtta ve Yönet penceresinde görünür, kişiye yönetici iletir.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) kapalıyken açılamaz (409 `PLATFORM_TENANT_OPENING_OFF`; canlıda açık, kodun varsayılanı kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
