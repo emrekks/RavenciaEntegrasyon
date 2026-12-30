@@ -229,4 +229,35 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.NotEqual(snapshot.Id, (await MappingAsync(db, other.Id, vanishing.Id, "BRANDS")).SnapshotId);
         await transaction.RollbackAsync();
     }
+
+    // As its own read would have left them: a mapping an import made of a brand the old list did not hold, and one whose panel brand is closed,
+    // stay on the current list when the workspace takes the store's list the first time.
+    [PostgreSqlFact]
+    public async Task TheFirstTake_KeepsEveryMappingWhoseBrandDidNotChange()
+    {
+        var environment = NewEnvironment();
+        await using var db = WithQuotas();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (_, own, other, others) = await TwoWorkspacesAsync(db, environment);
+        var brands = Brands(60);
+        List<RemoteReferenceItem> owners = [.. brands.Where(x => x.ExternalId != "B0011"), Brand("B9999", "Yeni Marka")];
+        Assert.True(await ReadsBrandsAsync(db, own, owners, OneBrandList(on: false)));
+        // The owner holds the store: the other workspace's list is its own rows.
+        Assert.True(await ReadsBrandsAsync(db, others, brands, OneBrandList(on: false)));
+        Assert.Equal(60, await OwnRowsAsync(db, other.Id));
+        var before = (await CurrentAsync(db, others, "BRANDS")).Id;
+        var (imported, closed, vanished) = (await MapBrandAsync(db, other, others, before, "B9999"), await MapBrandAsync(db, other, others, before, "B0010"), await MapBrandAsync(db, other, others, before, "B0011"));
+        await db.Brands.Where(x => x.Id == closed.LocalId).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
+
+        Assert.True(await ReadsBrandsAsync(db, own, [.. owners, Brand("C1", "Bir Marka Daha")], OneBrandList()));
+        Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList()));
+
+        var current = (await CurrentAsync(db, others, "BRANDS")).Id;
+        Assert.NotEqual(before, current);
+        Assert.Equal((current, current), ((await MappingAsync(db, other.Id, imported.Id, "BRANDS")).SnapshotId, (await MappingAsync(db, other.Id, closed.Id, "BRANDS")).SnapshotId));
+        var left = await MappingAsync(db, other.Id, vanished.Id, "BRANDS");
+        Assert.NotEqual(current, left.SnapshotId);
+        Assert.Equal((1, "Marka 11"), (await db.ReferenceItems.CountAsync(x => x.SnapshotId == left.SnapshotId), await MappedNameAsync(db, left)));
+        await transaction.RollbackAsync();
+    }
 }

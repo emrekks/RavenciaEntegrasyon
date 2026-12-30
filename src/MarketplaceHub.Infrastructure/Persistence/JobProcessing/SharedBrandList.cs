@@ -53,6 +53,7 @@ internal sealed class SharedBrandList(AppDbContext db, SharedReferenceStore? sto
         if (list is null) return false;
         var snapshots = await db.ReferenceSnapshots.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "BRANDS" && x.ScopeExternalId == "").ToListAsync(cancellationToken);
         var snapshot = snapshots.SingleOrDefault(x => x.ContentHash == list.ContentHash);
+        var replaced = snapshots.Where(x => x.IsCurrent && x.Id != snapshot?.Id).Select(x => x.Id).ToArray();
         foreach (var earlier in snapshots.Where(x => x.IsCurrent && x.Id != snapshot?.Id)) earlier.IsCurrent = false;
         if (snapshot is null)
             db.ReferenceSnapshots.Add(snapshot = new ReferenceSnapshot
@@ -73,9 +74,32 @@ internal sealed class SharedBrandList(AppDbContext db, SharedReferenceStore? sto
         await db.SaveChangesAsync(cancellationToken);
         await ConnectionReferenceRows.DropAsync(db, tenantId, snapshot.Id, cancellationToken);
         await revalidate(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken, previous);
+        await MoveCurrentMappingsAsync(tenantId, connectionId, replaced, snapshot.Id, previous, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, "BRANDS", "", previous, snapshot.Id, now, cancellationToken, leaving);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    // The workspace's own read changes its current list in place (ReferenceSyncService.BrandDiff): a mapping leaves it only when its brand vanished
+    // or changed. So here too one whose panel brand is closed, or whose brand the old list never held (a product import maps it), goes along.
+    private async Task MoveCurrentMappingsAsync(Guid tenantId, Guid connectionId, Guid[] replaced, Guid snapshotId, IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem> previous, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (replaced.Length == 0) return;
+        // The revalidation's moves are tracked, not saved yet: it is asked of the tracked row which list the mapping is on.
+        var mappings = (await db.BrandMappings.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == "" && x.Status == "VERIFIED" && replaced.Contains(x.SnapshotId))
+            .ToListAsync(cancellationToken)).Where(x => replaced.Contains(x.SnapshotId)).ToList();
+        if (mappings.Count == 0) return;
+        var externalIds = mappings.Select(x => x.ExternalId).Distinct().ToArray();
+        var current = await db.ReferenceEntriesOf(tenantId).Where(x => x.SnapshotId == snapshotId && x.ResourceType == "BRANDS" && externalIds.Contains(x.ExternalId)).ToDictionaryAsync(x => x.ExternalId, cancellationToken);
+        foreach (var mapping in mappings)
+        {
+            if (previous.TryGetValue((mapping.SnapshotId, mapping.ExternalId), out var before)
+                && !(current.TryGetValue(mapping.ExternalId, out var after) && ReferenceMappingRevalidationPolicy.CanRevalidate("BRANDS", before, after))) continue;
+            mapping.SnapshotId = snapshotId;
+            mapping.VerifiedAt = now;
+            mapping.BumpVersion();
+        }
     }
 }
