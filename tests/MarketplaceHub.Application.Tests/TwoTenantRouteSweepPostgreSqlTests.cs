@@ -188,6 +188,9 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset", "PUT /api/v1/platform/tenants/{id:guid}/name", "GET /api/v1/platform/contact/",
             "GET /api/v1/platform/packages", "PUT /api/v1/platform/packages/{id:guid}", "PUT /api/v1/platform/tenants/{id:guid}/package",
             "GET /api/v1/platform/notifications/", "POST /api/v1/platform/notifications/read", "POST /api/v1/platform/notifications/unread", "POST /api/v1/platform/notifications/dismiss",
+            // The caller's workspace is the installation's here: AdminServerSettingsPostgreSqlTests reads them all, and the queue of two firms.
+            "GET /api/v1/platform/queue/lanes", "GET /api/v1/platform/queue/types", "GET /api/v1/platform/queue/types/failures", "GET /api/v1/platform/queue/states", "GET /api/v1/platform/queue/quota",
+            "GET /api/v1/platform/queue/order-latency", "GET /api/v1/release-notes/owner", "GET /api/v1/settings/alert-email/", "GET /api/v1/settings/offsite-backup/",
             "GET /api/v1/platform/tenants/{id:guid}/export", "POST /api/v1/platform/tenants/{id:guid}/deletion", "POST /api/v1/platform/tenants/{id:guid}/deletion/cancel",
             "POST /api/v1/platform/tenants/{id:guid}/support-session",
         ],

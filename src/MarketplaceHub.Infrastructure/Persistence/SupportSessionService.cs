@@ -82,14 +82,23 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
             return given == 1 ? ((UserSession Own, string Token)?)(own, token) : null;
         });
 
-    // "Çıkış Yap" inside the firm's panel, or once the look at it is over, signs him out altogether. Null: the cookie names no support session.
-    public Task<UserSession?> SignOutAsync(string supportToken) => SpendAsync(supportToken, async (db, support, now) =>
+    // "Çıkış Yap" inside the firm's panel, or once the look at it is over, signs him out altogether. Nothing happens when the cookie names no
+    // support session. The record of his own session is written in his own workspace's scope.
+    public async Task SignOutAsync(string supportToken, Action<AppDbContext, UserSession, DateTimeOffset> record)
     {
-        var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.SignOutAsync");
-        var own = await ownSessions.AsNoTracking().SingleOrDefaultAsync(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked);
-        if (own is not null) await ownSessions.Where(session => session.Id == own.Id).ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now));
-        return own;
-    });
+        var over = await SpendAsync(supportToken, async (db, support, now) =>
+        {
+            var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.SignOutAsync");
+            var own = await ownSessions.AsNoTracking().SingleOrDefaultAsync(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked);
+            if (own is not null) await ownSessions.Where(session => session.Id == own.Id).ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now));
+            return own;
+        });
+        if (over is null) return;
+        await using var scope = over.TenantId is { } workspace ? scopes.CreateTenantScope(workspace) : scopes.CreateAsyncScope();
+        var ownDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        record(ownDb, over, timeProvider.GetUtcNow());
+        await ownDb.SaveChangesAsync();
+    }
 
     private async Task<T?> SpendAsync<T>(string supportToken, Func<AppDbContext, UserSession, DateTimeOffset, Task<T?>> then)
     {

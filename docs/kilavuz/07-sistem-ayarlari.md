@@ -8,24 +8,27 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
-| Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`; kurulumun kendi çalışma alanında yoktur), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
 | Paketim | Paketim (`package`) | Okuma herkes, değiştirilemez; kurulumun kendi çalışma alanında yoktur (paketi yoktur) |
-| Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5); yalnız kurulumun kendi çalışma alanında |
+| Veri | Veritabanı Temizliği (`database`) | Sahip ve Yönetici |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici; yalnız kurulumun kendi çalışma alanında |
 | Kargo Ayarları | Gönderici ve Yazdırma (`sender`), Etiket Ölçüleri (`dims`), Etiket Tasarımı (`designer`) | Okuma herkes; kaydetme Sahip ve Yönetici |
 | Görünüm | Okunabilirlik ve Tema (`read`), Renk Paleti (`palette`), Kayıtlı Temalar (`themes`), Bildirimler (`notify`) | Okuma herkes; kaydetme Sahip ve Yönetici |
 
 **Kurulumun kendi çalışma alanı** sunucunun kurulduğu çalışma alanıdır (`HostWorkspace.cs`; `iam.bootstrap_state`). Kurulumun sahibine para
-harcatan ya da sunucunun kendisiyle ilgili olan işler yalnız onundur: Google Drive Yedeği, Yapay Zekâ ve beden tablosu çizdirme (3.7), Hepsiburada'da
+harcatan ya da sunucunun kendisiyle ilgili olan işler yalnız onundur: Yapay Zekâ ve beden tablosu çizdirme (3.7), Hepsiburada'da
 **Sayfa Boyutunu Dene**, test faturası denemesi, okuma sıklıkları (2. bölüm). Öteki çalışma alanlarında bunlar ekranda görünmez, sunucu da reddeder (403
 `HOST_WORKSPACE_ONLY`; `EndpointRules.cs` › `RequireHostWorkspace`).
+
+Sunucuyu işletmeye ait olanlar Sistem Ayarları'nda değil **Admin Paneli**'ndedir ve yalnız kurulumun yöneticisine açıktır (7.5): kuyruk ve kota
+sayıları, Google Drive yedeği, sunucunun alarm e-postası (**Sunucu** sayfası) ve Sürüm Notları (üst çubuk).
 
 Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsEndpoints`). Kaydetme sürüm kontrolüyle yapılır; başka bir
 oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
 sürüm numarası kendi satırındadır ve her kayıtta bir artar; bu yüzden numaralar burada yazılmaz.
 
-Kaydedilmemiş değişiklik varken sayfadan çıkmak sorar. Alarm Bildirimleri, Google Drive Yedeği ve Yapay Zekâ bölümlerinde başka bir
+Kaydedilmemiş değişiklik varken sayfadan çıkmak sorar. Alarm Bildirimleri ve Yapay Zekâ bölümlerinde başka bir
 ayar sekmesine geçmek de sorar; Kargo Ayarları ve Görünüm taslakları sekme değişince durur, sorulmaz (`settings-ui.tsx` › `SettingsLeaveGuard`).
 
 ## 7.1 Güvenlik ve Oturumlar
@@ -89,7 +92,7 @@ yapılamazsa parola da eskisi gibi kalır):
   yeniden kaydolur; diğer telefonlar yeniden giriş ister.
 
 **Yeni Cihazdan Giriş**: hesabın son 90 günde giriş yapmadığı bir cihaz ya da ağdan tamamlanan giriş kişinin bildirimlerine, Sahip ve
-Yöneticide Alarm Bildirimleri kuruluysa e-postaya da düşer. 90 gündür hiç giriş yapılmadıysa hesabın bütün geçmişine bakılır; hesabın
+Yöneticide çalışma alanının alarm e-postası kuruluysa e-postaya da düşer. 90 gündür hiç giriş yapılmadıysa hesabın bütün geçmişine bakılır; hesabın
 ilk girişi bildirilmez (`NewSignInNotice.cs` › `AfterSignInAsync`).
 
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
@@ -126,8 +129,10 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
-**Alarm Bildirimleri** (`AlertEmailSection.tsx`): sunucunun **sağlık izleme, yedek, deploy ve geri alma**
-alarmları bir Gmail hesabından e-postayla gönderilir.
+**Alarm Bildirimleri** (`AlertEmailSection.tsx`): alarmlar bir Gmail hesabından e-postayla gönderilir. Kurulumun kendi çalışma alanının ayarı
+Admin Paneli › Sunucu › **Alarm E-postası**'ndadır ve yalnız kurulumun yöneticisine açıktır (`EndpointRules.cs` ›
+`RequireAdministratorInHostWorkspace`); sunucunun **sağlık izleme, yedek, deploy ve geri alma** alarmları bu ayarla gider. Öteki firmalar
+kendi alarmlarını **Sistem Ayarları › Alarm Bildirimleri**'nden kurar (Sahip ve Yönetici).
 
 - **Gönderen Gmail Adresi**; **Uygulama Şifresi** (Google'ın 16 harflik uygulama şifresi, hesap şifresi değil; sunucu hiç geri
   göndermez, ekranda "Kayıtlı" ve **Değiştir**); **Alıcılar** (en çok 5).
@@ -330,7 +335,8 @@ _Son doğrulama: 9 Aralık 2026._
    - **Sunucudan gelen dikkat bildirimleri** 5 dakikada bir okunur (`App.tsx` › `attentionNotices`). Veritabanına yazılmaz, her okumada
      durumdan hesaplanır (`AttentionNoticeService.cs` › `ListAsync`). İki türdür: (1) ürün onay kontrolünün süresi dolduğunda — **Ürüne Git** ya da **İşlem
      Takibine Git**; (2) Google Drive yedeği durduğunda (Google yetkisi geçersiz ya da gönderim art arda başarısız) —
-     **Ayarlara Git**; kurulumun yöneticisinde bu, kendi zilinde değil Admin Paneli'nin zilindedir (7.5). Art arda başarısız okuma artık dikkat bildirimi değil, operasyonel sorundur (aşağıda). Neden ortadan kalkınca kendiliğinden kaybolur; temizlenen bildirim, sorun yeniden başlamadıkça çıkmaz.
+     **Ayarlara Git** (Admin Paneli › Sunucu › Yedek); kurulumun yöneticisinde bu, kendi zilinde değil Admin Paneli'nin zilindedir (7.5). Aynı çalışma
+     alanında Admin Paneli olmayan kişi bildirimi bağlantısız görür; bildirim kurulumun yöneticisine haber vermesini söyler. Art arda başarısız okuma artık dikkat bildirimi değil, operasyonel sorundur (aşağıda). Neden ortadan kalkınca kendiliğinden kaybolur; temizlenen bildirim, sorun yeniden başlamadıkça çıkmaz.
 2. **Operasyonel sorunlar** (sunucuda kayıtlı sorunlar; Açık / Kabul Edildi / Çözüldü): zilin kendi geçmişinden ayrıdır; zil her sorunu açıldığında bir kez haber verir
    (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
@@ -421,19 +427,24 @@ _Son doğrulama: 9 Aralık 2026._
   **Admin Paneli**'dir (menüde yalnız ona görünür) ve kendi menüsü, zili ve rengi vardır (aşağıda). **Firmalar** sayfası (`/admin`; `features/platform/PlatformPage.tsx`): Toplam, Açık, Kapalı ve Sorunlu kartları, firma listesi,
   **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Adını Değiştir**, **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, **İki Adımlı Doğrulamayı Sıfırla**, sahibi
   yoksa **Sahip Ata**) ve **Yeni Firma** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma, parola ve doğrulama sıfırlama düğmesi yoktur. Bağlantısı ya da
-  sipariş okuması hata veren mağazası olan firma **Sorunlu** görünür. **Sunucu** sayfası (`/admin/sunucu`; `ServerView.tsx`) son Google Drive yedeklerini (tam yedek, 15 dakikalık, sıradaki) ve sunucunun doluluğunu sınırıyla yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
+  sipariş okuması hata veren mağazası olan firma **Sorunlu** görünür. **Sunucu** sayfası (`/admin/sunucu`) dört sekmedir: **Durum**, **Kuyruk ve Kota** (`?bolum=kuyruk`), **Yedek** (`?bolum=yedek`) ve **Alarm E-postası** (`?bolum=alarm`). **Durum** (`ServerView.tsx`) son Google Drive yedeklerini (tam yedek, 15 dakikalık, sıradaki) ve sunucunun doluluğunu sınırıyla yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
   Sunucu Diski (en çok %70), Yedek Alanı (Google Drive, en çok %70; son 3 günde okunmadıysa "Okunamadı"), Kuyruk Beklemesi (sahibin kendi sipariş okuma, iade, arka plan ve toplu işlerinin son 30 dakikadaki p95 beklemesinin
   en kötüsü, en çok 5 saniye; sipariş okuma, iade ve arka planda hiç iş başlamadıysa en uzun bekleyen iş; elle başlatılan toplu işler bilerek sırada beklediği için sayılmaz) ve Veritabanı Bağlantısı (en çok %80). Sınırlar `Platform:Room:<DISK|BACKUP|QUEUE|CONNECTIONS>` ayarıyla değişir. Biri aşılınca Firmalar ve Sunucu sayfaları uyarır, **Yeni Firma** kapanır ve sunucu yeni firmayı
   409 `PLATFORM_TENANT_NO_ROOM` ile reddeder; açık firmalara dokunulmaz, okunamayan değer hiçbir şeyi durdurmaz. Authenticator kapalıysa ekran listeyi değil, kurulum bağlantısını gösterir. Uçları (`PlatformTenantEndpoints.cs`, `PlatformTenantService.cs`, `PlatformTenantOwnerEndpoints.cs`, `PlatformTenantOwnerService.cs`):
+  - **Sunucu › Kuyruk ve Kota** (6.10): bütün firmaların kuyruğunu birlikte sayar; kota ve hata satırları firmanın adını taşır. Başka bir firmanın
+    hata veren işi açılamaz, yalnız iş türü ve bilinen nedeni yazar (`PlatformQueueEndpoints.cs`; `/api/v1/platform/queue/*`).
+  - **Sunucu › Yedek**: Google Drive yedeğinin ayarı, durumu, **Bağlantıyı Test Et** ve **Şimdi Gönder** (`OffsiteBackupEndpoints.cs`). age anahtarı ya da
+    Google hesabı değişince Sahip'e alarm e-postası ve paylaşılan bildirim gider (`OffsiteBackupChangeAlert.cs`).
+  - **Sunucu › Alarm E-postası**: sunucunun alarmlarını gönderen Gmail ve alıcılar (7.1).
   - **Kendi arayüzü** (sahip kararı, 30 Ara 2026: "Admin panelinin bildirimleriyle benimki aynı olmasın admin paneline gecince arayüz değişsin"; `app/admin-panel.ts`): `/admin` altında sol menü **Firmalar**, **Paketler**
-    (`/admin/paketler`), **Sunucu** ve **Kendi Panelime Dön** olur, üst çubukta yalnız zil ve tema düğmesi kalır, ana renk kişinin seçtiği renk yerine mavidir; telefonda alt çubuk da bu dört yeri gösterir. Kendi paneline dönünce menü, zil ve renk eski hâline gelir.
+    (`/admin/paketler`), **Sunucu** ve **Kendi Panelime Dön** olur, üst çubukta yalnız Sürüm Notları, zil ve tema düğmesi kalır, ana renk kişinin seçtiği renk yerine mavidir; telefonda alt çubuk da bu dört yeri gösterir. Kendi paneline dönünce menü, zil ve renk eski hâline gelir.
   - **Admin Paneli'nin zili** (`AdminNotices.tsx`, `AdminNoticePolicy.cs`, `PlatformNotificationEndpoints.cs`): kendi panelin zilinden ayrıdır, bildirimleri yalnız kurulumun yöneticisi ve yalnız kurulumun kendi çalışma alanında görür. Sekmeleri **Tümü**, **Firmalar** ve
     **Sunucu**'dur; okundu, okunmadı ve **Kaldır** sunucuda durur, her cihazda aynıdır. **Tüm Bildirimler** (`/admin/bildirimler`) zilden kaldırılanlar dahil son 7 günü gösterir. Bildirimler (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
     **Siparişler Okunmuyor** (firma başına günde bir), **Ürün Sınırı Doldu** ve **Dosya Alanı Doldu** (sınır başına bir; dolu kaldıkça haftada bir), **Firma Sahibi İlk Kez Girdi**, **Bir Mağaza İki Firmada Bağlı**, **Firma Kalıcı Olarak Silindi**, **Yeni Firma Alımı Durdu**
     (aşılan sınır başına günde bir; yalnız başka açık firma varken), duran Google Drive yedeği (7.4; neden kalkınca zilden kendiliğinden çıkar, sonraki başarısız denemeler onu yeniden okunmamış yapmaz, yedek hâlâ duruyorsa kaldırılmış olsa da haftada bir yeniden gelir) ve bir pazaryerinin sunucunun adresini engellemesi. Sınır bildirimleri yalnız sınırlar uygulanırken (`enforce`) yazılır.
     Bunlar yöneticinin kendi zilinde görünmez. Aynı çalışma alanında çalışıp yönetici olmayanlar ve Authenticator'ı kapalı yönetici (Admin Paneli onsuz açılmaz; zili ve Bildirimler sayfası kurulum bağlantısını gösterir) yedeğin ve adres engelinin bildirimini kendi zillerinde görmeyi sürdürür, firmalarınkini hiç görmez; ikisi de onların telefonuna gitmez. Bir kesinti üçten çok firmanın siparişini durdurursa telefona tek bildirim gider ("12 Firmanın Siparişleri Okunmuyor").
   - **Kırmızı kalkan**: Admin Paneli'nde hata düzeyinde okunmamış bildirim varken yöneticinin kendi panelinde, zilin solunda sayısıyla kırmızı bir kalkan çıkar ve menüdeki Admin Paneli'nin yanında aynı sayı yazar; basınca Admin Paneli › Bildirimler açılır. Aynı bildirimler
-    telefona da gider (**Firma ve Sunucu Uyarıları** anahtarı, 6.10). Sunucunun alarm e-postaları (7.1) bunlardan ayrıdır.
+    telefona da gider (Admin Paneli › Bildirimler'de listenin altındaki **Acil Olanlar Telefonuma da Gelsin** anahtarı, 6.10). Sunucunun alarm e-postaları (7.1) bunlardan ayrıdır.
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`; kalıcı silmede `DELETION_WAITS`, `DELETING`, `DELETED`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
     Kuyruk İşlem Takibi'ndeki gibi sayılır: parça parça süren iş (`SLICE_CONTINUES`) **Çalışıyor**, pazaryerinin yanıtını bekleyen iş (`JobWaitingPolicy.cs`) **Bekliyor**, yeniden denenecek öteki işler **Yeniden Denenecek** görünür.
@@ -465,7 +476,7 @@ _Son doğrulama: 9 Aralık 2026._
     - Kendi firmasına (409 `PLATFORM_TENANT_IS_OWN`) ve kapalı firmaya (409 `PLATFORM_TENANT_CLOSED`) girilmez. `Platform:SupportSessionEnabled` ayarı (compose `MARKETPLACEHUB_SUPPORT_SESSION`) kapalıyken düğmesi görünmez, uç 409 `PLATFORM_SUPPORT_OFF` verir (compose ve kod varsayılanı kapalı).
   - `GET …/{id}/export` (**Firmanın Verisi › İndir**, `TenantExport.cs`) kapalı firmanın ürün, sipariş ve fatura listelerini (Excel) ve fatura PDF'lerini tek zip'te verir; indirme işlem geçmişine yazılır.
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
-    değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
+    değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, alarm e-postasında gönderici kayıtlıysa e-posta da gider.
     Yöneticinin kendi hesabı (409 `USER_IS_PLATFORM_ADMINISTRATOR`) ve kurulumun kendi çalışma alanında da çalışan hesap (409 `PLATFORM_TENANT_IS_OWN`; parola ve doğrulama hesaba bağlıdır, istek hangi firmadan gelirse gelsin) buradan sıfırlanmaz.
   - `POST …/{id}/owners/{userId}/mfa-reset` doğrulama uygulamasını ve kurtarma kodlarını kaybeden sahibin iki adımlı doğrulamasını kapatır; aynı kurallarla: neden, yöneticinin parolası ve kodu, aynı redler, bütün oturumlarının kapanması, işlem geçmişi,
     firmanın denetim kaydı ve aynı kişilere bildirim (`PlatformTenantOwnerService.cs` › `ResetAsync`, `SecondFactorReset.cs`). Parola değişmez: hesaba yeni doğrulayıcı kurulana kadar yalnız parolayla girilir. Doğrulaması açık olmayana (kurulumu yarıda kalan da) düğme görünmez, uç 409 `PLATFORM_OWNER_MFA_OFF` verir.
@@ -520,6 +531,9 @@ _Son doğrulama: 9 Aralık 2026._
     webhook bildirimleri ayrı bir havuzdan geçer: aynı anda 16, sırada 128, gönderen adres başına dakikada 2.400. Kurulumunki 32, 256 ve 4.800 olarak kalır (`WebhookRateLimits.cs`, `OwnWebhookAddresses.cs`); yeni açılan adres en çok bir dakika öteki havuzda sayılır.
   - Panel açılmıyorsa kapatma ve açmayı sunucudaki `tenant` komutları yapar (RUNBOOK-OLAY 2.9).
 
+Yedek ayarları, Sürüm Notları, kuyruk sayıları ve kurulumun kendi alarm e-postası kurulumun yöneticisinindir: aşağıdaki rollerden hiçbiri bunları
+tek başına açmaz. Tablodaki **Alarm Bildirimleri** öteki firmalarındır.
+
 | İşlem | İzinli roller | Kaynak |
 |---|---|---|
 | Her okuma | Bütün roller (aşağıdaki satırlardaki okumalar hariç) | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
@@ -532,7 +546,6 @@ _Son doğrulama: 9 Aralık 2026._
 | Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
 | Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, rapor yanıtının maliyeti anlatan notları (kaç adedin maliyeti girili; ekranda gösterilmez) ona gönderilmez, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |
-| Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes) | Yalnız Sahip; okuma, Bağlantıyı Test Et ve Şimdi Gönder Sahip ve Yönetici. age anahtarı ya da Google hesabı değişince Sahip'e Alarm Bildirimleri e-postası ve paylaşılan bildirim gider (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `OffsiteBackupChangeAlert.cs` |
 | **Sahip ve Yöneticiler İçin Zorunlu** iki adımlı doğrulama ayarını değiştirme | Yalnız Sahip (7.1) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Sipariş işleri (işleme alma, paket vb.) | Sahip, Yönetici, İşletme. Yeniden gönderim kayıtları, değişim paketinin işareti, pakete fatura bilgisi bildirme (`INVOICED`) ve test ortamı etiket denemesi (`label-capability-probes`) yalnız Sahip ve Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | "Etiket yazdırıldı" kaydı | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

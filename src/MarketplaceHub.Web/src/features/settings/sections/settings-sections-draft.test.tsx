@@ -238,7 +238,7 @@ describe('Google Drive Yedeği form copy', () => {
   }
 
   it('shows the save bar only while the form differs from the saved settings', async () => {
-    await render(<OffsiteBackupSection mfa={false} />)
+    await render(<OffsiteBackupSection />)
     expect(autoSend().checked).toBe(true)
     expect(button('Ayarları Kaydet')).toBeUndefined()
     await toggle()
@@ -251,7 +251,7 @@ describe('Google Drive Yedeği form copy', () => {
   })
 
   it('keeps an edit across a status refetch of the same version, and drops it for a newer version', async () => {
-    await render(<OffsiteBackupSection mfa={false} />)
+    await render(<OffsiteBackupSection />)
     await toggle()
     server.offsite = { ...server.offsite, remoteCopies: 4 }
     await refetch('offsite-backup')
@@ -263,10 +263,11 @@ describe('Google Drive Yedeği form copy', () => {
   })
 
   it('saves over the version read after the password, says so and starts again from the saved copy', async () => {
-    await render(<OffsiteBackupSection mfa={false} />)
+    await render(<OffsiteBackupSection />)
     await toggle()
     await click(button('Ayarları Kaydet'))
     input(document.querySelector<HTMLInputElement>('#ss-offsite-confirm input[type="password"]')!, 'my-password')
+    input(document.querySelector<HTMLInputElement>('#ss-offsite-confirm input[autocomplete="one-time-code"]')!, '123456')
     await act(async () => { document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!.requestSubmit() })
     await settle()
     expect(server.puts.at(-1)).toMatchObject({ ifMatch: '"v4"', body: { enabled: false } })
@@ -276,11 +277,12 @@ describe('Google Drive Yedeği form copy', () => {
   })
 
   it('shows a refused save (412) in the password window and keeps the edit', async () => {
-    await render(<OffsiteBackupSection mfa={false} />)
+    await render(<OffsiteBackupSection />)
     await toggle()
     server.offsite = { ...server.offsite, version: 9 }
     await click(button('Ayarları Kaydet'))
     input(document.querySelector<HTMLInputElement>('#ss-offsite-confirm input[type="password"]')!, 'my-password')
+    input(document.querySelector<HTMLInputElement>('#ss-offsite-confirm input[autocomplete="one-time-code"]')!, '123456')
     await act(async () => { document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!.requestSubmit() })
     await settle()
     expect(document.querySelector('#ss-offsite-confirm .ss-ferr')).not.toBeNull()

@@ -105,7 +105,7 @@ builder.Services.AddSingleton<Microsoft.Extensions.Http.IHttpMessageHandlerBuild
 // Sign-in, the steps after it, a per-network ceiling and the webhook limits (see RateLimitPolicies).
 builder.Services.AddRateLimiter(options => RateLimitPolicies.Configure(options, builder.Configuration));
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();
-// Sistem Ayarları › Google Drive Yedeği: tells the owner when the copy's age key or Google account changes.
+// Admin Paneli › Sunucu › Yedek: tells the owner when the copy's age key or Google account changes.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteBackupChangeAlert>();
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertRecipientNotice>();
 // A completed sign-in from a device the account has not used: the notification center, and the alert e-mail for owners and administrators.
@@ -219,6 +219,7 @@ app.MapPlatformTenantOwnerEndpoints();
 app.MapSupportSessionEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
 app.MapPlatformNotificationEndpoints();
+app.MapPlatformQueueEndpoints();
 app.MapWorkspacePackageEndpoints();
 app.MapPlatformContactEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");

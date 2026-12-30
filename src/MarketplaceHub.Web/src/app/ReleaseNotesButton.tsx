@@ -1,5 +1,4 @@
 import { useEffect, useReducer, useState } from 'react'
-import { useIsHostWorkspace } from '../features/host-workspace'
 import { useToastStack } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
 import { loadWithoutReload } from '../shared/lazy-page'
@@ -7,18 +6,16 @@ import { builtReleaseDays } from '../shared/release-notes'
 import { countReleases, onOpenReleaseNotes, onReleasesSeen, openReleaseNotes, unseenReleases } from '../shared/release-notes-seen'
 
 // "Sürüm Notları" (owner, 24 Dec 2026): a button right of the bell with the number of releases not opened yet, and the window it opens.
-// Only the installation's own workspace has it (owner, 30 Dec 2026): no other firm reads a note, and the server refuses it the list.
-// The window's code and styles are a chunk of their own and its notes are read when it opens; only the button is in the first load.
+// Only the Admin Paneli has it (owner, 30 Dec 2026), in the installation's own workspace and with an authenticator, as the server gives the list.
+// The button is loaded with the Admin Paneli's bell (AdminNotices.tsx), never in the first load; the window's code and styles are a chunk of their own and its notes are read when it opens.
 type ReleaseNotesWindow = typeof import('./ReleaseNotesWindow').ReleaseNotesWindow
 let loadedWindow: ReleaseNotesWindow | null = null
 const importWindow = () => import('./ReleaseNotesWindow')
 export const loadReleaseNotesWindow = (load = importWindow) => loadWithoutReload(load).then(module => { loadedWindow = module.ReleaseNotesWindow })
 
 export function ReleaseNotesButton({ built = builtReleaseDays }: { built?: readonly string[] }) {
-  const own = useIsHostWorkspace()
   const [, readAgain] = useReducer((count: number) => count + 1, 0)
   useEffect(() => onReleasesSeen(readAgain), [])
-  if (!own) return null
   const unseen = unseenReleases(countReleases(built)).length
   return <div className="rv-topbar-notifications">
     <button type="button" className="rv-topbar-notification-trigger" aria-label="Sürüm Notları" title="Sürüm Notları" aria-haspopup="dialog" onClick={openReleaseNotes}>

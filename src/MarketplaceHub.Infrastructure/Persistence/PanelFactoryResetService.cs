@@ -270,7 +270,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             "integration.jobs" => """ AND "Id" <> @job""",
             "integration.job_attempts" or "integration.job_read_summaries" or "integration.job_variant_results" => """ AND "JobId" <> @job""",
             "ops.operational_issues" => PendingWebhookRetryKeep,
-            _ => string.Empty
+            _ => PanelFactoryResetInventory.AdminNoticeKeep(table.Name)
         };
         var filter = $"""
             "TenantId" = @tenant{keep}
@@ -312,7 +312,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
 
         "dashboard.snapshot" => " AND false",
         "ops.operational_issues" => PendingWebhookRetryKeep,
-        _ => string.Empty
+        _ => PanelFactoryResetInventory.AdminNoticeKeep(table)
     };
 
     // An open webhook-pause: / webhook-resume: record is not a notice but the hourly upkeep's work list (a close or an

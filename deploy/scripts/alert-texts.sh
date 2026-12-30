@@ -109,7 +109,7 @@ problem_text_tr() {
     elif [[ "$line" == *'older than the current secrets'* ]]; then
       printf 'eski, anahtarlar yedekten sonra değişmiş'
     elif [[ "$line" == *'no age public key'* ]]; then
-      printf 'alınamıyor, şifreleme anahtarı yok (Sistem Ayarları › Google Drive Yedeği)'
+      printf 'alınamıyor, şifreleme anahtarı yok (Admin Paneli › Sunucu › Yedek)'
     elif [[ "$line" =~ deploy/secrets/([^ ]+)\ is\ missing ]]; then
       printf 'alınamıyor, sunucuda %s dosyası yok' "${BASH_REMATCH[1]}"
     else

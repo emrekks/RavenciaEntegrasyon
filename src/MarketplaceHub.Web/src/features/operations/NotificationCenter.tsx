@@ -14,7 +14,7 @@ import { describeNotification } from '../../shared/notification-describe'
 import { notificationItemGroups } from '../../shared/notification-items'
 import { composeNotice } from '../../shared/notice-copy'
 import { NotificationStockReturns } from '../../shared/notification-stock-returns'
-import { markAllNotificationsRead, markNotificationRead } from '../../shared/notifications'
+import { markAllNotificationsRead, markNotificationRead, noticeForPerson } from '../../shared/notifications'
 import {
   centerFilterCount, centerNotificationCard, centerQueryString, emptyCenterFilters, internalNotificationHref, markCenterNotificationsRead, notificationCategoryLabels, notificationSeverityLabels,
   subscribeNotificationCenter, type CenterFilters, type CenterNotification, type CenterNotificationPage, type NotificationCategory, type NotificationSeverity
@@ -137,6 +137,7 @@ export function NotificationCenter() {
   const rows = useMemo(() => {
     const seen = new Set<string>()
     return (list.data?.pages ?? []).flatMap(page => page.items).filter(row => !seen.has(row.id) && Boolean(seen.add(row.id)))
+      .map(row => noticeForPerson(row.clientKey, row))
   }, [list.data])
   const filterCount = centerFilterCount({ ...filters, search: searchText })
 

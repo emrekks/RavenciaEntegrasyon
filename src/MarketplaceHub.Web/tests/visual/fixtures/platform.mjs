@@ -69,7 +69,7 @@ const notices = [
   notice('job-alert:platform-block:TRENDYOL:20261020:all', 'SERVER', 'ERROR', 'Pazaryeri Sunucuyu Engelliyor', 'Trendyol sunucunun adresinden gelen istekleri kabul etmiyor.', '2026-10-20 09:04', { platformCode: 'TRENDYOL' }),
   notice('platform:limit:t-kuzey:20261020', 'FIRM', 'WARNING', 'Ürün Sınırı Doldu', 'Kuzey Giyim firması paketindeki 1.000 ürünün hepsini kullanıyor.', '2026-10-20 08:50', firm('t-kuzey', 'Kuzey Giyim')),
   notice('platform:first-login:t-kuzey', 'FIRM', 'INFO', 'Firma Sahibi İlk Kez Girdi', 'Kuzey Giyim firmasının sahibi panele ilk kez girdi.', '2026-10-20 08:12', { ...firm('t-kuzey', 'Kuzey Giyim'), readAt: ist('2026-10-20 08:30') }),
-  notice('attention:offsite-backup', 'SERVER', 'ERROR', 'Google Drive Yedeği Alınamadı', 'Son kopya Google Drive’a gitmedi, birkaç saat sonra yeniden denenecek.', '2026-10-19 03:20', { href: '/settings?tab=offsite', actionLabel: 'Ayarlara Git', readAt: ist('2026-10-19 08:40'), inBell: false, over: true }),
+  notice('attention:offsite-backup', 'SERVER', 'ERROR', 'Google Drive Yedeği Alınamadı', 'Son kopya Google Drive’a gitmedi, birkaç saat sonra yeniden denenecek.', '2026-10-19 03:20', { href: '/admin/sunucu?bolum=yedek', actionLabel: 'Ayarlara Git', readAt: ist('2026-10-19 08:40'), inBell: false, over: true }),
 ]
 
 export const platform = [
@@ -84,7 +84,7 @@ export const platform = [
 
 /** Google Drive's copies as they run, for Admin Paneli › Sunucu (the settings page's own fixture is not connected yet). */
 export const runningBackup = {
-  enabled: true, ageRecipient: null, folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 6, clientId: null, clientSecretSaved: true, redirectUri: 'https://panel.ravencia.example/settings/google-drive-callback',
+  enabled: true, ageRecipient: 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kudx4ahqsn5kq4d', folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 6, clientId: '1234-ornek.apps.googleusercontent.com', clientSecretSaved: true, redirectUri: 'https://panel.ravencia.example/settings/google-drive-callback',
   scopes: 'https://www.googleapis.com/auth/drive.file', connected: true, account: 'yedek@example.com', connectedAt: ist('2026-06-01 10:00'), authorizationInvalid: false, authorizationError: null, folderId: 'f1', lastAttemptAt: ist('2026-10-20 00:10'),
   lastSuccessAt: ist('2026-10-20 00:12'), lastSet: '20261019T210000Z', lastSize: 1024 ** 3, lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: ist('2026-10-21 00:05'), remoteCopies: 14,
   mediaLastError: null, lastDeltaAt: ist('2026-10-20 09:25'), updatedAt: null, version: 1,

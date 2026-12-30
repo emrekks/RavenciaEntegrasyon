@@ -35,7 +35,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
         var closed = rows.Count(row => row.ClosedAt is not null);
-        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), SupportSessionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0),
+            PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), SupportSessionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -90,7 +91,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             history);
     }
 
-    private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
+    // Of another workspace only a code is told, never a sentence stored in its place.
+    internal static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
 
     [GeneratedRegex(@"^[A-Z0-9_]{1,96}\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodeShape();

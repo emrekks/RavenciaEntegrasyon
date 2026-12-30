@@ -11,19 +11,14 @@ import { failureOutcome, failurePageSize, failureReason, failuresPath, queueWind
 import './monitor-detail.css'
 import './queue-failures.css'
 
-// İşlem Takibi › Kuyruk ve Kota › İş Türüne Göre Kuyruk › Hata: the failed attempts behind the number, for the same job
-// type and window (GET /jobs/metrics/failures; its total is the cell's number). First the reasons with how often and
-// when, then the attempts page by page, each with what became of its job and a link to its detail. Read-only.
+// Admin Paneli › Sunucu › Kuyruk ve Kota › İş Türüne Göre Kuyruk › Hata: the failed attempts behind the number, for the same
+// job type and window (GET /platform/queue/types/failures; its total is the cell's number). First the reasons with how often
+// and when, then every firm's attempts page by page, each with what became of its job. A job of the administrator's own firm
+// links to its detail; another firm's comes without its id and is not opened. Read-only.
 const transientHint = 'Geçici hata; iş kendiliğinden yeniden denenir.'
 const pollMs = 30_000
 
-function OpenJob({ jobId, onOpenJob }: { jobId: string; onOpenJob?: (jobId: string) => void }) {
-  return onOpenJob
-    ? <button type="button" className="rr-btn rr-link" onClick={() => onOpenJob(jobId)}>İşi Aç</button>
-    : <Link className="rr-btn rr-link" to={`/jobs?ara=${encodeURIComponent(jobId)}`}>İşi Aç</Link>
-}
-
-export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jobType: string; hours: QueueWindow; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
+export function QueueFailuresDialog({ jobType, hours, onClose }: { jobType: string; hours: QueueWindow; onClose: () => void }) {
   const [page, setPage] = useState(1)
   const query = useQuery({
     queryKey: queryKeys.queueQuota('failures', jobType, hours, page),
@@ -37,7 +32,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
   const count = (value: number) => value.toLocaleString('tr-TR')
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / failurePageSize)) : 1
 
-  return <RrModal crumb="İşlem Takibi" title={`${jobTitle(jobType)} Hataları`} size="xl" modalClass="md-modal qf-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
+  return <RrModal crumb="Sunucu" title={`${jobTitle(jobType)} Hataları`} size="xl" modalClass="md-modal qf-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
     {query.isPending ? <RrLoading /> : query.isError && !data ? <RrError error={query.error} onRetry={() => void query.refetch()} /> : data && <>
       <p className="rr-lead md-lead qf-lead"><strong>{windowLabel}: {count(data.totalCount)} başarısız deneme</strong><span>Tablodaki Hata sayısının denemeleri; pazaryerinin işlemesini bekleyen kontroller sayılmaz.</span></p>
       {data.totalCount === 0 ? <p className="rr-lead md-empty">Bu aralıkta başarısız deneme yok.</p> : <>
@@ -46,7 +41,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
           <div className="md-wrap"><table className="md-tbl qf-tbl qf-groups"><thead><tr><th scope="col">Sebep</th><th scope="col" className="qf-num">Adet</th><th scope="col">İlk Görülme</th><th scope="col">Son Görülme</th></tr></thead><tbody>
             {data.groups.map(group => <tr key={`${group.errorCode ?? ''}|${group.reason ?? ''}`}>
               <td className="qf-reason">
-                <span>{failureReason(group.reason, group.errorCode)}</span>
+                <span>{failureReason(group.reason)}</span>
                 {group.errorCode ? <small className="qf-code">{group.errorCode}</small> : null}
                 {group.transient ? <small className="qf-hint">{transientHint}</small> : null}
               </td>
@@ -67,11 +62,11 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
               const outcome = failureOutcome(item.jobStatus)
               return <tr key={item.attemptId}>
                 <td className="qf-time" data-label="Zaman">{formatDateTime(item.attemptedAt)}</td>
-                <td className="qf-store" data-label="Mağaza">{item.storeName ?? '—'}</td>
+                <td className="qf-store" data-label="Mağaza">{item.storeName ?? '—'}{item.firmName && <small>{item.firmName}</small>}</td>
                 <td className="qf-num" data-label="Deneme">{count(item.attemptNumber)}.</td>
-                <td className="qf-reason" data-label="Sebep"><span>{failureReason(item.reason, item.errorCode)}</span>{item.errorCode ? <small className="qf-code">{item.errorCode}</small> : null}</td>
+                <td className="qf-reason" data-label="Sebep"><span>{failureReason(item.reason)}</span>{item.errorCode ? <small className="qf-code">{item.errorCode}</small> : null}</td>
                 <td className="qf-outcome" data-label="Sonuç"><span className={`qf-badge is-${outcome.tone}`}>{outcome.label}</span></td>
-                <td className="md-act"><OpenJob jobId={item.jobId} onOpenJob={onOpenJob} /></td>
+                <td className="md-act">{item.jobId && <Link className="rr-btn rr-link" to={`/jobs?ara=${encodeURIComponent(item.jobId)}`}>İşi Aç</Link>}</td>
               </tr>
             })}
           </tbody></table></div>

@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Alerts;
 
 // Alert e-mail (security plan Y1): the operator's Gmail account sends the panel's and the host's alerts.
 // The same three values live in two places, kept in step by deploy/scripts/alert-settings-sync.sh:
-//   - the panel (Settings → Alarm Bildirimleri), per tenant in tenant_settings "alert-email", the app password
+//   - the panel (Settings → Alarm Bildirimleri; the installation's own in Admin Paneli › Sunucu › Alarm E-postası), per tenant in tenant_settings "alert-email", the app password
 //     encrypted with Data Protection; the source of truth once it is set;
 //   - the root-only host file deploy/secrets/alert_smtp.txt that send-alert.sh falls back to when the API is down.
 

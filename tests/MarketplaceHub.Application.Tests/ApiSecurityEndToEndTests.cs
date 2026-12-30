@@ -145,6 +145,12 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
         await fixture.AsHostAsync();
         var email = $"drive-owner-{fixture.Run}@example.invalid";
         await CreateUserAsync(email, MembershipRole.Owner);
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync(), CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
         var (client, csrf) = await SignInAsync(email, "ACTIVE");
         using (client)
         {

@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createMemoryRouter, MemoryRouter, RouterProvider, type InitialEntry } from 'react-router'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
@@ -16,6 +16,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); if (server.answer instanceof Error) throw server.answer; return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (path === '/settings/offsite-backup') return server.backup
+    if (path === '/settings/alert-email') return { senderAddress: 'alarm@example.invalid', recipients: ['ece@example.invalid'], appPasswordSaved: true, updatedAt: null, version: 1 }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, supportEnabled: server.supportEnabled, items: items.map(item => ({ ...item })),
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
@@ -30,13 +31,17 @@ vi.mock('../../shared/api/client', async importOriginal => {
   }
   return { ...actual, hubApi, hubPoll: hubApi }
 })
+// Its own tests are beside it (features/operations).
+vi.mock('../operations/QueueQuotaView', () => ({ QueueQuotaView: () => <p className="queue-here">Kuyruk</p> }))
 
 vi.mock('../../shared/support-leave', () => ({ openFirmPanel: vi.fn() }))
 
 import { ApiRequestError } from '../../shared/api'
 import { openFirmPanel } from '../../shared/support-leave'
 import { byText, cleanup, click, render, type, waitFor } from '../../test/render'
+import { queryKeys } from '../../shared/api/query-keys'
 import { PlatformPage } from './PlatformPage'
+import { serverParts } from './ServerView'
 import { cadenceLabel, secondsText } from './platform-packages'
 import { isShortName, shortNameFrom } from './platform-tenants'
 
@@ -85,7 +90,90 @@ it('says when the last copies went to Drive, and what is wrong with them', async
   await waitFor(() => host.querySelector('.pt-backups')?.textContent?.includes('30.12.2026 00:12'))
   expect(host.querySelector('.pt-backups')!.textContent).toContain('30.12.2026 09:25')
   expect(host.querySelector('.pt-backups .is-bad')).toBeNull()
-  expect([...host.querySelectorAll('.pt-backups a')].map(item => item.getAttribute('href'))).toEqual(['/settings?tab=offsite', '/settings?tab=alerts'])
+  expect(host.querySelector('.pt-server a')).toBeNull()
+})
+
+describe('the tabs of Sunucu', () => {
+  beforeEach(() => {
+    server.backup = {
+      enabled: true, ageRecipient: 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p', folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 12, clientId: '1234-ornek.apps.googleusercontent.com', clientSecretSaved: true,
+      redirectUri: 'https://panel.example.invalid/settings/google-drive-callback', scopes: '', connected: true, account: 'yedek@example.invalid', connectedAt: null, authorizationInvalid: false, authorizationError: null, folderId: 'f1', lastAttemptAt: null,
+      lastSuccessAt: '2026-12-30T00:12:00+03:00', lastSet: null, lastSize: null, lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: null, remoteCopies: 3, updatedAt: null, version: 4
+    }
+  })
+  beforeAll(() => Promise.all(Object.values(serverParts).map(part => part.preload())))
+  const openAt = async (path: InitialEntry, me: object = { hostWorkspace: true }) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), me)
+    const router = createMemoryRouter([{ path: '/admin/sunucu', element: <main><PlatformPage /></main> }], { initialEntries: [path] })
+    const { host } = render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+    await waitFor(() => host.querySelector('[role="tab"]'))
+    return { host, address: () => router.state.location.search, back: () => act(() => router.navigate(-1)), tab: (label: string) => click([...host.querySelectorAll<HTMLElement>('[aria-label="Sunucu bölümleri"] [role="tab"]')].find(item => item.querySelector('.rv-tab-text')?.textContent === label)!) }
+  }
+  const selected = (host: HTMLElement) => host.querySelector('[aria-label="Sunucu bölümleri"] [aria-selected="true"] .rv-tab-text')?.textContent
+  const title = (host: HTMLElement) => host.querySelector('.ss-pane .ss-head h2')?.textContent
+
+  it.each([['', 'Durum', '.pt-room'], ['?bolum=bilinmeyen', 'Durum', '.pt-room'], ['?bolum=kuyruk', 'Kuyruk ve Kota', '.queue-here'], ['?bolum=yedek', 'Yedek', '.ss-pane .ss-head'], ['?bolum=alarm', 'Alarm E-postası', '.ss-pane input[type="email"]']])(
+    'the address %s opens %s', async (search, label, part) => {
+      const { host } = await openAt(`/admin/sunucu${search}`)
+      await waitFor(() => host.querySelector(part))
+      expect(selected(host)).toBe(label)
+      expect([...host.querySelectorAll('[aria-label="Sunucu bölümleri"] .rv-tab-text')].map(item => item.textContent)).toEqual(['Durum', 'Kuyruk ve Kota', 'Yedek', 'Alarm E-postası'])
+    })
+
+  it('keeps the page’s other parameters and goes back with the browser', async () => {
+    const { host, address, back, tab } = await openAt('/admin/sunucu?x=1')
+    tab('Yedek')
+    await waitFor(() => title(host)?.includes('Google Drive Yedeği'))
+    expect(address()).toBe('?x=1&bolum=yedek')
+    tab('Durum')
+    await waitFor(() => address() === '?x=1')
+    await back()
+    expect(selected(host)).toBe('Yedek')
+  })
+
+  it('asks before another tab drops an unsaved edit', async () => {
+    const { host, address, tab } = await openAt('/admin/sunucu?bolum=alarm')
+    type(await waitFor(() => host.querySelector<HTMLInputElement>('input[type="email"]')), 'yeni@example.invalid')
+    tab('Yedek')
+    const leave = await waitFor(() => button('Değişiklikleri Bırak'))
+    expect(address()).toBe('?bolum=alarm')
+    click(leave)
+    await waitFor(() => address() === '?bolum=yedek')
+  })
+
+  it('shows another firm’s session where these open, never that firm’s own settings', async () => {
+    const { host, tab } = await openAt('/admin/sunucu?bolum=alarm', { hostWorkspace: false })
+    for (const label of ['Alarm E-postası', 'Yedek', 'Kuyruk ve Kota']) {
+      tab(label)
+      expect(host.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('kurulumun kendi çalışma alanında açılır')
+      expect(host.querySelector('.ss-pane, .queue-here')).toBeNull()
+    }
+    // Durum says how full the server is, and asks nothing the server refuses there.
+    tab('Durum')
+    expect(host.querySelector('.pt-room')).not.toBeNull()
+    expect(host.textContent).not.toContain('Yedekler')
+  })
+
+  it('says Google’s answer once, not again with the browser’s back', async () => {
+    const { host, back, tab } = await openAt({ pathname: '/admin/sunucu', search: '?bolum=yedek', state: { offsiteNotice: { kind: 'success', message: 'Google Drive bağlandı.' } } })
+    const told = () => document.body.textContent?.includes('Google Drive Bağlandı')
+    await waitFor(() => title(host)?.includes('Google Drive Yedeği'))
+    await waitFor(told)
+    tab('Durum')
+    await waitFor(() => selected(host) === 'Durum')
+    await back()
+    await waitFor(() => title(host)?.includes('Google Drive Yedeği'))
+    expect(told()).toBe(false)
+  })
+
+  it('leads an administrator without an authenticator to set it up, whatever the tab', async () => {
+    server.refusal = 'MFA_ENROLLMENT_REQUIRED'
+    const host = open('/admin/sunucu?bolum=yedek')
+    const link = await waitFor(() => host.querySelector('.ss-callout a'))
+    expect(link.getAttribute('href')).toBe('/settings?tab=auth')
+    expect(host.querySelector('[role="tab"]')).toBeNull()
+  })
 })
 
 it('opens the firm a notice leads to', async () => {

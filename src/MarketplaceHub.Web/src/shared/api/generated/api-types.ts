@@ -2226,7 +2226,7 @@ export type JobTypeFailuresView = {
 }
 
 export type JobTypeFailureView = {
-  jobId: string
+  jobId?: null | string
   attemptId: string
   attemptedAt: string
   attemptNumber: number
@@ -2236,6 +2236,7 @@ export type JobTypeFailureView = {
   reason?: null | string
   jobStatus: string
   transient: boolean
+  firmName?: null | string
 }
 
 export type JobTypeLaneView = {
@@ -2350,6 +2351,7 @@ export type LaneMetricView = {
   share?: null | number
   platforms?: null | LanePlatformView[]
   model?: null | string
+  waitFirmName?: null | string
 }
 
 export type LanePlatformView = {
@@ -4923,6 +4925,7 @@ export type QuotaUsageView = {
   averagePerMinute: number
   shared: boolean
   baseLimit: boolean
+  firmName?: null | string
 }
 
 export type ReauthenticateRequest = {
@@ -8296,77 +8299,6 @@ export interface ApiOperations {
     response: JobCountView[]
     errorStatus: 400 | 401 | 429 | 500
   }
-  getJobsMetrics: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics"
-    pathParams: Record<string, never>
-    query: {
-      hours?: number | string
-      /** @deprecated Use platforms; kept for older browser tabs. */
-      platform?: string
-      platforms?: string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: JobTypeMetricView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsFailures: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/failures"
-    pathParams: Record<string, never>
-    query: {
-      jobType?: string
-      hours?: number | string
-      platforms?: string
-      /** 1-100000; outside it the request is refused (400). Default 1. */
-      page?: number | string
-      /** 1-200; outside it the request is refused (400). Default 50. */
-      pageSize?: number | string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: JobTypeFailuresView
-    errorStatus: 400 | 401 | 429 | 500
-    paging: "page+pageSize"
-  }
-  getJobsMetricsLanes: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/lanes"
-    pathParams: Record<string, never>
-    query: {
-      hours?: number | string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: LaneMetricView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsOrderLatency: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/order-latency"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: OrderLatencyView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsQuota: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/quota"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: QuotaUsageView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
   getJobsPage: {
     method: "GET"
     path: "/api/v1/jobs/page"
@@ -9056,6 +8988,86 @@ export interface ApiOperations {
     status: 200
     response: WorkspacePackageList
     errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueLanes: {
+    method: "GET"
+    path: "/api/v1/platform/queue/lanes"
+    pathParams: Record<string, never>
+    query: {
+      hours?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: LaneMetricView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueOrderLatency: {
+    method: "GET"
+    path: "/api/v1/platform/queue/order-latency"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: OrderLatencyView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueQuota: {
+    method: "GET"
+    path: "/api/v1/platform/queue/quota"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: QuotaUsageView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueStates: {
+    method: "GET"
+    path: "/api/v1/platform/queue/states"
+    pathParams: Record<string, never>
+    query: {
+      dateFrom?: string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobCountView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueTypes: {
+    method: "GET"
+    path: "/api/v1/platform/queue/types"
+    pathParams: Record<string, never>
+    query: {
+      hours?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobTypeMetricView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueTypesFailures: {
+    method: "GET"
+    path: "/api/v1/platform/queue/types/failures"
+    pathParams: Record<string, never>
+    query: {
+      jobType?: string
+      hours?: number | string
+      /** 1-100000; outside it the request is refused (400). Default 1. */
+      page?: number | string
+      /** 1-200; outside it the request is refused (400). Default 50. */
+      pageSize?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobTypeFailuresView
+    errorStatus: 400 | 401 | 403 | 429 | 500
+    paging: "page+pageSize"
   }
   getPlatformTenants: {
     method: "GET"

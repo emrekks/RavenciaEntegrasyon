@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { releaseNoteCategories } from '../../scripts/release-notes.mjs'
-import { queryKeys } from '../shared/api/query-keys'
 import { ToastStackProvider } from '../shared/components/ToastStack'
 import { cleanup, render } from '../test/render'
 import { listenForPreloadErrors } from '../shared/lazy-page'
@@ -56,9 +55,8 @@ async function type(text: string) {
   const field = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })) })
 }
-const draw = (load?: () => Promise<unknown>, me: object = { hostWorkspace: true }) => {
+const draw = (load?: () => Promise<unknown>) => {
   const client = new QueryClient()
-  client.setQueryData(queryKeys.me(), me)
   return render(<QueryClientProvider client={client}><ToastStackProvider><ReleaseNotesButton built={built} /><ReleaseNotesHost load={load} built={built} /></ToastStackProvider></QueryClientProvider>)
 }
 const open = async () => { draw(); await press(trigger()); await settle() }
@@ -208,16 +206,6 @@ describe('the Sürüm Notları window', () => {
     failing = false
     await press(button('Tekrar Dene'))
     expect(texts('.rn-release-day b')).toHaveLength(3)
-  })
-})
-
-describe('another workspace than the installation\'s own', () => {
-  it('has no button, whatever the build holds, and reads nothing', async () => {
-    draw(undefined, { hostWorkspace: false })
-    await settle()
-    expect(trigger()).toBeNull()
-    expect(document.body.textContent).toBe('')
-    expect(fetch).not.toHaveBeenCalled()
   })
 })
 

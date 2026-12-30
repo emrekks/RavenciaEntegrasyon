@@ -133,13 +133,8 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(context.RequestAborted);
         }
         // In a firm's panel, or with the cookie of a look that is over: his own session, which waits behind it, ends too.
-        else if (context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token) && await support.SignOutAsync(token) is { } own)
-        {
-            await using var ownWorkspace = own.TenantId is { } workspace ? context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(workspace) : context.RequestServices.CreateAsyncScope();
-            var ownDb = ownWorkspace.ServiceProvider.GetRequiredService<AppDbContext>();
-            AuthAudit.Record(ownDb, context, AuthAudit.SessionRevoked, own.UserId, own.TenantId, "logout", time.GetUtcNow(), own.Id);
-            await ownDb.SaveChangesAsync(CancellationToken.None);
-        }
+        else if (context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token))
+            await support.SignOutAsync(token, (ownDb, own, now) => AuthAudit.Record(ownDb, context, AuthAudit.SessionRevoked, own.UserId, own.TenantId, "logout", now, own.Id));
         if (deviceToken is not null && transaction is not null)
         {
             await PushDeviceStore.RemoveByTokenAsync(db, deviceToken, context.RequestAborted);

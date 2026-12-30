@@ -44,6 +44,8 @@
 .ss-page .ss-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ss-page .ss-body { flex: 1; display: grid; align-content: start; gap: 16px; padding: 0 0 24px; }
 .ss-page .ss-body.is-flush { flex: none; gap: 0; margin-bottom: 24px; padding: 0; overflow: clip; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+/* Another card follows (Admin Paneli › Firmalar): the page grid already parts the two. */
+.ss-page .ss-body.is-flush:has(+ .ss-body) { margin-bottom: 0; }
 .ss-page .ss-pad { padding: 16px 20px; }
 
 /* Icons and state glyphs */
