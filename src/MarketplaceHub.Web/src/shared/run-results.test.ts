@@ -28,6 +28,8 @@ describe('the records of a bulk run', () => {
     const rows = runRows(detail([item('1', { invoice: invoice() }), item('2', { status: 'FAILED', message: 'Fatura kesilmedi.', invoice: invoice({ settledLater: true }) })]))
     expect(rows.map(row => [row.id, row.group, row.result])).toEqual([['2', 'done', 'Sonradan Çözüldü'], ['1', 'done', 'Kesildi ve İletildi']])
     expect(rows[0].facts.slice(0, 2)).toEqual([{ label: 'Şimdi', value: 'Fatura kesildi ve pazaryerine iletildi.' }, { label: 'İlk Denemede', value: 'Fatura kesilmedi.' }])
+    // The invoice keeps the date of its first try, so the row does not call it the time it was issued.
+    expect(rows[0].facts.at(-1)?.label).toBe('Fatura Tarihi')
     expect(settledSentence(rows)).toBe('1 fatura sonradan tamamlandı; bekleyen sorun yok.')
     expect(settledSentence([...rows, { ...rows[1], group: 'check' }])).toBe('1 fatura sonradan tamamlandı.')
   })

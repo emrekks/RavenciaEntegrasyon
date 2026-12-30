@@ -49,7 +49,8 @@ function invoiceRow(item: RunItem, invoice: NonNullable<RunItem['invoice']>): Ru
       ...fact('Neden', invoice.reason?.replace(/ (?:Son neden|Neden): /u, ' ')),
       ...(closed ? [{ label: 'Çözüldü', value: `${formatDateTime(invoice.markedAt!)} tarihinde çözüldü olarak işaretlendi.` }] : fact('Ne Yapmalı', invoice.nextStep)),
       ...fact('Fatura No', invoice.invoiceNumber),
-      ...fact('Kesim Zamanı', invoice.issuedAt ? formatDateTime(invoice.issuedAt) : null)
+      // The date on the invoice: a retry of the same day keeps the first try's, so it is not when the invoice was issued.
+      ...fact('Fatura Tarihi', invoice.issuedAt ? formatDateTime(invoice.issuedAt) : null)
     ],
     links: [{ label: 'Faturaya Git', href: `/invoices?tab=ALL&q=${query}` }, ...jobLink(item.jobId), { label: 'Siparişe Git', href: `/orders?search=${query}` }]
   }
