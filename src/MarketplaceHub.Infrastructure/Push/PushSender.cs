@@ -167,6 +167,7 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     private async Task<IReadOnlyList<PushRecipient>> RecipientsAsync(Guid tenantId, CancellationToken ct)
     {
         var ended = PushDeviceStore.OfEndedSessions(db, tenantId).Select(x => x.Id);
+        var managers = PanelNotificationService.AdministratorsWithPanel(db);
         var devices = await (from device in db.PushDevices.AsNoTracking().Where(x => x.TenantId == tenantId && !ended.Contains(x.Id))
                              join member in db.TenantMemberships.AsNoTracking().Where(x => x.TenantId == tenantId && x.Status == RecordStatus.Active) on device.UserId equals member.UserId
                              join user in db.Users.AsNoTracking().Where(x => x.Status == ActiveUser) on device.UserId equals user.Id
@@ -176,7 +177,7 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
                                  Device = device,
                                  member.Role,
                                  Workspace = tenant.DisplayName,
-                                 Administers = db.PlatformAdministrators.Any(administrator => administrator.UserId == device.UserId && administrator.RevokedAt == null)
+                                 Administers = managers.Contains(device.UserId)
                              }).ToListAsync(ct);
         if (devices.Count == 0) return [];
         var switches = (await db.PushKindPreferences.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(ct))

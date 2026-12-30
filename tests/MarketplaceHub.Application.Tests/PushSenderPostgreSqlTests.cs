@@ -242,6 +242,7 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         await using (var db = world.Db())
         {
             db.PlatformAdministrators.AddRange(new() { UserId = administrator, CreatedAt = world.Clock.Now }, new() { UserId = former, CreatedAt = world.Clock.Now, RevokedAt = world.Clock.Now });
+            db.UserSecurities.AddRange(new() { UserId = administrator, TotpState = TotpState.Enabled }, new() { UserId = former, TotpState = TotpState.Enabled });
             await db.SaveChangesAsync();
         }
         async Task<(string Text, string? Href)[]> TellAsync(string key, string severity, string? href)
@@ -260,6 +261,10 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal([$"Admin Paneli: {PlatformBlockPolicy.Title}"], (await TellAsync(PlatformBlockPolicy.ClientKey("TRENDYOL", shared: true, world.Clock.Now), PanelNotificationSeverities.Error, "/integrations")).Select(call => call.Text));
         // What only has to be known waits in the bell.
         Assert.Empty(await TellAsync(InstallationRoomPolicy.FirstSignInClientKey(firm), PanelNotificationSeverities.Info, InstallationRoomPolicy.FirmHref(firm)));
+        // Without an authenticator there is no Admin Paneli to open.
+        await using (var db = world.Db()) await db.UserSecurities.Where(security => security.UserId == administrator).ExecuteUpdateAsync(set => set.SetProperty(security => security.TotpState, TotpState.Disabled));
+        Assert.Empty(await TellAsync(InstallationRoomPolicy.StalledClientKey(Guid.NewGuid(), world.Clock.Now), PanelNotificationSeverities.Error, null));
+        await using (var db = world.Db()) await db.UserSecurities.Where(security => security.UserId == administrator).ExecuteUpdateAsync(set => set.SetProperty(security => security.TotpState, TotpState.Enabled));
         await world.SwitchAsync(tenant, administrator, PushKinds.PlatformAlerts, false);
         Assert.Empty(await TellAsync(InstallationRoomPolicy.StalledClientKey(Guid.NewGuid(), world.Clock.Now), PanelNotificationSeverities.Error, null));
     }

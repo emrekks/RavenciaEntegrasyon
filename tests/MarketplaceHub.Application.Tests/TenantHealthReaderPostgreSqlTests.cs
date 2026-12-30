@@ -48,6 +48,7 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
             await InDb(async db =>
             {
                 if (!await db.PlatformAdministrators.AnyAsync(row => row.UserId == administrator)) db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = administrator, CreatedAt = DateTimeOffset.UtcNow });
+                await db.UserSecurities.Where(row => row.UserId == administrator).ExecuteUpdateAsync(set => set.SetProperty(row => row.TotpState, TotpState.Enabled));
                 return await db.SaveChangesAsync();
             });
             Assert.Equal((2, 0), (await SeenAsync(administrator, [.. told.Select(row => row.ClientKey)]), await SeenAsync(colleague, [.. told.Select(row => row.ClientKey)])));

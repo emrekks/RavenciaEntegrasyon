@@ -225,17 +225,22 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         await Seen(db, tenantId, userId, now).CountAsync(x => x.ReadAt == null && x.DismissedAt == null && (elevated || !x.Row.ClientKey.StartsWith(OrderQuarantinePolicy.KeyPrefix)), cancellationToken)
         + (await AdminNoticesAsync(db, tenantId, userId, now, cancellationToken)).Count(notice => notice is { InBell: true, ReadAt: null, Severity: PanelNotificationSeverities.Error });
 
-    // admin: the Admin Paneli's notices, for the person who manages the installation alone; else the own panel's (AdminNoticePolicy).
+    // The people who have an Admin Paneli: it does not open without an authenticator (ElevatedRoleMfaMiddleware).
+    internal static IQueryable<Guid> AdministratorsWithPanel(AppDbContext db) => db.PlatformAdministrators.Where(administrator => administrator.RevokedAt == null
+        && db.UserSecurities.Any(security => security.UserId == administrator.UserId && security.TotpState == TotpState.Enabled)).Select(administrator => administrator.UserId);
+
+    // admin: the Admin Paneli's notices, for the person who has one alone; else the own panel's (AdminNoticePolicy).
     private static IQueryable<PanelNotification> Visible(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now, bool admin)
     {
         var oldest = now.ToUniversalTime() - PanelNotificationPolicy.Retention;
+        var managers = AdministratorsWithPanel(db);
         // OfAdmin is AdminNoticePolicy.IsAdmin, as the database asks it.
         var rows = db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest).Select(x => new
         {
             Row = x,
             OfAdmin = x.UserId == null && (x.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) || x.ClientKey.StartsWith(AdminNoticePolicy.BackupAttentionPrefix) || x.ClientKey.StartsWith(AdminNoticePolicy.BackupPrefix)
                 || x.ClientKey.StartsWith(PlatformBlockPolicy.KeyPrefix) && x.ClientKey.EndsWith(AdminNoticePolicy.SharedBlockSuffix)),
-            Manages = db.PlatformAdministrators.Any(administrator => administrator.UserId == userId && administrator.RevokedAt == null)
+            Manages = managers.Contains(userId)
         });
         return (admin ? rows.Where(x => x.OfAdmin && x.Manages) : rows.Where(x => !x.Row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) && !(x.OfAdmin && x.Manages))).Select(x => x.Row);
     }

@@ -4,7 +4,8 @@ namespace MarketplaceHub.Application;
 // backup. Everything else, a store's own refusal by a marketplace included, is the own panel's. The rows of both lie in the installation's own
 // workspace, so a session in any other workspace has no Admin Paneli notice to see.
 // A person who works in that workspace without managing the installation has no Admin Paneli: the server's and the backup's notices stay in
-// the own bell for them, and those about other workspaces ("platform:") are not shown to them at all.
+// the own bell for them, and those about other workspaces ("platform:") are not shown to them at all. The same holds for the administrator
+// whose authenticator is off, since the Admin Paneli does not open without it.
 public static class AdminNoticePolicy
 {
     public const string Firm = "FIRM";
@@ -32,12 +33,17 @@ public static class AdminNoticePolicy
 
     public static string GroupOf(string clientKey) => InstallationRoomPolicy.IsFirmKey(clientKey) ? Firm : Server;
 
+    private const string StalledWords = "Bir Firmanın Siparişleri Okunmuyor";
+
     // What a locked phone shows: fixed words, no firm's name.
     public static string PhoneWords(string clientKey) =>
         IsSharedBlock(clientKey) ? PlatformBlockPolicy.Title
         : clientKey.StartsWith(BackupAttentionPrefix, StringComparison.Ordinal) ? "Google Drive Yedeğinde Sorun Var"
-        : clientKey.StartsWith(InstallationRoomPolicy.StalledPrefix, StringComparison.Ordinal) ? "Bir Firmanın Siparişleri Okunmuyor"
+        : clientKey.StartsWith(InstallationRoomPolicy.StalledPrefix, StringComparison.Ordinal) ? StalledWords
         : "Yeni Uyarı";
+
+    /// <summary>One push for several notices of the same words: an outage stops many firms at once.</summary>
+    public static string PhoneWords(string words, int notices) => words == StalledWords ? $"{notices} Firmanın Siparişleri Okunmuyor" : words;
 }
 
 // One notice of the Admin Paneli's bell. Group: Firm or Server. FirmId: the workspace it is about, while its window can still be opened.

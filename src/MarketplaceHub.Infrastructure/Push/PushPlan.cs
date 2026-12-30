@@ -22,7 +22,8 @@ internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? Pl
 internal sealed record PlannedPush(Guid NotificationId, string Kind, string Body, string Href);
 
 // Which pushes one phone gets for the notices of one pass. A burst rings once: more than three notices of one kind and store are told
-// as one with their total, and what is left over ten pushes as one more.
+// as one with their total, and what is left over ten pushes as one more. The Admin Paneli's are grouped by what they say, not by firm:
+// one outage stops the orders of many.
 internal static class PushPlan
 {
     internal const int SameKindLimit = 3;
@@ -33,19 +34,21 @@ internal static class PushPlan
     {
         var planned = new List<(PlannedPush Push, DateTimeOffset At, int Notices)>();
         foreach (var group in notices.Where(notice => notice.CreatedAt > recipient.CreatedAt && recipient.Wants(notice.Kind, notice.UserId))
-            .GroupBy(notice => (notice.Kind, notice.PlatformCode, notice.StoreName)))
+            .GroupBy(notice => notice.Kind == PushKinds.PlatformAlerts ? (notice.Kind, null, notice.Words) : (notice.Kind, notice.PlatformCode, notice.StoreName)))
         {
             var rows = group.OrderByDescending(notice => notice.CreatedAt).ThenByDescending(notice => notice.Id).ToList();
             if (rows.Count > SameKindLimit)
             {
-                var push = One(recipient.Workspace, rows[0], Total(group.Key.Kind, rows), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown));
+                var told = group.Key.Kind == PushKinds.PlatformAlerts && rows[0].Words is { } words ? rows[0] with { Words = AdminNoticePolicy.PhoneWords(words, rows.Count) } : rows[0];
+                var push = One(recipient.Workspace, told, Total(group.Key.Kind, rows), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown));
                 planned.Add((push, rows[0].CreatedAt, rows.Count));
             }
             else planned.AddRange(rows.Select(row => (Single(row), row.CreatedAt, 1)));
         }
         PlannedPush Single(PushNotice row) => One(recipient.Workspace, row, row.Kind == PushKinds.InvoiceErrors ? PushCount.Unknown : row.Count,
             PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown);
-        var ordered = planned.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
+        // The Admin Paneli's go first: they are few, and the leftover push leads to the own panel's list.
+        var ordered = planned.OrderByDescending(entry => entry.Push.Kind == PushKinds.PlatformAlerts).ThenByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
         if (ordered.Count <= DeviceLimit) return [.. ordered.Select(entry => entry.Push)];
         var rest = ordered.Skip(DeviceLimit).ToList();
         return [.. ordered.Take(DeviceLimit).Select(entry => entry.Push), rest[0].Push with { Body = PushText.ManyBody(recipient.Workspace, rest.Sum(entry => entry.Notices)), Href = ManyHref }];

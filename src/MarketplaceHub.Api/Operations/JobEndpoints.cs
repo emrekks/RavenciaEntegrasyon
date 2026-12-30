@@ -49,7 +49,7 @@ public static class JobEndpoints
                 }
             }
             // The backup's belong to the Admin Paneli of the person who has one (AdminNoticePolicy).
-            return Results.Ok(RoleAuthorizationMiddleware.IsPlatformAdministrator(http.User) ? [.. notices.Where(notice => !AdminNoticePolicy.IsAdmin(AttentionNoticePolicy.CenterInput(notice).ClientKey))] : notices);
+            return Results.Ok(RoleAuthorizationMiddleware.HasAdminPanel(http.User) ? [.. notices.Where(notice => !AdminNoticePolicy.IsAdmin(AttentionNoticePolicy.CenterInput(notice).ClientKey))] : notices);
         }).Produces<IReadOnlyList<AttentionNoticeView>>();
         api.MapGet("/counts", async (HttpContext http, IJobOperationsService service, DateTimeOffset? since, DateTimeOffset? dateFrom, string? platform, string? platforms) =>
             Tenant(http) is { } tenant

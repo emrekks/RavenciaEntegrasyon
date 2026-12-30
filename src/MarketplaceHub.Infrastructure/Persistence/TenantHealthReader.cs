@@ -147,13 +147,15 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
                 notices.Add(Notice(host, tenant, InstallationRoomPolicy.FullClientKey(tenant.Id, "STORAGE", limits.StorageGb), PanelNotificationSeverities.Warning, InstallationRoomPolicy.StorageFullTitle,
                     InstallationRoomPolicy.StorageFullMessage(tenant.DisplayName, limits.StorageGb), now));
         }
-        // The first session of any of its owners in this workspace; sessions are never deleted. The person who manages the installation is no news.
-        var first = await db.UserSessions.AsNoTracking().Where(session => session.TenantId == tenant.Id
-                && db.TenantMemberships.Any(member => member.TenantId == tenant.Id && member.UserId == session.UserId && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active)
-                && !db.PlatformAdministrators.Any(administrator => administrator.UserId == session.UserId))
+        // The first session of any of its owners in this workspace. The person who manages the installation is no news.
+        var owners = db.TenantMemberships.Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active
+            && !db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId)).Select(member => member.UserId);
+        var first = await db.UserSessions.AsNoTracking().Where(session => session.TenantId == tenant.Id && owners.Contains(session.UserId))
             .OrderBy(session => session.IssuedAt).Select(session => new { session.IssuedAt, Owner = db.Users.Where(user => user.Id == session.UserId).Select(user => user.DisplayName).FirstOrDefault() })
             .FirstOrDefaultAsync(cancellationToken);
-        if (first is not null && now - first.IssuedAt <= InstallationRoomPolicy.FirstSignInNews)
+        // A person may delete their closed sessions; the audit log keeps what an owner did here before the oldest one left.
+        if (first is not null && now - first.IssuedAt <= InstallationRoomPolicy.FirstSignInNews
+            && !await db.AuditLogs.AsNoTracking().AnyAsync(entry => entry.TenantId == tenant.Id && entry.CreatedAt < first.IssuedAt && entry.ActorUserId != null && owners.Contains(entry.ActorUserId.Value), cancellationToken))
             notices.Add(Notice(host, tenant, InstallationRoomPolicy.FirstSignInClientKey(tenant.Id), PanelNotificationSeverities.Info, InstallationRoomPolicy.FirstSignInTitle,
                 InstallationRoomPolicy.FirstSignInMessage(tenant.DisplayName, string.IsNullOrWhiteSpace(first.Owner) ? "Sahibi" : first.Owner), now));
         return notices;

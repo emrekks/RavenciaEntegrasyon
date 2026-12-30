@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
-import { hubApi } from '../shared/api'
+import { Link, useNavigate } from 'react-router'
+import { ApiRequestError, hubApi } from '../shared/api'
 import { UiIcon, type UiIconName } from '../shared/components/UiIcon'
 import { LoadingState } from '../shared/components'
 import { formatDateTime } from '../shared/format-date'
@@ -32,7 +32,7 @@ const keysOf = (notices: AdminNotice[]) => notices.map(({ key }) => key)
 
 function useAdminNotices() {
   const client = useQueryClient()
-  const { data, isPending } = useQuery(adminNoticesQuery)
+  const { data, error, isPending } = useQuery(adminNoticesQuery)
   const { queryKey } = adminNoticesQuery
   // Shown at once, then sent; the list is read again after it, so a mark the server did not take is taken back on the screen too.
   const mark = (what: 'read' | 'unread' | 'dismiss', clientKeys: string[]) => {
@@ -44,8 +44,13 @@ function useAdminNotices() {
     // keepalive: an answer to Kaldır is sent as the page closes.
     hubApi(`/platform/notifications/${what}`, { method: 'POST', keepalive: true, body: JSON.stringify({ clientKeys }) }).catch(() => undefined).finally(() => void client.invalidateQueries({ queryKey }))
   }
-  return { notices: Array.isArray(data) ? data : undefined, isPending, mark }
+  return { notices: Array.isArray(data) ? data : undefined, refusal: error instanceof ApiRequestError ? error.code : undefined, isPending, mark }
 }
+
+/** Why there is no list: the Admin Paneli does not open without an authenticator. */
+const NoList = ({ refusal }: { refusal?: string }) => refusal === 'MFA_ENROLLMENT_REQUIRED'
+  ? <><strong>Authenticator Kurulu Değil</strong><p>Admin Paneli iki adımlı doğrulama ister. <Link to="/settings?tab=auth">Authenticator kurun</Link>, sonra buraya dönün.</p></>
+  : <strong>Bildirimler Alınamadı</strong>
 
 function byDay(notices: AdminNotice[]) {
   const days: Array<{ label: string; rows: AdminNotice[] }> = []
@@ -109,7 +114,7 @@ function Stream({ notices, empty, mark, onOpen, onRemove }: { notices: AdminNoti
 
 /** The bell's window in the Admin Paneli. */
 export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) => void }) {
-  const { notices, mark } = useAdminNotices()
+  const { notices, refusal, mark } = useAdminNotices()
   const [tab, setTab] = useState<Tab>('ALL')
   const [unreadOnly, setUnreadOnly] = useState(false)
   // Read under "Yalnız Okunmamış" they stay until the tab or the switch changes, as in the shop's bell.
@@ -150,7 +155,7 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
     <Tabs tab={tab} rowsOf={rowsOf} onChange={value => show(value, unreadOnly)} />
     <div ref={listRef} id="rv-admin-notice-rows" className="rv-notification-timeline" role="tabpanel" aria-label={current.label} tabIndex={-1}>
       <Stream key={tab} notices={unreadOnly ? rows.filter(row => !row.readAt || kept.has(row.key)) : rows} mark={mark} onOpen={onNavigate} onRemove={notice => remove([notice.key], 'Bildirim kaldırıldı.')}
-        empty={!notices ? <strong>Bildirimler Alınamadı</strong>
+        empty={!notices ? <NoList refusal={refusal} />
           : <><strong>{unreadOnly ? 'Okunmamış Bildirim Yok' : current.empty}</strong><p>{unreadOnly ? 'Hepsini görmek için Yalnız Okunmamış anahtarını kapatın.' : current.hint}</p></>} />
     </div>
     <div className="rv-notification-center-link"><button type="button" className="rv-notification-go" onClick={() => onNavigate(adminNoticesPath)}><span>Tüm Bildirimler (Son 7 Gün)</span><UiIcon name="arrowRight" size={14} /></button></div>
@@ -160,7 +165,7 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
 
 /** Admin Paneli › Bildirimler: every notice of the last seven days, the ones taken out of the bell and the ones that are over too. */
 export function AdminNoticesPage() {
-  const { notices, isPending, mark } = useAdminNotices()
+  const { notices, refusal, isPending, mark } = useAdminNotices()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('ALL')
   const rowsOf = (value: Tab) => (notices ?? []).filter(row => value === 'ALL' || row.group === value)
@@ -173,7 +178,7 @@ export function AdminNoticesPage() {
       <div className="ad-notices-head"><Tabs tab={tab} rowsOf={rowsOf} onChange={setTab} /></div>
       <div id="rv-admin-notice-rows" role="tabpanel" aria-label={tabs.find(({ value }) => value === tab)!.label}>
         <Stream key={tab} notices={rows} mark={mark} onOpen={href => navigate(href)}
-          empty={notices ? <><strong>Son 7 Günde Bildirim Yok</strong><p>{tabs.find(({ value }) => value === tab)!.hint}</p></> : <strong>Bildirimler Alınamadı</strong>} />
+          empty={notices ? <><strong>Son 7 Günde Bildirim Yok</strong><p>{tabs.find(({ value }) => value === tab)!.hint}</p></> : <NoList refusal={refusal} />} />
       </div>
     </div>}
   </section>

@@ -8,6 +8,7 @@ import { undoOfferMs } from './hooks/useUndoOffer'
 import { App } from './App'
 import './AdminNotices'
 import '../features/platform/PlatformPage'
+import '../features/settings/SystemSettingsPage'
 
 // The Admin Paneli (owner, 30 Dec 2026): a menu, a bell and a colour of its own under /admin; the own panel shows a red shield while
 // something urgent is unread there.
@@ -41,6 +42,8 @@ beforeEach(() => {
       server.notices = server.notices.map(row => !clientKeys.includes(row.key) ? row : what === 'dismiss' ? { ...row, inBell: false } : { ...row, readAt: what === 'read' ? today : null })
       return answer(null, 204)
     }
+    if (path === '/auth/sessions') return answer([])
+    if (path === '/settings/appearance') return answer({ settings: {}, version: 1 })
     if (path === '/platform/tenants') return answer({ total: 3, open: 3, closed: 0, failing: 0, openingEnabled: true, deletionEnabled: true, items: [], room: { full: false, measures: [] } })
     return answer({ metrics: {}, items: [], totalCount: 0 })
   }))
@@ -75,6 +78,25 @@ describe('the Admin Paneli', () => {
     await until(() => host.querySelector('main h1')?.textContent === 'Genel bakış ekranı', 'the own panel')
     expect(menu(host)).toEqual(expect.arrayContaining(['Siparişler', 'Admin Paneli', 'Sistem Ayarları']))
     expect(colour()).not.toBe(blue)
+  })
+
+  it('keeps its colour when it is opened from Sistem Ayarları, whose Görünüm puts the own colours back as it closes', async () => {
+    const blue = await open('/admin').then(colour)
+    cleanup()
+    const host = await open('/settings?tab=read')
+    await until(() => host.querySelector('.ss-pv'), 'Görünüm')
+    expect(colour()).not.toBe(blue)
+    click(host.querySelector<HTMLElement>('aside a[href="/admin"]')!)
+    await until(() => host.querySelector('.is-admin .pt-page'), 'the Admin Paneli')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(colour()).toBe(blue)
+  })
+
+  it('says how to get in while the authenticator is off', async () => {
+    Object.assign(server, { me: { ...me, platformAdministrator: true, twoFactorEnabled: false }, refused: true })
+    const host = await open('/admin/bildirimler')
+    const link = await waitFor(() => host.querySelector<HTMLAnchorElement>('main a[href="/settings?tab=auth"]'))
+    expect(link.textContent).toBe('Authenticator kurun')
   })
 
   it('counts and shows only its own notices in the bell, and keeps the marks at the server', async () => {
