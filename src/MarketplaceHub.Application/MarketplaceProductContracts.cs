@@ -51,6 +51,10 @@ public sealed record AdapterPageResult<T>(IReadOnlyList<T> Items, string? NextCu
     // listings missed or repeated some (Hepsiburada pages above 10, HepsiburadaListingWalk).
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool TotalMustMatch { get; init; }
+
+    // Requests this answer took beyond the first (Trendyol's brand pages are asked for several at a time), for the read's request count.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int ExtraRequests { get; init; }
 }
 // SellerNumber: the marketplace's own number of the store, where it answers one that is not typed in the panel (n11).
 public sealed record ConnectionIdentity(string PlatformCode, string Environment, string ExternalStoreId, string ApiVersion, string ScopeFingerprint, string? SellerNumber = null);
