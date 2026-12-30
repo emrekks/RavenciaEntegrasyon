@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { hubPoll } from '../../shared/api'
@@ -8,6 +8,8 @@ import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { Button, EmptyState, UiIcon } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
 import { formatDateTime, formatIstanbul } from '../../shared/format-date'
+import { lazyPage } from '../../shared/lazy-page'
+import { noticeRunId } from '../../shared/run-results'
 import { describeNotification, notificationItemGroups } from '../../shared/notification-describe'
 import { composeNotice } from '../../shared/notice-copy'
 import { NotificationStockReturns } from '../../shared/notification-stock-returns'
@@ -26,6 +28,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 // bell (owner, 13 Nov 2026). Newest first, 50 a page; the first page is polled every 30 seconds and refreshed when this
 // browser sends the center something.
 const pollMs = 30_000
+const RunResults = lazyPage(() => import('../../shared/RunResults').then(module => ({ default: module.RunResults })))
 const searchDelayMs = 350
 
 const categoryGroups: FilterMenuGroup[] = [{ options: (Object.keys(notificationCategoryLabels) as NotificationCategory[]).map(value => ({ value, label: notificationCategoryLabels[value] })) }]
@@ -41,9 +44,24 @@ function centerBody(row: CenterNotification) {
 }
 
 function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNotification; expanded: boolean; onToggle: () => void; onOpen: (href: string) => void; onRead: () => void }) {
+  const [allItems, setAllItems] = useState(false)
   const card = useMemo(() => centerNotificationCard(row), [row])
-  const facts = expanded && card ? describeNotification(card) : []
-  const itemList = card ? notificationItemGroups(card) : { total: 0, groups: [], more: 0 }
+  // By the row's own key: a notice the server wrote carries no card. The run's records say its result themselves.
+  const runId = noticeRunId(row.clientKey)
+  const facts = expanded && card ? describeNotification(card).filter(fact => !runId || (fact.label !== 'Sonuç' && fact.label !== 'Etkilenen Kayıt')) : []
+  const itemList = card ? notificationItemGroups(card, allItems ? Infinity : undefined) : { total: 0, groups: [], more: 0 }
+  const stored = expanded && itemList.total > 1 ? <ul className="ncl-items">
+      {itemList.groups.map(group => <li key={group.key}>
+        {group.entries.length === 1 && group.entries[0].href ? <button type="button" className="ncl-link" onClick={() => onOpen(group.entries[0].href!)}>{group.name}</button> : group.name}
+        {group.code && <span className="ncl-item-code"> {group.code}</span>}
+        {group.entries.length === 1 && group.entries[0].note && <em className={`is-${group.entries[0].result}`}>, {group.entries[0].note}</em>}
+        {group.entries.length > 1 && <span className="ncl-item-colours">, {group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}: {group.entries.map((entry, index) => <span key={`${entry.id ?? index}`}>
+          {index > 0 && ', '}
+          {entry.href ? <button type="button" className="ncl-link" onClick={() => onOpen(entry.href!)}>{entry.colour ?? index + 1}</button> : entry.colour ?? index + 1}
+        </span>)}</span>}
+      </li>)}
+      {itemList.more > 0 && <li className="ncl-more-items"><button type="button" className="ncl-link" onClick={() => setAllItems(true)}>{itemList.more} Kayıt Daha Göster</button></li>}
+    </ul> : null
   const unread = !row.readAt
   const source = row.storeName ?? null
   return <article className={`ncl-row is-${row.severity.toLowerCase()}${unread ? ' is-unread' : ''}`}>
@@ -60,7 +78,8 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
         {row.dismissedAt && <span className="ncl-tag is-muted" title={`Zilden ${formatDateTime(row.dismissedAt)} tarihinde kaldırıldı`}>Zilden Kaldırıldı</span>}
         {row.shared && <span className="ncl-tag is-muted" title="Bu uyarı hesaptaki herkes için gösterilir">Herkese</span>}
       </div>
-      {expanded && <div className="ncl-detail">
+      {expanded && <div className={`ncl-detail${runId ? ' is-run' : ''}`}>
+        {runId && <Suspense fallback={null}><RunResults runId={runId} onOpen={onOpen} fallback={stored} /></Suspense>}
         <dl>
           {
             facts.map(fact => <div key={
@@ -75,18 +94,7 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
           {row.updatedAt !== row.createdAt && <div><dt>Son Güncelleme</dt><dd>{formatDateTime(row.updatedAt)}</dd></div>}
           {row.readAt && <div><dt>Okundu</dt><dd>{formatDateTime(row.readAt)}</dd></div>}
         </dl>
-        {itemList.total > 1 && <ul className="ncl-items">
-          {itemList.groups.map(group => <li key={group.key}>
-            {group.entries.length === 1 && group.entries[0].href ? <button type="button" className="ncl-link" onClick={() => onOpen(group.entries[0].href!)}>{group.name}</button> : group.name}
-            {group.code && <span className="ncl-item-code"> {group.code}</span>}
-            {group.entries.length === 1 && group.entries[0].note && <em className={`is-${group.entries[0].result}`}>, {group.entries[0].note}</em>}
-            {group.entries.length > 1 && <span className="ncl-item-colours">, {group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}: {group.entries.map((entry, index) => <span key={`${entry.id ?? index}`}>
-              {index > 0 && ', '}
-              {entry.href ? <button type="button" className="ncl-link" onClick={() => onOpen(entry.href!)}>{entry.colour ?? index + 1}</button> : entry.colour ?? index + 1}
-            </span>)}</span>}
-          </li>)}
-          {itemList.more > 0 && <li className="ncl-more-items">+{itemList.more} daha</li>}
-        </ul>}
+        {!runId && stored}
       </div>}
       <div className="ncl-actions">
         {row.href && <button type="button" className="ncl-btn" onClick={() => onOpen(row.href!)}><span>{row.actionLabel ?? 'Sayfaya Git'}</span><UiIcon name="arrowRight" size={14} /></button>}

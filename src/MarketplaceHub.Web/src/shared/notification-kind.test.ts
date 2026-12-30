@@ -44,7 +44,7 @@ describe('the bell tab of a notification', () => {
       ['SUCCESS', '2 Fatura Kesildi, 1 Fatura İletildi', "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura N11'e iletildi.", 'INFO'],
       ['ERROR', 'Fatura Kesilemedi', 'Fatura kesilmedi; nedeni Faturalar sayfasında.', 'PROBLEM'],
       ['WARNING', 'Fatura Sonucu Bilinmiyor', 'Fatura işlemi sonuçlanmadı; kesilip kesilmediği bilinmiyor. Faturalar sayfasında inceleyin.', 'PROBLEM'],
-      ['WARNING', 'Faturaların Bir Kısmı Kesildi', "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri Faturalar sayfasında.", 'PROBLEM']
+      ['WARNING', 'Faturaların Bir Kısmı Kesildi', "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri ayrıntısında.", 'PROBLEM']
     ]
     syncNewOrderNotices(ends.map(([severity, title, message], index) => ({ clientKey: `background-run:${index}`, severity, title, message, href: '/invoices?tab=ALL', createdAt: at, updatedAt: at })) as Parameters<typeof syncNewOrderNotices>[0])
     const kinds = new Map(readNotificationHistory().map(notification => [notification.title, bellKind(notification)]))

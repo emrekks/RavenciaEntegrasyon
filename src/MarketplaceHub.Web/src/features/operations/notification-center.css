@@ -57,6 +57,8 @@
 .ncl-time { display: grid; justify-items: end; align-content: start; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ncl-time strong { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; }
 .ncl-detail { display: grid; gap: 8px; padding: 10px 12px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+/* A bulk run's records are 560 px at most: the box ends with them. */
+.ncl-detail.is-run { box-sizing: border-box; grid-template-columns: minmax(0, 1fr); max-width: 586px; }
 .ncl-detail dl > div { display: contents; }
 .ncl-detail dt { color: var(--rv-color-muted); }
 .ncl-detail dd { margin: 0; color: var(--rv-color-ink); overflow-wrap: anywhere; }

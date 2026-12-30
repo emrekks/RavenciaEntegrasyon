@@ -7,6 +7,7 @@ import { presentNotification } from '../shared/notification-describe'
 import { bellKind, isNewOrderNotice, newOrderCount, type BellKind } from '../shared/notification-kind'
 import { notificationSubjectLabels, type AppNotification } from '../shared/notifications'
 import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
+import { noticeRunId } from '../shared/run-results'
 import { NotificationDetail } from './NotificationDetail'
 
 function shortTime(iso: string) {
@@ -92,7 +93,7 @@ export function NotificationRow({ notification, expanded, onToggle, onToggleRead
     expanded={expanded}
     onToggle={onToggle}
     onToggleRead={onToggleRead}>
-    {expanded && <div className="rv-notification-more">
+    {expanded && <div className={`rv-notification-more${noticeRunId(notification.id) ? ' is-wide' : ''}`}>
       {subject && <p className="rv-notification-subject"><span>{notificationSubjectLabels[subject.kind]}</span><b>{subject.label}</b></p>}
       <NotificationDetail notification={notification} onOpen={onOpen} />
       <div className="rv-notification-foot">

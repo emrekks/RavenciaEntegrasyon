@@ -72,11 +72,33 @@ const backgroundRunItems = [
   { id: 'bri-2', subjectId: 'rt-fixture-2', label: '#10928374652', platformCode: 'TRENDYOL', status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: 'job-2', completedAt: minutesBefore(2) },
   { id: 'bri-3', subjectId: 'rt-fixture-3', label: '#10928374653', platformCode: 'TRENDYOL', status: 'QUEUED', message: null, jobId: 'job-3', completedAt: null },
 ]
+// Two ended invoice runs of 16 (BackgroundRunInvoiceView): one with an n11 invoice E-Faturam refused, one whose refused invoice was issued by a later try. Invented numbers and amounts.
+const invoicePlatforms = ['TRENDYOL', 'TRENDYOL', 'HEPSIBURADA', 'TRENDYOL', 'PAZARAMA', 'TRENDYOL', 'HEPSIBURADA', 'TRENDYOL']
+const invoiceRunItems = (run, settled) => Array.from({ length: 16 }, (_, index) => {
+  const refused = index === 6
+  const issuedAt = minutesBefore(settled && refused ? 10 : 70 - index)
+  const issued = !refused || settled
+  return { id: `${run}-i${index}`, subjectId: `inv-${run}-${index}`, label: refused ? '221000006' : String(10400000040 + index), platformCode: refused ? 'N11' : invoicePlatforms[index % invoicePlatforms.length],
+    status: refused ? 'FAILED' : 'SUCCEEDED', message: refused ? 'Fatura kesilmedi.' : null, jobId: `0190a1b2-0000-7000-8000-0000000000${10 + index}`, completedAt: minutesBefore(60),
+    invoice: { outcome: issued ? 'DELIVERED' : 'NOT_ISSUED', settledLater: refused && settled, deliveryOnly: false, amount: 449.9 + index * 135, currency: 'TRY', invoiceNumber: issued ? `ORN20260000001${String(10 + index)}` : null,
+      issuedAt: issued ? issuedAt : null, reason: issued ? null : 'Fatura oluşturulamadı, hiçbir fatura kesilmedi. Neden: E-Faturam isteği reddetti.',
+      nextStep: issued ? null : 'Nedenini düzeltin, ardından İşlemler menüsünden faturayı yeniden deneyin.', firstReason: refused && settled ? 'E-Faturam isteği reddetti.' : null, markedAt: null } }
+})
+const endedInvoiceRun = (id, settled) => ({ run: { id, kind: 'INVOICE_ISSUE', title: 'Toplu Fatura Kesimi', status: 'COMPLETED', total: 16, succeeded: 15, failed: 1, unknown: 0, running: 0, queued: 0,
+  startedAt: minutesBefore(75), platformCodes: ['TRENDYOL', 'HEPSIBURADA', 'PAZARAMA', 'N11'], completedAt: minutesBefore(58) }, items: invoiceRunItems(id, settled) })
+const endedInvoiceRuns = [endedInvoiceRun('run-fixture-2', false), endedInvoiceRun('run-fixture-3', true)]
+const invoiceRunNotice = (run, minutes) => ({
+  ...notification(`n-${run.run.id}`, 'WARNING', 'INVOICE', 'Faturaların Bir Kısmı Kesildi', '15 fatura kesildi ve pazaryerlerine iletildi, 1 fatura kesilmedi; nedenleri ayrıntısında.', minutes,
+    { clientKey: `background-run:${run.run.id}`, href: '/invoices?tab=REVIEW', actionLabel: 'Faturalara Git' }),
+  payload: JSON.stringify({ operation: 'Toplu Fatura Kesimi', runId: run.run.id, items: run.items.map(item => ({ kind: 'invoice', id: item.subjectId, label: `#${item.label}`, href: `/invoices?tab=ALL&q=${item.label}`,
+    result: item.status === 'FAILED' ? 'error' : 'success', ...(item.message ? { reason: item.message } : {}) })) }),
+})
 const notifications = [
   notification('n1', 'ERROR', 'CONNECTION', 'Pazarama Yetkisi Doldu', 'Pazarama API anahtarı reddedildi; yeni anahtarı Entegrasyonlar bölümünden girin.', 12, { platformCode: 'PAZARAMA', storeName: 'Ravencia Moda Pazarama', href: '/integrations' }),
   notification('n2', 'WARNING', 'JOB', 'Stok Gönderimi Gecikiyor', 'Hepsiburada stok gönderimi hız sınırına takıldı; otomatik yeniden denenecek.', 55, { platformCode: 'HEPSIBURADA', storeName: 'Ravencia Moda Hepsiburada' }),
   notification('n3', 'SUCCESS', 'INVOICE', 'Faturalar Gönderildi', '6 faturanın bağlantısı pazaryerine iletildi.', 180, { readAt: ist('2026-10-20 07:00') }),
   notification('n4', 'INFO', 'ORDER', 'Yeni Siparişler', 'Son bir saatte 4 yeni sipariş geldi.', 240, { readAt: ist('2026-10-20 06:00'), count: 4, href: '/orders' }),
+  invoiceRunNotice(endedInvoiceRuns[0], 300),
 ]
 
 // The bell's "Yeni Sipariş" notices (GET /notifications/new-orders, NewOrderNoticePolicy): invented stores and numbers.
@@ -114,6 +136,8 @@ const newOrderNotices = [
       { clientKey: 'invoice-problem:0190a1b2c3d4e5f60718293a4b5c6d7f:result-unknown:1', platformCode: 'HEPSIBURADA', storeName: 'Ravencia Moda Hepsiburada', href: '/invoices?tab=ALL&q=4570000001', actionLabel: 'Faturaya Git' }),
     payload: JSON.stringify({ operation: 'Fatura takibi', code: 'EFATURAM_INVOICE_NOT_FOUND_BY_UUID', subject: { kind: 'invoice', id: 'inv-hb-3310', label: '#4570000001', href: '/invoices?tab=ALL&q=4570000001' } }),
   },
+  // The end of two bulk invoice runs (InvoiceRunNoticeText): opened, each lists its 16 invoices (RunResults).
+  ...endedInvoiceRuns.map((run, index) => invoiceRunNotice(run, 58 + index)),
 ]
 
 const activity = (id, minutes, kind, type, extra) => ({
@@ -197,7 +221,7 @@ export const monitoring = [
   // Bildirimler › Çalışanlar (GET /notifications/background-runs): a bulk return approval going on, and the returns it holds.
   ['GET /notifications/background-runs', backgroundRuns],
   ['GET /notifications/background-runs/subjects', []],
-  ['^/notifications/background-runs/([^/]+)$', ({ match }) => ({ run: backgroundRuns.find(run => run.id === match[1]) ?? backgroundRuns[0], items: backgroundRunItems })],
+  ['^/notifications/background-runs/([^/]+)$', ({ match }) => endedInvoiceRuns.find(ended => ended.run.id === match[1]) ?? ({ run: backgroundRuns.find(run => run.id === match[1]) ?? backgroundRuns[0], items: backgroundRunItems })],
   // Çalışanlar's marketplace sends (GET /notifications/running-sends, ?jobIds= of the jobs this browser follows): none going on.
   ['GET /notifications/running-sends', []],
   ['POST /returns/bulk-actions', ({ body }) => ({ runId: 'run-fixture-2', queued: (JSON.parse(body ?? '{}').items ?? []).map((item, index) => ({ claimId: item.claimId, itemId: `item-${index}`, jobId: `job-${index}` })), refused: [] })],

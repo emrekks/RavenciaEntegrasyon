@@ -339,6 +339,20 @@ export type BackgroundRunDetailView = {
   items: BackgroundRunItemView[]
 }
 
+export type BackgroundRunInvoiceView = {
+  outcome: string
+  settledLater: boolean
+  deliveryOnly: boolean
+  amount?: null | number
+  currency?: null | string
+  invoiceNumber?: null | string
+  issuedAt?: null | string
+  reason?: null | string
+  nextStep?: null | string
+  firstReason?: null | string
+  markedAt?: null | string
+}
+
 export type BackgroundRunItemView = {
   id: string
   subjectId: string
@@ -348,6 +362,7 @@ export type BackgroundRunItemView = {
   message?: null | string
   jobId?: null | string
   completedAt?: null | string
+  invoice?: null | BackgroundRunInvoiceView
 }
 
 export type BackgroundRunView = {

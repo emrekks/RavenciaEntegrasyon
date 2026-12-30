@@ -159,7 +159,7 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         await MoveAsync(last, InvoiceStatus.Completed, reference: "remote-3");
         await SweepAsync(Now.AddMinutes(4));
         var notice = Assert.Single(await NoticesAsync(world), row => row.ClientKey == BackgroundRunPolicy.NoticeKey(runId!.Value));
-        Assert.Equal(("WARNING", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri Faturalar sayfasında.", 3), (notice.Severity, notice.Message, notice.Count));
+        Assert.Equal(("WARNING", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri ayrıntısında.", 3), (notice.Severity, notice.Message, notice.Count));
     });
 
     // An invoice issued long ago goes with a new one in one press: the row and the end say which was issued now.

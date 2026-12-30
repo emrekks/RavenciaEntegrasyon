@@ -109,7 +109,7 @@ public sealed class InvoiceRunPolicyTests
         Assert.Equal(new("SUCCESS", "3 Fatura Kesildi", "3 fatura kesildi ve pazaryerlerine iletildi."),
             InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.Delivered, InvoiceRunState.Delivered)));
         Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Kesildi",
-                "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesildi ama iletilemedi, 1 fatura kesilmedi, 1 fatura için sonuç bilinmiyor; nedenleri Faturalar sayfasında."),
+                "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesildi ama iletilemedi, 1 fatura kesilmedi, 1 fatura için sonuç bilinmiyor; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.IssuedNotDelivered, InvoiceRunState.NotIssued, InvoiceRunState.Unsettled)));
         Assert.Equal(("WARNING", "Toplu Fatura Kesimi Tamamlanamadı"), (InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.NotIssued, InvoiceRunState.NotIssued)) is var none ? (none.Severity, none.Title) : default));
     }
@@ -122,9 +122,9 @@ public sealed class InvoiceRunPolicyTests
         Assert.Equal(new("SUCCESS", "2 Fatura Kesildi, 1 Fatura İletildi", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura N11'e iletildi."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered, true, "N11")]));
         Assert.Equal(new("SUCCESS", "2 Fatura İletildi", "2 fatura Hepsiburada'ya iletildi."), InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered, true), Item(InvoiceRunState.Delivered, true)]));
-        Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Tamamlandı", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura iletilemedi; nedenleri Faturalar sayfasında."),
+        Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Tamamlandı", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura iletilemedi; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.IssuedNotDelivered, true)]));
-        Assert.Equal(new("WARNING", "Toplu Fatura İşlemi Tamamlanamadı", "1 önceden kesilmiş fatura için iletim doğrulanamadı, 1 fatura kesilmedi; nedenleri Faturalar sayfasında."),
+        Assert.Equal(new("WARNING", "Toplu Fatura İşlemi Tamamlanamadı", "1 önceden kesilmiş fatura için iletim doğrulanamadı, 1 fatura kesilmedi; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.NotIssued), Item(InvoiceRunState.IssuedUnsettled, true)]));
     }
 

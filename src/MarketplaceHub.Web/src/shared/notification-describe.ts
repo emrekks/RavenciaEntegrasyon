@@ -117,7 +117,7 @@ function splitItemLabel(label: string) {
 /**
  * The records a notification touched, one row per label: the colour cards of one model share their label, so seven colours
  * are one row. `colours` lists them when every entry of a multi-entry row has one; a notification saved before colours
- * were kept has none, and its row says only how many records it is ("7 kayıt").
+ * were kept has none, and its row says only how many records it is ("7 kayıt"). A row with a record that failed comes first.
  */
 export function notificationItemGroups(notification: AppNotification, limit = NOTIFICATION_ITEMS_SHOWN) {
   const items = notification.items ?? []
@@ -130,6 +130,8 @@ export function notificationItemGroups(notification: AppNotification, limit = NO
     else groups.set(key, { key, ...splitItemLabel(item.label), entries: [entry], colours: null })
   }
   const all = Array.from(groups.values()).map(group => ({ ...group, colours: group.entries.length > 1 && group.entries.every(entry => entry.colour) ? group.entries.map(entry => entry.colour!) : null }))
+  const failed = (group: NotificationItemGroup) => group.entries.some(entry => entry.result === 'error')
+  all.sort((left, right) => Number(failed(right)) - Number(failed(left)))
   return { total: items.length, groups: all.slice(0, limit), more: Math.max(0, all.length - limit) }
 }
 
