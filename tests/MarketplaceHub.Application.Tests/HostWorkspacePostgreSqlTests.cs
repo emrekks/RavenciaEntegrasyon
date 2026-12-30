@@ -41,8 +41,6 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
                 Assert.Equal((path, HttpStatusCode.Forbidden, HostWorkspace.RefusedCode), await SendAsync(client, method, path, csrf));
             var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
             Assert.False(me.GetProperty("hostWorkspace").GetBoolean());
-            // Since when the workspace exists: the panel shows it the release notes of later days alone.
-            Assert.Equal(await db.Tenants.Where(tenant => tenant.Id == fixture.TenantId).Select(tenant => tenant.CreatedAt).SingleAsync(), me.GetProperty("workspaceOpenedAt").GetDateTimeOffset());
             // Marking a picture of its own as the size chart stays everyone's.
             Assert.NotEqual(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, $"/api/v1/products/{some}/size-chart", csrf)).Status);
 

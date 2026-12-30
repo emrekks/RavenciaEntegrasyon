@@ -1,7 +1,6 @@
 Kategori: Ürünler ve Katalog
 Tür: İyileştirme
 Başlık: Fiyat Hesapla Hazır Masraf Sayılarıyla Açılıyor
-Kime: Herkes
 
 Fiyat Hesapla'da komisyon, kargo ve hizmet bedeli dolu gelir.
 Anlaşman farklıysa üzerine kendi sayını yaz; panel bu tarayıcıda hatırlar.

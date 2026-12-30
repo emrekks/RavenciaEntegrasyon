@@ -1,7 +1,6 @@
 Kategori: Faturalar
 Tür: İyileştirme
 Başlık: Toplu Fatura Bildiriminde Her Faturanın Ayrıntısı
-Kime: Herkes
 
 Toplu fatura bildirimini açınca her fatura tutarı ve sonucuyla listelenir.
 Satıra basınca neden, yapılacak ve İşe Git, Faturaya Git bağlantıları açılır.
