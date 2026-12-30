@@ -16,12 +16,12 @@ internal static class SharedReferenceReuse
     private sealed record ListRow(Guid Id, string ContentHash, int ItemCount, DateTimeOffset FetchedAt);
 
     // Null: the marketplace is asked.
-    public static async Task<Found?> FindAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, string resourceType, string? scope, DateTimeOffset now,
+    public static async Task<Found?> FindAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, string resourceType, string? scope, TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         if (store is not { Reuses: true, ConnectionWrites: false } || scope is null || resourceType is not ("CATEGORY_ATTRIBUTES" or "ATTRIBUTE_VALUES")) return null;
         if (db.Quotas is not { } quotas || await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host || host == tenantId) return null;
-        var (region, since) = (SharedReferenceScopes.NoRegion, (now - ConnectionReferencePlan.FreshFor).ToUniversalTime());
+        var (region, since) = (SharedReferenceScopes.NoRegion, (timeProvider.GetUtcNow() - ConnectionReferencePlan.FreshFor).ToUniversalTime());
         // Not one the workspace read itself later: its own rows then hold a newer list than the store (SharedReferenceHolders).
         var list = (await db.Database.SqlQuery<ListRow>($"""
             /* shared_reference_store: a list another workspace read lately */
