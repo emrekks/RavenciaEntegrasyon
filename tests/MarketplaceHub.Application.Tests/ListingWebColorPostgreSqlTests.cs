@@ -10,6 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // A colour without a Web Color match takes the Web Color its own Trendyol listing states, on the card (ListingWebColor): the colour's
 // name alone does not say it, one colour name can carry two Web Colors. A match, and a choice made on the card, are never touched.
+// A variant that is live on the marketplace is never warned of (owner, 30 Dec 2026): its Web Color is there, whatever the panel lacks.
 [Collection("postgres-integration")]
 public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -85,7 +86,8 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Null(await CardWebColorAsync(check, seed, "1003"));
     }
 
-    // Nothing certain is said: no Web Color, a name the list lacks, sizes that differ, a card holding another colour as well.
+    // Nothing certain is said: no Web Color, a name the list lacks, sizes that differ, a card holding another colour as well. The listing
+    // still waits for Trendyol's approval, so its variants are warned of.
     [PostgreSqlTheory]
     [InlineData(null, null)]
     [InlineData("Eflatun", "Eflatun")]
@@ -98,7 +100,7 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var listing = Listing("1001", "Violet", first, "S", "M");
         listing = listing with { Variants = [listing.Variants[0], Listing("1001", "Violet", second, "S", "M").Variants[1]] };
 
-        await PullAsync(seed, listing);
+        await PullAsync(seed, Waiting(listing));
 
         await using var db = fixture.CreateContext();
         Assert.Null(await CardWebColorAsync(db, seed, "1001"));
@@ -109,25 +111,27 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
     public async Task ACardHoldingAnotherColourToo_IsNotFilled()
     {
         var seed = await SeedAsync();
-        await PullAsync(seed, Listing("1001", "Violet", null, "S"));
+        await PullAsync(seed, Waiting(Listing("1001", "Violet", null, "S")));
         await using (var db = fixture.CreateContext())
         {
             db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = (await CardAsync(db, seed, "1001")).Id, Sku = "OTHER", SkuNormalized = "OTHER", ModelCode = "MDL1001", OptionSignature = "Renk: Lila | Beden: S", Status = ProductStatus.Active, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
             await db.SaveChangesAsync();
         }
 
-        await PullAsync(seed, Listing("1001", "Violet", "Mor", "S"));
+        await PullAsync(seed, Waiting(Listing("1001", "Violet", "Mor", "S")));
 
         await using var check = fixture.CreateContext();
         Assert.Null(await CardWebColorAsync(check, seed, "1001"));
         Assert.Single(await OpenWarningsAsync(check, seed));
     }
 
-    // The card was pulled when nothing read the listing's Web Color: the listing has not changed since, and is not written again.
+    // The card was pulled when nothing read the listing's Web Color: the listing has not changed since, and is not written again. The
+    // daily pass may have closed the warning meanwhile (the variant is live); the card is filled all the same.
     [PostgreSqlTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnUnchangedListing_FillsTheWarnedCard_Once(bool editedInThePanel)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AnUnchangedListing_FillsTheWarnedCard_Once(bool editedInThePanel, bool closedByTheDailyPass)
     {
         var seed = await SeedAsync();
         var listing = Listing("1001", "Violet", "Mor", "S", "M");
@@ -140,9 +144,14 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
             card.TrendyolWebColorValueId = null;
             if (editedInThePanel) card.BumpVersion();
             var violet = await db.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Value == "Violet");
-            foreach (var variant in await db.ProductVariants.Where(x => x.ProductId == card.Id).ToListAsync())
-                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, DedupeKey = $"{WebColorIssues.MappingPrefix}{card.Id}:{variant.Id}:{violet.Id}", Code = WebColorIssues.MappingRequiredCode, Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+            foreach (var variant in await db.ProductVariants.Where(x => x.ProductId == card.Id).ToListAsync()) Warn(db, seed, card.Id, variant.Id, violet.Id);
             await db.SaveChangesAsync();
+        }
+        if (closedByTheDailyPass)
+        {
+            await CloseDailyAsync(seed);
+            await using var db = fixture.CreateContext();
+            Assert.Empty(await OpenWarningsAsync(db, seed));
         }
 
         await PullAsync(seed, listing);
@@ -163,6 +172,97 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await using var check = fixture.CreateContext();
         Assert.Equal(version, (await CardAsync(check, seed, "1001")).Version);
     }
+
+    [PostgreSqlFact]
+    public async Task OnlyTheVariantThatIsNotLive_IsWarnedOf_UntilItIsLiveAgain()
+    {
+        var seed = await SeedAsync(webColorRequired: true);
+        RemoteCatalogProduct Read(string title) => Listing("1001", "Violet", null, [.. Enumerable.Range(1, 24).Select(size => $"B{size}")]) with { Title = title };
+        await PullAsync(seed, Read("Bluz"));
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await OpenWarningsAsync(db, seed));
+        Assert.Null(await CardWebColorAsync(db, seed, "1001"));
+
+        var cut = await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.ExternalId == "1001-B7").Select(x => x.VariantId).SingleAsync();
+        for (var round = 1; round <= 2; round++)
+        {
+            await SetHealthAsync(db, cut, MarketplaceVariantLinkHealth.Unlinked);
+            await PullAsync(seed, Read($"Bluz {round}"));
+            Assert.Contains($":{cut}:", Assert.Single(await OpenWarningsAsync(db, seed)), StringComparison.Ordinal);
+
+            await SetHealthAsync(db, cut, null);
+            await PullAsync(seed, Read($"Bluz {round} yine"));
+            Assert.Empty(await OpenWarningsAsync(db, seed));
+            Assert.EndsWith("— varyant pazaryerinde yayında.", await db.OperationalIssues.Where(x => x.TenantId == seed.TenantId && x.Code == WebColorIssues.MappingRequiredCode).Select(x => x.Summary).SingleAsync(), StringComparison.Ordinal);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ARefusedListing_IsWarnedOf_UntilTrendyolApprovesIt()
+    {
+        var seed = await SeedAsync(webColorRequired: true);
+        var listing = Listing("1001", "Violet", null, "S", "M");
+        await PullAsync(seed, listing with { IsPendingApproval = true, ApprovalStatus = "REJECTED" });
+        await using var db = fixture.CreateContext();
+        Assert.Equal(2, (await OpenWarningsAsync(db, seed)).Count);
+
+        await PullAsync(seed, listing with { Title = "Bluz onaylı" });
+        Assert.Empty(await OpenWarningsAsync(db, seed));
+    }
+
+    // The warnings written before the rule: the daily pass closes a live variant's, of either kind, and says why.
+    [PostgreSqlFact]
+    public async Task TheDailyPass_ClosesTheWarningsOfLiveVariantsAlone()
+    {
+        var seed = await SeedAsync(webColorRequired: true);
+        await PullAsync(seed, Listing("1001", "Violet", null, "LIVE", "GONE", "CUT", "HELD", "ELSEWHERE"));
+        await using var db = fixture.CreateContext();
+        var card = await CardAsync(db, seed, "1001");
+        var violet = await db.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Value == "Violet");
+        var variants = await db.ProductVariants.Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.Sku.Split('-')[^1], x => x.Id);
+        foreach (var variantId in variants.Values) Warn(db, seed, card.Id, variantId, violet.Id);
+        // Another marketplace that lists no Web Color lost the variant: it is not where the warning comes from.
+        var n11 = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = PlatformCodes.N11, Environment = "PRODUCTION", DisplayName = "n11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", SettingsJson = "{}", ApiVersion = "v1", Version = 1 };
+        db.PlatformConnections.Add(n11);
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = n11.Id, VariantId = variants["ELSEWHERE"], ExternalId = "N-1", HealthStatus = MarketplaceVariantLinkHealth.NotFound, Version = 1 });
+        var profile = await db.ChannelListingProfiles.FirstOrDefaultAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId);
+        if (profile is null) db.ChannelListingProfiles.Add(profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, ProductId = card.Id, Enabled = true, DesiredStatus = "ACTIVE", ActualStatus = "UNKNOWN", Version = 1 });
+        await db.SaveChangesAsync();
+        await db.ChannelListingVariants.Where(x => x.VariantId == variants["HELD"]).ExecuteDeleteAsync();
+        db.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProfileId = profile.Id, VariantId = variants["HELD"], DesiredStatus = "ACTIVE", ActualStatus = ImportedApprovalStates.Rejected });
+        await db.SaveChangesAsync();
+        await SetHealthAsync(db, variants["GONE"], MarketplaceVariantLinkHealth.NotFound);
+        await SetHealthAsync(db, variants["CUT"], MarketplaceVariantLinkHealth.Unlinked);
+
+        await CloseDailyAsync(seed);
+
+        var issues = await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId && WebColorIssues.Codes.Contains(x.Code)).ToListAsync();
+        foreach (var (name, variantId) in variants)
+        {
+            var own = issues.Where(x => x.DedupeKey.Contains($":{variantId}:", StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, own.Count);
+            Assert.All(own, issue => Assert.True((issue.Status == IssueStatus.Resolved) == (name is "LIVE" or "ELSEWHERE"), name));
+        }
+        Assert.All(issues.Where(x => x.Status == IssueStatus.Resolved), issue => Assert.Equal("x · Otomatik kapatıldı (sistem, günlük bakım): koşul artık geçerli değil — varyant pazaryerinde yayında.", issue.Summary));
+    }
+
+    // Both kinds of warning, as an earlier import wrote them.
+    private void Warn(AppDbContext db, Seed seed, Guid productId, Guid variantId, Guid colourId)
+    {
+        foreach (var (key, code) in new[] { ($"{WebColorIssues.MappingPrefix}{productId}:{variantId}:{colourId}", WebColorIssues.MappingRequiredCode), ($"{WebColorIssues.ValuePrefix}{productId}:{variantId}:YOK", WebColorIssues.ValueUnmappedCode) })
+            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, DedupeKey = key, Code = code, Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+    }
+
+    private async Task CloseDailyAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        await OrphanedOperationalIssues.ResolveAsync(db, seed.TenantId, fixture.Now, 500, 5, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);
+    }
+
+    private static Task<int> SetHealthAsync(AppDbContext db, Guid variantId, string? health) =>
+        db.MarketplaceVariantLinks.Where(x => x.VariantId == variantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, health));
+
+    private static RemoteCatalogProduct Waiting(RemoteCatalogProduct listing) => listing with { IsPendingApproval = true, ApprovalStatus = "PENDING_APPROVAL" };
 
     private static async Task<Product> CardAsync(AppDbContext db, Seed seed, string listingId)
     {
@@ -205,7 +305,7 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         await using var db = fixture.CreateContext();
         var processor = new MarketplaceJobProcessor(db, null!, new NoReferencePort(), new CatalogPort(listings), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
-        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true,\"updateExistingProducts\":true}", $"web-color-{Guid.NewGuid():N}", CancellationToken.None);
+        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true,\"updateExistingProducts\":true,\"includePendingApproval\":true}", $"web-color-{Guid.NewGuid():N}", CancellationToken.None);
         Assert.True(result.Succeeded, result.ErrorSummary);
         Assert.Empty(await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Code == "PRODUCT_IMPORT_FAILED").Select(x => x.Summary).ToListAsync());
     }

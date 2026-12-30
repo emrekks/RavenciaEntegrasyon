@@ -891,6 +891,11 @@ eşler; Shopify dışındaki her pazaryerinde):
     alan boş kalır, uyarı durur. O Web Color adında panel değeri yoksa panelin Renk değerlerine eklenir ve aynı adlı Web Color'a
     eşlenir; sahibin kaldırdığı değer yalnız **Mevcut Ürün Bilgilerini Güncelle** işaretli çekimde geri açılır. Daha önce uyarıyla çekilmiş kart,
     ilanı değişmemiş olsa da ilanı okuyan sonraki çekimde dolar; bu, panelde yapılmış değişiklik sayılmaz (`ListingWebColor.cs` › `ListingWebColor`).
+  - **Web Color uyarısı** (sahip kararı 30 Ara 2026): çekim, o pazaryerinde eşli ve yayında olan varyant için Web Color uyarısı (rengin eşlemesi
+    yok, renk panelde yok) açmaz, ilan Web Color söylemese de; açık uyarısını kapatır. Uyarı yalnız bağı kopan ya da kaldırılan, ilanı onay
+    bekleyen ya da reddedilen varyanta yazılır: 24 bedenden biri koparsa yalnız o beden. Ölçü, ürün kartındaki "Eşleşti" ile aynıdır
+    (`ProductListingHealth.cs` › `IsMatched`; `WebColorIssues.cs` › `IsLiveAsync`). Gönderim kuralı değişmez: panelde değeri olan ama
+    Web Color'a eşli olmayan renk, kartın Web Color alanı da boşsa, yayını ve özellik güncellemesini yine durdurur.
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
     eşlemenin tarihini yenilemez; gönderilen değer sahibin seçtiği kalır (`CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`).
   - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`); çekilen varyantın

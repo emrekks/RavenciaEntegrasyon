@@ -64,6 +64,16 @@ internal static class ProductListingHealth
     public static bool CountsAsMissing(string? linkHealthStatus, bool productArchived, string? profileStatus) =>
         CountsAsMissingCompiled(linkHealthStatus, productArchived, IsArchived(profileStatus));
 
+    // Whether one variant is there on one connection, as its product card says it ("Eşleşti", "Ürün Yayında": ProductViewBuilder,
+    // IsMatched): by its link, unless the marketplace still reviews or refused the listing, or by a LIVE listing row; never once the
+    // link was removed or the marketplace no longer knows its code. linked: whether the variant has a link there at all.
+    public static bool IsMatched(bool linked, string? linkHealthStatus, IReadOnlyCollection<string> listingStatuses, bool productArchived, string? profileStatus)
+    {
+        var held = listingStatuses.Any(ImportedApprovalStates.IsHeldListing);
+        if (linkHealthStatus == MarketplaceVariantLinkHealth.Unlinked || linked && !held && CountsAsMissing(linkHealthStatus, productArchived, profileStatus)) return false;
+        return linked && !held || listingStatuses.Contains("LIVE");
+    }
+
     public static string Status(string? profileStatus, int matchedVariantCount, int missingVariantCount, int variantCount, int removedVariantCount = 0)
     {
         var current = profileStatus ?? (matchedVariantCount == variantCount && variantCount > 0 ? "LINKED" : matchedVariantCount > 0 ? "PARTIAL_LINKED" : "UNLINKED");

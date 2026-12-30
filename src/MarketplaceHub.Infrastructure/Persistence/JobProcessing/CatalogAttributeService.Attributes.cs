@@ -51,6 +51,7 @@ internal sealed partial class CatalogAttributeService
         if (string.IsNullOrWhiteSpace(externalCategoryId)) return null;
         if (cache.TryGetValue(externalCategoryId, out var cached))
         {
+            cached.Listing = snapshot;
             await EnsureObservedVariantAttributeValues(tenantId, cached, snapshot, cancellationToken);
             await EnsureExactWebColorValueMappings(tenantId, connectionId, cached, cancellationToken);
             return cached;
@@ -150,7 +151,7 @@ internal sealed partial class CatalogAttributeService
             }
         }
 
-        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes, reopenClosed);
+        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes, reopenClosed) { Listing = snapshot };
         await EnsureObservedVariantAttributeValues(tenantId, result, snapshot, cancellationToken);
         await EnsureExactWebColorValueMappings(tenantId, connectionId, result, cancellationToken);
         cache[externalCategoryId] = result;
@@ -513,7 +514,7 @@ internal sealed partial class CatalogAttributeService
         if (localColorValue is null)
         {
             if (await LeftToTheCardAsync(tenantId, connectionId, categoryContext, product, colorAttribute, webColor.Definition, remoteColorValue, realColor.Value, cancellationToken)) return;
-            await RecordIssue(tenantId, $"{WebColorIssues.ValuePrefix}{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
+            await WarnOfWebColorAsync(tenantId, connectionId, categoryContext, product, variant, $"{WebColorIssues.ValuePrefix}{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
                 WebColorIssues.ValueUnmappedCode,
                 $"Pazar yeri Renk değeri '{realColor.Value}' için panel Renk değeri bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
@@ -524,7 +525,7 @@ internal sealed partial class CatalogAttributeService
         {
             // The card's own Web Color, the owner's or its listing's (ListingWebColor), is what a send takes: nothing is missing.
             if (product.TrendyolWebColorValueId is not null) await webColorIssues.ResolveOfVariantAsync(db, tenantId, product.Id, variant.Id, timeProvider.GetUtcNow(), cancellationToken);
-            else await RecordIssue(tenantId, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
+            else await WarnOfWebColorAsync(tenantId, connectionId, categoryContext, product, variant, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
                 WebColorIssues.MappingRequiredCode,
                 $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
@@ -556,6 +557,15 @@ internal sealed partial class CatalogAttributeService
             assignment.SortOrder = webColor.Remote.SortOrder ?? assignment.SortOrder;
             assignment.BumpVersion();
         }
+    }
+
+    // A variant that is live on the marketplace has its Web Color there, whatever the panel lacks (owner, 30 Dec 2026): only one that is
+    // not, its link broken or removed or its listing waiting or refused, is warned of.
+    private async Task WarnOfWebColorAsync(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, Product product, ProductVariant variant, string key, string code, string summary, CancellationToken cancellationToken)
+    {
+        if (await WebColorIssues.IsLiveAsync(db, tenantId, connectionId, product, variant.Id, categoryContext.Listing, cancellationToken))
+            await webColorIssues.ResolveOfVariantAsync(db, tenantId, product.Id, variant.Id, timeProvider.GetUtcNow(), cancellationToken, live: true);
+        else await RecordIssue(tenantId, key, code, summary, cancellationToken);
     }
 
     // Several mappings may exist for one colour; the latest verified one that is still a valid
@@ -773,6 +783,8 @@ internal sealed partial class CatalogAttributeService
         public bool ReopensClosed { get; } = reopensClosed;
         // The attributes of a card whose listing carries a value the owner removed (LeftToTheCardAsync).
         public HashSet<(Guid ProductId, Guid AttributeId)> LeftToTheCard { get; } = [];
+        // The listing being written.
+        public RemoteCatalogProduct? Listing { get; set; }
         public HashSet<string> ObservedVariantValueKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<Guid> ExactWebColorInitializedAttributeIds { get; } = [];
         public HashSet<Guid> ExactWebColorValueIds { get; } = [];
