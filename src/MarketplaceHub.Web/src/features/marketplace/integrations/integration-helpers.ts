@@ -296,6 +296,15 @@ export function invoiceCreationFeedback(requested: boolean, saved: boolean, cont
   return { kind: 'success' as const, message: saved ? 'Bu bağlantı için fatura oluşturma açıldı.' : 'Bu bağlantı için fatura oluşturma kapatıldı; mevcut belgeler ve fatura kayıtları korunuyor.' }
 }
 
+/** The toast after the Fatura Takibi switch is saved, by what the server stored (as invoiceCreationFeedback). */
+export function invoiceTrackingFeedback(requested: boolean, saved: boolean) {
+  if (requested !== saved)
+    return { kind: 'error' as const, message: `Fatura takibi ${requested ? 'açılamadı' : 'kapatılamadı'}: ayar sunucuda ${saved ? 'açık' : 'kapalı'} kaldı. Sayfayı yenileyip tekrar deneyin.` }
+  return { kind: 'success' as const, message: saved
+    ? 'Fatura takibi açıldı; bu mağazanın faturasız siparişleri yeniden fatura bekleyen sayılır.'
+    : 'Fatura takibi kapatıldı; bu mağazanın faturasız siparişleri artık fatura bekleyen sayılmaz.' }
+}
+
 // One name per connection state on every screen (the card and the settings window): a connection turned off is
 // "Pasif", as Bağlantıyı Pasife Al says, and one not tested since it was made or its keys changed (DRAFT) is
 // "Test Edilmedi". Null leaves the other states to the shared status labels.

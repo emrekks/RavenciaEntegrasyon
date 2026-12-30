@@ -320,6 +320,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         await db.ReturnClaims.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformCredentials.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformCapabilities.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.ManualOrderInvoiceDeliveryStates.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ManualOrderInvoiceDocuments.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.MarketplaceInvoiceReferenceHistories.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.OrderStatusHistory.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();

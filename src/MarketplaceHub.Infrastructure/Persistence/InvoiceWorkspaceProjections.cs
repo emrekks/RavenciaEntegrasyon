@@ -13,7 +13,7 @@ internal sealed record WorkspaceOrderProjection(
     Guid Id, string OrderNumber, string? DerivedStatus, DateTimeOffset OrderedAt,
     string CustomerSnapshotJson, string ShipmentAddressSnapshotJson, string InvoiceAddressSnapshotJson);
 
-internal sealed record WorkspaceConnectionProjection(Guid Id, string PlatformCode, string DisplayName, bool InvoiceCreationEnabled, string Environment);
+internal sealed record WorkspaceConnectionProjection(Guid Id, string PlatformCode, string DisplayName, bool InvoiceCreationEnabled, string Environment, bool InvoiceTracked = true);
 
 internal sealed record WorkspaceInvoiceProjection(
     Guid Id, Guid OrderId, Guid? PackageId, InvoiceStatus Status, string? InvoiceNumber, string? LastErrorCode, string? ExternalReference,

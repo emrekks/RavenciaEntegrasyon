@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockLeftOutWhenAdding, classifyPublicationAttributeIssues } from './publication-attribute-readiness'
+import { blockLeftOutWhenAdding, classifyPublicationAttributeIssues, lacksWebColorMatch, withoutOwnWebColors, type PublicationAttributeIssues } from './publication-attribute-readiness'
 import { publicationAttributeRules } from './product-editor/publication-readiness'
 import rule from './publication-value-rule.cases.json'
 
@@ -94,5 +94,19 @@ describe('one rule for a panel value: the publish check agrees with the publicat
     expect(blockLeftOutWhenAdding(issues, true, { known: true, heldFieldIds: ['f-field'] }).requiredIssues).toHaveLength(1)
     expect(blockLeftOutWhenAdding(issues, true, { known: false, heldFieldIds: [] }).requiredIssues).toHaveLength(1)
     expect(blockLeftOutWhenAdding(issues, true, null).requiredIssues).toHaveLength(1)
+  })
+
+  // A colour without a match goes with the Web Color Trendyol itself shows for it (server TrendyolOwnWebColors): the card says no gap.
+  it('drops the Web Color gap of a colour the send takes from the store, and only that one', () => {
+    const gap = (label: string, attribute = 'Web Color') => ({
+      attribute, detail: label, state: 'values' as const,
+      fix: { externalAttributeId: '348', attributeName: attribute, localValueId: label, valueLabel: label }
+    })
+    const issues: PublicationAttributeIssues = { requiredIssues: [gap('Kırmızı'), gap('Violet'), gap('Violet', 'Desen')], optionalWarnings: [] }
+    expect(lacksWebColorMatch(issues)).toBe(true)
+    expect(withoutOwnWebColors(issues, null)).toBe(issues)
+    expect(withoutOwnWebColors(issues, { known: true, heldFieldIds: ['348'], ownWebColors: null })).toBe(issues)
+    const left = withoutOwnWebColors(issues, { known: true, heldFieldIds: ['348'], ownWebColors: ['VIOLET'] })
+    expect(left.requiredIssues).toEqual([gap('Kırmızı'), gap('Violet', 'Desen')])
   })
 })

@@ -351,7 +351,8 @@ _Son doğrulama: 9 Aralık 2026._
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
    pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
-   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
+   kartında Web Color seçildi, eksik renk panele eklendi
+   ya da varyant, Web Color alanı olan ve varyantın bağlı olduğu her pazaryerinde yayında: `WebColorIssues.cs` › `ResolveSettledAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
    artık bulunan ve varyanta (ya da ürün kartının ortak özelliklerine) atanmış değer, düzeltilen ya da değiştirilen kategori eşleştirmesi, kodu
    reddedilen varyantı kalmayan mağaza. Bütünüyle reddedilen sipariş okumasının uyarısını kapatmaz: kayıt hangi paketin reddedildiğini tutmaz,
    siparişin sonraki okuması da onu kanıtlamaz. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
@@ -569,5 +570,5 @@ tek başına açmaz. Tablodaki **Alarm Bildirimleri** öteki firmalarındır.
 | E-Faturam test ortamı yetki kontrolü (`stage-capability-probe-jobs`) | Sahip, Yönetici (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | **Eksik Teklifleri Aç**, PttAVM **REST Okumasını Dene**, Hepsiburada **Sayfa Boyutunu Dene** ve **10'luk Sayfaya Dön** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantının Tam Sıfırlama sayıları ve ilerlemesi | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
-| Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı ya da fatura oluşturmayı açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı, fatura oluşturmayı ya da fatura takibini açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

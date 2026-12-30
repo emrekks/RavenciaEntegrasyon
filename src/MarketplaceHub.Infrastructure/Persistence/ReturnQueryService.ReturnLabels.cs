@@ -138,12 +138,12 @@ internal sealed partial class ReturnQueryService
                 Platform = db.PlatformConnections.Where(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId).Select(connection => connection.PlatformCode).FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
-        if (snapshots.Count == 0) return ReturnInvoiceLabel(tenantId, ReturnSnapshotLabels.None);
+        if (snapshots.Count == 0) return await ReturnInvoiceTracking.ApplyAsync(db, ReturnInvoiceLabel(tenantId, ReturnSnapshotLabels.None), tenantId, cancellationToken);
         var labels = snapshots.Select(row => (row.Id, Label: InvoiceLabelForPlatform(null, null, MarketplaceInvoiceStatus.Unknown, row.Snapshot ?? "{}", [], row.Platform))).ToList();
         if (labels.Select(row => row.Label).FirstOrDefault(label => !SnapshotLabels.Contains(label)) is { } unexpected)
             throw new InvalidOperationException($"A customer snapshot gave the unexpected invoice label {unexpected}.");
         Guid[] Ids(string label) => [.. labels.Where(row => row.Label == label).Select(row => row.Id)];
-        return ReturnInvoiceLabel(tenantId, new(Ids("FATURA_KONTROLDE"), Ids("FATURA_REDDEDILDI"), Ids("FATURA_BEKLIYOR"), Ids(ShopifyUnconfirmedInvoiceLabel)));
+        return await ReturnInvoiceTracking.ApplyAsync(db, ReturnInvoiceLabel(tenantId, new(Ids("FATURA_KONTROLDE"), Ids("FATURA_REDDEDILDI"), Ids("FATURA_BEKLIYOR"), Ids(ShopifyUnconfirmedInvoiceLabel))), tenantId, cancellationToken);
     }
 
     // The claims of the query whose invoice label is this one.

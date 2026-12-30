@@ -25,6 +25,7 @@ public sealed class ConnectionAuditTrail(AppDbContext db, TimeProvider timeProvi
         static string Switch(bool on) => on ? "açık" : "kapalı";
         Add("dış yazma", Switch(before.ExternalWritesEnabled), Switch(after.ExternalWritesEnabled));
         Add("fatura oluşturma", Switch(before.InvoiceCreationEnabled), Switch(after.InvoiceCreationEnabled));
+        Add("fatura takibi", Switch(before.InvoiceTrackingEnabled), Switch(after.InvoiceTrackingEnabled));
         Add("durum", before.Status, after.Status);
         Add("N11 hazırlık günü", before.N11PreparingDay?.ToString(CultureInfo.InvariantCulture), after.N11PreparingDay?.ToString(CultureInfo.InvariantCulture));
         Add("N11 kargo şablonu", before.N11ShipmentTemplate, after.N11ShipmentTemplate);

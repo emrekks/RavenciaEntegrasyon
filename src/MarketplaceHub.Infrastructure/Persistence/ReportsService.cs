@@ -552,6 +552,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                                   .Min(history => (DateTimeOffset?)history.OccurredAt)
                           }).ToListAsync(cancellationToken);
         foreach (var package in rows) package.Amount = ReportBuilder.PackageAmount(package);
+        await ReportInvoiceTracking.MarkOutsidePanelAsync(db, tenantId, allowedIds, untracked => PeriodOrders(tenantId, untracked, period), rows, cancellationToken);
         return rows;
     }
 

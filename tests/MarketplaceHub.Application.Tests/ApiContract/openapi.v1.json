@@ -35591,7 +35591,8 @@
           "hasCredential",
           "externalWritesEnabled",
           "version",
-          "invoiceCreationEnabled"
+          "invoiceCreationEnabled",
+          "invoiceTrackingEnabled"
         ],
         "type": "object",
         "properties": {
@@ -35693,6 +35694,10 @@
               "null",
               "string"
             ]
+          },
+          "invoiceTrackingEnabled": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -54313,6 +54318,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "ownWebColors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -56808,7 +56822,8 @@
           "invoiced",
           "notInvoiced",
           "unknown",
-          "returned"
+          "returned",
+          "outsidePanel"
         ],
         "type": "object",
         "properties": {
@@ -56828,6 +56843,11 @@
             "format": "int32"
           },
           "returned": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "outsidePanel": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -62551,6 +62571,12 @@
               "string"
             ],
             "format": "int32"
+          },
+          "invoiceTrackingEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

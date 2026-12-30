@@ -79,6 +79,7 @@ internal sealed class ConnectionViews(AppDbContext db, CursorCodec cursors, Time
         var n11Settings = x.PlatformCode == PlatformCodes.N11 ? ReadN11Settings(x) : null;
         return new(x.Id, x.PublicId, x.PlatformCode, x.Environment, x.DisplayName, x.ExternalStoreId, x.Status, x.ApiVersion, x.LastTestedAt,
             x.LastSuccessAt, x.LastErrorCode, hasCredential, externalWritesEnabled, x.Version, invoiceCreationEnabled,
-            n11Settings?.N11ShipmentTemplate, n11Settings?.N11PreparingDay, x.DisabledAt);
+            n11Settings?.N11ShipmentTemplate, n11Settings?.N11PreparingDay, x.DisabledAt,
+            InvoiceTrackingEnabled: MarketplaceInvoiceTrackingPolicy.IsTracked(x.PlatformCode, x.SettingsJson));
     }
 }

@@ -6,19 +6,20 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
-const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, invoiceTrackingStored: true, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, version: 3 })
+  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, invoiceTrackingEnabled: apiState.invoiceTrackingStored || apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
   const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_MEDIUM', true), policy('ORDER_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true), ...apiState.extraPolicies].map(item => ({ ...(item as Record<string, unknown>), ...apiState.overrides[(item as { resourceType: string }).resourceType] }))
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
     if (path === '/connections/c1' && method === 'PATCH') {
-      const body = JSON.parse(String(init?.body)) as { invoiceCreationEnabled?: boolean }
+      const body = JSON.parse(String(init?.body)) as { invoiceCreationEnabled?: boolean; invoiceTrackingEnabled?: boolean }
       if (body.invoiceCreationEnabled !== undefined) apiState.invoiceCreationEnabled = body.invoiceCreationEnabled
+      if (body.invoiceTrackingEnabled !== undefined) apiState.invoiceTrackingStored = body.invoiceTrackingEnabled
       return connection()
     }
     if (path === '/connections/c1') return connection()
@@ -57,6 +58,7 @@ beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.calls = []
   apiState.invoiceCreationEnabled = false
+  apiState.invoiceTrackingStored = true
   apiState.externalWritesEnabled = true
   apiState.groupConflict = false
   apiState.fullRun = null
@@ -307,6 +309,43 @@ describe('integration settings parity', () => {
     const toggle = container.querySelector<HTMLInputElement>('.invoice-creation-setting-panel input[role="switch"]')!
     expect(toggle.disabled).toBe(false)
     expect(container.textContent).not.toContain('sözleşmesi henüz doğrulanmadı')
+  })
+
+  const tracking = () => container.querySelector<HTMLInputElement>('.invoice-tracking-setting-panel input[role="switch"]')!
+
+  it.each(marketplaces)('%s has Fatura Takibi under Faturalama, on until the seller turns it off, and saves it alone', async platformCode => {
+    await renderFor(platformCode)
+    openSection('Faturalama')
+    expect(tracking().checked).toBe(true)
+    expect(tracking().disabled).toBe(false)
+    await act(async () => { tracking().click() })
+    await settle()
+    const saves = apiState.calls.filter(call => call.method !== 'GET')
+    expect(saves.map(call => [call.method, call.path])).toEqual([['PATCH', '/connections/c1']])
+    expect(JSON.parse(saves[0].body!)).toEqual({ displayName: `${platformCode} Mağaza`, invoiceTrackingEnabled: false })
+    expect(tracking().checked).toBe(false)
+    expect(container.querySelector('.invoice-tracking-setting-panel')!.textContent).toContain('sayılarına girmez')
+  })
+
+  it('locks Fatura Takibi on, with the reason, while Fatura Oluşturma is on', async () => {
+    apiState.invoiceTrackingStored = false
+    apiState.invoiceCreationEnabled = true
+    await renderFor('N11')
+    openSection('Faturalama')
+    expect(tracking().checked).toBe(true)
+    expect(tracking().disabled).toBe(true)
+    expect(container.querySelector('.invoice-tracking-setting-panel')!.textContent).toContain('Fatura oluşturma açıkken fatura takibi kapatılamaz.')
+  })
+
+  it('shows the seller\'s own choice again once Fatura Oluşturma is turned off', async () => {
+    apiState.invoiceTrackingStored = false
+    apiState.invoiceCreationEnabled = true
+    await renderFor('N11')
+    openSection('Faturalama')
+    await act(async () => { container.querySelector<HTMLInputElement>('.invoice-creation-setting-panel input[role="switch"]')!.click() })
+    await settle()
+    expect(tracking().checked).toBe(false)
+    expect(tracking().disabled).toBe(false)
   })
 
   // Live 6 Dec 2026: "Açık İade Takibi · Beklemede · Açık iade yok" stood under Dikkat İsteyenler with no open return.
