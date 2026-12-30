@@ -37,12 +37,14 @@ public sealed class HepsiburadaCatalogPlaces
         {
             if (key != placeKey) return await limiter.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);
             await place.HoldAsync(cancellationToken);
-            try { return await limiter.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken); }
-            catch
+            var answered = false;
+            try
             {
-                place.Dispose();
-                throw;
+                var wait = await limiter.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);
+                answered = true;
+                return wait;
             }
+            finally { if (!answered) place.Dispose(); }
         }
     }
 }
