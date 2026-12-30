@@ -142,7 +142,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
           </button>
         }
         {
-          editProductId ? <button type="submit"
+          editProductId ? <button data-write type="submit"
             name="intent"
             value="save"
             className="secondary"
@@ -162,7 +162,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             event => { if (codeBlocksSave) { event.preventDefault(); blockedByVariantCodeRules() } }
           }>
             {submitting ? 'Kaydediliyor…' : 'Kaydet'}
-          </button> : <button type="submit"
+          </button> : <button data-write type="submit"
             name="intent"
             value="create"
             className="secondary"

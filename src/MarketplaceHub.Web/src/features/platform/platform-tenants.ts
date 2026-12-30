@@ -2,7 +2,8 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { connectionProblem } from '../marketplace/integrations/connection-auth-alert'
 import type { SettingsGlyphState } from '../settings/settings-ui'
 
-export type TenantList = ApiAnswer<'getPlatformTenants'>
+// supportEnabled: whether a firm's panel may be opened from here (an older server does not say so).
+export type TenantList = ApiAnswer<'getPlatformTenants'> & { supportEnabled?: boolean }
 export type TenantRow = TenantList['items'][number]
 export type TenantDetail = ApiAnswer<'getPlatformTenantsById'>
 export type TenantOwner = TenantDetail['owners'][number]

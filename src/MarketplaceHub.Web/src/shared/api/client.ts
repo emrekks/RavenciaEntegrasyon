@@ -2,19 +2,23 @@ export type SessionState = 'PASSWORD_CHANGE_REQUIRED' | 'MFA_CHALLENGE' | 'ACTIV
 // hostWorkspace: the installation's own workspace (features/host-workspace).
 // twoFactorEnabled and mfaRequired: the panel's reminder for an owner or administrator without an authenticator (MfaReminder).
 export type Me = { id: string; email: string; displayName: string; role: string | null; state: SessionState; tenantId: string | null; workspaceName?: string | null; twoFactorEnabled?: boolean; mfaRequired?: boolean; platformAdministrator?: boolean;
-  hostWorkspace?: boolean }
+  hostWorkspace?: boolean
+  /** Set while the installation's administrator looks at this firm's panel (shared/support-view.ts); endsAt: the hour limit, UTC. */
+  support?: SupportView | null }
 export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
 import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
 import { noteWriteEnded } from './writes'
 import { screenAccount } from '../storage-scope'
+import { inSupportView, supportEndedCode, supportViewOnlyCode, supportViewOnlyTitle, tellViewOnly, type SupportView } from '../support-view'
 
 let csrfToken: string | null = null
 
 // The session ended while the panel was open (idle timeout, revoked elsewhere, server restart). The app registers one
 // handler that swaps the workspace for the sign-in screen; every request that hears 401 reports it once.
 // elsewhere: the browser is signed in, as another account or in another workspace than this screen shows (screenAccountHeader, below).
-type UnauthorizedHandler = (elsewhere: boolean) => void
+// supportEnded: the browser still holds a support session that is over (shared/support-view.ts).
+type UnauthorizedHandler = (elsewhere: boolean, supportEnded: boolean) => void
 let unauthorizedHandler: UnauthorizedHandler | null = null
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   unauthorizedHandler = handler
@@ -29,7 +33,7 @@ const sessionHeldError = () => new ApiRequestError('Oturum doldu; yeniden giriş
 
 export function onUnauthorized(code?: string) {
   csrfToken = null
-  unauthorizedHandler?.(code === otherAccountCode)
+  unauthorizedHandler?.(code === otherAccountCode, code === supportEndedCode)
 }
 
 // The browser's tabs share one session cookie. A tab left open as A would go on reading and writing in B's workspace once B signs in
@@ -37,7 +41,15 @@ export function onUnauthorized(code?: string) {
 // it reads or writes. The question who is signed in and a new sign-in belong to no screen.
 export const screenAccountHeader = 'X-Screen-Account'
 export const otherAccountCode = 'SESSION_OF_ANOTHER_ACCOUNT'
-const accountlessRequests = new Set(['/api/v1/auth/me', '/api/v1/auth/login'])
+const accountlessRequests = new Set(['/api/v1/auth/me', '/api/v1/auth/login', '/api/v1/auth/support/end'])
+
+// In a firm's panel (support view) nothing that writes is sent: refused here in the server's words, and the strip says it.
+const supportWrites = new Set(['/support/end', '/logout'])
+function refuseInSupport() {
+  if (!inSupportView()) return
+  tellViewOnly()
+  throw new ApiRequestError(supportViewOnlyTitle, 403, supportViewOnlyCode)
+}
 
 // Client errors that a repeat of the same request cannot fix: signed out, not allowed, gone, stale version, invalid.
 const permanentStatuses = new Set([401, 403, 404, 412, 422])
@@ -48,7 +60,7 @@ export function isPermanentRequestError(error: unknown) {
 // A 401 means "signed out" only when the server says so. A wrong password or code in an authenticator change
 // (REAUTHENTICATION_FAILED, SECOND_FACTOR_FAILED) is a 401 too, but the session is still valid and the screen that asked
 // shows the error.
-const signedOutCodes = new Set(['AUTHENTICATION_REQUIRED', 'MFA_ATTEMPTS_EXCEEDED', otherAccountCode])
+const signedOutCodes = new Set(['AUTHENTICATION_REQUIRED', 'MFA_ATTEMPTS_EXCEEDED', otherAccountCode, supportEndedCode])
 export function isSignedOutProblem(status: number, code: string | undefined) {
   return status === 401 && (code === undefined || signedOutCodes.has(code))
 }
@@ -160,12 +172,13 @@ export function fetchBuildAsset(url: string): Promise<Response> {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (isWrite(init) && !supportWrites.has(path)) refuseInSupport()
   const response = await fetchWithCsrf(`/api/v1/auth${path}`, init)
   if (!response.ok) {
     if (response.status === 401) csrfToken = null
     const problem = await response.json().catch(() => ({})) as ApiProblem
-    // A wrong password is the form's to tell; someone else's session is the app's.
-    if (response.status === 401 && problem.code === otherAccountCode) onUnauthorized(problem.code)
+    // A wrong password is the form's to tell; someone else's session, or a support session that is over, is the app's.
+    if (response.status === 401 && (problem.code === otherAccountCode || problem.code === supportEndedCode)) onUnauthorized(problem.code)
     const message = response.status === 401
       ? 'Oturum açılamadı.'
       : response.status === 429
@@ -294,6 +307,7 @@ function requestDeadline(init: HubRequestInit | undefined) {
 }
 
 export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T> {
+  if (isWrite(init)) refuseInSupport()
   const deadline = requestDeadline(init)
   let requestInit: RequestInit | undefined = init
   if (init && ('timeoutMs' in init || 'read' in init || 'notForNextLoad' in init)) { const { timeoutMs: _timeoutMs, read: _read, notForNextLoad: _notForNextLoad, ...rest } = init; requestInit = rest }
@@ -336,6 +350,7 @@ export const fileTimeoutMs = 5 * 60_000
 
 // A file the server writes (an Excel export), refused the way hubApi refuses: its bytes and the name it gives.
 export async function hubFile(path: string, init?: RequestInit): Promise<{ blob: Blob; fileName: string | null; headers: Headers }> {
+  if (isWrite(init)) refuseInSupport()
   if (sessionHold) throw sessionHeldError()
   const deadline = requestDeadline({ ...init, timeoutMs: fileTimeoutMs })!
   try { return await readFile(path, { ...init, signal: deadline.signal }) } catch (error) {

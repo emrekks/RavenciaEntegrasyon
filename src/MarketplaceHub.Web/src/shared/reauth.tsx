@@ -4,10 +4,11 @@ import type { ApiAnswer } from './api/api-answer'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, type Me } from './api'
 import { queryKeys } from './api/query-keys'
+import { inSupportView } from './support-view'
 
 // Whether the signed-in user's authenticator is on, so the code field is shown (the same query Güvenlik uses).
 export function useSecondFactorEnabled() {
-  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
+  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }), enabled: !inSupportView() })
   return status.data?.totpState === 'ENABLED'
 }
 

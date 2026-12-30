@@ -235,7 +235,7 @@ export function SettingsDataReset({
           `Onaylamak için ${resetConfirmWord} yazın`
         } />
         <ReauthInputs bare idPrefix="settings-reset" password={password} onPassword={onPassword} factor={factor} onFactor={onFactor} mfa={mfa} disabled={busy} inputClassName="ss-in ss-dr-in ss-dr-auth" />
-        <button type="button"
+        <button data-write type="button"
           className="ss-btn is-danger ss-dr-go"
           disabled={
           !goingCount || !confirmed || !authenticated || busy

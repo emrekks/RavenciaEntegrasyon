@@ -117,7 +117,7 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
       {error && <p role="alert" className="missing-value-mapping-state is-error">{error}</p>}
       <footer>
         <button type="button" className="secondary" onClick={onClose} disabled={saving}>Vazgeç</button>
-        <button type="button" onClick={() => void save()} disabled={saving || chosenCount === 0}>{saving ? 'Kaydediliyor…' : `Eşlemeleri Kaydet (${chosenCount})`}</button>
+        <button data-write type="button" onClick={() => void save()} disabled={saving || chosenCount === 0}>{saving ? 'Kaydediliyor…' : `Eşlemeleri Kaydet (${chosenCount})`}</button>
       </footer>
     </DialogSurface>
   </div>, document.body)

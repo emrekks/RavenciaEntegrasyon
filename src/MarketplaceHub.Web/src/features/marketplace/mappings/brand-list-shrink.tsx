@@ -46,7 +46,7 @@ export function ShrinkCard<Shrink extends ListShrink>({ title, shrink, approvalP
           : lacksRole ? <small>Onayı yalnız sahip ya da yönetici verebilir.</small> : null}
         {approve.isError && <small role="alert">{approve.error instanceof Error ? approve.error.message : 'Onay kaydedilemedi.'}</small>}
       </div>
-      {!live && !lacksRole && <button type="button" className="secondary" disabled={approve.isPending} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Küçülmeyi Onayla'}</button>}
+      {!live && !lacksRole && <button data-write type="button" className="secondary" disabled={approve.isPending} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Küçülmeyi Onayla'}</button>}
       {live && !lacksRole && <button type="button" className="secondary" disabled={revoke.isPending} onClick={() => revoke.mutate()}>{revoke.isPending ? 'Geri Alınıyor…' : 'Onayı Geri Al'}</button>}
     </div>
   </>

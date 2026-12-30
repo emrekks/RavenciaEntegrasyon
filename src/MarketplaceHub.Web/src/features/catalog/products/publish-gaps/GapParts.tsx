@@ -89,7 +89,7 @@ export function StepSave({ hint, chosen, busy, saving, canSave, onDiscard, onSav
     <small>{hint}</small>
     {canSave && <span className="pg-actions">
       {chosen > 0 && <button type="button" className="pg-button" disabled={busy} onClick={onDiscard}>Vazgeç</button>}
-      <button type="button" className="pg-button is-primary" disabled={busy || !chosen} aria-busy={saving || undefined} onClick={onSave}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+      <button data-write type="button" className="pg-button is-primary" disabled={busy || !chosen} aria-busy={saving || undefined} onClick={onSave}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
     </span>}
   </div>
 }

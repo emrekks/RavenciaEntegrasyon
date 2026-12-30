@@ -3,7 +3,7 @@
    states its own size instead of leaning on the main-area button rules. */
 .missing-value-mapping-backdrop {
   position: fixed;
-  inset: 0;
+  inset: var(--rv-support-top, 0px) 0 0;
   /* Above the windows it opens from (1000), below the toasts (1100), so a save message is not hidden behind it (F-4). */
   z-index: calc(var(--rv-z-modal) + 50);
   display: grid;
@@ -17,7 +17,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   width: min(600px, 100%);
-  max-height: min(720px, calc(100dvh - 32px));
+  max-height: min(720px, calc(100dvh - 32px - var(--rv-support-top, 0px)));
   overflow: hidden;
   color: var(--rv-color-ink);
   background: var(--rv-color-surface);

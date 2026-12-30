@@ -84,7 +84,7 @@ export function PriceStockSendPanel({ connectionId, writesEnabled, connectionAct
     <h2>{platformName}’{suffix} Fiyat ve Stok Gönder<TitleHint label={`${platformName}’${suffix} Fiyat ve Stok Gönder`}>Fiyatı veya stoğu değişen ürünler {platformName}’{suffix} gönderilir.</TitleHint></h2>
     {closedReason && <p>{closedReason}</p>}
     <div className="n11-price-stock-send-actions">
-      <button type="button" disabled={closedReason !== null || send.isPending} title={closedReason ?? undefined} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
+      <button data-write type="button" disabled={closedReason !== null || send.isPending} title={closedReason ?? undefined} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
     </div>
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </section>
@@ -109,7 +109,7 @@ export function HepsiburadaSitPriceStockPanel({ connectionId, connectionReady }:
     <h2>Stok ve Fiyat Gönder (SIT)<TitleHint label="Stok ve Fiyat Gönder (SIT)">Hepsiburada SKU’su eşleşmiş, aktif teklifi olan ürünlerin fiyat ve stoğu SIT hesabına tek yüklemeyle gönderilir; her gönderim yeni bir yükleme açar.</TitleHint></h2>
     {!connectionReady && <p>Gönderim için bağlantı aktif veya doğrulanmış olmalı ve son bağlantı testi hatasız tamamlanmalı.</p>}
     <div className="n11-price-stock-send-actions">
-      <button type="button" disabled={!connectionReady || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Stok ve Fiyat Gönder (SIT)'}</button>
+      <button data-write type="button" disabled={!connectionReady || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Stok ve Fiyat Gönder (SIT)'}</button>
     </div>
     {jobId && <p>İşlem kimliği: <code>{jobId}</code>. <Link to="/jobs">İşlem Takibi’nde Aç</Link></p>}
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
@@ -180,7 +180,7 @@ export function N11PublishSettingsPanel({
       </label>
       <label>Hazırlık Süresi (Gün)<input type="number" min={1} max={30} value={days} onChange={event => setDays(event.target.value)} /></label>
       <div className="n11-price-stock-send-actions">
-        <button type="submit" disabled={!daysValid || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
+        <button data-write type="submit" disabled={!daysValid || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
       </div>
     </form>
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />

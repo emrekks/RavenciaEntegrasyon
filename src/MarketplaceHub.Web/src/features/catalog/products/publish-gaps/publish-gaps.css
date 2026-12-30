@@ -191,7 +191,7 @@ a.pg-thumb:hover > .rr-thumb { border-color: var(--rv-color-primary); }
 
   /* The window keeps its height while steps close and stores change, so nothing moves under the pointer. */
   @media (min-width: 761px) {
-    .bulk-publish-window:has(.publish-gaps:not(.is-ready)) { height: min(920px, calc(100dvh - 32px)); }
+    .bulk-publish-window:has(.publish-gaps:not(.is-ready)) { height: min(920px, calc(100dvh - 32px - var(--rv-support-top, 0px))); }
   }
 
   @container publish-gaps (max-width: 719px) {

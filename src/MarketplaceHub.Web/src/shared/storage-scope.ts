@@ -1,3 +1,5 @@
+import { inSupportView } from './support-view'
+
 // What one person saw in the panel (notification history, remembered tab counts) is kept in the browser under a key
 // of its tenant and user, so a colleague signing in on the same browser, or the same person in another tenant, never
 // sees it. Signing out removes it altogether, and so does the next person's sign-in after a session that ran out.
@@ -19,7 +21,8 @@ export function setStorageScope(tenantId: string | null | undefined, userId: str
   scope = next
   tenant = tenantId && userId ? tenantId : null
   hostWorkspace = tenant !== null && host
-  if (!tenant) return
+  // In a firm's panel (support view) his own keys stay: other tabs of his panel wait for his return.
+  if (!tenant || inSupportView()) return
   // A session that ran out was never signed out: what it kept for its own person goes when the next one signs in.
   clearPersonalKeys(blockedOrMissing(() => localStorage), isOfAnother)
   clearPersonalKeys(blockedOrMissing(() => sessionStorage), isOfAnother)
@@ -131,6 +134,14 @@ export function clearPersonalStorage(storage?: ClearableStorage | null) {
   if (storage !== undefined) { clearPersonalKeys(storage); return }
   clearPersonalKeys(blockedOrMissing(() => localStorage))
   clearPersonalKeys(blockedOrMissing(() => sessionStorage))
+}
+
+/** Removes what the workspace on screen kept for this person (leaving a firm's panel, shared/support-leave.ts); every other account's keys stay. */
+export function clearScopeStorage() {
+  if (!tenant) return
+  const ofThis = (key: string) => key.includes(`@${scope}`) || key.includes(`@${tenant}`)
+  clearPersonalKeys(blockedOrMissing(() => localStorage), ofThis)
+  clearPersonalKeys(blockedOrMissing(() => sessionStorage), ofThis)
 }
 
 function blockedOrMissing(read: () => Storage): ClearableStorage | null {

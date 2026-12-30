@@ -55,7 +55,7 @@ export function PttAvmRestProbeButton({ connectionId }: { connectionId: string }
   const open = result !== null || failure !== null
   const close = () => { setResult(null); setFailure(null) }
   return <>
-    <button type="button"
+    <button data-write type="button"
       className="secondary"
       disabled={
       probe.isPending

@@ -9,7 +9,7 @@ import { closeAllDismissables, useDismissable } from '../shared/hooks/useDismiss
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazyPage } from '../shared/lazy-page'
-import { api, ApiRequestError, hubApi, hubPoll, setSessionHold, setUnauthorizedHandler, setWriteTimeoutHandler, trackUserActivity, type Me } from '../shared/api'
+import { api, ApiRequestError, backgroundPollHeaders, hubApi, hubPoll, setSessionHold, setUnauthorizedHandler, setWriteTimeoutHandler, trackUserActivity, type Me } from '../shared/api'
 // The shell imports each shared component from its own file, not from the shared/components barrel: through the barrel the
 // first load carried every component it re-exports (the editors' confirm dialog, search input, sticky action bar, cargo
 // icons...), whose top-level calls kept them in the bundle. Their stylesheets stay where the barrel put them in the main CSS,
@@ -25,8 +25,6 @@ import '../shared/components/sticky-action-bar.css'
 import { UserAvatar } from '../shared/components/UserAvatar'
 import { userRoleLabels, type UserRole } from '../features/settings/user-management'
 import { RrModal } from '../shared/ui/rr-modal'
-import { SessionExpiredDialog } from './SessionExpiredDialog'
-import { MfaReminder } from './MfaReminder'
 import { NewBuildNotice } from './NewBuildNotice'
 import { Dashboard, GoogleDriveCallbackPage, SystemSettingsPage, NewProductPage, ProductDetailPage, ProductsPage, PromotionsPage, IntegrationDetailRedirect, IntegrationsPage, MappingPage, OrdersPage, UnreadableOrdersPage, UnreadableReturnsPage, QuestionsPage, ReturnDetailPage, ReturnsPage, ShipmentDetailPage, InvoiceDetailPage, InvoicesPage, JobsPage, ReportsPage } from './route-components'
 import { AdminNoticesPage, PlatformPage } from './route-components'
@@ -70,6 +68,11 @@ import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, phoneMenuLay
 import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
+import { inSupportView, onSessionChange, setSupportView, supportEndedCode } from '../shared/support-view'
+import './support-view.css'
+// Of the two lazy parts below: their places among the shell's styles stay as they were.
+import './session-expired.css'
+import './mfa-reminder.css'
 import { dropBootLook, dropReadsOfOthers, forgetSessionHint, hasSessionHint, landingPath, recordReadsFor, rememberBootLook, touchSessionHint, watchPageLayout } from '../shared/boot'
 
 // Loaded ahead when the page is idle (NotificationPanel.preload() below), so the first open does not wait for it. Always drawn as this
@@ -79,6 +82,15 @@ const NotificationPanel = lazyPage(() => import('./NotificationPanel').then(modu
 const AdminNoticePanel = lazyPage(() => import('./AdminNotices').then(module => ({ default: module.AdminNoticePanel })))
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
+// The Oturum Doldu window, loaded ahead when the page is idle (below): it opens at once when the session ends.
+const SessionExpiredDialog = lazyPage(() => import('./SessionExpiredDialog').then(module => ({ default: module.SessionExpiredDialog })))
+// Only an account without an authenticator is reminded of one.
+const MfaReminder = lazyPage(() => import('./MfaReminder').then(module => ({ default: module.MfaReminder })))
+// The way back from a firm's panel, and the other tabs' wait for it (support view).
+const supportLeave = () => import('../shared/support-leave')
+const SessionElsewhere = lazyPage(() => import('./SessionElsewhere').then(module => ({ default: module.SessionElsewhere })))
+// The strip over a firm's panel (support view): loaded for the administrator who looks at one alone.
+const SupportStrip = lazyPage(() => import('./SupportStrip').then(module => ({ default: module.SupportStrip })))
 // The sign-in screens (AuthScreens.tsx) come in their own chunk: a browser with a session never shows them. With no session
 // hint (shared/boot.ts) a sign-in is the likely answer, so their download starts with the page, alongside the session check.
 const loadAuthScreens = () => import('./AuthScreens')
@@ -95,12 +107,13 @@ const detailParents = [['/products/', 'Ürünler'], ['/returns/', 'İadeler'], [
 // cost 100-220 ms per open on a 4x slowed CPU), so every open stuttered. Only `me` and the address re-render it.
 const ShellPages = memo(function ShellPages({ me }: { me: Me }) {
   const location = useLocation()
-  return <ToastStackProvider><NewBuildNotice /><ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && <>
+  return <ToastStackProvider>{!inSupportView() && <NewBuildNotice />}<ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && <>
     <Route path="/admin" element={<PlatformPage />} /><Route path="/admin/paketler" element={<PlatformPage />} /><Route path="/admin/sunucu" element={<PlatformPage />} />
     <Route path="/admin/bildirimler" element={<AdminNoticesPage />} /></>}<Route path="*" element={<Navigate to={landingPath} replace />} /></Routes></Suspense></ErrorBoundary></ToastStackProvider>
 })
 
 function Shell({ me, held }: { me: Me; held: boolean }) {
+  const support = Boolean(me.support)
   const hostWorkspace = useIsHostWorkspace()
   const appearanceSettings = useAppearanceSettings()
   const queryClient = useQueryClient()
@@ -116,14 +129,16 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     return () => registerNotificationActorResolver(null)
   }, [actorName])
   // Every notification the bell shows is kept a week in the notification center (İşlem Takibi › Bildirimler); a
-  // read-only role only reads, so its bell stays in this browser.
-  useEffect(() => me.role?.toUpperCase() === 'READONLY' ? undefined : startNotificationCenterSink(), [me.tenantId, me.id, me.role])
+  // read-only role only reads, so its bell stays in this browser; so does the administrator's in a firm's panel (support view).
+  useEffect(() => support || me.role?.toUpperCase() === 'READONLY' ? undefined : startNotificationCenterSink(), [me.tenantId, me.id, me.role, support])
   // The iOS app: this phone's notifications and the badge on its icon follow the signed-in person (shared/native-push.ts). Signing
   // in again behind the Oturum Doldu window (held) registers the phone anew: the server knows it by the session.
-  useEffect(() => held ? undefined : withPush(push => push.keepPushCurrent()), [me.tenantId, me.id, held])
+  // In a firm's panel (support view) the phone stays registered for his own.
+  useEffect(() => held || support ? undefined : withPush(push => push.keepPushCurrent()), [me.tenantId, me.id, held, support])
   // Invitations of other workspaces (API-GUVENLIK-6), read when the workspace opens. "Sonra Karar Ver" hides the window in
   // this tab until sign-out (sessionStorage, cleared by clearPersonalStorage); a new tab or a new sign-in asks again.
-  const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
+  const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }),
+    enabled: !support, staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
   const invitationsLaterKey = scopedStorageKey('rv-invitations-later')
   const [invitationsClosed, setInvitationsClosed] = useState(() => readSessionItem(invitationsLaterKey) === '1')
   const closeInvitations = () => { writeSessionItem(invitationsLaterKey, '1'); setInvitationsClosed(true) }
@@ -293,7 +308,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => {
     // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
     // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does. Another firm has no such button.
-    const load = () => void NotificationPanel.preload().then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
+    const load = () => void SessionExpiredDialog.preload().then(() => NotificationPanel.preload()).then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
     const timer = window.setTimeout(load, 2000)
     return () => window.clearTimeout(timer)
@@ -401,7 +416,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     <aside aria-label={admin ? 'Admin Paneli menüsü' : 'Ravencia ana menüsü'} onMouseEnter={handleSidebarMouseEnter} onMouseLeave={handleSidebarMouseLeave}>
       <div className="sidebar-brand-row"><Link className="sidebar-brand-home" to={admin ? adminHome : '/dashboard'} aria-label={admin ? 'Firmalara git' : 'Genel bakışa git'}><span className="stitch-brand-mark" aria-hidden="true"><BrandSymbol /></span><span className="brand wordmark"><strong>{admin ? 'Admin Paneli' : 'Ravencia'}</strong></span></Link><button type="button" className={`sidebar-pin-toggle ${sidebarPinned ? 'is-pinned' : ''}`} aria-label={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} aria-pressed={sidebarPinned} title={sidebarPinned ? 'Menüyü daralt' : 'Menüyü sabitle'} onClick={toggleSidebarPinned}><UiIcon name="pin" size={18} /></button></div>
       <nav aria-label="Ana menü">{navigation}</nav>
-      <div className="sidebar-side-bottom"><div className="settings-nav">{systemEntries.map(entryItem)}{!admin && <button type="button" className="logout-link" aria-label="Oturumu Kapat" title="Oturumu Kapat" onClick={() => void signOut()}>{icon('logout')}<span className="logout-label">Oturumu Kapat</span></button>}</div><div className="sidebar-profile"><UserAvatar className="sidebar-avatar" name={displayName} fallback="RA" /><span className="sidebar-profile-copy"><strong>{displayName}</strong></span></div></div>
+      <div className="sidebar-side-bottom"><div className="settings-nav">{systemEntries.map(entryItem)}{!admin && !support && <button type="button" className="logout-link" aria-label="Oturumu Kapat" title="Oturumu Kapat" onClick={() => void signOut()}>{icon('logout')}<span className="logout-label">Oturumu Kapat</span></button>}</div><div className="sidebar-profile"><UserAvatar className="sidebar-avatar" name={displayName} fallback="RA" /><span className="sidebar-profile-copy"><strong>{displayName}</strong></span></div></div>
     </aside>
     <main ref={mainRef}>
       <header className={`rv-topbar${topbarHidden ? ' is-hidden' : ''}`}><div className="rv-topbar-leading"><button className="rv-mobile-menu-toggle rv-icon-button" type="button" aria-label="Ana menüyü aç" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><UiIcon name="menu" size={22} /></button>{phone && backTarget ? <div className="rv-topbar-backbar"><button type="button" className="rv-topbar-back" aria-label={backLabel(backTarget.label)} onClick={goBack}><UiIcon name="arrowLeft" size={18} /><span>{backTarget.label}</span></button><strong className="rv-topbar-back-title">{pageName}</strong></div> : <div className="rv-breadcrumb"><UiIcon name={admin ? 'shield' : 'layers'} size={16} />{admin ? <span>Admin Paneli</span> : <WorkspaceName me={me} />}<UiIcon name="chevronRight" size={14} />{parentPage && <><span>{parentPage}</span><span aria-hidden="true"><UiIcon name="chevronRight" size={14} /></span></>}<strong>{pageName}</strong></div>}</div>
@@ -420,13 +435,13 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
         <Suspense fallback={null}><WorkspaceInvitationsPrompt invitations={invitations.data} onClose={closeInvitations} onSignOut={() => void signOut()} /></Suspense>
       </ErrorBoundary> : null}
       {quickSearchOpen && <RrModal title="Hızlı Arama" size="lg" onClose={() => setQuickSearchOpen(false)}><nav className="rv-command-list" aria-label="Hızlı arama sonuçları">{quickSearchItems.map(itemOption => <Link key={itemOption.to} className="rv-command-item" to={itemOption.to} onClick={() => setQuickSearchOpen(false)}><UiIcon name={itemOption.icon} size={20} /><span><strong>{itemOption.label}</strong><small>{itemOption.description}</small></span><UiIcon name="chevronRight" size={16} /></Link>)}</nav></RrModal>}
-      <Drawer open={mobileMenuOpen && !phone} className="rv-mobile-drawer" title={admin ? 'Admin Paneli' : <BrandWordmark className="rv-drawer-logo" />} description={null} onClose={() => setMobileMenuOpen(false)}><nav className="rv-mobile-navigation" aria-label="Mobil ana menü">{navigation}<div className="rv-mobile-nav-foot">{systemEntries.map(entryItem)}{!admin && <button type="button" className="rv-mobile-logout" onClick={() => void signOut()}>{icon('logout')}<span className="nav-label">Oturumu Kapat</span></button>}</div></nav></Drawer>
-      <MfaReminder me={me} />
+      <Drawer open={mobileMenuOpen && !phone} className="rv-mobile-drawer" title={admin ? 'Admin Paneli' : <BrandWordmark className="rv-drawer-logo" />} description={null} onClose={() => setMobileMenuOpen(false)}><nav className="rv-mobile-navigation" aria-label="Mobil ana menü">{navigation}<div className="rv-mobile-nav-foot">{systemEntries.map(entryItem)}{!admin && !support && <button type="button" className="rv-mobile-logout" onClick={() => void signOut()}>{icon('logout')}<span className="nav-label">Oturumu Kapat</span></button>}</div></nav></Drawer>
+      {!support && me.twoFactorEnabled === false && <Suspense fallback={null}><MfaReminder me={me} /></Suspense>}
       <ShellPages me={me} />
     </main>
     {/* Phone: the dock, its task bar and the full-screen menu (BottomDock.tsx, bottom-nav.css); the sidebar belongs to wider screens. */}
     {phone && fullMenuShown.present && <FullScreenMenu closing={fullMenuShown.closing} groups={phoneMenuGroups} profile={{ name: displayName, role: userRoleLabels[(me.role ?? '').toUpperCase() as UserRole] ?? me.role ?? undefined, email: me.displayName ? me.email : undefined,
-      workspace: me.workspaceName ?? undefined }} onLogout={() => void signOut()} onClose={fullMenu.closeMenu} onNavigate={fullMenu.leaveTo} pathname={location.pathname} />}
+      workspace: me.workspaceName ?? undefined }} onLogout={support ? undefined : () => void signOut()} onClose={fullMenu.closeMenu} onNavigate={fullMenu.leaveTo} pathname={location.pathname} />}
     <BottomDock {...(admin ? { pages: adminDock, menu: false } : {})} menuOpen={phone && fullMenu.open} menuCount={menuPendingTotal(phoneMenuGroups, ['/orders', '/questions'])} slotCounts={{ '/orders': Math.max(0, orderNavigationCount(orderSummary.data) ?? 0), '/questions': Math.max(0, questionWaitingSummary.data?.totalCount ?? 0) }} taskActive={dock.taskActive} hasInfo={dock.hasInfo} setActionsEl={dock.setActionsEl} setStripEl={dock.setStripEl} menuSlotRef={menuSlotRef} onToggleMenu={fullMenu.open ? fullMenu.closeMenu : fullMenu.openMenu} onNavigate={fullMenu.leaveTo} />
     </div></DockContext.Provider></BackTargetContext.Provider>
 }
@@ -441,25 +456,31 @@ const isSignedOut = (error: unknown) => error instanceof ApiRequestError && erro
 
 export function App() {
   const client = useQueryClient()
+  const navigate = useNavigate()
   // The session is never restored from the reload snapshot (another tab may have signed into another tenant since), so
   // the workspace waits for this answer; restored answers of another tenant or user are dropped before it lands.
   // The person whose workspace is held behind the Oturum Doldu window (D-7); null while the session is fine.
   const heldMe = useRef<Me | null>(null)
   const me = useQuery({ queryKey: queryKeys.me(), queryFn: async ({ signal }) => {
-    const current = await api<Me>('/me', { signal })
+    const current = await readSession(signal)
     // Another tab signed this browser into another account or workspace: the window says so and the page stays behind it, with what was
     // typed into it. Nothing of the other account is drawn, and only the window's own button leaves. A session of the same person at a
     // sign-in step names no workspace: the window goes on.
     const held = heldMe.current
     if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) {
-      if (current.id !== held.id || current.tenantId) setElsewhere(true)
+      if (current.id !== held.id || current.tenantId) setElsewhere(current.support?.tenantName ?? true)
       return held
     }
     // The same without the window: the open page is never handed to the other account, it waits behind the window. A session at a
     // sign-in step of the same person (a changed password asks for the code again) names no workspace and goes on as before.
     const shown = client.getQueryData<Me>(queryKeys.me())
-    if (shown?.state === 'ACTIVE' && shown.tenantId && (current.id !== shown.id || current.tenantId && current.tenantId !== shown.tenantId)) { endSession(shown, true); return shown }
+    if (shown?.state === 'ACTIVE' && shown.tenantId && (current.id !== shown.id || current.tenantId && current.tenantId !== shown.tenantId)) {
+      if (inSupportView()) void leaveSupport(true); else endSession(shown, current.support?.tenantName ?? true)
+      return shown
+    }
     confirmQuerySnapshotScope(client, current.tenantId, current.id)
+    // A firm's answers are never written to the browser's storage.
+    if (current.support) clearQuerySnapshot()
     if (current.state === 'ACTIVE' && current.tenantId) touchSessionHint(); else forgetSessionHint()
     return current
   }, retry: false })
@@ -468,35 +489,74 @@ export function App() {
   // it used to give way to the sign-in screen, and every unsaved edit was lost.
   const [expiredMe, setExpiredMe] = useState<Me | null>(null)
   // Not ended but someone else's: the browser is signed in as another account or in another workspace.
-  const [elsewhere, setElsewhere] = useState(false)
+  // A name: the administrator opened that firm's panel in another tab (support view), and this one goes on once he returns.
+  const [elsewhere, setElsewhere] = useState<boolean | string>(false)
   // Held: no request leaves for the API (setSessionHold) until the same person has signed in again.
   const holdWorkspace = useCallback((current: Me) => { heldMe.current ??= current; setSessionHold(true); setExpiredMe(previous => previous ?? current) }, [])
   const resumeWorkspace = useCallback(() => { heldMe.current = null; setSessionHold(false); setExpiredMe(null); setElsewhere(false) }, [])
-  const endSession = useCallback((current: Me, otherAccount: boolean) => {
+  const endSession = useCallback((current: Me, otherAccount: boolean | string) => {
     // Nothing of the ended session stays in, or is written again to, this tab's reload snapshot until the next sign-in, and
     // the next load does not ask for its answers before the sign-in check.
     clearQuerySnapshot()
     forgetSessionHint()
     void client.cancelQueries({ predicate: query => query.queryKey[0] !== 'me' })
-    if (otherAccount) setElsewhere(true)
+    if (otherAccount) setElsewhere(otherAccount)
     holdWorkspace(current)
   }, [client, holdWorkspace])
+  // A firm's panel (support view) closes at once, before anything is asked: its page leaves the screen, his own session comes back and the
+  // Admin Paneli loads afresh. ownOpen: the browser is out of the firm already (another tab returned), there is nothing to end.
+  const [leaving, setLeaving] = useState<'going' | 'failed' | null>(null)
+  const leavingNow = useRef(false)
+  const leaveSupport = useCallback(async (ownOpen = false) => {
+    if (leavingNow.current) return
+    leavingNow.current = true
+    setLeaving('going')
+    try {
+      const support = await supportLeave()
+      if (!ownOpen) await support.endSupport()
+      support.loadOwnPanel()
+    } catch { leavingNow.current = false; setLeaving('failed') }
+  }, [])
+  // Who is signed in. A support session that is over is ended here once, and his own session read in its place.
+  async function readSession(signal: AbortSignal) {
+    const shown = client.getQueryData<Me>(queryKeys.me())
+    // Asked again under an open page: a poll, which keeps nobody's session alive.
+    try { return await api<Me>('/me', shown ? { signal, headers: backgroundPollHeaders } : { signal }) } catch (error) {
+      // Asked again under an open page (another tab changed hands) and the server did not answer: the page stays as it is.
+      if (shown?.tenantId && !signal.aborted && !(error instanceof ApiRequestError && error.status < 500)) return shown
+      if (shown && isSignedOut(error) && inSupportView()) { void leaveSupport(); return shown }
+      if (!(error instanceof ApiRequestError) || error.code !== supportEndedCode) throw error
+      // An open page of his own: the window behind which it waits ends the support session (SessionElsewhere).
+      if (shown?.state === 'ACTIVE' && shown.tenantId) { endSession(shown, true); return shown }
+      if (await (await supportLeave()).endSupport()) navigate(adminHome, { replace: true })
+      return api<Me>('/me', { signal })
+    }
+  }
+  useEffect(() => {
+    // Another tab entered or left a firm's panel, or the back button brought this page from the browser's memory: who is signed in now?
+    const look = () => { if (client.getQueryData(queryKeys.me())) void client.refetchQueries({ queryKey: queryKeys.me() }) }
+    const restored = (event: PageTransitionEvent) => { if (!event.persisted) return; if (leavingNow.current) void supportLeave().then(support => support.loadOwnPanel()); else look() }
+    const stop = onSessionChange(look)
+    window.addEventListener('pageshow', restored)
+    return () => { stop(); window.removeEventListener('pageshow', restored) }
+  }, [client])
   // The session read itself heard 401 (a refetch on focus): the same window, held until the person signs in again.
   const sessionReadSignedOut = me.isError && isSignedOut(me.error) && me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId)
   useEffect(() => { if (sessionReadSignedOut && me.data) holdWorkspace(me.data) }, [sessionReadSignedOut, me.data, holdWorkspace])
-  useEffect(() => setUnauthorizedHandler(otherAccount => {
+  useEffect(() => setUnauthorizedHandler((otherAccount, supportEnded) => {
+    if (inSupportView()) { void leaveSupport(otherAccount); return }
     const current = client.getQueryData<Me>(queryKeys.me())
     // A sign-in step or an invitation holds no work: the page of the account the browser is signed in as takes its place.
     if (otherAccount && !(current?.state === 'ACTIVE' && current.tenantId)) { leaveForAnotherAccount(); return }
     if (!current || current.state !== 'ACTIVE') return
     // Signed in without a workspace: there is no unfinished work to hold, so the session is read again and the sign-in form shows.
     if (!current.tenantId) { void client.invalidateQueries({ queryKey: queryKeys.me() }); return }
-    endSession(current, otherAccount)
-  }), [client, endSession])
+    endSession(current, otherAccount || supportEnded)
+  }), [client, endSession, leaveSupport])
   // A write that got no answer in 90 s may still have gone through (WEB-ALTYAPI-11): the screens read what the server
   // holds again; the write itself is never sent again by the panel.
   useEffect(() => setWriteTimeoutHandler(() => { void client.invalidateQueries({ refetchType: 'active' }) }), [client])
-  useOperationsRealtime(me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId) && !expiredMe)
+  useOperationsRealtime(me.data?.state === 'ACTIVE' && Boolean(me.data.tenantId) && !expiredMe && !leaving)
   // Key presses, clicks and scrolling mark the person as present; polls made while nobody is (see hubPoll) leave the
   // session's idle clock alone.
   useEffect(() => trackUserActivity(), [])
@@ -504,6 +564,7 @@ export function App() {
     document.addEventListener('wheel', blurNumberInputOnWheel, { capture: true })
     return () => document.removeEventListener('wheel', blurNumberInputOnWheel, { capture: true })
   }, [])
+  if (leaving) return <SupportLeaving failed={leaving === 'failed'} onRetry={() => void leaveSupport()} />
   const authPreview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('authPreview') : null
   if (authPreview === 'password') return signIn('password')
   if (authPreview === 'mfa') return signIn('mfa')
@@ -514,13 +575,17 @@ export function App() {
   // The session ended under an open workspace (a request, or the session read itself, heard 401): it stays, with the window.
   const resumeMe = expiredMe ?? (sessionReadSignedOut ? me.data ?? null : null)
   // One tree shape with and without the window, so the workspace (and every form in it) is never mounted afresh.
-  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />{expired && <SessionExpiredDialog me={current} elsewhere={elsewhere} onResumed={resumeWorkspace} />}</>
+  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />
+    {current.support && <Suspense fallback={null}><SupportStrip view={current.support} onLeave={ownOpen => void leaveSupport(ownOpen)} /></Suspense>}
+    {expired && typeof elsewhere !== 'string' && <Suspense fallback={null}><SessionExpiredDialog Window={RrModal} me={current} elsewhere={elsewhere} onResumed={resumeWorkspace} /></Suspense>}
+    {expired && elsewhere && <Suspense fallback={null}><SessionElsewhere Window={RrModal} me={current} opened={elsewhere} onOpened={setElsewhere} onResumed={resumeWorkspace} /></Suspense>}</>
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
   if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook(); takeSignOutFailure() }
   if (me.isError) return isSignedOut(me.error) ? signIn('login') : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
+  setSupportView(me.data.support)
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
   setStorageScope(me.data.tenantId, me.data.id, me.data.hostWorkspace !== false)
   setWorkspaceName(me.data.workspaceName)
@@ -533,6 +598,12 @@ export function App() {
   return workspace(me.data, false)
 }
 
+
+// In place of the firm's page while his own session comes back.
+function SupportLeaving({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return <Status title={failed ? 'Kendi Paneline Dönülemedi' : 'Kendi Paneline Dönülüyor'} detail={failed ? 'Firmanın paneli kapatıldı ama sunucuya ulaşılamadı. Bağlantını kontrol edip yeniden dene.' : 'Firmanın paneli kapatıldı.'}
+    action={failed ? <button type="button" className="rv-button rv-button-primary rv-button-md" onClick={onRetry}>Yeniden Dene</button> : undefined} />
+}
 
 // The session is neither active nor waiting for a sign-in step: the way out is a fresh sign-in.
 function LockedSession() {

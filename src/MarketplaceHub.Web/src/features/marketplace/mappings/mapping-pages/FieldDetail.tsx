@@ -72,7 +72,7 @@ export function FieldFooter({ hint, dirty = false, saving = false, onSave, onNex
     </span>
     <span className="cm-grow" />
     {onNext && <button type="button" className="secondary" onClick={onNext}>Sonraki Eksik</button>}
-    <button type="button" disabled={!save || !unsaved || busy} onClick={save}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+    <button data-write type="button" disabled={!save || !unsaved || busy} onClick={save}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
   </div>
 }
 // One marketplace field: which panel attribute feeds it, then a table of the attribute's values.

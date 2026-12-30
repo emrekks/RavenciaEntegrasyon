@@ -214,7 +214,8 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
   closing?: boolean
   groups: MenuGroup[]
   profile: MenuProfile
-  onLogout: () => void
+  /** Left out in a firm's panel (support view): the strip's own button leaves it. */
+  onLogout?: () => void
   onClose: () => void
   onNavigate: (to: string) => void
   pathname: string
@@ -284,7 +285,7 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
         <h3>{group.label}</h3>
         <div className="rv-fullmenu-list">
           {group.entries.map(row)}
-          {index === groups.length - 1 ? <button type="button" className="rv-fullmenu-row is-danger" onClick={onLogout}><UiIcon name="logout" size={20} /><span className="rv-fullmenu-name">Çıkış</span></button> : null}
+          {index === groups.length - 1 && onLogout ? <button type="button" className="rv-fullmenu-row is-danger" onClick={onLogout}><UiIcon name="logout" size={20} /><span className="rv-fullmenu-name">Çıkış</span></button> : null}
         </div>
       </section>)}
     </div>

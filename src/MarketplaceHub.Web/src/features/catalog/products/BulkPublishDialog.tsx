@@ -210,8 +210,9 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
           {!selectedCount && !result && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
           {!result && (checking || selectableIds.length > 0) && <button type="button" className="secondary" disabled={locked || checking} onClick={toggleAll}>{allSelectableSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>}
           {resumable
-            ? <button type="button" disabled={running} onClick={() => void publish(true)}>{running ? 'Kuyruğa Alınıyor…' : 'Kalanları Gönder'}</button>
-            : result && !running ? <button type="button" onClick={close}>Kapat</button> : <button type="button" disabled={running || checking || !selectedCount} onClick={() => void publish(false)}>{running ? 'Kuyruğa Alınıyor…' : 'Yayınla'}</button>}
+            ? <button data-write type="button" disabled={running} onClick={() => void publish(true)}>{running ? 'Kuyruğa Alınıyor…' : 'Kalanları Gönder'}</button>
+            : result && !running ? <button type="button" onClick={close}>Kapat</button>
+              : <button data-write type="button" disabled={running || checking || !selectedCount} onClick={() => void publish(false)}>{running ? 'Kuyruğa Alınıyor…' : 'Yayınla'}</button>}
         </footer></>}
       </DialogSurface>
       {confirmClose && <DraftLeaveDialog count={gapSummary?.unsaved} onStay={() => setConfirmClose(false)} onLeave={onClose} />}

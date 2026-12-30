@@ -1,6 +1,7 @@
 import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
 import { bootReadsVersion, isBootRead } from './boot-reads'
 import { currentStorageScope } from './storage-scope'
+import { inSupportView } from './support-view'
 
 // The first load (F5, a new tab): index.html runs a small script before the first paint (its text is hashed in the
 // Content-Security-Policy of both Caddyfiles; boot-script.test.ts keeps the three in step). It
@@ -27,7 +28,8 @@ const rememberedSessionMs = 7 * 24 * 60 * 60_000
 const earlyAnswerMs = 15_000
 
 // A read is null when the sign-in check did not answer 200 (it was not sent) or the read itself failed.
-type BootState = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response | null> | undefined>; vars?: string[] }
+// owner: whose reads were asked for, named to the server too (X-Screen-Account), so a session swapped meanwhile answers none of them.
+type BootState = { at: number; owner?: string | null; me?: Promise<Response>; reads: Record<string, Promise<Response | null> | undefined>; vars?: string[] }
 const bootState = () => (typeof window === 'undefined' ? undefined : (window as { __rvBoot?: BootState }).__rvBoot)
 
 /** True while this browser holds a session that may still be valid: the boot script asked for its answers. */
@@ -64,6 +66,8 @@ export function dropBootLook() {
 
 /** The theme, colours and font the panel shows now (CSS variables on <html>), for the next load's first paint. */
 export function rememberBootLook(theme: string, variables: Record<string, string>) {
+  // A firm's panel looked at (support view) is not this person's own look.
+  if (inSupportView()) return
   const text = JSON.stringify({ theme, vars: variables })
   if (readStoredItem(bootLookKey) !== text) writeStoredItem(bootLookKey, text)
 }
@@ -77,6 +81,8 @@ export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Pro
   const state = bootState()
   if (!state) return null
   const isMe = url === '/api/v1/auth/me'
+  // The browser changed hands between the reads and the sign-in check (another tab entered or left a firm's panel): they are not this screen's.
+  if (!isMe && state.owner && state.owner !== currentStorageScope()) return null
   const early = isMe ? state.me : state.reads[url]
   if (!early) return null
   if (isMe) state.me = undefined
@@ -126,7 +132,8 @@ export function recordReadsFor(opened: string, now = Date.now()) {
   const address = openedAddress(opened)
   if (recording?.address === address && now <= recording.until) return
   finishRecording()
-  if (personalQuery.test(address)) return
+  // Nothing is asked ahead for a firm's panel looked at (support view): the next load may be his own.
+  if (personalQuery.test(address) || inSupportView()) return
   recording = { address, owner: currentStorageScope(), until: now + recordWindowMs, urls: [] }
   recordTimer = setTimeout(finishRecording, recordWindowMs)
 }

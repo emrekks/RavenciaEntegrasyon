@@ -319,7 +319,7 @@
 
 /* Value editor and category scope popups */
 .app-shell.stitch-shell main .panel-attribute-modal { background: rgb(5 6 12 / 55%); backdrop-filter: none; }
-.app-shell.stitch-shell main .panel-attribute-modal-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden;
+.app-shell.stitch-shell main .panel-attribute-modal-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 48px - var(--rv-support-top, 0px)); padding: 0; overflow: hidden;
   background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-modal, 0 16px 40px rgb(0 0 0 / 24%)); }
 .app-shell.stitch-shell main .panel-attribute-modal-card > header { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 20px 24px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .panel-attribute-modal-card > header > div { display: grid; flex: 1; gap: 4px; min-width: 0; }

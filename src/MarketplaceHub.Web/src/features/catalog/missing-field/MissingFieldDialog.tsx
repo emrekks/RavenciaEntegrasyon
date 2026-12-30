@@ -98,7 +98,7 @@ export function MissingFieldDialog({ field, label, models, need, requirement: gi
     foot={<>
       <span className="rr-note">{note}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={saving}>Vazgeç</button>
-      <button type="submit" form="missing-field-form" className="rr-btn rr-primary" disabled={saving || failedToLoad || !entries.length}>
+      <button data-write type="submit" form="missing-field-form" className="rr-btn rr-primary" disabled={saving || failedToLoad || !entries.length}>
         {saving ? 'Kaydediliyor…' : open.length > 1 ? `Kaydet (${count(entries.length)})` : 'Kaydet'}
       </button>
     </>}>

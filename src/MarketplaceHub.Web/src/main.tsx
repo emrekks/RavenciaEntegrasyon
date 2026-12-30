@@ -19,6 +19,7 @@ import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snaps
 import { hasSessionHint } from './shared/boot'
 import { preloadRoute } from './app/route-components'
 import { installNativeLinkHandling } from './shared/native-windows'
+import { inSupportView } from './shared/support-view'
 import { withPush } from './shared/native-push-device'
 
 // A load of an address while this browser holds a session: that screen's code is asked for at once, alongside the sign-in
@@ -64,5 +65,6 @@ persistQuerySnapshot(queryClient)
 const router = createBrowserRouter([{ path: '*', element: <ErrorBoundary title="Panel Açılamadı"><App /></ErrorBoundary> }])
 installNativeLinkHandling(path => void router.navigate(path))
 // The shell keeps a tap until this listens for it, so the code may load after the first screen.
-withPush(push => push.installPushNavigation(path => void router.navigate(path)))
+// A tapped notification is of his own panel: it opens nothing in a firm's panel (support view).
+withPush(push => push.installPushNavigation(path => { if (!inSupportView()) void router.navigate(path) }))
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>)

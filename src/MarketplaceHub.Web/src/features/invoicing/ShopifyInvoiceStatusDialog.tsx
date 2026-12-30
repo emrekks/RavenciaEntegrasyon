@@ -57,7 +57,7 @@ export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualI
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose} disabled={update.isPending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button>
     </>
   }>
     <label className="rr-fld"
