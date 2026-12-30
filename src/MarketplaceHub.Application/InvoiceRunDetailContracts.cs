@@ -22,8 +22,13 @@ public static class InvoiceRunOutcomes
     public const string BuyerRejected = "BUYER_REJECTED";
     public const string AdjustmentRequired = "ADJUSTMENT_REQUIRED";
     public const string Cancelling = "CANCELLING";
+    public const string CancellationRejected = "CANCELLATION_REJECTED";
     public const string Cancelled = "CANCELLED";
     public const string Withdrawn = "WITHDRAWN";
+    /// <summary>The record was set aside and the order's invoice is a document added by hand (Manuel Fatura Ekle).</summary>
+    public const string ManualDocument = "MANUAL_DOCUMENT";
+    /// <summary>Not issued, and the order needs none now (InvoiceNoInvoiceDuePolicy).</summary>
+    public const string NoInvoiceDue = "NO_INVOICE_DUE";
     public const string DeliveryUnconfirmed = "DELIVERY_UNCONFIRMED";
     public const string Unknown = "UNKNOWN";
 
@@ -34,7 +39,8 @@ public static class InvoiceRunOutcomes
     public static string Of(InvoiceRunState state, InvoiceStatus? status, string? lastErrorCode) => status switch
     {
         InvoiceStatus.Cancelled => Cancelled,
-        InvoiceStatus.CancellationPending or InvoiceStatus.CancellationRejected => Cancelling,
+        InvoiceStatus.CancellationPending => Cancelling,
+        InvoiceStatus.CancellationRejected => CancellationRejected,
         InvoiceStatus.AdjustmentRequired => AdjustmentRequired,
         { } known when InvoiceProblemNoticePolicy.IsBuyerRejected(known, lastErrorCode) => BuyerRejected,
         _ => state switch
@@ -58,8 +64,18 @@ public static class InvoiceRunOutcomes
             ("Faturanın E-Faturam'da olmadığını siz onayladınız; sipariş şu an faturasız.", "Faturalar sayfasında önizlemeyi onaylayarak faturayı yeniden kesin."),
         NotIssued => ("Fatura kesilmedi; sipariş şu an faturasız.", "Faturalar sayfasında inceleyin."),
         Withdrawn => ("Fatura kaydı iptal edildi; sipariş şu an faturasız.", "Fatura gerekiyorsa Faturalar sayfasından yeniden kesin."),
+        CancellationRejected => ("E-Faturam faturanın iptal isteğini reddetti; fatura geçerliliğini koruyor.",
+            "Fatura ayrıntısındaki E-Arşiv İptalini Yeniden İste ile yeniden isteyin ya da iade faturasını E-Faturam portalında düzenleyin."),
         DeliveryUnconfirmed => ("Fatura kesildi; pazaryerine iletildiği doğrulanamadı.", "Pazaryerinin satıcı panelinde faturaya bakın; yeni fatura kesilmez."),
         Unknown => ("Fatura işlemi sonuçlanmadı; kesilip kesilmediği bilinmiyor.", "E-Faturam portalında ve Faturalar sayfasında inceleyin."),
+        _ => null
+    };
+
+    /// <summary>Why nothing is left to do for an invoice that was not issued, or was set aside.</summary>
+    public static string? Settled(string outcome, NoInvoiceDueKind due) => outcome switch
+    {
+        ManualDocument => "Panelin fatura kaydı kenara alındı; siparişin faturası artık elle eklenen belge.",
+        NoInvoiceDue => due == NoInvoiceDueKind.Returned ? "Siparişin bütün ürünleri iade edildi; fatura kesilmedi, kesilmesi de gerekmiyor." : "Siparişin bütün ürünleri iptal edildi; fatura kesilmedi, kesilmesi de gerekmiyor.",
         _ => null
     };
 }

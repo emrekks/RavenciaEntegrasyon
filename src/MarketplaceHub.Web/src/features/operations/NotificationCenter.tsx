@@ -46,9 +46,9 @@ function centerBody(row: CenterNotification) {
 function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNotification; expanded: boolean; onToggle: () => void; onOpen: (href: string) => void; onRead: () => void }) {
   const [allItems, setAllItems] = useState(false)
   const card = useMemo(() => centerNotificationCard(row), [row])
-  // By the row's own key: a notice the server wrote carries no card. The run's records say its result themselves.
+  // By the row's own key: a notice the server wrote carries no card.
   const runId = noticeRunId(row.clientKey)
-  const facts = expanded && card ? describeNotification(card).filter(fact => !runId || (fact.label !== 'Sonuç' && fact.label !== 'Etkilenen Kayıt')) : []
+  const facts = expanded && card ? describeNotification(card) : []
   const itemList = card ? notificationItemGroups(card, allItems ? Infinity : undefined) : { total: 0, groups: [], more: 0 }
   const stored = expanded && itemList.total > 1 ? <ul className="ncl-items">
       {itemList.groups.map(group => <li key={group.key}>

@@ -37,6 +37,11 @@ describe('the records of a bulk run', () => {
     expect(rows[1].facts.map(fact => fact.label)).not.toContain('Ne Yapmalı')
   })
 
+  it('asks for nothing where no invoice of the panel is due any more, and to check a refused cancellation', () => {
+    const rows = runRows(detail(['MANUAL_DOCUMENT', 'NO_INVOICE_DUE', 'CANCELLATION_REJECTED', 'ADJUSTMENT_REQUIRED'].map((outcome, index) => item(String(index), { invoice: invoice({ outcome }) }))))
+    expect(rows.map(row => [row.group, row.result])).toEqual([['check', 'İptal Reddedildi'], ['check', 'Düzeltme Gerekli'], ['closed', 'Manuel Fatura Eklendi'], ['closed', 'Fatura Gerekmiyor']])
+  })
+
   it('names a return decision and leads to its return; no job left, no link to it', () => {
     const rows = runRows(detail([item('1'), item('2', { status: 'FAILED', message: 'İade artık karar beklemiyor.', jobId: null })], 'RETURN_BULK_APPROVE'))
     expect(rows.map(row => [row.group, row.result, row.amount])).toEqual([['failed', 'Tamamlanamadı', null], ['done', 'Kabul Edildi', null]])

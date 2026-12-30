@@ -1,46 +1,48 @@
 /* The records of a bulk run in its opened notice (RunResults.tsx), in the bell and in İşlem Takibi › Bildirimler: tabs with counts, one
-   52 px row per record, its Ayrıntı under the pressed one. Controls 36 px (44 px on phones), radii 7 / 12; never wider than 560 px. The class is written twice for the
-   controls: inside `main` the shared button and logo rules would win otherwise. */
-.rv-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; max-width: 560px; }
-.rv-run-note { margin: 0; color: var(--rv-color-muted); font-size: 12.5px; line-height: 1.5; }
-.rv-run-note.is-settled { color: var(--rv-color-accent); }
-.rv-run-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.rv-run.rv-run .rv-run-tabs > button { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 36px; min-height: 0; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px;
-  font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.rv-run-tabs > button > b { color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.rv-run-tabs > button.is-failed > b { color: var(--rv-color-danger); }
-.rv-run-tabs > button.is-check > b { color: var(--rv-color-warning); }
-.rv-run-tabs > button.is-done > b { color: var(--rv-color-accent); }
-.rv-run.rv-run .rv-run-tabs > button:hover { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
-.rv-run.rv-run .rv-run-tabs > button[aria-pressed="true"] { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); border-color: var(--rv-color-primary); }
+   52 px row per record, its Ayrıntı under the pressed one. Controls 36 px (44 px on phones), radii 7 / 12; never wider than 560 px.
+   İşlem Takibi's shared button rule is answered in features/operations/notification-center.css. */
+@layer features {
+  .rv-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; max-width: 560px; }
+  .rv-run-note { margin: 0; color: var(--rv-color-muted); font-size: 12.5px; line-height: 1.5; }
+  .rv-run-note.is-settled { color: var(--rv-color-accent); }
+  .rv-run-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rv-run .rv-run-tabs > button { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 36px; min-height: 0; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px;
+    font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .rv-run-tabs > button > b { color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rv-run-tabs > button.is-failed > b { color: var(--rv-color-danger); }
+  .rv-run-tabs > button.is-check > b { color: var(--rv-color-warning); }
+  .rv-run-tabs > button.is-done > b { color: var(--rv-color-accent); }
+  .rv-run .rv-run-tabs > button:hover { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
+  .rv-run .rv-run-tabs > button[aria-pressed="true"] { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); border-color: var(--rv-color-primary); }
 
-.rv-run-rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; list-style: none; }
-.rv-run-rows > li + li { border-top: 1px solid var(--rv-color-border); }
-.rv-run.rv-run .rv-run-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; height: auto; min-height: 52px; margin: 0; padding: 6px 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 0; font: inherit; text-align: left; }
-button.rv-run-row { cursor: pointer; }
-.rv-run.rv-run button.rv-run-row:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
-.rv-run.rv-run .rv-run-row > .platform-square-mark { flex: none; width: 28px; height: 28px; overflow: hidden; border-radius: 7px; }
-.rv-run-row-words { display: grid; flex: 1; min-width: 0; font-size: 12px; line-height: 17px; }
-.rv-run-row-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rv-run-row-words > b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.rv-run-row-words > .is-failed { color: var(--rv-color-danger); }
-.rv-run-row-words > .is-check { color: var(--rv-color-warning); }
-.rv-run-row-words > .is-done { color: var(--rv-color-accent); }
-.rv-run-row-words > :is(.is-running, .is-closed) { color: var(--rv-color-muted); }
-.rv-run-row-amount { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rv-run-row > .ui-icon { flex: none; color: var(--rv-color-subtle); transition: transform .15s; }
-.rv-run-row[aria-expanded="true"] > .ui-icon { transform: rotate(180deg); }
-.rv-run-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 10px 10px 48px; }
-.rv-run .rv-run-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; font-size: 12.5px; line-height: 1.5; }
-.rv-run .rv-run-facts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: baseline; }
-.rv-run .rv-run-facts dt { color: var(--rv-color-subtle); font-size: 12px; }
-.rv-run .rv-run-facts dd { margin: 0; color: var(--rv-color-ink); overflow-wrap: anywhere; }
-.rv-run-links { display: flex; flex-wrap: wrap; gap: 6px; }
-.rv-run.rv-run :is(.rv-run-links > button, .rv-run-all) { width: auto; height: 36px; min-height: 0; padding: 0 10px; color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); border: 0; border-radius: 7px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.rv-run.rv-run :is(.rv-run-links > button, .rv-run-all):hover { background: color-mix(in srgb, var(--rv-color-primary) 26%, transparent); }
-.rv-run button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
-@media (prefers-reduced-motion: reduce) { .rv-run-row > .ui-icon { transition: none; } }
-@media (max-width: 760px) {
-  .rv-run.rv-run :is(.rv-run-tabs > button, .rv-run-links > button, .rv-run-all) { height: 44px; }
-  .rv-run-more { padding-left: 10px; }
+  .rv-run-rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; list-style: none; }
+  .rv-run-rows > li + li { border-top: 1px solid var(--rv-color-border); }
+  .rv-run .rv-run-row { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; height: auto; min-height: 52px; margin: 0; padding: 6px 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 0; font: inherit; text-align: left; }
+  button.rv-run-row { cursor: pointer; }
+  .rv-run button.rv-run-row:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+  .rv-run .rv-run-row > .platform-square-mark { flex: none; width: 28px; height: 28px; overflow: hidden; border-radius: 7px; }
+  .rv-run-row-words { display: grid; flex: 1; min-width: 0; font-size: 12px; line-height: 17px; }
+  .rv-run-row-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rv-run-row-words > b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rv-run-row-words > .is-failed { color: var(--rv-color-danger); }
+  .rv-run-row-words > .is-check { color: var(--rv-color-warning); }
+  .rv-run-row-words > .is-done { color: var(--rv-color-accent); }
+  .rv-run-row-words > :is(.is-running, .is-closed) { color: var(--rv-color-muted); }
+  .rv-run-row-amount { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rv-run-row > .ui-icon { flex: none; color: var(--rv-color-subtle); transition: transform .15s; }
+  .rv-run-row[aria-expanded="true"] > .ui-icon { transform: rotate(180deg); }
+  .rv-run-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 10px 10px 48px; }
+  .rv-run-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.5; }
+  .rv-run-facts > li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+  .rv-run-facts > li > :first-child { color: var(--rv-color-subtle); font-size: 12px; }
+  .rv-run-facts > li > :last-child { margin: 0; color: var(--rv-color-ink); overflow-wrap: anywhere; }
+  .rv-run-links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rv-run :is(.rv-run-links > button, .rv-run-all) { width: auto; height: 36px; min-height: 0; padding: 0 10px; color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); border: 0; border-radius: 7px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .rv-run :is(.rv-run-links > button, .rv-run-all):hover { background: color-mix(in srgb, var(--rv-color-primary) 26%, transparent); }
+  .rv-run button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
+  @media (prefers-reduced-motion: reduce) { .rv-run-row > .ui-icon { transition: none; } }
+  @media (max-width: 760px) {
+    .rv-run :is(.rv-run-tabs > button, .rv-run-links > button, .rv-run-all) { height: 44px; }
+    .rv-run-more { padding-left: 10px; }
+  }
 }

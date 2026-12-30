@@ -16,14 +16,15 @@ export type RunRow = {
 
 /** The tabs in the order the rows come: what waits for the owner first. */
 export const runGroups: readonly { group: RunGroup; label: string }[] = [
-  { group: 'failed', label: 'Başarısız' }, { group: 'check', label: 'Kontrol Gerekli' }, { group: 'running', label: 'Sürüyor' }, { group: 'closed', label: 'Kapatıldı' }, { group: 'done', label: 'Başarılı' }
+  { group: 'failed', label: 'Başarısız' }, { group: 'check', label: 'Kontrol Gerekli' }, { group: 'running', label: 'Sürüyor' }, { group: 'closed', label: 'Kapanan' }, { group: 'done', label: 'Başarılı' }
 ]
 
 // InvoiceRunOutcomes on the server; an outcome this build does not know is one to look at, never a success.
 const invoiceOutcomes: Record<string, [RunGroup, string]> = {
   ISSUING: ['running', 'Kesiliyor'], AWAITING_PROVIDER: ['running', 'E-Faturam Onayı Bekleniyor'], DELIVERING: ['running', 'Pazaryerine İletiliyor'], DELIVERED: ['done', 'Kesildi ve İletildi'],
-  NOT_ISSUED: ['failed', 'Kesilmedi'], ISSUED_NOT_DELIVERED: ['failed', 'Kesildi, İletilemedi'], BUYER_REJECTED: ['check', 'Alıcı Reddetti'], ADJUSTMENT_REQUIRED: ['check', 'İade Faturası Gerekiyor'],
-  CANCELLING: ['check', 'İptal Sonucu Bekleniyor'], CANCELLED: ['closed', 'Fatura İptal Edildi'], WITHDRAWN: ['check', 'Kayıt İptal Edildi'], DELIVERY_UNCONFIRMED: ['check', 'Kesildi, İletim Doğrulanmadı'],
+  NOT_ISSUED: ['failed', 'Kesilmedi'], ISSUED_NOT_DELIVERED: ['failed', 'Kesildi, İletilemedi'], BUYER_REJECTED: ['check', 'Alıcı Reddetti'], ADJUSTMENT_REQUIRED: ['check', 'Düzeltme Gerekli'],
+  CANCELLING: ['check', 'İptal Sonucu Bekleniyor'], CANCELLATION_REJECTED: ['check', 'İptal Reddedildi'], CANCELLED: ['closed', 'Fatura İptal Edildi'],
+  MANUAL_DOCUMENT: ['closed', 'Manuel Fatura Eklendi'], NO_INVOICE_DUE: ['closed', 'Fatura Gerekmiyor'], WITHDRAWN: ['check', 'Kayıt İptal Edildi'], DELIVERY_UNCONFIRMED: ['check', 'Kesildi, İletim Doğrulanmadı'],
   UNKNOWN: ['check', 'Sonucu Belirsiz']
 }
 const returnStatuses: Record<string, [RunGroup, string]> = {

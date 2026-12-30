@@ -73,11 +73,10 @@ export function NotificationDetail({ notification, onOpen }: { notification: App
   const lead = facts.find(fact => fact.label === 'Açıklama')
   const job = facts.find(fact => fact.label === 'İlgili İş')
   const small = facts.filter(fact => smallFacts.has(fact.label))
-  const rows = facts.filter(fact => fact !== records && fact !== lead && fact !== job && !small.includes(fact) && !(runId && fact.label === 'Sonuç'))
+  const rows = facts.filter(fact => fact !== records && fact !== lead && fact !== job && !small.includes(fact))
   const details = notification.details ?? []
-  return <div className="rv-notification-detail">
-    {notification.report && <div className="rv-notification-report"><ToastReportView report={notification.report} /></div>}
-    {lead && <p className="rv-notification-lead">{lead.value}</p>}
+  // What the notice itself keeps; a bulk run's records are read as they stand now and take its place.
+  const stored = <>
     {(rows.length > 0 || details.length > 0) && <dl>
       {rows.map(fact => <div key={fact.label} className={fact.stockReturns ? 'is-list' : undefined}>
         <dt>{fact.label}</dt>
@@ -87,9 +86,12 @@ export function NotificationDetail({ notification, onOpen }: { notification: App
       </div>)}
       {details.map((detail, index) => <div key={`${detail.label}:${index}`}><dt>{detail.label}</dt><dd className={detail.tone ? `is-${detail.tone}` : undefined}>{detail.value}</dd></div>)}
     </dl>}
-    {runId
-      ? <Suspense fallback={null}><RunResults runId={runId} onOpen={onOpen} fallback={<StoredRecords notification={notification} heading={records?.value} onOpen={onOpen} />} /></Suspense>
-      : <StoredRecords notification={notification} heading={records?.value} onOpen={onOpen} />}
+    <StoredRecords notification={notification} heading={records?.value} onOpen={onOpen} />
+  </>
+  return <div className="rv-notification-detail">
+    {notification.report && <div className="rv-notification-report"><ToastReportView report={notification.report} /></div>}
+    {lead && <p className="rv-notification-lead">{lead.value}</p>}
+    {runId ? <Suspense fallback={null}><RunResults runId={runId} onOpen={onOpen} fallback={stored} /></Suspense> : stored}
     {small.length > 0 && <dl className="rv-notification-small-facts">
       {small.map(fact => <div key={fact.label} className={fact.label === 'Zaman' ? 'is-wide' : undefined}><dt>{fact.label}</dt><dd title={fact.value}>{fact.value}</dd></div>)}
     </dl>}

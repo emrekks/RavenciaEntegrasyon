@@ -140,6 +140,7 @@ public sealed class InvoiceRunPolicyTests
     [InlineData(InvoiceRunState.Delivered, InvoiceStatus.Completed, null, InvoiceRunOutcomes.Delivered)]
     [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.Cancelled, null, InvoiceRunOutcomes.Cancelled)]
     [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.CancellationPending, null, InvoiceRunOutcomes.Cancelling)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.CancellationRejected, null, InvoiceRunOutcomes.CancellationRejected)]
     [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.AdjustmentRequired, null, InvoiceRunOutcomes.AdjustmentRequired)]
     [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.MarketplaceFailed, "TEST_REFUSED", InvoiceRunOutcomes.IssuedNotDelivered)]
     [InlineData(InvoiceRunState.NotIssued, InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", InvoiceRunOutcomes.NotIssued)]

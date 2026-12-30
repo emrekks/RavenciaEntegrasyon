@@ -18,7 +18,7 @@ function Result({ row, open, single, onToggle, onOpen }: { row: RunRow; open: bo
   return <li className={open ? 'is-open' : undefined}>
     {single ? <div className="rv-run-row">{head}</div> : <button type="button" className="rv-run-row" aria-expanded={open} onClick={onToggle}>{head}<UiIcon name="chevronDown" size={14} /></button>}
     {open && <div className="rv-run-more">
-      {row.facts.length > 0 && <dl className="rv-run-facts">{row.facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
+      {row.facts.length > 0 && <ul className="rv-run-facts">{row.facts.map(fact => <li key={fact.label}><span>{fact.label}</span><span>{fact.value}</span></li>)}</ul>}
       <div className="rv-run-links">{row.links.map(link => <button key={link.label} type="button" onClick={() => onOpen(link.href)}>{link.label}</button>)}</div>
     </div>}
   </li>

@@ -24,6 +24,7 @@ internal static class InvoiceRunDetails
             .Select(invoice => new
             {
                 invoice.Id,
+                invoice.OrderId,
                 invoice.Status,
                 invoice.InvoiceType,
                 invoice.LastErrorCode,
@@ -35,10 +36,18 @@ internal static class InvoiceRunDetails
                 invoice.Currency,
                 invoice.InvoiceNumber,
                 invoice.IssuedAt,
-                MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == tenantId && attempt.InvoiceId == invoice.Id)
+                MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == tenantId && attempt.InvoiceId == invoice.Id),
+                // Set aside, and the order holds a document added by hand: nothing of the panel's own is due any more.
+                ManualDocument = (invoice.SequencePurpose == "REPLACED" || invoice.Status == InvoiceStatus.CancelledLocal)
+                    && db.ManualOrderInvoiceDocuments.Any(document => document.TenantId == tenantId && document.OrderId == invoice.OrderId && document.Status == "ACTIVE"),
+                // The Faturalar row's own rule for "Eski Faturayı Kullan" (InvoiceWorkspaceReader): the old invoice is still the one found.
+                OldInvoiceFound = db.Invoices.Any(old => old.TenantId == tenantId && old.OrderId == invoice.OrderId && old.SequencePurpose == "REPLACED"
+                    && old.Status == InvoiceStatus.ManualReview && old.LastErrorCode == InvoiceReplacedDraftRead.FoundCode)
             }).ToDictionaryAsync(invoice => invoice.Id, cancellationToken);
         var marks = (await db.InvoiceReviewMarks.AsNoTracking().Where(mark => mark.TenantId == tenantId && mark.InvoiceId != null && ids.Contains(mark.InvoiceId.Value))
             .Select(mark => new { mark.InvoiceId, mark.ReasonKey, mark.MarkedAt }).ToListAsync(cancellationToken)).ToLookup(mark => mark.InvoiceId!.Value);
+
+        var due = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [.. invoices.Values.Select(invoice => invoice.OrderId).Distinct()], cancellationToken);
 
         return items.ToDictionary(item => item.Id, item =>
         {
@@ -52,25 +61,35 @@ internal static class InvoiceRunDetails
                 return new Row(new(InvoiceRunOutcomes.Unknown, false, command.DeliveryOnly, null, null, null, null, gone?.Reason, gone?.NextStep, null, null), pressed?.Id);
             }
             var problem = InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.MayHaveIssued);
-            var state = InvoiceRunPolicy.Read(invoice.Status, invoice.LastErrorCode, problem, own.Any(IsOpen), item.CreatedAt, invoice.UpdatedAt, now);
-            var outcome = InvoiceRunOutcomes.Of(state, invoice.Status, invoice.LastErrorCode);
+            // The run closes at its age limit; a try of today on an old run is still a try of today.
+            var openJob = own.Any(IsOpen);
+            var state = InvoiceRunPolicy.Read(invoice.Status, invoice.LastErrorCode, problem, openJob, openJob ? now : item.CreatedAt, invoice.UpdatedAt, now);
+            var kind = due.GetValueOrDefault(invoice.OrderId);
+            var outcome = InvoiceRunOutcomes.Of(state, invoice.Status, invoice.LastErrorCode) switch
+            {
+                _ when invoice.ManualDocument => InvoiceRunOutcomes.ManualDocument,
+                InvoiceRunOutcomes.NotIssued or InvoiceRunOutcomes.Withdrawn when kind != NoInvoiceDueKind.None => InvoiceRunOutcomes.NoInvoiceDue,
+                var plain => plain
+            };
             var done = outcome == InvoiceRunOutcomes.Delivered;
             // An invoice that is still going has no problem to explain yet, whatever its last try answered.
-            var (reason, nextStep) = InvoiceRunPolicy.HasEnded(state) ? Explain(outcome, problem, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.MayHaveIssued, invoice.InvoiceType) : (null, null);
+            var (reason, nextStep) = InvoiceRunOutcomes.Settled(outcome, kind) is { } settled ? (settled, null) : InvoiceRunPolicy.HasEnded(state) ? Explain(outcome, problem, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.MayHaveIssued,
+                invoice.OldInvoiceFound && !invoice.MayHaveIssued, invoice.InvoiceType) : (null, null);
             var settledLater = done && !BackgroundRunItemStatuses.IsOpen(item.Status) && item.Status != BackgroundRunItemStatuses.Succeeded;
             var markKey = problem is { } marked ? InvoiceReviewPolicy.ReasonKey(InvoiceProblemNoticePolicy.StateCode(marked), invoice.LastErrorCode) : null;
             var mark = markKey is null ? null : marks[invoice.Id].FirstOrDefault(x => x.ReasonKey == markKey || x.ReasonKey == markKey + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix);
-            return new Row(new(outcome, settledLater, command.DeliveryOnly, invoice.PayableTotal, invoice.Currency, invoice.InvoiceNumber, invoice.IssuedAt, reason, nextStep,
+            return new Row(new(outcome, settledLater, command.DeliveryOnly, invoice.PayableTotal, invoice.Currency, invoice.ManualDocument ? null : invoice.InvoiceNumber, invoice.ManualDocument ? null : invoice.IssuedAt, reason, nextStep,
                 settledLater ? FirstReason(pressed?.LastErrorCode) : null, mark?.MarkedAt), JobToOpen(own, pressed, done, command.DeliveryOnly)?.Id);
         });
     }
 
-    private static (string? Reason, string? NextStep) Explain(string outcome, InvoiceProblemNoticePolicy.State? problem, InvoiceStatus status, string? lastErrorCode, string? externalReference, bool mayHaveIssued, string invoiceType)
+    private static (string? Reason, string? NextStep) Explain(string outcome, InvoiceProblemNoticePolicy.State? problem, InvoiceStatus status, string? lastErrorCode, string? externalReference, bool mayHaveIssued,
+        bool canUseOldInvoice, string invoiceType)
     {
-        if (problem is { } state && outcome is not (InvoiceRunOutcomes.Cancelled or InvoiceRunOutcomes.Cancelling))
+        if (problem is { } state && outcome is not (InvoiceRunOutcomes.Cancelled or InvoiceRunOutcomes.Cancelling or InvoiceRunOutcomes.CancellationRejected))
         {
             var (why, next) = InvoiceReviewReasonTexts.Problem(state, status, lastErrorCode, externalReference, InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode),
-                canUseOldInvoice: !mayHaveIssued, newInvoiceMayExist: mayHaveIssued, invoiceType);
+                canUseOldInvoice, newInvoiceMayExist: mayHaveIssued, invoiceType);
             return (why, NoticeTurkish.Capitalize(next));
         }
         return InvoiceRunOutcomes.Plain(outcome, lastErrorCode) is { } plain ? (plain.Reason, plain.NextStep) : (null, null);
@@ -106,7 +125,8 @@ internal static class InvoiceRunDetails
         return rows.Select(row => (Invoice: InvoiceRuns.InvoiceOf(row.PayloadJson), row.Job)).Where(row => row.Invoice is not null).ToLookup(row => row.Invoice!.Value, row => row.Job);
     }
 
-    // The order's invoice of today: a draft set aside or cancelled in the panel gave its place to a newer one, which is what the order has.
+    // The order's invoice of today: a record set aside or cancelled in the panel gave its place to another, which is what the order has: a newer draft, or
+    // the older invoice found at E-Faturam and taken back ("Eski Faturayı Kullan"). A draft of today carries no package.
     private static async Task<Dictionary<Guid, Guid>> CurrentInvoicesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<BackgroundRunItem> items, CancellationToken cancellationToken)
     {
         var subjects = items.Select(item => item.SubjectId).Distinct().ToArray();
@@ -115,12 +135,12 @@ internal static class InvoiceRunDetails
             .Select(old => new
             {
                 old.Id,
-                Newer = db.Invoices.Where(x => x.TenantId == tenantId && x.OrderId == old.OrderId && x.PackageId == old.PackageId && x.Id != old.Id && x.SequencePurpose == "SALE" && x.OriginalInvoiceId == null
-                    && x.Status != InvoiceStatus.CancelledLocal && x.CreatedAt >= old.CreatedAt).OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefault()
+                Current = db.Invoices.Where(x => x.TenantId == tenantId && x.OrderId == old.OrderId && (x.PackageId == old.PackageId || x.PackageId == null) && x.Id != old.Id && x.SequencePurpose == "SALE" && x.OriginalInvoiceId == null
+                    && x.Status != InvoiceStatus.CancelledLocal).OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefault()
             }).ToListAsync(cancellationToken);
         var current = subjects.ToDictionary(id => id);
         foreach (var row in replaced)
-            if (row.Newer is { } newer) current[row.Id] = newer;
+            if (row.Current is { } taken) current[row.Id] = taken;
         return current;
     }
 }
