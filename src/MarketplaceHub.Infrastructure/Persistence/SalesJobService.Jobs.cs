@@ -452,6 +452,7 @@ internal sealed partial class SalesJobService
         }
 
         var job = NewJob(tenantId, connectionId, type, recurringRead ? $"{dedup}:{timeProvider.GetUtcNow().ToUnixTimeMilliseconds()}" : dedup, payload, correlationId);
+        if (type == MarketplaceJobTypes.QuestionSync) job.Priority = JobPriorityPolicy.ForRead(type, await HostWorkspace.IsAnotherAsync(db, tenantId, cancellationToken), userInitiated: true);
         EnsureTargetedOrderReadRetryBudget(job, type, payload);
         db.IntegrationJobs.Add(job); await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(job.Id);
     }

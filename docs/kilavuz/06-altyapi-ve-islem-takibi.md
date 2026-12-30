@@ -700,13 +700,13 @@ _Son doğrulama: 9 Aralık 2026._
     | Kullanıcı | Panelden tek tek başlatılan işler (öncelik -3 ve altı): paket, iade, etiket, elle sipariş yenileme, fatura kesme ve iletme | 2 | 0 | Kullanıcı bekler (hedef 5 sn); iki slot pay değil garanti |
     | Webhook | Pazaryeri bildirimleri (öncelik 0 ve üstü) | 1 | 0 | Kısa işler; kendi slotu hiç dolmaz, hedef 5 sn |
     | Pazaryerine Yazma | Yazmalar (öncelik 0 ve üstü); öncelik -3 olsa da fiyat-stok gönderimi (toplu fiyat yayınında ürün başına bir iş) ve otomatik geri okumalar (`INVOICE_RECONCILE`, `*ORDER_INVOICE_RECONCILIATION`, `EXTERNAL_EFFECT_RECONCILE`) | 1 | 1 | Bir yazma okumaların arkasında beklememeli; yüzlerce fiyat işi Kullanıcı slotunu tutmasın |
-    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
+    | Elle Başlatılan Okuma | Diğer kısa okumalar (öncelik 0-2), öteki firmaların müşteri soruları (`JobPriorityPolicy.ForRead`) | 0 | 0 | Az ve kısa; boş ortak slotu kullanır |
     | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
     | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
     | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |
     | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
     | Katalog | Ürün çekme, yapı aktarımı, yayın doğrulaması | 0 | 2 | |
-    | Arka Plan | Uzlaştırma, soru, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
+    | Arka Plan | Uzlaştırma, kurulumun kendi mağazalarının soruları, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
     | İlk Çekim | Yeni mağazanın ilk çekimi (öncelik -1) | 0 | 2 | |
 
     Ayrılmış 4 + asgari 5 = 9 slot başka şeride hiç verilmez; kalan 11 ortak slottan her şerit işi varken payı kadarını önce
@@ -768,7 +768,7 @@ _Son doğrulama: 9 Aralık 2026._
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
-  - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
+  - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş, yalnız kurulumun yöneticisine Firma ve Sunucu Uyarıları (Admin Paneli'nin hata düzeyindeki bildirimleri, 7.5; kilit ekranında firma adı yazmaz) (`PushContracts.cs` › `PushKinds`). İşlem ve
     fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
     Hataları" anahtarına bağlıdır). Bir günde 30 işlem bildiriminden (faturada 10) sonrası zilde iki özette sayılır: duran işler "Başka
     İşler de Durdu", yalnız bekleyenler "Başka İşler de Bekliyor"; faturada ve Sorunlar'da da böyle. Duranların özeti telefona bir kez gider,
@@ -786,7 +786,7 @@ _Son doğrulama: 9 Aralık 2026._
   - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
     Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
   - Metin tür, pazaryeri, mağaza ve (yeni siparişte, iptalde, birleşen fatura hatalarında ve günlük özette) sayıdan kurulur; mağaza yazmayan bildirim çalışma alanının adıyla başlar ("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı"); sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
-    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
+    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır; kurulumun yöneticisinde kırmızı kalkanın saydıkları da eklenir (7.5). Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
     5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, reddeden Apple sunucusuna

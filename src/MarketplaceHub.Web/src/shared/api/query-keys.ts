@@ -107,6 +107,7 @@ export const queryKeys = {
   platformTenants: queryRoot('platform-tenants', []),
   platformTenant: queryRoot('platform-tenant', []),
   platformPackages: queryRoot('platform-packages', []),
+  platformNotifications: queryRoot('platform-notifications', []),
   mappingConflicts: queryRoot('mapping-conflicts', []),
   marketplaceNameHints: queryRoot('marketplace-name-hints', []),
   me: queryRoot('me', []),

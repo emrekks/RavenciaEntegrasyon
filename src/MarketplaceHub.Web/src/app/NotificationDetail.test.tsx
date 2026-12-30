@@ -2,6 +2,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { NotificationDetail } from './NotificationDetail'
+// Loaded before the test: on a busy machine the lazy chunk came later than the wait below lasts.
+import './NotificationChanges'
 import type { AppNotification } from '../shared/notifications'
 
 // Owner, 17 Dec 2026: a saved quick edit shows a clean before/after table and one muted sentence, no Sonuç or Ürün rows.

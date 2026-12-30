@@ -62,6 +62,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     internal static bool IsPlatformAdministrator(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true && user.HasClaim(SessionAuthMiddleware.PlatformAdministratorClaim, "true");
 
+    // Its pages open only with an authenticator (ElevatedRoleMfaMiddleware).
+    internal static bool HasAdminPanel(ClaimsPrincipal user) => IsPlatformAdministrator(user) && user.HasClaim(SessionAuthMiddleware.MfaClaim, "enabled");
+
     // The Admin Paneli's own endpoints: /api/v1/platform and everything under it, whatever the method.
     internal static bool IsPlatformArea(string? path)
     {

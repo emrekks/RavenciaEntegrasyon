@@ -62,6 +62,18 @@ public sealed class SyncWindowAuditTests
 
     // Orders Pazarama answers with no movement yet (not delivered) stay unread: they never fill a whole run, and runs
     // move through them block by block, so the stored ones are refreshed and every unread one is asked again.
+    // Whatever pace a store is read at, the next run asks the next block of the unread orders.
+    [Theory]
+    [InlineData(21_600)]
+    [InlineData(28_800)]
+    [InlineData(43_200)]
+    public void Pazarama_finance_moves_one_block_a_run_at_any_pace(int interval)
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+        var first = PazaramaFinanceSyncJobHandler.Rotation(now, interval);
+        Assert.Equal([1, 2, 3], Enumerable.Range(1, 3).Select(run => PazaramaFinanceSyncJobHandler.Rotation(now.AddSeconds(run * interval), interval) - first));
+    }
+
     [Fact]
     public void Pazarama_finance_unread_orders_never_starve_the_stored_ones_and_rotate()
     {
