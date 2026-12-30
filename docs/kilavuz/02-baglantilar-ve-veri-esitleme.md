@@ -137,9 +137,9 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
 - **Mağaza dizini** (`StoreClaims.cs`, tablo `integration.store_claims`): testi geçen canlı mağaza kurulumun dizinine, onu bağlayan çalışma alanının adına yazılır;
   mağaza adı ya da anahtar değil, anahtarlı özeti saklanır. Trendyol, Hepsiburada, Shopify ve PTT AVM mağaza kimliğiyle, n11 App Key'iyle ve satıcı numarasıyla
   (numara ilk üründen sonra gelir), Pazarama Client Id'siyle, E-Faturam hesap e-postasıyla tanınır. Stage mağazaları yazılmaz; bir çalışma alanı kendi mağazasını iki kez
-  bağlayabilir. Testi dizinden önce geçmiş bağlantıları saatlik temizlik ekler, silinen bağlantı mağazayı hemen bırakır. Mağaza onu ilk bağlayan çalışma alanınındır; anahtarını yenilemesi ya da ikinci bir
-  bağlantı açması sırasını değiştirmez. Aynı mağaza ikinci bir çalışma alanında bağlanırsa sunucu ayarına göre yalnız günlüğe yazılır (varsayılan) ya da test ve İşleme Al
-  `CONNECTION_USED_ELSEWHERE` ile biter; açık kalmış olanı saatlik temizlik pasife alır, zilde o firmaya ve kurulumun yöneticisine yazar, açık olmayanın kaydını siler. Birden çok çalışma alanı varken numarası bilinmeyen n11 mağazası günde bir kendiliğinden test edilir (`docs/CI-CD-DEPLOY.md`, "Mağaza dizini").
+  bağlayabilir. Testi dizinden önce geçmiş bağlantıları saatlik temizlik ekler, silinen bağlantı mağazayı hemen bırakır. Mağaza onu ilk bağlayan çalışma alanınındır; mağaza numarası bilinen bağlantıda anahtarını yenilemesi ya da ikinci bir
+  bağlantı açması sırasını değiştirmez. Numarasız tanınanlarda (Pazarama Client Id, E-Faturam e-postası, numarası henüz gelmemiş n11) yeni kimlik yeni kayıttır. Aynı mağaza ikinci bir çalışma alanında bağlanırsa test ve İşleme Al
+  `CONNECTION_USED_ELSEWHERE` ile biter (sunucu ayarı `shadow` yapılırsa yalnız günlüğe yazılır); açık kalmış olanı saatlik temizlik pasife alır, zilde o firmaya ve kurulumun yöneticisine yazar, açık olmayanın kaydını siler. Birden çok çalışma alanı varken numarası bilinmeyen n11 mağazası günde bir kendiliğinden test edilir (`docs/CI-CD-DEPLOY.md`, "Mağaza dizini").
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
@@ -410,7 +410,7 @@ Ortak kurallar:
 **Hepsiburada** (REST, birden çok sunucu, Basic; `.claude/skills/marketplace-docs/hepsiburada.md`)
 - Kota: katalog dakikada 180 **IP başına** (tüm hesaplar paylaşır; istekler 0,4 saniye arayla gider, dakikada en çok 151), sipariş 600, listing 100, soru 60 (`.claude/skills/marketplace-docs/hepsiburada.md` › "Limits").
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
-  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncelleme hiçbir dakikada 94 isteği geçmez
+  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye dakikada en çok 94 izin verilir
   (18'i birlikte, sonrası dakikada 76), fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
 - Saat: İstanbul yerel saatini ofsetsiz yazar; sorgular da İstanbul saatiyle (`.claude/skills/marketplace-docs/hepsiburada.md` › "Time").
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/

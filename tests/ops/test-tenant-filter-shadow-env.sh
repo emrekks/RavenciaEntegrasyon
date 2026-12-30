@@ -46,10 +46,10 @@ for pair in "TenantWriteGuard MARKETPLACEHUB_TENANT_WRITE_GUARD" "TenantScopeReq
   assert_eq "shadow" "$(env "$variable=shadow" bash -c "printf '%s\n' \"$check_value\"")" "$key: shadow reaches the containers"
 done
 
-# The store directory (StoreClaims): the same words in the same list; without a value a clash is only written to the log.
+# The store directory (StoreClaims): the same words in the same list; without a value a store of another workspace is refused, and shadow is the way back.
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/StoreClaims.cs")" '"Database:TenantStoreClaims"' "TenantStoreClaims: the code key matches the compose variable"
 # shellcheck disable=SC2016
-assert_contains "$production" 'Database__TenantStoreClaims: "${MARKETPLACEHUB_TENANT_STORE_CLAIMS:-shadow}"' "TenantStoreClaims: variable absent, counts only"
+assert_contains "$production" 'Database__TenantStoreClaims: "${MARKETPLACEHUB_TENANT_STORE_CLAIMS:-enforce}"' "TenantStoreClaims: variable absent, in force"
 claims_line="$(grep -n 'Database__TenantStoreClaims:' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$claims_line" -lt "$list_end" ] && echo yes || echo no)" "TenantStoreClaims: the line is in the shared environment list"
 
