@@ -178,6 +178,20 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, "/api/v1/auth/logout", csrf)).Status);
             await InDb(async db => Assert.False(await Sessions(db).AnyAsync(row => row.State == SessionState.Active)));
             Assert.Equal([TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction], await HistoryAsync(second));
+
+            // Ended by a password change or another device, never gone back from: the next look records it.
+            var (again, _) = await SeedFirmAsync();
+            var support = fixture.Host!.Services.GetRequiredService<SupportSessionService>();
+            await InDb(async db =>
+            {
+                var look = await Looks(db).AsNoTracking().FirstAsync();
+                foreach (var next in new[] { again, first })
+                {
+                    Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(next, look.UserId, look.SupportOfSessionId!.Value, 0, TimeSpan.FromMinutes(15), "Bakılıyor", "x", CancellationToken.None)).Outcome);
+                    await Looks(db).Where(row => row.TenantId == again).ExecuteUpdateAsync(set => set.SetProperty(row => row.State, SessionState.Revoked).SetProperty(row => row.RevokedAt, DateTimeOffset.UtcNow));
+                }
+            });
+            Assert.Equal([TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction], await HistoryAsync(again));
         }
     }
 

@@ -16,6 +16,8 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
 {
     public const string EnabledKey = "Platform:SupportSessionEnabled";
     public static readonly TimeSpan Length = TimeSpan.FromHours(1);
+    // How far back an entry looks for an earlier look whose end nobody recorded.
+    private static readonly TimeSpan RecordedWithin = TimeSpan.FromDays(30);
     public const string NoticeTitle = "Yazılımın Yöneticisi Panelinize Girdi";
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 
@@ -36,10 +38,12 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         if (tenant.Status != RecordStatus.Active) return (PlatformSupportEntry.Closed, null);
         if (await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return (PlatformSupportEntry.Own, null);
         var now = timeProvider.GetUtcNow();
-        // The look before this one ends, also one that ran out in a browser he only closed. Its cookie still gives his own session back.
+        // The look before this one ends, and every earlier one that ended without going back (a browser only closed, a password change) is
+        // recorded now. Its cookie still gives his own session back.
+        var since = now - RecordedWithin;
         foreach (var look in await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EnterAsync").AsNoTracking()
-                     .Where(session => session.UserId == userId && session.SupportOfSessionId != null && session.State != SessionState.Revoked).ToListAsync(cancellationToken))
-            await ReplaceAsync(look, correlationId, now, cancellationToken);
+                     .Where(session => session.UserId == userId && session.SupportOfSessionId != null && (session.State != SessionState.Revoked || session.IssuedAt > since)).ToListAsync(cancellationToken))
+            await ReplaceAsync(look, now, cancellationToken);
         var token = TokenHasher.NewToken();
         db.UserSessions.Add(new UserSession
         {
@@ -65,8 +69,8 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
     // Gives the administrator's own session back, with a new token, for the support session the browser's cookie names; that one is over and its
     // token gives nothing a second time. It works after the hour too, as long as his own session is still good. Null: it is not. Once begun it
     // is finished, also for a browser that has gone: half of it would leave his own session open with nobody holding its token.
-    public Task<(UserSession Own, string Token)?> EndAsync(string supportToken, Func<UserSession, DateTimeOffset, DateTimeOffset> idleExpiry, string correlationId) =>
-        SpendAsync(supportToken, correlationId, async (db, support, now) =>
+    public Task<(UserSession Own, string Token)?> EndAsync(string supportToken, Func<UserSession, DateTimeOffset, DateTimeOffset> idleExpiry) =>
+        SpendAsync(supportToken, async (db, support, now) =>
         {
             var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync");
             if (await OpenOwn(db, ownSessions, support.SupportOfSessionId!.Value, support.UserId, now).SingleOrDefaultAsync() is not { } own) return null;
@@ -79,7 +83,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         });
 
     // "Çıkış Yap" inside the firm's panel, or once the look at it is over, signs him out altogether. Null: the cookie names no support session.
-    public Task<UserSession?> SignOutAsync(string supportToken, string correlationId) => SpendAsync(supportToken, correlationId, async (db, support, now) =>
+    public Task<UserSession?> SignOutAsync(string supportToken) => SpendAsync(supportToken, async (db, support, now) =>
     {
         var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.SignOutAsync");
         var own = await ownSessions.AsNoTracking().SingleOrDefaultAsync(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked);
@@ -87,7 +91,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         return own;
     });
 
-    private async Task<T?> SpendAsync<T>(string supportToken, string correlationId, Func<AppDbContext, UserSession, DateTimeOffset, Task<T?>> then)
+    private async Task<T?> SpendAsync<T>(string supportToken, Func<AppDbContext, UserSession, DateTimeOffset, Task<T?>> then)
     {
         var hash = hasher.Hash(supportToken);
         UserSession? support;
@@ -102,9 +106,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         var spent = hasher.Hash(TokenHasher.NewToken());
         if (await db.UserSessions.Where(session => session.Id == support.Id && session.TokenHash == hash)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, support.RevokedAt ?? now).SetProperty(session => session.TokenHash, spent)) == 0) return default;
-        // Recorded already when his next look took this one's place.
-        if (!await db.AuditLogs.AnyAsync(row => row.TenantId == firm && row.ActorUserId == support.UserId && row.Action == TenantLifecycleService.SupportLeftAction && row.CreatedAt > support.IssuedAt))
-            Left(db, support, correlationId, now);
+        await LeftAsync(db, support, now, CancellationToken.None);
         await db.SaveChangesAsync();
         var answer = await then(db, support, now);
         await transaction.CommitAsync();
@@ -112,25 +114,28 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
     }
 
     // In a scope of its own: it is in its own firm's workspace, and so is the record.
-    private async Task ReplaceAsync(UserSession look, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task ReplaceAsync(UserSession look, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(look.TenantId!.Value);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        if (await db.UserSessions.Where(session => session.TenantId == look.TenantId && session.Id == look.Id && session.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken) == 0) return;
+        await db.UserSessions.Where(session => session.TenantId == look.TenantId && session.Id == look.Id && session.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
         // A moment before the entry, which may stand in the same firm's history.
-        Left(db, look, correlationId, now.AddMilliseconds(-1));
+        await LeftAsync(db, look, now.AddMilliseconds(-1), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // In the firm's history: how long he looked, until its time ran out at the latest.
-    private static void Left(AppDbContext db, UserSession look, string correlationId, DateTimeOffset now)
+    // Once for each look, in its firm's history: when it ended, its time running out at the latest, and how long it was.
+    private static async Task LeftAsync(AppDbContext db, UserSession look, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var (firm, id) = (look.TenantId!.Value, look.Id.ToString("N"));
+        if (await db.AuditLogs.AnyAsync(row => row.TenantId == firm && row.Action == TenantLifecycleService.SupportLeftAction && row.CorrelationId == id, cancellationToken)) return;
         var over = new[] { look.RevokedAt ?? now, look.ExpiresAt, look.AbsoluteExpiresAt, now }.Min();
+        if (over <= look.IssuedAt) over = look.IssuedAt.AddMilliseconds(1);
         var minutes = Math.Max(1, (int)Math.Round((over - look.IssuedAt).TotalMinutes));
-        TenantLifecycleService.Audit(db, look.TenantId!.Value, look.UserId, TenantLifecycleService.SupportLeftAction, $"Yalnız baktı, {minutes} dakika kaldı.", correlationId, now);
+        TenantLifecycleService.Audit(db, firm, look.UserId, TenantLifecycleService.SupportLeftAction, $"Yalnız baktı, {minutes} dakika kaldı.", id, over);
     }
 
     // Whether the session it was opened from is still good and its firm still open, asked with every request of a support session.

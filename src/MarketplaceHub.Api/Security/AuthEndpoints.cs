@@ -133,7 +133,7 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(context.RequestAborted);
         }
         // In a firm's panel, or with the cookie of a look that is over: his own session, which waits behind it, ends too.
-        else if (context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token) && await support.SignOutAsync(token, context.TraceIdentifier) is { } own)
+        else if (context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token) && await support.SignOutAsync(token) is { } own)
         {
             await using var ownWorkspace = own.TenantId is { } workspace ? context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(workspace) : context.RequestServices.CreateAsyncScope();
             var ownDb = ownWorkspace.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -155,7 +155,7 @@ public static class AuthEndpoints
     {
         if (CurrentSession(context) is { SupportOfSessionId: null }) return Results.NoContent();
         if (!context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token)
-            || await support.EndAsync(token, SessionLifetime.IdleExpiry, context.TraceIdentifier) is not { } given)
+            || await support.EndAsync(token, SessionLifetime.IdleExpiry) is not { } given)
             return Problem("AUTHENTICATION_REQUIRED", "Kendi oturumunuz da sona erdi; yeniden giriş yapın.", 401);
         SetSessionCookie(context.Response, given.Token, SessionLifetime.CookieExpiry(given.Own));
         return Results.NoContent();
