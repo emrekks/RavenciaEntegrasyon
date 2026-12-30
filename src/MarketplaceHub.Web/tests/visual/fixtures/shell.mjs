@@ -7,7 +7,7 @@ import { ist, orderSummary } from './sales.mjs'
 const connection = (id, platformCode, displayName, externalStoreId, extra = {}) => ({
   id, publicId: `pub-${id}`, platformCode, environment: 'PRODUCTION', displayName, externalStoreId, status: 'ACTIVE', apiVersion: 'v2',
   lastTestedAt: ist('2026-10-18 11:05'), lastSuccessAt: ist('2026-10-20 09:24'), lastErrorCode: null, hasCredential: true,
-  externalWritesEnabled: true, invoiceCreationEnabled: true, n11ShipmentTemplate: null, n11PreparingDay: null, version: 3, ...extra
+  externalWritesEnabled: true, invoiceCreationEnabled: true, invoiceTrackingEnabled: true, n11ShipmentTemplate: null, n11PreparingDay: null, version: 3, ...extra
 })
 
 export const connections = [

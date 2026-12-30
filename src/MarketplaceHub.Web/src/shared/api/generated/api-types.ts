@@ -822,6 +822,7 @@ export type ConnectionView = {
   lastErrorAt?: null | string
   webhookNotice?: null | string
   webhookNoticeCode?: null | string
+  invoiceTrackingEnabled: boolean
 }
 
 export type ContactRequest = {
@@ -5335,6 +5336,7 @@ export type ReportInvoicePlatformView = {
   notInvoiced: number
   unknown: number
   returned: number
+  outsidePanel: number
 }
 
 export type ReportInvoiceView = {
@@ -6583,6 +6585,7 @@ export type UpdateConnectionCommand = {
   invoiceCreationEnabled?: null | boolean
   n11ShipmentTemplate?: null | string
   n11PreparingDay?: null | number | string
+  invoiceTrackingEnabled?: null | boolean
 }
 
 export type UpdateExternalWriteGroupCommand = {

@@ -374,6 +374,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         var cancelledOrderIds = await NoInvoiceDueCancelledOrderIdsAsync(tenantId, orderIds, cancellationToken);
         // İadeler: the orders the owner moved there by hand (InvoiceReturnMove).
         var movedOrderIds = await ReadMovedOrderIdsAsync(tenantId, orderIds, cancellationToken);
+        var uploadedOrderIds = await PanelUploadedInvoices.AmongAsync(db, tenantId, orderIds, workspaceConnections.Values.Any(connection => !connection.InvoiceTracked), cancellationToken);
         // İncelenecekler (InvoiceReviewPolicy): the owner's marks of these packages, and the "İade Belgesi Gerekli" notes of
         // their invoices (open, or resolved by a mark: the mark keeps the row findable while the note says the same).
         var marks = await ReadReviewMarksAsync(tenantId, packageIds, cancellationToken);
@@ -389,6 +390,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             var package = source.Package;
             var order = source.Order;
             var connection = workspaceConnections[package.ConnectionId];
+            if (uploadedOrderIds.Contains(order.Id)) connection = connection with { InvoiceTracked = true };
             var selectedInvoice = invoicesByPackage.GetValueOrDefault(package.Id) ?? invoicesByOrder.GetValueOrDefault(order.Id);
             var invoice = selectedInvoice is null ? null : selectedInvoice with
             {
@@ -403,7 +405,9 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             // The old invoice is issued: such an order never reads as one with nothing issued, whatever its newer record says.
             var replacedFound = replacedFoundOrderIds.Contains(order.Id);
             if (replacedFound) orderClass = orderClass with { NothingIssued = false };
-            var invoiceStatus = orderClass.OrderCancelled && orderClass.NothingIssued ? InvoiceNoInvoiceDuePolicy.CancelledLabel : InvoiceWorkspaceLabels.WorkspaceInvoiceStatus(package, order, invoice, connection);
+            var invoiceStatus = orderClass.OrderCancelled && orderClass.NothingIssued ? InvoiceNoInvoiceDuePolicy.CancelledLabel
+                // The store's "Fatura Takibi" is decided here once: the tabs, badges, counts, due dates and filters below all read this label.
+                : InvoiceLabelPolicy.ForTracking(InvoiceWorkspaceLabels.WorkspaceInvoiceStatus(package, order, invoice, connection), invoice is not null || replacedFound, connection.InvoiceTracked);
             var deliveredAt = package.Status == ShipmentPackageStatus.Delivered ? package.StatusOccurredAt : (DateTimeOffset?)null;
             var dueSoon = InvoiceLabelPolicy.IsAwaitingInvoiceLabel(invoiceStatus) && deliveredAt is not null
                 && now >= deliveredAt.Value.AddDays(DashboardMetricPolicy.InvoiceReminderStartDays);
@@ -558,7 +562,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 connection.PlatformCode,
                 connection.DisplayName,
                 MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson),
-                connection.Environment));
+                connection.Environment,
+                MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson)));
     }
 
     // includeMarked: İncelenecekler also lists the rows marked handled for their current reason (its "Çözüldü Olarak
@@ -574,13 +579,19 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             "ALL" => true,
             InvoiceNoInvoiceDuePolicy.CancelledTab => candidate.OrderClass.OrderCancelled,
             InvoiceNoInvoiceDuePolicy.ReturnsTab => !candidate.OrderClass.OrderCancelled && candidate.OrderClass.InReturns,
-            "INVOICED" => !candidate.OrderClass.OrderCancelled
-                && !IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate)),
+            "INVOICED" => !candidate.OrderClass.OrderCancelled && candidate.InvoiceStatus != InvoiceLabelPolicy.OutsidePanelLabel
+                && !IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HeldOutsidePanel(candidate)),
             "DUE_SOON" => candidate.IsDueSoon && !candidate.OrderClass.MovedToReturns,
             InvoiceReviewPolicy.Tab => includeMarked ? WorkspaceReviewReason(candidate) is not null : IsWorkspaceReview(candidate),
             _ => !candidate.OrderClass.OrderCancelled && !candidate.OrderClass.MovedToReturns
-                && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))
+                && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HeldOutsidePanel(candidate))
         };
+
+    // The marketplace observed the invoice; or the store's "Fatura Takibi" is off and only the order's own data names one (n11's invoice
+    // link): with tracking on that waits for a check among the uninvoiced (IsWorkspaceInvoiceUninvoiced), with it off nothing waits.
+    private static bool HeldOutsidePanel(WorkspaceCandidate candidate) =>
+        HasMarketplaceInvoiceObservation(candidate)
+        || !candidate.Connection.InvoiceTracked && candidate.Invoice is null && candidate.InvoiceStatus == "FATURA_KONTROLDE";
 
     // The tab a link names: PROBLEM (İncelenecekler's first name) → REVIEW, the afternoon's single "İptal ve İade" → İptaller,
     // the removed Gizlenenler → Tümü; anything unknown → Fatura Bekliyor.
@@ -750,6 +761,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => orders.TryGetValue(line.OrderId, out var lineOrder) ? lineOrder.ConnectionId : null, cancellationToken);
         var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
         var now = timeProvider.GetUtcNow();
+        var uploadedOrderIds = await PanelUploadedInvoices.AmongAsync(db, tenantId, orderIds, connections.Values, cancellationToken);
 
         return packages.Select(package =>
         {
@@ -766,7 +778,9 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             var hasConfirmedHistoricalAttempt = invoice is not null
                 && deliveryAttempts.Any(attempt => attempt.InvoiceId == invoice.Id && attempt.PackageId == package.Id && attempt.Status == "CONFIRMED");
             var deliveryConfirmed = MarketplaceInvoiceDeliveryEvidencePolicy.HasConfirmedDelivery(currentDeliveryState?.Status, hasConfirmedHistoricalAttempt);
-            var invoiceStatus = InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, [package.RawStatus], connection?.PlatformCode, deliveryConfirmed);
+            var invoiceStatus = InvoiceLabelPolicy.ForTracking(
+                InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, [package.RawStatus], connection?.PlatformCode, deliveryConfirmed),
+                invoice is not null || uploadedOrderIds.Contains(order.Id), InvoiceLabelPolicy.IsTracked(connection));
             if (!DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status)
                 || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus)) return null;
             var deliveredAt = package.Status == ShipmentPackageStatus.Delivered ? package.StatusOccurredAt : (DateTimeOffset?)null;
@@ -824,7 +838,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         [
             "sales.orders", "sales.order_lines", "sales.shipment_packages", "sales.package_line_allocations", "sales.return_claims",
             "sales.return_lines", "billing.invoices", "billing.marketplace_delivery_states", "billing.marketplace_deliveries",
-            "billing.invoice_return_moves", "iam.tenant_settings", "integration.platform_connections"
+            "billing.invoice_return_moves", "billing.manual_order_invoice_documents", "iam.tenant_settings", "integration.platform_connections"
         ];
         var stamps = await db.Database.SqlQuery<string>($"""
             SELECT concat_ws('|',
@@ -834,6 +848,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM billing.invoices WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM billing.marketplace_delivery_states WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("MovedAt")::text, '') FROM billing.invoice_return_moves WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(sum("Version"), 0) FROM billing.manual_order_invoice_documents WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM iam.tenant_settings WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(sum("Version"), 0) FROM integration.platform_connections WHERE "TenantId" = {tenantId}),
                 (SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text FROM pg_stat_user_tables WHERE (schemaname || '.' || relname) = ANY({tables}))) AS "Value"

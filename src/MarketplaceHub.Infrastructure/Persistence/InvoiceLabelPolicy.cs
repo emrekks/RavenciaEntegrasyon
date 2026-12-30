@@ -182,6 +182,24 @@ internal static class InvoiceLabelPolicy
 
     internal static bool IsAwaitingInvoiceLabel(string? label) => label is "FATURA_BEKLIYOR" or ShopifyUnconfirmedInvoiceLabel;
 
+    // "Fatura Panel Dışında": what an awaiting label reads as when the store's "Fatura Takibi" is off and the panel holds no invoice for
+    // the order, neither its own nor an uploaded one (PanelUploadedInvoices). It waits for nothing (IsAwaitingInvoiceLabel): no count, no
+    // due date. An invoice that exists, and the marketplace's own refusal, keep their label. The cargo label rule (LabelInvoiceGate)
+    // reads the label before this.
+    internal const string OutsidePanelLabel = "FATURA_PANEL_DISINDA";
+
+    internal static string ForTracking(string label, bool hasInvoice, bool tracked) =>
+        !tracked && !hasInvoice && IsAwaitingInvoiceLabel(label) ? OutsidePanelLabel : label;
+
+    internal static bool IsTracked(PlatformConnection? connection) =>
+        connection is null || MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson);
+
+    // MarketplaceInvoiceTrackingPolicy.IsTracked = false, for the database: the panel writes both switches of a connection's settings
+    // in one record (MarketplaceConnectionService), compact and always both, so a store with tracking off holds exactly these texts.
+    internal static readonly Expression<Func<PlatformConnection, bool>> Untracked = connection =>
+        connection.SettingsJson.Contains("\"InvoiceTrackingEnabled\":false") && connection.SettingsJson.Contains("\"InvoiceCreationEnabled\":false")
+        && InvoiceWorkspaceMarketplacePolicy.PlatformCodes.Contains(connection.PlatformCode);
+
     internal static readonly string[] UnverifiableInvoicePlatforms = [PlatformCodes.N11, PlatformCodes.PttAvm, PlatformCodes.Pazarama];
 
     internal static bool IsUnverifiableInvoicePlatform(string? platformCode) =>
