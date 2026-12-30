@@ -12220,6 +12220,25 @@ export interface ApiOperations {
     response: OwnerGivenView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  postPlatformTenantsByIdOwnersByUserIdMfaReset: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/owners/{userId}/mfa-reset"
+    pathParams: {
+      id: string
+      userId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   postPlatformTenantsByIdOwnersByUserIdPasswordReset: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/owners/{userId}/password-reset"

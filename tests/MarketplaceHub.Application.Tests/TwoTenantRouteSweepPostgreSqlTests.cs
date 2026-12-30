@@ -185,7 +185,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         [
             "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "POST /api/v1/platform/tenants/{id:guid}/close", "POST /api/v1/platform/tenants/{id:guid}/reopen",
             "POST /api/v1/platform/tenants/{id:guid}/owner", "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset",
-            "GET /api/v1/platform/contact/",
+            "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset", "GET /api/v1/platform/contact/",
             "GET /api/v1/platform/packages", "PUT /api/v1/platform/packages/{id:guid}", "PUT /api/v1/platform/tenants/{id:guid}/package",
             "GET /api/v1/platform/tenants/{id:guid}/export", "POST /api/v1/platform/tenants/{id:guid}/deletion", "POST /api/v1/platform/tenants/{id:guid}/deletion/cancel",
         ],

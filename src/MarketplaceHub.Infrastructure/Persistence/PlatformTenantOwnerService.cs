@@ -21,7 +21,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
     public const string OpeningKey = "Platform:TenantOpeningEnabled";
     public const int NameLength = 160;
     // The same actions Ayarlar › Kullanıcılar records.
-    private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET";
+    private const string UserCreated = "USER_CREATED", UserInvited = "USER_INVITED", UserPasswordReset = "USER_PASSWORD_RESET", UserMfaReset = "USER_MFA_RESET";
     private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
     public static bool IsOpeningOn(IConfiguration configuration) => configuration.GetValue(OpeningKey, false);
@@ -68,46 +68,69 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         return given with { TenantId = tenantId };
     }
 
-    // The one way into a workspace of somebody else: who has the new password can sign in as its owner. So it is recorded, every session of the
-    // account ends, the password must be changed at the first sign-in, and the owners and administrators there are told, on the panel and by
-    // e-mail (Notice; the caller sends it).
-    public async Task<PlatformOwnerResult> ResetPasswordAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    // The two ways into a workspace of somebody else: a new password lets whoever has it sign in as its owner, and without the second factor the
+    // password alone does. So both keep the same rules (ResetAsync): the owner's account of that workspace, never one that manages the
+    // installation and never in the installation's own workspace; recorded twice, every session of the account ends, and the owners and
+    // administrators there are told, on the panel and by e-mail (Notice; the caller sends it).
+    public Task<PlatformOwnerResult> ResetPasswordAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken) =>
+        ResetAsync(tenantId, userId, actorUserId, reason, correlationId, new(TenantLifecycleService.OwnerPasswordResetAction, UserPasswordReset, "owner-password-reset", NoticeTitle, "parolası"), async (db, users, user, now) =>
+        {
+            // It must be changed at the first sign-in; the second factor stays.
+            var (password, ended, errors) = await OneTimePassword.ResetAsync(db, users, user, now, cancellationToken);
+            return password is null ? (new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(errors)), string.Empty)
+                : (new(PlatformOwnerOutcome.Done, tenantId, password), $"platform; one-time-password; {ended}");
+        }, cancellationToken);
+
+    // For an owner whose authenticator and recovery codes are lost; the password stays. An account without a second factor is refused, so a
+    // repeat ends no session and tells nobody again.
+    public Task<PlatformOwnerResult> ResetMfaAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken) =>
+        ResetAsync(tenantId, userId, actorUserId, reason, correlationId, new(TenantLifecycleService.OwnerMfaResetAction, UserMfaReset, "owner-mfa-reset", MfaNoticeTitle, "iki adımlı doğrulaması"), async (db, _, user, now) =>
+            await db.UserSecurities.AsNoTracking().AnyAsync(row => row.UserId == user.Id && row.TotpState != TotpState.Disabled, cancellationToken)
+                ? (new(PlatformOwnerOutcome.Done, tenantId), $"platform; authenticator-and-recovery-codes-removed; {await SecondFactorReset.ClearAsync(db, user, now, cancellationToken)}")
+                : (new(PlatformOwnerOutcome.MfaIsOff), string.Empty), cancellationToken);
+
+    private sealed record OwnerReset(string Action, string UserAction, string NoticeKey, string Title, string What);
+
+    private async Task<PlatformOwnerResult> ResetAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, OwnerReset kind,
+        Func<AppDbContext, UserManager<ApplicationUser>, ApplicationUser, DateTimeOffset, Task<(PlatformOwnerResult Result, string Detail)>> work, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AppDbContext>();
         var users = services.GetRequiredService<UserManager<ApplicationUser>>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Held until the end: nobody gets the password of a person who is losing the ownership at this moment.
+        // Held until the end: nobody gets into the account of a person who is losing the ownership at this moment.
         if (await db.TenantMemberships.FromSqlInterpolated($"SELECT * FROM iam.tenant_memberships WHERE \"TenantId\" = {tenantId} AND \"UserId\" = {userId} FOR SHARE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { Role: MembershipRole.Owner, Status: RecordStatus.Active }) return new(PlatformOwnerOutcome.NotFound);
         // His own is changed in Güvenlik, or by the server's command.
         if (await services.GetRequiredService<TenantSecurityPolicy>().IsPlatformAdministratorAsync(userId, cancellationToken)) return new(PlatformOwnerOutcome.Administrator);
+        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return new(PlatformOwnerOutcome.Host);
         if (await users.FindByIdAsync(userId.ToString()) is not { } user) return new(PlatformOwnerOutcome.NotFound);
         var now = timeProvider.GetUtcNow();
-        var (password, ended, errors) = await OneTimePassword.ResetAsync(db, users, user, now, cancellationToken);
-        if (password is null) return new(PlatformOwnerOutcome.AccountRefused, Refusal: Codes(errors));
-        Record(db, tenantId, actorUserId, TenantLifecycleService.OwnerPasswordResetAction, reason, correlationId, now);
-        RecordUser(db, tenantId, actorUserId, user.Id, UserPasswordReset, $"platform; one-time-password; {ended}", correlationId, now);
+        var (result, detail) = await work(db, users, user, now);
+        if (result.Outcome is not PlatformOwnerOutcome.Done) return result;
+        Record(db, tenantId, actorUserId, kind.Action, reason, correlationId, now);
+        RecordUser(db, tenantId, actorUserId, user.Id, kind.UserAction, detail, correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        var notice = PlatformContact.After(Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, now), await PlatformContact.TextAsync(db, cancellationToken));
+        var notice = PlatformContact.After(Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, kind.What, now), await PlatformContact.TextAsync(db, cancellationToken));
         var told = await db.TenantMemberships.Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))
             .Select(member => member.UserId).ToListAsync(cancellationToken);
         var bell = services.GetRequiredService<IPanelNotificationService>();
         foreach (var member in told)
         {
             // A key belongs to one person in a workspace: a second person's notice with the same key is not written.
-            var key = $"{PanelNotificationPolicy.SecurityKeyPrefix}owner-password-reset:{user.Id:N}:{now.ToUnixTimeSeconds()}:{member:N}";
-            await bell.SaveAsync(tenantId, member, [new PanelNotificationInput(key, PanelNotificationSeverities.Warning, "ACCOUNT", NoticeTitle, notice)], cancellationToken);
+            var key = $"{PanelNotificationPolicy.SecurityKeyPrefix}{kind.NoticeKey}:{user.Id:N}:{now.ToUnixTimeSeconds()}:{member:N}";
+            await bell.SaveAsync(tenantId, member, [new PanelNotificationInput(key, PanelNotificationSeverities.Warning, "ACCOUNT", kind.Title, notice)], cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformOwnerOutcome.Done, tenantId, password, Notice: notice);
+        return result with { Notice = notice };
     }
 
     public const string NoticeTitle = "Sahip Parolası Sıfırlandı";
+    public const string MfaNoticeTitle = "Sahibin İki Adımlı Doğrulaması Sıfırlandı";
 
-    internal static string Notice(string who, DateTimeOffset at) =>
-        $"{who} hesabının parolası yazılımın yöneticisi tarafından sıfırlandı: {TimeZoneInfo.ConvertTime(at, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))} (TSİ). Haberiniz yoksa yazılımın yöneticisiyle görüşün.";
+    internal static string Notice(string who, string what, DateTimeOffset at) =>
+        $"{who} hesabının {what} yazılımın yöneticisi tarafından sıfırlandı: {TimeZoneInfo.ConvertTime(at, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))} (TSİ). Haberiniz yoksa yazılımın yöneticisiyle görüşün.";
 
     // Lower case letters, digits and single hyphens inside; it goes into commands and file names.
     public static bool IsCode(string code) => code.Length is >= 3 and <= 40 && CodeShape().IsMatch(code);
@@ -164,6 +187,6 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
 }
 
 public sealed record PlatformOwner(string Name, string Email);
-public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken }
+public enum PlatformOwnerOutcome { Done, OpeningIsOff, NoRoom, CodeTaken, NotFound, HasOwner, AlreadyMember, InvitationWaits, AccountRefused, Administrator, AdministratorAsOwner, Closed, EmailJustTaken, Host, MfaIsOff }
 // Invited: the e-mail had an account, which joins when it accepts with InvitationCode; else Password, once. Refusal: Identity's codes.
 public sealed record PlatformOwnerResult(PlatformOwnerOutcome Outcome, Guid TenantId = default, string? Password = null, bool Invited = false, string? Refusal = null, string? Notice = null, string? InvitationCode = null);

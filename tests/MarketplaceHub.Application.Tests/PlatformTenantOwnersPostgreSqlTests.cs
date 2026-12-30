@@ -135,6 +135,101 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
         }
     }
 
+    // The owner lost the authenticator and the recovery codes: the platform administrator takes the second factor off, under the rules of the
+    // password reset, and the password alone signs in again.
+    [PostgreSqlFact]
+    public async Task ALostAuthenticatorIsTakenOff_UnderTheRulesOfThePasswordReset()
+    {
+        using var opening = OpeningOn();
+        await fixture.AsHostAsync();
+        var (client, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            var shortName = ShortName();
+            var email = $"{shortName}@example.invalid";
+            var opened = await SendAsync(client, csrf, Tenants, Opening(shortName, email, codes[0]));
+            var tenant = opened.Body.GetProperty("tenantId").GetGuid();
+            var temporary = opened.Body.GetProperty("temporaryPassword").GetString()!;
+            var first = await SignInAsync(email, temporary);
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(first.Client, first.Csrf, "/api/v1/auth/change-password", new { currentPassword = temporary, newPassword = NewPassword })).Status);
+            var owner = await InDb(db => db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync());
+            var path = $"{Tenants}/{tenant}/owners/{owner}/mfa-reset";
+            object Body(int code) => new { reason = "Telefonunu kaybetti", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] };
+
+            // Without a second factor there is nothing to take off, and nothing happens.
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_OWNER_MFA_OFF"), await CodeAsync(path, Body(1)));
+            Assert.Equal((tenant, "OWNER"), await MeAsync(first.Client));
+
+            var secret = await ApiSecurityEndToEndTests.StartSetupAsync(first.Client, first.Csrf, new { password = NewPassword });
+            var owned = await ApiSecurityEndToEndTests.ConfirmAsync(first.Client, first.Csrf, secret);
+            Assert.Equal("MFA_CHALLENGE", (await SignInAsync(email, NewPassword)).State);
+
+            // The administrator's own password and his own code: without one of them nothing changes.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(path, new { reason = "x", password = "yanlış", recoveryCode = codes[2] })).Status);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(path, new { reason = "x", password = ApiEndToEndFixture.Password })).Status);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(path, new { reason = "x", password = ApiEndToEndFixture.Password, recoveryCode = owned[0] })).Status);
+            // Nor by the owner himself.
+            Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), Code(await SendAsync(first.Client, first.Csrf, path, new { reason = "x", password = NewPassword, recoveryCode = owned[0] })));
+            Assert.Equal((tenant, "OWNER"), await MeAsync(first.Client));
+            Assert.Equal(TotpState.Enabled, await InDb(db => db.UserSecurities.Where(row => row.UserId == owner).Select(row => row.TotpState).SingleAsync()));
+
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, csrf, path, Body(8))).Status);
+            using (var ended = await first.Client.GetAsync("/api/v1/auth/me")) Assert.Equal(HttpStatusCode.Unauthorized, ended.StatusCode);
+            var security = await InDb(db => db.UserSecurities.AsNoTracking().SingleAsync(row => row.UserId == owner));
+            Assert.Equal((TotpState.Disabled, null, null), (security.TotpState, security.ProtectedTotpSecret, security.RecoveryBatchId));
+            Assert.False(await InDb(db => db.RecoveryCodes.AnyAsync(row => row.UserId == owner && row.InvalidatedAt == null)));
+            var again = await SignInAsync(email, NewPassword);
+            Assert.Equal("ACTIVE", again.State);
+
+            // Recorded in the workspace's history and on the account, and told on the panel.
+            var self = await InDb(db => db.Users.Where(user => user.Email == fixture.Email(MembershipRole.Owner)).Select(user => user.Id).SingleAsync());
+            var records = await InDb(db => db.AuditLogs.Where(row => row.TenantId == tenant && (row.Action == TenantLifecycleService.OwnerMfaResetAction || row.Action == "USER_MFA_RESET")).OrderBy(row => row.Action).ToListAsync());
+            Assert.Equal([(TenantLifecycleService.OwnerMfaResetAction, self, tenant.ToString("D")), ("USER_MFA_RESET", self, owner.ToString("D"))], records.Select(row => (row.Action, row.ActorUserId!.Value, row.TargetId!)));
+            Assert.Equal("Telefonunu kaybetti", records[0].Reason);
+            Assert.StartsWith("platform; authenticator-and-recovery-codes-removed; sessions-revoked=", records[1].Reason, StringComparison.Ordinal);
+            Assert.Equal(TenantLifecycleService.OwnerMfaResetAction, (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{tenant}")).GetProperty("history")[0].GetProperty("action").GetString());
+            var notice = await InDb(db => db.PanelNotifications.SingleAsync(row => row.TenantId == tenant && row.Title == PlatformTenantOwnerService.MfaNoticeTitle));
+            Assert.Equal(owner, notice.UserId);
+            Assert.Contains("iki adımlı doğrulaması yazılımın yöneticisi tarafından sıfırlandı", notice.Message, StringComparison.Ordinal);
+
+            // A repeat changes nothing: the new session stays.
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_OWNER_MFA_OFF"), await CodeAsync(path, Body(9)));
+            Assert.Equal((tenant, "OWNER"), await MeAsync(again.Client));
+        }
+
+        async Task<(HttpStatusCode Status, string? Code)> CodeAsync(string path, object body) => Code(await SendAsync(client, csrf, path, body));
+    }
+
+    private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) answer) =>
+        (answer.Status, answer.Body.ValueKind == JsonValueKind.Object && answer.Body.TryGetProperty("code", out var code) ? code.GetString() : null);
+
+    [PostgreSqlFact]
+    public async Task AnOwnerIsResetOnlyInHisOwnWorkspace_NeverTheAdministratorNorTheInstallationsOwn()
+    {
+        using var opening = OpeningOn();
+        await fixture.AsHostAsync();
+        var (client, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            var shortName = ShortName();
+            var email = $"{shortName}@example.invalid";
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, csrf, Tenants, Opening(shortName, email, codes[0]))).Status);
+            var owner = await InDb(db => db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync());
+            object Body(int code) => new { reason = "x", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] };
+            async Task<(HttpStatusCode, string?)> CodeAsync(string path, object body) => Code(await SendAsync(client, csrf, path, body));
+
+            Assert.Equal(HttpStatusCode.NotFound, (await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{owner}/mfa-reset", Body(1))).Item1);
+            var self = await InDb(db => db.Users.Where(user => user.Email == fixture.Email(MembershipRole.Owner)).Select(user => user.Id).SingleAsync());
+            Assert.Equal((HttpStatusCode.Conflict, "USER_IS_PLATFORM_ADMINISTRATOR"), await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{self}/mfa-reset", Body(5)));
+            // The installation's own workspace, whoever owns it beside him: neither way.
+            var beside = new TenantMembership { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = owner, Role = MembershipRole.Owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+            await InDb(db => { db.TenantMemberships.Add(beside); return db.SaveChangesAsync(); });
+            foreach (var (way, code) in new[] { ("mfa-reset", 6), ("password-reset", 7) })
+                Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_IS_OWN"), await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{owner}/{way}", Body(code)));
+            await InDb(db => db.TenantMemberships.Where(row => row.TenantId == fixture.TenantId && row.UserId == owner).ExecuteDeleteAsync());
+        }
+    }
+
     // The account's only workspace is closed: it signs in, reaches its invitation alone, and works in the workspace it accepts.
     [PostgreSqlFact]
     public async Task AnAccountWithoutAWorkspaceSeesItsInvitationAlone_AndGoesOnInTheWorkspaceItAccepts()

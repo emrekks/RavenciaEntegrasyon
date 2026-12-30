@@ -77,7 +77,7 @@ Tek hesap için (şifreyi de sıfırlar, oturumları kapatır, kilidi kaldırır
 ```bash
 sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) \
   dotnet api/MarketplaceHub.Api.dll identity reset-password <e-posta> "olay-<tarih>: <neden>"
-# Doğrulama uygulaması da şüpheliyse (yeniden kurulum gerekir):
+# Doğrulama uygulaması da şüpheliyse (yeniden kurulum gerekir; bir firmanın sahibininki Admin Paneli › Yönet'ten de sıfırlanır):
 sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) \
   dotnet api/MarketplaceHub.Api.dll identity reset-mfa <e-posta> "olay-<tarih>: <neden>"
 ```

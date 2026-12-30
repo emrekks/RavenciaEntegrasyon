@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', ownerMfa: true, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
@@ -22,7 +22,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
-      tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: true, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
+      tenant: items.find(item => path.endsWith(item.id)), owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: server.ownerMfa, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
       stores: [{ platformCode: 'N11', displayName: 'Ada n11', status: 'ACTIVE', errorCode: 'N11_CREDENTIALS_REJECTED', lastOrderReadAt: null, orderReadStalled: true }],
       queue: [{ status: 'PENDING', count: 5 }], errors: [{ code: 'N11_CREDENTIALS_REJECTED', count: 3, lastAt: null }, { code: 'SOMETHING_ELSE', count: 1, lastAt: null }], history: []
     }
@@ -44,7 +44,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', contact: { text: null, version: 0 }, sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', ownerMfa: true, contact: { text: null, version: 0 }, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -119,7 +119,23 @@ it('offers neither closing nor a password reset for the workspace of the adminis
   const host = open()
   await manage(host, 'Biz')
   await waitFor(() => document.querySelector('.pt-parts'))
-  expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla')]).toEqual([undefined, undefined])
+  expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla'), button('İki Adımlı Doğrulamayı Sıfırla')]).toEqual([undefined, undefined, undefined])
+})
+
+it('takes a lost authenticator off its owner with a reason, the password and a code, and only where one is on', async () => {
+  const host = open()
+  await manage(host, 'Ada Moda')
+  click(await waitFor(() => button('İki Adımlı Doğrulamayı Sıfırla')))
+  expect(document.querySelector('#pt-step')?.textContent).toContain('yalnız parolayla girilir')
+  type(field('Neden'), 'Telefonu kayboldu'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent).toEqual([{ path: '/platform/tenants/t1/owners/u1/mfa-reset', body: expect.objectContaining({ reason: 'Telefonu kayboldu', password: 'gizli', code: '123456' }) }])
+  cleanup()
+  server.ownerMfa = false
+  await manage(open(), 'Ada Moda')
+  await waitFor(() => button('Parolasını Sıfırla'))
+  expect(button('İki Adımlı Doğrulamayı Sıfırla')).toBeUndefined()
 })
 
 it('opens a workspace with a short name made from the company, and shows the owner password once', async () => {

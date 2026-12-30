@@ -93,6 +93,9 @@
     .pt-room { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-room > div:nth-child(odd) { border-left: 0; }
     .pt-room > div:nth-child(n + 3) { border-top: 1px solid var(--rv-color-border); }
+    /* An owner's buttons stand under the name, on a second line where one is too narrow. */
+    .pt-rows > .pt-person { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
+    .pt-rows > .pt-person > .pt-side { flex-wrap: wrap; grid-column: 2; gap: 6px 12px; }
   }
   @media (max-width: 640px) {
     .pt-limits, .pt-rows > .pt-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }

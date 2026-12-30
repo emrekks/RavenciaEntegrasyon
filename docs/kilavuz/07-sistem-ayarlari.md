@@ -43,7 +43,8 @@ QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturu
 (`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
 bir kurtarma kodu istenir. Veritabanında tanınmayan bir doğrulama durumu da açık sayılır, ikinci adım atlanmaz (`IdentityModelConfiguration.cs` ›
 `TotpStateConverter`). Doğrulama açıkken kayıtlı anahtar yoksa hiçbir kod denetlenemez: giriş bunu yazar, yanlış kod saymaz (409
-`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
+`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır: başka kullanıcınınkini Sahip Kullanıcılar'dan, bir firmanın sahibininkini kurulumun yöneticisi
+Admin Paneli'nden (**Yönet › İki Adımlı Doğrulamayı Sıfırla**), kurulumun yöneticisininkini yalnız sunucu komutu (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
 
 Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
 **parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
@@ -416,8 +417,8 @@ _Son doğrulama: 9 Aralık 2026._
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
   kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Ekranı
   **Admin Paneli**'dir (`/admin`; `features/platform/PlatformPage.tsx`): menüde yalnız ona görünür; Toplam, Açık, Kapalı ve Sorunlu kartları, kiracı listesi,
-  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, sahibi
-  yoksa **Sahip Ata**) ve **Yeni Kiracı** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma ve parola sıfırlama düğmesi yoktur. Bağlantısı ya da
+  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, **İki Adımlı Doğrulamayı Sıfırla**, sahibi
+  yoksa **Sahip Ata**) ve **Yeni Kiracı** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma, parola ve doğrulama sıfırlama düğmesi yoktur. Bağlantısı ya da
   sipariş okuması hata veren mağazası olan kiracı **Sorunlu** görünür. Kartların altındaki satır sunucunun doluluğunu ve sınırını yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
   Sunucu Diski (en çok %70), Yedek Alanı (Google Drive, en çok %70; son 3 günde okunmadıysa "Okunamadı"), Kuyruk Beklemesi (sahibin kendi sipariş okuma, iade, arka plan ve toplu işlerinin son 30 dakikadaki p95 beklemesinin
   en kötüsü, en çok 5 saniye; sipariş okuma, iade ve arka planda hiç iş başlamadıysa en uzun bekleyen iş; elle başlatılan toplu işler bilerek sırada beklediği için sayılmaz) ve Veritabanı Bağlantısı (en çok %80). Sınırlar `Platform:Room:<DISK|BACKUP|QUEUE|CONNECTIONS>` ayarıyla değişir. Biri aşılınca ekran uyarır, **Yeni Kiracı** kapanır ve sunucu yeni kiracıyı
@@ -442,7 +443,9 @@ _Son doğrulama: 9 Aralık 2026._
   - `GET …/{id}/export` (**Firmanın Verisi › İndir**, `TenantExport.cs`) kapalı firmanın ürün, sipariş ve fatura listelerini (Excel) ve fatura PDF'lerini tek zip'te verir; indirme işlem geçmişine yazılır.
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
-    Yöneticinin kendi hesabı buradan sıfırlanmaz.
+    Yöneticinin kendi hesabı (409 `USER_IS_PLATFORM_ADMINISTRATOR`) ve kurulumun kendi çalışma alanının sahibi (409 `PLATFORM_TENANT_IS_OWN`) buradan sıfırlanmaz.
+  - `POST …/{id}/owners/{userId}/mfa-reset` doğrulama uygulamasını ve kurtarma kodlarını kaybeden sahibin iki adımlı doğrulamasını kapatır; aynı kurallarla: neden, yöneticinin parolası ve kodu, aynı redler, bütün oturumlarının kapanması, işlem geçmişi,
+    firmanın denetim kaydı ve aynı kişilere bildirim (`PlatformTenantOwnerService.cs` › `ResetAsync`, `SecondFactorReset.cs`). Parola değişmez: hesaba yeni doğrulayıcı kurulana kadar yalnız parolayla girilir. Doğrulaması kapalı olana düğme görünmez, uç 409 `PLATFORM_OWNER_MFA_OFF` verir.
   - **İletişim Bilgisi** (listenin altındaki kart; `ContactCard.tsx`, `PlatformContact.cs`): firmaların kurulumun yöneticisine nasıl ulaşacağını söyleyen, isteğe bağlı tek satır (en çok 120 karakter); bütün kurulum için birdir.
     `GET` ve `PUT /api/v1/platform/contact` okur ve okunan sürümün üstüne yazar (eskiyse 412 `PLATFORM_CONTACT_STALE`); değişiklik kurulumun kendi çalışma alanının işlem geçmişine düşer. Metin o çalışma alanının ayarlarında durur; onu gösteren kayıt yoksa yazılamaz (409 `PLATFORM_CONTACT_NO_WORKSPACE`).
     Yazılıysa yöneticiye ya da desteğe gönderen metinlerin sonuna düz metin olarak "İletişim: …" eklenir: **Parolamı Unuttum**, açık çalışma alanı olmayan hesabın girişi (**Oturum Doldu** penceresinde de), açılamayan **Faturalama** anahtarı, **Paketim**, dolan paketin uyarısı, sıfırlanan sahip parolasının bildirimi ve silinemeyen dosya sorunu. Boşsa metinler olduğu gibi kalır.

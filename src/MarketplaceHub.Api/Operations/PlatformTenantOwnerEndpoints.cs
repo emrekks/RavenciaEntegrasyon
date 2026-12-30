@@ -16,6 +16,7 @@ namespace MarketplaceHub.Api.Operations;
 //   POST /api/v1/platform/tenants                                       Yeni Kiracı; refused while Platform:TenantOpeningEnabled is off
 //   POST /api/v1/platform/tenants/{id}/owner                            names the owner of a workspace that has none yet
 //   POST /api/v1/platform/tenants/{id}/owners/{userId}/password-reset   Sahip Parolasını Sıfırla
+//   POST /api/v1/platform/tenants/{id}/owners/{userId}/mfa-reset        İki Adımlı Doğrulamayı Sıfırla
 // Each asks for the password (and the code) again. A one-time password is answered once and never stored for a replay (SecretResponseRoutes).
 public static class PlatformTenantOwnerEndpoints
 {
@@ -32,6 +33,8 @@ public static class PlatformTenantOwnerEndpoints
         group.MapPost("/{id:guid}/owner", SetOwnerAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireIdempotencyKey().Produces<OwnerGivenView>();
         group.MapPost("/{id:guid}/owners/{userId:guid}/password-reset", ResetPasswordAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
             .NotIdempotent("each call issues a new one-time temporary password and ends the owner's sessions").Produces<TemporaryPasswordView>();
+        group.MapPost("/{id:guid}/owners/{userId:guid}/mfa-reset", ResetMfaAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
+            .Idempotent("clears the owner's second factor; a repeat is refused (409) and changes nothing").Produces(StatusCodes.Status204NoContent);
         return endpoints;
     }
 
@@ -65,6 +68,15 @@ public static class PlatformTenantOwnerEndpoints
                 return Results.Ok(new TemporaryPasswordView(given.Password!));
             });
 
+    private static Task<IResult> ResetMfaAsync(Guid id, Guid userId, PlatformTenantEndpoints.ChangeRequest request, PlatformTenantOwnerService owners, NewSignInNotice mail, HttpContext http, UserManager<ApplicationUser> users,
+        IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+        RunAsync(request.Reason, new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time,
+            (actor, reason) => owners.ResetMfaAsync(id, userId, actor, reason, http.TraceIdentifier, http.RequestAborted), given =>
+            {
+                _ = Task.Run(() => mail.MailAsync(id, userId, PlatformTenantOwnerService.MfaNoticeTitle, given.Notice!));
+                return Results.NoContent();
+            });
+
     private static async Task<IResult> RunAsync(string? reasonText, AuthEndpoints.ReauthenticateRequest reauthentication, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher,
         TimeProvider time, Func<Guid, string, Task<PlatformOwnerResult>> work, Func<PlatformOwnerResult, IResult> done)
     {
@@ -82,7 +94,9 @@ public static class PlatformTenantOwnerEndpoints
             PlatformOwnerOutcome.HasOwner => ApiProblems.Of(null, "PLATFORM_TENANT_HAS_OWNER", "Bu çalışma alanının sahibi var; yeni sahibi oradaki sahip ekler.", 409),
             PlatformOwnerOutcome.AlreadyMember => ApiProblems.Of(null, "USER_ALREADY_MEMBER", "Bu e-posta adresiyle bir kullanıcı bu çalışma alanında zaten var.", 409),
             PlatformOwnerOutcome.InvitationWaits => ApiProblems.Of(null, "INVITATION_PENDING", "Bu e-posta adresine bu çalışma alanından gönderilmiş, yanıt bekleyen bir davet var.", 409),
-            PlatformOwnerOutcome.Administrator => ApiProblems.Of(null, "USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; parolası buradan sıfırlanamaz.", 409),
+            PlatformOwnerOutcome.Administrator => ApiProblems.Of(null, "USER_IS_PLATFORM_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; parolası ve iki adımlı doğrulaması buradan sıfırlanamaz.", 409),
+            PlatformOwnerOutcome.Host => ApiProblems.Of(null, "PLATFORM_TENANT_IS_OWN", "Kendi çalışma alanınızın sahibi buradan sıfırlanamaz; Ayarlar › Kullanıcılar'ı kullanın.", 409),
+            PlatformOwnerOutcome.MfaIsOff => ApiProblems.Of(null, "PLATFORM_OWNER_MFA_OFF", "Bu hesabın iki adımlı doğrulaması zaten kapalı.", 409),
             PlatformOwnerOutcome.AdministratorAsOwner => ApiProblems.Of(null, "PLATFORM_TENANT_OWNER_IS_ADMINISTRATOR", "Bu hesap Admin Paneli'ni yönetiyor; bir kiracının sahibi yapılamaz. Başka bir e-posta yazın.", 409),
             PlatformOwnerOutcome.Closed => ApiProblems.Of(null, "PLATFORM_TENANT_CLOSED", "Bu çalışma alanı kapalı; önce Aktif Et, sonra sahip atayın.", 409),
             PlatformOwnerOutcome.EmailJustTaken => ApiProblems.Of(null, "PLATFORM_TENANT_OWNER_EMAIL_TAKEN", "Bu e-postaya az önce bir hesap açıldı; yeniden deneyin, hesaba davet gider.", 409),
