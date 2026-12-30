@@ -129,7 +129,7 @@ internal sealed partial class ReferenceSyncService
         // D6: a shared list goes into the store. The connection keeps rows of it only when another connection still reads the store's
         // other version (SharedReferenceHolders: WriteAsync false) or the read keeps the connection's rows (shared null: the rollback
         // setting, the store off, Shopify); a snapshot without rows then gets them, a list read again unchanged included.
-        if (shared is not null && toStore && await shared.WriteAsync(ordered, contentHash, sourceVersion, fetchedAt, cancellationToken))
+        if (shared is not null && toStore && await shared.WriteAsync(ordered, contentHash, sourceVersion, fetchedAt, cancellationToken, reused is not null))
         {
             // The store holds exactly this list now: rows the snapshot still keeps (read before D6) are the same entries; they go.
             if (ownRows) await shared.DropConnectionRowsAsync(snapshot.Id, cancellationToken);

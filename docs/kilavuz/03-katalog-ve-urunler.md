@@ -1133,7 +1133,7 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
     kapanınca mağaza yeniden kontrol edilir. Toplu yayında alan birkaç kategoride eksikse önce kategorilerin listesi çıkar,
     **Sıradakini Eşle** hepsini sırayla açar (sahip, 22 Ara 2026; `BulkWarningFix.tsx` › `BulkWarningFix`).
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
-  30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir; Hepsiburada ilk yarım saat 5 dakikada bir (dosyası işlenirken ilk 10 dakika dakikada bir), sonra
+  30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir; Hepsiburada ilk yarım saat 5-8 dakikada bir (dosyası işlenirken ilk sorular 1-4 dakikada bir), sonra
   öbürleri gibi (`HepsiburadaRecheckDelay`). Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
   Süre dolunca yazılan ileti mağazanın kendi adını ve aranacak anahtarı söyler (`ProductApprovalReconciliationPolicy.cs` ›

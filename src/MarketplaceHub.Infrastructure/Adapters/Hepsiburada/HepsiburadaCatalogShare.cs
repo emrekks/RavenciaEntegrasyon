@@ -13,8 +13,8 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 // everybody while no other is open, asks for the common token alone.
 //
 // With Hepsiburada:CatalogSharing on the numbers follow the address (HepsiburadaAddress). While the installation's own workspace asks for nothing the
-// others may take twice as much, one by one and together (120 of the 150 a minute that go out, so its first request still finds a token at
-// once); while the address is slowed down they take half together.
+// others may take twice as much, one by one and together (120 of the 150 a minute that go out, so its first request waits for
+// the few that asked before it at most); while the address is slowed down they take half together.
 public class HepsiburadaCatalogShare(IServiceScopeFactory scopes, TenantQuotas quotas, TimeProvider timeProvider, ILogger<HepsiburadaCatalogShare>? logger = null)
 {
     // The workspace a request is sent for (HepsiburadaHttpClient.ApplyAuthentication).

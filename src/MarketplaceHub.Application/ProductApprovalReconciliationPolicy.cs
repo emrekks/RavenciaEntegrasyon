@@ -82,9 +82,11 @@ public static class ProductApprovalReconciliationPolicy
         return untilDeadline < delay ? (untilDeadline > TimeSpan.FromMinutes(1) ? untilDeadline : TimeSpan.FromMinutes(1)) : delay;
     }
 
-    // Hepsiburada settles within 5-10 minutes, so its first half hour is asked every five (a file still being read: every minute for ten
-    // minutes), and what waits longer waits as long as any other marketplace's. Its status requests count against the one quota of the
-    // server's address: every five minutes for days was 288 a day for a product.
+    // Hepsiburada settles within 5-10 minutes, so its first half hour asks for five (a file still being read: for one minute in the first ten;
+    // the job's own backoff may make it some more), and what waits longer waits as long as any other marketplace's. Its status requests
+    // count against the one quota of the server's address: every five to eight minutes for days was some 200 a day for a product.
+    public static bool IsHepsiburadaWait(string? code) => code is "HEPSIBURADA_PRODUCT_IMPORT_PENDING" or "HEPSIBURADA_PRODUCT_APPROVAL_PENDING" or "HEPSIBURADA_PRODUCT_CATALOG_PROCESS";
+
     public static TimeSpan HepsiburadaRecheckDelay(DateTimeOffset startedAt, DateTimeOffset deadlineAt, DateTimeOffset now, bool fileInProgress = false)
     {
         var pendingFor = now - startedAt;

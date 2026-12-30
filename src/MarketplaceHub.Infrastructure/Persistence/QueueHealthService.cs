@@ -11,9 +11,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Read-only queue health: waits per worker lane, how full each marketplace quota runs and how fast orders reach the panel.
 public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions> trendyolOptions, TimeProvider timeProvider, IConfiguration? configuration = null,
     IOptions<MarketplaceHub.Infrastructure.Adapters.N11.N11Options>? n11Options = null, IOptions<MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaOptions>? pazaramaOptions = null,
-    IOptions<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmOptions>? pttAvmOptions = null) : IQueueHealthService
+    IOptions<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmOptions>? pttAvmOptions = null,
+    IOptions<MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaOptions>? hepsiburadaOptions = null) : IQueueHealthService
 {
-    private readonly QuotaBucketCatalog buckets = new(trendyolOptions.Value, n11Options?.Value ?? new(), pazaramaOptions?.Value ?? new(), pttAvmOptions?.Value ?? new());
+    private readonly QuotaBucketCatalog buckets = new(trendyolOptions.Value, n11Options?.Value ?? new(), pazaramaOptions?.Value ?? new(), pttAvmOptions?.Value ?? new(), hepsiburadaOptions?.Value);
 
     // The worker's hot lane ceiling (Worker:HotPriorityCeiling, read the same way as the worker), so the lanes shown
     // here are the ones the worker leases by.

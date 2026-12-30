@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 // the code keeps for it per minute, read from the same constants and options the limiters use. A key the code does not know
 // is shown by its own name with no limit; nothing is invented. Shopify has no shared bucket (it answers THROTTLED itself),
 // so no Shopify key exists.
-public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11, PazaramaOptions pazarama, PttAvmOptions pttAvm)
+public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11, PazaramaOptions pazarama, PttAvmOptions pttAvm, HepsiburadaOptions? hepsiburada = null)
 {
     public sealed record Bucket(string PlatformCode, string Code, string Label, double? LimitPerMinute, bool Shared = false, bool BaseLimit = false);
 
@@ -75,12 +75,14 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
 
     // hepsiburada:{account}:{oms|listing|asktoseller|finance}, hepsiburada:egress:{catalog|product-update} (one per server IP, every account),
     // hepsiburada:{workspaces|workspace-<id>}:catalog (HepsiburadaCatalogShare: the workspaces beside the installation's own, together and one by one).
-    private static Bucket Hepsiburada(string[] parts)
+    private Bucket Hepsiburada(string[] parts)
     {
         var name = parts[^1];
         var shared = parts.Length >= 3 && parts[1] == HepsiburadaRateLimitHandler.EgressScope;
         if (parts[1] == HepsiburadaCatalogShare.AllBucket)
-            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)", WorkspacePackageService.CatalogRequestPool, Shared: true, BaseLimit: true);
+            // The most they may take: with the installation's unused share while it is lent.
+            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)",
+                WorkspacePackageService.CatalogRequestPool * (HepsiburadaOptions.SharesCatalog(hepsiburada?.CatalogSharing) ? HepsiburadaCatalogShare.LentTimes : 1), Shared: true);
         if (parts[1].StartsWith(HepsiburadaCatalogShare.OwnBucket, StringComparison.Ordinal))
             return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACE", "Katalog (Paketin Payı)", null);
         int? limit = HepsiburadaRateLimitHandler.LimitPerMinute(name);

@@ -57,10 +57,9 @@ public sealed class HepsiburadaRateLimitHandler(
     // apart that six processes (four workers, and two API copies while a deploy hands over) stay under the quota beside what the shared
     // bucket still hands out to those that reach it: 150 + 6 x 4 a minute; of updates 94 + 6 x 1.
     internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromSeconds(15);
-    private static readonly Lock FallbackLock = new();
-    private static DateTimeOffset nextFallbackCatalogSlot = DateTimeOffset.MinValue;
     internal static readonly TimeSpan ProductUpdateFallbackSpacing = TimeSpan.FromMinutes(1);
-    private static DateTimeOffset nextFallbackProductUpdateSlot = DateTimeOffset.MinValue;
+    // One that waits for its place asks the shared limiter again this often: at these spacings nobody may wait on for a failure that is over.
+    internal static readonly TimeSpan LimiterRetry = TimeSpan.FromSeconds(5);
 
     private readonly bool enforceProductUpdateQuota = HepsiburadaOptions.EnforcesProductUpdateQuota(options?.Value.ProductUpdateQuota);
 
@@ -90,7 +89,8 @@ public sealed class HepsiburadaRateLimitHandler(
         if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
         var response = await base.SendAsync(request, cancellationToken);
-        if (onCatalog && address is { Shares: true } && response.StatusCode == HttpStatusCode.TooManyRequests)
+        // The test host's refusal says nothing of the real one's quota.
+        if (onCatalog && address is { Shares: true } && response.StatusCode == HttpStatusCode.TooManyRequests && request.RequestUri!.Host.StartsWith("mpop.", StringComparison.OrdinalIgnoreCase))
         {
             logger?.LogWarning("Hepsiburada refused the address's catalog quota; for {Minutes} minutes every process asks at half its pace", HepsiburadaAddress.SlowFor.TotalMinutes);
             await MarkAsync(sharedLimiter!, HepsiburadaAddress.RefusedKey, CancellationToken.None);
@@ -138,8 +138,10 @@ public sealed class HepsiburadaRateLimitHandler(
             if (shares.Enforces)
             {
                 var numbers = Following(limiter, state => SharedRateLimits.ForWindow(HepsiburadaCatalogShare.Buckets(workspace, place, state)[asked].PerMinute, TimeSpan.FromMinutes(1)));
-                if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(numbers, key, shape, timeProvider, cancellationToken), cancellationToken))
-                    await SharedRateLimits.WaitLocallyAsync(key, shape, timeProvider, cancellationToken);
+                // Unreachable: a workspace a third of its allowance, all of them together every second place of the catalog's, so the installation's
+                // own always finds one.
+                var spacing = key == HepsiburadaCatalogShare.AllKey ? 2 * CatalogFallbackSpacing : TimeSpan.FromSeconds(3 / shape.TokensPerSecond);
+                await WaitOrSpaceAsync(numbers, key, shape, spacing, cancellationToken);
                 continue;
             }
             Jobs.JobQuotaScope.Current?.Record(key);
@@ -151,11 +153,20 @@ public sealed class HepsiburadaRateLimitHandler(
         }
     }
 
-    private async Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
+    private Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken) =>
+        WaitOrSpaceAsync(Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape), QuotaKey(request, CatalogBucket), catalogShape, CatalogFallbackSpacing, cancellationToken);
+
+    // The bucket's token; while the shared limiter cannot be reached, this process's next free place of that spacing. No place is reserved:
+    // whoever waits asks the limiter again first, so the waiting ends with the failure and one that gave up holds nobody back.
+    private async Task WaitOrSpaceAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) shape, TimeSpan spacing, CancellationToken cancellationToken)
     {
-        var numbers = Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape);
-        if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(numbers, QuotaKey(request, CatalogBucket), catalogShape, timeProvider, cancellationToken), cancellationToken))
-            await WaitFallbackAsync(TakeFallbackCatalogSlot(timeProvider.GetUtcNow()), cancellationToken);
+        for (var first = true; ; first = false)
+        {
+            if (await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, key, shape, timeProvider, cancellationToken), cancellationToken, tell: first)) return;
+            var wait = SharedRateLimits.TakeLocalSlot(key, spacing, timeProvider.GetUtcNow());
+            if (wait <= TimeSpan.Zero) return;
+            await WaitFallbackAsync(wait, cancellationToken);
+        }
     }
 
     // Enforce: both tokens, behind this process's gate. A request waiting at the gate waits for the update bucket like any other
@@ -175,16 +186,28 @@ public sealed class HepsiburadaRateLimitHandler(
         }
         try
         {
-            if (!await TakeTokenAsync(limiter, request, ProductUpdateBucket, ProductUpdateEnforcedPerMinute, cancellationToken))
-                await WaitFallbackAsync(TakeFallbackProductUpdateSlot(timeProvider.GetUtcNow()), cancellationToken);
+            for (var first = true; !await TakeTokenAsync(limiter, request, ProductUpdateBucket, ProductUpdateEnforcedPerMinute, cancellationToken, tell: first); first = false)
+            {
+                // Unreachable: this process's place, taken after the catalog's wait (only one update passes the gate at a time), so that no two leave
+                // closer together than the spacing.
+                var key = QuotaKey(request, ProductUpdateBucket);
+                var wait = SharedRateLimits.LocalSlotIn(key, timeProvider.GetUtcNow());
+                if (wait <= TimeSpan.Zero)
+                {
+                    await WaitCatalogAsync(limiter, request, cancellationToken);
+                    SharedRateLimits.TakeLocalSlot(key, ProductUpdateFallbackSpacing, timeProvider.GetUtcNow());
+                    return;
+                }
+                await WaitFallbackAsync(wait, cancellationToken);
+            }
             await WaitCatalogAsync(limiter, request, cancellationToken);
         }
         finally { ProductUpdateGate.Release(); }
     }
 
     // True when the token was taken, false when the shared limiter could not be reached.
-    private Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken) =>
-        ReachedAsync(bucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken), cancellationToken);
+    private Task<bool> TakeTokenAsync(ISharedRateLimiter limiter, HttpRequestMessage request, string bucket, int limitPerMinute, CancellationToken cancellationToken, bool tell = true) =>
+        ReachedAsync(bucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, bucket), SharedRateLimits.ForWindow(limitPerMinute, TimeSpan.FromMinutes(1)), timeProvider, cancellationToken), cancellationToken, tell);
 
     // Shadow: the request is counted (and its bucket recorded for the quota card) and goes on at once, whatever the answer.
     private async Task CountProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
@@ -197,7 +220,7 @@ public sealed class HepsiburadaRateLimitHandler(
     }
 
     // Whether the shared limiter answered; the caller's own cancellation goes on up.
-    private async Task<bool> ReachedAsync(string bucket, Func<Task> ask, CancellationToken cancellationToken)
+    private async Task<bool> ReachedAsync(string bucket, Func<Task> ask, CancellationToken cancellationToken, bool tell = true)
     {
         try
         {
@@ -206,39 +229,18 @@ public sealed class HepsiburadaRateLimitHandler(
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket);
+            if (tell) logger?.LogWarning(exception, "Shared Hepsiburada rate limiter unavailable for the {Bucket} bucket", bucket);
             return false;
         }
     }
 
-    // Queue phase 0: the in-process spacing counts as a token wait of the running job.
+    // Queue phase 0: the in-process spacing counts as a token wait of the running job. Not longer than until the limiter is asked again, and
+    // never less than the shared bucket's shortest wait.
     private async Task WaitFallbackAsync(TimeSpan wait, CancellationToken cancellationToken)
     {
-        if (wait <= TimeSpan.Zero) return;
         var waitStarted = timeProvider.GetTimestamp();
-        try { await Task.Delay(wait, timeProvider, cancellationToken); }
+        try { await Task.Delay(TimeSpan.FromMilliseconds(Math.Clamp(wait.TotalMilliseconds, 10, LimiterRetry.TotalMilliseconds)), timeProvider, cancellationToken); }
         finally { Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(waitStarted)); }
-    }
-
-    // How long this call waits for its place in the in-process catalog spacing (one call per CatalogFallbackSpacing).
-    internal static TimeSpan TakeFallbackCatalogSlot(DateTimeOffset now)
-    {
-        lock (FallbackLock)
-        {
-            var slot = nextFallbackCatalogSlot > now ? nextFallbackCatalogSlot : now;
-            nextFallbackCatalogSlot = slot + CatalogFallbackSpacing;
-            return slot - now;
-        }
-    }
-
-    internal static TimeSpan TakeFallbackProductUpdateSlot(DateTimeOffset now)
-    {
-        lock (FallbackLock)
-        {
-            var slot = nextFallbackProductUpdateSlot > now ? nextFallbackProductUpdateSlot : now;
-            nextFallbackProductUpdateSlot = slot + ProductUpdateFallbackSpacing;
-            return slot - now;
-        }
     }
 
     // A product update call (upload or status) on the catalog host.

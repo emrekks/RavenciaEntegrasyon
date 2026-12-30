@@ -99,6 +99,9 @@ internal sealed class SharedReferenceWriter
         return (await ListQueryAsync(true, cancellationToken)).Single();
     }
 
+    private async Task<bool> ReadLaterAsync(Guid listId, DateTimeOffset than, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQuery<DateTimeOffset>($"""SELECT "FetchedAt" AS "Value" FROM integration.shared_reference_lists WHERE "Id" = {listId}""").ToListAsync(cancellationToken)).Single() > than;
+
     // Whether this read may move the store's version (SharedReferenceHolders.MayMoveAsync): false while another active connection reads it;
     // otherwise an inactive one first gets the version in its own rows.
     private Task<bool> MayMoveAsync(ListRow list, DateTimeOffset now, CancellationToken cancellationToken) =>
@@ -107,10 +110,12 @@ internal sealed class SharedReferenceWriter
     // A category, field or value list as the read built it (ordered, one entry per id): the difference to the store's list. False when
     // the store holds another version that another connection still reads: nothing is written, the caller keeps the list in the
     // connection's own rows.
-    public async Task<bool> WriteAsync(IReadOnlyList<RemoteReferenceItem> ordered, string contentHash, string sourceVersion, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<bool> WriteAsync(IReadOnlyList<RemoteReferenceItem> ordered, string contentHash, string sourceVersion, DateTimeOffset now, CancellationToken cancellationToken, bool reused = false)
     {
         using var _ = LongStatements();
         var list = await LockAsync(sourceVersion, now, cancellationToken);
+        // A list taken from the store (SharedReferenceReuse) never moves it back: whoever read it again meanwhile keeps the newer time and version.
+        if (reused && await ReadLaterAsync(list.Id, now, cancellationToken)) return list.ContentHash == contentHash && list.ItemCount == ordered.Count;
         if (list.ContentHash != contentHash || list.ItemCount != ordered.Count)
         {
             if (!await MayMoveAsync(list, now, cancellationToken)) return false;

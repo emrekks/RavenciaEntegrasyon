@@ -105,17 +105,6 @@ public sealed class HepsiburadaProductUpdateQuotaTests
         Assert.Single(remote.SentAt);
     }
 
-    // Without the shared limiter each process spaces its updates, so the API and the two workers, twice over during a release, stay under the quota.
-    [Fact]
-    public void WithoutTheSharedLimiterSixProcessesStayUnderTheQuota()
-    {
-        // The most sends a minute can hold at that spacing, both ends counted, for each of the six.
-        Assert.True(6 * (1 + (int)((TimeSpan.FromMinutes(1) - TimeSpan.FromTicks(1)) / HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing)) <= 100);
-        var now = new DateTimeOffset(3000, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        Assert.Equal(TimeSpan.Zero, HepsiburadaRateLimitHandler.TakeFallbackProductUpdateSlot(now));
-        Assert.Equal(HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing, HepsiburadaRateLimitHandler.TakeFallbackProductUpdateSlot(now));
-    }
-
     [Theory]
     [InlineData(-1, 0)]
     [InlineData(0, 0)]

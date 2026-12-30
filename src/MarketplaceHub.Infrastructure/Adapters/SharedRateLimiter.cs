@@ -77,6 +77,18 @@ public static class SharedRateLimits
         }
     }
 
+    // For a test whose clock stands elsewhere than the last one's.
+    internal static void ForgetLocalSlots()
+    {
+        lock (LocalSlots) LocalSlots.Clear();
+    }
+
+    // How long until the key's next place is free; nothing is taken.
+    internal static TimeSpan LocalSlotIn(string key, DateTimeOffset now)
+    {
+        lock (LocalSlots) return LocalSlots.TryGetValue(key, out var next) && next > now ? next - now : TimeSpan.Zero;
+    }
+
     // At most one request per `spacing`.
     public static (double Capacity, double TokensPerSecond) ForSpacing(TimeSpan spacing) =>
         (1, 1 / Math.Max(0.001, spacing.TotalSeconds));

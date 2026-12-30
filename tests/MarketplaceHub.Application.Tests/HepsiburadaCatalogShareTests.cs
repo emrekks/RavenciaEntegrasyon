@@ -203,6 +203,42 @@ public sealed class HepsiburadaCatalogShareTests
         Assert.InRange(HepsiburadaRateLimitHandler.ProductUpdateEnforcedPerMinute + 6 * InAMinute(HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing), 94, 100);
     }
 
+    // The shared limiter fails for two seconds while requests wait: they go on with it when it is back, not after places taken meanwhile.
+    [Fact]
+    public void AShortFailureOfTheSharedLimiterHoldsNobodyBackAfterwards() => Pumped((pump, clock) =>
+    {
+        SharedRateLimits.ForgetLocalSlots();
+        using var run = new Run(clock, enforce: true, perMinute: 40, pacing: "even", updates: "enforce", sharing: "on") { Down = (Start + TimeSpan.FromSeconds(1), Start + TimeSpan.FromSeconds(3)) };
+        var sends = Enumerable.Range(0, 20).Select(_ => run.SendAsync(Import, Host)).ToList();
+        clock.Schedule(Start + TimeSpan.FromSeconds(2), () => sends.AddRange([run.SendAsync(Import, Host), run.SendAsync(Upload, Host), run.SendAsync(Upload, Host), run.SendAsync(Import, Others[0])]));
+        RunUntil(pump, clock, () => sends.Count == 24 && sends.All(send => send.IsCompleted), TimeSpan.FromMinutes(5));
+        Assert.All(sends, send => Assert.True(send.IsCompletedSuccessfully));
+        Assert.InRange(run.Sent.Max(send => send.At), Start, Start + TimeSpan.FromSeconds(25));
+    });
+
+    // It stays away: the process keeps its spacing, a crowd of others leaves the installation's own every second place, and updates leave a minute apart.
+    [Fact]
+    public void WhileTheSharedLimiterIsAwayTheInstallationsRequestsFindTheirPlaceBesideACrowd() => Pumped((pump, clock) =>
+    {
+        SharedRateLimits.ForgetLocalSlots();
+        var ends = Start + TimeSpan.FromMinutes(10);
+        using var run = new Run(clock, enforce: true, perMinute: 40, pacing: "even", updates: "enforce", sharing: "on") { Down = (Start, ends) };
+        var others = Others.SelectMany(workspace => Enumerable.Range(0, 12).Select(_ => run.SendAsync(Import, workspace))).ToList();
+        var (own, sends) = (new List<TimeSpan>(), new List<Task>());
+        for (var index = 0; index < 8; index++) clock.Schedule(Start + TimeSpan.FromMinutes(1 + index), () => sends.AddRange([TimedAsync(run, clock, Host, own), run.SendAsync(Upload, Host)]));
+
+        RunUntil(pump, clock, () => clock.GetUtcNow() >= ends, TimeSpan.FromMinutes(11));
+        Assert.InRange(MostInAMinute([.. run.Sent.Select(send => send.At).Where(at => at < ends)]), 3, 5);
+        Assert.Equal(8, own.Count);
+        Assert.InRange(own.Max(), TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        var updates = run.Updates.Where(at => at < ends).ToList();
+        Assert.InRange(updates.Count, 5, 8);
+        Assert.All(updates.Zip(updates.Skip(1)), pair => Assert.True(pair.Second - pair.First >= HepsiburadaRateLimitHandler.ProductUpdateFallbackSpacing));
+
+        RunUntil(pump, clock, () => others.All(send => send.IsCompleted) && sends.All(send => send.IsCompleted), TimeSpan.FromMinutes(20));
+        Assert.All(others.Concat(sends), send => Assert.True(send.IsCompletedSuccessfully));
+    });
+
     // One job: each request after the answer to the one before.
     private static async Task SendOneAfterAnotherAsync(Run run, TimeProvider clock, Guid workspace, DateTimeOffset ends)
     {
@@ -266,6 +302,9 @@ public sealed class HepsiburadaCatalogShareTests
     {
         var catalog = new QuotaBucketCatalog(new(), new(), new(), new());
         Assert.Equal(("HEPSIBURADA:CATALOG_WORKSPACES", (double?)WorkspacePackageService.CatalogRequestPool, true), catalog.Describe("hepsiburada:workspaces:catalog") is { } all ? (all.Code, all.LimitPerMinute, all.Shared) : default);
+        // While the installation's unused share may be lent the most they take is twice as much.
+        var lent = new QuotaBucketCatalog(new(), new(), new(), new(), new() { CatalogSharing = "on" });
+        Assert.Equal(2d * WorkspacePackageService.CatalogRequestPool, lent.Describe("hepsiburada:workspaces:catalog")?.LimitPerMinute);
         Assert.Equal(("HEPSIBURADA:CATALOG_WORKSPACE", (double?)null, false), catalog.Describe($"hepsiburada:workspace-{Host:N}:catalog") is { } own ? (own.Code, own.LimitPerMinute, own.Shared) : default);
     }
 
@@ -305,11 +344,14 @@ public sealed class HepsiburadaCatalogShareTests
         }
 
         public List<(Guid Workspace, DateTimeOffset At)> Sent { get; } = [];
+        public List<DateTimeOffset> Updates { get; } = [];
         public List<string> Asked { get; } = [];
         public Dictionary<string, DateTimeOffset> AskedAt { get; } = [];
         public List<string> Log { get; } = [];
         public bool RefuseNext { get; set; }
         public DateTimeOffset Now => clock.GetUtcNow();
+        // The shared limiter cannot be reached from the first to the second.
+        public (DateTimeOffset From, DateTimeOffset To)? Down { get; init; }
 
         public async Task SendAsync(Uri uri, Guid workspace)
         {
@@ -322,6 +364,7 @@ public sealed class HepsiburadaCatalogShareTests
         {
             Assert.True(request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace));
             Sent.Add((workspace, clock.GetUtcNow()));
+            if (request.RequestUri == Upload) Updates.Add(clock.GetUtcNow());
             var refused = RefuseNext;
             RefuseNext = false;
             return Task.FromResult(new HttpResponseMessage(refused ? System.Net.HttpStatusCode.TooManyRequests : System.Net.HttpStatusCode.OK));
@@ -329,6 +372,7 @@ public sealed class HepsiburadaCatalogShareTests
 
         public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
         {
+            if (Down is { } down && Now >= down.From && Now < down.To) throw new InvalidOperationException("database down");
             Asked.Add(key);
             AskedAt[key] = clock.GetUtcNow();
             return buckets.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);

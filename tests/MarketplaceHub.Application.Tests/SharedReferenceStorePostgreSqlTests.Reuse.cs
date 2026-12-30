@@ -103,6 +103,27 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await transaction.RollbackAsync();
     }
 
+    // Read again by the marketplace's own connection between the taking and the writing: the store keeps the newer time and version.
+    [PostgreSqlFact]
+    public async Task AListTakenFromTheStoreNeverMovesItBack()
+    {
+        var environment = NewEnvironment();
+        await using var db = WithQuotas();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (_, connection) = await AddAsync(db, NewConnection("reuse-later", PlatformCodes.Hepsiburada, environment));
+        Assert.Equal(Everything, await CategoryWorkAsync(db, connection, "on"));
+        var stored = await ListAsync(db, environment, "ATTRIBUTE_VALUES", "11/beden");
+        var writer = (await SharedReferenceWriter.ForAsync(db, SharedReferenceStore.ForRun(db, Sharing("on"), fixture.TimeProvider, null), connection.TenantId, connection.Id, "ATTRIBUTE_VALUES", "11/beden", CancellationToken.None))!;
+        RemoteReferenceItem[] items = [new("ATTRIBUTE_VALUES", "S", "11/beden", "S", "S", 0, false, true, "")];
+        var earlier = stored.FetchedAt.AddHours(-20);
+        Assert.True(await writer.WriteAsync(items, stored.ContentHash, "earlier", earlier, CancellationToken.None, reused: true));
+        Assert.False(await writer.WriteAsync([items[0] with { Name = "Eski" }], "another", "earlier", earlier, CancellationToken.None, reused: true));
+        db.ChangeTracker.Clear();
+        var kept = await ListAsync(db, environment, "ATTRIBUTE_VALUES", "11/beden");
+        Assert.Equal((stored.ContentHash, stored.FetchedAt, stored.SourceVersion), (kept.ContentHash, kept.FetchedAt, kept.SourceVersion));
+        await transaction.RollbackAsync();
+    }
+
     // The marks of one process are read by the others from the limiter's own counts.
     [PostgreSqlFact]
     public async Task TheStateOfTheAddressIsReadFromTheMarksInTheLimitersCounts()

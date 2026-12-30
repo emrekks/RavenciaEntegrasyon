@@ -195,6 +195,19 @@ public sealed class ProductApprovalReconciliationPolicyTests
             ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(started, started.AddDays(7), started.AddMinutes(pendingMinutes), fileInProgress));
     }
 
+    // What the processor asks for is what the queue waits: the generic hour's cap does not come between.
+    [Theory]
+    [InlineData("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", 360, 360)]
+    [InlineData("HEPSIBURADA_PRODUCT_IMPORT_PENDING", 120, 120)]
+    [InlineData("HEPSIBURADA_PRODUCT_CATALOG_PROCESS", 360, 360)]
+    [InlineData("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", 30, 30)]
+    [InlineData("HEPSIBURADA_UNAVAILABLE", 360, 60)]
+    public void AWaitAtHepsiburadaIsNotCutToAnHour(string code, int requested, int expected)
+    {
+        var job = new MarketplaceHub.Domain.IntegrationJob { Id = Guid.NewGuid(), JobType = MarketplaceJobTypes.ProductApprovalReconcile, AttemptCount = 40, CorrelationId = "c", EffectIdempotencyKey = "e", JobDedupKey = "d", PayloadHash = "h", PayloadJson = "{}" };
+        Assert.Equal(TimeSpan.FromMinutes(expected), MarketplaceHub.Infrastructure.Persistence.JobLeaseService.EffectiveRetryDelay(job, JobExecutionResult.Retry(code, "bekliyor", TimeSpan.FromMinutes(requested))));
+    }
+
     // A product that waits a whole day costs some thirty requests instead of 288.
     [Fact]
     public void AProductThatWaitsADayAtHepsiburadaCostsFewRequests()
