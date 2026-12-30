@@ -1,7 +1,6 @@
 Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: Yeni
 Başlık: Mağazanın Kendi Masraf Sayıları
-Kime: Herkes
 
 Özel anlaşman varsa komisyon, kargo ve hizmet bedelini kendin yazabilirsin.
 Yeri: Entegrasyonlar'da mağazayı aç, Masraflar sekmesi.
