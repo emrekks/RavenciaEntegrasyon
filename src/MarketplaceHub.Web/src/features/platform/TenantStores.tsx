@@ -46,7 +46,7 @@ type Line = [label: string, text: string, bad?: boolean]
 export function dayLines(today: StoreDay, store: TenantStore): Line[] {
   const some = (value: number, text: string, none: string) => value > 0 ? `${count(value)} ${text}` : none
   const sent = (value: number, refused: number, what: string): [string, boolean] =>
-    [value === 0 ? 'Gönderilen yok' : `${count(value)} ${what} gönderildi${refused === 0 ? '' : refused === value ? ', hepsi reddedildi' : `, ${partOf(refused)} reddedildi`}`, refused > 0]
+    [value === 0 ? 'Tamamlanan gönderim yok' : `${count(value)} ${what} gönderildi${refused === 0 ? '' : refused === value ? ', hepsi reddedildi' : `, ${partOf(refused)} reddedildi`}`, refused > 0]
   const [stock, stockBad] = sent(today.stockSent, today.stockRejected, 'beden')
   const [price, priceBad] = sent(today.priceSent, today.priceRejected, 'fiyat')
   const differs = store.cells?.stock.state === 'DIFFERENT' ? store.cells.stock.count : 0
@@ -55,7 +55,7 @@ export function dayLines(today: StoreDay, store: TenantStore): Line[] {
     ['İade', some(today.returns, 'yeni iade', 'Yeni iade yok')],
     ...(today.questions == null ? [] : [['Soru', some(today.questions, 'yeni soru', 'Yeni soru yok')] satisfies Line]),
     ['Ürün', some(today.products, 'ürün gönderimi yapıldı', 'Gönderilen yok')],
-    ['Stok', differs > 0 ? `${stock}, ${count(differs)} bedende fark var` : stock, stockBad || differs > 0],
+    ['Stok', differs > 0 ? `${stock}, ${count(differs)} bedende fark var` : store.cells?.stock.state === 'UNKNOWN' ? `${stock}, fark olup olmadığı bilinmiyor` : stock, stockBad || differs > 0],
     ['Fiyat', price, priceBad],
     ['Fatura', some(today.invoices, 'fatura iletildi', 'İletilen yok')]
   ]

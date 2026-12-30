@@ -18,7 +18,14 @@ public sealed record DashboardMetricsView(
 public sealed record DashboardChannelView(Guid ConnectionId, string PlatformCode, string DisplayName, string Status);
 // NextAttemptAt: when a retry the cell shows runs again (null when none). A failed job the owner marked as seen in
 // İşlem Takibi is not counted (DashboardIntegrationMatrix.ProblemQuery).
-public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt, DateTimeOffset? NextAttemptAt = null);
+public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt, DateTimeOffset? NextAttemptAt = null)
+{
+    // For the Admin Paneli's window alone, not in the answer. SilentSince: the last run of the flow of this kind that is silent past twice its period, the
+    // oldest one; null: none is. RetryCode: why a try waits, a marketplace that does not answer before any other cause.
+    [System.Text.Json.Serialization.JsonIgnore] public DateTimeOffset? SilentSince { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? RetryCode { get; init; }
+}
+
 public sealed record DashboardIntegrationRowView(Guid ConnectionId, string PlatformCode, string DisplayName, string ExternalStoreId, string Status, IReadOnlyDictionary<string, DashboardIntegrationCellView> Cells, string? Issue);
 public sealed record DashboardBootstrapView(
     DashboardMetricsView Metrics,

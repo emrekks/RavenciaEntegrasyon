@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { listed, partOf, sinceLine, suffixed, whenText } from './tenant-problem-text'
-import { problemText, solversText, type TenantProblem } from './tenant-problems'
+import { cellText, problemText, retryingText, solversText, type TenantProblem, type TenantStore } from './tenant-problems'
+import { dayLines } from './TenantStores'
 
 // 09:30 in Istanbul.
 const now = new Date('2026-10-20T06:30:00Z')
@@ -34,4 +35,26 @@ it('names the read that stopped and the sort of its failure, and keeps an unknow
   expect(problemText(stopped, [], now)).toMatchObject({ title: 'İade Okuması Durdu', why: 'İadeler Trendyol mağazasından okunamadı. Trendyol yanıt vermedi.' })
   expect(problemText(problem('OWNER_LOCKED', 'ADMIN', { until: '2026-10-20T06:41:00Z' }), [], now).todo).toBe('Kilidi aç ya da bekle, 09:41’de kendiliğinden açılır.')
   expect(problemText(problem('NEW_KIND', 'FIRM', { count: 3 }), [], now).title).toBe('NEW_KIND')
+})
+
+it('speaks of the invoice provider as an account, not as a store', () => {
+  const lines = ['KEY_REJECTED', 'STORE_UNTESTED', 'STORE_TEST_FAILED', 'ACCESS_MISSING', 'STORE_ELSEWHERE'].map(kind => problemText(problem(kind, 'ADMIN', { connectionId: 'e1', platformCode: 'TRENDYOL_EFATURAM' }), [], now))
+  expect(lines.map(line => line.title)).toEqual(['E-Faturam Girişi Reddedildi', 'E-Faturam Test Edilmedi', 'E-Faturam Testi Geçmedi', 'E-Faturam Yetkisi Eksik', 'E-Faturam Hesabı Başka Firmada Kayıtlı'])
+  expect(lines[1].why).toBe('Trendyol E-Faturam hesabı test edilmediği için fatura kesilemiyor.')
+  expect(lines.map(line => `${line.why} ${line.todo}`).join(' ')).not.toMatch(/sipariş|mağaza|anahtar/i)
+})
+
+it('says that a marketplace is silent only when it was, and that a failed try may be somebody else\'s', () => {
+  const waiting = (code: string) => retryingText(problem('RETRYING', 'ITSELF', { connectionId: 'c1', platformCode: 'N11', code }), [])
+  expect([waiting('NO_ANSWER'), waiting('OTHER')]).toEqual(['N11 şu an yanıt vermiyor, panel kendiliğinden yeniden deniyor.', 'N11 için bekleyen bir iş var, panel kendiliğinden yeniden deniyor.'])
+  expect(problemText(problem('OWNER_LOCKED', 'ADMIN', { ownerName: 'Ece Kara' }), [], now).why).toBe('Ece Kara hesabına bir ağdan art arda yanlış parola ya da kod girildi. Deneyen kendisi olmayabilir.')
+  expect(problemText(problem('SENDS_FAILED', 'FIRM', { connectionId: 'c1', platformCode: 'N11', code: 'N11_CREDENTIALS_REJECTED' }), [], now).why).toContain('N11 o sırada anahtarı kabul etmiyordu.')
+})
+
+it('shows a difference that is not known as not known', () => {
+  const stock = { at: '2026-10-20T06:28:00Z', state: 'UNKNOWN', count: 0 }
+  expect(cellText(stock, now)).toEqual({ text: '—', bad: false })
+  const day = { orders: 0, returns: 0, questions: null, products: 0, stockSent: 0, stockRejected: 0, priceSent: 0, priceRejected: 0, invoices: 0 }
+  expect(dayLines(day, { cells: { stock } } as unknown as TenantStore).filter(([label]) => ['Stok', 'Fiyat'].includes(label)))
+    .toEqual([['Stok', 'Tamamlanan gönderim yok, fark olup olmadığı bilinmiyor', false], ['Fiyat', 'Tamamlanan gönderim yok', false]])
 })

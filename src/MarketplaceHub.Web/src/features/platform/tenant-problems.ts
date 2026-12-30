@@ -1,4 +1,4 @@
-import { platformDisplayName } from '../../shared/platform-names'
+import { platformDisplayName, TRENDYOL_EFATURAM_CODE } from '../../shared/platform-names'
 import type { UiIconName } from '../../shared/components/UiIcon'
 import type { TenantDetail } from './platform-tenants'
 import { count, listed, partOf, sinceText, suffixed, whenText } from './tenant-problem-text'
@@ -44,10 +44,24 @@ const areas: Record<string, [title: string, what: string]> = {
 // PlatformProblemCodes.Told: a sort of failure, a code the panel knows, or OTHER, which says nothing.
 function reason(code: string | null | undefined, store: string) {
   if (!code || code === 'OTHER') return ''
+  if (/(^|_)(CREDENTIALS?_(REJECTED|INVALID)|REJECTED_CREDENTIALS|AUTHENTICATION_FAILED)$/.test(code)) return ` ${store} o sırada anahtarı kabul etmiyordu.`
   return code === 'NO_ANSWER' ? ` ${store} yanıt vermedi.` : code === 'RATE_LIMITED' ? ` ${store} istek sınırına takıldı.` : code === 'REQUEST_REFUSED' ? ` ${store} isteği kabul etmedi.` : ` Hata kodu: ${code}.`
 }
 
 export type ProblemText = { title: string; why: string; todo: string }
+
+/** The invoice provider is an account, no store: nothing is read from it and its key is an e-mail and a password. */
+function providerText({ kind, code }: TenantProblem, name: string, tell: string): ProblemText | null {
+  const check = `${tell}Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.`
+  switch (kind) {
+    case 'KEY_REJECTED': return { title: 'E-Faturam Girişi Reddedildi', why: `${name} kayıtlı e-posta ve parolayı artık kabul etmiyor. Fatura kesilemiyor.`, todo: `${tell}Bilgilerini Entegrasyonlar’da yeniden girmeleri gerekir.` }
+    case 'STORE_TEST_FAILED': return { title: 'E-Faturam Testi Geçmedi', why: `${name} hesabının son bağlantı testi geçmedi.${reason(code, name)}`, todo: check }
+    case 'STORE_UNTESTED': return { title: 'E-Faturam Test Edilmedi', why: `${name} hesabı test edilmediği için fatura kesilemiyor.`, todo: `${tell}Entegrasyonlar’da Bağlantıyı Test Et’e basmaları gerekir.` }
+    case 'STORE_ELSEWHERE': return { title: 'E-Faturam Hesabı Başka Firmada Kayıtlı', why: `Bu ${name} hesabı başka bir firmada bağlı olduğu için burada çalışmıyor.`, todo: 'Firma doğru hesabın bilgilerini girer.' }
+    case 'ACCESS_MISSING': return { title: 'E-Faturam Yetkisi Eksik', why: `${name} bu hesapla bazı işlemlere izin vermiyor.`, todo: 'Firma hesabının yetkisini açar, sonra bağlantıyı yeniden test eder.' }
+    default: return null
+  }
+}
 
 /** What one line of Dikkat İsteyenler says (PlatformProblemKinds). A kind this page does not know yet is shown by its code. */
 export function problemText(problem: TenantProblem, stores: readonly TenantStore[], now = new Date()): ProblemText {
@@ -56,6 +70,8 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
   const tell = problem.notice ? 'Firmaya bildir. ' : ''
   const why = reason(problem.code, store)
   const inProblems = 'Mağaza sahibi nedenini kendi panelinde Sorunlar’da görüp çözer.'
+  const provider = problem.platformCode === TRENDYOL_EFATURAM_CODE && providerText(problem, store, tell)
+  if (provider) return provider
   switch (problem.kind) {
     case 'KEY_REJECTED': return { title: 'Anahtar Reddedildi', why: `${store} kayıtlı anahtarı artık kabul etmiyor. Bu mağazada hiçbir aktarım çalışmıyor.`, todo: `${tell}${store} panelinden yeni anahtarı alıp Entegrasyonlar’da girmeleri gerekir.` }
     case 'STORE_TEST_FAILED': return { title: 'Bağlantı Testi Geçmedi', why: `${store} bağlantısının son testi geçmedi.${why}`, todo: `${tell}Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.` }
@@ -68,7 +84,7 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
       return { title, why: `${what} ${store} mağazasından okunamadı.${why}`, todo: 'Panel sonraki okumada yeniden dener. Okuma geçince bu satır kalkar.' }
     }
     case 'SENDS_HELD': return { title: 'Gönderimler Bekliyor', why: 'Firma yeniden açıldı ama siparişleri hâlâ okunamadı. O zamana kadar stok, fiyat ve ürün gönderilmez.', todo: 'Firma mağazalarının bağlantısını kontrol eder.' }
-    case 'OWNER_LOCKED': return { title: 'Sahibin Girişi Engelli', why: `${problem.ownerName ?? 'Sahip'} hesabında art arda yanlış parola ya da kod girildi.`,
+    case 'OWNER_LOCKED': return { title: 'Sahibin Girişi Engelli', why: `${problem.ownerName ?? 'Sahip'} hesabına bir ağdan art arda yanlış parola ya da kod girildi. Deneyen kendisi olmayabilir.`,
       todo: problem.until ? `Kilidi aç ya da bekle, ${suffixed(whenText(problem.until, now), 'at')} kendiliğinden açılır.` : 'Kilidi aç.' }
     case 'OWNER_MISSING': return { title: 'Firmanın Sahibi Yok', why: 'Bu firmanın etkin sahibi yok, bekleyen daveti de yok.', todo: 'Aşağıdaki Sahip bölümünden bir sahip ata.' }
     case 'PACKAGE_FULL': return problem.area === 'STORAGE'
@@ -81,7 +97,7 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
     case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi tamamlanamadı.${why}`, todo: inProblems }
     case 'STOCK_DIFFERENCE': return { title: `${n} Bedende Stok Farkı`, why: `${store} mağazasındaki stok paneldekinden farklı.`, todo: 'Farkı mağaza sahibi kendi panelinden gönderir.' }
     case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadı.${why}`, todo: inProblems }
-    case 'INVOICE_PROBLEM': return { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi ya da pazaryerine iletilemedi.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
+    case 'INVOICE_PROBLEM': return { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
     case 'ORDERS_UNREADABLE': return { title: `${n} Sipariş İçeri Alınamadı`, why: `${store} siparişi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan Siparişler’den çözer.' }
     case 'RETURNS_UNREADABLE': return { title: `${n} İade İçeri Alınamadı`, why: `${store} iadesi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan İadeler’den çözer.' }
     case 'LISTING_MISSING': return { title: `${n} İlan Bulunamadı`, why: `${store} mağazasında bu ürünlerin ilanı yok. Stok ve fiyatı gitmiyor.`, todo: inProblems }
@@ -93,16 +109,17 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
   }
 }
 
-/** "n11 şu an yanıt vermiyor…": what the panel tries again by itself. */
+/** What the panel tries again by itself. That the marketplace is silent is said only when it was; a job waits for other things too. */
 export const retryingText = (problem: TenantProblem, stores: readonly TenantStore[]) =>
-  `${storeName({ platformCode: problem.platformCode, displayName: problem.storeName }, stores)} şu an yanıt vermiyor, panel kendiliğinden yeniden deniyor.`
+  `${storeName({ platformCode: problem.platformCode, displayName: problem.storeName }, stores)} ${problem.code === 'NO_ANSWER' ? 'şu an yanıt vermiyor' : 'için bekleyen bir iş var'}, panel kendiliğinden yeniden deniyor.`
 
 /** The columns of Mağazalar, in its order. */
 export const flows: ReadonlyArray<[key: keyof StoreCells, label: string]> = [['orders', 'Sipariş'], ['returns', 'İade'], ['questions', 'Soru'], ['products', 'Ürün'], ['stock', 'Stok'], ['price', 'Fiyat'], ['invoices', 'Fatura']]
 
 const cellWords: Record<string, (n: string) => string> = { STOPPED: () => 'Durdu', REJECTED: n => `${n} Ret`, DIFFERENT: n => `${n} Fark`, UNREADABLE: n => `${n} Alınamadı`, FAILED: n => `${n} Hata` }
-/** The time of the last transfer, or in a word what is wrong with it; "—" when none is known. */
+/** The time of the last transfer, or in a word what is wrong with it; "—" when that is not known. */
 export function cellText(cell: StoreCell, now = new Date()): { text: string; bad: boolean } {
+  if (cell.state === 'UNKNOWN') return { text: '—', bad: false }
   const word = cellWords[cell.state]
   return word ? { text: word(count(cell.count)), bad: true } : { text: cell.at ? whenText(cell.at, now) : '—', bad: false }
 }

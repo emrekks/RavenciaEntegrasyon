@@ -19,9 +19,10 @@ internal static class PlatformTenantProblems
         public int Count => Problems.Count(problem => problem.Solver != PlatformProblemSolvers.Itself);
     }
 
-    internal static async Task<Judged> ReadAsync(AppDbContext db, Tenant tenant, ISignInBlocks? blocks, DateTimeOffset now, CancellationToken cancellationToken)
+    // countOnly: the problems are the same, the cells have no time of a last send or delivery.
+    internal static async Task<Judged> ReadAsync(AppDbContext db, Tenant tenant, ISignInBlocks? blocks, DateTimeOffset now, CancellationToken cancellationToken, bool countOnly = false)
     {
-        var facts = await PlatformTenantFacts.ReadAsync(db, tenant, now, cancellationToken);
+        var facts = await PlatformTenantFacts.ReadAsync(db, tenant, now, countOnly, cancellationToken);
         return Judge(facts, blocks, await SentAsync(db, tenant.Id, now, cancellationToken));
     }
 
@@ -58,7 +59,9 @@ internal static class PlatformTenantProblems
             // The installation's own workspace is not told by its own administrator.
             var text = facts.IsHost ? null : PlatformTenantNotices.Of(kind, store?.Id, store?.PlatformCode, count);
             var notice = text is null ? null : new PlatformTenantProblemNotice(text.Title, text.Message, sent.TryGetValue(PlatformTenantNotices.KeyOf(kind, store?.Id), out var at) ? at : null);
-            Lines.Add(new(kind, PlatformProblemKinds.SolverOf(kind), store?.Id, store?.PlatformCode, store?.DisplayName, since, count, PlatformProblemCodes.Told(code), area, owner?.UserId, owner?.Name, until, notice));
+            // Of a try that waits, only whether the marketplace was silent matters.
+            var told = kind == PlatformProblemKinds.Retrying && ApiHealthSignalPolicy.IsRemoteSide(code) ? PlatformProblemCodes.NoAnswer : PlatformProblemCodes.Told(code);
+            Lines.Add(new(kind, PlatformProblemKinds.SolverOf(kind), store?.Id, store?.PlatformCode, store?.DisplayName, since, count, told, area, owner?.UserId, owner?.Name, until, notice));
         }
     }
 
@@ -105,27 +108,28 @@ internal static class PlatformTenantProblems
             case PlatformStoreStates.Untested: found.Add(PlatformProblemKinds.StoreUntested, store, null); break;
             case PlatformStoreStates.TestFailed: found.Add(PlatformProblemKinds.StoreTestFailed, store, whole.Since, code: store.ErrorCode); break;
             case PlatformStoreStates.Elsewhere: found.Add(PlatformProblemKinds.StoreElsewhere, store, whole.Since); break;
-            case PlatformStoreStates.Testing when whole.Since is { } since: found.Add(PlatformProblemKinds.Retrying, store, since); break;
+            case PlatformStoreStates.Testing when whole.Since is { } since: found.Add(PlatformProblemKinds.Retrying, store, since, code: store.ErrorCode); break;
         }
         // One that is off, or not working yet, sends and reads nothing: what stopped there before is not news.
-        if (!store.Works || !store.IsStore) return;
-        if (whole.State == PlatformStoreStates.Working) Reads(facts, store, found);
-        Sends(facts, store, found);
-        if (whole.State == PlatformStoreStates.Working && facts.Matrix.TryGetValue(store.Id, out var row) && !found.Lines.Any(line => line.ConnectionId == store.Id && line.Solver == PlatformProblemSolvers.Admin)
-            && row.Cells.Values.Where(cell => cell.State == "warn" && cell.NextAttemptAt is not null).ToList() is { Count: > 0 } waiting)
-            found.Add(PlatformProblemKinds.Retrying, store, waiting.Min(cell => cell.LastProblemAt));
-    }
-
-    private static void Reads(PlatformTenantFacts facts, StoreRow store, Found found)
-    {
-        var read = facts.OrderReads.GetValueOrDefault(store.Id);
-        // A test the store failed since its last read, for a cause that does not pass by itself.
-        if (!(read > store.LastTestedAt))
+        if (!store.Works) return;
+        // A test it failed since its last read, for a cause that does not pass by itself. The invoice provider has no read: its last test decides.
+        if (whole.State == PlatformStoreStates.Working && !(facts.OrderReads.GetValueOrDefault(store.Id) > store.LastTestedAt))
             switch (PlatformProblemCodes.RefusalOf(store.ErrorCode, store.ErrorClass))
             {
                 case PlatformRefusal.Access: found.Add(PlatformProblemKinds.AccessMissing, store, store.LastTestedAt); break;
                 case PlatformRefusal.Other: found.Add(PlatformProblemKinds.StoreTestFailed, store, store.LastTestedAt, code: store.ErrorCode); break;
             }
+        if (!store.IsStore) return;
+        if (whole.State == PlatformStoreStates.Working) Reads(facts, store, found);
+        Sends(facts, store, whole.State, found);
+        if (whole.State == PlatformStoreStates.Working && facts.Matrix.TryGetValue(store.Id, out var row) && !found.Lines.Any(line => line.ConnectionId == store.Id && line.Solver == PlatformProblemSolvers.Admin)
+            && row.Cells.Values.Where(cell => cell.State == "warn" && cell.NextAttemptAt is not null).ToList() is { Count: > 0 } waiting)
+            found.Add(PlatformProblemKinds.Retrying, store, waiting.Min(cell => cell.LastProblemAt),
+                code: (waiting.Find(cell => ApiHealthSignalPolicy.IsRemoteSide(cell.RetryCode)) ?? waiting[0]).RetryCode);
+    }
+
+    private static void Reads(PlatformTenantFacts facts, StoreRow store, Found found)
+    {
         // While the workspace is being reopened its missing order read is the line of the held sends.
         if (facts.Stalls.FirstOrDefault(stall => stall.ConnectionId == store.Id) is { } stalled && facts.Tenant.SendHeldSince is null) found.Add(PlatformProblemKinds.OrdersStalled, store, stalled.Since);
         var stopped = facts.Failures.Where(failure => failure.ConnectionId == store.Id && !failure.Wall && PlatformReadAreas.Of(failure.JobType) is not null && !ReadSince(facts, store.Id, failure)).ToList();
@@ -138,7 +142,7 @@ internal static class PlatformTenantProblems
             found.Add(PlatformProblemKinds.ReadStopped, store, area.Min(failure => failure.First), area.Sum(failure => failure.Count), Newest(area), area.Key);
         }
         // The returns are read on a schedule: a silence of twice their period, without a failure, is a stop too.
-        if (facts.Matrix.TryGetValue(store.Id, out var row) && row.Cells["returns"] is { State: "bad", LastProblemAt: null, LastSuccessAt: { } last }
+        if (facts.Matrix.TryGetValue(store.Id, out var row) && row.Cells["returns"].SilentSince is { } last
                 && !found.Lines.Any(line => line.ConnectionId == store.Id && line.Area == PlatformReadAreas.Returns))
             found.Add(PlatformProblemKinds.ReadStopped, store, last, area: PlatformReadAreas.Returns);
     }
@@ -155,7 +159,7 @@ internal static class PlatformTenantProblems
     private static readonly string[] PriceStockJobs = [MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch];
     private static readonly string[] ProductJobs = [MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive, MarketplaceJobTypes.ProductApprovalReconcile];
 
-    private static void Sends(PlatformTenantFacts facts, StoreRow store, Found found)
+    private static void Sends(PlatformTenantFacts facts, StoreRow store, string state, Found found)
     {
         var refused = facts.Rejections.Where(row => row.ConnectionId == store.Id).ToList();
         var stock = refused.Where(row => row.Stock).Select(row => row.VariantId).ToHashSet();
@@ -171,15 +175,18 @@ internal static class PlatformTenantProblems
             Refused(PlatformProblemKinds.StockRejected, stock, refused.Where(row => row.Stock));
         }
         // A size whose new stock was refused differs because of that.
-        if (facts.Differences.FirstOrDefault(row => row.ConnectionId == store.Id) is { } difference && difference.Variants.Count(variant => !stock.Contains(variant)) is > 0 and var different)
+        if (facts.Differences.FirstOrDefault(row => row.ConnectionId == store.Id) is { Variants: { } sizes } difference && sizes.Count(variant => !stock.Contains(variant)) is > 0 and var different)
             found.Add(PlatformProblemKinds.StockDifference, store, difference.ReadAt, different);
-        // A send stopped by a refused key is the key's line.
-        var failures = facts.Failures.Where(failure => failure.ConnectionId == store.Id && !failure.Wall && PlatformProblemCodes.RefusalOf(failure.Code) != PlatformRefusal.Credentials).ToList();
+        // While the key is refused, a send it stopped is the key's line; once it works again, what stopped then still waits. A send that ended because its
+        // lines were refused is told by those lines.
+        var failures = facts.Failures.Where(failure => failure.ConnectionId == store.Id && !failure.Wall
+            && !(state == PlatformStoreStates.KeyRejected && PlatformProblemCodes.RefusalOf(failure.Code) == PlatformRefusal.Credentials)
+            && !(failure.RefusedJobId is { } job && facts.RefusalToldJobs.Contains(job))).ToList();
         void Failed(string kind, List<FailureRow> rows)
         {
             if (rows.Count > 0) found.Add(kind, store, rows.Min(row => row.First), rows.Sum(row => row.Count), Newest(rows));
         }
-        if (refused.Count == 0) Failed(PlatformProblemKinds.SendsFailed, [.. failures.Where(failure => PriceStockJobs.Contains(failure.JobType))]);
+        Failed(PlatformProblemKinds.SendsFailed, [.. failures.Where(failure => PriceStockJobs.Contains(failure.JobType))]);
         Failed(PlatformProblemKinds.ProductSendFailed, [.. failures.Where(failure => ProductJobs.Contains(failure.JobType))]);
         Failed(PlatformProblemKinds.WorkFailed, [.. failures.Where(IsOtherWork)]);
         foreach (var issue in facts.Issues.Where(issue => issue.ConnectionId == store.Id)) found.Add(issue.Kind, store, issue.First, issue.Count);
@@ -226,6 +233,8 @@ internal static class PlatformTenantProblems
             foreach (var (about, state) in rules) if (mine.FirstOrDefault(about) is { } problem) return new(at, state, problem.Count);
             return new(at, PlatformCellStates.Ok, 0);
         }
+        // A read that found differences which cannot be named any more: not known, not fine.
+        PlatformStoreCell StockCell(PlatformStoreCell cell) => cell.State == PlatformCellStates.Ok && facts.Differences.Any(row => row.ConnectionId == store.Id && row.Variants is null) ? cell with { State = PlatformCellStates.Unknown } : cell;
         static Func<PlatformTenantProblem, bool> Is(params string[] kinds) => problem => kinds.Contains(problem.Kind);
         static Func<PlatformTenantProblem, bool> Stopped(string area) => problem => problem.Area == area;
         var failed = (Is(PlatformProblemKinds.SendsFailed), PlatformCellStates.Failed);
@@ -235,7 +244,7 @@ internal static class PlatformTenantProblems
             Cell(cells?["returns"].LastSuccessAt, (Stopped(PlatformReadAreas.Returns), PlatformCellStates.Stopped), (Is(PlatformProblemKinds.ReturnsUnreadable), PlatformCellStates.Unreadable)),
             Cell(facts.QuestionReads.GetValueOrDefault(store.Id), (Stopped(PlatformReadAreas.Questions), PlatformCellStates.Stopped)),
             Cell(cells?["products"].LastSuccessAt, (Stopped(PlatformReadAreas.Products), PlatformCellStates.Stopped), (Is(PlatformProblemKinds.ProductSendFailed), PlatformCellStates.Failed)),
-            Cell(sent?.Stock, (Is(PlatformProblemKinds.StockRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), (Is(PlatformProblemKinds.StockDifference), PlatformCellStates.Different), failed),
+            StockCell(Cell(sent?.Stock, (Is(PlatformProblemKinds.StockRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), (Is(PlatformProblemKinds.StockDifference), PlatformCellStates.Different), failed)),
             Cell(sent?.Price, (Is(PlatformProblemKinds.PriceRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), failed),
             Cell(facts.Delivered.GetValueOrDefault(store.Id), (Is(PlatformProblemKinds.InvoiceProblem), PlatformCellStates.Failed))));
     }

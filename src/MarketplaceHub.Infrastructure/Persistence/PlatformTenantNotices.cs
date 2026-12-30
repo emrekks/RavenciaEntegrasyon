@@ -18,8 +18,23 @@ public static class PlatformTenantNotices
     // Null: the workspace has nothing to do about it, or it is told in another way.
     internal static Text? Of(string kind, Guid? connectionId, string? platformCode, int count)
     {
-        var store = MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
+        var provider = platformCode is not null && !OrderReadStallPolicy.MarketplacePlatforms.Contains(platformCode);
+        var store = provider ? "Trendyol E-Faturam" : MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
         string Connection(string tab) => connectionId is { } id ? $"/integrations?baglanti={id:D}&sekme={tab}" : "/integrations";
+        // The invoice provider: an account, no store.
+        if (provider)
+            return kind switch
+            {
+                PlatformProblemKinds.KeyRejected => new($"{store} Bilgileri Yenilenmeli",
+                    $"{store} kayıtlı e-posta ve parolanızı artık kabul etmiyor; fatura kesilemiyor. Bilgilerinizi Entegrasyonlar'da yeniden girin.", "CONNECTION", Connection("magaza")),
+                PlatformProblemKinds.StoreTestFailed => new($"{store} Bağlantısı Çalışmıyor", $"{store} hesabınızın bağlantı testi geçmedi. Bilgilerini Entegrasyonlar'da kontrol edip Bağlantıyı Test Et'e basın.", "CONNECTION", Connection("magaza")),
+                PlatformProblemKinds.StoreUntested => new($"{store} Bağlantısı Test Edilmedi", $"{store} hesabınız test edilmediği için fatura kesilemiyor. Entegrasyonlar'da Bağlantıyı Test Et'e basın.", "CONNECTION", Connection("magaza")),
+                PlatformProblemKinds.StoreElsewhere => new($"{store} Hesabı Başka Bir Çalışma Alanında Kayıtlı",
+                    $"Bu {store} hesabı panelde başka bir çalışma alanında kayıtlı olduğu için burada açılamıyor. Doğru hesabın bilgilerini girin.", "CONNECTION", Connection("magaza")),
+                PlatformProblemKinds.AccessMissing => new($"{store} Hesabının Yetkisi Eksik",
+                    $"{store} bu hesapla bazı işlemlere izin vermiyor. Hesabın yetkisini açın, sonra Entegrasyonlar'da Bağlantıyı Test Et'e basın.", "CONNECTION", Connection("magaza")),
+                _ => null
+            };
         const string problems = "/jobs?sekme=sorunlar", sends = "/jobs?sekme=loglar";
         return kind switch
         {
@@ -42,7 +57,7 @@ public static class PlatformTenantNotices
             PlatformProblemKinds.StockDifference => new($"{store}: {count} Bedende Stok Farkı",
                 $"{store} mağazanızda {count} bedenin stoğu paneldekinden farklı. Farkı Pazaryeri Karşılaştırması'nda görüp gönderin.", "PRODUCT", "/jobs?sekme=pazaryeri-karsilastirma"),
             PlatformProblemKinds.ProductSendFailed => new($"{store}: {count} Ürün Gönderimi Tamamlanamadı", $"{store} mağazanıza {count} ürün gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.InvoiceProblem => new($"{count} Faturada Sorun Var", $"{store} siparişlerinizden {count} fatura kesilemedi ya da pazaryerine iletilemedi. Faturalar'da görün.", "INVOICE", "/invoices"),
+            PlatformProblemKinds.InvoiceProblem => new($"{count} Faturada Sorun Var", $"{store} siparişlerinizden {count} fatura kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor. Faturalar'da görün.", "INVOICE", "/invoices"),
             PlatformProblemKinds.ListingMissing => new($"{store}: {count} İlan Bulunamadı", $"{store} mağazanızda {count} ürünün ilanı bulunamadı; stok ve fiyatı gitmiyor. Sorunlar'da görün.", "PRODUCT", problems),
             PlatformProblemKinds.OfferUnsendable => new($"{store}: {count} Ürün Gönderilemiyor", $"{count} ürünün stok ve fiyatı {store} mağazanıza gönderilemiyor. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
             PlatformProblemKinds.OrderLineUnmatched => new($"{count} Sipariş Satırı Eşleşmedi", $"{store} siparişlerinizde {count} satır paneldeki bir ürünle eşleşmedi; stoğu düşmedi. Sorunlar'da eşleştirin.", "ORDER", problems),

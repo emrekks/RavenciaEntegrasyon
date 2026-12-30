@@ -199,6 +199,30 @@ public sealed class SignInThrottleTests
         Assert.False(throttle.IsAccountUnderAttack(user));
     }
 
+    // The administrator's "Kilidi Aç": the running blocks end, and an attacker's next one is still twice the last.
+    [Fact]
+    public void ALiftedBlockKeepsWhatWasCounted_AndAnAttackLetsTheOwnersNetworkTryAgain()
+    {
+        var throttle = new SignInThrottle(new Clock(Start));
+        var (user, other) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        foreach (var account in new[] { user, other })
+            for (var attempt = 0; attempt < SignInThrottle.FailuresPerBlock; attempt++) throttle.RegisterFailure(account, "203.0.113.7");
+        Assert.Equal(SignInThrottle.FirstBlock, throttle.Of(user)!.Until - throttle.Of(user)!.Since);
+
+        throttle.Clear(user);
+        Assert.False(throttle.IsBlocked(user, "203.0.113.7"));
+        Assert.Null(throttle.Of(user));
+        Assert.True(throttle.IsBlocked(other, "203.0.113.7"));
+        for (var attempt = 0; attempt < SignInThrottle.FailuresPerBlock; attempt++) throttle.RegisterFailure(user, "203.0.113.7");
+        Assert.Equal(SignInThrottle.FirstBlock * 2, throttle.Of(user)!.Until - throttle.Of(user)!.Since);
+
+        for (var failure = 0; failure < SignInThrottle.AccountFailuresPerWindow; failure++) throttle.RegisterFailure(user, $"198.51.100.{failure}");
+        Assert.True(throttle.IsAccountUnderAttack(user) && throttle.RefusesWhileUnderAttack(user, "198.51.100.3"));
+        throttle.Clear(user);
+        Assert.False(throttle.IsAccountUnderAttack(user));
+        Assert.True(throttle.HasFailedRecently(user, "198.51.100.3"));
+    }
+
     [Fact]
     public void AnIPv6SenderThatFailedIsRememberedForItsWhole48()
     {

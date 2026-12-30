@@ -18,7 +18,7 @@ public sealed class PlatformTenantNoticeService(IServiceScopeFactory scopes, Tim
         // Held until the end: of two presses at once the second one finds the first one's notice.
         if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return PlatformNoticeOutcome.NotFound;
         var now = timeProvider.GetUtcNow();
-        var problem = (await PlatformTenantProblems.ReadAsync(db, tenant, blocks, now, cancellationToken)).Problems.FirstOrDefault(line => line.Kind == kind && line.ConnectionId == connectionId && line.Notice is not null);
+        var problem = (await PlatformTenantProblems.ReadAsync(db, tenant, blocks, now, cancellationToken, countOnly: true)).Problems.FirstOrDefault(line => line.Kind == kind && line.ConnectionId == connectionId && line.Notice is not null);
         if (problem is null || PlatformTenantNotices.Of(kind, connectionId, problem.PlatformCode, problem.Count) is not { } text) return PlatformNoticeOutcome.Over;
         if (problem.Notice!.SentAt is not null) return PlatformNoticeOutcome.ToldAlready;
         var told = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))

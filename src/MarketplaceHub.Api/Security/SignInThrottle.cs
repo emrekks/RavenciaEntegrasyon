@@ -108,12 +108,17 @@ public sealed class SignInThrottle(TimeProvider time) : ISignInBlocks
         return longest;
     }
 
-    // The platform administrator's "Kilidi Aç": the account alone, every network of it.
+    // The platform administrator's "Kilidi Aç": the blocks that run now end, on every network of the account. What was counted stays: the next block of a
+    // network is still twice its last one, and a network that failed is still held back when the account is under attack again. While it is under attack
+    // now, that count goes too: the owner's own network, which failed, could not try otherwise.
     public void Clear(Guid userId)
     {
-        foreach (var key in entries.Keys) if (key.UserId == userId) entries.TryRemove(key, out _);
-        foreach (var key in failedGroups.Keys) if (key.UserId == userId) failedGroups.TryRemove(key, out _);
-        accountWindows.TryRemove(userId, out _);
+        foreach (var (key, entry) in entries)
+        {
+            if (key.UserId != userId) continue;
+            lock (entry) (entry.BlockedUntil, entry.Failures) = (null, 0);
+        }
+        if (IsAccountUnderAttack(userId)) accountWindows.TryRemove(userId, out _);
     }
 
     public static TimeSpan BlockLength(int block)

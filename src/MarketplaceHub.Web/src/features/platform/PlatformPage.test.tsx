@@ -53,7 +53,7 @@ const problems = [
   problem('KEY_REJECTED', 'ADMIN', { ...n11, since: since(7), notice: { title: 'n11 Anahtarı Yenilenmeli', message: 'n11 kayıtlı anahtarınızı artık kabul etmiyor.', sentAt: null } }),
   problem('OWNER_LOCKED', 'ADMIN', { ownerUserId: 'u1', ownerName: 'Ece Kara', until: since(-0.2) }),
   problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, since: since(2), notice: { title: 'Hepsiburada: 4 Fiyat Reddedildi', message: 'Dört fiyat.', sentAt: since(1) } }),
-  problem('RETRYING', 'ITSELF', hepsiburada)
+  problem('RETRYING', 'ITSELF', { ...hepsiburada, code: 'NO_ANSWER' })
 ]
 const cell = (state = 'OK', count = 0, at: string | null = '2026-10-16T06:28:00Z') => ({ at, state, count })
 const stores = [

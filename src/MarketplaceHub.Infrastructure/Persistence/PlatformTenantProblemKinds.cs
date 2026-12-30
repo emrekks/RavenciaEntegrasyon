@@ -155,7 +155,7 @@ public sealed record PlatformTenantProblemNotice(string Title, string Message, D
 // State: PlatformStoreStates. Cells: null while the store as a whole does not work.
 public sealed record PlatformTenantStore(Guid Id, string PlatformCode, string DisplayName, string State, DateTimeOffset? Since, PlatformStoreCells? Cells);
 public sealed record PlatformStoreCells(PlatformStoreCell Orders, PlatformStoreCell Returns, PlatformStoreCell Questions, PlatformStoreCell Products, PlatformStoreCell Stock, PlatformStoreCell Price, PlatformStoreCell Invoices);
-// At: the last successful transfer known; null: none is. State: PlatformCellStates. Count: how many a REJECTED, DIFFERENT, UNREADABLE or FAILED one is about.
+// At: the last successful transfer known (of a send or an invoice, in the last 14 days); null: none is. State: PlatformCellStates. Count: how many a REJECTED, DIFFERENT, UNREADABLE or FAILED one is about.
 public sealed record PlatformStoreCell(DateTimeOffset? At, string State, int Count);
 
 public static class PlatformStoreStates
@@ -182,4 +182,6 @@ public static class PlatformCellStates
     public const string Different = "DIFFERENT";
     public const string Unreadable = "UNREADABLE";
     public const string Failed = "FAILED";
+    // The last whole comparison found differences and its rows are gone: whether they stand is not known.
+    public const string Unknown = "UNKNOWN";
 }

@@ -129,7 +129,8 @@ public static class DashboardIntegrationMatrix
             foreach (var (key, types, staleAfter) in Kinds)
             {
                 var state = "off";
-                DateTimeOffset? cellSuccess = null, cellProblem = null, cellNextAttempt = null;
+                DateTimeOffset? cellSuccess = null, cellProblem = null, cellNextAttempt = null, silentSince = null;
+                string? retryCode = null;
                 foreach (var type in types.Distinct())
                 {
                     var success = successes.FirstOrDefault(x => x.ConnectionId == connection.Id && x.JobType == type)?.At;
@@ -142,7 +143,12 @@ public static class DashboardIntegrationMatrix
                     if (problem is not null && Failed.Contains(problem.Status)) issue ??= OperationalIssueShownText.ForMarketplace(JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary), connection.PlatformCode);
                     // The next try of a retry the cell shows (the earliest), for its title.
                     if (problem?.NextAttemptAt is { } next && (cellNextAttempt is null || next < cellNextAttempt)) cellNextAttempt = next;
-                    if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status))) silent = true;
+                    if (problem?.NextAttemptAt is not null && (retryCode is null || ApiHealthSignalPolicy.IsRemoteSide(problem.LastErrorCode))) retryCode = problem.LastErrorCode;
+                    if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status)))
+                    {
+                        silent = true;
+                        if (silentSince is null || measuredFrom < silentSince) silentSince = measuredFrom;
+                    }
                     state = Worst(state, typeState);
                 }
                 if (key == "orders" && quarantined.TryGetValue(connection.Id, out var unread))
@@ -157,7 +163,7 @@ public static class DashboardIntegrationMatrix
                     if (cellProblem is null || unreadReturns.Since > cellProblem) cellProblem = unreadReturns.Since;
                     issue ??= $"{unreadReturns.Count} iade talebi içeri alınamadı; İadeler › Okunamayan İadeler'de görün.";
                 }
-                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellNextAttempt);
+                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellNextAttempt) { SilentSince = silentSince, RetryCode = retryCode };
             }
             if (issue is null && cells.Values.Any(x => x.State == "bad"))
                 issue = silent ? "Bazı akışlar beklenen sürenin iki katından uzun süredir çalışmadı." : "Bazı işlemler tamamlanamadı.";

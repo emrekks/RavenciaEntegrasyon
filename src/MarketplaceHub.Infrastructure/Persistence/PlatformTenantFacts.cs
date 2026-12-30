@@ -16,9 +16,12 @@ internal sealed class PlatformTenantFacts
         public bool IsStore => OrderReadStallPolicy.MarketplacePlatforms.Contains(PlatformCode);
         public bool Works => ConnectionStatus.IsOperational(Status);
     }
-    internal sealed record FailureRow(Guid? ConnectionId, string JobType, string? Code, bool Wall, int Count, DateTimeOffset First, DateTimeOffset Last);
+    // RefusedJobId: the job, when its code says that the marketplace refused its lines (one row each); else null.
+    internal sealed record FailureRow(Guid? ConnectionId, string JobType, string? Code, bool Wall, Guid? RefusedJobId, int Count, DateTimeOffset First, DateTimeOffset Last);
+    internal sealed record RefusedRows(IReadOnlyList<RejectionRow> Rows, IReadOnlySet<Guid> ToldJobs);
     internal sealed record RejectionRow(Guid ConnectionId, Guid VariantId, DateTimeOffset At, string? Code, bool Stock, bool Price);
-    internal sealed record DifferenceRow(Guid ConnectionId, DateTimeOffset ReadAt, IReadOnlyList<Guid> Variants);
+    // Variants: null when the read found differences and its rows are gone: which sizes and how many is not known any more.
+    internal sealed record DifferenceRow(Guid ConnectionId, DateTimeOffset ReadAt, IReadOnlyList<Guid>? Variants);
     internal sealed record SentRow(Guid ConnectionId, DateTimeOffset? Stock, DateTimeOffset? Price);
     internal sealed record IssueRow(Guid? ConnectionId, string Kind, int Count, DateTimeOffset First);
     internal sealed record CountRow(Guid ConnectionId, int Count, DateTimeOffset First);
@@ -36,6 +39,8 @@ internal sealed class PlatformTenantFacts
     // The newest success of a read that OpenJobFailures keeps open after one (ReadsKeptOpen).
     public required IReadOnlyDictionary<(Guid, string), DateTimeOffset> LaterReads { get; init; }
     public required IReadOnlyList<RejectionRow> Rejections { get; init; }
+    // The jobs whose failure is their refused lines and nothing else.
+    public required IReadOnlySet<Guid> RefusalToldJobs { get; init; }
     public required IReadOnlyList<DifferenceRow> Differences { get; init; }
     public required IReadOnlyList<SentRow> Sent { get; init; }
     public required IReadOnlyList<IssueRow> Issues { get; init; }
@@ -51,7 +56,11 @@ internal sealed class PlatformTenantFacts
     private static readonly string[] ReadsKeptOpen = [MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.HepsiburadaReferenceSync, MarketplaceJobTypes.N11ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync,
         MarketplaceJobTypes.PttAvmReferenceSync, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.PazaramaFinanceSync, MarketplaceJobTypes.N11SettlementSync, MarketplaceJobTypes.HepsiburadaFinanceSync];
 
-    internal static async Task<PlatformTenantFacts> ReadAsync(AppDbContext db, Tenant tenant, DateTimeOffset now, CancellationToken cancellationToken)
+    // The end of a price and stock send whose lines the marketplace refused.
+    private static readonly string[] RefusalCodes = ["PRICE_INVENTORY_REJECTED", "PRICE_INVENTORY_PARTIAL_FAILURE"];
+
+    // countOnly: the times of the last sends and deliveries are left out; no problem is judged from them.
+    internal static async Task<PlatformTenantFacts> ReadAsync(AppDbContext db, Tenant tenant, DateTimeOffset now, bool countOnly, CancellationToken cancellationToken)
     {
         var connections = await db.PlatformConnections.AsNoTracking().Where(row => row.TenantId == tenant.Id && row.Status != ConnectionStatus.Hidden && row.Status != ConnectionStatus.Deleted)
             .OrderBy(row => row.PlatformCode).ThenBy(row => row.DisplayName)
@@ -60,6 +69,7 @@ internal sealed class PlatformTenantFacts
         var working = connections.Where(row => row.IsStore && row.Works).Select(row => row.Id).ToArray();
         var failures = await FailuresAsync(db, tenant.Id, cancellationToken);
         var issues = await IssuesAsync(db, tenant.Id, cancellationToken);
+        var refused = await RejectionsAsync(db, tenant.Id, working, now, cancellationToken);
         return new()
         {
             Now = now,
@@ -74,16 +84,17 @@ internal sealed class PlatformTenantFacts
             Matrix = (await DashboardIntegrationMatrix.QueryAsync(db, tenant.Id, now, cancellationToken)).ToDictionary(row => row.ConnectionId),
             Failures = failures,
             LaterReads = await LaterReadsAsync(db, tenant.Id, failures, now, cancellationToken),
-            Rejections = await RejectionsAsync(db, tenant.Id, working, now, cancellationToken),
+            Rejections = refused.Rows,
+            RefusalToldJobs = refused.ToldJobs,
             Differences = await DifferencesAsync(db, tenant.Id, working, now, cancellationToken),
-            Sent = await SentAsync(db, tenant.Id, working, now, cancellationToken),
+            Sent = countOnly ? [] : await SentAsync(db, tenant.Id, working, now, cancellationToken),
             Issues = issues,
             UnreadOrders = await OrderQuarantine.Unseen(db, tenant.Id, now).GroupBy(entry => entry.ConnectionId)
                 .Select(group => new CountRow(group.Key, group.Count(), group.Min(entry => entry.FirstSeenAt))).ToListAsync(cancellationToken),
             UnreadReturns = await ReturnQuarantine.Unseen(db, tenant.Id).GroupBy(entry => entry.ConnectionId)
                 .Select(group => new CountRow(group.Key, group.Count(), group.Min(entry => entry.FirstSeenAt))).ToListAsync(cancellationToken),
-            Invoices = await InvoicesAsync(db, tenant.Id, cancellationToken),
-            Delivered = await DeliveredAsync(db, tenant.Id, working, cancellationToken),
+            Invoices = await InvoicesAsync(db, tenant.Id, now, cancellationToken),
+            Delivered = countOnly ? new Dictionary<Guid, DateTimeOffset?>() : await DeliveredAsync(db, tenant.Id, working, now, cancellationToken),
             Owners = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active).OrderBy(member => member.CreatedAt)
                 .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new OwnerRow(user.Id, user.DisplayName, user.LockoutEnd)).ToListAsync(cancellationToken),
             OwnerInvited = await db.TenantInvitations.AsNoTracking().AnyAsync(invitation => invitation.TenantId == tenant.Id && invitation.Role == MembershipRole.Owner && invitation.ExpiresAt > now, cancellationToken),
@@ -92,19 +103,23 @@ internal sealed class PlatformTenantFacts
     }
 
     // The failures the workspace's own İşlem Takibi still counts, by store, work and code.
-    private static Task<List<FailureRow>> FailuresAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
-        OpenJobFailures.Query(db, tenantId)
+    private static Task<List<FailureRow>> FailuresAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var refusals = RefusalCodes;
+        return OpenJobFailures.Query(db, tenantId)
             .Select(job => new
             {
                 job.ConnectionId,
                 job.JobType,
                 job.LastErrorCode,
                 Wall = job.LastErrorSummary != null && (job.LastErrorSummary.Contains("TENANT_WRITE_REFUSED") || job.LastErrorSummary.Contains("TENANT_SCOPE_MISSING")),
+                RefusedJobId = job.LastErrorCode != null && refusals.Contains(job.LastErrorCode) ? job.Id : (Guid?)null,
                 At = job.CompletedAt ?? job.CreatedAt
             })
-            .GroupBy(job => new { job.ConnectionId, job.JobType, job.LastErrorCode, job.Wall })
-            .Select(group => new FailureRow(group.Key.ConnectionId, group.Key.JobType, group.Key.LastErrorCode, group.Key.Wall, group.Count(), group.Min(job => job.At), group.Max(job => job.At)))
+            .GroupBy(job => new { job.ConnectionId, job.JobType, job.LastErrorCode, job.Wall, job.RefusedJobId })
+            .Select(group => new FailureRow(group.Key.ConnectionId, group.Key.JobType, group.Key.LastErrorCode, group.Key.Wall, group.Key.RefusedJobId, group.Count(), group.Min(job => job.At), group.Max(job => job.At)))
             .ToListAsync(cancellationToken);
+    }
 
     private static async Task<IReadOnlyDictionary<(Guid, string), DateTimeOffset>> LaterReadsAsync(AppDbContext db, Guid tenantId, List<FailureRow> failures, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -118,41 +133,33 @@ internal sealed class PlatformTenantFacts
             .ToDictionary(row => (row.ConnectionId!.Value, row.JobType), row => row.At!.Value);
     }
 
-    // A size whose changed price or stock the marketplace refused, and which it has not taken since. A refusal does not say which of the two it
-    // was for: it counts for the one that changed, or for both. A size the panel has no longer, or whose listing is already a record of the
-    // Sorunlar list, is left out.
-    private static async Task<IReadOnlyList<RejectionRow>> RejectionsAsync(AppDbContext db, Guid tenantId, Guid[] stores, DateTimeOffset now, CancellationToken cancellationToken)
+    // The sizes of PriceStockRefusals, less the lines of a send the workspace marked as seen in İşlem Takibi (the mark that takes the send itself off its
+    // counters). A size the panel has no longer, or whose listing is already an open record of the Sorunlar list, seen or not, is left out.
+    private static async Task<RefusedRows> RejectionsAsync(AppDbContext db, Guid tenantId, Guid[] stores, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (stores.Length == 0) return [];
+        if (stores.Length == 0) return new([], new HashSet<Guid>());
         var since = now - Window;
-        var taken = OpenJobFailures.TakenResults;
-        var rows = await db.PriceStockSendLogs.AsNoTracking()
-            .Where(line => line.TenantId == tenantId && stores.Contains(line.ConnectionId) && line.CreatedAt >= since && line.Result == PriceStockSendResults.Rejected
-                && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == line.VariantId))
-            .Select(line => new
-            {
-                line.ConnectionId,
-                line.VariantId,
-                line.CreatedAt,
-                line.ErrorCode,
-                Stock = line.NewQuantity != null && line.NewQuantity != line.PreviousQuantity
-                    && !db.PriceStockSendLogs.Any(later => later.TenantId == tenantId && later.ConnectionId == line.ConnectionId && later.VariantId == line.VariantId && later.CreatedAt > line.CreatedAt
-                        && taken.Contains(later.Result) && later.NewQuantity != null),
-                Price = (line.NewSalePrice != null && line.NewSalePrice != line.PreviousSalePrice || line.NewListPrice != null && line.NewListPrice != line.PreviousListPrice)
-                    && !db.PriceStockSendLogs.Any(later => later.TenantId == tenantId && later.ConnectionId == line.ConnectionId && later.VariantId == line.VariantId && later.CreatedAt > line.CreatedAt
-                        && taken.Contains(later.Result) && later.NewSalePrice != null)
-            })
-            .Where(line => line.Stock || line.Price).ToListAsync(cancellationToken);
-        if (rows.Count == 0) return [];
+        var seen = db.IntegrationJobs.AsNoTracking().Where(SeenMarks.Expand((IntegrationJob job) => SeenMarks.JobSeen(db, job)));
+        var lines = db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && stores.Contains(line.ConnectionId) && line.CreatedAt >= since
+            && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == line.VariantId) && !seen.Any(job => job.TenantId == tenantId && job.Id == line.JobId));
+        var stock = await PriceStockRefusals.OfStock(db, lines).Select(line => new { line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, true, false) }).ToListAsync(cancellationToken);
+        var price = await PriceStockRefusals.OfPrice(db, lines).Select(line => new { line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, false, true) }).ToListAsync(cancellationToken);
+        var rows = stock.Concat(price).ToList();
+        if (rows.Count == 0) return new([], new HashSet<Guid>());
+        // A line of the same send that failed without a refusal, or whose answer never came, is told by the send's own failure.
+        var jobs = rows.Select(row => row.JobId).ToHashSet();
+        var jobIds = jobs.ToArray();
+        string[] unanswered = [PriceStockSendResults.Failed, PriceStockSendResults.Unknown];
+        jobs.ExceptWith(await db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && jobIds.Contains(line.JobId) && unanswered.Contains(line.Result)).Select(line => line.JobId).Distinct().ToListAsync(cancellationToken));
         var perVariant = OperationalProblems.VariantKinds;
-        var listed = (await OperationalProblems.Counted(db, tenantId).Where(issue => perVariant.Contains(issue.Kind) && issue.ConnectionId != null && issue.Subject != null)
+        var listed = (await OperationalProblems.Records(db, tenantId).Where(issue => issue.Status != IssueStatus.Resolved && perVariant.Contains(issue.Kind) && issue.ConnectionId != null && issue.Subject != null)
                 .Select(issue => new { issue.ConnectionId, issue.Subject }).ToListAsync(cancellationToken))
             .Where(issue => Guid.TryParse(issue.Subject, out _)).Select(issue => (issue.ConnectionId!.Value, Guid.Parse(issue.Subject!))).ToHashSet();
-        return [.. rows.Where(row => !listed.Contains((row.ConnectionId, row.VariantId))).Select(row => new RejectionRow(row.ConnectionId, row.VariantId, row.CreatedAt, row.ErrorCode, row.Stock, row.Price))];
+        return new([.. rows.Select(row => row.Row).Where(row => !listed.Contains((row.ConnectionId, row.VariantId)))], jobs);
     }
 
-    // The sizes whose stock differed when the whole store was last read, less those sent since or on their way now. A read whose rows are gone
-    // (RowsPurgedAt) says nothing: MarketplaceComparisonRun.Different counts prices too.
+    // The sizes whose stock differed when the whole store was last read, less those sent since or on their way now. Of a read whose rows are gone
+    // (RowsPurgedAt) only its summary is left, which counts prices too: none different is none, anything else is not known.
     private static async Task<IReadOnlyList<DifferenceRow>> DifferencesAsync(AppDbContext db, Guid tenantId, Guid[] stores, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (stores.Length == 0) return [];
@@ -160,14 +167,19 @@ internal sealed class PlatformTenantFacts
         var runs = await db.MarketplaceComparisonRuns.AsNoTracking()
             .Where(run => run.TenantId == tenantId && stores.Contains(run.ConnectionId) && run.Scope == MarketplaceComparisonPolicy.ScopeAll && run.Status == MarketplaceComparisonStatuses.Completed
                 && (run.Error == null || run.Error == "") && run.CompletedAt >= since && ("," + run.Fields + ",").Contains("," + MarketplaceComparisonFields.Stock + ","))
-            .GroupBy(run => run.ConnectionId).Select(group => group.OrderByDescending(run => run.CompletedAt).Select(run => new { run.Id, run.ConnectionId, run.CompletedAt, run.RowsPurgedAt }).First())
+            .GroupBy(run => run.ConnectionId).Select(group => group.OrderByDescending(run => run.CompletedAt).Select(run => new { run.Id, run.ConnectionId, run.CompletedAt, run.RowsPurgedAt, run.Different }).First())
             .ToListAsync(cancellationToken);
         var differences = new List<DifferenceRow>();
         string[] sent = [.. OpenJobFailures.TakenResults, PriceStockSendResults.Submitted];
         JobStatus[] open = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
         foreach (var run in runs)
         {
-            if (run.RowsPurgedAt is not null || run.CompletedAt is not { } readAt) continue;
+            if (run.CompletedAt is not { } readAt) continue;
+            if (run.RowsPurgedAt is not null)
+            {
+                if (run.Different > 0) differences.Add(new(run.ConnectionId, readAt, null));
+                continue;
+            }
             var variants = await db.MarketplaceComparisonRows.AsNoTracking()
                 .Where(row => row.TenantId == tenantId && row.RunId == run.Id && row.Outcome == MarketplaceComparisonOutcomes.Different && row.DifferingFields != null
                     && row.DifferingFields.Contains("," + MarketplaceComparisonFields.Stock + ",") && row.VariantId != null
@@ -206,41 +218,36 @@ internal sealed class PlatformTenantFacts
             .Select(group => new IssueRow(group.Key.ConnectionId, group.Key.Kind!, group.Count(), first.FirstOrDefault(row => row.ConnectionId == group.Key.ConnectionId && row.Kind == group.Key.Kind)?.At ?? default))];
     }
 
-    // The invoices the workspace's Faturalar calls a problem (InvoiceProblemNotices.StateOf), less those marked there and those whose order needs none.
-    private static async Task<IReadOnlyList<CountRow>> InvoicesAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    // The invoices the workspace's Faturalar calls a problem and nobody marked as settled there, by its own reader: which orders need no invoice, what a mark
+    // holds for and which packages are listed is one rule (InvoiceWorkspaceReader.OpenProblemsAsync). The statuses only spare it the invoices without one.
+    private static async Task<IReadOnlyList<CountRow>> InvoicesAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         InvoiceStatus[] doubtful = [InvoiceStatus.ValidationFailed, InvoiceStatus.Submitting, InvoiceStatus.UnknownResult, InvoiceStatus.Accepted, InvoiceStatus.Rejected, InvoiceStatus.MarketplacePending,
             InvoiceStatus.MarketplaceFailed, InvoiceStatus.AdjustmentRequired, InvoiceStatus.ManualReview];
-        var candidates = await db.Invoices.AsNoTracking()
-            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null && doubtful.Contains(invoice.Status)
-                && !db.InvoiceReviewMarks.Any(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id))
-            .Join(db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId), invoice => invoice.OrderId, order => order.Id, (invoice, order) => new
-            {
-                invoice.OrderId,
-                order.ConnectionId,
-                invoice.Status,
-                invoice.LastErrorCode,
-                invoice.ExternalReference,
-                invoice.DeliveryRetryAttempts,
-                invoice.DeliveryRetryNextAt,
-                invoice.UpdatedAt,
-                MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == tenantId && attempt.InvoiceId == invoice.Id)
-            }).ToListAsync(cancellationToken);
-        var problems = candidates
-            .Where(invoice => InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.MayHaveIssued) is not null).ToList();
+        var problems = (await db.Invoices.AsNoTracking()
+                .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null && doubtful.Contains(invoice.Status))
+                .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.PackageId, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.UpdatedAt })
+                .ToListAsync(cancellationToken))
+            .Where(invoice => InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt) is not null)
+            .ToDictionary(invoice => invoice.Id);
         if (problems.Count == 0) return [];
-        var due = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [.. problems.Select(invoice => invoice.OrderId)], cancellationToken);
-        return [.. problems.Where(invoice => due.GetValueOrDefault(invoice.OrderId) == NoInvoiceDueKind.None).GroupBy(invoice => invoice.ConnectionId)
-            .Select(group => new CountRow(group.Key, group.Count(), group.Min(invoice => invoice.UpdatedAt)))];
+        var packages = problems.Values.Where(invoice => invoice.PackageId is not null).Select(invoice => invoice.PackageId!.Value).ToArray();
+        // An invoice of the whole order stands on each of its packages.
+        var orders = problems.Values.Where(invoice => invoice.PackageId is null).Select(invoice => invoice.OrderId).ToArray();
+        var listed = await db.ShipmentPackages.AsNoTracking().Where(package => package.TenantId == tenantId && (packages.Contains(package.Id) || orders.Contains(package.OrderId))).Select(package => package.Id).ToListAsync(cancellationToken);
+        return [.. (await new InvoiceWorkspaceReader(db, TimeProvider.System).OpenProblemsAsync(tenantId, listed, now, cancellationToken))
+            .Where(row => problems.ContainsKey(row.Invoice!.Id)).DistinctBy(row => row.Invoice!.Id).GroupBy(row => row.Package.ConnectionId)
+            .Select(group => new CountRow(group.Key, group.Count(), group.Min(row => problems[row.Invoice!.Id].UpdatedAt)))];
     }
 
-    // The panel's own invoices and the ones added by hand, together.
-    private static async Task<IReadOnlyDictionary<Guid, DateTimeOffset?>> DeliveredAsync(AppDbContext db, Guid tenantId, Guid[] stores, CancellationToken cancellationToken)
+    // The panel's own invoices and the ones added by hand, together; like the sends, as far back as Window.
+    private static async Task<IReadOnlyDictionary<Guid, DateTimeOffset?>> DeliveredAsync(AppDbContext db, Guid tenantId, Guid[] stores, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (stores.Length == 0) return new Dictionary<Guid, DateTimeOffset?>();
-        var own = await db.MarketplaceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && state.Status == DeliveredState)
+        var since = now - Window;
+        var own = await db.MarketplaceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && state.Status == DeliveredState && state.CompletedAt >= since)
             .GroupBy(state => state.ConnectionId).Select(group => new { group.Key, At = group.Max(state => state.CompletedAt) }).ToListAsync(cancellationToken);
-        var manual = await db.ManualOrderInvoiceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && state.Status == DeliveredState)
+        var manual = await db.ManualOrderInvoiceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && state.Status == DeliveredState && state.CompletedAt >= since)
             .GroupBy(state => state.ConnectionId).Select(group => new { group.Key, At = group.Max(state => state.CompletedAt) }).ToListAsync(cancellationToken);
         return own.Concat(manual).GroupBy(row => row.Key).ToDictionary(group => group.Key, group => group.Max(row => row.At));
     }

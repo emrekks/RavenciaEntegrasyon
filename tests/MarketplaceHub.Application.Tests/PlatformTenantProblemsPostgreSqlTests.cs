@@ -15,7 +15,7 @@ namespace MarketplaceHub.Application.Tests;
 // The Admin Paneli's window of a workspace: its problems with who solves each, the cells of its stores, a store's counts of today, and the two things the
 // administrator can do there: Kilidi Aç and Firmaya Bildir. Numbers and codes alone; what another workspace has is never counted.
 [Collection("postgres-integration")]
-public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
+public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
     private const string Tenants = "/api/v1/platform/tenants";
     private const string Secret = "SECRET-BUYER 5551112233";
@@ -101,8 +101,9 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
         await using (var scope = fixture.Host!.Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().SyncCursors.Where(row => row.TenantId == firm.Tenant).ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSuccessAt, now.AddMinutes(-2)));
         var passed = await JudgeAsync(firm);
-        Assert.DoesNotContain(passed.Problems, problem => problem.Kind == PlatformProblemKinds.KeyRejected);
-        Assert.Equal(PlatformStoreStates.Working, passed.Stores[0].State);
+        // The send that stopped of the key still waits: nothing sends it again by itself.
+        Assert.Equal((PlatformProblemKinds.SendsFailed, 1), (Assert.Single(passed.Problems).Kind, passed.Problems[0].Count));
+        Assert.Equal((PlatformStoreStates.Working, PlatformCellStates.Failed), (passed.Stores[0].State, passed.Stores[0].Cells!.Stock.State));
     }
 
     [PostgreSqlFact]
@@ -178,7 +179,7 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
 
             var hash = await PasswordHashAsync(firm.Owner);
             Assert.Equal(HttpStatusCode.NoContent, (await PostAsync(client, csrf, path, Body(2))).Status);
-            Assert.False(throttle.IsBlocked(firm.Owner, "203.0.113.7") || throttle.HasFailedRecently(firm.Owner, "203.0.113.7"));
+            Assert.False(throttle.IsBlocked(firm.Owner, "203.0.113.7"));
             var detail = await DetailAsync(client, firm);
             Assert.Empty(Problems(detail));
             Assert.Equal((TenantLifecycleService.OwnerUnlockedAction, "Telefonla aradı"), (Text(detail.GetProperty("history")[0], "action"), Text(detail.GetProperty("history")[0], "reason")));
@@ -255,6 +256,10 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
             Sent(db, firm, first, today.AddTicks(10), PriceStockSendResults.Applied, stock: (4, 3));
             Sent(db, firm, second, today, PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90));
             Sent(db, firm, second, today.AddDays(-1), PriceStockSendResults.Rejected, stock: (5, 4));
+            // Its stock was taken since; the refused price was not. Whose answer is awaited or never came was not sent yet.
+            Sent(db, firm, second, today.AddTicks(20), PriceStockSendResults.Applied, stock: (5, 3));
+            Sent(db, firm, Variant(db, firm.Tenant, "S2"), today, PriceStockSendResults.Submitted, stock: (5, 4), price: (100, 90));
+            Sent(db, firm, Variant(db, firm.Tenant, "S3"), today, PriceStockSendResults.Unknown, stock: (5, 4));
             Succeeded(db, firm, MarketplaceJobTypes.ProductUpdate, today);
         });
         await InFirm(other, db => Question(db, other, now));
@@ -262,7 +267,7 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
         using (client)
         {
             var day = await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{firm.Tenant}/stores/{firm.Store}/today");
-            Assert.Equal([0, 0, 2, 1, 2, 1, 1, 1, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "stockRejected", "priceSent", "priceRejected", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
+            Assert.Equal([0, 0, 2, 1, 2, 0, 1, 1, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "stockRejected", "priceSent", "priceRejected", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
             using var foreign = await client.GetAsync($"{Tenants}/{firm.Tenant}/stores/{other.Store}/today");
             Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         }
@@ -378,14 +383,14 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
         return variant.Id;
     }
 
-    private static void Sent(AppDbContext db, Firm firm, Guid variant, DateTimeOffset at, string result, (decimal From, decimal To)? stock = null, (decimal From, decimal To)? price = null) =>
+    private static void Sent(AppDbContext db, Firm firm, Guid variant, DateTimeOffset at, string result, (decimal From, decimal To)? stock = null, (decimal From, decimal To)? price = null, Guid? job = null, string code = Secret) =>
         db.PriceStockSendLogs.Add(new PriceStockSendLog
         {
             Id = Guid.CreateVersion7(),
             TenantId = firm.Tenant,
             ConnectionId = firm.Store,
             PlatformCode = "TRENDYOL",
-            JobId = Guid.CreateVersion7(),
+            JobId = job ?? Guid.CreateVersion7(),
             VariantId = variant,
             OfferId = Guid.CreateVersion7(),
             Barcode = "B",
@@ -396,29 +401,30 @@ public sealed class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFixture fix
             Currency = "TRY",
             Trigger = "TEST",
             Result = result,
-            ErrorCode = result == PriceStockSendResults.Rejected ? Secret : null,
+            ErrorCode = result == PriceStockSendResults.Rejected ? code : null,
             ErrorMessage = result == PriceStockSendResults.Rejected ? Secret : null,
             CreatedAt = at
         });
 
-    private static Guid Comparison(AppDbContext db, Firm firm, DateTimeOffset at)
+    private static Guid Comparison(AppDbContext db, Firm firm, DateTimeOffset at, int different = 9, DateTimeOffset? purged = null)
     {
         var id = Guid.CreateVersion7();
-        db.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = id, TenantId = firm.Tenant, ConnectionId = firm.Store, BatchId = id, Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = "SALE_PRICE,STOCK", Status = MarketplaceComparisonStatuses.Completed, Different = 9, StartedAt = at.AddMinutes(-5), CreatedAt = at.AddMinutes(-6), CompletedAt = at });
+        db.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = id, TenantId = firm.Tenant, ConnectionId = firm.Store, BatchId = id, Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = "SALE_PRICE,STOCK", Status = MarketplaceComparisonStatuses.Completed, Different = different, RowsPurgedAt = purged, StartedAt = at.AddMinutes(-5), CreatedAt = at.AddMinutes(-6), CompletedAt = at });
         return id;
     }
 
     private static void Difference(AppDbContext db, Guid tenant, Guid run, Guid variant, string fields) =>
         db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = tenant, RunId = run, Outcome = MarketplaceComparisonOutcomes.Different, VariantId = variant, DifferingFields = fields, Title = Secret });
 
-    private static void Failed(AppDbContext db, Firm firm, string type, string code, DateTimeOffset at, string summary = Secret) => Job(db, firm, type, JobStatus.Dead, code, summary, at);
+    private static Guid Failed(AppDbContext db, Firm firm, string type, string code, DateTimeOffset at, string summary = Secret) => Job(db, firm, type, JobStatus.Dead, code, summary, at);
     private static void Succeeded(AppDbContext db, Firm firm, string type, DateTimeOffset at) => Job(db, firm, type, JobStatus.Succeeded, null, null, at);
 
-    private static void Job(AppDbContext db, Firm firm, string type, JobStatus status, string? code, string? summary, DateTimeOffset at)
+    private static Guid Job(AppDbContext db, Firm firm, string type, JobStatus status, string? code, string? summary, DateTimeOffset at)
     {
         var job = IntegrationJobFactory.New(new(firm.Tenant, firm.Store, type, "{}", $"window-{Guid.NewGuid():N}", "window-test", at) { CreatedAt = at.AddMinutes(-1) });
         (job.Status, job.LastErrorCode, job.LastErrorSummary, job.StartedAt, job.CompletedAt) = (status, code, summary, at.AddMinutes(-1), at);
         db.IntegrationJobs.Add(job);
+        return job.Id;
     }
 
     private static void Question(AppDbContext db, Firm firm, DateTimeOffset at) =>

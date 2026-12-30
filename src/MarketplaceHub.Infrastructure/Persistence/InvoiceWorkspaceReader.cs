@@ -247,6 +247,16 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         return await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, timeProvider.GetUtcNow(), includeCustomerName: false, cancellationToken, packageIds);
     }
 
+    // The rows of the named packages whose invoice is a problem nobody marked as settled: İncelenecekler's, and İptaller's of an order cancelled after
+    // its invoice, where the row says so too.
+    internal async Task<IReadOnlyList<WorkspaceCandidate>> OpenProblemsAsync(Guid tenantId, IReadOnlyCollection<Guid> packageIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var connections = await ReadWorkspaceConnectionsAsync(tenantId, cancellationToken);
+        if (connections.Count == 0 || packageIds.Count == 0) return [];
+        return [.. (await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, now, includeCustomerName: false, cancellationToken, packageIds, includeCancelled: true))
+            .Where(row => !row.OutsideLists && !row.NeedsNoInvoice && WorkspaceProblem(row) is not null && !IsReviewMarked(row))];
+    }
+
     private async Task<IReadOnlyList<WorkspaceCandidate>> ReadWorkspaceCandidateBatchAsync(
         Guid tenantId,
         IReadOnlyDictionary<Guid, WorkspaceConnectionProjection> workspaceConnections,

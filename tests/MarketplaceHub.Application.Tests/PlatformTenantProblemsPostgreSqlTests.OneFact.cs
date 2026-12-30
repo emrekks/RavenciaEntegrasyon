@@ -1,0 +1,252 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// The administrator's line is the fact the workspace's own screens show, and what is not known is never shown as fine.
+public sealed partial class PlatformTenantProblemsPostgreSqlTests
+{
+    // Faturalar's own rules: an order that needs no invoice is left out only when none was issued, and a mark holds for the situation it was made for.
+    [PostgreSqlFact]
+    public async Task AnInvoiceIsAProblemHere_WhileFaturalarCallsItOne()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        var refused = InvoiceReviewPolicy.ReasonKey("creation-refused", "TEST_REFUSED");
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            var billing = new Billing(db, firm);
+            // Returned or cancelled after it was issued: it needs a correction. Refused, with nothing issued: it needs none.
+            billing.Sale("returned-issued", InvoiceStatus.AdjustmentRequired, issued: true, returned: true);
+            billing.Sale("cancelled-issued", InvoiceStatus.AdjustmentRequired, issued: true, cancelled: true);
+            billing.Sale("returned-refused", InvoiceStatus.Rejected, returned: true);
+            billing.Sale("cancelled-refused", InvoiceStatus.Rejected, cancelled: true);
+            // Marked for this refusal; for an earlier one; and before the old invoice was found.
+            billing.Sale("marked", InvoiceStatus.Rejected, mark: refused);
+            billing.Sale("marked-before", InvoiceStatus.Rejected, mark: InvoiceReviewPolicy.ReasonKey("creation-refused", "TEST_OTHER"));
+            billing.Sale("marked-old-found", InvoiceStatus.Rejected, mark: refused, oldFound: true);
+            billing.Sale("marked-old-known", InvoiceStatus.Rejected, mark: refused + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix, oldFound: true);
+        });
+        var line = Assert.Single((await JudgeAsync(firm)).Problems);
+        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 4), (line.Kind, line.Count));
+    }
+
+    // A refused size takes only the failure of its own send with it, and the workspace's "Görüldü" takes both.
+    [PostgreSqlFact]
+    public async Task ARefusedSizeHidesNoOtherFailedSend_AndASendMarkedAsSeenIsNotTold()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        var (partly, mixed) = (Guid.Empty, Guid.Empty);
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            var sizes = Enumerable.Range(0, 4).Select(index => Variant(db, firm.Tenant, $"S{index}")).ToArray();
+            partly = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", Secret, now.AddHours(-3));
+            Sent(db, firm, sizes[0], now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly);
+            // Trendyol refused this one for its price alone.
+            Sent(db, firm, sizes[1], now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly, code: TrendyolPriceRefusal.Code);
+        });
+        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+
+        await InFirm(firm, db =>
+        {
+            Failed(db, firm, MarketplaceJobTypes.PriceInventorySync, "TRENDYOL_TIMEOUT", now.AddHours(-2));
+            // One line refused, one without an answer: the send is told too.
+            mixed = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", Secret, now.AddHours(-1));
+            Sent(db, firm, Variant(db, firm.Tenant, "S4"), now.AddHours(-1), PriceStockSendResults.Rejected, price: (100, 90), job: mixed);
+            Sent(db, firm, Variant(db, firm.Tenant, "S5"), now.AddHours(-1), PriceStockSendResults.Unknown, price: (100, 90), job: mixed);
+        });
+        Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 1), ("SENDS_FAILED", 2)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+
+        await InFirm(firm, db => db.IntegrationJobAcknowledgements.AddRange(new[] { partly, mixed }.Select(job =>
+            new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, JobId = job, AcknowledgedByUserId = firm.Owner, AcknowledgedAt = now })));
+        Assert.Equal([("SENDS_FAILED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData(9, PlatformCellStates.Unknown)]
+    [InlineData(0, PlatformCellStates.Ok)]
+    public async Task AComparisonWhoseRowsAreGoneIsNotKnown_UnlessNothingDiffered(int different, string expected)
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            Comparison(db, firm, now.AddHours(-4), different, purged: now.AddHours(-1));
+        });
+        var judged = await JudgeAsync(firm);
+        Assert.Empty(judged.Problems);
+        Assert.Equal(expected, judged.Stores[0].Cells!.Stock.State);
+    }
+
+    // The invoice provider reads nothing: its own last test decides. A try that waits says that the marketplace is silent only when it was. A silent
+    // return read is told with the time of the one that is silent.
+    [PostgreSqlFact]
+    public async Task TheInvoiceProvidersLastTest_AWaitingTry_AndASilentReturnReadAreToldAsTheyAre()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            db.PlatformConnections.Add(Store(firm.Tenant, PlatformCodes.TrendyolEFaturam, ConnectionStatus.Active, "TRENDYOL_EFATURAM_CONTRACT_INVALID"));
+            Waiting(db, firm, MarketplaceJobTypes.QuestionSync, "TEST_WAITS", now);
+            Waiting(db, firm, MarketplaceJobTypes.ProductSync, "TEST_WAITS", now);
+        });
+        var judged = await JudgeAsync(firm);
+        Assert.Equal([("STORE_TEST_FAILED", "TRENDYOL_EFATURAM"), ("RETRYING", "TRENDYOL")], judged.Problems.Select(line => (line.Kind, line.PlatformCode!)));
+        Assert.Equal("OTHER", judged.Problems[1].Code);
+        Assert.Contains("E-Faturam", judged.Problems[0].Notice!.Title, StringComparison.Ordinal);
+
+        await InFirm(firm, db =>
+        {
+            Waiting(db, firm, MarketplaceJobTypes.ReturnSync, "TRENDYOL_TIMEOUT", now);
+            Succeeded(db, firm, MarketplaceJobTypes.ReturnSync, now.AddDays(-3));
+            Succeeded(db, firm, MarketplaceJobTypes.ReturnReconciliation, now.AddMinutes(-5));
+        });
+        judged = await JudgeAsync(firm);
+        var silent = Assert.Single(judged.Problems, line => line.Kind == PlatformProblemKinds.ReadStopped);
+        Assert.Equal(PlatformReadAreas.Returns, silent.Area);
+        Assert.InRange(silent.Since!.Value, now.AddDays(-3).AddMinutes(-1), now.AddDays(-3).AddMinutes(1));
+    }
+
+    [PostgreSqlFact]
+    public async Task WhatTheAdministratorAsksPushesNoSecurityNoticeOutOfTheBell()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        PanelNotification Row(string key, DateTimeOffset at) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = firm.Tenant,
+            UserId = firm.Owner,
+            ClientKey = key,
+            Severity = PanelNotificationSeverities.Warning,
+            Category = "JOB",
+            Title = "Uydurma",
+            Message = "Uydurma",
+            CreatedAt = at,
+            UpdatedAt = at
+        };
+        await InFirm(firm, db =>
+        {
+            db.PanelNotifications.Add(Row($"{PanelNotificationPolicy.SecurityKeyPrefix}window-test", now.AddDays(-1)));
+            for (var index = 0; index <= NewOrderNoticePolicy.ListLimit; index++) db.PanelNotifications.Add(Row($"{PanelNotificationPolicy.AdminRequestKeyPrefix}WORK_FAILED:-:{index}", now.AddMinutes(-index)));
+        });
+        var bell = await BellAsync(firm.Tenant, firm.Owner);
+        Assert.Contains(bell, row => row.ClientKey.StartsWith(PanelNotificationPolicy.SecurityKeyPrefix, StringComparison.Ordinal));
+        Assert.Equal(NewOrderNoticePolicy.ListLimit, bell.Count(row => row.ClientKey.StartsWith(PanelNotificationPolicy.AdminRequestKeyPrefix, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task OfThePollsThatFindNoCountOneJudges()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var counts = new PlatformTenantProblemCounts(cache);
+        var (tenant, judged, ready) = (Guid.CreateVersion7(), 0, new TaskCompletionSource());
+        async Task<int> Judge() { Interlocked.Increment(ref judged); await ready.Task; return 7; }
+        var polls = Enumerable.Range(0, 5).Select(_ => counts.GetOrJudgeAsync(tenant, Judge, default)).ToList();
+        ready.SetResult();
+        Assert.All(await Task.WhenAll(polls), count => Assert.Equal(7, count));
+        Assert.Equal(1, judged);
+    }
+
+    private static void Waiting(AppDbContext db, Firm firm, string type, string code, DateTimeOffset now)
+    {
+        var job = IntegrationJobFactory.New(new(firm.Tenant, firm.Store, type, "{}", $"window-{Guid.NewGuid():N}", "window-test", now.AddMinutes(5)) { CreatedAt = now.AddHours(-1) });
+        (job.Status, job.LastErrorCode) = (JobStatus.RetryScheduled, code);
+        db.IntegrationJobs.Add(job);
+    }
+
+    // Invented sales with an invoice each, all of one order line and one package.
+    private sealed class Billing
+    {
+        private readonly AppDbContext db;
+        private readonly Firm firm;
+        private readonly DateTimeOffset now = DateTimeOffset.UtcNow;
+        private readonly PlatformConnection provider;
+        private readonly LegalEntityProfile profile;
+        private readonly InvoicePolicy policy;
+
+        public Billing(AppDbContext db, Firm firm)
+        {
+            (this.db, this.firm) = (db, firm);
+            provider = Store(firm.Tenant, PlatformCodes.TrendyolEFaturam, ConnectionStatus.Active);
+            profile = new() { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, Title = "Uydurma", ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
+            policy = new() { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };
+            db.AddRange(provider, profile, policy);
+        }
+
+        public void Sale(string number, InvoiceStatus status, bool issued = false, bool returned = false, bool cancelled = false, string? mark = null, bool oldFound = false)
+        {
+            var (order, line, package) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            db.Orders.Add(new Order
+            {
+                Id = order,
+                TenantId = firm.Tenant,
+                ConnectionId = firm.Store,
+                ExternalOrderId = number,
+                OrderNumber = number,
+                Currency = "TRY",
+                GrossAmount = 100,
+                NetAmount = 100,
+                OrderedAt = now.AddDays(-5),
+                LastRemoteModifiedAt = now.AddDays(-5),
+                CustomerSnapshotJson = "{}",
+                ShipmentAddressSnapshotJson = "{}",
+                InvoiceAddressSnapshotJson = "{}",
+                DerivedStatus = cancelled ? "CANCELLED" : "DELIVERED",
+                CreatedAt = now,
+                UpdatedAt = now
+            }.Derived());
+            db.OrderLines.Add(new OrderLine { Id = line, TenantId = firm.Tenant, OrderId = order, ExternalLineId = number, Sku = "S", TitleSnapshot = "Uydurma", OrderedQuantity = 1, CancelledQuantity = cancelled ? 1 : 0, UnitPrice = 100, VatRate = 20, SourceSnapshotJson = "{}", RawStatus = "X" });
+            var state = cancelled ? ShipmentPackageStatus.Cancelled : ShipmentPackageStatus.Delivered;
+            db.ShipmentPackages.Add(new ShipmentPackage { Id = package, TenantId = firm.Tenant, ConnectionId = firm.Store, OrderId = order, ExternalPackageId = number, GrossAmount = 100, NetAmount = 100, Status = state, RawStatus = state.ToString(), StatusOccurredAt = now.AddDays(-2), MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, CreatedAt = now, UpdatedAt = now });
+            if (returned)
+            {
+                var claim = Guid.CreateVersion7();
+                db.ReturnClaims.Add(new ReturnClaim { Id = claim, TenantId = firm.Tenant, ConnectionId = firm.Store, OrderId = order, ExternalClaimId = number, Status = ReturnClaimStatus.Approved, RawStatus = "Accepted", LastRemoteModifiedAt = now.AddDays(-1), CreatedAt = now, UpdatedAt = now });
+                db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, ClaimId = claim, OrderLineId = line, ExternalLineId = number, Quantity = 1, RawStatus = "Accepted" });
+            }
+            var invoice = Add("SALE", status, issued ? null : "TEST_REFUSED");
+            if (oldFound) Add("REPLACED", InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode);
+            if (mark is not null) db.InvoiceReviewMarks.Add(new InvoiceReviewMark { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, PackageId = package, InvoiceId = invoice, ReasonKey = mark, MarkedByUserId = firm.Owner, MarkedAt = now });
+
+            Guid Add(string purpose, InvoiceStatus invoiceStatus, string? code)
+            {
+                var id = Guid.CreateVersion7();
+                db.Invoices.Add(new Invoice
+                {
+                    Id = id,
+                    TenantId = firm.Tenant,
+                    OrderId = order,
+                    PackageId = package,
+                    ProviderConnectionId = provider.Id,
+                    LegalEntityProfileId = profile.Id,
+                    InvoicePolicyId = policy.Id,
+                    InvoiceType = "EARSIVFATURA",
+                    SequencePurpose = purpose,
+                    Status = invoiceStatus,
+                    Currency = "TRY",
+                    TaxExclusiveTotal = 80,
+                    TaxTotal = 20,
+                    PayableTotal = 100,
+                    Note = "test",
+                    IdempotencyKey = $"window:{id:N}",
+                    LastErrorCode = code,
+                    ExternalReference = issued ? number : null,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+                return id;
+            }
+        }
+    }
+}

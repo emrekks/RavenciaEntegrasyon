@@ -27,19 +27,15 @@ public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvi
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             if (await db.Tenants.AsNoTracking().SingleOrDefaultAsync(tenant => tenant.Id == id, cancellationToken) is not { } tenant) continue;
             // A closed one has none (PlatformTenantProblems).
-            var problems = tenant.Status != RecordStatus.Active ? 0 : counts.Get(id) ?? await JudgeAsync(db, tenant, cancellationToken);
+            var problems = tenant.Status != RecordStatus.Active ? 0 : await counts.GetOrJudgeAsync(id, () => CountAsync(db, tenant, cancellationToken), cancellationToken);
             rows.Add(await RowAsync(db, tenant, problems, cancellationToken));
         }
         var closed = rows.Count(row => row.ClosedAt is not null);
         return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.Problems > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
-    private async Task<int> JudgeAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken)
-    {
-        var count = (await PlatformTenantProblems.ReadAsync(db, tenant, blocks, timeProvider.GetUtcNow(), cancellationToken)).Count;
-        counts.Set(tenant.Id, count);
-        return count;
-    }
+    private async Task<int> CountAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken) =>
+        (await PlatformTenantProblems.ReadAsync(db, tenant, blocks, timeProvider.GetUtcNow(), cancellationToken, countOnly: true)).Count;
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
     {

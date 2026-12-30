@@ -8,6 +8,6 @@ public interface ISignInBlocks
 {
     // The block of the account that ends last, or null: no network is blocked for it.
     SignInBlock? Of(Guid userId);
-    // Every network may try the account again, its failures counted from zero. The networks it signed in from stay trusted.
+    // Every network may try the account again. The next block of each is as long as it would have been, and the networks it signed in from stay trusted.
     void Clear(Guid userId);
 }
