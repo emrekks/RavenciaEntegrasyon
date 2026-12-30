@@ -299,7 +299,7 @@ internal sealed partial class CatalogImportService
                     run.StockChangedVariantIds.Add(variant.Id);
                     StockMovementWriter.Record(db, tenantId, opening.Id, opening.OnHand, CatalogStockSource(ProductActivityTypes.ImportOpening, connectionId, openingEventId, MarketplaceStockReadAt(now), now));
                 }
-                else if (observedRemoteQuantity == 0)
+                else
                     StockMovementWriter.Record(db, tenantId, opening.Id, 0m, CatalogStockSource(MarketplaceStockImportPolicy.EmptyOpeningMovementType, connectionId, openingEventId, MarketplaceStockReadAt(now), now));
             }
             else

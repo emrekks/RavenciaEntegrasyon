@@ -32,6 +32,11 @@ public sealed class ReturnUnitsOrdersBeforeOpeningTookPostgreSqlTests(PostgreSql
         var shortOld = firm.Card("SHORT-OLD", opening: 1m, onHand: 0m);
         shortOld.Took(Before, 1m);
         var shortLine = shortOld.Short(Before);
+        // The old order emptied the card, two sales since found nothing: the unit that comes back is the first one's.
+        var soldOut = firm.Card("SOLD-OUT", opening: 1m, onHand: 0m);
+        soldOut.Took(Before, 1m);
+        var laterSale = soldOut.Short(After.AddMinutes(1));
+        var firstSale = soldOut.Short(After);
         var emptyOld = firm.Card("EMPTY-OLD", opening: 0m, onHand: 0m);
         var emptyLine = emptyOld.Short(Before);
         var emptyNew = firm.Card("EMPTY-NEW", opening: 0m, onHand: 0m);
@@ -44,8 +49,12 @@ public sealed class ReturnUnitsOrdersBeforeOpeningTookPostgreSqlTests(PostgreSql
         var olderCard = older.Card("OLDER", opening: 5m, onHand: 4m);
         olderCard.Took(Before, 1m);
         var olderShort = older.Card("OLDER-SHORT", opening: 0m, onHand: 0m).Short(Before);
+        // The day before, in Istanbul: not a workspace of the release that read its orders this way.
+        var dayBefore = new Firm(seed, new DateTimeOffset(2026, 12, 29, 20, 59, 59, TimeSpan.Zero));
+        var dayBeforeCard = dayBefore.Card("DAY-BEFORE", opening: 5m, onHand: 4m);
+        dayBeforeCard.Took(Before, 1m);
         await seed.SaveChangesAsync();
-        Guid[] tenants = [firm.TenantId, older.TenantId];
+        Guid[] tenants = [firm.TenantId, older.TenantId, dayBefore.TenantId];
         // What writing the cards themselves announced; the repair and the reads after it add none.
         var events = await seed.IntegrationOutboxEvents.CountAsync(x => tenants.Contains(x.TenantId));
         try
@@ -59,7 +68,7 @@ public sealed class ReturnUnitsOrdersBeforeOpeningTookPostgreSqlTests(PostgreSql
             await Check();
             // Again, and after another read of every line: nothing moves.
             await using (var db = fixture.CreateContext()) await RunAsync(db);
-            foreach (var owner in new[] { firm, older })
+            foreach (var owner in new[] { firm, older, dayBefore })
             {
                 await using var db = fixture.CreateContext();
                 var stored = await db.OrderLines.Where(x => x.TenantId == owner.TenantId).ToListAsync();
@@ -69,20 +78,25 @@ public sealed class ReturnUnitsOrdersBeforeOpeningTookPostgreSqlTests(PostgreSql
             }
             await Check();
 
+            // The first sale is cancelled: the unit it was given comes back to the card.
+            await CancelAsync(firstSale, soldOut, 1m);
             // An old order cancelled now gives its unit back, the one it could not take from stock too.
-            await using (var db = fixture.CreateContext())
-            {
-                var line = await db.OrderLines.SingleAsync(x => x.Id == shortLine);
-                line.CancelledQuantity = 1m;
-                await new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, null, new JobRunContext())
-                    .ProjectOrderReservations(firm.TenantId, firm.ConnectionId, [(line, After.AddHours(2))], CancellationToken.None);
-                await db.SaveChangesAsync();
-                Assert.Equal(2m, (await db.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == shortOld.ItemId)).OnHand);
-            }
+            await CancelAsync(shortLine, shortOld, 2m);
         }
         finally
         {
             foreach (var tenantId in tenants) await DeleteAsync(tenantId);
+        }
+
+        async Task CancelAsync(Guid lineId, Card card, decimal expected)
+        {
+            await using var db = fixture.CreateContext();
+            var line = await db.OrderLines.SingleAsync(x => x.Id == lineId);
+            line.CancelledQuantity = 1m;
+            await new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, null, new JobRunContext())
+                .ProjectOrderReservations(firm.TenantId, firm.ConnectionId, [(line, After.AddHours(2))], CancellationToken.None);
+            await db.SaveChangesAsync();
+            Assert.Equal(expected, (await db.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == card.ItemId)).OnHand);
         }
 
         async Task Check()
@@ -93,22 +107,62 @@ public sealed class ReturnUnitsOrdersBeforeOpeningTookPostgreSqlTests(PostgreSql
             Assert.Equal((5m, 5m, 2L), Of(twoOld));
             Assert.Equal((4m, 4m, 2L), Of(oldAndNew));
             Assert.Equal((1m, 1m, 2L), Of(shortOld));
-            Assert.All(new[] { (givenBack, 5m), (emptyOld, 0m), (emptyNew, 0m), (counted, 7m), (reread, 5m), (olderCard, 4m) }, x => Assert.Equal((x.Item2, x.Item2, 1L), Of(x.Item1)));
+            Assert.Equal((0m, 0m, 2L), Of(soldOut));
+            Assert.All(new[] { (givenBack, 5m), (emptyOld, 0m), (emptyNew, 0m), (counted, 7m), (reread, 5m), (olderCard, 4m), (dayBeforeCard, 4m) }, x => Assert.Equal((x.Item2, x.Item2, 1L), Of(x.Item1)));
 
             var repaired = await db.AuditLogs.AsNoTracking().Where(x => tenants.Contains(x.TenantId!.Value) && x.Action == "OPENING_STOCK_REPAIRED").ToListAsync();
-            Assert.Equal(new[] { twoOld, oldAndNew, shortOld }.Select(x => x.VariantId.ToString()).Order(), repaired.Select(x => x.TargetId).Order());
+            Assert.Equal(new[] { twoOld, oldAndNew, shortOld, soldOut }.Select(x => x.VariantId.ToString()).Order(), repaired.Select(x => x.TargetId).Order());
             Assert.Contains("(2 adet)", repaired.Single(x => x.TargetId == twoOld.VariantId.ToString()).Reason, StringComparison.Ordinal);
 
             var markers = await db.StockLedgerEntries.AsNoTracking().Where(x => tenants.Contains(x.TenantId) && x.MovementType == MarketplaceStockImportPolicy.EmptyOpeningMovementType).Select(x => x.InventoryItemId).ToListAsync();
             Assert.Equal(new[] { emptyOld.ItemId, emptyNew.ItemId }.Order(), markers.Order());
 
             var open = await db.OperationalIssues.AsNoTracking().Where(x => tenants.Contains(x.TenantId!.Value) && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).ToListAsync();
-            Assert.Equal(new[] { StockShortfallNotices.DedupeKey(emptyNewLine), StockShortfallNotices.DedupeKey(olderShort) }.Order(), open.Order());
-            Assert.Equal(2, await db.OperationalIssues.CountAsync(x => tenants.Contains(x.TenantId!.Value) && x.Status == IssueStatus.Resolved && x.ResolvedAt != null && x.ResolutionKind == OperationalIssueKinds.ResolvedAuto));
-            foreach (var settled in new[] { shortLine, emptyLine })
+            Assert.Equal(new[] { StockShortfallNotices.DedupeKey(emptyNewLine), StockShortfallNotices.DedupeKey(olderShort), StockShortfallNotices.DedupeKey(laterSale) }.Order(), open.Order());
+            Assert.Equal(3, await db.OperationalIssues.CountAsync(x => tenants.Contains(x.TenantId!.Value) && x.Status == IssueStatus.Resolved && x.ResolvedAt != null && x.ResolutionKind == OperationalIssueKinds.ResolvedAuto));
+            foreach (var settled in new[] { shortLine, emptyLine, firstSale })
                 Assert.Equal(0m, await db.StockLedgerEntries.Where(x => x.SourceId == settled.ToString() && x.MovementType == OrderInventoryStockPolicy.ShortfallMovementType).SumAsync(x => x.QuantityDelta));
             Assert.Equal(events, await db.IntegrationOutboxEvents.CountAsync(x => tenants.Contains(x.TenantId)));
         }
+    }
+
+    // A count that is being saved while the repair runs: the repair waits for it, sees it and leaves the card alone.
+    [PostgreSqlFact]
+    public async Task A_count_saved_while_the_repair_waits_is_kept()
+    {
+        await using var seed = fixture.CreateContext();
+        var firm = new Firm(seed, FirstTenantOpened);
+        var card = firm.Card("COUNTED-MEANWHILE", opening: 5m, onHand: 4m);
+        card.Took(Before, 1m);
+        await seed.SaveChangesAsync();
+        try
+        {
+            await using var counting = fixture.CreateContext();
+            await using var count = await counting.Database.BeginTransactionAsync();
+            var item = await counting.InventoryItems.SingleAsync(x => x.Id == card.ItemId);
+            item.OnHand = item.Available = 10m;
+            counting.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = firm.TenantId, InventoryItemId = card.ItemId, MovementType = "MANUAL_ADJUSTMENT", QuantityDelta = 6m, SourceType = "TEST", SourceId = "count", SourceEventId = "count", IdempotencyKey = $"count-{card.ItemId:N}", OccurredAt = After, RecordedAt = After, CorrelationId = "test" });
+            await counting.SaveChangesAsync();
+
+            await using var db = fixture.CreateContext();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var processId = await db.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"").SingleAsync();
+            var repair = RunAsync(db);
+            await using (var watch = fixture.CreateContext())
+            {
+                var until = DateTime.UtcNow.AddSeconds(20);
+                while (!await watch.Database.SqlQueryRaw<bool>("SELECT coalesce(bool_or(wait_event_type = 'Lock'), false) AS \"Value\" FROM pg_stat_activity WHERE pid = {0}", processId).SingleAsync())
+                {
+                    Assert.False(repair.IsCompleted || DateTime.UtcNow > until, "The repair did not wait for the card.");
+                    await Task.Delay(50);
+                }
+            }
+            await count.CommitAsync();
+            await repair;
+            await transaction.CommitAsync();
+            Assert.Equal(10m, (await seed.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == card.ItemId)).OnHand);
+        }
+        finally { await DeleteAsync(firm.TenantId); }
     }
 
     [Fact]
