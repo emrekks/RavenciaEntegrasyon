@@ -1,7 +1,16 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi, loadAllPages } from '../../../shared/api'
-import { blockLeftOutWhenAdding, fixableValueMappings, lacksWebColorMatch, withoutOwnWebColors, type PublicationAttributeIssue, type PublicationAttributeIssues, type PublicationAttributeSelection, type PublicationValueMappingFix } from '../publication-attribute-readiness'
+import {
+  blockLeftOutWhenAdding,
+  fixableValueMappings,
+  lacksWebColorMatch,
+  withoutOwnWebColors,
+  type PublicationAttributeIssue,
+  type PublicationAttributeIssues,
+  type PublicationAttributeSelection,
+  type PublicationValueMappingFix
+} from '../publication-attribute-readiness'
 import { isPublicationLive, isPublicationStatusPending } from '../publication-status'
 import {
   connectionCapabilitiesQueryKey,

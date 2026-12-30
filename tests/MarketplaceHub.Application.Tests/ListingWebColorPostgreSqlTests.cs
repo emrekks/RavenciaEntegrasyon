@@ -70,7 +70,9 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await using var db = fixture.CreateContext();
         var card = await CardAsync(db, seed, "1001");
         var violet = await db.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Value == "Violet");
-        await db.ProductOptionValues.Where(x => x.TenantId == seed.TenantId && x.Label == "Violet").ExecuteDeleteAsync();
+        var colourOption = db.ProductOptionValues.Where(x => x.TenantId == seed.TenantId && x.Label == "Violet");
+        await db.VariantOptionValues.Where(x => x.TenantId == seed.TenantId && colourOption.Any(value => value.Id == x.OptionValueId)).ExecuteDeleteAsync();
+        await colourOption.ExecuteDeleteAsync();
         await db.ProductAttributeAssignments.Where(x => x.TenantId == seed.TenantId && x.AttributeId == violet.AttributeId).ExecuteDeleteAsync();
         db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = card.Id, AttributeId = violet.AttributeId, ValueId = violet.Id });
         await db.SaveChangesAsync();
