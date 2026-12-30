@@ -117,6 +117,7 @@ integration.reference_snapshots|tenant|all|
 integration.shared_reference_items|none|never|a marketplace's public list
 integration.shared_reference_lists|none|never|a marketplace's public list
 integration.store_claims|tenant|never|the hourly pass enters the store anew; its old date would take the store from a workspace that connected it since
+integration.store_cost_figures|tenant|all|
 integration.sync_cursors|tenant|never|the reopened stores read again from the start of their windows
 integration.webhook_subscriptions|tenant|all|
 inventory.channel_offers|tenant|all|

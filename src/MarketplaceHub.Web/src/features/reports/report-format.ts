@@ -90,7 +90,8 @@ export type ReportCosts = {
   source: 'trendyol-finance' | 'estimate'; lastSyncedAt: string | null; coveredFrom: string | null; coveredThrough: string | null
   financeOrders: number; settledOrders: number; coverage: number | null; realCostTotal: number | null
   // missingOrders: orders whose commission is unknown (no rate on the order nor of its store), left out of the estimate.
-  commission: { real: number; realOrders: number; estimatedForSettled: number; estimatedForUnsettled: number; combined: number; missingOrders?: number } | null
+  // typedOrders, here and on a cost line: orders estimated at the figure the shop typed for its store; a typed 0 is an estimate too.
+  commission: { real: number; realOrders: number; estimatedForSettled: number; estimatedForUnsettled: number; combined: number; missingOrders?: number; typedOrders?: number | null } | null
   cargo: {
     real: number;
     billedOrders: number;
@@ -111,7 +112,7 @@ export type ReportCosts = {
     // Trendyol's "Yurtdışı Operasyon İade Bedeli" records dated in the period (they name no order).
     returnBilled?: number; returnBilledOrders?: number; returnOperationFees?: number; returnOperationRecords?: number } | null
   // The costs of the period's orders only: amount = orderLinked (their own records) + estimated (orders without one).
-  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number
+  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number; typedOrders?: number | null
     // Trendyol's own part, when another platform's orders are in the line too.
     trendyol?: { amount: number; records: number; orderLinked: number; estimated: number } | null }>
   // The records of the period's dates tied to no order of the period (the previous payment day's service fee and

@@ -617,7 +617,7 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
       value: formatTl(commission.real),
       hint: commission.realOrders > 0 ? `${formatCount(commission.realOrders)} siparişte pazaryerinin kendi kaydından okunan komisyon; aynı siparişlerin tahmini ${formatTl(commission.estimatedForSettled)}.` : 'Pazaryeri kaydı olan sipariş yok.'
     },
-    { label: 'Tahmini Komisyon', value: formatTl(commission.estimatedForUnsettled), hint: 'Pazaryeri kaydı olmayan siparişlerde, siparişteki komisyon oranından.' },
+    { label: 'Tahmini Komisyon', value: formatTl(commission.estimatedForUnsettled), hint: 'Pazaryeri kaydı olmayan siparişlerde, siparişteki, yoksa mağazanın komisyon oranından.' },
     { label: 'Hesap Kesimi Olan Sipariş', value: `${formatCount(finance.settledOrders)} / ${formatCount(finance.financeOrders)}`, hint: 'Trendyol siparişlerinden hesap kesimi gelenler.' },
     {
       label: 'Trendyol Kargo',

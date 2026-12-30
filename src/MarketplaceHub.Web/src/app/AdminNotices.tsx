@@ -13,8 +13,15 @@ import { useUndoOffer } from './hooks/useUndoOffer'
 import { DoubleCheck, UndoStrip } from './NotificationPanel'
 import { Line } from './NotificationRow'
 import { dayLabel } from './notification-stream'
+import { PushKindSwitches } from '../features/settings/sections/PushKindSwitches'
+import { adminPushKind, pushFromIphone, pushNotConfigured, pushSettingsQuery } from '../features/settings/sections/push-settings'
+import { useIsHostWorkspace } from '../features/host-workspace'
+import { HostWorkspaceOnly, SettingsError } from '../features/settings/settings-ui'
 import '../features/settings/settings-sade.css'
 import './admin-notices.css'
+
+// In this chunk, not one of their own: a chunk with only them would split the shared ones the first load is made of.
+export { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
 
 // The bell of the Admin Paneli (owner, 30 Dec 2026): the firms' problems, the server and its backup. The same window and rows as the shop's
 // bell, with tabs of its own; its marks are the server's (PlatformNotificationEndpoints), so they are the same on every device.
@@ -163,9 +170,23 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
   </div>
 }
 
+/** Whether the urgent ones reach the administrator's phones as well: the kind PLATFORM_ALERTS of their own phone notifications. */
+function PhoneAlerts() {
+  const { data, isError } = useQuery(pushSettingsQuery)
+  const kind = data?.kinds.find(item => item.kind === adminPushKind)
+  const hint = !data ? '' : !data.configured ? pushNotConfigured : data.deviceCount === 0 ? `Kayıtlı telefonunuz yok. ${pushFromIphone}` : ''
+  if (!kind) return isError ? <div className="ad-phone"><SettingsError>Telefon bildirimi ayarı alınamadı.</SettingsError></div> : null
+  return <div className="ad-phone">
+    <PushKindSwitches kinds={[{ ...kind, label: 'Acil Olanlar Telefonuma da Gelsin' }]} />
+    {hint && <p className="ss-help">{hint}</p>}
+  </div>
+}
+
 /** Admin Paneli › Bildirimler: every notice of the last seven days, the ones taken out of the bell and the ones that are over too. */
 export function AdminNoticesPage() {
   const { notices, refusal, isPending, mark } = useAdminNotices()
+  // The notices, and the phone switch over them, are the installation's own workspace's: elsewhere an empty list would read as "all is well".
+  const isHost = useIsHostWorkspace()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('ALL')
   const rowsOf = (value: Tab) => (notices ?? []).filter(row => value === 'ALL' || row.group === value)
@@ -174,12 +195,13 @@ export function AdminNoticesPage() {
   return <section className="content ss-page">
     <div className="ad-page-head"><header className="ss-page-head"><span className="ss-crumb">Admin Paneli</span><h1>Bildirimler</h1></header>
       <button type="button" className="ss-btn" disabled={unread.length === 0} onClick={() => mark('read', keysOf(unread))}>Hepsini Okundu Yap</button></div>
-    {isPending ? <LoadingState>Bildirimler yükleniyor…</LoadingState> : <div className="ad-notices rv-notification-panel">
+    {!isHost ? <HostWorkspaceOnly /> : isPending ? <LoadingState>Bildirimler yükleniyor…</LoadingState> : <div className="ad-notices rv-notification-panel">
       <div className="ad-notices-head"><Tabs tab={tab} rowsOf={rowsOf} onChange={setTab} /></div>
       <div id="rv-admin-notice-rows" role="tabpanel" aria-label={tabs.find(({ value }) => value === tab)!.label}>
         <Stream key={tab} notices={rows} mark={mark} onOpen={href => navigate(href)}
           empty={notices ? <><strong>Son 7 Günde Bildirim Yok</strong><p>{tabs.find(({ value }) => value === tab)!.hint}</p></> : <NoList refusal={refusal} />} />
       </div>
     </div>}
+    {isHost && notices && <PhoneAlerts />}
   </section>
 }

@@ -6,15 +6,19 @@ namespace MarketplaceHub.Infrastructure.Alerts;
 // nobody expected does not silence the alarms unseen. Best effort: a failure never undoes or refuses the change.
 public sealed class AlertRecipientNotice(IAlertEmailSender sender, ILogger<AlertRecipientNotice> logger)
 {
-    public static string Message(string workspace, string actor) =>
-        $"Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle. Çalışma alanı: {workspace}";
+    // The installation's own workspace keeps its alarm e-mail in the Admin Paneli, every other firm in Sistem Ayarları.
+    public static string Message(string workspace, string actor, bool installation)
+    {
+        var check = installation ? "Admin Paneli › Sunucu › Alarm E-postası sayfasını" : "Sistem Ayarları › Alarm Bildirimleri'ni";
+        return $"Bu adres alarm alıcılarından çıkarıldı ({actor}); artık alarm e-postası almayacak. Bu değişikliği sen yapmadıysan {check} hemen denetle. Çalışma alanı: {workspace}";
+    }
 
-    public async Task SendAsync(AlertEmailCredentials? before, IReadOnlyList<string> recipients, string workspace, string actor)
+    public async Task SendAsync(AlertEmailCredentials? before, IReadOnlyList<string> recipients, string workspace, string actor, bool installation)
     {
         if (before is null || before.Recipients.Except(recipients, StringComparer.Ordinal).ToList() is not { Count: > 0 } removed) return;
         try
         {
-            await sender.SendAsync(before with { Recipients = removed }, Message(workspace, actor), CancellationToken.None);
+            await sender.SendAsync(before with { Recipients = removed }, Message(workspace, actor, installation), CancellationToken.None);
         }
         catch (AlertEmailException exception)
         {

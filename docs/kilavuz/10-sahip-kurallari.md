@@ -40,7 +40,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
      "Maliyet Eksik" (5.3.2; `ReportProfitRate.cs` › `MinimumCoverage`).
    - **Toplam Sipariş** (ana sayfa) değişmedi; Raporlar'daki Sipariş'ten ayrı kalır (5.2.5; `DashboardPage.tsx` › `periodFigures`).
    - **`CommissionTariffLookup` silindi**: siparişin komisyonu kendi kaydında (5.4).
-   - **Kuyruk ve Kota** ekranı ve **Bildirimler** merkezi İşlem Takibi'ndedir; bildirimler 7 gün saklanır (6.10).
+   - **Kuyruk ve Kota** ekranı Admin Paneli › Sunucu'da, **Bildirimler** merkezi İşlem Takibi'ndedir; bildirimler 7 gün saklanır (6.10).
    - **Kullanıcı yönetimi** Sistem Ayarları › Kullanıcılar'dadır, yalnız Sahip ve Yönetici (7.5).
    - **CrowdSec**: panel beyaz listesi isteğin şekline göre kurulur; sahibin IP'si dinamik olduğu için IP izin listesi yok;
      21 Ara 2026'dan beri sahibin isteğiyle yürürlükte (`--enforce`; 6.8; `deploy/crowdsec`, `docs/CI-CD-DEPLOY.md`).

@@ -108,13 +108,8 @@ public static class SharedRateLimits
         {
             while (true)
             {
-                var shortest = TimeSpan.MaxValue;
-                for (var slot = 0; slot < slots; slot++)
-                {
-                    var wait = await limiter.TryTakeAsync($"{key}#{slot}", 1, perSecond, cancellationToken);
-                    if (wait <= TimeSpan.Zero) return;
-                    if (wait < shortest) shortest = wait;
-                }
+                var shortest = await TryTakeAnySlotAsync(limiter, key, slots, perSecond, cancellationToken);
+                if (shortest <= TimeSpan.Zero) return;
                 waitStarted ??= timeProvider.GetTimestamp();
                 var bounded = shortest < TimeSpan.FromMilliseconds(10) ? TimeSpan.FromMilliseconds(10) : shortest > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : shortest;
                 await Task.Delay(bounded, timeProvider, cancellationToken);
@@ -124,6 +119,35 @@ public static class SharedRateLimits
         {
             if (waitStarted is { } started) Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(started));
         }
+    }
+
+    // One pass over the slots: zero when a free one was taken, else how long until the first frees.
+    private static async ValueTask<TimeSpan> TryTakeAnySlotAsync(ISharedRateLimiter limiter, string key, int slots, double perSecond, CancellationToken cancellationToken)
+    {
+        var shortest = TimeSpan.MaxValue;
+        for (var slot = 0; slot < slots; slot++)
+        {
+            var wait = await limiter.TryTakeAsync($"{key}#{slot}", 1, perSecond, cancellationToken);
+            if (wait <= TimeSpan.Zero) return TimeSpan.Zero;
+            if (wait < shortest) shortest = wait;
+        }
+        return shortest;
+    }
+
+    // The same sliding window (slots, a slot back after the window + 10 %) for a quota the jobs share: it waits through WaitAsync, so the
+    // bucket's line, its pressure and the job's quota record work on the bucket's own key as with ForWindow. The 10 % is for a
+    // request that is sent some seconds after it took its slot (a spacing it still waits for).
+    public static Task WaitSlidingAsync(ISharedRateLimiter limiter, string key, int limit, TimeSpan window, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var slots = Math.Max(1, limit);
+        return WaitAsync(new SlotLimiter(limiter), key, (slots, slots / (Math.Max(0.001, window.TotalSeconds) * 1.1)), timeProvider, cancellationToken);
+    }
+
+    // A bucket of `capacity` slots under one key; each slot comes back at the bucket's rate / capacity.
+    private sealed class SlotLimiter(ISharedRateLimiter limiter) : ISharedRateLimiter
+    {
+        public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken) =>
+            TryTakeAnySlotAsync(limiter, key, (int)capacity, tokensPerSecond / capacity, cancellationToken);
     }
 
     // Worker lanes step 1: the bucket is recorded for the running job (JobQuotaScope), and a wait is registered with the

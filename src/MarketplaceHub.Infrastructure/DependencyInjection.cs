@@ -188,7 +188,7 @@ public static class DependencyInjection
 
     private static void AddCatalogAndReportServices(IServiceCollection services)
     {
-        // Sistem Ayarları › Google Drive Yedeği: the owner's OAuth client and Drive authorization (API), the copy (worker).
+        // Admin Paneli › Sunucu › Yedek: the owner's OAuth client and Drive authorization (API), the copy (worker).
         // Google's resumable upload answers 308 without a Location, so redirects are never followed.
         services.AddHttpClient(Backups.GoogleDriveApi.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(5))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
@@ -267,6 +267,7 @@ public static class DependencyInjection
         services.AddScoped<HepsiburadaHttpClient>();
         services.AddScoped<HepsiburadaListingPageProbe>();
         services.AddScoped<StoreOrderCostsService>();
+        services.AddScoped<StoreCostFiguresService>();
         services.AddTransient<N11RateLimitHandler>();
         services.AddHttpClient("N11", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()

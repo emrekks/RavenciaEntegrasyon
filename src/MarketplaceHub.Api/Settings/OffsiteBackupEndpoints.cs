@@ -11,8 +11,8 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Settings;
 
-// Sistem Ayarları › Google Drive Yedeği (RoleAuthorizationMiddleware: reads, test and run for the owner and administrators;
-// every change of where the copy goes, for the owner alone; a changed age key or Google account alerts the owner):
+// Admin Paneli › Sunucu › Yedek, the installation's administrator's alone and only in its own workspace (RoleAuthorizationMiddleware,
+// HostWorkspace); a changed age key or Google account alerts the owner:
 //   GET  /api/v1/settings/offsite-backup                    settings and copy status; never the client secret or a token
 //   PUT  /api/v1/settings/offsite-backup                    save (If-Match + password, and the authenticator code when on)
 //   POST /api/v1/settings/offsite-backup/google/authorize   "Google ile Bağlan" (password): Google's consent address; with
@@ -40,14 +40,14 @@ public static class OffsiteBackupEndpoints
 
     public static IEndpointRouteBuilder MapOffsiteBackupEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/settings/offsite-backup").WithGates(ApiGate.Elevated, ApiGate.Owner).RequireHostWorkspace();
+        var group = endpoints.MapGroup("/api/v1/settings/offsite-backup").WithGates(ApiGate.Platform, ApiGate.Platform).RequireHostWorkspace();
         group.MapGet("", GetAsync).Produces<OffsiteBackupSettingsView>();
         group.MapPut("", SaveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("replaces the stored backup settings; If-Match refuses a stale repeat").IfMatch(required: false).Produces<OffsiteBackupSettingsView>();
         group.MapPost("/google/authorize", AuthorizeAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).NotIdempotent("each call issues a new one-time consent state").IfMatch(required: false).Produces<OffsiteBackupAuthorizationView>();
         group.MapPost("/google/complete", CompleteAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).NotIdempotent("redeems Google's one-time authorization code, which works once").Produces<OffsiteBackupSettingsView>();
         group.MapPost("/google/disconnect", DisconnectAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("forgets the Google connection; a repeat finds none").Produces<OffsiteBackupSettingsView>();
-        group.MapPost("/test", TestAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireGate(ApiGate.Elevated).Idempotent("reads a fresh token and the Drive folder; a repeat finds the same folder").Produces<OffsiteBackupTestView>();
-        group.MapPost("/run", RunAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireGate(ApiGate.Elevated)
+        group.MapPost("/test", TestAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("reads a fresh token and the Drive folder; a repeat finds the same folder").Produces<OffsiteBackupTestView>();
+        group.MapPost("/run", RunAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
             .Idempotent("sets the run-requested mark the host timer reads; a repeat sets it again")
             .Produces<OffsiteBackupRunRequestedView>(StatusCodes.Status202Accepted);
         return endpoints;

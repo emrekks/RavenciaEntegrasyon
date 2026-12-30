@@ -244,7 +244,6 @@ public sealed partial class GuideBehaviourTests
             ["GET /api/v1/settings/alert-email", "GET /api/v1/settings/ai/usage", "GET /api/v1/settings/users", "GET /api/v1/settings/factory-reset", "POST /api/v1/settings/users"] },
         { "Maliyet, kâr, sermaye ve kâr oranı görme", ["CanSeeCostAndProfit", "GET /api/v1/products/transfer/export.xlsx"] },
         { "Alıcı kişisel verisini görme", ["CanSeePersonalData"] },
-        { "Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes)", ["PUT /api/v1/settings/offsite-backup", "POST /api/v1/settings/offsite-backup/google/complete"] },
         { "Sipariş işleri (işleme alma, paket vb.)", ["POST /api/v1/orders/1/packages", "POST /api/v1/orders/pick"] },
         { "\"Etiket yazdırıldı\" kaydı", ["POST /api/v1/orders/1/label-printed"] },
         { "Ürün, katalog, stok, eşleştirme, iade ve soru işleri",

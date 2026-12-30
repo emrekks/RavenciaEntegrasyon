@@ -49,7 +49,7 @@ extra_backup_root() {
 }
 
 # The owner's age public key: deploy/secrets/backup_age_recipient.txt when present, else the one the panel's Google Drive
-# backup uses (iam.tenant_settings "offsite-backup", Sistem Ayarları › Google Drive Yedeği) of the host tenant only: the
+# backup uses (iam.tenant_settings "offsite-backup", Admin Paneli › Sunucu › Yedek) of the host tenant only: the
 # tenant the server was bootstrapped with, while active (OffsiteBackupSettingsService.HostTenantAsync), never whichever
 # tenant saved the setting last. Prints nothing when none.
 extra_recipient() {

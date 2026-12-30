@@ -8,7 +8,8 @@ using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Read-only queue health: waits per worker lane, how full each marketplace quota runs and how fast orders reach the panel.
+// Read-only queue health: waits per worker lane, how full each marketplace quota runs and how fast orders reach the panel. The Admin Paneli
+// (Sunucu, Kuyruk ve Kota) asks with no tenant: the slots serve every firm, so its figures count every firm's jobs. With a tenant, that firm's alone.
 public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions> trendyolOptions, TimeProvider timeProvider, IConfiguration? configuration = null,
     IOptions<MarketplaceHub.Infrastructure.Adapters.N11.N11Options>? n11Options = null, IOptions<MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaOptions>? pazaramaOptions = null,
     IOptions<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmOptions>? pttAvmOptions = null,
@@ -23,7 +24,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
     private static readonly string[] LockGroups = [.. MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor)];
 
-    public async Task<IReadOnlyList<LaneMetricView>> LanesAsync(Guid tenantId, TimeSpan window, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<LaneMetricView>> LanesAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var since = now - window;
@@ -37,7 +38,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var lane = LaneCaseSql(WorkerLaneModel.ClassifyingLanes(lanes), out var laneParameters);
         var parameters = new List<object>
         {
-            new Npgsql.NpgsqlParameter("tenant", tenantId),
+            new Npgsql.NpgsqlParameter("tenant", (object?)tenantId ?? DBNull.Value) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid },
             new Npgsql.NpgsqlParameter("since", since)
         };
         parameters.AddRange(laneParameters);
@@ -68,7 +69,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             -- in another reason.
             CROSS JOIN LATERAL (SELECT attempt."AttemptNumber" = 1 AND attempt."EligibleAt" IS NOT NULL AND attempt."WaitLockMs" IS NOT NULL AS known,
                 greatest(0, EXTRACT(EPOCH FROM attempt."StartedAt" - attempt."EligibleAt") * 1000)::double precision AS wait_ms) causes
-            WHERE attempt."TenantId" = @tenant AND attempt."StartedAt" >= @since
+            WHERE (@tenant IS NULL OR attempt."TenantId" = @tenant) AND attempt."StartedAt" >= @since
             GROUP BY 1
             """;
         var attempts = await db.Database.SqlQueryRaw<LaneAttemptRow>(sql, [.. parameters]).ToListAsync(cancellationToken);
@@ -78,12 +79,16 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var monitor = new LaneWaitMonitor(db, timeProvider, configuration);
         var waits = await monitor.SnapshotAsync(tenantId, LaneWaitTargets.Window(configuration), cancellationToken);
         var alerts = await monitor.OpenAlertsAsync(tenantId, cancellationToken);
+        // Asked for every firm, a lane is judged by the firm that waits longest in it (percentiles of several firms cannot be added up), and
+        // that firm is named: the alert is one firm's too. A firm whose jobs wait for its own limit does not make the lane late, as in the alarm.
+        var byRule = await TenantJobShare.WaitsByRuleAsync(db, now, cancellationToken);
+        var firms = tenantId is null ? await db.Tenants.AsNoTracking().ToDictionaryAsync(tenant => tenant.Id, tenant => tenant.DisplayName, cancellationToken) : [];
         // Worker lanes step 3: borrowed slots exist only with the flexible lane model (Worker:LaneModel, which the api reads
         // like the worker does: set it on both). Legacy: null, never a count. Flexible: the lane's running jobs over every
         // tenant beyond its own slots, for the installation's own workspace alone (how busy the others are is not a firm's to read: null), each job counted in the lane that leases it first (WorkerLanes.LaneFor); a job another
         // lane leased (overlapping lanes, a lease from before a restart) can move one count between lanes, never add one.
         var flexibleLanes = WorkerLaneModel.IsFlexible(configuration);
-        var running = flexibleLanes && await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)
+        var running = flexibleLanes && (tenantId is not { } asking || await HostWorkspace.IsHostAsync(db, asking, cancellationToken))
             ? await db.IntegrationJobs.AcrossTenants("IntegrationJob@QueueHealthService.LanesAsync").AsNoTracking()
                 .Where(job => job.Status == Domain.JobStatus.Leased && job.LeaseExpiresAt > now)
                 .GroupBy(job => new { job.JobType, job.Priority })
@@ -91,7 +96,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 .ToListAsync(cancellationToken)
             : null;
         // Each lane's queued and running jobs per marketplace (the tenant's connections; a job without one counts under "").
-        var platforms = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
+        var platforms = await (tenantId is { } own ? db.PlatformConnections.Where(connection => connection.TenantId == own)
+                : db.PlatformConnections.AcrossTenants("PlatformConnection@QueueHealthService.LanesAsync")).AsNoTracking()
             .Select(connection => new { connection.Id, connection.PlatformCode }).ToDictionaryAsync(connection => connection.Id, connection => connection.PlatformCode, cancellationToken);
         var model = dispatcherModel ? WorkerLaneModel.Dispatcher : flexibleLanes ? WorkerLaneModel.Flexible : WorkerLaneModel.Legacy;
         return lanes.Select(definition =>
@@ -99,8 +105,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             var code = LaneCode(definition.Name);
             var attempt = attempts.FirstOrDefault(row => row.Lane == definition.Name);
             var depth = queue.Where(row => LaneOf(row.JobType, row.Priority) == definition.Name).ToArray();
-            var wait = waits.FirstOrDefault(row => row.Lane == definition.Name);
-            var alertSince = alerts.TryGetValue(definition.Name, out var since) ? since : (DateTimeOffset?)null;
+            var alert = alerts.GetValueOrDefault(definition.Name);
+            var wait = waits.Where(row => row.Lane == definition.Name && (alert is null ? byRule?.Invoke(row.TenantId, row.Lane) != true : row.TenantId == alert.TenantId))
+                .OrderByDescending(row => row.Breached).ThenByDescending(row => Math.Max(row.OldestWaitSeconds ?? 0, row.RecentP95WaitSeconds ?? 0)).FirstOrDefault();
+            var alertSince = alert?.Since;
             var status = alertSince is not null ? LaneWaitStatus.Alert : wait?.Breached == true ? LaneWaitStatus.OverTarget : LaneWaitStatus.Ok;
             var slots = dispatcherModel ? dispatcherSettings.SlotsOf(definition.Name) : LaneSlots(definition);
             var byPlatform = depth.GroupBy(row => row.ConnectionId is { } connection && platforms.TryGetValue(connection, out var platform) ? platform : "", StringComparer.Ordinal)
@@ -116,7 +124,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 dispatcherModel ? dispatcherSettings.ReservedOf(definition.Name) : null,
                 dispatcherModel ? dispatcherSettings.ShareOf(definition.Name) : null,
                 byPlatform,
-                model);
+                model,
+                status != LaneWaitStatus.Ok && (alert?.TenantId ?? wait?.TenantId) is { } late ? firms.GetValueOrDefault(late) : null);
         }).ToList();
     }
 
@@ -132,8 +141,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // Running jobs and the queued jobs a slot could take now, per job type, priority and connection. A runnable
     // job whose connection lock group is busy or in a quota backoff waits for that, not for a slot, so it is not
     // queue depth. The per-type metrics use the same rows. busy is MATERIALIZED as in the census (RunnableJobKindsAsync):
-    // the running jobs are read once whatever the statistics say, never once per queued job.
-    internal static Task<List<RunnableDepthRow>> RunnableDepthAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+    // the running jobs are read once whatever the statistics say, never once per queued job. No tenant: every firm's.
+    internal static Task<List<RunnableDepthRow>> RunnableDepthAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<RunnableDepthRow>($"""
             WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
@@ -145,12 +154,17 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             FROM integration.jobs job
             LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS job_group(job_type, lock_group)
               ON job_group.job_type = job."JobType"
-            WHERE job."TenantId" = {tenantId}
+            WHERE ({tenantId}::uuid IS NULL OR job."TenantId" = {tenantId}::uuid)
               AND (job."Status" = 'LEASED'
                 OR (job."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND job."AvailableAt" <= {now} AND job."AttemptCount" < job."MaxAttempts"
                   AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = job."ConnectionId" AND busy.lock_group = coalesce(job."LockGroup", job_group.lock_group))
                   AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff
-                      WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > {now})))
+                      WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > {now})
+                  -- the jobs no lease takes: a closed tenant's and what a tenant's reopening keeps back (TenantGate, TenantReopening)
+                  AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = job."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})
+                  AND NOT (job."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND job."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
+                  AND NOT (job."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
+                      AND coalesce(job."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" = 'TESTING' AND back."Status" = 'DISABLED'), false))))
             GROUP BY 1, 2, 3, 4
             """).ToListAsync(cancellationToken);
 
@@ -370,8 +384,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // days), with its last hour from the per-minute counts, in one grouped query (it used to be one LIKE query per Trendyol
     // connection and lane). The tenant scope comes from the connection: rate_limit_usage has no tenant column. A bucket every
     // account shares (Hepsiburada's catalogue, per server IP) counts every account's requests, as the quota does; only the
-    // installation's own workspace sees it.
-    public async Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid tenantId, CancellationToken cancellationToken)
+    // installation's own workspace sees it. No tenant: every open firm's buckets, each with the firm's name (none on a shared one).
+    public async Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid? tenantId, CancellationToken cancellationToken)
     {
         var since = QuotaWindowStart(timeProvider.GetUtcNow());
         // Trendyol's seller buckets name the seller id (the connection's ExternalStoreId) and the API host, so they are known
@@ -381,44 +395,47 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var options = trendyolOptions.Value;
         string[] hosts = [.. new[] { options.ProductionBaseAddress.Host, options.StageBaseAddress.Host }.Distinct(StringComparer.OrdinalIgnoreCase)];
         // A sliding-window bucket counts its requests under its slot keys "{key}#{n}" (SharedRateLimits.WaitAnySlotAsync,
-        // Trendyol's claim approve/reject since 1 Dec 2026): they count as the bucket's own, minute by minute.
-        string[] slotKeys = [.. Enumerable.Range(0, Math.Max(1, options.ClaimActionRequestsPerInterval)).Select(slot => $"#{slot}").Prepend("")];
+        // Trendyol's claim approve/reject since 1 Dec 2026; WaitSlidingAsync, its foreground order quota since 30 Dec 2026): they count as
+        // the bucket's own, minute by minute.
+        string[] slotKeys = [.. Enumerable.Range(0, Math.Max(options.ClaimActionRequestsPerInterval, TrendyolResilienceHandler.MostOrderSlots(options))).Select(slot => $"#{slot}").Prepend("")];
         var rows = await db.Database.SqlQuery<QuotaRow>($"""
             WITH derived AS (
                 SELECT 'trendyol:' || kind.bucket || ':' || host.name || ':' || connection."ExternalStoreId" || kind.suffix AS "Key", connection."Id" AS "ConnectionId"
                 FROM integration.platform_connections connection
                 CROSS JOIN unnest({hosts}::text[]) AS host(name)
                 CROSS JOIN (VALUES ('orders', ':fg'), ('orders', ':bg'), ('orders', ':spacing'), ('orders', ':spacing:start'), ('finance', ''), ('claim-actions', '')) AS kind(bucket, suffix)
-                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''
+                WHERE ({tenantId}::uuid IS NULL OR connection."TenantId" = {tenantId}::uuid) AND connection."PlatformCode" = 'TRENDYOL' AND connection."ExternalStoreId" <> ''
                 UNION ALL
                 SELECT {HepsiburadaCatalogShare.AllKey}, connection."Id" FROM integration.platform_connections connection
-                WHERE connection."TenantId" = {tenantId} AND connection."PlatformCode" = 'HEPSIBURADA'),
+                WHERE ({tenantId}::uuid IS NULL OR connection."TenantId" = {tenantId}::uuid) AND connection."PlatformCode" = 'HEPSIBURADA'),
             owners AS (
                 SELECT recorded."Key", recorded."ConnectionId" FROM integration.rate_limit_bucket_connections recorded
                 UNION
                 SELECT derived."Key", derived."ConnectionId" FROM derived
                 WHERE EXISTS (SELECT 1 FROM integration.rate_limit_usage used, unnest({slotKeys}::text[]) AS slot(suffix) WHERE used."Key" = derived."Key" || slot.suffix AND used."Minute" >= {since}))
-            SELECT owner."ConnectionId" AS "ConnectionId", connection."DisplayName" AS "StoreName", owner."Key" AS "Key",
+            SELECT owner."ConnectionId" AS "ConnectionId", tenant."DisplayName" AS "FirmName", connection."DisplayName" AS "StoreName", owner."Key" AS "Key",
                    coalesce(sum(usage."Requests"), 0)::int AS "Requests", coalesce(max(usage."Requests"), 0)::int AS "Peak"
             FROM owners owner
             JOIN integration.platform_connections connection ON connection."Id" = owner."ConnectionId"
+            JOIN iam.tenants tenant ON tenant."Id" = connection."TenantId"
             LEFT JOIN LATERAL (
                 SELECT used."Minute", sum(used."Requests") AS "Requests"
                 FROM integration.rate_limit_usage used, unnest({slotKeys}::text[]) AS slot(suffix)
                 WHERE used."Key" = owner."Key" || slot.suffix AND used."Minute" >= {since}
                 GROUP BY used."Minute") usage ON true
-            WHERE connection."TenantId" = {tenantId} AND connection."LastSuccessAt" IS NOT NULL
-            GROUP BY owner."ConnectionId", connection."DisplayName", owner."Key"
+            WHERE (connection."TenantId" = {tenantId}::uuid OR {tenantId}::uuid IS NULL AND tenant."Status" <> {TenantGate.ClosedStatus}) AND connection."LastSuccessAt" IS NOT NULL
+            GROUP BY owner."ConnectionId", tenant."DisplayName", connection."DisplayName", owner."Key"
             """).ToListAsync(cancellationToken);
         // What every workspace's requests add up to is the installation's own to see (tenant plan 5.2), also what only the others take (AllKey).
-        var seesShared = await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await HostWorkspace.FindAsync(db, cancellationToken) is null;
+        var seesShared = tenantId is not { } asking || await HostWorkspace.IsHostAsync(db, asking, cancellationToken) || await HostWorkspace.FindAsync(db, cancellationToken) is null;
         // One row per bucket: a bucket two connections of the tenant share (one seller behind both) is listed once.
         return [.. rows.GroupBy(row => row.Key, StringComparer.Ordinal)
             .Select(group => (Bucket: buckets.Describe(group.Key), Rows: group.ToList()))
             .Where(item => item.Bucket is { } bucket && (seesShared || !bucket.Shared))
             .Select(item => new QuotaUsageView(item.Bucket!.PlatformCode, string.Join(", ", item.Rows.Select(row => row.StoreName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
-                item.Bucket.Code, item.Bucket.Label, item.Bucket.LimitPerMinute, item.Rows[0].Requests, item.Rows[0].Peak, Math.Round(item.Rows[0].Requests / 60.0, 1), item.Bucket.Shared, item.Bucket.BaseLimit))
-            .OrderBy(view => PlatformRank(view.PlatformCode)).ThenBy(view => view.StoreName, StringComparer.Ordinal).ThenBy(view => view.Bucket, StringComparer.Ordinal)];
+                item.Bucket.Code, item.Bucket.Label, item.Bucket.LimitPerMinute, item.Rows[0].Requests, item.Rows[0].Peak, Math.Round(item.Rows[0].Requests / 60.0, 1), item.Bucket.Shared, item.Bucket.BaseLimit,
+                tenantId is null && !item.Bucket.Shared ? string.Join(", ", item.Rows.Select(row => row.FirmName).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)) : null))
+            .OrderBy(view => PlatformRank(view.PlatformCode)).ThenBy(view => view.FirmName, StringComparer.Ordinal).ThenBy(view => view.StoreName, StringComparer.Ordinal).ThenBy(view => view.Bucket, StringComparer.Ordinal)];
     }
 
     // The quota card's hour: minutes from one hour before now (the minute that holds now - 1 h counts as a whole).
@@ -437,7 +454,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // recovery read, not a new order) and orders a first import stored (its job runs at the initial-data priority). The source
     // is the job that stored it (Order.CreatedByJobId): a webhook delivery's job (whose creation is the delivery's receipt)
     // or any other job (a read); without one, the order counts in ALL only. Times below zero (clock skew) count as zero.
-    public async Task<IReadOnlyList<OrderLatencyView>> OrderLatencyAsync(Guid tenantId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OrderLatencyView>> OrderLatencyAsync(Guid? tenantId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var since = now.AddHours(-24);
@@ -451,7 +468,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 FROM sales.orders o
                 JOIN integration.platform_connections connection ON connection."Id" = o."ConnectionId" AND connection."TenantId" = o."TenantId"
                 LEFT JOIN integration.jobs job ON job."Id" = o."CreatedByJobId" AND job."TenantId" = o."TenantId"
-                WHERE o."TenantId" = {tenantId} AND o."CreatedAt" >= {since}
+                WHERE ({tenantId}::uuid IS NULL OR o."TenantId" = {tenantId}::uuid) AND o."CreatedAt" >= {since}
                   AND o."OrderedAt" >= o."CreatedAt" - interval '7 days'
                   AND (job."Id" IS NULL OR job."Priority" <> {JobPriorityPolicy.InitialDataSync}))
             SELECT platform AS "PlatformCode", CASE WHEN GROUPING(source) = 1 THEN 'ALL' ELSE source END AS "Source", count(*)::int AS "Orders",
@@ -461,8 +478,9 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             FROM stored
             GROUP BY GROUPING SETS ((platform, source), (platform))
             """).ToListAsync(cancellationToken);
-        var platforms = await db.PlatformConnections.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && MarketplaceOrder.Contains(x.PlatformCode))
+        var platforms = await (tenantId is { } own ? db.PlatformConnections.Where(x => x.TenantId == own)
+                : db.PlatformConnections.AcrossTenants("PlatformConnection@QueueHealthService.OrderLatencyAsync")).AsNoTracking()
+            .Where(x => MarketplaceOrder.Contains(x.PlatformCode))
             .Select(x => x.PlatformCode).Distinct().ToListAsync(cancellationToken);
         var result = new List<OrderLatencyView>();
         foreach (var platform in platforms.Concat(rows.Select(row => row.PlatformCode)).Distinct(StringComparer.Ordinal).OrderBy(PlatformRank))
@@ -491,7 +509,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     private static double? Round(double? value) => value is { } number ? Math.Round(number, 1) : null;
     private sealed record LaneAttemptRow(string Lane, int Attempts, double? AverageWaitSeconds, double? P95WaitSeconds,
         int CauseAttempts, double CauseWaitSeconds, double? LockSeconds, double? BackoffSeconds, double? QuotaHoldSeconds, double? SlotSeconds);
-    private sealed record QuotaRow(Guid ConnectionId, string StoreName, string Key, int Requests, int Peak);
+    private sealed record QuotaRow(Guid ConnectionId, string FirmName, string StoreName, string Key, int Requests, int Peak);
     private sealed record LatencyRow(string PlatformCode, string? Source, int Orders, double? P50, double? P95, double? NoticeP50, double? NoticeP95, double? ProcessingP50, double? ProcessingP95);
     private sealed record RunningRow(string JobType, int Priority, int Count);
 }

@@ -1,3 +1,5 @@
+using MarketplaceHub.Application;
+
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 public enum PanelResetAction
@@ -99,6 +101,23 @@ public static class PanelFactoryResetInventory
         "Denetim kaydı (kim, ne zaman, ne yaptı)",
     ];
 
+    // Bildirimler leaves the Admin Paneli's bell: what the installation says of its workspaces, of the server and of its backup
+    // (AdminNoticePolicy.IsAdmin, as the database asks it; those rows are written in the installation's own workspace alone).
+    internal static readonly string AdminNoticeRow = "\"UserId\" IS NULL AND (" + string.Join(" OR ", AdminNoticePolicy.KeyPrefixes.Select(prefix =>
+        prefix == PlatformBlockPolicy.KeyPrefix
+            ? $"(starts_with(\"ClientKey\", '{prefix}') AND right(\"ClientKey\", {AdminNoticePolicy.SharedBlockSuffix.Length}) = '{AdminNoticePolicy.SharedBlockSuffix}')"
+            : $"starts_with(\"ClientKey\", '{prefix}')")) + ")";
+
+    // The condition that leaves those rows, with their marks and phone pushes, in a table of the category; the count and the delete
+    // ask it alike.
+    internal static string AdminNoticeKeep(string table) => table switch
+    {
+        "ops.panel_notifications" => $" AND NOT ({AdminNoticeRow})",
+        "ops.panel_notification_user_states" or "ops.push_claims" or "ops.push_deliveries" =>
+            $" AND \"NotificationId\" NOT IN (SELECT \"Id\" FROM ops.panel_notifications WHERE \"TenantId\" = @tenant AND {AdminNoticeRow})",
+        _ => string.Empty
+    };
+
     private static PanelResetTable D(string name, PanelResetGroup group, string note = "") => new(name, PanelResetAction.Delete, group, note);
     private static PanelResetTable K(string name, string note) => new(name, PanelResetAction.Keep, null, note);
     private static PanelResetTable S(string name, PanelResetGroup group, string note) => new(name, PanelResetAction.Special, group, note);
@@ -171,6 +190,7 @@ public static class PanelFactoryResetInventory
         S("integration.platform_connections", Jobs, "bağlantı kalır; yalnız son hata kodu temizlenir"),
         S("integration.platform_credentials", LegacyConnections, "geçerli giriş bilgileri kalır; iptal edilmişler ve silinmiş bağlantılarınki gider"),
         K("integration.store_claims", "bağlı mağazanın hangi çalışma alanına ait olduğu (mağaza dizini); bağlantıyla gider"),
+        K("integration.store_cost_figures", "mağazaya girilen komisyon, kargo ve hizmet bedeli (bağlantı ayarı)"),
         K("integration.platform_capabilities", "bağlantının yetenek bilgisi (bağlantı ayarı)"),
         K("integration.connection_sync_policies", "bağlantının eşitleme kuralları (bağlantı ayarı)"),
         K("integration.full_stock_reconcile_schedules", "bağlantının stok ve fiyat kontrolü zamanlaması (bağlantı ayarı)"),
@@ -196,7 +216,7 @@ public static class PanelFactoryResetInventory
         D("ops.push_claims", Notifications, "telefona gönderim için bakılmış bildirimlerin işaretleri; bildirimleriyle gider"),
         K("ops.push_devices", "bildirim alan telefonlar (kullanıcının kaydı); tam sıfırlamada kapanan oturumların telefonları silinir"),
         K("ops.push_kind_preferences", "kullanıcıların telefon bildirimi tercihleri (ayar)"),
-        D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
+        D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün); Admin Paneli zilinin satırları kalır (AdminNoticeKeep)"),
 
         // dashboard
         D("dashboard.snapshot", Dashboard),

@@ -54,7 +54,7 @@ for reason in "missing|yok" "of unknown age (no fingerprint)|var ama ne zaman al
   assert_contains "$escrow_script" "stale \"${reason%%|*}\"" "secrets-escrow.sh still says: ${reason%%|*}"
   says "Secrets escrow is ${reason%%|*}. (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği ${reason#*|}"
 done
-says "Secrets escrow cannot be made: no age public key (panel: x). (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği alınamıyor, şifreleme anahtarı yok (Sistem Ayarları › Google Drive Yedeği)"
+says "Secrets escrow cannot be made: no age public key (panel: x). (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği alınamıyor, şifreleme anahtarı yok (Admin Paneli › Sunucu › Yedek)"
 says "Secrets escrow cannot be made: deploy/secrets/credential_key.txt is missing. (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği alınamıyor, sunucuda credential_key.txt dosyası yok"
 says "Secrets escrow is older than the current secrets or age key. Refresh it: sudo systemctl start ravencia-secrets-escrow.service (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği eski, anahtarlar yedekten sonra değişmiş"
 says "sudo: a password is required (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği denetlenemedi (sudo: a password is required)"

@@ -1,6 +1,6 @@
 # Sürüm notları
 
-Yalnız panel sahibinin okuduğu metinler: üst çubuktaki "Sürüm Notları" penceresi yalnız kurulumun kendi çalışma alanında vardır, başka bir firma hiçbir notu görmez (sahip kararı, 30 Aralık 2026). Pencerede ilk kısa satır notun satırında, ayrıntı satır açılınca görünür. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
+Yalnız panel sahibinin okuduğu metinler: Admin Paneli'nin üst çubuğundaki "Sürüm Notları" penceresini yalnız kurulumun yöneticisi açar, başka bir firma hiçbir notu görmez (sahip kararı, 30 Aralık 2026). Pencerede ilk kısa satır notun satırında, ayrıntı satır açılınca görünür. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
 
 - Ad: `yyyy-mm-dd-konu.md` (küçük harf, tire ile), ör. `2026-12-26-varyant-tablosu.md`. Tarih, notun penceredeki sürümüdür: aynı günün notları tek sürümdür.
 - İçerik, Türkçe ve panel sahibi için ("sen" diye), ekran adlarıyla; teknik terim, dosya adı ve orta nokta (" · ") yok:

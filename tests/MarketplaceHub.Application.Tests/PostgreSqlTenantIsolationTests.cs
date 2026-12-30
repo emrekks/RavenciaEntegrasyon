@@ -2193,9 +2193,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var metrics = await new JobOperationsService(db, fixture.TimeProvider).MetricsAsync(tenant.Id, TimeSpan.FromHours(24), null, CancellationToken.None);
-            // These jobs have no connection, so a platform choice leaves them out of every card.
-            Assert.DoesNotContain(await new JobOperationsService(db, fixture.TimeProvider).MetricsAsync(tenant.Id, TimeSpan.FromHours(24), ["TRENDYOL"], CancellationToken.None), row => row.JobType == MarketplaceJobTypes.OrderSync);
+            var metrics = await new JobOperationsService(db, fixture.TimeProvider).MetricsAsync(tenant.Id, TimeSpan.FromHours(24), CancellationToken.None);
 
             var orderSync = Assert.Single(metrics, row => row.JobType == MarketplaceJobTypes.OrderSync);
             Assert.Equal(2, orderSync.Attempts);
@@ -2231,7 +2229,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             await seedDb.SaveChangesAsync();
             await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.rate_limit_usage ("Key", "Minute", "Requests") VALUES
-                ({foregroundKey}, {now.AddMinutes(-5)}, 4), ({foregroundKey}, {now.AddMinutes(-2)}, 8),
+                ({foregroundKey}, {now.AddMinutes(-5)}, 4), ({foregroundKey}, {now.AddMinutes(-2)}, 6),
+                ({foregroundKey + "#0"}, {now.AddMinutes(-2)}, 1), ({foregroundKey + "#39"}, {now.AddMinutes(-2)}, 1),
                 ({backgroundKey}, {now.AddMinutes(-3)}, 12), ({backgroundKey}, {now.AddHours(-2)}, 18)
                 """);
             // Queue phase 0: the card reads the buckets the worker saw the connection use (QuotaBucketOwners).
@@ -2248,6 +2247,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
             var foreground = Assert.Single(quota, row => row.Bucket == "TRENDYOL:ORDERS_FG");
             Assert.Equal(12d, foreground.LimitPerMinute);
+            // The requests counted under the window's slots, the last one of the highest tier too, are the bucket's own.
             Assert.Equal(12, foreground.LastHourRequests);
             Assert.Equal(8, foreground.PeakMinuteRequests);
             var background = Assert.Single(quota, row => row.Bucket == "TRENDYOL:ORDERS_BG");
@@ -2259,7 +2259,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         finally
         {
             await using var cleanup = fixture.CreateContext();
-            await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" IN ({foregroundKey}, {backgroundKey})");
+            await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" IN ({foregroundKey}, {backgroundKey}, {foregroundKey + "#0"}, {foregroundKey + "#39"})");
             await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_bucket_connections WHERE \"ConnectionId\" = {connection.Id}");
             await DeleteInvoiceTestTenantAsync(tenant.Id);
         }
@@ -4898,8 +4898,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         var orderPort = new StorefrontRecordingOrderPort();
         var clock = new SteppingTimeProvider(fixture.Now);
-        // Every stream page takes 20 seconds, so a 30-second slice reads two pages.
-        orderPort.OnPoll = () => clock.Advance(TimeSpan.FromSeconds(20));
+        // Every stream page takes 7 seconds, so a 10-second slice reads two pages.
+        orderPort.OnPoll = () => clock.Advance(TimeSpan.FromSeconds(7));
 
         await using (var seedDb = fixture.CreateContext())
         {

@@ -8,10 +8,11 @@ import { PasswordOwnerField } from '../../shared/reauth'
 
 // System settings as a section list (docs/tasarim-onerileri/sistem-ayarlari.html, option 2): the four former tabs are
 // split into ten small sections; the list on the left shows each section's state, the pane on the right shows one.
-export type SettingsSectionKey = 'auth' | 'password' | 'sessions' | 'push' | 'users' | 'package' | 'alerts' | 'ai' | 'database' | 'offsite' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
+export type SettingsSectionKey = 'auth' | 'password' | 'sessions' | 'push' | 'users' | 'package' | 'alerts' | 'ai' | 'database' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
 export type ShippingSection = 'sender' | 'dims' | 'designer'
 export type AppearanceSection = 'read' | 'palette' | 'themes' | 'notify'
-export type SettingsIconName = 'shield' | 'truck' | 'device' | 'phone' | 'db' | 'user' | 'ruler' | 'layout' | 'type' | 'palette' | 'save' | 'bell' | 'lock' | 'info' | 'alert' | 'logout' | 'trash' | 'reset' | 'plus' | 'barcode' | 'sparkle' | 'copy' | 'back' | 'chev' | 'tag' | 'cloud'
+export type SettingsIconName = 'shield' | 'truck' | 'device' | 'phone' | 'db' | 'user' | 'ruler' | 'layout' | 'type' | 'palette' | 'save' | 'bell' | 'lock' | 'info' | 'alert' | 'logout' | 'trash' | 'reset' | 'plus' | 'barcode' | 'sparkle' | 'copy' | 'back' | 'chev'
+  | 'tag' | 'cloud' | 'queue'
 export type SettingsGlyphState = 'done' | 'pending' | 'none' | 'bad'
 
 export const settingsSectionGroups: Array<{ label: string; icon: SettingsIconName; items: Array<{ key: SettingsSectionKey; label: string; short?: string; icon: SettingsIconName }> }> = [
@@ -24,7 +25,7 @@ export const settingsSectionGroups: Array<{ label: string; icon: SettingsIconNam
   },
   { label: 'Kullanıcılar', icon: 'user', items: [{ key: 'users', label: 'Kullanıcılar', icon: 'user' }] },
   { label: 'Paketim', icon: 'tag', items: [{ key: 'package', label: 'Paketim', icon: 'tag' }] },
-  { label: 'Veri', icon: 'db', items: [{ key: 'database', label: 'Veritabanı Temizliği', short: 'Temizlik', icon: 'db' }, { key: 'offsite', label: 'Google Drive Yedeği', short: 'Drive Yedeği', icon: 'cloud' }] },
+  { label: 'Veri', icon: 'db', items: [{ key: 'database', label: 'Veritabanı Temizliği', short: 'Temizlik', icon: 'db' }] },
   { label: 'Yapay Zekâ', icon: 'sparkle', items: [{ key: 'ai', label: 'Yapay Zekâ', icon: 'sparkle' }] },
   {
     label: 'Kargo Ayarları',
@@ -83,7 +84,8 @@ const settingsIconPaths: Record<SettingsIconName, ReactNode> = {
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
   chev: <path d="m4.5 6 3.5 3.5L11.5 6" />,
   tag: <><path d="M2.5 8.2V3.2a.7.7 0 0 1 .7-.7h5l5.3 5.3a1 1 0 0 1 0 1.4l-4.3 4.3a1 1 0 0 1-1.4 0z" /><circle cx="5.5" cy="5.5" r=".9" /></>,
-  cloud: <><path d="M4.6 12.5h6.6a2.8 2.8 0 0 0 .5-5.55A3.9 3.9 0 0 0 4.2 6.3a3.1 3.1 0 0 0 .4 6.2z" /></>
+  cloud: <><path d="M4.6 12.5h6.6a2.8 2.8 0 0 0 .5-5.55A3.9 3.9 0 0 0 4.2 6.3a3.1 3.1 0 0 0 .4 6.2z" /></>,
+  queue: <path d="M2.5 4h11M2.5 8h7M2.5 12h4" />
 }
 
 // The icons that mean what a glyph of the panel's main icon set means draw that glyph.
@@ -155,9 +157,10 @@ export function SettingsGlyph({ state }: { state: SettingsGlyphState }) {
   return <svg className="ss-st" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeDasharray="2.6 2.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /></svg>
 }
 
-export function SettingsPaneHead({ section, description, actions }: { section: SettingsSectionKey; description?: ReactNode; actions?: ReactNode }) {
-  const item = settingsSections.find(entry => entry.key === section) ?? settingsSections[0]
-  return <header className="ss-head"><div><h2>{item.label}{description ? <TitleHint label={item.label}>{description}</TitleHint> : null}</h2></div>{actions ? <div className="ss-head-actions">{actions}</div> : null}</header>
+/** `title` for a part that has no tab of its own on this page (Admin Paneli › Sunucu). */
+export function SettingsPaneHead({ section, title, description, actions }: { section?: SettingsSectionKey; title?: string; description?: ReactNode; actions?: ReactNode }) {
+  const label = title ?? settingsSections.find(entry => entry.key === section)?.label ?? ''
+  return <header className="ss-head"><div><h2>{label}{description ? <TitleHint label={label}>{description}</TitleHint> : null}</h2></div>{actions ? <div className="ss-head-actions">{actions}</div> : null}</header>
 }
 
 // An unsaved section holds the menu and the links back with a question (UX-010). `own`: its form lives in the section alone, so
@@ -238,6 +241,11 @@ export function SettingsError({ children }: { children?: string | null | false }
 
 export function SettingsCallout({ icon = 'alert', tone, role, children }: { icon?: SettingsIconName; tone?: 'warn' | 'danger' | false; role?: 'alert' | 'note'; children: ReactNode }) {
   return <div className={`ss-callout${tone ? ` is-${tone}` : ''}`} role={role}><SettingsIcon name={icon} /><span>{children}</span></div>
+}
+
+/** In place of a part of the Admin Paneli that the server gives in the installation's own workspace alone (useIsHostWorkspace). */
+export function HostWorkspaceOnly() {
+  return <SettingsCallout icon="lock" tone="warn" role="alert">Bu bölüm yalnız kurulumun kendi çalışma alanında açılır. Oturumu kapatıp o çalışma alanına girin.</SettingsCallout>
 }
 
 export function SettingsOnOff({ on, label }: { on: boolean; label: string }) {

@@ -297,10 +297,10 @@ export const scenarios = [
       await page.locator('.rv-mfa-reminder').first().waitFor()
     },
   }))),
-  // Queue phase 2: İşlem Takibi › Kuyruk ve Kota with the dispatcher's work-type lanes (the default) and the earlier flexible lanes, both themes.
+  // Queue phase 2: Admin Paneli › Sunucu › Kuyruk ve Kota with the dispatcher's work-type lanes (the default) and the earlier flexible lanes, both themes.
   ...['flexible', 'dispatcher'].flatMap(model => ['dark', 'light'].map(theme => ({
-    name: `queue-${model}-${theme}`, path: '/jobs?sekme=kuyruk-kota', widths: [375, 1280],
-    api: model === 'flexible' ? [['GET /jobs/metrics/lanes', flexibleLaneMetrics]] : [],
+    name: `queue-${model}-${theme}`, path: '/admin/sunucu?bolum=kuyruk', me: { platformAdministrator: true }, widths: [375, 1280],
+    api: model === 'flexible' ? [['GET /platform/queue/lanes', flexibleLaneMetrics]] : [],
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
       await page.locator('.qq-table').first().waitFor()

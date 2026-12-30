@@ -31,6 +31,14 @@ internal static class MarketplaceModelConfiguration
             entity.HasIndex(x => x.Fingerprint);
             entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        builder.Entity<StoreCostFigures>(entity =>
+        {
+            entity.ToTable("store_cost_figures", "integration"); entity.HasKey(x => new { x.TenantId, x.ConnectionId });
+            entity.Property(x => x.CommissionRate).HasPrecision(5, 2); entity.Property(x => x.Cargo).HasPrecision(10, 2);
+            entity.Property(x => x.ServiceFee).HasPrecision(10, 2); entity.Property(x => x.ServiceFeeRate).HasPrecision(5, 2);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<PlatformCapability>(entity =>
         {
             entity.ToTable("platform_capabilities", "integration"); entity.HasKey(x => x.Id);

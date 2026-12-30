@@ -147,7 +147,7 @@ case "${1:-}" in
     start="$(start_segment "$root" "$newest")"
     [[ -n "$start" ]] || { echo "No START WAL LOCATION in base backup $newest." >&2; exit 1; }
     recipient="$(extra_recipient "$repository_root/deploy/secrets")"
-    [[ -n "$recipient" ]] || { echo "No age public key (panel: Sistem Ayarları › Google Drive Yedeği); nothing shipped." >&2; exit 1; }
+    [[ -n "$recipient" ]] || { echo "No age public key (panel: Admin Paneli › Sunucu › Yedek); nothing shipped." >&2; exit 1; }
     # Trimmed (from 21 Dec 2026): the set carries the base backup and only the WAL it needs to be consistent (start..stop); the WAL
     # after it rides the 15-minute deltas on Drive (a PITR from the set needs the wal-delta folder, offsite-drill.sh). Only while the
     # delta stream is on, and only when the base's backup history file names its stop segment; otherwise all the WAL stays in, as
@@ -198,7 +198,7 @@ case "${1:-}" in
     start="$(start_segment "$root" "$newest")"
     [[ -n "$start" ]] || { echo "No START WAL LOCATION in base backup $newest." >&2; exit 1; }
     recipient="$(extra_recipient "$repository_root/deploy/secrets")"
-    if [[ -z "$recipient" ]]; then echo "WAL delta skipped: no age public key (panel: Sistem Ayarları › Google Drive Yedeği)."; exit 0; fi
+    if [[ -z "$recipient" ]]; then echo "WAL delta skipped: no age public key (panel: Admin Paneli › Sunucu › Yedek)."; exit 0; fi
     delta_root="$(extra_backup_root)"
     delta_dir="$delta_root/offsite-extra/wal-delta"
     last=""

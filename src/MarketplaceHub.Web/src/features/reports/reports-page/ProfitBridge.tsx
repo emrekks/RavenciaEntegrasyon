@@ -29,7 +29,8 @@ import {
   apartAmount,
   costFigure,
   coveredNote,
-  NoAmountNote
+  NoAmountNote,
+  tariffOrOwn
 } from './report-parts'
 import { guessedLine, profitLabel, profitSentence } from './profit-name'
 
@@ -191,7 +192,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     const commissionApart = apart(['COMMISSION'])
     const commission = finance?.commission
       ? [{ key: 'real', label: 'Gerçek Komisyon', value: finance.commission.real, note: `${formatCount(finance.commission.realOrders)} siparişte pazaryerinin kendi kaydından.` },
-        { key: 'estimated', label: 'Tahmini Komisyon', value: finance.commission.estimatedForUnsettled, note: 'Kaydı olmayan siparişlerde siparişteki komisyon oranından.' },
+        { key: 'estimated', label: 'Tahmini Komisyon', value: finance.commission.estimatedForUnsettled, note: 'Kaydı olmayan siparişlerde siparişteki, yoksa mağazanın komisyon oranından.' },
         { key: 'commissionApart', label: 'Siparişe Bağlı Olmayan Komisyon', value: commissionApart, note: unlinkedMeaning.COMMISSION }]
       : [{ key: 'estimated', label: 'Tahmini Komisyon', value: data.commission.estimatedCommission, note: `Siparişteki orandan; satışların ${formatPercent(data.commission.coverage)} kadarının oranı biliniyor.` }]
     const fees = finance ? [
@@ -209,10 +210,10 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     const items = [
       { key: 'billed', label: 'Faturalı Gönderim Kargosu', value: cargo.real - returnBilled, note: `${formatCount(cargo.billedOrders)} sipariş.` },
       { key: 'returnBilled', label: 'Faturalı İade Kargosu', value: returnBilled, note: `${formatCount(cargo.returnBilledOrders ?? 0)} iade.` },
-      { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol gönderim ve iadeleri, mağazanın kargo tarifesiyle.' },
+      { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol gönderim ve iadeleri, mağazanın sipariş başına kargo tutarıyla.' },
       { key: 'platformReal', label: 'Diğer Platformlar, Kayıttan', value: cargo.platformReal ?? 0, note: `${formatCount(cargo.platformBilledOrders ?? 0)} sipariş, pazaryerinin kestiği tutar.` },
-      { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated,
-        note: `${formatCount((cargo.platformOrders ?? 0) - (cargo.platformBilledOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0))} sipariş, 2026 tarifelerinden tahmini.` },
+      { key: 'platform', label: 'Diğer Platformlar, Tahmini', value: platformEstimated,
+        note: `${formatCount((cargo.platformOrders ?? 0) - (cargo.platformBilledOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0))} sipariş, ${tariffOrOwn} tahmini.` },
       { key: 'cargoApart', label: 'Siparişe Bağlanamayan Kargo', value: apart(['CARGO']), note: unlinkedMeaning.CARGO }
     ]
     const platforms = byPlatform(channelSum(data, channel => channel.estimatedCargo + channelAmount(channel, ['CARGO'])), apart(['CARGO']), total)

@@ -194,7 +194,7 @@ describe('notification center helpers', () => {
 describe('internalNotificationHref', () => {
   it('follows only a path inside the panel', () => {
     expect(internalNotificationHref('/orders/o1')).toBe('/orders/o1')
-    expect(internalNotificationHref('/settings?tab=offsite')).toBe('/settings?tab=offsite')
+    expect(internalNotificationHref('/admin/sunucu?bolum=yedek')).toBe('/admin/sunucu?bolum=yedek')
     for (const href of ['https://evil.example/x', '//evil.example', '/\\evil.example', 'javascript:alert(1)', 'orders/1', '/a\nb', '', null, undefined])
       expect(internalNotificationHref(href)).toBeNull()
   })

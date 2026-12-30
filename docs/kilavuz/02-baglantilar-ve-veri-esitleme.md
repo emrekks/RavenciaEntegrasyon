@@ -265,6 +265,13 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Shopify Kesintisi (%) ve İade Kargosunu Ödeyen. Raporlar Shopify siparişlerinin kârını bunlarla hesaplar (5.3); beşi birlikte
   kaydedilir, yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır (`StoreOrderCostsService.cs` › `SaveAsync`; ekran
   `OrderCostsPanel.tsx`). Kurulumun kendi mağazası kaydetmedikçe raporların kullandığı tutarları gösterir; başka mağazada alanlar boştur.
+- **Masraflar** (Trendyol, Hepsiburada, N11, Pazarama, PttAVM; başlığı **Masraf Sayıları**, `StoreCostFiguresPanel.tsx`): her firma her mağazası için kendi anlaşmasını yazar: komisyon (%),
+  sipariş başına kargo (₺, tek yön), hizmet bedeli (Trendyol, Hepsiburada ve Pazarama'da sipariş başına ₺; N11 ve PttAVM'de satışın %'si) ve iade
+  kargosunu ödeyip ödemediği. Hepsi KDV dahildir ve hepsi isteğe bağlıdır: boş alan panelin tahminidir (kutuda gri yazar; **Tahminlere Dön** kutuları boşaltır), yeni firma bütün alanları boş başlar.
+  Pazaryerinin gerçekten kestiği tutar her zaman önce gelir (sıra 5.3'te; `OwnStoreCosts.cs` › `OwnStoreCosts`). Yalnız Sahip ve Yönetici değiştirir,
+  denetim kaydı eski ve yeni tutarı yazar; bir firmanın tutarı başka firmayı etkilemez (`StoreCostFiguresService.cs` › `SaveAsync`; tablo
+  `integration.store_cost_figures`, bağlantı başına bir satır). Uçlar: `GET` ve `PUT /connections/{id}/cost-figures` (cevap panelin kendi tahminini de
+  yazar), `GET /connections/cost-figures` (tutar girilmiş mağazalar ve o pazaryerinde tek mağaza olup olmadığı). Shopify bağlantısında bu uçlar 404 döner.
 - **Mağaza ve Kimlik**: mağaza bilgileri (yalnız Kayıt Adı / Hepsiburada'da Mağaza Adı değişir) ve kimlik yenileme formu
   ("API Bilgileri" / "Hepsiburada Servis Kimlik Bilgileri" / "Shopify Uygulama Yetkisi") + **Bağlantıyı Test Et**. Kimlik
   yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).
@@ -393,7 +400,11 @@ Ortak kurallar:
 - Bağlantı: `apigw.trendyol.com/integration/` (test `stageapigw…`); User-Agent "{sellerId} - {Entegratör}" yoksa 403
   (`.claude/skills/marketplace-docs/trendyol.md` › "Connection"). API sürümü yalnız V2.
 - Kota: belge 10 sn'de uç başına 50; kod 10 sn'de toplam 50, eşzamanlı 8. Sipariş uçları dakikada 30–100 (kademe; kod en
-  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits").
+  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits"). Ön plan
+  payı kayan penceredir: bir okumanın birkaç isteği jeton beklemeden art arda gider, pay dolunca sonraki istek pencereyi
+  bekler (`SharedRateLimiter.cs` › `WaitSlidingAsync`). Böylece okuma mağazanın sipariş kilidini kısa tutar; o sırada gelen
+  Trendyol bildirimi okumanın bitmesini bekler. Sipariş kontrolü kilidi 10 saniyelik dilimlerde bırakır
+  (`OrderReadService.OrderReconciliation.cs` › `SliceBudget`).
 - Sipariş: stream `order/sellers/{id}/orders/stream`, istek başı en çok 14 gün, 3 ay geriye, sayfa ≤200; ilk okuma 3 ay,
   sıcak okuma 10 dk örtüşür (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). Paket durumu: stream her değişikliği getirir; açık paket taraması 30
   dk'lık güvenlik ağı.
@@ -417,7 +428,7 @@ Ortak kurallar:
 **Hepsiburada** (REST, birden çok sunucu, Basic; `.claude/skills/marketplace-docs/hepsiburada.md`)
 - Kota: katalog dakikada 180 **IP başına** (tüm hesaplar paylaşır; istekler 0,4 saniye arayla gider, dakikada en çok 151), sipariş 600, listing 100, soru 60 (`.claude/skills/marketplace-docs/hepsiburada.md` › "Limits").
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
-  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
+  (`HepsiburadaRateLimitHandler.cs`; Admin Paneli › Sunucu › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
   izin verilir, fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
 - Tek adresin bütün çalışma alanlarına yetmesi (`MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on`; `off` iken hiçbiri çalışmaz; `HepsiburadaAddress.cs`): (1) kurulumun
   kendi mağazası 3 dakika katalog isteği göndermezse öteki çalışma alanları payının iki katını kullanır (birlikte dakikada 60 yerine 120); kendi mağazanın ilk isteği

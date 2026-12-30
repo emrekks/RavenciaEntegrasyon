@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { filterJobsByTab, jobPlatformCode, jobPlatformTabs, activeJobTypes, countsByStatus, formatSeconds, laneLabel, laneTotals, usagePercent, usageTone, windowSince, type JobTypeMetric } from './queue-quota'
-import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
 
 const metric = (jobType: string, queued: number, running: number, attempts: number): JobTypeMetric =>
   ({ jobType, queued, running, attempts, failed: 0, averageWaitSeconds: null, p95WaitSeconds: null, averageDurationSeconds: null, p95DurationSeconds: null, lanes: null })
-// A lane within its wait target (GET /jobs/metrics/lanes, worker lanes step 1).
+// A lane within its wait target (GET /platform/queue/lanes, worker lanes step 1).
 const withinTarget = (targetSeconds: number) =>
-  ({ targetSeconds, recentP95WaitSeconds: null, oldestWaitSeconds: null, waitStatus: 'OK', alertSince: null, borrowed: null, waitCauses: null, reserved: null, share: null, platforms: null, model: 'flexible' })
+  ({ targetSeconds, recentP95WaitSeconds: null, oldestWaitSeconds: null, waitStatus: 'OK', alertSince: null, borrowed: null, waitCauses: null, reserved: null, share: null, platforms: null, model: 'flexible', waitFirmName: null })
 
 describe('Kuyruk ve Kota', () => {
   it('adds the lanes up and names them in plain words', () => {
@@ -45,13 +44,6 @@ describe('Kuyruk ve Kota', () => {
     expect(windowSince('1', Date.parse('2026-11-13T10:30:45Z'))).toBe('2026-11-13T09:30:00.000Z')
   })
 
-  it('has its own address beside the other tabs', () => {
-    const opened = withJobsMainTab(new URLSearchParams('kategori=fatura&sekme=loglar&kayit=gonderimler'), 'queue')
-    expect(opened.toString()).toBe('kategori=fatura&sekme=kuyruk-kota')
-    expect(jobsMainTab(opened)).toBe('queue')
-    expect(jobsMainTab(withJobsMainTab(opened, 'notifications'))).toBe('notifications')
-  })
-
   it('groups job types by platform tab', () => {
     expect(jobPlatformCode('HEPSIBURADA_ORDER_SYNC')).toBe('HEPSIBURADA')
     expect(jobPlatformCode('PTTAVM_CATALOG')).toBe('PTTAVM')
@@ -71,7 +63,7 @@ describe('Kuyruk ve Kota', () => {
 import { filterByMarketplace, laneWaitCauseLines, latencySeconds, latencySourceLabel, latencyState, marketplaceTabs, quotaPeakText, type QuotaUsage } from './queue-quota'
 describe('queue phase 0', () => {
   const bucket = (platformCode: string, limitPerMinute: number | null, peakMinuteRequests: number): QuotaUsage =>
-    ({ platformCode, storeName: 'Mağaza', bucket: `${platformCode}:X`, label: 'Okuma', limitPerMinute, lastHourRequests: 10, peakMinuteRequests, averagePerMinute: 0.2, shared: false, baseLimit: false })
+    ({ platformCode, storeName: 'Mağaza', firmName: null, bucket: `${platformCode}:X`, label: 'Okuma', limitPerMinute, lastHourRequests: 10, peakMinuteRequests, averagePerMinute: 0.2, shared: false, baseLimit: false })
 
   it('tabs the quota buckets by marketplace and shows a bucket without a limit by its use alone', () => {
     const rows = [bucket('PAZARAMA', 30, 27), bucket('TRENDYOL', 12, 8), bucket('TRENDYOL', null, 3)]

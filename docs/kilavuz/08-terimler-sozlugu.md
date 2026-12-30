@@ -149,7 +149,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | Bağlantı geri çekilmesi | 429/kimlik reddi sonrası bağlantı + grubun beklemesi | "ban" |
 | **Bildirim geçmişi** (zil) | Tarayıcıda tutulan, her türde en çok 20 kayıt + sunucunun dikkat bildirimleri | "sunucu bildirimi"; operasyonel sorunla karıştırmak |
 | Operasyonel sorun | Sunucuda kayıtlı sorun; zil yalnız açıldığında bir kez haber verir | "zil bildirimi", "alarm" |
-| **Alarm Bildirimleri** | Sunucu alarmlarının Gmail ile gönderimi | "Bildirimler" (o zil ya da Görünüm önizlemesi) |
+| **Alarm Bildirimleri** | Bir firmanın alarmlarının Gmail ile gönderimi; sunucununki Admin Paneli › Sunucu › **Alarm E-postası** | "Bildirimler" (o zil ya da Görünüm önizlemesi) |
 | **Uygulama Şifresi** | Google'ın 16 harflik uygulama şifresi | "Gmail şifresi" |
 | **Claude API Anahtarı** / **Varsayılan Model** / Beceri | Hesabın Anthropic anahtarı / bütün yapay zekâ özelliklerinin tek modeli / Claude'a yüklenen talimat paketi | "yapay zekâ şifresi", "eklenti" |
 | **Sistem Ayarları** | `/settings` sayfası (üst yol etiketi "Ayarlar") | menüde "Ayarlar" demek |

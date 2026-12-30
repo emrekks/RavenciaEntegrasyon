@@ -42,7 +42,7 @@ stale() {
   if [[ "$mode" == --check ]]; then exit 3; fi
 }
 
-[[ -n "$recipient" ]] || { echo "Secrets escrow cannot be made: no age public key (panel: Sistem Ayarları › Google Drive Yedeği, or deploy/secrets/backup_age_recipient.txt)." >&2; exit 1; }
+[[ -n "$recipient" ]] || { echo "Secrets escrow cannot be made: no age public key (panel: Admin Paneli › Sunucu › Yedek, or deploy/secrets/backup_age_recipient.txt)." >&2; exit 1; }
 for name in "${escrow_files[@]}"; do
   "${sudo_cmd[@]}" test -s "$secrets_dir/$name" || { echo "Secrets escrow cannot be made: deploy/secrets/$name is missing." >&2; exit 1; }
 done
