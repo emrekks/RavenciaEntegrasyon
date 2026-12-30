@@ -372,7 +372,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         }
         if (await AddAssignedAttributesAsync(state, run, variant, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
         if (await AddOptionAttributesAsync(state, run, variant, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } optionFailure) return optionFailure;
-        await AddOwnWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken);
+        await AddMissingWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken);
         if (AddFilledAttributes(state, run, variant, payloadAttributes, emittedRemoteAttributeIds) is { } filledFailure && run.StopsVariant(filledFailure, variant.Sku) is { } unfilled) return unfilled;
         if (run.Found<ProductPublicationDraft>() is { } found) return found;
 
@@ -595,12 +595,25 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         TrendyolOwnWebColors.Of(state.OwnWebColors ??= await TrendyolOwnWebColors.ReadAsync(db, state.Profile, state.CategoryMapping.ExternalId, state.RemoteAttributes,
             (timeProvider ?? TimeProvider.System).GetUtcNow(), shared, cancellationToken), colour);
 
-    // Neither the card nor its colour gave a Web Color (the panel holds no such colour, or no match of the field): Trendyol's own goes.
-    private async Task AddOwnWebColorAsync(TrendyolDraftState state, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
+    // The match of the colour's own panel value in the Web Color field, where the colour is an attribute of the card (AddAssignedAttributesAsync
+    // sends Renk alone; an option asks for its match itself). null when the panel holds no such colour or it has no usable match.
+    private async Task<long?> MatchedWebColorAsync(TrendyolDraftState state, long webColorId, string colour, CancellationToken cancellationToken)
+    {
+        var colourFields = state.RemoteAttributes.Where(field => TrendyolColorValuePolicy.UsesCustomPanelColorValue(field.Name)).Select(field => field.ExternalId).ToHashSet(StringComparer.Ordinal);
+        foreach (var value in state.MappedLocalValues.Where(value => TrendyolColorValuePolicy.FormatPanelColorValue(value.Value) == colour && state.MappingByLocalId[value.AttributeId].Any(mapping => colourFields.Contains(mapping.ExternalId))))
+        {
+            var matched = await ExternalValueAsync(state.TenantId, state.ConnectionId, state.CategoryMapping.ExternalId, webColorId.ToString(CultureInfo.InvariantCulture), value.Id, "Web Color", colour, cancellationToken);
+            if (matched.Succeeded) return matched.Value;
+        }
+        return null;
+    }
+
+    // Nothing gave the item a Web Color yet: the match of its colour goes, and without one Trendyol's own. What neither gives is missing (NoteMissingWebColor).
+    private async Task AddMissingWebColorAsync(TrendyolDraftState state, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
     {
         if (MissingWebColor(state, emittedRemoteAttributeIds) is not { } webColorId || SentColour(state, payloadAttributes) is not { } colour) return;
-        if (await OwnWebColorAsync(state, colour, cancellationToken) is not { } own) return;
-        payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorId, ["attributeValueId"] = own });
+        if ((await MatchedWebColorAsync(state, webColorId, colour, cancellationToken) ?? await OwnWebColorAsync(state, colour, cancellationToken)) is not { } webColor) return;
+        payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorId, ["attributeValueId"] = webColor });
         emittedRemoteAttributeIds.Add(webColorId);
     }
 

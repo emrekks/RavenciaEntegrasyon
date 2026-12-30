@@ -123,6 +123,8 @@ internal sealed class WebColorIssues
 
     // The variants that are live wherever such a warning can come from (the key names no store): on every store that lists a Web Color at
     // all and holds a link or a listing of the variant, and on one at least. A store without a Web Color field says nothing here.
+    // It sees only what is stored: a listing of the unapproved list counts as not live once its state is written (waiting, refused). One
+    // whose state the panel does not know is stored nowhere (ImportedApprovalStates.ApplyAsync), so here it reads as a linked variant.
     private static async Task<HashSet<Guid>> LiveAsync(AppDbContext db, Guid tenantId, IReadOnlyList<Guid> variantIds, CancellationToken cancellationToken)
     {
         if (variantIds.Count == 0) return [];

@@ -889,10 +889,11 @@ eşler; Shopify dışındaki her pazaryerinde):
   - **Web Color uyarısı** (sahip kararı 30 Ara 2026): çekim, o pazaryerinde eşli ve yayında olan varyant için Web Color uyarısı (rengin eşlemesi
     yok, renk panelde yok) açmaz, ilan Web Color söylemese de. Uyarı yalnız bağı kopan ya da kaldırılan, ilanı onay bekleyen ya da
     reddedilen varyanta yazılır: 24 bedenden biri koparsa yalnız o beden. Ölçü, ürün kartındaki "Eşleşti" ile aynıdır
-    (`ProductListingHealth.cs` › `IsMatched`; `WebColorIssues.cs` › `IsLiveAsync`); onaysız listeden gelen ilan yayında sayılmaz. Açık uyarıyı
+    (`ProductListingHealth.cs` › `IsMatched`; `WebColorIssues.cs` › `IsLiveAsync`); onaysız listeden gelen ilanı çekim yayında saymaz. Açık uyarıyı
     çekim de günlük bakım da ancak varyant, Web Color alanı olan ve bağlı olduğu her mağazada yayındaysa kapatır; iki Trendyol mağazası olan
-    firmada uyarı bu yüzden açılıp kapanmaz. Kapanmış uyarı, bağ sonradan kopunca kendiliğinden yeniden açılmaz (ilanı yeniden yazan bir
-    çekim açar): eksik eşlemeyi o zaman yayın kartı söyler ("'Web Color: Violet' için doğrulanmış Trendyol değer eşlemesi yok").
+    firmada uyarı bu yüzden açılıp kapanmaz. Günlük bakım onaysız ilanı kayıtlı durumundan tanır (onay bekliyor, reddedildi); Trendyol'un panelin
+    tanımadığı bir durumla verdiği onaysız ilanın durumu saklanmaz, onun uyarısını günlük bakım ilan onaylanmadan da kapatır. Kapanmış uyarı,
+    varyant sonradan pazaryerinde bulunamaz olunca kendiliğinden yeniden açılmaz (ilanı yeniden yazan bir çekim açar): eksik eşlemeyi o zaman yayın kartı söyler ("'Web Color: Violet' için doğrulanmış Trendyol değer eşlemesi yok").
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
     eşlemenin tarihini yenilemez; gönderilen değer sahibin seçtiği kalır (`CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`).
   - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`); çekilen varyantın
@@ -1117,8 +1118,8 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`, `ownWebColors`;
   `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
   **Web Color** (Trendyol, 30 Ara 2026): özellik listesini yazan her gönderimde (yayın, yayındaki karta varyant ekleme, Özellikler, onaysız
-  ürünün tam güncellemesi) sıra şudur: kartta seçilen Web Color, rengin eşlemesi, yoksa Trendyol'un o renk için kendi gösterdiği Web Color
-  (`TrendyolOwnWebColors.cs` › `TrendyolOwnWebColors`). Sonuncusu panele yazılmaz, her gönderimde kartın son okumasından alınır: okuma, Renk
+  ürünün tam güncellemesi) sıra şudur: kartta seçilen Web Color, rengin eşlemesi (Renk varyant seçeneği de olsa kart özelliği de), yoksa Trendyol'dan o renk için son okunan Web Color
+  (`TrendyolOwnWebColors.cs` › `TrendyolOwnWebColors`). Sonuncusu panele yazılmaz, her gönderimde kartın son okumasından alınır (Trendyol'da yeni değiştirildiyse ürün yeniden çekilene ya da gece okumasına kadar eski değer gider): okuma, Renk
   alanının yanına ilanın rengini, Web Color değerini ve kategorisini de yazar (`CardAttributeReads.cs`). Yalnız kesin olan gider: bu mağazanın en çok
   7 günlük okuması, kartın gönderildiği kategoride, o renk için tek değer (aynı rengin iki içeriği ayrı değer söylüyorsa hiçbiri), değer
   kategorinin güncel listesinde, okumadan sonra (ya da en çok bir gün önce) panelden o renge başka bir değer gitmemiş. Kesin değilse:

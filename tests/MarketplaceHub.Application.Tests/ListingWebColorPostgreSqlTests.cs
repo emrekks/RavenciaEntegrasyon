@@ -61,6 +61,37 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal([Red], (await UpdateAsync(db, seed, "1001")).WebColors);
     }
 
+    // A card whose Renk is an attribute of the card, not an option of its variants: the same order, and a match is never called missing.
+    [PostgreSqlFact]
+    public async Task AColourGivenOnTheCard_GoesByItsMatch_ThenByTheRead()
+    {
+        var seed = await SeedAsync();
+        await PullAsync(seed, Listing("1001", "Violet", "Mor", "S", "M"));
+        await using var db = fixture.CreateContext();
+        var card = await CardAsync(db, seed, "1001");
+        var violet = await db.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Value == "Violet");
+        await db.ProductOptionValues.Where(x => x.TenantId == seed.TenantId && x.Label == "Violet").ExecuteDeleteAsync();
+        await db.ProductAttributeAssignments.Where(x => x.TenantId == seed.TenantId && x.AttributeId == violet.AttributeId).ExecuteDeleteAsync();
+        db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = card.Id, AttributeId = violet.AttributeId, ValueId = violet.Id });
+        await db.SaveChangesAsync();
+        Assert.Equal([Purple, Purple], (await UpdateAsync(db, seed, "1001")).WebColors);
+
+        db.AttributeValueMappings.Add(new AttributeValueMapping { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, SnapshotId = seed.WebColorSnapshotId, LocalId = violet.Id, ScopeExternalId = WebColorScope, ExternalId = Red, Status = "VERIFIED", VerifiedAt = fixture.Now, Version = 1 });
+        await db.SaveChangesAsync();
+        Assert.Equal([Red, Red], (await UpdateAsync(db, seed, "1001")).WebColors);
+
+        // A read kept before the colours were noted, the field held there: the match still goes and nothing is left out.
+        await db.ChannelListingProfiles.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.RemoteAttributesJson, CardAttributeReads.ToJson([new("47", null), new("348", Purple)])));
+        var matched = await UpdateAsync(db, seed, "1001");
+        Assert.Null(matched.Refusal);
+        Assert.Equal([Red, Red], matched.WebColors);
+        Assert.Empty(matched.LeftOut);
+
+        // Without the match it is missing, and Trendyol holds one: the list stops.
+        await db.AttributeValueMappings.Where(x => x.TenantId == seed.TenantId && x.LocalId == violet.Id && x.ScopeExternalId == WebColorScope).ExecuteDeleteAsync();
+        Assert.Contains(WebColorRefusal, (await UpdateAsync(db, seed, "1001")).Refusal, StringComparison.Ordinal);
+    }
+
     // What is not certain is not sent: today's refusal stays, on the publish card too.
     [PostgreSqlTheory]
     [InlineData("old read")]
@@ -221,17 +252,21 @@ public sealed class ListingWebColorPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
     }
 
-    // On the unapproved list nothing is live, whatever the state is called.
+    // On the unapproved list nothing is live, whatever the state is called. The daily pass knows it by the stored state: one the panel does
+    // not know is stored nowhere, and its warning closes there before the approval.
     [PostgreSqlTheory]
-    [InlineData("REJECTED")]
-    [InlineData("BIR_YENI_DURUM")]
-    public async Task AListingNotApproved_IsWarnedOf_UntilTrendyolApprovesIt(string status)
+    [InlineData("PENDING_APPROVAL", 2)]
+    [InlineData("REJECTED", 2)]
+    [InlineData("BIR_YENI_DURUM", 0)]
+    public async Task AListingNotApproved_IsWarnedOf_UntilTrendyolApprovesIt(string status, int openAfterTheDailyPass)
     {
         var seed = await SeedAsync(webColorRequired: true);
         var listing = Listing("1001", "Violet", null, "S", "M");
         await PullAsync(seed, listing with { IsPendingApproval = true, ApprovalStatus = status });
         await using var db = fixture.CreateContext();
         Assert.Equal(2, (await OpenWarningsAsync(db, seed)).Count);
+        await CloseDailyAsync(seed);
+        Assert.Equal(openAfterTheDailyPass, (await OpenWarningsAsync(db, seed)).Count);
 
         await PullAsync(seed, listing with { Title = "Bluz onaylı" });
         await CloseDailyAsync(seed);
