@@ -324,7 +324,7 @@ _Son doğrulama: 9 Aralık 2026._
      (yeni ve iptal edilen sipariş), **Bilgiler** (kalan her şey: yapılan işlerin sonucu, iade kabulü, soru yanıtı ve fatura sonucu da)
      (`notification-kind.ts` › `bellKind`). Zilin üstündeki sayı bütün okunmamışlardır.
    - Kayıtlar tek akışta, yeniden eskiye, Bugün / Dün / tarih başlıkları altındadır; her satır aynı görünür, türünü logonun köşesindeki küçük yuvarlak
-     işaret söyler. İşaret sekmesinin çizgi ikonudur (Sorunlar ünlem, Siparişler menüdeki kutu, Bilgiler "i"; `BellKindIcon.tsx`, 16 piksele göre çizilidir: %100 ölçekli ekranda da net durur); yalnız sorununki kırmızıdır. Pazaryeri olmayan bildirimin ikonu
+     işaret söyler. İşaret sekmesinin çizgi ikonudur (Sorunlar ünlem, Siparişler menüdeki kutu, Bilgiler "i"; `BellKindIcon.tsx`, 16 piksele göre, 2 piksellik çizgilerle çizilidir: ince çizgiyi ekran kartı %100 ölçekli ekranda basamaklı çizer); yalnız sorununki kırmızıdır. Pazaryeri olmayan bildirimin ikonu
      İşlem Takibi satırlarındaki gibi koyu zeminli, ince çerçeveli karededir. Kapalı satırın metni en çok iki satırdır. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
      (`notification-stream.ts` › `notificationStream`).
    - Satırın neresine basılırsa basılsın ayrıntısı yerinde açılır, yeniden basınca kapanır (gidilecek sayfa ve **Kaldır** orada) ve bildirim okundu olur; satırın sağındaki yuvarlak düğme okundu ile
