@@ -177,7 +177,52 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             // Signing out there signs him out altogether.
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, "/api/v1/auth/logout", csrf)).Status);
             await InDb(async db => Assert.False(await Sessions(db).AnyAsync(row => row.State == SessionState.Active)));
+            Assert.Equal([TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction], await HistoryAsync(second));
         }
+    }
+
+    // However the look ends, the firm's history says so once; and "Çıkış Yap" never leaves his own session open behind a look that is over.
+    [PostgreSqlFact]
+    public async Task EveryLeavingIsRecordedOnce_AndSigningOutAfterTheHourEndsHisOwnSessionToo()
+    {
+        var ((first, _), (second, _)) = (await SeedFirmAsync(), await SeedFirmAsync());
+        var (client, csrf, codes) = await StartAsync();
+        string[] once = [TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction];
+        using (client)
+        {
+            // Another browser of his enters the second firm while this one looks at the first.
+            Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(client, csrf, first, codes[0])).Status);
+            var (user, own) = (Guid.Empty, Guid.Empty);
+            await InDb(async db => { var look = await Looks(db).AsNoTracking().SingleAsync(row => row.State == SessionState.Active); (user, own) = (look.UserId, look.SupportOfSessionId!.Value); });
+            var support = fixture.Host!.Services.GetRequiredService<SupportSessionService>();
+            Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(second, user, own, 0, TimeSpan.FromMinutes(15), "Yeniden bakılıyor", "x", CancellationToken.None)).Outcome);
+            Assert.Equal(once, await HistoryAsync(first));
+            Assert.Equal((HttpStatusCode.Unauthorized, Ended), await SendAsync(client, HttpMethod.Get, Orders));
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, End, await fixture.Host!.CsrfAsync(client))).Status);
+            Assert.Equal(once, await HistoryAsync(first));
+
+            // The look at the second firm was left without going back. The next one, at the same firm, records it before itself.
+            csrf = await fixture.Host!.CsrfAsync(client);
+            Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(client, csrf, second, codes[1])).Status);
+            Assert.Equal(once.Append(TenantLifecycleService.SupportEnteredAction), await HistoryAsync(second));
+            await InDb(db => Looks(db).ExecuteUpdateAsync(set => set.SetProperty(row => row.AbsoluteExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+            csrf = await fixture.Host!.CsrfAsync(client);
+            var over = Cookie(client);
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, "/api/v1/auth/logout", csrf)).Status);
+            Assert.Equal(once.Concat(once), await HistoryAsync(second));
+            await InDb(async db => Assert.False(await Sessions(db).AnyAsync(row => row.State == SessionState.Active && row.SupportOfSessionId == null)));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await WithTokenAsync(client, over, HttpMethod.Post, End)).Status);
+        }
+    }
+
+    // The third barrier: a read that would ask with the firm's keys sends nothing.
+    [PostgreSqlFact]
+    public async Task InALookNoRequestGoesOut()
+    {
+        using var client = fixture.Host!.Services.GetRequiredService<IHttpClientFactory>().CreateClient("TrendyolEFaturamDocument");
+        using (SupportView.Begin())
+            Assert.True(SupportView.Refused(await Assert.ThrowsAnyAsync<Exception>(() => client.GetAsync("https://example.invalid/"))));
+        Assert.False(SupportView.Refused(await Assert.ThrowsAnyAsync<Exception>(() => client.GetAsync("https://example.invalid/"))));
     }
 
     // The second barrier: whatever gets past the middleware is refused by the database, and the connection is an ordinary one afterwards.
@@ -217,6 +262,12 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
         db.UserSessions.AcrossTenants("UserSession@SupportSessionPostgreSqlTests.Sessions").Where(row => db.Users.Any(user => user.Id == row.UserId && user.Email == fixture.Email(MembershipRole.Owner)));
 
     private IQueryable<UserSession> Looks(AppDbContext db) => Sessions(db).Where(row => row.SupportOfSessionId != null);
+
+    private async Task<string[]> HistoryAsync(Guid firm)
+    {
+        await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm);
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.AsNoTracking().Where(row => row.TenantId == firm && row.Action.StartsWith("TENANT_SUPPORT_")).OrderBy(row => row.CreatedAt).Select(row => row.Action).ToArrayAsync();
+    }
 
     private async Task<bool> HubKeepsAsync(Guid firm)
     {

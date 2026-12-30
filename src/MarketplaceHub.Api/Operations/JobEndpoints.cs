@@ -40,7 +40,7 @@ public static class JobEndpoints
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var notices = await service.ListAsync(tenant.TenantId, http.RequestAborted);
-            if (notices.Count > 0)
+            if (notices.Count > 0 && !SupportView.IsOpen)
             {
                 try { await notifications.SaveAsync(tenant.TenantId, tenant.UserId, [.. notices.Select(AttentionNoticePolicy.CenterInput)], http.RequestAborted); }
                 catch (Exception exception) when (exception is not OperationCanceledException)

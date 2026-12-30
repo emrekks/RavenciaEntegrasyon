@@ -28,14 +28,18 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         await using var scope = scopes.CreateTenantScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // His entries wait for each other, from whichever browser: he looks at one firm at a time.
+        var one = $"support-session:{userId:N}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({one}, 0))", cancellationToken);
         // Held until the end: a firm that is being closed ends its sessions, this one among them.
         if (await TenantReopening.Locked(db, tenantId).AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { } tenant) return (PlatformSupportEntry.NotFound, null);
         if (tenant.Status != RecordStatus.Active) return (PlatformSupportEntry.Closed, null);
         if (await PlatformTenantService.IsOwnAsync(db, tenantId, cancellationToken)) return (PlatformSupportEntry.Own, null);
         var now = timeProvider.GetUtcNow();
-        // One firm at a time.
-        await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EnterAsync").Where(session => session.UserId == userId && session.SupportOfSessionId != null && session.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
+        // The look before this one ends, also one that ran out in a browser he only closed. Its cookie still gives his own session back.
+        foreach (var look in await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EnterAsync").AsNoTracking()
+                     .Where(session => session.UserId == userId && session.SupportOfSessionId != null && session.State != SessionState.Revoked).ToListAsync(cancellationToken))
+            await ReplaceAsync(look, correlationId, now, cancellationToken);
         var token = TokenHasher.NewToken();
         db.UserSessions.Add(new UserSession
         {
@@ -59,41 +63,74 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
     }
 
     // Gives the administrator's own session back, with a new token, for the support session the browser's cookie names; that one is over and its
-    // token gives nothing a second time. It works after the hour too, as long as his own session is still good. Null: it is not.
-    public async Task<(UserSession Own, string Token)?> EndAsync(string supportToken, Func<UserSession, DateTimeOffset, DateTimeOffset> idleExpiry, string correlationId, CancellationToken cancellationToken)
+    // token gives nothing a second time. It works after the hour too, as long as his own session is still good. Null: it is not. Once begun it
+    // is finished, also for a browser that has gone: half of it would leave his own session open with nobody holding its token.
+    public Task<(UserSession Own, string Token)?> EndAsync(string supportToken, Func<UserSession, DateTimeOffset, DateTimeOffset> idleExpiry, string correlationId) =>
+        SpendAsync(supportToken, correlationId, async (db, support, now) =>
+        {
+            var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync");
+            if (await OpenOwn(db, ownSessions, support.SupportOfSessionId!.Value, support.UserId, now).SingleOrDefaultAsync() is not { } own) return null;
+            var token = TokenHasher.NewToken();
+            (own.TokenHash, own.LastSeenAt, own.ExpiresAt) = (hasher.Hash(token), now, idleExpiry(own, now));
+            // Ended meanwhile, by a sign-out on another device: it stays ended.
+            var given = await ownSessions.Where(session => session.Id == own.Id && session.State == SessionState.Active)
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.TokenHash, own.TokenHash).SetProperty(session => session.LastSeenAt, now).SetProperty(session => session.ExpiresAt, own.ExpiresAt));
+            return given == 1 ? ((UserSession Own, string Token)?)(own, token) : null;
+        });
+
+    // "Çıkış Yap" inside the firm's panel, or once the look at it is over, signs him out altogether. Null: the cookie names no support session.
+    public Task<UserSession?> SignOutAsync(string supportToken, string correlationId) => SpendAsync(supportToken, correlationId, async (db, support, now) =>
+    {
+        var ownSessions = db.UserSessions.AcrossTenants("UserSession@SupportSessionService.SignOutAsync");
+        var own = await ownSessions.AsNoTracking().SingleOrDefaultAsync(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked);
+        if (own is not null) await ownSessions.Where(session => session.Id == own.Id).ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now));
+        return own;
+    });
+
+    private async Task<T?> SpendAsync<T>(string supportToken, string correlationId, Func<AppDbContext, UserSession, DateTimeOffset, Task<T?>> then)
     {
         var hash = hasher.Hash(supportToken);
         UserSession? support;
         await using (var scope = scopes.CreateAsyncScope())
-            support = await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync").AsNoTracking()
-                .SingleOrDefaultAsync(session => session.TokenHash == hash && session.SupportOfSessionId != null, cancellationToken);
-        if (support is not { TenantId: { } firm, SupportOfSessionId: { } ownId }) return null;
+            support = await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserSessions.AcrossTenants("UserSession@SupportSessionService.SpendAsync").AsNoTracking()
+                .SingleOrDefaultAsync(session => session.TokenHash == hash && session.SupportOfSessionId != null);
+        if (support is not { TenantId: { } firm }) return default;
         var now = timeProvider.GetUtcNow();
-        await using (var scope = scopes.CreateTenantScope(firm))
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            var spent = hasher.Hash(TokenHasher.NewToken());
-            var over = support.RevokedAt ?? (support.ExpiresAt < now ? support.ExpiresAt : now);
-            if (await db.UserSessions.Where(session => session.Id == support.Id && session.TokenHash == hash)
-                .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, over).SetProperty(session => session.TokenHash, spent), cancellationToken) == 0) return null;
-            var minutes = Math.Max(1, (int)Math.Round((over - support.IssuedAt).TotalMinutes));
-            TenantLifecycleService.Audit(db, firm, support.UserId, TenantLifecycleService.SupportLeftAction, $"Yalnız baktı, {minutes} dakika kaldı.", correlationId, now);
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var own = await OpenOwn(db, db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync"), ownId, support.UserId, now).SingleOrDefaultAsync(cancellationToken);
-            if (own is null) return null;
-            var token = TokenHasher.NewToken();
-            (own.TokenHash, own.LastSeenAt, own.ExpiresAt) = (hasher.Hash(token), now, idleExpiry(own, now));
-            // Ended meanwhile, by a sign-out on another device: it stays ended.
-            var given = await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync").Where(session => session.Id == ownId && session.State == SessionState.Active)
-                .ExecuteUpdateAsync(set => set.SetProperty(session => session.TokenHash, own.TokenHash).SetProperty(session => session.LastSeenAt, now).SetProperty(session => session.ExpiresAt, own.ExpiresAt), cancellationToken);
-            return given == 1 ? (own, token) : null;
-        }
+        await using var firmScope = scopes.CreateTenantScope(firm);
+        var db = firmScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var spent = hasher.Hash(TokenHasher.NewToken());
+        if (await db.UserSessions.Where(session => session.Id == support.Id && session.TokenHash == hash)
+            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, support.RevokedAt ?? now).SetProperty(session => session.TokenHash, spent)) == 0) return default;
+        // Recorded already when his next look took this one's place.
+        if (!await db.AuditLogs.AnyAsync(row => row.TenantId == firm && row.ActorUserId == support.UserId && row.Action == TenantLifecycleService.SupportLeftAction && row.CreatedAt > support.IssuedAt))
+            Left(db, support, correlationId, now);
+        await db.SaveChangesAsync();
+        var answer = await then(db, support, now);
+        await transaction.CommitAsync();
+        return answer;
+    }
+
+    // In a scope of its own: it is in its own firm's workspace, and so is the record.
+    private async Task ReplaceAsync(UserSession look, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(look.TenantId!.Value);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await db.UserSessions.Where(session => session.TenantId == look.TenantId && session.Id == look.Id && session.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken) == 0) return;
+        // A moment before the entry, which may stand in the same firm's history.
+        Left(db, look, correlationId, now.AddMilliseconds(-1));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    // In the firm's history: how long he looked, until its time ran out at the latest.
+    private static void Left(AppDbContext db, UserSession look, string correlationId, DateTimeOffset now)
+    {
+        var over = new[] { look.RevokedAt ?? now, look.ExpiresAt, look.AbsoluteExpiresAt, now }.Min();
+        var minutes = Math.Max(1, (int)Math.Round((over - look.IssuedAt).TotalMinutes));
+        TenantLifecycleService.Audit(db, look.TenantId!.Value, look.UserId, TenantLifecycleService.SupportLeftAction, $"Yalnız baktı, {minutes} dakika kaldı.", correlationId, now);
     }
 
     // Whether the session it was opened from is still good and its firm still open, asked with every request of a support session.
@@ -109,11 +146,6 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.KeepOwnAsync").Where(session => session.Id == own.Id && session.State == SessionState.Active)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.LastSeenAt, now).SetProperty(session => session.ExpiresAt, expires), cancellationToken);
     }
-
-    // "Çıkış Yap" inside the firm's panel signs him out altogether.
-    public static Task EndOwnAsync(AppDbContext db, UserSession support, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndOwnAsync").Where(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
 
     private static IQueryable<UserSession> OpenOwn(AppDbContext db, IQueryable<UserSession> sessions, Guid id, Guid userId, DateTimeOffset now) =>
         from session in sessions.AsNoTracking()

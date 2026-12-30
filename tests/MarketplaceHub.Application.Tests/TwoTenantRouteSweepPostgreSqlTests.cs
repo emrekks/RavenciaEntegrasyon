@@ -559,7 +559,30 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             base.ConfigureWebHost(builder);
             builder.UseSetting(TenantIsolationChecks.ScopeRequiredKey, "enforce");
             builder.UseSetting("RateLimits:PerNetworkPerMinute", "1000000");
-            builder.ConfigureTestServices(services => services.PostConfigureAll<HttpClientFactoryOptions>(options => options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = new Unavailable())));
+            builder.ConfigureTestServices(services =>
+            {
+                services.PostConfigureAll<HttpClientFactoryOptions>(options => options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = new Unavailable()));
+                // First, so its step stands outside the support session's own barrier and sees what that one stops.
+                services.Insert(0, ServiceDescriptor.Singleton<IHttpMessageHandlerBuilderFilter>(new Stopped()));
+            });
+        }
+    }
+
+    private sealed class Stopped : IHttpMessageHandlerBuilderFilter
+    {
+        public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
+        {
+            next(builder);
+            builder.AdditionalHandlers.Insert(0, new Step());
+        };
+
+        private sealed class Step : DelegatingHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (SupportView.IsOpen) Unavailable.Asked.Enqueue($"{request.Method} {request.RequestUri?.Host}{request.RequestUri?.AbsolutePath}");
+                return base.SendAsync(request, cancellationToken);
+            }
         }
     }
 

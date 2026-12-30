@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// <summary>
 /// The sale invoice's document type for an order: the marketplace's own word, then the E-Faturam taxpayer lookup for a
 /// corporate buyer (<see cref="EInvoiceRecipientPolicy"/>). The preview may use a cached answer; the request that issues
-/// the invoice asks afresh.
+/// the invoice asks afresh. While the firm's panel is only looked at (<see cref="SupportView"/>) nobody is asked with its account.
 /// </summary>
 internal static class EInvoiceRecipientResolver
 {
@@ -24,6 +24,7 @@ internal static class EInvoiceRecipientResolver
         if (subject.Decided is { } decided) return decided;
         var lookup = provider is null
             ? EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_LOOKUP_UNAVAILABLE")
+            : SupportView.IsOpen ? provider.CachedTaxpayer(providerContext.ConnectionId, subject.TaxId) ?? EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_LOOKUP_UNAVAILABLE")
             : await provider.LookupTaxpayerAsync(providerContext, subject.TaxId, fresh, cancellationToken);
         return Decide(subject, lookup, customerSnapshotJson, invoiceAddressSnapshotJson);
     }

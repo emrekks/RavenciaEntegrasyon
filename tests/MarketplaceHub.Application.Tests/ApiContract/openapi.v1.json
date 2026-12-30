@@ -49107,6 +49107,7 @@
           "failing",
           "openingEnabled",
           "deletionEnabled",
+          "supportEnabled",
           "room",
           "items"
         ],
@@ -49132,6 +49133,9 @@
             "type": "boolean"
           },
           "deletionEnabled": {
+            "type": "boolean"
+          },
+          "supportEnabled": {
             "type": "boolean"
           },
           "room": {

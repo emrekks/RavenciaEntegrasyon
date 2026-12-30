@@ -957,6 +957,7 @@ export type CurrentUserView = {
   mfaRequired: boolean
   platformAdministrator: boolean
   hostWorkspace: boolean
+  support?: null | SupportSessionView
 }
 
 export type DashboardBootstrapView = {
@@ -3705,6 +3706,7 @@ export type PlatformTenantList = {
   failing: number
   openingEnabled: boolean
   deletionEnabled: boolean
+  supportEnabled: boolean
   room: InstallationRoom
   items: PlatformTenantRow[]
 }
@@ -6311,6 +6313,11 @@ export type StoreOrderCostsView = {
 }
 
 export type Stream = string
+
+export type SupportSessionView = {
+  tenantName: string
+  endsAt: string
+}
 
 export type SyncCadenceView = {
   effectiveIntervalSeconds: number
@@ -10555,6 +10562,20 @@ export interface ApiOperations {
     response: void
     errorStatus: 400 | 401 | 403 | 422 | 429 | 500
   }
+  postAuthSupportEnd: {
+    method: "POST"
+    path: "/api/v1/auth/support/end"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+    }
+    body: never
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 422 | 429 | 500
+  }
   postCatalogAttributes: {
     method: "POST"
     path: "/api/v1/catalog/attributes"
@@ -12346,6 +12367,24 @@ export interface ApiOperations {
   postPlatformTenantsByIdReopen: {
     method: "POST"
     path: "/api/v1/platform/tenants/{id}/reopen"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPlatformTenantsByIdSupportSession: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/support-session"
     pathParams: {
       id: string
     }

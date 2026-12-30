@@ -122,16 +122,23 @@ public static class AuthEndpoints
     // still under way is refused or removed (PushSettingsService.RegisterDeviceAsync). The app also signs out without a live session (an
     // expired one, a refused sign-in), so the phone is found by its token: whoever holds it is the phone. An unreadable token is
     // ignored, and without a phone and a session signing out needs no database.
-    private static async Task<IResult> LogoutAsync(LogoutRequest? request, HttpContext context, AppDbContext db, TimeProvider time)
+    private static async Task<IResult> LogoutAsync(LogoutRequest? request, HttpContext context, AppDbContext db, TimeProvider time, SupportSessionService support)
     {
         var deviceToken = PushDeviceTokens.Normalize(request?.DeviceToken);
         await using var transaction = deviceToken is null ? null : await db.Database.BeginTransactionAsync(context.RequestAborted);
-        if (CurrentSession(context) is { } session)
+        if (CurrentSession(context) is { SupportOfSessionId: null } session)
         {
             session.State = SessionState.Revoked; session.RevokedAt = time.GetUtcNow();
             AuthAudit.Record(db, context, AuthAudit.SessionRevoked, session.UserId, session.TenantId, "logout", session.RevokedAt.Value, session.Id);
             await db.SaveChangesAsync(context.RequestAborted);
-            if (session.SupportOfSessionId is not null) await SupportSessionService.EndOwnAsync(db, session, session.RevokedAt.Value, context.RequestAborted);
+        }
+        // In a firm's panel, or with the cookie of a look that is over: his own session, which waits behind it, ends too.
+        else if (context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token) && await support.SignOutAsync(token, context.TraceIdentifier) is { } own)
+        {
+            await using var ownWorkspace = own.TenantId is { } workspace ? context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(workspace) : context.RequestServices.CreateAsyncScope();
+            var ownDb = ownWorkspace.ServiceProvider.GetRequiredService<AppDbContext>();
+            AuthAudit.Record(ownDb, context, AuthAudit.SessionRevoked, own.UserId, own.TenantId, "logout", time.GetUtcNow(), own.Id);
+            await ownDb.SaveChangesAsync(CancellationToken.None);
         }
         if (deviceToken is not null && transaction is not null)
         {
@@ -148,7 +155,7 @@ public static class AuthEndpoints
     {
         if (CurrentSession(context) is { SupportOfSessionId: null }) return Results.NoContent();
         if (!context.Request.Cookies.TryGetValue(SessionAuthMiddleware.CookieName(context), out var token)
-            || await support.EndAsync(token, SessionLifetime.IdleExpiry, context.TraceIdentifier, context.RequestAborted) is not { } given)
+            || await support.EndAsync(token, SessionLifetime.IdleExpiry, context.TraceIdentifier) is not { } given)
             return Problem("AUTHENTICATION_REQUIRED", "Kendi oturumunuz da sona erdi; yeniden giriş yapın.", 401);
         SetSessionCookie(context.Response, given.Token, SessionLifetime.CookieExpiry(given.Own));
         return Results.NoContent();

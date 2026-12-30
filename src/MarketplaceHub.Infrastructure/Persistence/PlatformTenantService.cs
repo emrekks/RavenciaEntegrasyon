@@ -35,7 +35,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             if (await RowAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), id, cancellationToken) is { } row) rows.Add(row);
         }
         var closed = rows.Count(row => row.ClosedAt is not null);
-        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.FailingStores > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), SupportSessionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
     public async Task<PlatformTenantDetail?> DetailAsync(Guid tenantId, CancellationToken cancellationToken)
@@ -202,7 +202,7 @@ public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, B
 // installation's own workspace, which has no package. Version: what a new name is written over.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
     DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName, long Version);
-public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, bool SupportEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);
 public sealed record PlatformTenantError(string Code, int Count, DateTimeOffset? LastAt);
