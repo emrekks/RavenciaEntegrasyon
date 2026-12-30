@@ -54,7 +54,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler>? logger = n
                 await ApiProblems.WriteAsync(httpContext, "SAVE_CONFLICT_RETRY", "Kayıt aynı anda başka bir işlemle çakıştı; tekrar deneyin.", StatusCodes.Status409Conflict);
                 return true;
             // A read that writes on its side: refused by the database itself. It is a fault of that endpoint, so it is logged.
-            case not null when SupportView.Refused(exception):
+            case not null when SupportSessionMiddleware.IsSupport(httpContext) && SupportView.Refused(exception):
                 logger?.LogError(exception, "{Method} {Path} tried to write in a support session.", httpContext.Request.Method, httpContext.Request.Path.Value);
                 await ApiProblems.WriteAsync(httpContext, SupportSessionMiddleware.RefusedCode, SupportSessionMiddleware.RefusedMessage, StatusCodes.Status403Forbidden);
                 return true;

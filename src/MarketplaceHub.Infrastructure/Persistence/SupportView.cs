@@ -19,10 +19,9 @@ public static class SupportView
         return new End();
     }
 
-    /// <summary>Whether the server refused a write of this flow.</summary>
+    /// <summary>Whether the server refused the write of a read-only connection. Asked outside the flow that wrote, so <see cref="IsOpen"/> says nothing here.</summary>
     public static bool Refused(Exception? exception)
     {
-        if (!IsOpen) return false;
         for (; exception is not null; exception = exception.InnerException)
             if (exception is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.ReadOnlySqlTransaction }) return true;
         return false;

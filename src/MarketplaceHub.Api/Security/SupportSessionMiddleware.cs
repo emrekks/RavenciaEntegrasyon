@@ -14,9 +14,11 @@ public sealed class SupportSessionMiddleware(RequestDelegate next)
     public const string Role = "ADMINISTRATOR";
     public const string RefusedCode = "SUPPORT_VIEW_ONLY";
     public const string RefusedMessage = "Firmanın panelinde yalnız görebilirsin; işlemi firma yapar.";
+    private const string ClosedReadMessage = "Bu bilgi firmanın panelinde sana açık değil.";
     public const string EndedCode = "SUPPORT_SESSION_ENDED";
     public const string EndedMessage = "Firmanın panelindeki süren doldu; kendi paneline dönüyorsun.";
     private const string Auth = "/api/v1/auth";
+    private const string OrderPicture = "/api/v1/orders/product-image";
     private static readonly HashSet<(string Method, string Path)> Own = [("GET", $"{Auth}/csrf"), ("GET", $"{Auth}/me"), ("GET", $"{Auth}/contact"), ("POST", $"{Auth}/support/end"), ("POST", $"{Auth}/logout")];
 
     public async Task InvokeAsync(HttpContext context)
@@ -31,9 +33,10 @@ public sealed class SupportSessionMiddleware(RequestDelegate next)
             await next(context);
             return;
         }
-        if (!IsRead(context) || IsClosedRead(context))
+        var read = IsRead(context);
+        if (!read || IsClosedRead(context))
         {
-            await ApiProblems.WriteAsync(context, RefusedCode, RefusedMessage, StatusCodes.Status403Forbidden);
+            await ApiProblems.WriteAsync(context, RefusedCode, read ? ClosedReadMessage : RefusedMessage, StatusCodes.Status403Forbidden);
             return;
         }
         // A read with a body keeps no answer for a repeat: that record would be a write.
@@ -50,13 +53,14 @@ public sealed class SupportSessionMiddleware(RequestDelegate next)
         || context.GetEndpoint()?.Metadata.GetMetadata<WriteIdempotency>()?.Reason == WriteReasons.ReadOnly;
 
     // Reads he does not need to look at the firm: his own account's, those that call a marketplace with the firm's key and spend its quota, and
-    // whole lists as a file (customers, costs).
+    // whole lists as a file (customers, costs). An order's picture is open: it comes from what the panel has, and its last step, asking the
+    // marketplace, is left out (OrderQueryService.ProductImageAsync).
     private static bool IsClosedRead(HttpContext context)
     {
         var path = context.Request.Path;
         return path.StartsWithSegments(Auth, StringComparison.OrdinalIgnoreCase)
             || RoleAuthorizationMiddleware.IsPlatformArea(path.Value)
-            || context.GetEndpoint()?.Metadata.GetMetadata<LiveMarketplaceReadMetadata>() is not null
+            || context.GetEndpoint()?.Metadata.GetMetadata<LiveMarketplaceReadMetadata>() is not null && !path.StartsWithSegments(OrderPicture, StringComparison.OrdinalIgnoreCase)
             || path.Value?.TrimEnd('/').EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) == true;
     }
 

@@ -90,6 +90,8 @@ internal static class RawSqlTenantInventory
         new(P + "PushDeviceStore.cs", "tenant", 1, "OfEndedSessions begins with the tenant."),
         new(P + "ScheduledJobProducer.cs", "all", 1, "Notes when each connection's schedule last queued its job, by the ids of the schedules this pass queued for."),
         new(P + "StockDecreaseFirst.cs", "tenant", 1, Callers),
+        new(P + "SupportSessionService.cs", "all", 4, "The platform administrator's own sessions, named by the person: those he opened in firms, and the one he opened them from."),
+        new(P + "SupportSessionService.cs", "id", 1, "The support session read by its token just before, inside its firm's scope."),
         new(P + "SyncCursorWrites.cs", "tenant", 1, "TrySetCursorAtVersionAsync: its caller's row begins with the tenant and the connection."),
         new(P + "SyncCursorWrites.cs", "id", 1, "MarkSuccessAsync: its caller names the cursor it has just read for the tenant."),
         new(P + "TenantLifecycleService.cs", "shared", 1, "The workspace's own row, by its id."),

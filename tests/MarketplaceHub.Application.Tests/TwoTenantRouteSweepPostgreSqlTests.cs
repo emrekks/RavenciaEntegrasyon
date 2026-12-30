@@ -181,7 +181,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         [
             "POST /api/v1/auth/login", "POST /api/v1/auth/mfa/challenge", "POST /api/v1/auth/mfa/confirm", "DELETE /api/v1/auth/sessions/{id:guid}",
         ],
-        ["The platform administrator's alone, whatever the role; PlatformTenantsPostgreSqlTests, PlatformTenantOwnersPostgreSqlTests, PlatformContactPostgreSqlTests, WorkspacePackagesPostgreSqlTests and AdminNoticesPostgreSqlTests hold who gets in and what the answers name"] =
+        ["The platform administrator's alone, whatever the role; PlatformTenantsPostgreSqlTests, PlatformTenantOwnersPostgreSqlTests, PlatformContactPostgreSqlTests, WorkspacePackagesPostgreSqlTests, AdminNoticesPostgreSqlTests and SupportSessionPostgreSqlTests hold who gets in and what the answers name"] =
         [
             "GET /api/v1/platform/tenants/", "GET /api/v1/platform/tenants/{id:guid}", "POST /api/v1/platform/tenants/{id:guid}/close", "POST /api/v1/platform/tenants/{id:guid}/reopen",
             "POST /api/v1/platform/tenants/{id:guid}/owner", "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset",
@@ -189,6 +189,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             "GET /api/v1/platform/packages", "PUT /api/v1/platform/packages/{id:guid}", "PUT /api/v1/platform/tenants/{id:guid}/package",
             "GET /api/v1/platform/notifications/", "POST /api/v1/platform/notifications/read", "POST /api/v1/platform/notifications/unread", "POST /api/v1/platform/notifications/dismiss",
             "GET /api/v1/platform/tenants/{id:guid}/export", "POST /api/v1/platform/tenants/{id:guid}/deletion", "POST /api/v1/platform/tenants/{id:guid}/deletion/cancel",
+            "POST /api/v1/platform/tenants/{id:guid}/support-session",
         ],
         ["An installation that names no workspace as its own has no packages; TenantQuotaPostgreSqlTests holds that a workspace reads its own alone"] =
         [
@@ -450,6 +451,24 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             return new(client, csrf);
         }
 
+        // The owner of one tenant as the platform administrator looking at another one's panel (SupportSessionService).
+        internal async Task<Session> LookAtAsync(string mark, Guid own, Guid firm)
+        {
+            var session = await SignInAsync(mark);
+            await using var scope = Host!.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!await db.PlatformAdministrators.AnyAsync(row => row.UserId == own)) db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = own, CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            Host.Services.GetRequiredService<IConfiguration>()[SupportSessionService.EnabledKey] = "true";
+            var asked = await db.UserSessions.AcrossTenants("UserSession@TwoTenantRouteSweepPostgreSqlTests.LookAtAsync").Where(row => row.UserId == own && row.SupportOfSessionId == null).OrderByDescending(row => row.IssuedAt).FirstAsync();
+            var (outcome, token) = await scope.ServiceProvider.GetRequiredService<SupportSessionService>().EnterAsync(firm, own, asked.Id, asked.SessionVersion, TimeSpan.FromMinutes(15), "sweep", "sweep", default);
+            Assert.Equal(PlatformSupportEntry.Done, outcome);
+            var kept = session.Client.DefaultRequestHeaders.GetValues("Cookie").Single().Split("; ").Where(cookie => !cookie.StartsWith($"{MarketplaceHub.Api.Security.SessionAuthMiddleware.PilotLocalCookieName}=", StringComparison.Ordinal));
+            session.Client.DefaultRequestHeaders.Remove("Cookie");
+            session.Client.DefaultRequestHeaders.Add("Cookie", string.Join("; ", kept.Append($"{MarketplaceHub.Api.Security.SessionAuthMiddleware.PilotLocalCookieName}={token}")));
+            return session;
+        }
+
         private int networks;
 
         private static string Cookies(HttpResponseMessage response) => string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(value => value.Split(';')[0]));
@@ -520,7 +539,11 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             await command.ExecuteNonQueryAsync();
         }
 
-        public ValueTask DisposeAsync() => connection.DisposeAsync();
+        public async ValueTask DisposeAsync()
+        {
+            await RunAsync(connection, "DROP SCHEMA kept CASCADE");
+            await connection.DisposeAsync();
+        }
     }
 
     internal sealed record Session(HttpClient Client, string Csrf) : IDisposable
@@ -542,6 +565,12 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
 
     private sealed class Unavailable : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request });
+        public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Asked = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Enqueue($"{request.Method} {request.RequestUri?.Host}{request.RequestUri?.AbsolutePath}");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request });
+        }
     }
 }

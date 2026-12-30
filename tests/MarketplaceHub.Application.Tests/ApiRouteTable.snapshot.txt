@@ -20,6 +20,7 @@ DELETE /api/v1/auth/sessions/closed | gate=Open | sameOrigin=no | anon=401 AUTHE
 POST   /api/v1/auth/sessions/revoke-others | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 DELETE /api/v1/auth/sessions/{id:guid} | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/sessions/{id:guid}/revoke | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
+POST   /api/v1/auth/support/end | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 GET    /api/v1/catalog-structure-runs/{id:guid} | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/catalog/attributes | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/catalog/attributes | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
@@ -288,6 +289,7 @@ POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset | gate=
 POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 PUT    /api/v1/platform/tenants/{id:guid}/package | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/reopen | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/tenants/{id:guid}/support-session | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/price-stock-monitor | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/price-stock-monitor/emergency-stop | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/price-stock-monitor/{connectionId:guid}/failed-pushes | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

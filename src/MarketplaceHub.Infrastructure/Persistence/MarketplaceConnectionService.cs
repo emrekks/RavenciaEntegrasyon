@@ -506,7 +506,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var expected = CapabilityCodesFor(connection.PlatformCode);
         var existing = await db.PlatformCapabilities.Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id).Select(x => x.Code).ToListAsync(cancellationToken);
         var missing = expected.Except(existing, StringComparer.Ordinal).ToArray();
-        if (missing.Length == 0) return;
+        // A look at the firm's panel writes nothing (SupportView): it is shown what is there.
+        if (missing.Length == 0 || SupportView.IsOpen) return;
         db.PlatformCapabilities.AddRange(missing.Select(code => new PlatformCapability
         {
             Id = Guid.CreateVersion7(),

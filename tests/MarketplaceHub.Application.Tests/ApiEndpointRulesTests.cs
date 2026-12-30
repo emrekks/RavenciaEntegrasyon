@@ -107,6 +107,7 @@ public sealed class ApiEndpointRulesTests(ApiRouteProbeHost fixture) : IClassFix
         "POST /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe",
         "POST /api/v1/connections/{id:guid}/pttavm-rest-probe",
         "POST /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset",
+        "POST /api/v1/platform/tenants/{id:guid}/support-session",
         "POST /api/v1/settings/ai/skills/{key}/upload",
         "POST /api/v1/settings/ai/test",
         "POST /api/v1/settings/alert-email/test",

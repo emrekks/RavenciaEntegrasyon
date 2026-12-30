@@ -251,7 +251,8 @@ internal sealed partial class OrderQueryService
             }
         }
 
-        if (string.IsNullOrWhiteSpace(normalizedBarcode)) return NotFound<string>();
+        // A look at the firm's panel (SupportView) asks no marketplace with the firm's key.
+        if (string.IsNullOrWhiteSpace(normalizedBarcode) || SupportView.IsOpen) return NotFound<string>();
         // A store whose marketplace can be asked for a barcode's photo is asked; n11 and Pazarama have no such read, so their
         // lines (return details carry the claim's store) ask Trendyol, as a lookup without a store does.
         if (connection is null || !HasLiveImageLookup(connection.PlatformCode)) connection = await ActiveTrendyolConnection(tenantId, cancellationToken);

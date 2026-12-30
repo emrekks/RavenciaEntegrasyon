@@ -85,7 +85,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var own = await OpenOwn(db, ownId, support.UserId, now).SingleOrDefaultAsync(cancellationToken);
+            var own = await OpenOwn(db, db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndAsync"), ownId, support.UserId, now).SingleOrDefaultAsync(cancellationToken);
             if (own is null) return null;
             var token = TokenHasher.NewToken();
             (own.TokenHash, own.LastSeenAt, own.ExpiresAt) = (hasher.Hash(token), now, idleExpiry(own, now));
@@ -98,12 +98,13 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
 
     // Whether the session it was opened from is still good and its firm still open, asked with every request of a support session.
     public static Task<bool> IsGoodAsync(AppDbContext db, UserSession support, DateTimeOffset now, CancellationToken cancellationToken) =>
-        OpenOwn(db, support.SupportOfSessionId!.Value, support.UserId, now).AnyAsync(own => db.Tenants.Any(tenant => tenant.Id == support.TenantId && tenant.Status == RecordStatus.Active), cancellationToken);
+        OpenOwn(db, db.UserSessions.AcrossTenants("UserSession@SupportSessionService.IsGoodAsync"), support.SupportOfSessionId!.Value, support.UserId, now)
+            .AnyAsync(own => db.Tenants.Any(tenant => tenant.Id == support.TenantId && tenant.Status == RecordStatus.Active), cancellationToken);
 
     // Looking at the firm is using the panel: his own session does not run out of its idle time meanwhile.
     public static async Task KeepOwnAsync(AppDbContext db, UserSession support, Func<UserSession, DateTimeOffset, DateTimeOffset> idleExpiry, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (await OpenOwn(db, support.SupportOfSessionId!.Value, support.UserId, now).SingleOrDefaultAsync(cancellationToken) is not { } own) return;
+        if (await OpenOwn(db, db.UserSessions.AcrossTenants("UserSession@SupportSessionService.KeepOwnAsync"), support.SupportOfSessionId!.Value, support.UserId, now).SingleOrDefaultAsync(cancellationToken) is not { } own) return;
         var expires = idleExpiry(own, now);
         await db.UserSessions.AcrossTenants("UserSession@SupportSessionService.KeepOwnAsync").Where(session => session.Id == own.Id && session.State == SessionState.Active)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.LastSeenAt, now).SetProperty(session => session.ExpiresAt, expires), cancellationToken);
@@ -114,8 +115,8 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         db.UserSessions.AcrossTenants("UserSession@SupportSessionService.EndOwnAsync").Where(session => session.Id == support.SupportOfSessionId && session.UserId == support.UserId && session.State != SessionState.Revoked)
             .ExecuteUpdateAsync(set => set.SetProperty(session => session.State, SessionState.Revoked).SetProperty(session => session.RevokedAt, now), cancellationToken);
 
-    private static IQueryable<UserSession> OpenOwn(AppDbContext db, Guid id, Guid userId, DateTimeOffset now) =>
-        from session in db.UserSessions.AcrossTenants("UserSession@SupportSessionService.OpenOwn").AsNoTracking()
+    private static IQueryable<UserSession> OpenOwn(AppDbContext db, IQueryable<UserSession> sessions, Guid id, Guid userId, DateTimeOffset now) =>
+        from session in sessions.AsNoTracking()
         join user in db.Users.AsNoTracking() on session.UserId equals user.Id
         where session.Id == id && session.UserId == userId && session.State == SessionState.Active && session.SupportOfSessionId == null && session.ExpiresAt > now && session.AbsoluteExpiresAt > now
             && session.SessionVersion == user.SessionVersion && user.Status == "ACTIVE"
