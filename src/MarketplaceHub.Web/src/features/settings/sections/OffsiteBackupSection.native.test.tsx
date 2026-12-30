@@ -28,7 +28,7 @@ const enterApp = () => vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatfor
 async function open() {
   cleanup()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const { host } = render(<QueryClientProvider client={client}><MemoryRouter><OffsiteBackupSection mfa={false} /></MemoryRouter></QueryClientProvider>)
+  const { host } = render(<QueryClientProvider client={client}><MemoryRouter><OffsiteBackupSection /></MemoryRouter></QueryClientProvider>)
   await settleWhileBusy(client, 4, 5)
   return host
 }

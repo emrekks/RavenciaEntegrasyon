@@ -17,7 +17,8 @@ type AlertEmailForm = { sender: string; recipients: string[]; password: string; 
 const alertEmailForm = (saved: AlertEmailSettings): AlertEmailForm => ({ sender: saved.senderAddress ?? '', recipients: saved.recipients.length ? saved.recipients : [''], password: '', changingPassword: !saved.appPasswordSaved })
 const cleanAlertRecipients = (recipients: string[]) => recipients.map(value => value.trim().toLowerCase()).filter(Boolean)
 
-// Settings → Alarm Bildirimleri: the Gmail account that sends the server's and the panel's alerts (security plan Y1).
+// The Gmail account that sends the alerts (security plan Y1): the server's own on Admin Paneli › Sunucu › Alarm E-postası, another firm's
+// on its Ayarlar › Alarm Bildirimleri.
 // The app password is write-only: the server never returns it, the form shows "Kayıtlı" and "Değiştir". The host
 // keeps a root-only copy for alerts while the panel is down (deploy/scripts/alert-settings-sync.sh).
 // A save asks for the signed-in password (and authenticator code) again: it decides who hears of the server's alarms.
@@ -25,6 +26,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
   const client = useQueryClient()
   // The server's own alarms go to the installation's workspace; every workspace hears of its own (NewSignInNotice, AlertRecipientNotice).
   const isHost = useIsHostWorkspace()
+  const title = isHost ? 'Alarm E-postası' : 'Alarm Bildirimleri'
   const query = useQuery({ queryKey: queryKeys.alertEmailSettings(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getSettingsAlertEmail'>>('/settings/alert-email', { signal }), retry: false })
   const saved = query.data
   // The form starts from the saved settings, and again for every new version (a save here or elsewhere); a refetch of the
@@ -80,14 +82,14 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
   }
 
   const forbidden = query.error instanceof ApiRequestError && query.error.status === 403
-  const bar = <SettingsBar own title="Alarm Bildirimleri" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
+  const bar = <SettingsBar own title={title} dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
     <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !confirmed} title={dirty && !confirmed ? 'Kaydetmek için parolanızı girin.' : undefined}
       onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 
   return <>
     {notice && <SettingsNotice notice={notice} />}
-    <SettingsPaneHead section="alerts" description={isHost
+    <SettingsPaneHead title={title} description={isHost
       ? 'Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir.'
       : 'Çalışma alanınızın güvenlik uyarıları (yeni cihazdan giriş, alıcı değişikliği) bu Gmail hesabından e-postayla gönderilir.'} />
     <div className="ss-body">
@@ -95,7 +97,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
         query.isPending ? <LoadingState>Alarm ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout"
           role="alert">
           <SettingsIcon name="lock" />
-          <span>Alarm bildirimlerini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span>
+          <span>{isHost ? 'Alarm e-postasını yalnız kurulumun yöneticisi görür ve değiştirir.' : 'Alarm bildirimlerini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.'}</span>
         </div> : query.isError || !saved ? <div className="ss-callout is-danger"
           role="alert">
           <SettingsIcon name="alert" />

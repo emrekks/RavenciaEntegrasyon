@@ -22,7 +22,9 @@ const tabTo = count => async page => {
 
 // Ayarlar (settings-sade.css, the .ss-* classes): the group tabs and one pane per section.
 const settingsTabs = ['', 'sessions', 'alerts', 'users', 'database', 'offsite', 'ai', 'sender', 'dims', 'designer', 'read', 'palette', 'themes', 'notify']
-const settingsPath = tab => (tab ? `/settings?tab=${tab}` : '/settings')
+// The installation's alarm e-mail and backup are the same .ss-* sections on the Sunucu page of the Admin Paneli.
+const serverTabs = { alerts: 'alarm', offsite: 'yedek' }
+const settingsPath = tab => (serverTabs[tab] ? `/admin/sunucu?bolum=${serverTabs[tab]}` : tab ? `/settings?tab=${tab}` : '/settings')
 const settingsName = tab => `settings-${tab || 'auth'}`
 
 const settings = [
@@ -88,6 +90,8 @@ const guard = captureScenarios.filter(scenario => guarded.includes(scenario.name
 // İşlem Takibi (src/features/operations) and the small shared pieces that show up on it: every main tab, the windows its
 // links open, hover and focus, the other theme, and the empty, failing and long-list answers.
 const jobsPath = tab => (tab ? `/jobs?sekme=${tab}` : '/jobs')
+// Kuyruk ve Kota, whose view and window share the operations sheets, is a tab of Admin Paneli › Sunucu.
+const queuePage = { path: '/admin/sunucu?bolum=kuyruk', me: { platformAdministrator: true } }
 const fixture = matcher => monitoring.find(([name]) => name === matcher)[1]
 const emptyList = { items: [], nextCursor: null, hasMore: false, totalCount: 0, supportedFilters: null }
 const failing = pattern => page => page.route(pattern, route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası' }) }))
@@ -114,18 +118,20 @@ const longActivity = { ...fixture('GET /product-activity'), items: Array.from({ 
 longActivity.totalCount = longActivity.items.length
 
 const operations = [
-  ...['', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab || 'jobs'}`, path: jobsPath(tab) })),
+  ...['', 'sorunlar', 'loglar', 'api-saglik', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab || 'jobs'}`, path: jobsPath(tab) })),
+  { name: 'ops-queue', ...queuePage },
   { name: 'ops-loglar-sends', path: '/jobs?sekme=loglar&kayit=gonderimler' },
   { name: 'ops-sorunlar-seen', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Görülenler/ }).click(); await page.waitForTimeout(300) } },
   { name: 'ops-sorunlar-history', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Geçmiş/ }).click(); await page.waitForTimeout(300) } },
-  ...['jobs', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab}-light`, path: jobsPath(tab === 'jobs' ? '' : tab), act: light })),
+  ...['jobs', 'sorunlar', 'loglar', 'api-saglik', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab}-light`, path: jobsPath(tab === 'jobs' ? '' : tab), act: light })),
+  { name: 'ops-queue-light', ...queuePage, act: light },
   // Windows the Jobs links open.
   { name: 'ops-health-problems-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal') },
   { name: 'ops-health-error-rate-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 12, '.md-modal') },
   { name: 'ops-health-rate-limit-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 13, '.md-modal') },
   { name: 'ops-health-lag-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 10, '.rr-modal') },
-  { name: 'ops-queue-failures-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 0, '.qf-modal') },
-  { name: 'ops-queue-failures-orders-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 1, '.qf-modal') },
+  { name: 'ops-queue-failures-window', ...queuePage, act: openNth('.qq-fail-link', 0, '.qf-modal') },
+  { name: 'ops-queue-failures-orders-window', ...queuePage, act: openNth('.qq-fail-link', 1, '.qf-modal') },
   { name: 'ops-comparison-result', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.waitForTimeout(600) } },
   { name: 'ops-notifications-detail', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-btn', { hasText: 'Ayrıntı' }).first().click(); await page.locator('.ncl-detail').first().waitFor() } },
   { name: 'ops-comparison-result-open-all', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.locator('.mpc-open-all').click(); await page.waitForTimeout(600) } },
@@ -142,7 +148,7 @@ const operations = [
   { name: 'ops-loglar-hover-product', path: jobsPath('loglar'), hover: '.pal-product-link' },
   { name: 'ops-notifications-hover-button', path: jobsPath('bildirimler'), hover: '.ncl-btn' },
   { name: 'ops-notifications-hover-status', path: jobsPath('bildirimler'), hover: '.ncl-toolbar .jobs-reference-status-summary > span[role="button"]' },
-  { name: 'ops-queue-hover-fail', path: jobsPath('kuyruk-kota'), hover: '.qq-fail-link' },
+  { name: 'ops-queue-hover-fail', ...queuePage, hover: '.qq-fail-link' },
   { name: 'ops-comparison-hover-open', path: jobsPath('pazaryeri-karsilastirma'), hover: '.mpc-card-open' },
   { name: 'ops-health-problems-hover-tab', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal'), hover: '.md-tabs button:not(.md-on)' },
   { name: 'ops-health-hover-open', path: jobsPath('api-saglik'), hover: '.rr-mx-open' },

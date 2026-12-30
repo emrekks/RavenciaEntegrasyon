@@ -292,7 +292,8 @@ public sealed record JobTypeLaneView(string Lane, int Attempts, int Borrowed);
 // PENDING / RETRY_SCHEDULED / LEASED: it will be or is being retried). FirmName: whose it is, when every firm's are read; JobId is
 // then null for a firm other than the asking one, whose job is not opened from here.
 public sealed record JobTypeFailureGroupView(string? ErrorCode, string? Reason, int Count, DateTimeOffset FirstSeen, DateTimeOffset LastSeen, bool Transient);
-public sealed record JobTypeFailureView(Guid? JobId, Guid AttemptId, DateTimeOffset AttemptedAt, int AttemptNumber, string? StoreName, string? PlatformCode, string? ErrorCode, string? Reason, string JobStatus, bool Transient, string? FirmName = null);
+public sealed record JobTypeFailureView(Guid? JobId, Guid AttemptId, DateTimeOffset AttemptedAt, int AttemptNumber, string? StoreName, string? PlatformCode, string? ErrorCode, string? Reason, string JobStatus, bool Transient,
+    string? FirmName = null);
 public sealed record JobTypeFailuresView(string JobType, int TotalCount, int GroupCount, IReadOnlyList<JobTypeFailureGroupView> Groups, IReadOnlyList<JobTypeFailureView> Items, int Page, int PageSize)
 {
     public const int MaximumGroups = 50;
@@ -370,7 +371,8 @@ public static class LaneWaitStatus
 // BaseLimit: LimitPerMinute is the limit the code starts from, not necessarily the one in force: the worker learns Trendyol's
 // order tier (30/40/50/100 a minute) from its answers in its own memory, which the api cannot read (queue phase 1A, item 6).
 // FirmName: whose bucket it is, when every firm's are read (none for a shared one).
-public sealed record QuotaUsageView(string PlatformCode, string StoreName, string Bucket, string Label, double? LimitPerMinute, int LastHourRequests, int PeakMinuteRequests, double AveragePerMinute, bool Shared = false, bool BaseLimit = false, string? FirmName = null);
+public sealed record QuotaUsageView(string PlatformCode, string StoreName, string Bucket, string Label, double? LimitPerMinute, int LastHourRequests, int PeakMinuteRequests, double AveragePerMinute, bool Shared = false, bool BaseLimit = false,
+    string? FirmName = null);
 
 // Queue phase 0: how long the orders first stored in the last 24 hours took from the marketplace's order time to the panel,
 // per marketplace. Source ALL (every order), WEBHOOK (stored by a webhook delivery's job) or POLLING (stored by a read); the

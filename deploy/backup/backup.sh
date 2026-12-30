@@ -464,7 +464,7 @@ mark_verified() {
   (cd "$1" && sha256sum SHA256SUMS > .verified)
 }
 
-# The worker's off-site copy (Sistem Ayarları › Google Drive Yedeği) reads the set as the app's group
+# The worker's off-site copy (Admin Paneli › Sunucu › Yedek) reads the set as the app's group
 # (BACKUP_READER_GID, uid/gid 1654 in the app image) through a read-only mount: the volume root and the new set
 # become that group's, read-only for it. The worker already holds the database credentials and the private volumes,
 # so this exposes nothing new to it. A failure here never fails the backup; that set is only not copied off-site.

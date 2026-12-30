@@ -25,11 +25,12 @@ const rows = () => [
   notice('platform:offsite', 'SERVER', 'ERROR', 'Yedek Alınamadı', { readAt: today, inBell: false, over: true })
 ]
 const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', workspaceName: 'Ravencia Moda' }
-const server = { me: {} as object, notices: rows(), refused: false, sent: [] as Array<{ path: string; keys: string[] }>, asked: 0 }
+const phoneKinds = () => [{ kind: 'NEW_ORDERS', label: 'Yeni Siparişler', enabled: true }, { kind: 'PLATFORM_ALERTS', label: 'Firma ve Sunucu Uyarıları', enabled: true }]
+const server = { push: { configured: true, deviceCount: 1, kinds: phoneKinds() }, kindsSent: [] as unknown[], refuseKinds: false, me: {} as object, notices: rows(), refused: false, sent: [] as Array<{ path: string; keys: string[] }>, asked: 0 }
 const answer = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 beforeEach(() => {
-  Object.assign(server, { me: { ...me, platformAdministrator: true, twoFactorEnabled: true }, notices: rows(), refused: false, sent: [], asked: 0 })
+  Object.assign(server, { me: { ...me, platformAdministrator: true, twoFactorEnabled: true }, notices: rows(), refused: false, sent: [], asked: 0, push: { configured: true, deviceCount: 1, kinds: phoneKinds() }, kindsSent: [], refuseKinds: false })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace('/api/v1', '')
     if (path === '/auth/me') return answer(server.me)
@@ -41,6 +42,14 @@ beforeEach(() => {
       server.sent.push({ path: what, keys: clientKeys })
       server.notices = server.notices.map(row => !clientKeys.includes(row.key) ? row : what === 'dismiss' ? { ...row, inBell: false } : { ...row, readAt: what === 'read' ? today : null })
       return answer(null, 204)
+    }
+    if (path === '/notifications/push') return answer(server.push)
+    if (path === '/notifications/push/kinds') {
+      const { kinds } = JSON.parse(String(init?.body)) as { kinds: Record<string, boolean> }
+      server.kindsSent.push(kinds)
+      if (server.refuseKinds) return answer({ code: 'X', message: 'Bu bildirim türü kaydedilemedi, yeniden deneyin.' }, 400)
+      server.push = { ...server.push, kinds: server.push.kinds.map(item => ({ ...item, enabled: kinds[item.kind] ?? item.enabled })) }
+      return answer(server.push)
     }
     if (path === '/auth/sessions') return answer([])
     if (path === '/settings/appearance') return answer({ settings: {}, version: 1 })
@@ -150,6 +159,57 @@ describe('the Admin Paneli', () => {
     await until(() => server.sent.length === 1, 'the mark')
     expect(server.sent[0].keys).toHaveLength(2)
     expect(byText<HTMLButtonElement>(host, 'button', 'Hepsini Okundu Yap').disabled).toBe(true)
+  })
+
+  const phone = (host: HTMLElement) => waitFor(() => host.querySelector<HTMLInputElement>('.ad-phone input[aria-label="Acil Olanlar Telefonuma da Gelsin"]'))
+  it('says under the list whether the urgent ones reach the phone, and saves that kind alone', async () => {
+    const host = await open('/admin/bildirimler')
+    const toggle = await phone(host)
+    expect(toggle.checked).toBe(true)
+    expect(host.querySelectorAll('.ad-phone input')).toHaveLength(1)
+    expect(host.querySelector('.ad-phone p')).toBeNull()
+    click(toggle)
+    await until(() => server.kindsSent.length === 1 && !server.push.kinds[1].enabled, 'the save')
+    expect(server.kindsSent).toEqual([{ PLATFORM_ALERTS: false }])
+    expect(toggle.checked).toBe(false)
+    server.refuseKinds = true
+    click(toggle)
+    await until(() => host.querySelector('.ad-phone [role="alert"]'), 'the refusal')
+    expect(toggle.checked).toBe(false)
+  })
+
+  it.each([
+    ['no phone is registered', { deviceCount: 0 }, 'Kayıtlı telefonunuz yok. Bildirimler iPhone uygulamasından açılır.'],
+    ['the server sends none yet', { configured: false, deviceCount: 0 }, 'Telefon bildirimleri bu kurulumda henüz açılmadı.']
+  ])('says so while %s', async (_, push, hint) => {
+    Object.assign(server.push, push)
+    const host = await open('/admin/bildirimler')
+    await phone(host)
+    expect(host.querySelector('.ad-phone p')?.textContent).toBe(hint)
+  })
+})
+
+describe('Sürüm Notları', () => {
+  const button = (host: HTMLElement) => host.querySelector('.rv-topbar [aria-label="Sürüm Notları"]')
+
+  it('stand beside the bell of the Admin Paneli, where the running work does not', async () => {
+    const host = await open('/admin')
+    const bell = host.querySelector('.rv-topbar [aria-label^="Bildirim"]')!.closest('.rv-topbar-notifications')!
+    expect(bell.nextElementSibling?.contains(button(host))).toBe(true)
+    expect(host.querySelector('.rv-topbar-running')).toBeNull()
+  })
+
+  it.each([
+    ['in the own panel', '/dashboard', {}],
+    ['while the authenticator is off', '/admin', { twoFactorEnabled: false }],
+    ['in another firm’s session', '/admin', { hostWorkspace: false }]
+  ])('have no button %s, and nothing asks for them', async (_, path, more) => {
+    server.me = { ...server.me, ...more }
+    const host = await open(path)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(button(host)).toBeNull()
+    expect(Boolean(host.querySelector('.rv-topbar-running'))).toBe(path === '/dashboard')
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('release-notes'))).toBe(false)
   })
 })
 

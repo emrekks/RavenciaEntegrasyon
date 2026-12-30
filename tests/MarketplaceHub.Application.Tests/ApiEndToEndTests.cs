@@ -294,6 +294,18 @@ public sealed class ApiEndToEndFixture : IAsyncLifetime
         await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TenantId);
     }
 
+    // The owner as InitializeAsync left them: no administrator of the installation, the password alone at sign-in. Another test of the class may
+    // have made them one (PlatformTenantsPostgreSqlTests.AdministratorAsync).
+    public async Task AsPlainOwnerAsync()
+    {
+        await using var scope = Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var email = Email(MembershipRole.Owner);
+        var owner = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+        await db.PlatformAdministrators.Where(row => row.UserId == owner).ExecuteDeleteAsync();
+        await db.UserSecurities.Where(row => row.UserId == owner).ExecuteUpdateAsync(set => set.SetProperty(row => row.TotpState, TotpState.Disabled).SetProperty(row => row.ProtectedTotpSecret, (string?)null));
+    }
+
     public async Task<(HttpClient Client, string Csrf, HttpResponseMessage SignIn)> SignInAsync(MembershipRole role, bool ownNetwork = false)
     {
         var client = ownNetwork ? Host!.ClientFromOwnNetwork() : Host!.CreateClient();

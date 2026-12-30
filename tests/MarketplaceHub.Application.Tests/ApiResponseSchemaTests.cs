@@ -52,6 +52,7 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
     public async Task RealAnswersSatisfyTheDeclaredResponseSchemas()
     {
         await fixture.AsHostAsync();
+        await fixture.AsPlainOwnerAsync();
         // The API's own JSON options (web defaults; its encoder writes Turkish letters unescaped).
         var options = fixture.Host!.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         var run = new ProbeRun(OpenApiSchemaValidator.FromContractFile(), options);

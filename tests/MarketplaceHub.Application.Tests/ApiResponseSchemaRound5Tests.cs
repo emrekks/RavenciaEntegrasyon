@@ -48,6 +48,7 @@ public sealed partial class ApiResponseSchemaTests
     {
         var fixture = Fixture;
         await fixture.AsHostAsync();
+        await fixture.AsPlainOwnerAsync();
         var options = fixture.Host!.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         var run = new ProbeRun(OpenApiSchemaValidator.FromContractFile(), options);
         var tag = $"{fixture.Run}-r5";
@@ -410,7 +411,8 @@ public sealed partial class ApiResponseSchemaTests
                 keepMonths = (int?)null,
                 clientId = $"123456789-{fixture.Run}.apps.googleusercontent.com",
                 clientSecret = $"r5-{fixture.Run}",
-                password = ApiEndToEndFixture.Password, recoveryCode = recovery[0]
+                password = ApiEndToEndFixture.Password,
+                recoveryCode = recovery[0]
             }, same: typeof(OffsiteBackupSettingsView));
             await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/authorize", body: new { password = ApiEndToEndFixture.Password, recoveryCode = recovery[1] }, same: typeof(OffsiteBackupAuthorizationView));
             await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/complete", body: new { code = "x", state = "yok", error = (string?)null }, expect: null);

@@ -5,5 +5,7 @@
   /* The page: the same tabs and rows in one card as tall as its rows. */
   .ad-notices { margin-top: 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .ad-notices-head { display: flex; padding: 12px; border-bottom: 1px solid var(--rv-color-border); }
+  /* The phone switch under the list. */
+  .ad-phone { display: grid; gap: 8px; margin-top: 16px; }
   @media (max-width: 760px) { .ad-notices-head { display: grid; padding: 8px; } }
 }

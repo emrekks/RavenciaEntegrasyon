@@ -13,6 +13,9 @@ import { useUndoOffer } from './hooks/useUndoOffer'
 import { DoubleCheck, UndoStrip } from './NotificationPanel'
 import { Line } from './NotificationRow'
 import { dayLabel } from './notification-stream'
+import { PushKindSwitches } from '../features/settings/sections/PushKindSwitches'
+import { adminPushKind, pushFromIphone, pushNotConfigured, pushSettingsQuery } from '../features/settings/sections/push-settings'
+import { SettingsError } from '../features/settings/settings-ui'
 import '../features/settings/settings-sade.css'
 import './admin-notices.css'
 
@@ -163,6 +166,18 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
   </div>
 }
 
+/** Whether the urgent ones reach the administrator's phones as well: the kind PLATFORM_ALERTS of their own phone notifications. */
+function PhoneAlerts() {
+  const { data, isError } = useQuery(pushSettingsQuery)
+  const kind = data?.kinds.find(item => item.kind === adminPushKind)
+  const hint = !data ? '' : !data.configured ? pushNotConfigured : data.deviceCount === 0 ? `Kayıtlı telefonunuz yok. ${pushFromIphone}` : ''
+  if (!kind) return isError ? <div className="ad-phone"><SettingsError>Telefon bildirimi ayarı alınamadı.</SettingsError></div> : null
+  return <div className="ad-phone">
+    <PushKindSwitches kinds={[{ ...kind, label: 'Acil Olanlar Telefonuma da Gelsin' }]} />
+    {hint && <p className="ss-help">{hint}</p>}
+  </div>
+}
+
 /** Admin Paneli › Bildirimler: every notice of the last seven days, the ones taken out of the bell and the ones that are over too. */
 export function AdminNoticesPage() {
   const { notices, refusal, isPending, mark } = useAdminNotices()
@@ -181,5 +196,6 @@ export function AdminNoticesPage() {
           empty={notices ? <><strong>Son 7 Günde Bildirim Yok</strong><p>{tabs.find(({ value }) => value === tab)!.hint}</p></> : <NoList refusal={refusal} />} />
       </div>
     </div>}
+    {notices && <PhoneAlerts />}
   </section>
 }

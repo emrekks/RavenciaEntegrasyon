@@ -480,10 +480,12 @@ const jobMetrics = [
 // Invented figures (queue phase 0 adds each lane's recorded wait causes, every quota bucket and the order block).
 const laneWait = (targetSeconds, waitCauses = null) => ({ targetSeconds, recentP95WaitSeconds: null, oldestWaitSeconds: null, waitStatus: 'OK', alertSince: null, borrowed: 0, waitCauses })
 // The Hata window of İş Türüne Göre Kuyruk (invented values): the clicked type's failed attempts, as many as its Hata
-// number, in two reasons; one page of 20, newest first, every outcome shown.
+// number, in two reasons and one without a sentence; one page of 20, newest first, every outcome shown. Every other one is another firm's:
+// named, and without the job's id.
 const failureReasons = [
   { errorCode: 'TRENDYOL_NETWORK_ERROR', reason: 'Trendyol bağlantısı geçici olarak kurulamadı.', transient: true },
-  { errorCode: 'TRENDYOL_REQUEST_REJECTED', reason: 'Trendyol isteği reddetti: fiyat liste fiyatından yüksek olamaz.', transient: false }
+  { errorCode: 'TRENDYOL_REQUEST_REJECTED', reason: 'Trendyol isteği reddetti: fiyat liste fiyatından yüksek olamaz.', transient: false },
+  { errorCode: 'TRENDYOL_BATCH_REJECTED', reason: null, transient: false }
 ]
 const failureStatuses = ['SUCCEEDED', 'RETRY_SCHEDULED', 'DEAD', 'SUCCEEDED', 'LEASED']
 function jobFailures(url) {
@@ -493,8 +495,9 @@ function jobFailures(url) {
   const total = jobMetrics.find(row => row.jobType === jobType)?.failed ?? 0
   const end = Date.parse('2026-10-20T06:20:00Z')
   const attempts = Array.from({ length: total }, (_, index) => {
-    const cause = failureReasons[index % 4 === 3 ? 1 : 0]
-    return { jobId: `job-fail-${index + 1}`, attemptId: `attempt-fail-${index + 1}`, attemptedAt: new Date(end - index * 7 * 60_000).toISOString(), attemptNumber: 1 + (index % 3), storeName: index % 2 ? 'Ravencia Trendyol' : 'Ravencia Moda', platformCode: 'TRENDYOL', ...cause, jobStatus: failureStatuses[index % failureStatuses.length] }
+    const cause = failureReasons[index % 4 === 3 ? 1 : index === 1 ? 2 : 0]
+    const own = index % 2 === 0
+    return { jobId: own ? `job-fail-${index + 1}` : null, attemptId: `attempt-fail-${index + 1}`, attemptedAt: new Date(end - index * 7 * 60_000).toISOString(), attemptNumber: 1 + (index % 3), storeName: own ? 'Ravencia Moda' : 'Ada Moda Trendyol', firmName: own ? 'Ravencia Moda' : 'Ada Moda', platformCode: 'TRENDYOL', ...cause, jobStatus: failureStatuses[index % failureStatuses.length] }
   })
   const groups = failureReasons.map(cause => {
     const rows = attempts.filter(row => row.errorCode === cause.errorCode)
@@ -507,7 +510,7 @@ export const flexibleLaneMetrics = [
   { lane: 'USER', attempts: 64, averageWaitSeconds: 0.8, p95WaitSeconds: 3, queued: 0, running: 0, slots: 2, ...laneWait(5) },
   { lane: 'INITIAL', attempts: 4, averageWaitSeconds: 12, p95WaitSeconds: 40, queued: 1, running: 0, slots: 3, ...laneWait(600) },
   { lane: 'HOT', attempts: 610, averageWaitSeconds: 3.1, p95WaitSeconds: 14, queued: 0, running: 1, slots: 3, ...laneWait(30, { attempts: 610, waitSeconds: 1891, lockSeconds: 1220, backoffSeconds: 0, quotaHoldSeconds: 0, slotSeconds: 12, unknownSeconds: 659 }) },
-  { lane: 'BACKGROUND', attempts: 230, averageWaitSeconds: 48, p95WaitSeconds: 310, queued: 6, running: 0, slots: 2, ...laneWait(300, { attempts: 230, waitSeconds: 11040, lockSeconds: 7600, backoffSeconds: 120, quotaHoldSeconds: 2400, slotSeconds: 300, unknownSeconds: 620 }), waitStatus: 'OVER_TARGET' }
+  { lane: 'BACKGROUND', attempts: 230, averageWaitSeconds: 48, p95WaitSeconds: 310, queued: 6, running: 0, slots: 2, ...laneWait(300, { attempts: 230, waitSeconds: 11040, lockSeconds: 7600, backoffSeconds: 120, quotaHoldSeconds: 2400, slotSeconds: 300, unknownSeconds: 620 }), waitStatus: 'OVER_TARGET', waitFirmName: 'Ada Moda' }
 ].map(lane => ({ ...lane, reserved: null, share: null, platforms: lane.lane === 'HOT' ? [{ platformCode: 'TRENDYOL', queued: 0, running: 1 }] : lane.lane === 'BACKGROUND' ? [{ platformCode: 'HEPSIBURADA', queued: 4, running: 0 }, { platformCode: 'N11', queued: 2, running: 0 }] : [], model: 'flexible' }))
 // Queue phase 2: the same tab when the worker runs the dispatcher (Worker:LaneModel=dispatcher): the eight work-type lanes
 // with their reserved slots, minimums and shares (invented values).
@@ -523,16 +526,17 @@ export const dispatcherLaneMetrics = [
   dispatcherLane('IADE', 0, 2, { attempts: 310, averageWaitSeconds: 0.5, p95WaitSeconds: 4, ...laneWait(300) }),
   dispatcherLane('TOPLU', 0, 2, { attempts: 300, averageWaitSeconds: 12, p95WaitSeconds: 95, ...laneWait(600) }),
   dispatcherLane('KATALOG', 0, 2, { attempts: 12, averageWaitSeconds: 18, p95WaitSeconds: 60, ...laneWait(60) }, [{ platformCode: 'TRENDYOL', queued: 0, running: 1 }, { platformCode: 'PAZARAMA', queued: 2, running: 0 }]),
-  dispatcherLane('ARKA_PLAN', 0, 2, { attempts: 640, averageWaitSeconds: 9, p95WaitSeconds: 120, ...laneWait(600, { attempts: 640, waitSeconds: 5760, lockSeconds: 3100, backoffSeconds: 0, quotaHoldSeconds: 1800, slotSeconds: 400, unknownSeconds: 460 }) }, [{ platformCode: 'HEPSIBURADA', queued: 3, running: 1 }, { platformCode: '', queued: 1, running: 0 }]),
+  dispatcherLane('ARKA_PLAN', 0, 2, { attempts: 640, averageWaitSeconds: 9, p95WaitSeconds: 120, ...laneWait(600, { attempts: 640, waitSeconds: 5760, lockSeconds: 3100, backoffSeconds: 0, quotaHoldSeconds: 1800, slotSeconds: 400, unknownSeconds: 460 }), waitStatus: 'OVER_TARGET', waitFirmName: 'Ada Moda' }, [{ platformCode: 'HEPSIBURADA', queued: 3, running: 1 }, { platformCode: '', queued: 1, running: 0 }]),
   dispatcherLane('ILK_CEKIM', 0, 2, { attempts: 0, averageWaitSeconds: null, p95WaitSeconds: null, ...laneWait(120) })
 ]
-const bucket = (platformCode, storeName, code, label, limitPerMinute, lastHourRequests, peakMinuteRequests, shared = false, baseLimit = false) =>
-  ({ platformCode, storeName, bucket: code, label, limitPerMinute, lastHourRequests, peakMinuteRequests, averagePerMinute: Math.round(lastHourRequests / 6) / 10, shared, baseLimit })
+const bucket = (platformCode, storeName, code, label, limitPerMinute, lastHourRequests, peakMinuteRequests, shared = false, baseLimit = false, firmName = shared ? null : 'Ravencia Moda') =>
+  ({ platformCode, storeName, firmName, bucket: code, label, limitPerMinute, lastHourRequests, peakMinuteRequests, averagePerMinute: Math.round(lastHourRequests / 6) / 10, shared, baseLimit })
 const quotaUsage = [
   bucket('TRENDYOL', 'Örnek Trendyol', 'TRENDYOL:ORDERS_FG', 'Sipariş Okuma · Ön Plan', 12, 310, 8, false, true),
   bucket('TRENDYOL', 'Örnek Trendyol', 'TRENDYOL:ORDERS_BG', 'Sipariş Okuma · Arka Plan', 18, 420, 17, false, true),
   bucket('TRENDYOL', 'Örnek Trendyol', 'TRENDYOL:FINANCE', 'Finans', 100, 160, 64),
   bucket('TRENDYOL', 'Örnek Trendyol', 'TRENDYOL:GLOBAL:ORDER:CLAIMS', 'Genel Limit · order:claims', 300, 95, 12),
+  bucket('TRENDYOL', 'Ada Moda Trendyol', 'TRENDYOL:ORDERS_FG', 'Sipariş Okuma · Ön Plan', 12, 240, 6, false, true, 'Ada Moda'),
   bucket('HEPSIBURADA', 'Örnek Hepsiburada', 'HEPSIBURADA:OMS', 'Sipariş (OMS)', 600, 820, 41),
   bucket('HEPSIBURADA', 'Örnek Hepsiburada', 'HEPSIBURADA:LISTING', 'Listeleme · Fiyat ve Stok', 100, 0, 0),
   bucket('HEPSIBURADA', 'Örnek Hepsiburada', 'HEPSIBURADA:CATALOG', "Katalog · Sunucu IP'si Ortak", 180, 40, 22, true),
@@ -695,11 +699,12 @@ export const catalog = [
   ['GET /jobs', ({ url }) => jobsMatching(url)],
   ['GET /jobs/page', ({ url }) => { const matching = jobsMatching(url); const items = url.searchParams.get('groupBy') === 'model' ? jobRows(matching) : matching; return { items, nextCursor: null, hasMore: false, totalCount: items.length, supportedFilters: null } }],
   ['GET /jobs/counts', jobCounts],
-  ['GET /jobs/metrics', jobMetrics],
-  ['GET /jobs/metrics/failures', ({ url }) => jobFailures(url)],
-  ['GET /jobs/metrics/lanes', dispatcherLaneMetrics],
-  ['GET /jobs/metrics/quota', quotaUsage],
-  ['GET /jobs/metrics/order-latency', orderLatency],
+  ['GET /platform/queue/types', jobMetrics],
+  ['GET /platform/queue/types/failures', ({ url }) => jobFailures(url)],
+  ['GET /platform/queue/lanes', dispatcherLaneMetrics],
+  ['GET /platform/queue/states', jobCounts],
+  ['GET /platform/queue/quota', quotaUsage],
+  ['GET /platform/queue/order-latency', orderLatency],
   ['^/jobs/([^/]+)$', jobDetail],
   // İşlem Takibi › Loglar: no price/stock line has been sent yet (automatic writes are off).
   ['GET /price-stock-send-log', { items: [], nextCursor: null, hasMore: false }],

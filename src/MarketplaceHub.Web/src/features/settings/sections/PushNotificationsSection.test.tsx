@@ -83,6 +83,18 @@ describe('the kind switches', () => {
   })
 })
 
+describe('the administrator’s kind', () => {
+  it('is not among the switches; the one saved here is named alone, so its value stays', async () => {
+    server.kinds.push({ kind: 'PLATFORM_ALERTS', label: 'Firma ve Sunucu Uyarıları', enabled: true })
+    const host = await open()
+    expect(shown(host)).toEqual([['Yeni Siparişler', true], ['İşlem Hataları', false]])
+    click(toggle(host, 'Yeni Siparişler'))
+    await waitFor(() => !toggle(host, 'Yeni Siparişler').checked && !toggle(host, 'İşlem Hataları').disabled)
+    expect(server.calls.at(-1)?.body).toEqual({ kinds: { NEW_ORDERS: false } })
+    expect(server.kinds.at(-1)?.enabled).toBe(true)
+  })
+})
+
 describe('this phone', () => {
   it('a browser shows no “Bildirimleri Aç”, only where to turn them on', async () => {
     const host = await open()

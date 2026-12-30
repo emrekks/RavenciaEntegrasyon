@@ -77,7 +77,7 @@ panel=(
   /api/v1/auth/me
   "/api/v1/reports/payouts/lines?redacted"
   /api/v1/connections/01a1cb3e-b2c9-7ff0-a46d-064b479b831c/commission-tariffs/01a1cb3e-b2c9-7ff0-a46d-064b479b831d/rows
-  /api/v1/platform/queue/lanes
+  /api/v1/jobs/counts
   /api/connections
   "/hubs/operations?redacted"
   "/hubs/operations/negotiate?redacted"

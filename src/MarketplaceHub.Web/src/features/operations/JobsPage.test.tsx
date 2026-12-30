@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../shared/api'
 import { busyExcept, settleWhileBusy, until } from '../../test/render'
@@ -41,7 +41,6 @@ vi.mock('../../shared/api', () => {
       { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC', count: 1 },
       ...apiState.extraCountRows
     ]
-    if (path.startsWith('/jobs/metrics')) return []
     if (path.startsWith('/price-stock-send-log?')) return apiState.sendLog
     if (path.startsWith('/price-stock-send-log/counts')) return apiState.sendLogCounts
     if (path.startsWith('/product-activity?')) return apiState.activity
@@ -143,18 +142,21 @@ function rowCount() {
   return container.querySelectorAll('.jobs-reference-row').length
 }
 
+let currentPath = ''
 let currentSearch = ''
 let goTo: NavigateFunction
 function LocationProbe() {
   goTo = useNavigate()
-  currentSearch = useLocation().search
+  const location = useLocation()
+  currentPath = location.pathname
+  currentSearch = location.search
   return null
 }
 
-async function renderPage(url = '/jobs') {
+async function renderPage(url = '/jobs', user = me) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><JobsPage me={me} /><LocationProbe /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}><Routes><Route path="/jobs" element={<JobsPage me={user} />} /><Route path="*" element={null} /></Routes><LocationProbe /></MemoryRouter></QueryClientProvider>) })
   await settle()
   await settle()
 }
@@ -183,6 +185,29 @@ afterEach(() => {
 })
 
 const confirmButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.rv-confirm-dialog button')].find(item => item.textContent === label)
+
+// The queue belongs to the installation (Admin Paneli › Sunucu › Kuyruk ve Kota); a saved link still holds its old address.
+describe('the old address of Kuyruk ve Kota', () => {
+  it('leads the installation\'s administrator to the server page, without reading the job list', async () => {
+    await renderPage('/jobs?kategori=siparis&sekme=kuyruk-kota', { ...me, platformAdministrator: true })
+    expect(currentPath + currentSearch).toBe('/admin/sunucu?bolum=kuyruk')
+    expect(apiState.calls).toEqual([])
+  })
+
+  it('opens İşler for everyone else', async () => {
+    await renderPage('/jobs?sekme=kuyruk-kota')
+    expect(currentPath).toBe('/jobs')
+    expect(container.querySelector('[aria-label="İşlem Takibi görünümü"] [aria-selected="true"]')!.textContent).toBe('İşler')
+    expect(rowCount()).toBeGreaterThan(0)
+    expect(apiState.calls.filter(path => path.startsWith('/platform/'))).toEqual([])
+  })
+
+  it('leaves the other addresses of the page to the administrator', async () => {
+    await renderPage('/jobs?kategori=siparis', { ...me, platformAdministrator: true })
+    expect(currentPath + currentSearch).toBe('/jobs?kategori=siparis')
+    expect(rowCount()).toBeGreaterThan(0)
+  })
+})
 
 describe('JobsPage detail actions', () => {
   // 79-1: the drawer's subtitle names a bulk operation's jobs in Turkish.
@@ -625,7 +650,7 @@ describe('JobsPage Loglar tab (price/stock send log)', () => {
   it('is a main tab beside İşler, above the category tabs, and İşler brings the category back', async () => {
     await renderPage('/jobs?kategori=siparis')
     const main = container.querySelector('[role="tablist"][aria-label="İşlem Takibi görünümü"]')!
-    expect(Array.from(main.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(['İşler', 'Loglar', 'Sorunlar2', 'API Sağlık', 'Kuyruk ve Kota', 'Pazaryeri Karşılaştırması', 'Bildirimler'])
+    expect(Array.from(main.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(['İşler', 'Loglar', 'Sorunlar2', 'API Sağlık', 'Pazaryeri Karşılaştırması', 'Bildirimler'])
     const categories = container.querySelector('[role="tablist"][aria-label="İşlem kategorileri"]')!
     expect(categories.textContent).not.toContain('Loglar')
     // The second level is a segment with every category in it: no Diğer menu, no icons.

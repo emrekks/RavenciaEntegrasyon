@@ -291,7 +291,7 @@ kuralı eklenirse her tur ayrı onay ister.
 
 `ALERT_WEBHOOK_URL` hiç tanımlanmadığı için başarısız bir Deploy'u yalnız GitHub'ın kendi e-postası duyuruyordu. Sahibin kararı
 ("alarm bildirimleri ekli zaten ordan çek"): yeni bir GitHub secret'ı yok; alarm, host alarmlarının (yedek, disk, zamanlayıcılar)
-kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bildirimleri; gönderen Gmail ve alıcılar) gider.
+kullandığı panel alarm e-postasından (`send-alert.sh`, Admin Paneli → Sunucu → Alarm E-postası; gönderen Gmail ve alıcılar) gider.
 
 - **Ne zaman:** bir tur, SSH bağlantısı kurulduktan **sonra** kırmızı olduğunda: "Deploy to server" adımı başarısız (ya da
   zaman aşımıyla iptal) → `deploy-failed`; dağıtım bitti ama "Verify production" (`/health/live`) geçmedi → `verify-failed`.
@@ -723,8 +723,8 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 
 ## Sunucu dışı yedek (Y3, Y4)
 
-**Panelden yönetilir (13 Kasım 2026'dan beri):** Sistem Ayarları › Veri › **Google Drive Yedeği** (yalnız sahip ve
-yönetici). Sunucuda kabuk adımı, `deploy/secrets` dosyası ya da ek program gerekmez. Worker en yeni **doğrulanmış**
+**Panelden yönetilir (13 Kasım 2026'dan beri):** Admin Paneli › Sunucu › **Yedek** (yalnız kurulumun
+yöneticisi). Sunucuda kabuk adımı, `deploy/secrets` dosyası ya da ek program gerekmez. Worker en yeni **doğrulanmış**
 yedek setini (`SHA256SUMS` tutan, sağlama toplamları tutan) sahibin **age açık anahtarıyla** şifreleyip sahibin
 Google Drive'ına `<set>.tar.age` olarak yükler. Sunucu şifreleyebilir ama çözemez: özel anahtar sunucuda hiç yoktur.
 
@@ -770,7 +770,7 @@ Nasıl çalışır:
   zaman hiç atlanmaz). Google'ın bir saatlik oturum anahtarı gönderim sürerken bitmeden yenilenir (`GoogleAccessTokens.cs`),
   yani bir saati aşan gönderim kesilmez; Drive'ın bu anahtarı reddetmesi (401) de geçici hatadır. Google yetkisi geçersizse
   (yalnız Google'ın anahtar ucu söyler: `invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
-  gider (Alarm Bildirimleri hesabıyla); 3 art arda başarısız denemede de tek e-posta. İlk başarılı gönderimde
+  gider (alarm e-postası hesabıyla); 3 art arda başarısız denemede de tek e-posta. İlk başarılı gönderimde
   "düzeldi" bildirimi ve e-postası gelir.
 - **OAuth izin ekranı "Üretimde" olmalı:** "Testing" durumundaki External uygulamada Google refresh token'ı 7 günde
   düşürür; kapsamlar hassas olmadığından yayınlamak Google doğrulaması istemez.
@@ -1017,8 +1017,8 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
 
 **Alarm kanalları** (`send-alert.sh`; ikisi de varsa ikisine birden gönderilir, biri başarısızsa çıkış 1):
 
-- **E-posta (güvenlik planı Y1)**: ayarlar panelde, **Ayarlar → Güvenlik ve Oturumlar → Alarm Bildirimleri**
-  (yalnız sahip ve yönetici; gönderen Gmail, 1–5 alıcı, uygulama şifresi, "Test E-postası Gönder"). Tasarım:
+- **E-posta (güvenlik planı Y1)**: ayarlar panelde, **Admin Paneli → Sunucu → Alarm E-postası**
+  (yalnız kurulumun yöneticisi; gönderen Gmail, 1–5 alıcı, uygulama şifresi, "Test E-postası Gönder"). Tasarım:
   - Panel doğruluk kaynağıdır: kiracı başına `tenant_settings` `alert-email` satırı; uygulama şifresi Data Protection
     ile şifreli (`MarketplaceHub.AlertEmail.v1`), tarayıcıya hiç dönmez (alan "Kayıtlı" + "Değiştir"), her kayıt ve
     test `audit_logs`'a yazılır (`ALERT_EMAIL_*`). Sunucu tek şirkete hizmet ettiği için host, en eski etkin kiracının
@@ -1926,7 +1926,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
   ekler. İç yeniden düzenleme için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değişikliklerini
   muaf tutar, dalın (ya da yayın treninin) başka bir commit'inin görünen değişikliği dosyada duruyorsa not yine gerekir; dalın geri aldığı değişiklik not istemez. Satırsız gönderilmiş bir commit'i
-  sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede tek liste olur ("Sürüm Notları" penceresi): `dist/owner/release-notes.json`; Caddy onu `no-store` ile ve ancak API oturumun kurulumun kendi çalışma alanına ait olduğunu söyledikten sonra verir (`forward_auth`, `GET /api/v1/release-notes/owner`); başka bir firma hiçbir notu okuyamaz, girişsiz okunan bir liste yoktur. Validate’in `image-edge` işi (`tests/ops/edge-owner-notes.sh`) derlenmiş imajda notların oturumsuz ya da başka bir firmanın oturumuyla okunamadığını sınar.
+  sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede tek liste olur ("Sürüm Notları" penceresi): `dist/owner/release-notes.json`; Caddy onu `no-store` ile ve ancak API oturumun kurulumun kendi çalışma alanındaki yöneticiye ait olduğunu söyledikten sonra verir (`forward_auth`, `GET /api/v1/release-notes/owner`); başka kimse, başka bir firma da, hiçbir notu okuyamaz, girişsiz okunan bir liste yoktur. Validate’in `image-edge` işi (`tests/ops/edge-owner-notes.sh`) derlenmiş imajda notların oturumsuz ya da başka bir firmanın oturumuyla okunamadığını sınar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.

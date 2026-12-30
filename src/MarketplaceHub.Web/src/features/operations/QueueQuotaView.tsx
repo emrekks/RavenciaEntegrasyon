@@ -31,16 +31,17 @@ import {
   laneLabel,
   laneTotals,
   latencySeconds, latencySourceLabel, latencyState, marketplaceTabs, queueWindowOptions, quotaPeakText, usagePercent, usageTone, windowSince,
-  type QueueWindow
+  type JobCount, type JobTypeMetric, type LaneMetric, type QueueWindow, type QuotaUsage
 } from './queue-quota'
 import { platformDisplayName } from '../../shared/platform-names'
+import '../../shared/view-tabs.css'
 import './queue-quota.css'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 
-// İşlem Takibi › Kuyruk ve Kota: how full the worker's lanes are (running jobs against their slots, what waits for a
-// slot), the jobs of the window by state and by type, and how much of each store's marketplace quota the last hour
-// used. Read-only; polled every 30 seconds while open.
+// Admin Paneli › Sunucu › Kuyruk ve Kota: how full the worker's lanes are (running jobs against their slots, what waits for
+// a slot), the jobs of the window by state and by type, and how much of each store's marketplace quota the last hour used.
+// Every firm's jobs count; what belongs to one firm names it. Read-only; polled every 30 seconds while open.
 const pollMs = 30_000
 // The Hata window loads on its first open (its own chunk), so the view stays light.
 const QueueFailuresDialog = lazyPage(() => import('./QueueFailuresDialog').then(module => ({ default: module.QueueFailuresDialog })))
@@ -62,18 +63,18 @@ function pair(p50: number | null | undefined, p95: number | null | undefined) {
   return p50 === null || p50 === undefined ? '—' : `${latencySeconds(p50)} / ${latencySeconds(p95)}`
 }
 
-export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => void } = {}) {
+export function QueueQuotaView() {
   const [hours, setHours] = useState<QueueWindow>('24')
   const [platformTab, setPlatformTab] = useState('ALL')
   const [quotaTab, setQuotaTab] = useState('ALL')
   const [laneTab, setLaneTab] = useState('ALL')
   const options = { placeholderData: keepPreviousData, refetchInterval: pollMs } as const
-  const lanes = useQuery({ queryKey: queryKeys.queueQuota('lanes', hours), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsLanes'>>(`/jobs/metrics/lanes?hours=${hours}`, { signal }), ...options })
-  const metrics = useQuery({ queryKey: queryKeys.queueQuota('metrics', hours), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetrics'>>(`/jobs/metrics?hours=${hours}`, { signal }), ...options })
-  const quota = useQuery({ queryKey: queryKeys.queueQuota('quota'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsQuota'>>('/jobs/metrics/quota', { signal }), ...options })
-  const latency = useQuery({ queryKey: queryKeys.queueQuota('order-latency'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsOrderLatency'>>('/jobs/metrics/order-latency', { signal }), ...options })
-  const counts = useQuery({ queryKey: queryKeys.queueQuota('counts', hours),
-    queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsCounts'>>(`/jobs/counts?dateFrom=${encodeURIComponent(windowSince(hours))}`, { signal }), ...options })
+  const lanes = useQuery({ queryKey: queryKeys.queueQuota('lanes', hours), queryFn: ({ signal }) => hubPoll<LaneMetric[]>(`/platform/queue/lanes?hours=${hours}`, { signal }), ...options })
+  const metrics = useQuery({ queryKey: queryKeys.queueQuota('types', hours), queryFn: ({ signal }) => hubPoll<JobTypeMetric[]>(`/platform/queue/types?hours=${hours}`, { signal }), ...options })
+  const quota = useQuery({ queryKey: queryKeys.queueQuota('quota'), queryFn: ({ signal }) => hubPoll<QuotaUsage[]>('/platform/queue/quota', { signal }), ...options })
+  const latency = useQuery({ queryKey: queryKeys.queueQuota('order-latency'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getPlatformQueueOrderLatency'>>('/platform/queue/order-latency', { signal }), ...options })
+  const counts = useQuery({ queryKey: queryKeys.queueQuota('states', hours),
+    queryFn: ({ signal }) => hubPoll<JobCount[]>(`/platform/queue/states?dateFrom=${encodeURIComponent(windowSince(hours))}`, { signal }), ...options })
   const refresh = () => { void lanes.refetch(); void metrics.refetch(); void quota.refetch(); void latency.refetch(); void counts.refetch() }
   const fetching = lanes.isFetching || metrics.isFetching || quota.isFetching || latency.isFetching || counts.isFetching
   const quotaRows = quota.data ?? []
@@ -96,14 +97,13 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
   const openFailures = (jobType: string) => { setFailuresOf(jobType); void metrics.refetch() }
 
   return <div className="qq">
-    <div className="jobs-reference-toolbar qq-toolbar">
+    <p className="qq-sub">Sayılar bütün firmaların işlerini kapsar.</p>
+    <div className="qq-toolbar">
       <div className="rr qq-window">
         <ChoiceField name="Ölçüm Aralığı" value={hours} options={queueWindowOptions} onChange={value => setHours(value as QueueWindow)} />
         <FieldHelp label="Ölçüm Aralığı">Çalışan ve bekleyen işler şu anı, deneme ve bekleme süreleri seçili aralığı gösterir.</FieldHelp>
       </div>
-      <div className="jobs-reference-toolbar-actions">
-        <button type="button" className={`jobs-reference-refresh${fetching ? ' is-busy' : ''}`} title="Yenile" aria-label="Kuyruk ve kota ölçümlerini yenile" onClick={refresh}><UiIcon name="refresh" size={16} /></button>
-      </div>
+      <button type="button" className={`qq-refresh${fetching ? ' is-busy' : ''}`} title="Yenile" aria-label="Kuyruk ve kota ölçümlerini yenile" onClick={refresh}><UiIcon name="refresh" size={16} /></button>
     </div>
 
     <div className="qq-cards" aria-label="Kuyruk özeti">
@@ -157,11 +157,12 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
               (
                 () => {
                   const state = laneWaitState(lane.waitStatus);
-                  return <span className={
+                  return <><span className={
                     `qq-wait is-${state.tone}`
                   }
                     title={
                     [
+                      lane.waitFirmName ? `En uzun bekleyen firma: ${lane.waitFirmName}` : '',
                       `Son 5 dk en uzun %5 bekleme: ${formatSeconds(lane.recentP95WaitSeconds)}`,
                       `Sıradaki en eski iş: ${formatSeconds(lane.oldestWaitSeconds)}`,
                       lane.alertSince ? `Uyarı ${formatDateTime(lane.alertSince)} tarihinden beri açık` : ''
@@ -169,7 +170,7 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
                   }>
                     <i aria-hidden="true" />
                     {state.label}
-                  </span>
+                  </span>{lane.waitFirmName && <small>{lane.waitFirmName}</small>}</>
                 }
               )()
             }
@@ -227,10 +228,11 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
         }))} />
         <div className="qq-table-scroll"><table className="qq-table">
           <thead><tr><th scope="col" className="qq-first">Kota</th><th scope="col" className="qq-usage-th">En Yoğun Dakika</th><th scope="col" className="is-num">Son 1 Saat</th><th scope="col" className="is-num">Ortalama</th></tr></thead>
-          <tbody>{shownQuota.map(row => <tr key={`${row.bucket}:${row.storeName}`}>
+          <tbody>{shownQuota.map(row => <tr key={`${row.bucket}:${row.firmName}:${row.storeName}`}>
             <td className="qq-first">
               <span className="qq-mark-line"><PlatformSquareMark code={row.platformCode} name={platformDisplayName(row.platformCode)} size="sm" /><strong>{row.label}</strong></span>
-              <small>{row.shared ? 'Tüm hesaplar ortak' : row.storeName}</small>
+              <small>{row.shared ? 'Bütün firmalar ortak kullanır' : row.storeName}</small>
+              {row.firmName && <small>{row.firmName}</small>}
             </td>
             <td className="qq-usage-cell"
               data-label="En Yoğun Dakika">
@@ -306,7 +308,7 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
         </tr>)}</tbody>
       </table></div></>}
     </section>
-    {failuresOf && <Suspense fallback={null}><QueueFailuresDialog jobType={failuresOf} hours={hours} onClose={() => setFailuresOf(null)} onOpenJob={onOpenJob} /></Suspense>}
+    {failuresOf && <Suspense fallback={null}><QueueFailuresDialog jobType={failuresOf} hours={hours} onClose={() => setFailuresOf(null)} /></Suspense>}
   </div>
 }
 

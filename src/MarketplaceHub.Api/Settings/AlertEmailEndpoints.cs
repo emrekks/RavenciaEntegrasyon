@@ -4,6 +4,7 @@ using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -50,7 +51,7 @@ public static class AlertEmailEndpoints
         return Versioned(http, view);
     }
 
-    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service, AlertRecipientNotice notice,
+    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service, AlertRecipientNotice notice, HostWorkspace host,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -67,11 +68,12 @@ public static class AlertEmailEndpoints
         var before = await SavedCredentialsAsync(service, tenant.TenantId, http.RequestAborted);
         // Read before the save: once the addresses have changed nothing may stand between them and the removed ones' notice.
         var workspace = await service.WorkspaceNameAsync(tenant.TenantId, http.RequestAborted);
+        var installation = await host.IsHostAsync(tenant.TenantId, http.RequestAborted);
         try
         {
             var result = await service.SaveAsync(tenant.TenantId, tenant.UserId, http.TraceIdentifier, request.SenderAddress, request.Recipients, request.AppPassword, expected, http.RequestAborted);
             if (result.Settings is not { } saved) return Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", result.Error ?? "Alarm e-postası ayarları geçersiz.", 400));
-            await notice.SendAsync(before, saved.Recipients, workspace, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı");
+            await notice.SendAsync(before, saved.Recipients, workspace, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı", installation);
             return Versioned(http, saved);
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception))

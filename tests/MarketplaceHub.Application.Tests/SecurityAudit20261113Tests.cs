@@ -44,7 +44,7 @@ public sealed class SecurityAudit20261113Tests
 
     [Theory]
     [InlineData("/orders/o1", "/orders/o1")]
-    [InlineData(" /settings?tab=offsite ", "/settings?tab=offsite")]
+    [InlineData(" /admin/sunucu?bolum=yedek ", "/admin/sunucu?bolum=yedek")]
     [InlineData("https://evil.example/x", null)]
     [InlineData("//evil.example", null)]
     [InlineData("/\\evil.example", null)]

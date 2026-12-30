@@ -73,6 +73,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 var entry = PanelFactoryResetInventory.Find(table)!;
                 long expected = entry.Action switch
                 {
+                    // The Admin Paneli's notice stays with its mark, push claim and push.
+                    PanelResetAction.Delete when table is "ops.panel_notifications" or "ops.panel_notification_user_states" or "ops.push_claims" or "ops.push_deliveries" => 1,
                     // The running reset with its attempt and the event that tells the panels.
                     PanelResetAction.Delete => table is "integration.jobs" or "integration.job_attempts" or "integration.outbox_events" ? 1 : 0,
                     // SEC-002: the audit log stays whole and gains the request's row and the run's row.
@@ -88,6 +90,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             Assert.All(tables.Where(x => x.StartsWith("dashboard.", StringComparison.Ordinal)), table => Assert.Equal(0, aAfter[table]));
 
             await using var verification = fixture.CreateContext();
+            Assert.Equal([$"{AdminNoticePolicy.BackupPrefix}destination:pf"], await verification.PanelNotifications.Where(x => x.TenantId == a.Tenant.Id).Select(x => x.ClientKey).ToListAsync());
             Assert.Equal(PanelJobTypes.FactoryReset, (await verification.IntegrationJobs.SingleAsync(x => x.TenantId == a.Tenant.Id)).JobType);
             Assert.Equal(100, (await verification.IntegrationJobs.SingleAsync(x => x.Id == jobId)).ProgressPercent);
             // SEC-002: the earlier trail stays; who asked for what and what the run removed, category by category, are added.
@@ -366,6 +369,21 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         var tag = new ProductTag { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = "Penye Bluz", NameKey = ProductTagNamePolicy.Key("Penye Bluz"), CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
         db.Set<ProductTag>().Add(tag);
         await db.SaveChangesAsync();
+        // The bell: a notice of the Admin Paneli (kept) beside an ordinary one (goes), each with a mark, a push claim and a push to a phone.
+        var user = PushTestData.NewUser();
+        db.Users.Add(user);
+        var owner = user.Id;
+        var phone = new PushDevice { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = owner, DeviceToken = $"{Guid.NewGuid():N}{Guid.NewGuid():N}", Environment = PushEnvironments.Sandbox, CreatedAt = fixture.Now, LastSeenAt = fixture.Now };
+        db.PushDevices.Add(phone);
+        foreach (var key in new[] { $"{AdminNoticePolicy.BackupPrefix}destination:pf", "n-pf" })
+        {
+            var notice = new PanelNotification { Id = Guid.CreateVersion7(), TenantId = tenantId, ClientKey = key, Severity = PanelNotificationSeverities.Info, Category = "ACCOUNT", Title = "Test", Message = "Test", CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+            db.PanelNotifications.Add(notice);
+            db.PanelNotificationUserStates.Add(new PanelNotificationUserState { TenantId = tenantId, NotificationId = notice.Id, UserId = owner, ReadAt = fixture.Now });
+            db.Set<PushClaim>().Add(new PushClaim { TenantId = tenantId, NotificationId = notice.Id, ClaimedAt = fixture.Now });
+            db.Set<PushDelivery>().Add(new PushDelivery { Id = Guid.CreateVersion7(), TenantId = tenantId, NotificationId = notice.Id, DeviceId = phone.Id, Kind = "test", Body = "Test", Href = "/", State = PushDeliveryStates.Sent, NextAttemptAt = fixture.Now, CreatedAt = fixture.Now });
+        }
+        await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt") SELECT p."TenantId", p."FamilyId", {tag.Id}, {fixture.Now} FROM catalog.products p WHERE p."Id" = {productId}""");
     }
 
@@ -373,6 +391,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests
     {
         await using var db = fixture.CreateContext();
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
+            DELETE FROM ops.panel_notifications WHERE "TenantId"={{tenantId}};
+            DELETE FROM iam.users WHERE "Id" IN (SELECT "UserId" FROM ops.push_devices WHERE "TenantId"={{tenantId}});
             DELETE FROM dashboard.snapshot WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.categories WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.brands WHERE "TenantId"={{tenantId}};

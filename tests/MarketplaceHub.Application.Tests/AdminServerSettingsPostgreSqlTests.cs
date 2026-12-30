@@ -25,6 +25,7 @@ public sealed class AdminServerSettingsPostgreSqlTests(ApiEndToEndFixture fixtur
     public async Task OnlyTheAdministratorInTheInstallationsWorkspaceReadsTheServersSettings_AndAFirmKeepsItsOwnAlarmMail()
     {
         await fixture.AsHostAsync();
+        await fixture.AsPlainOwnerAsync();
         var (owner, _, signIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
         using (owner)
         using (signIn)
@@ -93,8 +94,15 @@ public sealed class AdminServerSettingsPostgreSqlTests(ApiEndToEndFixture fixtur
             db.IntegrationJobs.Add(job);
             db.JobAttempts.Add(new JobAttempt
             {
-                Id = Guid.CreateVersion7(), TenantId = tenant, JobId = job.Id, AttemptNumber = 1, StartedAt = now.AddMinutes(-5), CompletedAt = now.AddMinutes(-4), Succeeded = false,
-                ErrorCode = "SOME_UNKNOWN_CODE", ErrorSummary = tenant == other.Id ? "SECRET-BUYER 5551112233" : "Kendi cümlem"
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant,
+                JobId = job.Id,
+                AttemptNumber = 1,
+                StartedAt = now.AddMinutes(-5),
+                CompletedAt = now.AddMinutes(-4),
+                Succeeded = false,
+                ErrorCode = "SOME_UNKNOWN_CODE",
+                ErrorSummary = tenant == other.Id ? "SECRET-BUYER 5551112233" : "Kendi cümlem"
             });
             await db.SaveChangesAsync();
             if (tenant == other.Id) otherJob = job.Id;

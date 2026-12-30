@@ -243,10 +243,10 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım). Bu düzenin geldiği
   deploy sırasında eski worker'ın gönderdiği bir kopyada `media-archive.manifest` yoksa drill bunu yazar, öbür dosyaları
   denetler ve geçer.
-- **Gönderilemeyen görsel:** setin kopyası başarılı sayılır; son hata Sistem Ayarları › Google Drive Yedeği'nde "Ürün görselleri
+- **Gönderilemeyen görsel:** setin kopyası başarılı sayılır; son hata Admin Paneli › Sunucu › Yedek'te "Ürün görselleri
   Drive'a gönderilemedi" satırında yazar ve sorunsuz geçen ilk gönderimde kalkar (`OffsiteBackupCopier.cs` › `SyncMediaAsync`).
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
-  saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
+  saklamasıyla silinene kadar kalır (Admin Paneli › Sunucu › Yedek'in gün/ay ayarı); sonra silinir.
 
 ### 3b. Tek firmanın verisini geri getir
 
@@ -309,11 +309,11 @@ aşağıdakiler olmadan pazaryeri kimlik bilgileri ve Data Protection ile koruna
 
 Emanet kuralı (dosyaları **bu repoya, sohbete ya da şifresiz bir yere koymayın**):
 
-1. Anahtar çifti panelde, Sistem Ayarları › Google Drive Yedeği › "Şifreleme Anahtarı Oluştur" ile sahibin tarayıcısında
+1. Anahtar çifti panelde, Admin Paneli › Sunucu › Yedek › "Şifreleme Anahtarı Oluştur" ile sahibin tarayıcısında
    üretilir; özel anahtar (`ravencia-yedek-anahtari.txt`) parola yöneticisinde ve sunucu dışında kalır, sunucu yalnız açık
    anahtarı bilir (panel ayarı; [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md) "Sunucu dışı yedek").
 2. Sahibin bilgisayarında (sunucuda `age` ve `backup_age_recipient.txt` kurulu olmasa da çalışır; arşiv SSH içinde
-   gelir, diske yalnız şifreli hali yazılır). `age1…` açık anahtarı panelde Sistem Ayarları › Google Drive Yedeği'nde
+   gelir, diske yalnız şifreli hali yazılır). `age1…` açık anahtarı panelde Admin Paneli › Sunucu › Yedek'te
    kayıtlı olandır (özel anahtarı `ravencia-yedek-anahtari.txt`):
    ```bash
    ssh ubuntu@<sunucu> 'cd <deploy checkout> && sudo tar -C deploy -czf - secrets' \
@@ -351,8 +351,8 @@ health watch `secrets-escrow.sh --check` ile emanet bayatsa uyarır. Doğrulama:
 Yılda bir kez yapın.
 
 Yedek setlerinin kendisi de sunucu dışına şifreli kopyalanır: worker en yeni doğrulanmış seti aynı açık anahtarla
-şifreleyip Google Drive'a yükler (`src/MarketplaceHub.Infrastructure/Backups/OffsiteBackupCopier.cs`; panel: Sistem Ayarları ›
-Google Drive Yedeği). `deploy/backup/offsite-copy.sh` (rclone) ikincil sunucu yoludur: `backup_age_recipient.txt` ve
+şifreleyip Google Drive'a yükler (`src/MarketplaceHub.Infrastructure/Backups/OffsiteBackupCopier.cs`; panel: Admin Paneli ›
+Sunucu › Yedek). `deploy/backup/offsite-copy.sh` (rclone) ikincil sunucu yoludur: `backup_age_recipient.txt` ve
 `backup_offsite_remote.txt` yoksa "not configured" yazıp hiçbir şey yapmaz. Kurulum ve geri açma: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md)
 "Sunucu dışı yedek". Sunucu kaybında geri yükleme için hem sunucu dışı set hem bu emanet gerekir.
 
@@ -372,8 +372,8 @@ Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 
 
 **Drive kopyası (zamanlı kısım, anahtarsız):** aynı tatbikat sonunda `deploy/backup/offsite-drill.sh record` çalışır.
 Sunucuda ne Google yetkisi (yenileme belirteci veritabanında şifreli, yalnız uygulama kullanır) ne de age **özel** anahtarı
-vardır; bu yüzden zamanlı kısım Drive'dan **indirmez ve çözmez**. Yaptığı: worker'ın yükleme kaydını (Sistem Ayarları ›
-Google Drive Yedeği durumu, salt okunur) okur; kopya kapalıysa, son başarılı yükleme 36 saatten eskiyse, uygulamanın alarm eşiği kadar (3) art arda hata ya
+vardır; bu yüzden zamanlı kısım Drive'dan **indirmez ve çözmez**. Yaptığı: worker'ın yükleme kaydını (Admin Paneli ›
+Sunucu › Yedek durumu, salt okunur) okur; kopya kapalıysa, son başarılı yükleme 36 saatten eskiyse, uygulamanın alarm eşiği kadar (3) art arda hata ya
 da geçersiz yetki varsa, kaydın boyutu/MD5'i yoksa ya da kopyadaki set burada yoksa veya sağlama toplamları tutmuyorsa
 tatbikat başarısız olur (alarm gelir). Başarılı satır `Off-site record check passed: set=... NOT tested: download from
 Drive and decryption ...` der: indirme ve çözme bu satırla kanıtlanmış **değildir**.
@@ -406,7 +406,7 @@ Drive and decryption ...` der: indirme ve çözme bu satırla kanıtlanmış **d
    Beklenen son satır: `Off-site restore drill passed: set=... decrypted=yes checksums=ok restore=ok`.
 4. Ne çıkarsa çıksın anahtarı ve kopyayı silin: `shred -u /dev/shm/anahtar.txt && rm -f /dev/shm/*.tar.age`.
 Başarısızlık "wrong key or a damaged copy", "does not match the worker's upload record" ya da bir sağlama hatası
-diyorsa Drive kopyasına güvenilemez: Sistem Ayarları › Google Drive Yedeği'nde **Şimdi Gönder** ile yeni kopya alın ve
+diyorsa Drive kopyasına güvenilemez: Admin Paneli › Sunucu › Yedek'te **Şimdi Gönder** ile yeni kopya alın ve
 adımı yeni kopyayla tekrarlayın; yine başarısızsa age açık anahtarının sizdeki özel anahtarla eşleştiğini kontrol edin.
 
 **22 Aralık 2026 notu (sunucusuz, Docker'sız varyant; yukarıdaki sunucu adımlarının yerine geçmez):** set `20261221T225322Z`
@@ -656,7 +656,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   `wal-delta` klasörünün TAMAMI ister (aşağıdaki "Sunucu dışı WAL tatbikatı" adımları); klasör eksikse tatbikat "WAL gap" ile durur,
   klasör hiç yoksa kurtarma yalnız tabanın kendi durma noktasına (02:30 UTC dolayı) varır. Yalnız EN YENİ set artıklarla tam zincir kurar:
   eski setler (yedi günlük pencerede) taban anına ya da dökümüne döner, çünkü eski tabanları aşan artıklar Drive'dan yeni set gidince silinir.
-  Saklama 14 günden 7 güne indi (kod varsayılanı `DefaultKeepDays = 7`; canlı değer panelde saklı, Sistem Ayarları › Google Drive Yedeği › Günlük
+  Saklama 14 günden 7 güne indi (kod varsayılanı `DefaultKeepDays = 7`; canlı değer panelde saklı, Admin Paneli › Sunucu › Yedek › Günlük
   Saklama); ayların ilk kopyaları (12 ay) ve en yeni kopya her zaman kalır, silme yalnız her iki kuralın da dışındakileri alır.
 - **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
@@ -727,7 +727,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   `driveQuotaCheckedAt`); boş alan bir sonraki kopyanın payından azsa aynı bildirim ("gece tam yedeği yaklaşık … istiyor") ve
   healthwatch alarmı ("Google Drive'da … MB boş yer kaldı, sonraki yedek için yaklaşık … MB gerekiyor") çıkar: anahtar kapalıyken de.
   Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
-  (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
+  (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Yedek sayfasının durum kartı bugün kotayı göstermez (Son Gönderim, Set ve
   Boyut, Sonraki Gönderim, Drive'daki Kopya). **Açılış anındaki rakamlar (20 Aralık 2026 21:02 UTC okuması, salt okunur):** sınır
   15 GiB (16 106 127 360 bayt), kullanım 12 505 117 760 bayt (çöp 0), boş ~3,35 GiB; son kopya 1 889 870 504 bayt, pay (+%10)
   2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
