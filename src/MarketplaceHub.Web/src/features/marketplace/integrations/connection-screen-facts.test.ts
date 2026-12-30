@@ -20,8 +20,9 @@ const oldScreenBranches = (code: string) => {
     createStoreHelp: code === 'PAZARAMA' ? 'Panelde bağlantıyı ayırt etmek için kullanılır; Pazarama API’si mağaza adını doğrulamaz.'
       : code === 'PTTAVM' ? 'PttAVM satıcı paneli › Hesap Yönetimi › Entegrasyon Bilgileri ekranındaki Mağaza ID. Yalnız rakam; PttAVM’nin test ortamı yok, bağlantı canlı mağazaya kurulur.'
       : code === 'N11' ? 'N11’de görünen mağaza adını yazın. Bağlantı testi API anahtarının bu mağazaya ait olduğunu kontrol eder.' : code === 'SHOPIFY' ? 'Mağaza kısa adı veya tam myshopify.com adresi kullanılabilir.'
-      : code === 'HEPSIBURADA' ? 'Hepsiburada Entegratör Bilgileri ekranındaki mağaza ID’yi girin. SIT ve canlı bağlantılar için ayrı kayıt oluşturun.' : undefined,
-    createStoreDescribedBy: ['PAZARAMA', 'PTTAVM', 'N11', 'SHOPIFY', 'HEPSIBURADA'].includes(code) ? 'im-help-store' : undefined,
+      : code === 'HEPSIBURADA' ? 'Hepsiburada Entegratör Bilgileri ekranındaki mağaza ID’yi girin. SIT ve canlı bağlantılar için ayrı kayıt oluşturun.'
+      : code === 'TRENDYOL' ? 'Trendyol satıcı panelinde Hesap Bilgilerim → Entegrasyon Bilgileri ekranındaki Satıcı ID. API Key ve API Secret aynı ekrandadır; onları sonraki adımda girersiniz.' : undefined,
+    createStoreDescribedBy: ['TRENDYOL', 'PAZARAMA', 'PTTAVM', 'N11', 'SHOPIFY', 'HEPSIBURADA'].includes(code) ? 'im-help-store' : undefined,
     createStorePlaceholder: code === 'TRENDYOL' ? 'Mağaza ID' : code === 'SHOPIFY' ? 'magazaniz.myshopify.com' : code === 'HEPSIBURADA' ? 'Mağaza ID' : code === 'N11' ? 'N11’deki mağaza adınız'
       : code === 'PAZARAMA' ? 'Pazarama’daki mağaza adınız' : code === 'PTTAVM' ? 'Örn. 123456' : 'Firma Adı - Mağaza Adı',
     createStoreNumeric: code === 'PTTAVM' || code === 'TRENDYOL',

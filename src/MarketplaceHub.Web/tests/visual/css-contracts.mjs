@@ -425,7 +425,7 @@ const contracts = [
           seen.add(kind)
           looks.add([style.backgroundColor, style.boxShadow, style.borderLeftWidth, title.fontSize, title.fontWeight, title.color, text.fontSize, text.color, Math.round(item.getBoundingClientRect().height)].join(' '))
           if (style.boxShadow !== 'none' || style.opacity !== '1') found.push(`satırda kenar ya da opacity var (${style.boxShadow}, ${style.opacity})`)
-          if (getComputedStyle(badge).backgroundColor !== token({ problem: 'danger', order: 'info', info: 'accent' }[kind])) found.push(`${kind} işaretinin rengi belirteci değil`)
+          if (getComputedStyle(badge).color !== token(kind === 'problem' ? 'danger' : 'muted') || getComputedStyle(badge).backgroundColor !== token('surface')) found.push(`${kind} işaretinin rengi belirteci değil`)
           if (title.color !== token(read ? 'muted' : 'ink') || title.fontWeight !== (read ? '500' : '600')) found.push(`${read ? 'okunmuş' : 'okunmamış'} başlık ${title.fontWeight} ${title.color}`)
           if (text.color !== token(read ? 'subtle' : 'muted')) found.push(`${read ? 'okunmuş' : 'okunmamış'} metin ${text.color}`)
         }

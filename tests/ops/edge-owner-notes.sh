@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The built edge image sends the owner's release notes (/owner/release-notes.json) only after the API let the session through, whatever way
-# the address is written, and serves the ones for everyone without asking (Validate's image-edge job; needs Docker):
+# The built edge image sends the release notes (/owner/release-notes.json) only after the API let the session through, whatever way the
+# address is written, and holds no other list of them (Validate's image-edge job; needs Docker):
 #   bash tests/ops/edge-owner-notes.sh <image>
 # The image runs with its own Caddyfile; a second site beside it stands for the API: 204 for the owner's cookie, 403 for any other session,
 # 401 without one. EDGE_CADDY=<caddy binary> EDGE_ROOT=<folder served as /srv> runs the checkout's Caddyfile without Docker instead.
@@ -69,6 +69,6 @@ for path in /Owner/release-notes.json //owner/release-notes.json /./owner/releas
   status_of "$path" > "$work/status"
   check "$path without a session shows no note ($(cat "$work/status"))" not_a_list
 done
-check "the notes for everyone need no session" test "$(status_of /release-notes.json)" = 200
-check "and are a list" is_list
-check "the old address of every note holds none" test "$(status_of /release-notes-all.json; is_list && echo list)" = 200
+for path in /release-notes.json /release-notes-all.json; do
+  check "$path, an old address of the notes, holds none" test "$(status_of "$path"; is_list && echo list)" = 200
+done

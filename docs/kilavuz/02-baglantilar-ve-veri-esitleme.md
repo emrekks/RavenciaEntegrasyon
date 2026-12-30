@@ -8,7 +8,8 @@ _Son doğrulama: 10 Aralık 2026._
 **Yeni Bağlantı penceresi** (Entegrasyonlar › Ekle): platform kartı seçilir, alanlar platforma göre değişir
 (`IntegrationPages.tsx` › `IntegrationsPage`; sunucu doğrulaması `MarketplaceConnectionService.cs` › `CreateAsync`).
 Pencerede yalnız Shopify, Hepsiburada, N11, Pazarama ve PttAVM kimlik bilgisi sorulur; Trendyol ve E-Faturam kimlik
-bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
+bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir. Bağlantı oluşunca penceresi
+kendiliğinden açılır: formda kimlik bilgisi alınmayan bağlantıda (Trendyol, E-Faturam) bu sekmede, ötekilerde Genel Bakış'ta.
 
 | Platform | Ad alanı | Mağaza alanı | Kimlik bilgisi | Ortam |
 |---|---|---|---|---|

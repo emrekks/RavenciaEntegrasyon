@@ -1,7 +1,6 @@
 Kategori: Faturalar
 Tür: Düzeltme
 Başlık: Toplu Fatura Bildiriminde Fatura Tarihi
-Kime: Herkes
 
 Toplu fatura bildiriminde "Kesim Zamanı" yerine "Fatura Tarihi" yazar.
 

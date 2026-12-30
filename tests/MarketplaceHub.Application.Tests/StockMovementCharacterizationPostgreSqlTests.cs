@@ -203,21 +203,26 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
             RemoteCatalogVariant Remote(decimal stock) => new("sm-ext", "SM-CATALOG", null, null, new Dictionary<string, string>(), false, null, null, null, stock, "TRY", "{}");
             await UpsertCatalogAsync(seed, seed.VariantId, Remote(9m));
             await UpsertCatalogAsync(seed, seed.VariantId, Remote(9m));
-            Guid newVariantId;
+            Guid newVariantId, emptyVariantId;
             await using (var db = fixture.CreateContext())
             {
                 var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "SM-CATALOG-2", SkuNormalized = "SM-CATALOG-2", OptionSignature = "Beden=2", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
                 db.ProductVariants.Add(variant);
                 await db.SaveChangesAsync();
-                newVariantId = variant.Id;
+                var empty = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "SM-CATALOG-3", SkuNormalized = "SM-CATALOG-3", OptionSignature = "Beden=3", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+                db.ProductVariants.Add(empty);
+                await db.SaveChangesAsync();
+                (newVariantId, emptyVariantId) = (variant.Id, empty.Id);
             }
             await UpsertCatalogAsync(seed, newVariantId, Remote(3m));
+            await UpsertCatalogAsync(seed, emptyVariantId, Remote(0m));
 
             await using var verify = fixture.CreateContext();
             var item = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId);
             Assert.Equal((9m, 0m, 9m, 2L, 2L), (item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.Version));
             var opening = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == newVariantId);
             Assert.Equal((3m, 3m, 1L, 1L), (opening.OnHand, opening.Available, opening.ProjectionVersion, opening.Version));
+            var emptyId = await verify.InventoryItems.Where(x => x.VariantId == emptyVariantId).Select(x => x.Id).SingleAsync();
             var c = seed.ConnectionId.ToString("N");
             var rows = (await verify.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.MovementType != OrderInventoryStockPolicy.ShortfallMovementType).ToListAsync())
                 .Select(row => $"{row.MovementType}|{row.QuantityDelta.ToString("0.####", CultureInfo.InvariantCulture)}|{row.SourceType}|{row.SourceId}|{row.SourceEventId}|{row.IdempotencyKey}|{row.CorrelationId}")
@@ -226,6 +231,7 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
             {
                 $"{MarketplaceStockImportPolicy.MovementType}|5|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-stock:{c}:{seed.ItemId:N}:v2|catalog-stock:{c}:{seed.ItemId:N}:v2|catalog-import:{c}",
                 $"{ProductActivityTypes.ImportOpening}|3|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-opening:{c}:{opening.Id:N}|catalog-opening:{c}:{opening.Id:N}|catalog-import:{c}",
+                $"{MarketplaceStockImportPolicy.EmptyOpeningMovementType}|0|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-opening:{c}:{emptyId:N}|catalog-opening:{c}:{emptyId:N}|catalog-import:{c}",
             }.Order(StringComparer.Ordinal), rows);
         }
         finally
@@ -360,14 +366,46 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
         await db.SaveChangesAsync();
     }
 
-    private async Task UpsertCatalogAsync(Seed seed, Guid variantId, RemoteCatalogVariant remote)
+    private async Task UpsertCatalogAsync(Seed seed, Guid variantId, RemoteCatalogVariant remote, DateTimeOffset? readAt = null, bool observeOnly = false)
     {
         await using var db = fixture.CreateContext();
         var variant = await db.ProductVariants.SingleAsync(x => x.Id == variantId);
         var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
         var upsert = typeof(CatalogImportService).GetMethod("UpsertCatalogOfferAndInventory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        await (Task)upsert.Invoke(processor.CatalogImport, [seed.TenantId, seed.ConnectionId, variant, remote, null, DateTimeOffset.UtcNow, CancellationToken.None, false, false, true, true, false])!;
+        processor.CatalogImport.Run.CatalogStockReadAt = readAt;
+        await (Task)upsert.Invoke(processor.CatalogImport, [seed.TenantId, seed.ConnectionId, variant, remote, null, DateTimeOffset.UtcNow, CancellationToken.None, false, observeOnly, true, !observeOnly, false])!;
         await db.SaveChangesAsync();
+    }
+
+    // The opening is dated when the store was read, not when the row is written (OpeningStockOrderPolicy compares orders with it),
+    // also for a card that opens with 0: the store's number is 0, or a store whose number is only looked at names one.
+    [PostgreSqlTheory]
+    [InlineData(3, false, "IMPORT_OPENING", 3)]
+    [InlineData(0, false, "IMPORT_OPENING_EMPTY", 0)]
+    [InlineData(3, true, "IMPORT_OPENING_EMPTY", 0)]
+    public async Task CatalogStock_DatesTheOpeningWhenTheStoreWasRead(int remote, bool observeOnly, string movementType, int onHand)
+    {
+        var seed = await SeedAsync("sm-opening-read", onHand: 4m);
+        try
+        {
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "SM-READ-VARIANT", SkuNormalized = "SM-READ-VARIANT", OptionSignature = "Beden=2", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+            await using (var db = fixture.CreateContext())
+            {
+                db.ProductVariants.Add(variant);
+                await db.SaveChangesAsync();
+            }
+            var readAt = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).AddHours(-1);
+            await UpsertCatalogAsync(seed, variant.Id, new("sm-ext", "SM-READ-VARIANT", null, null, new Dictionary<string, string>(), false, null, null, null, remote, "TRY", "{}"), readAt, observeOnly);
+            await using var verify = fixture.CreateContext();
+            var item = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == variant.Id);
+            var row = await verify.StockLedgerEntries.AsNoTracking().SingleAsync(x => x.InventoryItemId == item.Id);
+            Assert.Equal((onHand, movementType, onHand, readAt), (item.OnHand, row.MovementType, row.QuantityDelta, row.OccurredAt));
+            Assert.True(row.RecordedAt > readAt);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
     }
 
     // The stock movements of the seed item, without the shortfall marker the seed wrote.
