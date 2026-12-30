@@ -1,7 +1,6 @@
 Kategori: Genel
 Tür: İyileştirme
 Başlık: Bildirim İkonları Panelin Temasında
-Kime: Herkes
 
 Bildirimlerdeki ikonlar menü ve İşlem Takibi'ndekilerle aynı oldu.
 
