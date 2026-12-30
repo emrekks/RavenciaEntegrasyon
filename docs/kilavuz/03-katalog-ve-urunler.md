@@ -883,7 +883,14 @@ eşler; Shopify dışındaki her pazaryerinde):
   `ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
   `CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`; `PanelBrandByName.cs` › `ReopenAsync`).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
-  değerleri panel değeri olarak eklenmez.
+  değerleri panel değeri olarak eklenmez (tek istisna aşağıdaki Web Color maddesi).
+  - **Web Color**: rengin Web Color eşlemesi, listede aynı adlı değeri ya da bilinen karşılığı yoksa çekim Trendyol ilanının kendi Web
+    Color'ını okur ve kartın **Web Color** alanına yazar; uyarı yazılmaz, varyantın açık uyarısı kapanır. Renge eşleme eklenmez: aynı adlı
+    renk iki üründe iki ayrı Web Color taşıyabilir. Yalnız boş alan dolar; dolu alan ve var olan eşleme olduğu gibi kalır. İlan Web Color
+    söylemiyorsa, bedenleri ayrı değer söylüyorsa, kartta başka renkte varyant da varsa ya da renk aynı kategoride başka bir mağazada eşliyse
+    alan boş kalır, uyarı durur. O Web Color adında panel değeri yoksa panelin Renk değerlerine eklenir ve aynı adlı Web Color'a
+    eşlenir; sahibin kaldırdığı değer yalnız **Mevcut Ürün Bilgilerini Güncelle** işaretli çekimde geri açılır. Daha önce uyarıyla çekilmiş kart,
+    ilanı değişmemiş olsa da ilanı okuyan sonraki çekimde dolar; bu, panelde yapılmış değişiklik sayılmaz (`ListingWebColor.cs` › `ListingWebColor`).
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
     eşlemenin tarihini yenilemez; gönderilen değer sahibin seçtiği kalır (`CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`).
   - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`); çekilen varyantın

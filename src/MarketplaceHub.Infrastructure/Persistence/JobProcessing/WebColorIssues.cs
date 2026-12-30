@@ -20,12 +20,22 @@ internal sealed class WebColorIssues
     // The open keys, read once for the run: a listing without a warning costs no query.
     private HashSet<string>? open;
 
-    // The import wrote the variant's Web Color: what it warned of the variant before, under this or an earlier colour, is over.
-    public async Task ResolveOfVariantAsync(AppDbContext db, Guid tenantId, Guid productId, Guid variantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
+    private async Task<HashSet<string>> OpenAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         open ??= (await db.OperationalIssues.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && Codes.Contains(x.Code))
             .Select(x => x.DedupeKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+
+    // Whether a colour of the card was found without a Web Color match before this run.
+    public async Task<bool> IsWarnedAsync(AppDbContext db, Guid tenantId, Guid productId, CancellationToken cancellationToken)
+    {
+        var prefix = $"{MappingPrefix}{productId}:";
+        return (await OpenAsync(db, tenantId, cancellationToken)).Any(key => key.StartsWith(prefix, StringComparison.Ordinal));
+    }
+
+    // The import wrote the variant's Web Color: what it warned of the variant before, under this or an earlier colour, is over.
+    public async Task ResolveOfVariantAsync(AppDbContext db, Guid tenantId, Guid productId, Guid variantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var open = await OpenAsync(db, tenantId, cancellationToken);
         if (open.Count == 0) return;
         string[] prefixes = [$"{MappingPrefix}{productId}:{variantId}:", $"{ValuePrefix}{productId}:{variantId}:"];
         foreach (var key in open.Where(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))).ToList())

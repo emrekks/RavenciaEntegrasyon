@@ -522,7 +522,9 @@ internal sealed partial class CatalogAttributeService
         var webColorExternalId = await ResolveWebColorExternalIdAsync(tenantId, connectionId, categoryContext, webColor, localColorValue, cancellationToken);
         if (string.IsNullOrWhiteSpace(webColorExternalId))
         {
-            await RecordIssue(tenantId, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
+            // The card's own Web Color, the owner's or its listing's (ListingWebColor), is what a send takes: nothing is missing.
+            if (product.TrendyolWebColorValueId is not null) await webColorIssues.ResolveOfVariantAsync(db, tenantId, product.Id, variant.Id, timeProvider.GetUtcNow(), cancellationToken);
+            else await RecordIssue(tenantId, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
                 WebColorIssues.MappingRequiredCode,
                 $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
@@ -556,7 +558,23 @@ internal sealed partial class CatalogAttributeService
         }
     }
 
-    private async Task<string?> ResolveWebColorExternalIdAsync(
+    // Several mappings may exist for one colour; the latest verified one that is still a valid
+    // Web Color value wins (the same rule the publication composer uses).
+    internal async Task<AttributeValueMapping?> NewestWebColorMappingAsync(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute webColor, Guid localValueId, CancellationToken cancellationToken)
+    {
+        var valueScope = $"{categoryContext.ExternalCategoryId}/{webColor.Remote.ExternalId}";
+        return db.AttributeValueMappings.Local
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localValueId && x.ScopeExternalId == valueScope && x.Status == "VERIFIED")
+            .Concat(await db.AttributeValueMappings.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localValueId && x.ScopeExternalId == valueScope && x.Status == "VERIFIED")
+                .ToListAsync(cancellationToken))
+            .Where(candidate => webColor.Values.Any(value => value.ExternalId == candidate.ExternalId))
+            .OrderByDescending(candidate => candidate.VerifiedAt ?? DateTimeOffset.MinValue)
+            .ThenByDescending(candidate => candidate.Id)
+            .FirstOrDefault();
+    }
+
+    internal async Task<string?> ResolveWebColorExternalIdAsync(
         Guid tenantId,
         Guid connectionId,
         CategoryAttributeContext categoryContext,
@@ -564,19 +582,7 @@ internal sealed partial class CatalogAttributeService
         AttributeValue localColorValue,
         CancellationToken cancellationToken)
     {
-        var valueScope = $"{categoryContext.ExternalCategoryId}/{webColor.Remote.ExternalId}";
-        // Several mappings may exist for one colour; the latest verified one that is still a valid
-        // Web Color value wins (the same rule the publication composer uses).
-        var mapping = db.AttributeValueMappings.Local
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localColorValue.Id && x.ScopeExternalId == valueScope && x.Status == "VERIFIED")
-            .Concat(await db.AttributeValueMappings.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localColorValue.Id && x.ScopeExternalId == valueScope && x.Status == "VERIFIED")
-                .ToListAsync(cancellationToken))
-            .Where(candidate => webColor.Values.Any(value => value.ExternalId == candidate.ExternalId))
-            .OrderByDescending(candidate => candidate.VerifiedAt ?? DateTimeOffset.MinValue)
-            .ThenByDescending(candidate => candidate.Id)
-            .FirstOrDefault();
-        if (mapping is not null) return mapping.ExternalId;
+        if (await NewestWebColorMappingAsync(tenantId, connectionId, categoryContext, webColor, localColorValue.Id, cancellationToken) is { } mapping) return mapping.ExternalId;
 
         var exact = webColor.Values.FirstOrDefault(value => NormalizeCatalogKey(value.Name, 320) == NormalizeCatalogKey(localColorValue.Value, 320));
         if (exact is not null) return exact.ExternalId;
