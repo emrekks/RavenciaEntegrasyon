@@ -55168,6 +55168,13 @@
                 "$ref": "#/components/schemas/ReportCostShareView"
               }
             ]
+          },
+          "typedOrders": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -56487,6 +56494,13 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "typedOrders": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -60516,7 +60530,8 @@
       "StoreCostFiguresItemView": {
         "required": [
           "connectionId",
-          "platformCode"
+          "platformCode",
+          "onlyStore"
         ],
         "type": "object",
         "properties": {
@@ -60554,6 +60569,9 @@
               "number"
             ],
             "format": "double"
+          },
+          "onlyStore": {
+            "type": "boolean"
           }
         }
       },

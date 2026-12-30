@@ -119,8 +119,8 @@ public static partial class MarketplaceEndpoints
         api.MapPut("/connections/{id:guid}/cost-figures", async (Guid id, StoreCostFiguresCommand command, HttpContext http, StoreCostFiguresService figures) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            // Without If-Match the page saw nothing saved yet; the service refuses it once something is.
-            var expected = OptionalIfMatch(http, out var malformed);
+            // Without If-Match, or with the "v0" the GET answered, the page saw nothing saved yet; the service refuses it once something is.
+            var expected = OptionalIfMatch(http, out var malformed, unsaved: true);
             if (malformed is not null) return malformed;
             return WithEtag(http, await figures.SaveAsync(tenant.TenantId, tenant.UserId, id, expected, command, http.TraceIdentifier, http.RequestAborted), x => x.Version);
         }).RequireGate(ApiGate.Elevated).Idempotent("sets the store's cost figures to the values sent").Produces<StoreCostFiguresView>().IfMatch(required: false);

@@ -68,7 +68,7 @@ public sealed record CommissionTariffRowView(
 public sealed record UnitProfitCostsView(decimal Cost, decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal NetVat, decimal VatRate);
 
 // One band as a price the seller can pick (CommissionTariffBands.TargetPrice), its commission and the profit the price
-// leaves after the commission and Costs (null without a cost or the product's VAT rate).
+// leaves after the commission and Costs (null without a cost, the product's VAT rate or a known cargo).
 // RecommendedTier: the band that leaves the most.
 public sealed record CommissionChoiceView(int Tier, decimal Price, decimal Rate, decimal Commission, decimal? Remaining, UnitProfitCostsView? Costs = null);
 

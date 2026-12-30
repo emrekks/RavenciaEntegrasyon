@@ -599,7 +599,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         var ids = variants.Select(x => x.Id).ToArray();
         var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, ids, cancellationToken);
         var own = await OwnStoreCosts.ForStoreAsync(db, tenantId, connectionId, cancellationToken);
-        var cargo = own.TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder);
+        var cargo = await own.TrendyolCargoAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken);
         var byBarcode = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         var bySku = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         foreach (var variant in variants)

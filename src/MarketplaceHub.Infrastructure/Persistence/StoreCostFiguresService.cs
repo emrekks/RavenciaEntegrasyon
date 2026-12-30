@@ -26,7 +26,8 @@ public sealed class StoreCostFiguresService(AppDbContext db, ConnectionAuditTrai
                           where figures.TenantId == tenantId && connection.Status != ConnectionStatus.Deleted
                               && (figures.CommissionRate != null || figures.Cargo != null || figures.ServiceFee != null || figures.ServiceFeeRate != null || figures.PaysReturnCargo != null)
                           orderby connection.PlatformCode, connection.DisplayName, connection.Id
-                          select new StoreCostFiguresItemView(connection.Id, connection.PlatformCode, figures.CommissionRate, figures.Cargo, figures.ServiceFee, figures.ServiceFeeRate))
+                          select new StoreCostFiguresItemView(connection.Id, connection.PlatformCode, figures.CommissionRate, figures.Cargo, figures.ServiceFee, figures.ServiceFeeRate,
+                              !db.PlatformConnections.Any(other => other.TenantId == tenantId && other.PlatformCode == connection.PlatformCode && other.Id != connection.Id && other.Status != ConnectionStatus.Deleted)))
             .ToListAsync(cancellationToken);
         return new(rows);
     }
@@ -62,8 +63,8 @@ public sealed class StoreCostFiguresService(AppDbContext db, ConnectionAuditTrai
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || TenantSettingStore.IsUniqueViolation(exception))
         {
             // Two first saves at once both insert, and two saves of one version both pass the check above: the loser is told so. Its rows
-            // must not be saved again by whatever saves on this context next (the idempotency record).
-            foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.Entity is StoreCostFigures or AuditLog).ToList()) entry.State = EntityState.Detached;
+            // must not be saved again by whatever saves on this context next (the idempotency record), its change event neither.
+            foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.Entity is StoreCostFigures or AuditLog or IntegrationOutboxEvent).ToList()) entry.State = EntityState.Detached;
             return MarketplaceConnectionService.Precondition<StoreCostFiguresView>(expectedVersion ?? 0);
         }
         reports?.Forget(tenantId);
@@ -89,7 +90,8 @@ public sealed class StoreCostFiguresService(AppDbContext db, ConnectionAuditTrai
         if (OwnStoreCosts.LearnsCargo(platformCode))
         {
             var learned = (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder;
-            return new(rate, MoneyRounding.Round(OwnStoreCosts.None.TrendyolCargo(learned)), learned is not null, ReportCosts.PlatformServiceFeePerOrder, null);
+            var cargo = OwnStoreCosts.None.TrendyolCargo(learned, learned is null && await OwnStoreCosts.NeverBilledCargoAsync(db, tenantId, connectionId, cancellationToken));
+            return new(rate, cargo is { } amount ? MoneyRounding.Round(amount) : null, learned is not null, ReportCosts.PlatformServiceFeePerOrder, null);
         }
         var (perOrder, ofSale) = ReportPlatformCosts.ServiceFee(platformCode);
         return new(rate, null, false, ofSale > 0m ? null : MoneyRounding.Round(perOrder), ofSale > 0m ? PercentRounding.Percent(ofSale * 100m) : null);

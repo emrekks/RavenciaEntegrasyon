@@ -28,30 +28,29 @@ internal static class OwnStoreCostTexts
     public static string TrendyolCargo(OwnStoreCosts own, decimal? learned) =>
         own.Cargo is not null ? $"{TypedCargo}; fatura kesilince kesin tutar yansır"
         : learned is not null ? "Mağazanın güncel kargo tarifesinden; fatura kesilince kesin tutar yansır"
-        : $"Mağazada son 60 günde faturalanmış kargo yok; başlangıç tutarı {Amount(OwnStoreCosts.StartingTrendyolCargo)} sayıldı, fatura kesilince kesin tutar yansır";
+        : $"Mağazaya henüz kargo faturası gelmedi; başlangıç tutarı {Amount(OwnStoreCosts.StartingTrendyolCargo)} sayıldı, fatura kesilince kesin tutar yansır";
 
     // What a Trendyol order's typed service fee counted.
     public static string TrendyolFee(decimal fee, int packages, bool abroad) =>
         (packages == 1 ? $"Mağazanın girdiği tutar: {Amount(fee)}" : $"{packages} paket, paket başına mağazanın girdiği tutar: {Amount(fee)}") + (abroad ? " ve satışın %6'sı" : "");
 
-    // How the report's note says the Trendyol cargo not billed yet was estimated: store by store typed, learned or the starting amount.
-    public static string TrendyolCargoBasis(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact>? orders)
+    // How the report's note says the Trendyol cargo not billed yet was estimated, over the stores that wait for a cargo invoice in the
+    // period and have an amount: typed, learned or the starting one. average, sampleOrders: the report's own cargo tariff.
+    public static string TrendyolCargoBasis(ReportInput input, IReadOnlyList<Guid> waiting, decimal? average, int sampleOrders)
     {
-        var sold = (orders?.Where(order => order.Currency == "TRY" && (order.Amount > 0 || order.Back > 0)).Select(order => order.Order.ConnectionId) ?? input.Orders.Select(order => order.ConnectionId))
-            .Distinct().Where(store => input.Channels.TryGetValue(store, out var channel) && OwnStoreCosts.LearnsCargo(channel.PlatformCode) && ReportCosts.StoreRead(input.Finance, store)).ToList();
-        var typed = sold.Select(store => input.Own(store).Cargo).OfType<decimal>().Distinct().Order().ToList();
-        var untyped = sold.Where(store => input.Own(store).Cargo is null).ToList();
-        var samples = untyped.Select(store => input.Finance!.CargoSamples.GetValueOrDefault(store)).OfType<ReportCargoSample>().Where(sample => sample.Orders > 0).ToList();
+        string Tariff(decimal usual, int orders) => $"mağazanın güncel kargo tarifesiyle ({Amount(usual)}: dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün "
+            + $"{orders.ToString("N0", Turkish)} faturalı siparişinde en sık kesilen tutar)";
+        var typed = waiting.Select(store => input.Own(store).Cargo).OfType<decimal>().Distinct().Order().ToList();
+        var untyped = waiting.Where(store => input.Own(store).Cargo is null).ToList();
+        var samples = untyped.Select(store => input.Finance?.CargoSamples.GetValueOrDefault(store)).OfType<ReportCargoSample>().Where(sample => sample.Orders > 0).ToList();
+        var starts = untyped.Any(store => input.Finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder is null);
+        // Nothing but tariffs: the report's own average.
+        if (typed.Count == 0 && !starts && average is { } usualOfAll) return Tariff(usualOfAll, sampleOrders);
         var billed = samples.Sum(sample => sample.Orders);
         var parts = new List<string>();
-        if (billed > 0)
-        {
-            var usual = Amount(MoneyRounding.Round(samples.Sum(sample => sample.Amount) / billed));
-            parts.Add($"mağazanın güncel kargo tarifesiyle ({usual}: dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün "
-                + $"{billed.ToString("N0", Turkish)} faturalı siparişinde en sık kesilen tutar)");
-        }
+        if (billed > 0) parts.Add(Tariff(MoneyRounding.Round(samples.Sum(sample => sample.Amount) / billed), billed));
         if (typed.Count > 0) parts.Add($"mağazanın girdiği kargo tutarıyla ({string.Join(", ", typed.Select(Amount))})");
-        if (samples.Count < untyped.Count) parts.Add($"{Amount(OwnStoreCosts.StartingTrendyolCargo)} başlangıç tutarıyla (mağazada son 60 günde faturalanmış kargo yok)");
+        if (starts) parts.Add($"{Amount(OwnStoreCosts.StartingTrendyolCargo)} başlangıç tutarıyla (mağazaya henüz kargo faturası gelmedi)");
         return string.Join(" ve ", parts);
     }
 

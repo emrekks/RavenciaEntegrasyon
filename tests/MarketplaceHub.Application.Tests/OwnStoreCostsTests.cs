@@ -35,9 +35,10 @@ public sealed class OwnStoreCostsTests
             OwnCosts: own is null ? null : new Dictionary<Guid, OwnStoreCosts> { [Store] = own });
     }
 
-    private static ReportFinance Statement(bool read = true, decimal? learned = null, params ReportCargoItemRow[] items) => new([], items, new HashSet<(Guid, string)>(),
+    // neverBilled: no cargo invoice of the store was ever read (a new shop); else it had one before.
+    private static ReportFinance Statement(bool read = true, decimal? learned = null, bool neverBilled = false, params ReportCargoItemRow[] items) => new([], items, new HashSet<(Guid, string)>(),
         new Dictionary<Guid, MarketplaceFinanceSyncState?> { [Store] = read ? new() { ConnectionId = Store, CoveredThrough = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero) } : null },
-        learned is { } amount ? new Dictionary<Guid, ReportCargoSample> { [Store] = new(amount, 1) } : null);
+        learned is { } amount ? new Dictionary<Guid, ReportCargoSample> { [Store] = new(amount, 1) } : null, neverBilled ? new HashSet<Guid> { Store } : null);
 
     private static ReportCargoItemRow Bill(decimal amount, bool back = false) =>
         new() { ConnectionId = Store, InvoiceSerialNumber = "K-1", OrderNumber = "O-1", ShipmentPackageType = back ? "İade Kargo Bedeli" : "Gönderi Kargo Bedeli", Amount = amount };
@@ -55,11 +56,12 @@ public sealed class OwnStoreCostsTests
     {
         var line = new ReportLineExtra { Commission = platform == "TRENDYOL" ? "20" : null, CommissionRate = platform is "HEPSIBURADA" or "N11" ? "20" : null, Komisyon = platform == "PTTAVM" ? "20" : null };
 
-        Assert.Equal(fromLine, Cost(Input(platform, Typed, line), "commission").Amount);
+        var finance = platform == "TRENDYOL" ? Statement() : null;
+        Assert.Equal(fromLine, Cost(Input(platform, Typed, line, finance), "commission").Amount);
         // Typed as it is taken: no VAT is added, Hepsiburada's neither.
-        var typed = Cost(Input(platform, Typed), "commission");
+        var typed = Cost(Input(platform, Typed, finance: finance), "commission");
         Assert.Equal((150m, true, "Mağazanın girdiği komisyon oranından (%15)"), (typed.Amount, typed.Estimated, typed.Source));
-        Assert.Null(Cost(Input(platform, null), "commission").Amount);
+        Assert.Null(Cost(Input(platform, null, finance: finance), "commission").Amount);
         if (platform is "HEPSIBURADA" or "N11")
             Assert.Equal((133m, false), (Cost(Input(platform, Typed, line, realCommission: 133m), "commission").Amount, Cost(Input(platform, Typed, line, realCommission: 133m), "commission").Estimated));
     }
@@ -81,7 +83,7 @@ public sealed class OwnStoreCostsTests
         var line = new ReportLineExtra { Commission = "20" };
         decimal? Second(OwnStoreCosts? own)
         {
-            var input = Input("TRENDYOL", own, line, orders: 2);
+            var input = Input("TRENDYOL", own, line, Statement(), orders: 2);
             return ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders).Single(order => order.OrderNumber == "O-2").Costs.Single(cost => cost.Key == "commission").Amount;
         }
 
@@ -141,12 +143,9 @@ public sealed class OwnStoreCostsTests
         Assert.Equal((80m, true, "Mağazanın girdiği kargo tutarından; fatura kesilince kesin tutar yansır"), (typed.Amount, typed.Estimated, typed.Source));
         var learned = Cost(Input("TRENDYOL", null, finance: Statement(learned: 98.34m)), "cargo");
         Assert.Equal((98.34m, "Mağazanın güncel kargo tarifesinden; fatura kesilince kesin tutar yansır"), (learned.Amount, learned.Source));
-        var starting = Cost(Input("TRENDYOL", null, finance: Statement()), "cargo");
+        var starting = Cost(Input("TRENDYOL", null, finance: Statement(neverBilled: true)), "cargo");
         Assert.Equal((100m, true), (starting.Amount, starting.Estimated));
         Assert.Contains("başlangıç tutarı 100,00 ₺", starting.Source, StringComparison.Ordinal);
-        // A store whose statement was never read stays out: no starting amount, but what the shop typed counts.
-        Assert.Null(Cost(Input("TRENDYOL", null, finance: Statement(read: false)), "cargo").Amount);
-        Assert.Equal(80m, Cost(Input("TRENDYOL", own, finance: Statement(read: false)), "cargo").Amount);
         // A typed 0 is an amount.
         var free = Cost(Input("TRENDYOL", new OwnStoreCosts(Cargo: 0m), finance: Statement(learned: 98.34m)), "cargo");
         Assert.Equal((0m, true), (free.Amount, free.Estimated));
@@ -155,20 +154,102 @@ public sealed class OwnStoreCostsTests
     [Fact]
     public void A_trendyol_return_costs_nothing_when_the_shop_does_not_pay_it_unless_it_was_billed()
     {
-        Assert.Equal(200m, Cost(Input("TRENDYOL", null, finance: Statement(), returned: true), "cargo").Amount);
+        Assert.Equal(200m, Cost(Input("TRENDYOL", null, finance: Statement(neverBilled: true), returned: true), "cargo").Amount);
         var free = new OwnStoreCosts(PaysReturnCargo: false);
-        Assert.Equal(100m, Cost(Input("TRENDYOL", free, finance: Statement(), returned: true), "cargo").Amount);
+        Assert.Equal(100m, Cost(Input("TRENDYOL", free, finance: Statement(neverBilled: true), returned: true), "cargo").Amount);
         Assert.Equal(190m, Cost(Input("TRENDYOL", free, finance: Statement(items: [Bill(100m), Bill(90m, back: true)]), returned: true), "cargo").Amount);
+    }
+
+    // A store that had a cargo invoice once and none in the 60 days before the period's end: its cargo is as unknown as before the starting
+    // amount came, in the order's profit and in the period's report, whose sentences are the same to the word.
+    [Fact]
+    public void A_store_that_was_billed_before_never_starts_again()
+    {
+        var input = Input("TRENDYOL", null, new ReportLineExtra { Commission = "20" }, Statement());
+        var facts = ReportBuilder.Facts(input).Orders;
+        var (costs, profit) = (ReportCosts.Build(input, facts), Profit(input));
+        var cargo = profit.Costs.Single(cost => cost.Key == "cargo");
+
+        Assert.Equal((null, null, false, "Kargo faturası henüz yok ve son 60 günde faturalanmış kargo olmadığı için tahmin edilemedi"), (profit.Profit, cargo.Amount, cargo.Estimated, cargo.Source));
+        Assert.Equal((1, 1, 0m), (costs.Cargo!.UnbilledOrders, costs.Cargo.UnestimatedOrders, costs.Cargo.Combined));
+        Assert.Null(costs.Cargo.Estimated);
+        Assert.Contains("Kargo, Trendyol kargo faturalarının paket satırlarından okunur: 0 siparişin kargo faturası geldi (0,00 ₺). Faturası henüz gelmeyen 1 siparişin kargosu tahmin edilemedi "
+            + "(son 60 günde faturalanmış kargo yok); kargo eksiktir.", ReportCosts.Notes(costs, input, facts));
+        Assert.Null(ReportPriceAssumptions.Build(input, facts, null).Stores.Single().Cargo);
+        Assert.Null(OwnStoreCosts.None.TrendyolCargo(null, neverBilled: false));
+    }
+
+    // Until the statement is read the sales report leaves the store's costs out, so what the shop typed waits for it on both pages.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Before_the_statement_is_read_the_typed_figures_and_the_starting_amount_wait(bool neverBilled)
+    {
+        ReportInput Unread(OwnStoreCosts? own) => Input("TRENDYOL", own, new ReportLineExtra { Commission = "20" }, Statement(read: false, neverBilled: neverBilled));
+        ReportOrderProfitView today = Profit(Unread(null)), typed = Profit(Unread(Typed));
+
+        Assert.Null(typed.Profit);
+        Assert.Equal(today.Costs, typed.Costs);
+        string Costs(ReportInput input) => System.Text.Json.JsonSerializer.Serialize(ReportCosts.Build(input, ReportBuilder.Facts(input).Orders));
+        Assert.Equal(Costs(Unread(null)), Costs(Unread(Typed)));
+    }
+
+    // Two stores, one waiting for its cargo invoice and one whose orders are all billed: the sentence names only the first one's amount.
+    [Fact]
+    public void The_estimate_note_leaves_out_a_store_whose_cargo_is_all_billed()
+    {
+        var other = Guid.CreateVersion7();
+        var input = Input("TRENDYOL", Typed, new ReportLineExtra { Commission = "20" }, orders: 2);
+        var billed = input.Orders[1];
+        input = input with
+        {
+            Channels = new Dictionary<Guid, ReportChannelView>(input.Channels) { [other] = new(other, "TRENDYOL", "Öteki", false) },
+            Orders = [input.Orders[0], new ReportOrderRow { Id = billed.Id, ConnectionId = other, OrderNumber = "X-1", DerivedStatus = "DELIVERED", Amount = 1000m, LineValue = 1000m, StoreFrontCode = "TR", RealAt = billed.RealAt, OrderedAt = billed.OrderedAt }],
+            OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = Typed, [other] = new(Cargo: 65m) },
+            Finance = new ReportFinance([], [new() { ConnectionId = other, InvoiceSerialNumber = "K-9", OrderNumber = "X-1", ShipmentPackageType = "Gönderi Kargo Bedeli", Amount = 70m }], new HashSet<(Guid, string)>(),
+                new Dictionary<Guid, MarketplaceFinanceSyncState?> { [Store] = new() { ConnectionId = Store, CoveredThrough = billed.RealAt }, [other] = new() { ConnectionId = other, CoveredThrough = billed.RealAt } })
+        };
+        var facts = ReportBuilder.Facts(input).Orders;
+        var notes = string.Join(' ', ReportCosts.Notes(ReportCosts.Build(input, facts), input, facts));
+
+        Assert.Contains("mağazanın girdiği kargo tutarıyla (80,00 ₺) tahmin edildi: 80,00 ₺.", notes, StringComparison.Ordinal);
+        Assert.DoesNotContain("65,00", notes, StringComparison.Ordinal);
+    }
+
+    // A typed 0 is an estimate too: the report says how many orders were estimated at it, so the profit keeps its "Tahmini"; nothing typed
+    // adds nothing to the answer.
+    [Theory]
+    [InlineData("TRENDYOL")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public void A_typed_zero_is_reported_as_an_estimate(string platform)
+    {
+        ReportCostsView Costs(OwnStoreCosts? own, ReportOrderCharges? charges = null)
+        {
+            var line = platform == "N11" ? new ReportLineExtra { CommissionRate = "20" } : new ReportLineExtra { Commission = "20" };
+            var input = Input(platform, own, line, platform == "TRENDYOL" ? Statement(learned: 98.34m) : null, charges: charges);
+            return ReportCosts.Build(input, ReportBuilder.Facts(input).Orders);
+        }
+        ReportCostLineView Fee(ReportCostsView costs) => costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.ServiceFee);
+
+        var free = Costs(OwnStoreCosts.FeeIsShare(platform) ? new(CommissionRate: 0m, Cargo: 0m, ServiceFeeRate: 0m) : new(CommissionRate: 0m, Cargo: 0m, ServiceFee: 0m));
+        Assert.Equal((0m, 0m, 1), (Fee(free).Amount, Fee(free).Estimated, Fee(free).TypedOrders));
+        Assert.Equal((0m, 0), (free.Cargo!.Estimated, free.Cargo.UnestimatedOrders));
+        if (platform == "TRENDYOL") Assert.Equal(1, free.Cargo.UnbilledOrders);
+        Assert.Equal(platform == "PAZARAMA" ? 1 : null, free.Commission!.TypedOrders);
+
+        Assert.DoesNotContain("TypedOrders", System.Text.Json.JsonSerializer.Serialize(Costs(null)), StringComparison.Ordinal);
+        if (platform != "TRENDYOL") Assert.Null(Fee(Costs(Typed, new ReportOrderCharges(98.40m, 6.87m, 7.26m))).TypedOrders);
     }
 
     // The period's report counts what the order profits show, to the kuruş (the net VAT is rounded once, the orders' part by part), and its
     // note names the amount used.
     [Theory]
     [InlineData(true, "mağazanın girdiği kargo tutarıyla (80,00 ₺)", 160)]
-    [InlineData(false, "100,00 ₺ başlangıç tutarıyla (mağazada son 60 günde faturalanmış kargo yok)", 200)]
+    [InlineData(false, "100,00 ₺ başlangıç tutarıyla (mağazaya henüz kargo faturası gelmedi)", 200)]
     public void The_sales_report_counts_the_same_trendyol_amounts(bool entered, string basis, int cargo)
     {
-        var input = Input("TRENDYOL", entered ? Typed : null, new ReportLineExtra { Commission = "20" }, Statement(), orders: 2);
+        var input = Input("TRENDYOL", entered ? Typed : null, new ReportLineExtra { Commission = "20" }, Statement(neverBilled: true), orders: 2);
         var facts = ReportBuilder.Facts(input).Orders;
         var costs = ReportCosts.Build(input, facts);
         var profits = ReportOrderProfit.Build(input, facts);
@@ -184,7 +265,7 @@ public sealed class OwnStoreCostsTests
     [Fact]
     public void The_trendyol_fee_names_the_figure_used()
     {
-        Assert.Equal((5m, "Mağazanın girdiği tutar: 5,00 ₺"), (Cost(Input("TRENDYOL", Typed), "serviceFee").Amount, Cost(Input("TRENDYOL", Typed), "serviceFee").Source));
+        Assert.Equal((5m, "Mağazanın girdiği tutar: 5,00 ₺"), (Cost(Input("TRENDYOL", Typed, finance: Statement()), "serviceFee").Amount, Cost(Input("TRENDYOL", Typed, finance: Statement()), "serviceFee").Source));
         Assert.Equal((13.19m, "Sipariş başına 10,99 ₺ + KDV"), (Cost(Input("TRENDYOL", null), "serviceFee").Amount, Cost(Input("TRENDYOL", null), "serviceFee").Source));
     }
 
@@ -229,17 +310,21 @@ public sealed class OwnStoreCostsTests
             PromotionOfferService.Ranged(1000m, 20m, 300m, 300m, new(300m, null, null, VatRate: 10m, Cargo: 100m, ServiceFee: 5m)).Costs!.ServiceFee));
     }
 
-    // Fiyat Hesapla's hints name the shop's figures as its own, and the starting cargo as one.
+    // Fiyat Hesapla's hints name the shop's figures as its own, and a new shop's starting cargo as one.
     [Fact]
     public void The_price_hints_name_the_typed_figures()
     {
         PriceAssumptionStoreView Hint(string platform, OwnStoreCosts? own)
         {
-            var input = Input(platform, own, finance: platform == "TRENDYOL" ? Statement() : null);
+            var input = Input(platform, own, finance: platform == "TRENDYOL" ? Statement(neverBilled: true) : null);
             return ReportPriceAssumptions.Build(input, ReportBuilder.Facts(input).Orders, null).Stores.Single();
         }
 
         var trendyol = Hint("TRENDYOL", Typed);
+        // The typed commission needs no orders to be measured on; Hepsiburada's is typed with its VAT.
+        Assert.Equal((15m, null), (trendyol.CommissionRate, trendyol.CommissionRateBeforeVat));
+        Assert.Equal((15m, 12.5m), (Hint("HEPSIBURADA", Typed).CommissionRate, Hint("HEPSIBURADA", Typed).CommissionRateBeforeVat));
+        Assert.Null(Hint("TRENDYOL", null).CommissionRate);
         Assert.Equal((80m, "own", 5m, "own"), (trendyol.Cargo, trendyol.CargoSource, trendyol.ServiceFee, trendyol.ServiceFeeSource));
         var starting = Hint("TRENDYOL", null);
         Assert.Equal((100m, "start", 13.19m, "tariff"), (starting.Cargo, starting.CargoSource, starting.ServiceFee, starting.ServiceFeeSource));

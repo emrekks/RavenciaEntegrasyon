@@ -92,7 +92,7 @@ public sealed class PayoutTrendyolEstimateTests
     {
         PayoutRow[] rows = [Line("o1", "P1", "Sale", 599m, 0m, 470.21m, Thursday12), Line("o2", "P1", "Return", 0m, 599m, 470.21m, Thursday12), Line("o3", "P2", "Sale", 1100m, 0m, 863.50m, Thursday12)];
         Dictionary<string, decimal> Estimates(OwnStoreCosts own) => Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [],
-                forecast: Forecast() with { CargoTariff = new Dictionary<Guid, decimal> { [Store] = own.TrendyolCargo(98.34m) }, OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = own } }).Upcoming)
+                forecast: Forecast() with { CargoTariff = new Dictionary<Guid, decimal> { [Store] = own.TrendyolCargo(98.34m, neverBilled: false)!.Value }, OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = own } }).Upcoming)
             .Estimates!.ToDictionary(x => x.Kind, x => x.Amount);
 
         var typed = Estimates(new OwnStoreCosts(Cargo: 80m, ServiceFee: 5m));

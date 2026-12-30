@@ -210,28 +210,8 @@ public sealed class StoreCostFiguresPostgreSqlTests(ApiEndToEndFixture fixture) 
         {
             foreach (var (tenant, connection) in new[] { (mine, store), (theirs, foreign) })
             {
-                var order = new Order
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenant.Id,
-                    ConnectionId = connection,
-                    ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20],
-                    OrderNumber = $"cf-{Guid.NewGuid():N}"[..20],
-                    Currency = "TRY",
-                    GrossAmount = 1000m,
-                    NetAmount = 1000m,
-                    OrderedAt = at,
-                    LastRemoteModifiedAt = at,
-                    CustomerSnapshotJson = "{}",
-                    ShipmentAddressSnapshotJson = "{}",
-                    InvoiceAddressSnapshotJson = "{}",
-                    DerivedStatus = "DELIVERED",
-                    CreatedAt = at,
-                    UpdatedAt = at,
-                    Version = 1
-                }.Derived();
-                db.Orders.Add(order);
-                db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = "CF", TitleSnapshot = "Bluz", SourceSnapshotJson = "{}", OrderedQuantity = 1m, UnitPrice = 1000m, VatRate = 10m, RawStatus = "DELIVERED" });
+                db.Orders.Add(Sale(tenant.Id, connection, at, out var line));
+                db.OrderLines.Add(line);
             }
             await db.SaveChangesAsync();
         }
@@ -276,6 +256,129 @@ public sealed class StoreCostFiguresPostgreSqlTests(ApiEndToEndFixture fixture) 
             Assert.True(await ConnectionLeftovers.PurgeAsync(db, mine.Id, store, CancellationToken.None));
             Assert.False(await db.StoreCostFigures.AnyAsync(x => x.ConnectionId == store));
         }
+    }
+
+    // A page that saw nothing saved may send back the ETag it was given: "v0" is accepted while there is no row and stale once there is one.
+    [PostgreSqlFact]
+    public async Task The_etag_of_an_empty_answer_is_taken_back()
+    {
+        var store = await StoreAsync(fixture.TenantId, "N11");
+        try
+        {
+            var (owner, csrf) = await SignInAsync(MembershipRole.Owner);
+            using var empty = await owner.GetAsync($"/api/v1/connections/{store:D}/cost-figures");
+            Assert.Equal("\"v0\"", empty.Headers.ETag!.Tag);
+            using var first = await owner.SendAsync(Save(store, csrf, new { cargo = 80m }, version: 0));
+            Assert.Equal((HttpStatusCode.OK, "\"v1\""), (first.StatusCode, first.Headers.ETag!.Tag));
+            using var late = await owner.SendAsync(Save(store, csrf, new { cargo = 70m }, version: 0));
+            Assert.Equal(HttpStatusCode.PreconditionFailed, late.StatusCode);
+        }
+        finally { await CleanupAsync(store); }
+    }
+
+    // A price that names no store may take a store's figures only while the workspace has no second one on the marketplace.
+    [PostgreSqlFact]
+    public async Task The_list_says_whether_the_store_is_the_only_one_of_its_marketplace()
+    {
+        var tenant = await TenantAsync();
+        var (first, n11) = (await StoreAsync(tenant.Id, "TRENDYOL"), await StoreAsync(tenant.Id, "N11"));
+        await StoreAsync(tenant.Id, "TRENDYOL", "DELETED");
+        await using var db = NewContext();
+        foreach (var store in new[] { first, n11 })
+            Assert.True((await Service(db).SaveAsync(tenant.Id, Guid.CreateVersion7(), store, null, new(null, 80m, null, null, null), "only", CancellationToken.None)).Succeeded);
+        async Task<Dictionary<Guid, bool>> OnlyAsync() => (await Service(db).ListAsync(tenant.Id, CancellationToken.None)).Items.ToDictionary(item => item.ConnectionId, item => item.OnlyStore);
+
+        Assert.Equal(new Dictionary<Guid, bool> { [first] = true, [n11] = true }, await OnlyAsync());
+        await StoreAsync(tenant.Id, "TRENDYOL");
+        Assert.Equal(new Dictionary<Guid, bool> { [first] = false, [n11] = true }, await OnlyAsync());
+    }
+
+    // The reports another process keeps are dropped through the change event of the save, not only this process's own.
+    [PostgreSqlFact]
+    public async Task A_save_announces_a_change_that_drops_the_kept_reports()
+    {
+        var tenant = await TenantAsync();
+        var store = await StoreAsync(tenant.Id, "PAZARAMA");
+        var elsewhere = new ReportCache();
+        await using var db = NewContext();
+        await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        var (key, now) = (ReportCache.Key(tenant.Id, "Europe/Istanbul", default, default, "day", false, null, null), DateTimeOffset.UtcNow);
+        elsewhere.Set(tenant.Id, key, new ReportCache.Entry(Uninitialized<ReportSalesView>(), now.AddDays(-9), now.AddDays(-8), now, Closed: true));
+        Assert.NotNull(await elsewhere.GetAsync(db, tenant.Id, key, CancellationToken.None));
+
+        Assert.True((await Service(db).SaveAsync(tenant.Id, Guid.CreateVersion7(), store, null, new(15m, null, null, null, null), "event", CancellationToken.None)).Succeeded);
+
+        Assert.Equal(("connections", "PlatformConnection", store), await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => new ValueTuple<string, string, Guid>(x.ResourceType, x.AggregateType, x.AggregateId!.Value)).SingleAsync());
+        Assert.Null(await elsewhere.GetAsync(db, tenant.Id, key, CancellationToken.None));
+    }
+
+    // Two Trendyol stores whose statement is read. A new one that never had a cargo invoice starts with 100 TL; one billed long ago (its
+    // invoice alone, or a line of it) keeps an unknown cargo in every period without a recent invoice, and where a price is costed today.
+    [PostgreSqlTheory]
+    [InlineData("never", 100)]
+    [InlineData("invoice", null)]
+    [InlineData("line", null)]
+    public async Task Only_a_store_that_never_had_a_cargo_invoice_starts_with_the_starting_amount(string billed, int? cargo)
+    {
+        var tenant = await TenantAsync();
+        var store = await StoreAsync(tenant.Id, "TRENDYOL");
+        var at = DateTimeOffset.UtcNow.AddDays(-3);
+        await using var db = NewContext();
+        db.MarketplaceFinanceSyncStates.Add(new() { TenantId = tenant.Id, ConnectionId = store, CoveredFrom = at.AddDays(-200), CoveredThrough = at.AddDays(2), LastSyncedAt = at.AddDays(2) });
+        if (billed == "invoice")
+            db.MarketplaceFinanceTransactions.Add(new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = store,
+                PlatformCode = "TRENDYOL",
+                Source = "OTHER_FINANCIALS",
+                ExternalId = "KRG-1",
+                RequestedType = "DeductionInvoices",
+                Category = MarketplaceFinanceCategories.Cargo,
+                TransactionDate = at.AddDays(-120),
+                Debt = 500m,
+                RawJson = "{}",
+                FirstSeenAt = at,
+                UpdatedAt = at
+            });
+        if (billed == "line")
+            db.MarketplaceCargoInvoiceItems.Add(new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store, InvoiceSerialNumber = "KRG-1", LineNo = 1, OrderNumber = "eski", ShipmentPackageType = "Gönderi Kargo Bedeli", Amount = 98.34m, RawJson = "{}", FetchedAt = at });
+        db.Orders.Add(Sale(tenant.Id, store, at, out var line));
+        db.OrderLines.Add(line);
+        await db.SaveChangesAsync();
+
+        var day = DateOnly.FromDateTime(at.UtcDateTime);
+        var page = await new ReportsService(db, TimeProvider.System).OrderProfitabilityAsync(tenant.Id, new ReportOrderProfitQuery(day.AddDays(-1), day.AddDays(1), null, null, null, false, 0, 50), CancellationToken.None);
+        Assert.Equal((decimal?)cargo, page.Value!.Items.Single().Costs.Single(cost => cost.Key == "cargo").Amount);
+        Assert.Equal((decimal?)cargo, await OwnStoreCosts.None.TrendyolCargoAsync(db, tenant.Id, store, DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.Equal(new StoreCostEstimatesView(null, cargo, false, 13.19m, null), (await Service(db).GetAsync(tenant.Id, store, CancellationToken.None)).Value!.Panel);
+    }
+
+    private static Order Sale(Guid tenantId, Guid connectionId, DateTimeOffset at, out OrderLine line)
+    {
+        var order = new Order
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20],
+            OrderNumber = $"cf-{Guid.NewGuid():N}"[..20],
+            Currency = "TRY",
+            GrossAmount = 1000m,
+            NetAmount = 1000m,
+            OrderedAt = at,
+            LastRemoteModifiedAt = at,
+            CustomerSnapshotJson = "{}",
+            ShipmentAddressSnapshotJson = "{}",
+            InvoiceAddressSnapshotJson = "{}",
+            DerivedStatus = "DELIVERED",
+            CreatedAt = at,
+            UpdatedAt = at,
+            Version = 1
+        }.Derived();
+        line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, ExternalLineId = "1", Sku = "CF", TitleSnapshot = "Bluz", SourceSnapshotJson = "{}", OrderedQuantity = 1m, UnitPrice = 1000m, VatRate = 10m, RawStatus = "DELIVERED" };
+        return order;
     }
 
     // What the store's lines say of its rate, as the empty box shows it: weighed by the sales, Hepsiburada's VAT added.

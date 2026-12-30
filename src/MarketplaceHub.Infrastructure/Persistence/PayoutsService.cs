@@ -154,8 +154,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
         var own = await OwnStoreCosts.ForAsync(db, tenantId, connections, cancellationToken);
         var tariffs = new Dictionary<Guid, decimal>();
         foreach (var connection in connections)
-            tariffs[connection] = (own.GetValueOrDefault(connection) ?? OwnStoreCosts.None)
-                .TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connection, now, cancellationToken))?.PerOrder);
+            if (await (own.GetValueOrDefault(connection) ?? OwnStoreCosts.None).TrendyolCargoAsync(db, tenantId, connection, now, cancellationToken) is { } perOrder) tariffs[connection] = perOrder;
         var orderNumbers = open.Select(x => x.OrderNumber!).Distinct().ToArray();
         var billed = (await db.MarketplaceCargoInvoiceItems.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && connections.Contains(x.ConnectionId) && x.OrderNumber != null && orderNumbers.Contains(x.OrderNumber))

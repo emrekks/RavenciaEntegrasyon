@@ -5098,6 +5098,7 @@ export type ReportCostLineView = {
   orderLinked: number
   estimated: number
   trendyol?: null | ReportCostShareView
+  typedOrders?: null | number
 }
 
 export type ReportCostProductView = {
@@ -5376,6 +5377,7 @@ export type ReportRealCommissionView = {
   estimatedForUnsettled: number
   combined: number
   missingOrders: number
+  typedOrders?: null | number
 }
 
 export type ReportReasonView = {
@@ -6262,6 +6264,7 @@ export type StoreCostFiguresItemView = {
   cargo?: null | number
   serviceFee?: null | number
   serviceFeeRate?: null | number
+  onlyStore: boolean
 }
 
 export type StoreCostFiguresListView = {

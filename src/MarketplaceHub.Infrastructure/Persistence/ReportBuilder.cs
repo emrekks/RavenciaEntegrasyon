@@ -38,7 +38,12 @@ internal sealed record ReportInput(
     // The figures the shop typed for its marketplace stores (OwnStoreCosts); a store that is not here has the panel's estimates.
     IReadOnlyDictionary<Guid, OwnStoreCosts>? OwnCosts = null)
 {
-    public OwnStoreCosts Own(Guid connectionId) => OwnCosts?.GetValueOrDefault(connectionId) ?? OwnStoreCosts.None;
+    // What the shop typed for the store, as every page of the period takes it: a Trendyol store whose statement is not read yet is costed
+    // without it, since the sales report leaves such a store's costs out altogether (ReportCosts) and the order profit must agree.
+    public OwnStoreCosts Own(Guid connectionId) =>
+        OwnCosts?.GetValueOrDefault(connectionId) is { } typed
+        && (!Channels.TryGetValue(connectionId, out var channel) || !OwnStoreCosts.LearnsCargo(channel.PlatformCode) || ReportCosts.StoreRead(Finance, connectionId))
+            ? typed : OwnStoreCosts.None;
 }
 
 internal sealed class ReportOrderRow

@@ -14,8 +14,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // withholding tax or a VAT rate. The commission is typed as it is taken, VAT included: Hepsiburada's VAT is not added to it.
 internal sealed record OwnStoreCosts(decimal? CommissionRate = null, decimal? Cargo = null, decimal? ServiceFee = null, decimal? ServiceFeeRate = null, bool? PaysReturnCargo = null)
 {
-    // One Trendyol parcel until the store's cargo invoices tell its tariff and while nothing is typed (owner, 30 Dec 2026): a new shop
-    // starts with it instead of an unknown profit. The web's price calculator starts with the same amount (DEFAULT_CARGO).
+    // One Trendyol parcel of a store that has never had a cargo invoice, while nothing is typed (owner, 30 Dec 2026): a new shop starts
+    // with it instead of an unknown profit. Once an invoice was read it is never used again: a period or a day without a recent one is
+    // unknown. The web's price calculator starts with the same amount (DEFAULT_CARGO).
     internal const decimal StartingTrendyolCargo = 100m;
 
     public static readonly OwnStoreCosts None = new();
@@ -31,8 +32,19 @@ internal sealed record OwnStoreCosts(decimal? CommissionRate = null, decimal? Ca
 
     public bool PaysReturn => PaysReturnCargo ?? true;
 
-    // A Trendyol parcel, one way: typed, else learned from the store's cargo invoices, else the starting amount.
-    public decimal TrendyolCargo(decimal? learned) => Cargo ?? learned ?? StartingTrendyolCargo;
+    // A Trendyol parcel, one way: typed, else learned from the store's recent cargo invoices, else the starting amount of a store that never
+    // had one; else unknown.
+    public decimal? TrendyolCargo(decimal? learned, bool neverBilled) => Cargo ?? learned ?? (neverBilled ? StartingTrendyolCargo : null);
+
+    // The same for a price not sold yet or a payout to come: what the store's invoices say today.
+    public async Task<decimal?> TrendyolCargoAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Cargo ?? (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, now, cancellationToken))?.PerOrder
+            ?? (await NeverBilledCargoAsync(db, tenantId, connectionId, cancellationToken) ? StartingTrendyolCargo : null);
+
+    // Whether no cargo invoice of the store was ever read, neither its lines nor the invoice itself.
+    public static async Task<bool> NeverBilledCargoAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        !await db.MarketplaceCargoInvoiceItems.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)
+        && !await db.MarketplaceFinanceTransactions.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Category == MarketplaceFinanceCategories.Cargo, cancellationToken);
 
     // The typed commission of a kept sale; null when none is typed.
     public decimal? Commission(decimal keptAmount) => CommissionRate is { } rate ? MoneyRounding.Round(Math.Max(0m, keptAmount) * rate / 100m) : null;

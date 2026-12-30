@@ -85,7 +85,7 @@ public sealed class ReportPriceAssumptionsPostgreSqlTests(PostgreSqlTenantIsolat
             var ty = view.Stores[0];
             Assert.Equal((5, 2500m, 20.00m), (ty.Orders, ty.Sales, ty.CommissionRate!.Value));
             // No cargo invoice read: the tariff is unknown, never 0.
-            Assert.Equal((100m, "start"), (ty.Cargo!.Value, ty.CargoSource));
+            Assert.Null(ty.Cargo);
 
             var hb = view.Stores[1];
             Assert.Equal((5, 5, 21.60m, 18.00m), (hb.Orders, hb.RealCommissionOrders, hb.CommissionRate!.Value, hb.CommissionRateBeforeVat!.Value));

@@ -718,6 +718,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         MarketplaceDelivery value => (value.TenantId, "invoices", "Invoice", value.InvoiceId, null),
         MarketplaceDeliveryState value => (value.TenantId, "invoices", "Invoice", value.InvoiceId, value.Version),
         PlatformConnection value => (value.TenantId, "connections", "PlatformConnection", value.Id, value.Version),
+        // The figures a shop typed for the store: every kept report of the workspace is dropped, as after a change of the connection (ReportCache).
+        StoreCostFigures value => (value.TenantId, "connections", "PlatformConnection", value.ConnectionId, null),
         MarketplaceQuestion value => (value.TenantId, "questions", "MarketplaceQuestion", value.Id, value.Version),
         _ => null
     };

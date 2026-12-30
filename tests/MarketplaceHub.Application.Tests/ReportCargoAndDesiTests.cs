@@ -59,10 +59,10 @@ public sealed class ReportCargoAndDesiTests
         Assert.Equal(0, cargo.UnestimatedOrders);
     }
 
-    // Two Trendyol stores, A with a cargo tariff and B without, one unbilled order each: A's is estimated at its tariff, B's at the
-    // starting amount, and the note names both.
+    // Two Trendyol stores, A with a cargo tariff and B without, one unbilled order each: A's is estimated, B's is
+    // counted as not estimated, and the note says the cargo total is short of it.
     [Fact]
-    public void A_store_without_a_billed_cargo_starts_with_the_starting_amount()
+    public void An_unestimable_stores_orders_are_counted_and_the_cargo_total_is_marked_partial()
     {
         var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
         var (orderA, orderB, lineA, lineB) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -85,13 +85,12 @@ public sealed class ReportCargoAndDesiTests
         var orders = ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders);
 
         Assert.Equal(2, cargo.UnbilledOrders);
-        var started = orders.Single(order => order.OrderId == orderB).Costs.Single(cost => cost.Key == "cargo");
-        Assert.Equal((100m, true), (started.Amount!.Value, started.Estimated));
-        Assert.Contains("başlangıç tutarı 100,00 ₺", started.Source, StringComparison.Ordinal);
-        Assert.Equal(198.34m, cargo.Estimated);
-        Assert.Equal(0, cargo.UnestimatedOrders);
+        Assert.Null(orders.Single(order => order.OrderId == orderB).Costs.Single(cost => cost.Key == "cargo").Amount);
+        // The known part stays (store A at its tariff); store B's order is counted, so the total is not shown as complete.
+        Assert.Equal(98.34m, cargo.Estimated);
+        Assert.Equal(1, cargo.UnestimatedOrders);
         Assert.Contains(report.DataNotes, note => note.StartsWith("Kargo, Trendyol", StringComparison.Ordinal)
-            && note.Contains("(98,34 ₺:", StringComparison.Ordinal) && note.Contains("100,00 ₺ başlangıç tutarıyla", StringComparison.Ordinal));
+            && note.Contains("1 siparişin mağazasında son 60 günde faturalanmış kargo olmadığı için kargosu tahmin edilemedi", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -65,9 +65,6 @@ internal static class ReportOrderProfit
         var carriers = input.Packages.Where(package => !string.IsNullOrWhiteSpace(package.CargoProvider))
             .GroupBy(package => package.OrderId).ToDictionary(group => group.Key, group => group.First().CargoProvider);
 
-        // The starting cargo amount is only for a store whose statement is read (ReportCosts leaves the others out).
-        var statementRead = orders.Select(order => order.Order.ConnectionId).Distinct().Where(store => ReportCosts.StoreRead(finance, store)).ToHashSet();
-
         var views = new List<ReportOrderProfitView>(orders.Count);
         foreach (var order in orders.Where(order => order.Currency == "TRY" && (order.Amount > 0 || order.Back > 0)))
         {
@@ -112,12 +109,13 @@ internal static class ReportOrderProfit
             if (trendyol)
             {
                 var learned = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
-                decimal? perOrder = own.Cargo is null && learned is null && !statementRead.Contains(store) ? null : own.TrendyolCargo(learned);
+                var perOrder = own.TrendyolCargo(learned, finance?.StartsCargo(store) == true);
                 var billed = cargo.GetValueOrDefault(id);
                 var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && own.PaysReturn && !returnBilled.Contains(id) ? 1 : 0);
                 var estimated = unbilled * (perOrder ?? 0m);
-                // A cargo neither billed nor estimable (a store whose statement is not read, with nothing learned or typed) is
-                // unknown, and so the profit; never 0 "from the invoice".
+                // A cargo neither billed nor estimable (nothing typed, no cargo billed in the 60 days before the period's end, and not a
+                // store that never had an invoice) is unknown, and so the profit, as the report's cargo is (ReportCosts); never 0 "from
+                // the invoice".
                 var isEstimate = unbilled > 0 && perOrder is not null;
                 orderCargo = unbilled > 0 && perOrder is null ? null : MoneyRounding.Round(billed + estimated);
                 costs.Add(new("cargo", order.Back > 0 ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo, isEstimate,

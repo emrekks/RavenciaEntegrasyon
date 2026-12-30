@@ -769,6 +769,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var items = new List<ReportCargoItemRow>();
         var itemized = new HashSet<(Guid ConnectionId, string Serial)>();
         var samples = new Dictionary<Guid, ReportCargoSample>();
+        var neverBilled = new HashSet<Guid>();
         // Store by store: an order number is only that store's order.
         foreach (var storeId in stored.Keys)
         {
@@ -816,8 +817,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                     itemized.Add((storeId, serial));
 
             if (await CargoTariffAsync(db, tenantId, storeId, end, cancellationToken) is { } sample) samples[storeId] = sample;
+            else if (await OwnStoreCosts.NeverBilledCargoAsync(db, tenantId, storeId, cancellationToken)) neverBilled.Add(storeId);
         }
-        return new(rows, items, itemized, states, samples);
+        return new(rows, items, itemized, states, samples, neverBilled);
     }
 
     // The store's records with every per-sale fee invoice (service fee, withholding tax) of a read payout replaced by its

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MarketplaceHub.Application;
 
 // The sales report (Raporlar page). Orders are taken by their real order time in the tenant's time zone, with the same
@@ -305,25 +307,30 @@ public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, 
 // Estimated. OrderLinked: the records tied to an order of the period (Records counts them); Estimated: what was
 // estimated for the period's orders that have no record of the category (Trendyol's service fee and withholding tax,
 // which its statement never ties to an order; its unbilled cargo and unsettled commission; the other platforms' fees). Trendyol: its own part of the line, given
-// only when another platform's orders are in it too (Trendyol's statement table shows that part alone).
+// only when another platform's orders are in it too (Trendyol's statement table shows that part alone). TypedOrders: the orders estimated at
+// the fee the shop typed for the store, given only when there are any: a typed 0 ₺ is an estimate too, though Estimated is then 0.
 public sealed record ReportCostLineView(string Category, string Label, bool IsCost, decimal Amount, int Records, decimal OrderLinked, decimal Estimated = 0m,
-    ReportCostShareView? Trendyol = null);
+    ReportCostShareView? Trendyol = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TypedOrders = null);
 public sealed record ReportCostShareView(decimal Amount, int Records, decimal OrderLinked, decimal Estimated);
 
 // The commission of the period's orders, real where Trendyol settled it: Real over the orders with settlement records
 // (RealOrders), what the estimate said for those same orders, the estimate for every other order (all platforms), and
 // Combined = Real + EstimatedForUnsettled. MissingOrders: the orders without a record whose commission is unknown (a
 // line with no commission and no rate of its store in the period to estimate it at): left out of the estimate, so
-// EstimatedForUnsettled and Combined are short of them (Shopify's lack of a commission is a known 0, not counted).
-public sealed record ReportRealCommissionView(decimal Real, int RealOrders, decimal EstimatedForSettled, decimal EstimatedForUnsettled, decimal Combined, int MissingOrders = 0);
+// EstimatedForUnsettled and Combined are short of them (Shopify's lack of a commission is a known 0, not counted). TypedOrders: the orders
+// without a record that took the rate the shop typed for the store, given only when there are any (a typed 0 % is an estimate too).
+public sealed record ReportRealCommissionView(decimal Real, int RealOrders, decimal EstimatedForSettled, decimal EstimatedForUnsettled, decimal Combined, int MissingOrders = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TypedOrders = null);
 
 // The cargo of the period's Trendyol orders. Trendyol bills cargo weeks after shipping, so a recent order
 // often has no cargo invoice line yet. Real: the cargo invoice lines counted (BilledOrders of the period have one);
 // UnbilledOrders: the period's Trendyol orders without one, estimated at the amount the shop typed for the store, else at
 // its cargo tariff: the amount most shipping lines of its last 30 days were billed at (AveragePerOrder; SampleOrders billed
-// orders behind it), else at a starting amount (OwnStoreCosts). UnbilledReturns: the period's returned Trendyol orders without
-// a return cargo line, whose return cargo is estimated at the same amount (as the order profit has it), none where the shop does
-// not pay for returns. UnestimatedOrders: always 0, every read store has an amount. Combined = Real + PlatformReal + Estimated.
+// orders behind it), else, in a store that never had a cargo invoice, at a starting amount (OwnStoreCosts). UnbilledReturns: the
+// period's returned Trendyol orders without a return cargo line, whose return cargo is estimated at the same amount (as the order
+// profit has it), none where the shop does not pay for returns. UnestimatedOrders: the orders of those whose cargo could not be
+// estimated (their store has none of these): the estimate is short of them, so Estimated and Combined are partial while it is above 0.
+// Estimated is null when no store has an amount; Combined = Real + PlatformReal + Estimated.
 // PlatformOrders: the orders of the other platforms (Hepsiburada, n11, Pazarama, PTT AVM, Shopify). PlatformReal: the
 // cargo the marketplace's own finance records charged PlatformBilledOrders of them (part of Combined, not of Real);
 // PlatformEstimated: the rest's, from the platforms' tariffs (part of Estimated and Combined).
@@ -339,7 +346,11 @@ public sealed record ReportRealCommissionView(decimal Real, int RealOrders, deci
 public sealed record ReportCargoCostView(decimal Real, int BilledOrders, int UnbilledOrders, decimal? AveragePerOrder, int SampleOrders, decimal? Estimated, decimal Combined,
     int PlatformOrders = 0, decimal PlatformEstimated = 0m, ReportDesiSourcesView? DesiSources = null, int UnbilledReturns = 0, int UnestimatedOrders = 0,
     decimal ReturnBilled = 0m, int ReturnBilledOrders = 0, decimal ReturnOperationFees = 0m, int ReturnOperationRecords = 0,
-    decimal PlatformReal = 0m, int PlatformBilledOrders = 0, int StoreCostsMissingOrders = 0);
+    decimal PlatformReal = 0m, int PlatformBilledOrders = 0, int StoreCostsMissingOrders = 0)
+{
+    // What Trendyol's unbilled cargo was estimated with, in the words of the report's note; null when none could be. Not part of the answer.
+    [JsonIgnore] public string? EstimateBasis { get; init; }
+}
 
 public sealed record ReportDesiSourcesView(int Marketplace, int Manual, int Measured, int Default, int MeasuredParcels);
 

@@ -289,7 +289,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
         var productIds = variants.Select(x => x.ProductId).Distinct().ToArray();
         var variantIds = variants.Select(x => x.Id).ToArray();
         var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, variantIds, cancellationToken);
-        var cargo = own.TrendyolCargo((await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder);
+        var cargo = await own.TrendyolCargoAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken);
         var stocks = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .GroupBy(x => x.VariantId).Select(group => new { VariantId = group.Key, OnHand = group.Sum(x => x.OnHand) }).ToDictionaryAsync(x => x.VariantId, x => x.OnHand, cancellationToken);
         var media = await (from item in db.ProductMedia.AsNoTracking()
