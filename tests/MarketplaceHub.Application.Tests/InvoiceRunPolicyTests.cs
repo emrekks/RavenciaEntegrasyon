@@ -134,4 +134,18 @@ public sealed class InvoiceRunPolicyTests
     [InlineData(1, 1, "Fatura İletiliyor")]
     [InlineData(3, 1, "3 Fatura İşleniyor")]
     public void The_row_is_named_by_what_runs(int count, int deliveryOnly, string title) => Assert.Equal(title, InvoiceRunPolicy.Title(count, deliveryOnly));
+
+    // The opened run: a cancelled or rejected invoice had arrived, so it is never told as one that was not delivered; what is unknown stays unknown.
+    [Theory]
+    [InlineData(InvoiceRunState.Delivered, InvoiceStatus.Completed, null, InvoiceRunOutcomes.Delivered)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.Cancelled, null, InvoiceRunOutcomes.Cancelled)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.CancellationPending, null, InvoiceRunOutcomes.Cancelling)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.AdjustmentRequired, null, InvoiceRunOutcomes.AdjustmentRequired)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.MarketplaceFailed, "TEST_REFUSED", InvoiceRunOutcomes.IssuedNotDelivered)]
+    [InlineData(InvoiceRunState.NotIssued, InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", InvoiceRunOutcomes.NotIssued)]
+    [InlineData(InvoiceRunState.IssuedUnsettled, InvoiceStatus.Accepted, null, InvoiceRunOutcomes.DeliveryUnconfirmed)]
+    [InlineData(InvoiceRunState.ResultUnknown, InvoiceStatus.ManualReview, null, InvoiceRunOutcomes.Unknown)]
+    [InlineData(InvoiceRunState.Unsettled, null, null, InvoiceRunOutcomes.Unknown)]
+    public void The_opened_run_names_what_became_of_the_invoice(InvoiceRunState state, InvoiceStatus? status, string? code, string outcome) =>
+        Assert.Equal(outcome, InvoiceRunOutcomes.Of(state, status, code));
 }

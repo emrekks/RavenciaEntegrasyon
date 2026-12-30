@@ -809,6 +809,11 @@ _Son doğrulama: 9 Aralık 2026._
     işi olmayan faturada 2 saat hareketsizlikten sonra "sonucu bilinmiyor" diye kapanır. Kayıt yazılamazsa fatura yine kesilir, yalnız satırı olmaz.
     Bitişi zile sunucu yazar, tek bildirimle: "Fatura kesildi ve Hepsiburada'ya iletildi."; topluda sayılarla (kaçı iletildi, kaçı iletilemedi, kesilmedi ya da belirsiz;
     önceden kesilmiş olup yalnız iletilenler ayrı sayılır, "kesildi" denmez).
+    Topluda bildirim açılınca (zilde ve İşlem Takibi › Bildirimler'de; `InvoiceRunDetails.cs` › `ReadAsync`, web `RunResults.tsx`) faturaların hepsi pazaryeri, sipariş numarası, tutar ve
+    sonucuyla listelenir: Başarısız, Kontrol Gerekli, Sürüyor, Kapatıldı ve Başarılı düğmeleri sayılarıyla süzer, sorunlular önce gelir, ilk 10 satırdan sonrası "Hepsini Göster" ile açılır.
+    Satırda Neden, Ne Yapmalı (4.4'teki açıklamanın aynısı), Fatura No, Kesim Zamanı ve Faturaya Git, İşe Git, Siparişe Git vardır; ekrandan fatura gönderilmez.
+    Durum bildirimin yazıldığı andan değil faturanın bugünkü kaydından okunur: işlem bittikten sonra kesilip iletilen fatura "Sonradan Çözüldü" yazar ve ilk denemenin nedenini söyler, İşe Git onu kesen işi açar.
+    İşlem kaydı silinmişse (30 gün) bildirimin kendi listesi görünür. Toplu iade kararının bildirimi aynı listeyi kullanır (İadeye Git, İşe Git).
     Başlatan ekranın "Fatura Kesildi" yazısı ekranda görünür, zile ayrıca yazılmaz. Tek faturanın sorunu fatura sorun bildiriminde (4.4) ya da
     işinin durduğu "Arka Plan İşi Durdu" bildiriminde söylendiyse ikinci kez yazılmaz; sonucu bilinmeyen fatura "kesildi" diye anlatılmaz.
   - Pazaryeri gönderimi: önce gönderimi başlatan ekranın sonucu (tarayıcı işi izler, sonucu bildirim kutusuna yazar ve

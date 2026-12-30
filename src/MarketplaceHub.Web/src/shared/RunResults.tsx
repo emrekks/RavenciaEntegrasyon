@@ -30,7 +30,9 @@ function Result({ row, open, single, onToggle, onOpen }: { row: RunRow; open: bo
  * to its page and its job. The first problem stands open, or the first one settled after the run. `fallback`: what the notice itself keeps, when the run is gone or cannot be read.
  */
 export function RunResults({ runId, onOpen, fallback }: { runId: string; onOpen: (href: string) => void; fallback: ReactNode }) {
-  const detail = useQuery({ ...backgroundRunDetailQuery(runId), staleTime: 0, retry: false, refetchInterval: 30_000 })
+  const detail = useQuery({ ...backgroundRunDetailQuery(runId), staleTime: 0, retry: false,
+    // Read again only while an invoice of it is still going.
+    refetchInterval: query => Array.isArray(query.state.data?.items) && runRows(query.state.data).some(row => row.group === 'running') ? 15_000 : false })
   const [picked, setPicked] = useState<RunGroup | null>(null)
   const [openId, setOpenId] = useState<string | null | undefined>(undefined)
   const [all, setAll] = useState(false)
