@@ -9,6 +9,7 @@ import { SettingsNotice, type SettingsNoticeState } from '../settings/SettingsNo
 import { OneTimePasswordModal, type OneTimePassword } from '../settings/sections/OneTimePasswordModal'
 import { copyText } from '../../shared/copy-text'
 import { formatSettingsDate, SettingsCallout, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
+import { ContactCard } from './ContactCard'
 import { PackagesView } from './PackagesView'
 import type { PackageList } from './platform-packages'
 import { NewTenantWindow } from './NewTenantWindow'
@@ -76,6 +77,7 @@ export function PlatformPage() {
                 <tbody>{list.items.map(row => <Row key={row.id} row={row} onOpen={() => setOpened(row.id)} />)}</tbody>
               </table>
             </div></div>
+            <ContactCard onDone={setNotice} />
             </>}
           </>}
     {openedRow && <TenantWindow row={openedRow} canDelete={list?.deletionEnabled ?? false} onClose={() => setOpened(null)} onDone={setNotice} onPassword={setOneTime} />}

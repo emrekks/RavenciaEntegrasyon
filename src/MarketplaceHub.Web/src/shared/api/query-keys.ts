@@ -102,6 +102,8 @@ export const queryKeys = {
   fullStockReconcilePreview: queryRoot('full-stock-reconcile-preview', []),
   instantNotifications: queryRoot('instant-notifications', []),
   managedUsers: queryRoot('managed-users', []),
+  platformContact: queryRoot('platform-contact', []),
+  platformContactSetting: queryRoot('platform-contact-setting', []),
   platformTenants: queryRoot('platform-tenants', []),
   platformTenant: queryRoot('platform-tenant', []),
   platformPackages: queryRoot('platform-packages', []),

@@ -78,6 +78,8 @@ describe('connection notices', () => {
     expect(refused.kind).toBe('error')
     expect(refused.message).toContain('açılamadı')
     expect(refused.message).not.toContain('kapatıldı')
+    expect(refused.message).not.toContain('İletişim')
+    expect(invoiceCreationFeedback(true, false, '0500 000 00 00').message).toBe(`${refused.message} İletişim: 0500 000 00 00`)
   })
 })
 

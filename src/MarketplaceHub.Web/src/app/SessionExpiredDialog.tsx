@@ -10,6 +10,7 @@ import { signOut } from '../shared/sign-out'
 import { leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
 import { RrModal } from '../shared/ui/rr-modal'
 import { noWorkspaceMessage } from './no-workspace'
+import { SignInError } from './SignInError'
 import './session-expired.css'
 
 // Scan 25 Nov 2026 (D-7): the session ended while the panel was open (idle timeout, revoked elsewhere). The workspace
@@ -115,7 +116,7 @@ export function SessionExpiredDialog({ me, elsewhere = false, onResumed }: { me:
           </label>
           <button type="button" className="rr-btn" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>{recovery ? 'Doğrulama Kodu Gir' : 'Kurtarma Kodu Gir'}</button>
         </>}
-      {error && <em className="rr-err" role="alert">{error}</em>}
+      {error && <em className="rr-err" role="alert"><SignInError text={error} /></em>}
     </form>
   </RrModal>
 }

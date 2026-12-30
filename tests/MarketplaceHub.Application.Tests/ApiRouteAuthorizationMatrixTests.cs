@@ -23,6 +23,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
     private static readonly string[] Matrix =
     [
         "POST   /api/v1/auth/change-password Open",
+        "GET    /api/v1/auth/contact Open",
         "GET    /api/v1/auth/csrf Open",
         "POST   /api/v1/auth/login Open",
         "POST   /api/v1/auth/logout Open",
@@ -256,6 +257,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/orders/product-image Working",
         "POST   /api/v1/orders/shopify-csv-import Operations",
         "GET    /api/v1/orders/summary SignedIn",
+        "GET    /api/v1/platform/contact/ Platform",
+        "PUT    /api/v1/platform/contact/ Platform",
         "GET    /api/v1/platform/packages Platform",
         "GET    /api/v1/platform/tenants/ Platform",
         "GET    /api/v1/platform/tenants/{id:guid} Platform",

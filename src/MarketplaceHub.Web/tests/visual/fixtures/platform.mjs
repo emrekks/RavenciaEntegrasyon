@@ -50,6 +50,8 @@ const room = { full: false, measures: [['DISK', 41.3, 70], ['BACKUP', 64.3, 70],
 
 export const platform = [
   ['GET /platform/tenants', { total: 4, open: 3, closed: 1, failing: 1, openingEnabled: true, deletionEnabled: true, room, items }],
+  ['GET /platform/contact', { text: 'destek@example.com', version: 1 }],
+  ['GET /auth/contact', { text: 'destek@example.com' }],
   ['GET /platform/packages', { items: packages, cadenceRules }],
   ['^/platform/tenants/([^/]+)$', ({ match }) => ({ ...detail, package: match[1] === 't-own' ? null : given, tenant: items.find(item => item.id === match[1]) ?? items[1] })],
 ]

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
@@ -18,6 +18,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items,
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
+    if (path === '/platform/contact') return server.contact
     if (path === '/platform/packages') return { items: packages, cadenceRules: cadences.map(({ seconds, ...read }) => ({ ...read, minimumSeconds: 60, maximumSeconds: 3600, defaultSeconds: seconds, requestsPerRun: read.platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: 30 })) }
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
@@ -43,7 +44,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', contact: { text: null, version: 0 }, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -192,4 +193,25 @@ it('gives a workspace another package and keeps an emptied limit the package’s
   send('#pt-tenant-package')
   await waitFor(() => server.sent.length > 0)
   expect(server.sent[0]).toMatchObject({ path: '/platform/tenants/t1/package', version: '"v7"', body: { packageId: 'p1', own: { products: 2500, users: null }, password: 'gizli' } })
+})
+
+it('writes the contact everybody sees, the first time without a version and later over the one it read', async () => {
+  let host = open()
+  await waitFor(() => host.querySelector('.ss-auth-copy')?.textContent?.startsWith('Yazılmadı.'))
+  click(await waitFor(() => host.querySelector('[aria-label="İletişim bilgisini düzenle"]:not(:disabled)')))
+  expect((await waitFor(() => document.querySelector('#pt-contact'))).textContent).toContain('Giriş ekranında herkese görünür.')
+  type(field('Telefon ya da E-posta'), ' destek@example.invalid ')
+  send('#pt-contact')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toEqual({ path: '/platform/contact', version: null, body: { text: 'destek@example.invalid' } })
+  cleanup()
+  Object.assign(server, { contact: { text: 'destek@example.invalid', version: 4 }, sent: [] })
+  host = open()
+  await waitFor(() => host.querySelector('.ss-auth-copy')?.textContent === 'destek@example.invalid')
+  click(await waitFor(() => host.querySelector('[aria-label="İletişim bilgisini düzenle"]:not(:disabled)')))
+  await waitFor(() => document.querySelector('#pt-contact'))
+  type(field('Telefon ya da E-posta'), '')
+  send('#pt-contact')
+  await waitFor(() => server.sent.length > 0)
+  expect(server.sent[0]).toEqual({ path: '/platform/contact', version: '"v4"', body: { text: '' } })
 })

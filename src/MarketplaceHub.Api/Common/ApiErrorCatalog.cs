@@ -136,6 +136,8 @@ public static class ApiErrorCatalog
         new("PAYOUT_LINES_QUERY_INVALID", 400, "Sorgu geçersiz."),
         new("PERMISSION_DENIED", 403, "Bu işlem için yeterli yetkiniz yok."),
         new("PICKING_PACKAGE_NOT_FOUND", 422, "Sipariş yenilendi ancak işleme alınabilir kargo paketi bulunamadı."),
+        new("PLATFORM_CONTACT_NO_WORKSPACE", 409, "Kurulumun kendi çalışma alanı kayıtlı değil; iletişim bilgisi saklanamıyor."),
+        new("PLATFORM_CONTACT_STALE", 412, "İletişim bilgisi başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin."),
         new("PLATFORM_PACKAGE_NAME_TAKEN", 409, "Bu adla bir paket var; başka bir ad yazın."),
         new("PLATFORM_PACKAGE_NOT_FOUND", 404, "Paket ya da kiracı bulunamadı."),
         new("PLATFORM_PACKAGE_STALE", 412, "Paket başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin."),

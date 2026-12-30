@@ -807,6 +807,10 @@ export type ConnectionView = {
   webhookNoticeCode?: null | string
 }
 
+export type ContactRequest = {
+  text?: null | string
+}
+
 export type CreateAttributeCommand = {
   code: string
   name: string
@@ -3621,6 +3625,11 @@ export type PazaramaSaleStatusRequest = {
   close: boolean
 }
 
+export type PlatformContactView = {
+  text?: null | string
+  version: number
+}
+
 export type PlatformSaleRequestView = {
   request: string
   requestedAt: string
@@ -4756,6 +4765,10 @@ export type PublicationStatusView = {
   lastJobStatus?: null | string
   lines: PublicationLineView[]
   attributeHistory?: null | PublicationAttributeHistoryView
+}
+
+export type PublicContactView = {
+  text?: null | string
 }
 
 export type PushBadgeView = {
@@ -7193,6 +7206,17 @@ export interface ApiOperations {
     errorStatus: 400 | 401 | 404 | 429 | 500
     paging: "page+pageSize"
   }
+  getAuthContact: {
+    method: "GET"
+    path: "/api/v1/auth/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PublicContactView
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
   getAuthCsrf: {
     method: "GET"
     path: "/api/v1/auth/csrf"
@@ -8887,6 +8911,17 @@ export interface ApiOperations {
     status: 200
     response: OrderSummaryView
     errorStatus: 400 | 401 | 429 | 500
+  }
+  getPlatformContact: {
+    method: "GET"
+    path: "/api/v1/platform/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PlatformContactView
+    errorStatus: 400 | 401 | 403 | 429 | 500
   }
   getPlatformPackages: {
     method: "GET"
@@ -13826,6 +13861,24 @@ export interface ApiOperations {
     status: 200
     response: ShopifyOrderStatusResult
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putPlatformContact: {
+    method: "PUT"
+    path: "/api/v1/platform/contact"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}"); without it the write does not check the version, unless the service requires one once a value is stored. */
+      "If-Match"?: string
+    }
+    body: ContactRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putPlatformPackagesById: {
     method: "PUT"

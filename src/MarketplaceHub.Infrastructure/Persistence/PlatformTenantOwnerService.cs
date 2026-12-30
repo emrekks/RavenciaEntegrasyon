@@ -90,7 +90,7 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
         Record(db, tenantId, actorUserId, TenantLifecycleService.OwnerPasswordResetAction, reason, correlationId, now);
         RecordUser(db, tenantId, actorUserId, user.Id, UserPasswordReset, $"platform; one-time-password; {ended}", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        var notice = Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, now);
+        var notice = PlatformContact.After(Notice(string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email! : user.DisplayName, now), await PlatformContact.TextAsync(db, cancellationToken));
         var told = await db.TenantMemberships.Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))
             .Select(member => member.UserId).ToListAsync(cancellationToken);
         var bell = services.GetRequiredService<IPanelNotificationService>();

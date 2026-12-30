@@ -442,6 +442,10 @@ _Son doğrulama: 9 Aralık 2026._
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
     Yöneticinin kendi hesabı buradan sıfırlanmaz.
+  - **İletişim Bilgisi** (listenin altındaki kart; `ContactCard.tsx`, `PlatformContact.cs`): firmaların kurulumun yöneticisine nasıl ulaşacağını söyleyen, isteğe bağlı tek satır (en çok 120 karakter); bütün kurulum için birdir.
+    `GET` ve `PUT /api/v1/platform/contact` okur ve okunan sürümün üstüne yazar (eskiyse 412 `PLATFORM_CONTACT_STALE`); değişiklik kurulumun kendi çalışma alanının işlem geçmişine düşer. Metin o çalışma alanının ayarlarında durur; onu gösteren kayıt yoksa yazılamaz (409 `PLATFORM_CONTACT_NO_WORKSPACE`).
+    Yazılıysa yöneticiye ya da desteğe gönderen metinlerin sonuna düz metin olarak "İletişim: …" eklenir: **Parolamı Unuttum**, açık çalışma alanı olmayan hesabın girişi (**Oturum Doldu** penceresinde de), açılamayan **Faturalama** anahtarı, sıfırlanan sahip parolasının bildirimi ve silinemeyen dosya sorunu. Boşsa metinler olduğu gibi kalır.
+    Giriş ekranında göründüğü için **herkese açıktır**: `GET /api/v1/auth/contact` oturumsuz yanıtlar ve yalnız bu metni verir.
   - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
     kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
     dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. İlk dördü aşağıdaki "Sınırların sorulması", ötekiler onun altındaki kurallar ile okunur.
