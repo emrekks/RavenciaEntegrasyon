@@ -1,7 +1,6 @@
 Kategori: Ayarlar ve Güvenlik
 Tür: Düzeltme
 Başlık: Tarayıcının Doldurduğu Kutular Panelin Renginde
-Kime: Herkes
 
 Tarayıcının kendiliğinden doldurduğu kutu artık mavi görünmez, panelin renginde kalır.
 Parola soran pencerelerde giriş e-postan başka bir kutuya yazılmaz.

@@ -6,18 +6,16 @@ import { UiIcon } from '../shared/components/UiIcon'
 import { formatIstanbul } from '../shared/format-date'
 import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { PanelSelect } from '../shared/PanelSelect'
-import type { BuiltReleaseDays } from '../shared/release-notes'
 import { countReleases, markReleasesSeen, onReleasesSeen, unseenReleases } from '../shared/release-notes-seen'
 import { RrModal } from '../shared/ui/rr-modal'
 import { matchingKey } from '../shared/value-matching'
-import { type ReleaseNoteView, useBuiltReleaseDays, useReleaseNoteView } from './release-note-view'
 import './release-notes-window.css'
 
 // Sürüm Notları: every release (one day's notes) at the left, the chosen one's changes at the right, by category, one thin row each that
 // opens in place. The search, the category and the kind look through every release: the list keeps the ones with a match. On a phone the
 // list of releases is a menu too.
 
-/** As scripts/release-notes.mjs writes release-notes.json and owner/release-notes.json. */
+/** As scripts/release-notes.mjs writes owner/release-notes.json. */
 export type ReleaseHistoryNote = { id: string; date: string; category: string; kind: string; title: string; time?: string; at?: string; lines: string[]; details: string[] }
 type Release = { date: string; notes: ReleaseHistoryNote[] }
 
@@ -38,12 +36,12 @@ function isNote(value: unknown): value is ReleaseHistoryNote {
     && (note.time === undefined || isText(note.time)) && (note.at === undefined || isText(note.at))
 }
 
-async function readHistory({ owner, after }: ReleaseNoteView) {
-  const response = await fetchReleaseNotes(owner)
+async function readHistory() {
+  const response = await fetchReleaseNotes()
   if (!response.ok) throw new Error(`release notes: ${response.status}`)
   const list: unknown = await response.json()
   if (!Array.isArray(list)) throw new Error('release notes: not a list')
-  return list.filter(isNote).filter(note => note.date > after)
+  return list.filter(isNote)
 }
 
 const dayName = (date: string) => formatIstanbul(`${date}T12:00:00Z`, { day: 'numeric', month: 'long', year: 'numeric' }, date)
@@ -148,14 +146,14 @@ function ReleaseList({ releases, shown, installed, unseen, filtered, onPick }: R
 }
 
 /** The notes of the server's build; null while they are read, 'failed' when they could not be. */
-function useHistory(view: ReleaseNoteView) {
+function useHistory() {
   const [notes, setNotes] = useState<ReleaseHistoryNote[] | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
-    readHistory(view).then(list => { if (live) setNotes(list) }, () => { if (live) setNotes('failed') })
+    readHistory().then(list => { if (live) setNotes(list) }, () => { if (live) setNotes('failed') })
     return () => { live = false }
-  }, [view, attempt])
+  }, [attempt])
   return { notes, retry: () => { setNotes(null); setAttempt(count => count + 1) } }
 }
 
@@ -227,16 +225,14 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   </div>
 }
 
-export function ReleaseNotesWindow({ onClose, built }: { onClose: () => void; built?: BuiltReleaseDays }) {
-  const view = useReleaseNoteView()
-  const known = useBuiltReleaseDays(view, built)
-  const { notes, retry } = useHistory(view)
+export function ReleaseNotesWindow({ onClose, built }: { onClose: () => void; built: readonly string[] }) {
+  const { notes, retry } = useHistory()
   const phone = useMediaQuery('(max-width: 760px)')
   // The same height whatever is found, so the window does not jump while typing. A phone's sheet is as tall as sheets get (phone-sheets.css caps it).
   return <RrModal title="Sürüm Notları" flush modalClass="rn-window" modalStyle={{ width: 'min(960px, 100%)', height: phone ? '100dvh' : '80dvh' }} onClose={onClose}>
     {notes === null ? <p className="rn-wait" role="status">Sürüm notları yükleniyor…</p>
       : notes === 'failed' ? <EmptyState title="Sürüm Notları Okunamadı" icon="alert" action={<button type="button" className="rr-btn" onClick={retry}>Tekrar Dene</button>}>Bağlantını kontrol edip yeniden dene.</EmptyState>
         : notes.length === 0 ? <EmptyState title="Henüz Sürüm Notu Yok" icon="invoice">Yeni bir sürüm yayınlanınca değişiklikler burada görünür.</EmptyState>
-          : <ReleaseBrowser notes={notes} known={known} />}
+          : <ReleaseBrowser notes={notes} known={built} />}
   </RrModal>
 }

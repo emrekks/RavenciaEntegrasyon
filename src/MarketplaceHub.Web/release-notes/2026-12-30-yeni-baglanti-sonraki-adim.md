@@ -1,7 +1,6 @@
 Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: İyileştirme
 Başlık: Yeni Bağlantıda Sıradaki Adım Kendiliğinden Açılıyor
-Kime: Herkes
 
 Bağlantı oluşunca penceresi açılır; Trendyol'da API bilgilerinin girildiği yer gelir.
 Trendyol bilgilerinin satıcı panelinde nerede olduğu da yazar.

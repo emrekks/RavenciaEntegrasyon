@@ -35338,13 +35338,6 @@
               "string"
             ]
           },
-          "workspaceOpenedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
           "twoFactorEnabled": {
             "type": "boolean"
           },
