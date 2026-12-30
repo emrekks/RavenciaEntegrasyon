@@ -2811,6 +2811,7 @@ export type OffsiteBackupSettingsView = {
   nextRunAt?: null | string
   remoteCopies?: null | number
   mediaLastError?: null | string
+  lastDeltaAt?: null | string
   updatedAt?: null | string
   version: number
 }

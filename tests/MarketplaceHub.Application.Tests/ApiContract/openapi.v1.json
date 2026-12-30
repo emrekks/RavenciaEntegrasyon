@@ -44373,6 +44373,13 @@
               "string"
             ]
           },
+          "lastDeltaAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "updatedAt": {
             "type": [
               "null",
