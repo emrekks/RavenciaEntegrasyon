@@ -63,6 +63,8 @@ export const queryKeys = {
   connections: queryRoot('connections', ['connections']),
   connection: queryRoot('connection', ['connections']),
   orderCosts: queryRoot('order-costs', ['connections']),
+  costFigures: queryRoot('cost-figures', ['connections']),
+  costFiguresList: queryRoot('cost-figures-list', ['connections']),
   // The revenue panel reads a whole period and refreshes itself every minute while on screen; one order event does not
   // refetch it, a connection change does.
   dashboard: queryRoot('dashboard', ['connections']),
