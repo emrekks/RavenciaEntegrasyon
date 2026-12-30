@@ -147,22 +147,18 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
         using (client)
         {
             object Body(string? displayName, int code) => new { displayName, reason = "Yazım hatası", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] };
-            Task<(HttpStatusCode Status, string? Code)> RenameAsync(Guid tenant, object body, long? version) => SendAsync(client, csrf, HttpMethod.Put, tenant, "name", body, version);
+            Task<(HttpStatusCode Status, string? Code)> RenameAsync(Guid tenant, object body, long version) => SendAsync(client, csrf, HttpMethod.Put, tenant, "name", body, version);
             var before = await TenantAsync(other.Tenant);
-            var read = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("tenant").GetProperty("version").GetInt64();
-            Assert.Equal(before.Version, read);
-            Assert.Equal((HttpStatusCode.PreconditionRequired, "PRECONDITION_REQUIRED"), await RenameAsync(other.Tenant, Body("Başka", 0), null));
 
             foreach (var refused in new[] { " ", new string('a', PlatformTenantOwnerService.NameLength + 1) })
-                Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await RenameAsync(other.Tenant, Body(refused, 0), read));
-            Assert.Equal(HttpStatusCode.Unauthorized, (await RenameAsync(other.Tenant, new { displayName = "Başka", reason = "x", password = ApiEndToEndFixture.Password }, read)).Status);
+                Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await RenameAsync(other.Tenant, Body(refused, 0), before.Version));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await RenameAsync(other.Tenant, new { displayName = "Başka", reason = "x", password = ApiEndToEndFixture.Password }, before.Version)).Status);
             Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await RenameAsync(Guid.CreateVersion7(), Body("Başka", 1), 1));
             Assert.Equal((before.DisplayName, before.Version), ((await TenantAsync(other.Tenant)).DisplayName, (await TenantAsync(other.Tenant)).Version));
 
-            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("  Öteki Tekstil ", 2), read)).Status);
-            // Over the version read before that change nothing is written; the same name again, over the new one, writes nothing either.
-            Assert.Equal((HttpStatusCode.PreconditionFailed, "PLATFORM_TENANT_STALE"), await RenameAsync(other.Tenant, Body("Başka", 6), read));
-            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("Öteki Tekstil", 3), read + 1)).Status);
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("  Öteki Tekstil ", 2), before.Version)).Status);
+            // The same name again writes nothing.
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync(other.Tenant, Body("Öteki Tekstil", 3), before.Version + 1)).Status);
             var after = await TenantAsync(other.Tenant);
             Assert.Equal(("Öteki Tekstil", before.Code, before.Version + 1), (after.DisplayName, after.Code, after.Version));
             var history = (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("history");
@@ -177,6 +173,27 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
 
             await ChangeTenantAsync(other.Tenant, tenant => { tenant.Status = RecordStatus.Disabled; tenant.DeletionRequestedAt = DateTimeOffset.UtcNow; });
             Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_BEING_DELETED"), await RenameAsync(other.Tenant, Body("Başka", 5), after.Version));
+        }
+    }
+
+    // Two people with the window open: the second one's name does not replace the first one's unseen.
+    [PostgreSqlFact]
+    public async Task ANameIsWrittenOverTheVersionRead_AndNotOverAnOlderOne()
+    {
+        var other = await SeedOtherAsync();
+        var (client, csrf, codes) = await AdministratorAsync(fixture);
+        using (client)
+        {
+            async Task<long> ReadAsync() => (await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{other.Tenant}")).GetProperty("tenant").GetProperty("version").GetInt64();
+            Task<(HttpStatusCode Status, string? Code)> RenameAsync(string displayName, int code, long? version) =>
+                SendAsync(client, csrf, HttpMethod.Put, other.Tenant, "name", new { displayName, reason = "Yazım hatası", password = ApiEndToEndFixture.Password, recoveryCode = codes[code] }, version);
+            var read = await ReadAsync();
+            Assert.Equal((HttpStatusCode.PreconditionRequired, "PRECONDITION_REQUIRED"), await RenameAsync("Birinci Ad", 0, null));
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync("Birinci Ad", 1, read)).Status);
+            Assert.Equal((HttpStatusCode.PreconditionFailed, "PLATFORM_TENANT_STALE"), await RenameAsync("İkinci Ad", 2, read));
+            Assert.Equal("Birinci Ad", (await TenantAsync(other.Tenant)).DisplayName);
+            Assert.Equal(HttpStatusCode.NoContent, (await RenameAsync("İkinci Ad", 3, await ReadAsync())).Status);
+            Assert.Equal("İkinci Ad", (await TenantAsync(other.Tenant)).DisplayName);
         }
     }
 
