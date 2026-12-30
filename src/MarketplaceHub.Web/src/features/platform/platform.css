@@ -15,6 +15,11 @@
   .pt-room .is-bad dd { color: var(--rv-color-danger); }
   .pt-full { margin-bottom: 16px; }
   .pt-cards .is-bad dd { color: var(--rv-color-danger); }
+  /* Ayarlar › Paketim: the same cards with the limit beside the number and what it counts under it. */
+  .ss-stack > .pt-cards { margin: 0; }
+  .pt-cards dt:has(.ss-tag) { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 18px; }
+  .pt-cards dd small { color: var(--rv-color-muted); font-size: 14px; font-weight: 500; }
+  .pt-cards > div > .pt-hint { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
   /* The body's own frame clips; a table wider than it scrolls sideways in here. */
   .pt-list { min-width: 0; overflow-x: auto; }
   .pt-owner b { display: block; max-width: 220px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; }

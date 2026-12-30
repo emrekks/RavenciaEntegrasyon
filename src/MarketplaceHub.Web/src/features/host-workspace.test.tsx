@@ -96,10 +96,11 @@ describe('the installation’s own workspace', () => {
   it('shows a workspace its package and what it uses, and whom to ask for more', async () => {
     await render(<SystemSettingsPage />, false, '/settings?tab=package')
     expect(document.querySelector('[role=tab][aria-selected=true]')?.textContent).toBe('Paketim')
-    const rows = [...document.querySelectorAll('.ss-sum > div')].map(row => row.querySelector('.ss-tag')?.textContent)
-    expect(rows).toEqual(['Küçük', '2 / 2, dolu', '1.240 / 5.000', '1 / 2', '1,5 / 5 GB'])
-    expect(document.querySelectorAll('.ss-sum .ss-tag.is-bad')).toHaveLength(1)
-    expect(document.querySelector('.ss-sum')!.textContent).toContain('Her renk kartı bir ürün sayılır')
+    expect(document.querySelector('.ss-stack > p')!.textContent).toBe('Paket: Küçük')
+    const cards = [...document.querySelectorAll('.pt-cards > div')]
+    expect(cards.map(card => [card.querySelector('dt')!.textContent, card.querySelector('dd')!.textContent])).toEqual([['MağazaDolu', '2 / 2'], ['Ürün', '1.240 / 5.000'], ['Kullanıcı', '1 / 2'], ['Dosya Alanı', '1,5 / 5 GB']])
+    expect(cards.map(card => card.className)).toEqual(['is-bad', '', '', ''])
+    expect(cards[1].textContent).toContain('Her renk kartı bir ürün sayılır')
     expect(document.querySelector('.ss-callout')!.textContent).toBe('Paketinizi büyütmek için yazılımın yöneticisiyle görüşün. İletişim: 0500 000 00 00')
   })
 
