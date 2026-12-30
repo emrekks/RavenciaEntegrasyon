@@ -203,21 +203,26 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
             RemoteCatalogVariant Remote(decimal stock) => new("sm-ext", "SM-CATALOG", null, null, new Dictionary<string, string>(), false, null, null, null, stock, "TRY", "{}");
             await UpsertCatalogAsync(seed, seed.VariantId, Remote(9m));
             await UpsertCatalogAsync(seed, seed.VariantId, Remote(9m));
-            Guid newVariantId;
+            Guid newVariantId, emptyVariantId;
             await using (var db = fixture.CreateContext())
             {
                 var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "SM-CATALOG-2", SkuNormalized = "SM-CATALOG-2", OptionSignature = "Beden=2", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
                 db.ProductVariants.Add(variant);
                 await db.SaveChangesAsync();
-                newVariantId = variant.Id;
+                var empty = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "SM-CATALOG-3", SkuNormalized = "SM-CATALOG-3", OptionSignature = "Beden=3", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+                db.ProductVariants.Add(empty);
+                await db.SaveChangesAsync();
+                (newVariantId, emptyVariantId) = (variant.Id, empty.Id);
             }
             await UpsertCatalogAsync(seed, newVariantId, Remote(3m));
+            await UpsertCatalogAsync(seed, emptyVariantId, Remote(0m));
 
             await using var verify = fixture.CreateContext();
             var item = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId);
             Assert.Equal((9m, 0m, 9m, 2L, 2L), (item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.Version));
             var opening = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == newVariantId);
             Assert.Equal((3m, 3m, 1L, 1L), (opening.OnHand, opening.Available, opening.ProjectionVersion, opening.Version));
+            var emptyId = await verify.InventoryItems.Where(x => x.VariantId == emptyVariantId).Select(x => x.Id).SingleAsync();
             var c = seed.ConnectionId.ToString("N");
             var rows = (await verify.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.MovementType != OrderInventoryStockPolicy.ShortfallMovementType).ToListAsync())
                 .Select(row => $"{row.MovementType}|{row.QuantityDelta.ToString("0.####", CultureInfo.InvariantCulture)}|{row.SourceType}|{row.SourceId}|{row.SourceEventId}|{row.IdempotencyKey}|{row.CorrelationId}")
@@ -226,6 +231,7 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
             {
                 $"{MarketplaceStockImportPolicy.MovementType}|5|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-stock:{c}:{seed.ItemId:N}:v2|catalog-stock:{c}:{seed.ItemId:N}:v2|catalog-import:{c}",
                 $"{ProductActivityTypes.ImportOpening}|3|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-opening:{c}:{opening.Id:N}|catalog-opening:{c}:{opening.Id:N}|catalog-import:{c}",
+                $"{MarketplaceStockImportPolicy.EmptyOpeningMovementType}|0|MARKETPLACE_CATALOG|{seed.ConnectionId:D}|catalog-opening:{c}:{emptyId:N}|catalog-opening:{c}:{emptyId:N}|catalog-import:{c}",
             }.Order(StringComparer.Ordinal), rows);
         }
         finally

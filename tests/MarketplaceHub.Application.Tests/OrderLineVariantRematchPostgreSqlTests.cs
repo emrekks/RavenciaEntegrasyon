@@ -336,6 +336,81 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
+    // First tenant, live 30 Dec 2026: three months of orders were read while the catalog was still being imported, and 23 units of
+    // orders delivered weeks before left the stock Trendyol had just named. An order placed before the import opened the card is
+    // already missing from that number, whatever its status and whichever way its line is read first; one placed after it is not.
+    [PostgreSqlTheory]
+    [InlineData(5, true)]
+    [InlineData(5, false)]
+    [InlineData(0, true)]
+    [InlineData(0, false)]
+    public async Task An_order_placed_before_the_import_opened_the_card_takes_no_stock_and_a_later_one_does(int openingStock, bool variantKnownAtRead)
+    {
+        var tenant = NewTenant("order-before-opening");
+        var trendyol = NewConnection(tenant, "TRENDYOL");
+        var (product, variant) = NewVariant(tenant, "RYP00777", "RYP00777");
+        var item = NewInventory(tenant, variant, openingStock);
+        var openedAt = fixture.Now.AddHours(-1);
+        var delivered = NewOrder(tenant, trendyol, "11600000001", "DELIVERED");
+        var waiting = NewOrder(tenant, trendyol, "11600000002", "NEW");
+        var later = NewOrder(tenant, trendyol, "11600000003", "NEW");
+        later.OrderedAt = openedAt.AddMinutes(5);
+        var lines = new[] { delivered, waiting, later }.Select(order => NewLine(tenant, order, "RYP00777", "RYP00777", "{}")).ToArray();
+        if (variantKnownAtRead) foreach (var line in lines) line.VariantId = variant.Id;
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(trendyol);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.InventoryItems.Add(item);
+            seed.Orders.AddRange(delivered, waiting, later);
+            seed.OrderLines.AddRange(lines);
+            seed.StockLedgerEntries.Add(new StockLedgerEntry
+            {
+                Id = Guid.CreateVersion7(), TenantId = tenant.Id, InventoryItemId = item.Id,
+                MovementType = openingStock == 0 ? MarketplaceStockImportPolicy.EmptyOpeningMovementType : ProductActivityTypes.ImportOpening, QuantityDelta = openingStock,
+                SourceType = MarketplaceStockImportPolicy.SourceType, SourceId = trendyol.Id.ToString("D"), SourceEventId = $"opening-{item.Id:N}", IdempotencyKey = $"opening-{item.Id:N}",
+                OccurredAt = openedAt, RecordedAt = openedAt.AddMinutes(1), CorrelationId = "test"
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        // Twice: the second read moves nothing.
+        for (var read = 0; read < 2; read++) await ReadAsync();
+        await using (var verify = fixture.CreateContext())
+        {
+            Assert.Equal(Math.Max(0m, openingStock - 1m), (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == item.Id)).OnHand);
+            var rows = await verify.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.SourceType == "ORDER_LINE").ToListAsync();
+            Assert.Equal([1m, 1m, 0m], lines.Select(line => Assert.Single(rows, x => x.SourceId == line.Id.ToString("D") && x.MovementType == "ORDER_STOCK_BASELINE").QuantityDelta));
+            // Only the order placed after the opening took a unit, or had none to take.
+            Assert.Equal(lines[2].Id.ToString("D"), Assert.Single(rows, x => x.MovementType is "ORDER_RECEIVED" or OrderInventoryStockPolicy.ShortfallMovementType).SourceId);
+            Assert.Equal(openingStock == 0 ? 1 : 0, await verify.OperationalIssues.CountAsync(x => x.TenantId == tenant.Id && x.Code == StockShortfallNotices.IssueCode));
+        }
+
+        // The waiting order is cancelled: Trendyol gives its unit back, and so does the panel.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.OrderLines.Where(x => x.Id == lines[1].Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.CancelledQuantity, 1m));
+            await ProjectAsync();
+            Assert.Equal(openingStock == 0 ? 1m : openingStock, (await db.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == item.Id)).OnHand);
+        }
+
+        async Task ReadAsync()
+        {
+            if (variantKnownAtRead) { await ProjectAsync(); return; }
+            await using var db = fixture.CreateContext();
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, trendyol.Id, CancellationToken.None);
+        }
+        async Task ProjectAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var stored = await db.OrderLines.Where(x => x.TenantId == tenant.Id).OrderBy(x => x.Id).ToListAsync();
+            await new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, null, new JobRunContext()).ProjectOrderReservations(tenant.Id, trendyol.Id, stored.Select(line => (line, fixture.Now)), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+    }
+
     private MarketplaceJobProcessor Processor(AppDbContext db) =>
         new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
 

@@ -128,6 +128,10 @@ public static class MarketplaceStockImportPolicy
     public const string MovementType = "MARKETPLACE_STOCK_IMPORT";
     public const string SourceType = "MARKETPLACE_CATALOG";
 
+    // An import that opens a stock card with a number of 0 writes this row instead of an opening one: a marker of when the
+    // number was read, for OpeningStockOrderPolicy; no movement, so Ürün Hareketleri does not list it.
+    public const string EmptyOpeningMovementType = "IMPORT_OPENING_EMPTY";
+
     public static readonly string[] OnHandMovementTypes = ["ORDER_RECEIVED", "MANUAL_ADJUSTMENT", "RETURN_PASS"];
     public static readonly string[] ReservationMovementTypes = ["ORDER_RESERVED", "ORDER_RESERVATION_RELEASED"];
 
@@ -284,4 +288,16 @@ public static class ProductUpdatePollingPolicy
         if (age < thirdWindow) return thirdDelay;
         return finalDelay;
     }
+}
+
+// A stock card an import opened holds what the marketplace said at that moment, and that number already lacks the units of
+// every order placed before it. A new workspace reads three months of orders while its catalog is still being imported
+// (first tenant, 30 Dec 2026): such an order, first read after its card was opened, is not taken from stock again, whatever
+// its status; its line starts with what it commits as its baseline, so a later cancellation still gives the units back.
+// Every other first read takes its units as before (owner decision, 30 Oct 2026): an order placed after the opening, and
+// any order of a card whose first stock was typed in the panel.
+public static class OpeningStockOrderPolicy
+{
+    public static bool AlreadyInOpening(DateTimeOffset orderedAt, DateTimeOffset? openingReadAt) =>
+        openingReadAt is { } readAt && orderedAt < readAt;
 }
