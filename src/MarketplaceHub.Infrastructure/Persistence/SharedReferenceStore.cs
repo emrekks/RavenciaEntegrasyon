@@ -84,9 +84,16 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
 
     public bool ConnectionWrites { get; init; }
 
+    // Whether a Hepsiburada list read for one workspace may serve another's read (SharedReferenceReuse).
+    public bool Reuses { get; init; }
+
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
         IsOn(configuration, WritesKey, WritesByDefault)
-            ? new SharedReferenceStore(db, timeProvider, logger) { ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault) }
+            ? new SharedReferenceStore(db, timeProvider, logger)
+            {
+                ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault),
+                Reuses = Adapters.Hepsiburada.HepsiburadaOptions.SharesCatalog(configuration[Adapters.Hepsiburada.HepsiburadaOptions.CatalogSharingKey]),
+            }
             : null;
 
     // The difference of two whole lists (a snapshot's rows and a store list) joins them on the marketplace's id. A list written in this

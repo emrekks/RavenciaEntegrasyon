@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -20,12 +21,16 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 //
 // Hepsiburada:CatalogPacing says how the catalog bucket hands its tokens out: "burst" (the default) up to 36 at once and 144 a minute after
 // that, "even" one every 0.4 s, 150 a minute (tenant plan 5.2: a burst of many accounts from one IP is what may get the IP blocked).
+//
+// Hepsiburada:CatalogSharing "on": a request refused by the quota (429) marks the address, and every process asks at half the pace for the half hour
+// after it (HepsiburadaAddress). The panel stays under the documented numbers by itself, so a refusal says the real ones are lower.
 public sealed class HepsiburadaRateLimitHandler(
     TimeProvider timeProvider,
     ISharedRateLimiter? sharedLimiter = null,
     ILogger<HepsiburadaRateLimitHandler>? logger = null,
     IOptions<HepsiburadaOptions>? options = null,
-    HepsiburadaCatalogShare? share = null) : DelegatingHandler
+    HepsiburadaCatalogShare? share = null,
+    HepsiburadaAddress? address = null) : DelegatingHandler
 {
     // Invoked once the request has its quota token, right before it is sent; the caller starts the request
     // timeout there, so time spent waiting for the quota is not counted as a timeout.
@@ -48,23 +53,27 @@ public sealed class HepsiburadaRateLimitHandler(
     // Counting only: a bucket no real traffic can empty, so every request is written to the usage table and none waits.
     private static readonly (double Capacity, double TokensPerSecond) CountOnly = (1_000_000, 1_000_000);
 
-    // D17: when the shared limiter cannot be reached, a catalog call does not go out unthrottled. This process spaces
-    // its catalog calls to a third of the per-IP quota, so the API and the workers together stay under it.
-    internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromMinutes(1) / (CatalogLimitPerMinute / 3);
+    // D17: when the shared limiter cannot be reached, a catalog call does not go out unthrottled. This process spaces its catalog calls so far
+    // apart that six processes (four workers, and two API copies while a deploy hands over) stay under the quota beside what the shared
+    // bucket still hands out to those that reach it: 150 + 6 x 4 a minute; of updates 94 + 6 x 1.
+    internal static readonly TimeSpan CatalogFallbackSpacing = TimeSpan.FromSeconds(15);
     private static readonly Lock FallbackLock = new();
     private static DateTimeOffset nextFallbackCatalogSlot = DateTimeOffset.MinValue;
-    internal static readonly TimeSpan ProductUpdateFallbackSpacing = TimeSpan.FromMinutes(1) / (ProductUpdateEnforcedPerMinute / 3);
+    internal static readonly TimeSpan ProductUpdateFallbackSpacing = TimeSpan.FromMinutes(1);
     private static DateTimeOffset nextFallbackProductUpdateSlot = DateTimeOffset.MinValue;
 
     private readonly bool enforceProductUpdateQuota = HepsiburadaOptions.EnforcesProductUpdateQuota(options?.Value.ProductUpdateQuota);
 
+    // Slowed down: half of the quota, one by one.
+    private static readonly (double Capacity, double TokensPerSecond) SlowCatalogShape = SharedRateLimits.ForSpacing(2 * CatalogEvenSpacing);
     private readonly (double Capacity, double TokensPerSecond) catalogShape = HepsiburadaOptions.PacesCatalogEvenly(options?.Value.CatalogPacing)
         ? SharedRateLimits.ForSpacing(CatalogEvenSpacing) : SharedRateLimits.ForWindow(CatalogLimitPerMinute, TimeSpan.FromMinutes(1));
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var onCatalog = sharedLimiter is not null && BucketFor(request.RequestUri)?.Name == CatalogBucket;
         // Before the product update gate and the common bucket: a workspace waiting for its own allowance keeps nobody else waiting.
-        if (sharedLimiter is not null && share is not null && BucketFor(request.RequestUri)?.Name == CatalogBucket) await WaitShareAsync(sharedLimiter, share, request, cancellationToken);
+        if (onCatalog && share is not null) await WaitShareAsync(sharedLimiter!, share, request, cancellationToken);
         if (sharedLimiter is not null && enforceProductUpdateQuota && IsProductUpdate(request.RequestUri))
         {
             await WaitProductUpdateAsync(sharedLimiter, request, cancellationToken);
@@ -80,19 +89,56 @@ public sealed class HepsiburadaRateLimitHandler(
         // The circuit's half-open probe is claimed only now that the token is held (G11).
         if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
-        return await base.SendAsync(request, cancellationToken);
+        var response = await base.SendAsync(request, cancellationToken);
+        if (onCatalog && address is { Shares: true } && response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            logger?.LogWarning("Hepsiburada refused the address's catalog quota; for {Minutes} minutes every process asks at half its pace", HepsiburadaAddress.SlowFor.TotalMinutes);
+            await MarkAsync(sharedLimiter!, HepsiburadaAddress.RefusedKey, CancellationToken.None);
+        }
+        return response;
+    }
+
+    private ValueTask<HepsiburadaAddress.State> AddressAsync(CancellationToken cancellationToken) =>
+        address?.StateAsync(cancellationToken) ?? ValueTask.FromResult(new HepsiburadaAddress.State(OwnAsks: true, Slowed: false));
+
+    // The limiter with the bucket's numbers as the address stands at each asking, not as it stood when the wait began: one that waits on with the
+    // earlier numbers would refill everybody's bucket at the earlier pace.
+    private ISharedRateLimiter Following(ISharedRateLimiter limiter, Func<HepsiburadaAddress.State, (double Capacity, double TokensPerSecond)> numbers) =>
+        address is { Shares: true } ? new CurrentNumbers(limiter, address, numbers) : limiter;
+
+    private sealed class CurrentNumbers(ISharedRateLimiter limiter, HepsiburadaAddress address, Func<HepsiburadaAddress.State, (double Capacity, double TokensPerSecond)> numbers) : ISharedRateLimiter
+    {
+        public async ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            var (now, perSecond) = numbers(await address.StateAsync(cancellationToken));
+            return await limiter.TryTakeAsync(key, now, perSecond, cancellationToken);
+        }
+    }
+
+    // A mark for the other processes, in the limiter's per-minute counts: nobody waits for it, and one that is lost changes nothing for the request.
+    private async Task MarkAsync(ISharedRateLimiter limiter, string key, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(CountTimeout);
+        await ReachedAsync(CatalogBucket, async () => await limiter.TryTakeAsync(key, CountOnly.Capacity, CountOnly.TokensPerSecond, timeout.Token), cancellationToken);
     }
 
     // The tokens a workspace beside the installation's own takes before the common one (HepsiburadaCatalogShare).
     private async Task WaitShareAsync(ISharedRateLimiter limiter, HepsiburadaCatalogShare shares, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (!request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace)) return;
-        foreach (var (key, perMinute) in await shares.BucketsAsync(workspace, cancellationToken))
+        var place = await shares.PlaceAsync(workspace, cancellationToken);
+        // What the installation's own workspace leaves unused is lent out only while it asks for nothing.
+        if (place.IsOwn && address is { Shares: true }) await MarkAsync(limiter, HepsiburadaAddress.OwnAskedKey, cancellationToken);
+        var buckets = HepsiburadaCatalogShare.Buckets(workspace, place, place.PerMinute is null ? default : await AddressAsync(cancellationToken));
+        for (var index = 0; index < buckets.Count; index++)
         {
+            var (asked, (key, perMinute)) = (index, buckets[index]);
             var shape = SharedRateLimits.ForWindow(perMinute, TimeSpan.FromMinutes(1));
             if (shares.Enforces)
             {
-                if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, key, shape, timeProvider, cancellationToken), cancellationToken))
+                var numbers = Following(limiter, state => SharedRateLimits.ForWindow(HepsiburadaCatalogShare.Buckets(workspace, place, state)[asked].PerMinute, TimeSpan.FromMinutes(1)));
+                if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(numbers, key, shape, timeProvider, cancellationToken), cancellationToken))
                     await SharedRateLimits.WaitLocallyAsync(key, shape, timeProvider, cancellationToken);
                 continue;
             }
@@ -107,7 +153,8 @@ public sealed class HepsiburadaRateLimitHandler(
 
     private async Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, QuotaKey(request, CatalogBucket), catalogShape, timeProvider, cancellationToken), cancellationToken))
+        var numbers = Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape);
+        if (!await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(numbers, QuotaKey(request, CatalogBucket), catalogShape, timeProvider, cancellationToken), cancellationToken))
             await WaitFallbackAsync(TakeFallbackCatalogSlot(timeProvider.GetUtcNow()), cancellationToken);
     }
 

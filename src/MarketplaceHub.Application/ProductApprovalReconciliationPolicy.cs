@@ -82,6 +82,17 @@ public static class ProductApprovalReconciliationPolicy
         return untilDeadline < delay ? (untilDeadline > TimeSpan.FromMinutes(1) ? untilDeadline : TimeSpan.FromMinutes(1)) : delay;
     }
 
+    // Hepsiburada settles within 5-10 minutes, so its first half hour is asked every five (a file still being read: every minute for ten
+    // minutes), and what waits longer waits as long as any other marketplace's. Its status requests count against the one quota of the
+    // server's address: every five minutes for days was 288 a day for a product.
+    public static TimeSpan HepsiburadaRecheckDelay(DateTimeOffset startedAt, DateTimeOffset deadlineAt, DateTimeOffset now, bool fileInProgress = false)
+    {
+        var pendingFor = now - startedAt;
+        return fileInProgress && pendingFor < TimeSpan.FromMinutes(10) ? TimeSpan.FromMinutes(1)
+            : pendingFor < TimeSpan.FromMinutes(30) ? TimeSpan.FromMinutes(5)
+            : PendingRecheckDelay(startedAt, deadlineAt, now);
+    }
+
     // How many list requests one walk of a marketplace's approved and unapproved lists may take to answer a
     // connection's waiting barcodes, or 0 when asking each barcode on its own is cheaper. Asked one at a time, every
     // waiting barcode costs at least one request; the walk needs about one page of 100 per hundred products the

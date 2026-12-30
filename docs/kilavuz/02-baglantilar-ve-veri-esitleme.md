@@ -412,6 +412,12 @@ Ortak kurallar:
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
   (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye dakikada en çok 94 izin verilir
   (18'i birlikte, sonrası dakikada 76), fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
+- Tek adresin bütün çalışma alanlarına yetmesi (`MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on`; `off` iken hiçbiri çalışmaz; `HepsiburadaAddress.cs`): (1) kurulumun
+  kendi mağazası 3 dakika katalog isteği göndermezse öteki çalışma alanları payının iki katını kullanır (birlikte dakikada 60 yerine 120); kendi mağazanın ilk isteği
+  bunu en geç 10 saniyede geri alır. (2) Hepsiburada kotayı reddederse (429) bütün süreçler 30 dakika yarı hızla gider (dakikada 75). (3) Bir çalışma alanının okuduğu
+  kategori alanı ve değer listesi, 24 saatten yeniyse, ötekilerin işine de yeter: ortak depodan alınır, Hepsiburada'ya yeniden sorulmaz; listenin okuma zamanı değişmez
+  (`SharedReferenceReuse.cs`). Kurulumun kendi mağazası ve ekrandan adıyla istenen liste hep Hepsiburada'dan okunur.
+- Ortak sayaç yanıt vermezse her süreç 15 saniyede bir katalog isteği, dakikada bir ürün güncelleme gönderir; altı süreçle bile iki sınırın altında kalır.
 - Saat: İstanbul yerel saatini ofsetsiz yazar; sorgular da İstanbul saatiyle (`.claude/skills/marketplace-docs/hepsiburada.md` › "Time").
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/
   teslim edilemeyen listeleri en çok 5 dk'da bir. İptal listesi: son gün 15 dk'da bir, 30 gün günde bir

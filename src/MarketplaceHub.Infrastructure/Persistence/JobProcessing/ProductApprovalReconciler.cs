@@ -574,7 +574,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                     cancellationToken, payload.NotSentVariantIds);
         }
         if (string.Equals(operation.Value!.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase))
-            return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_IMPORT_PENDING", "Hepsiburada ürün dosyası hâlâ işleniyor.", TimeSpan.FromMinutes(1), payload.ExternalOperationId);
+            return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_IMPORT_PENDING", "Hepsiburada ürün dosyası hâlâ işleniyor.",
+                ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow(), fileInProgress: true), payload.ExternalOperationId);
         if (!string.Equals(operation.Value.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN",
                 JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN",
@@ -724,7 +725,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_CATALOG_PROCESS",
                 $"Hepsiburada ürün katalog sürecinde. {ProductBatchResultPolicy.HepsiburadaCatalogProcessNote}",
                 HepsiburadaListingPendingPolicy.CatalogProcessRecheck(timeProvider.GetUtcNow() - payload.StartedAt), payload.ExternalOperationId);
-        if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.", TimeSpan.FromMinutes(5), payload.ExternalOperationId);
+        if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.",
+            ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()), payload.ExternalOperationId);
         if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED"
             : "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION",
             $"Hepsiburada ürün import sonucu eksik bilgi veya ret içeriyor.{RejectionReasons(listings.Where(x => x.ActualStatus == "REJECTED").Select(x => byMerchantSku[x.ExternalSku!]))}",

@@ -35,7 +35,8 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
 ## Limits
 - Code buckets: catalog (mpop) 180/min is one bucket per egress IP shared by every account (`hepsiburada:egress:catalog`;
   official docs, Katalog Ürün Giriş Önemli Bilgiler: "180 istek/1 dakika" for each IP); if the shared limiter is down each
-  process spaces its calls to a third of the bucket's rate (`SharedRateLimits.WaitLocallyAsync`; n11, Pazarama and PTT AVM too) instead of sending unthrottled. Per account: oms 600/min, listing
+  process sends one catalog call every 15 s and one product update a minute, so six processes stay under both quotas (the other buckets, and n11, Pazarama and PTT AVM:
+  a third of the bucket's rate, `SharedRateLimits.WaitLocallyAsync`). With `Hepsiburada:CatalogSharing` `on` a 429 of the mpop host halves everybody's catalog pace for 30 minutes (`HepsiburadaAddress`). Per account: oms 600/min, listing
   100/min, asktoseller 60/min (undocumented), finance 60/min (the `mpfinance-external` host, accounting records
   `transactions/merchantid`; undocumented). Money text in the catalog uses a decimal comma ("130,50").
   (`HepsiburadaRateLimitHandler`, 2026-11-05)

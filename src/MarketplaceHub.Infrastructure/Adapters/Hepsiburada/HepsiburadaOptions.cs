@@ -27,6 +27,12 @@ public sealed class HepsiburadaOptions
     // How the catalog quota (180 a minute per IP) is handed out: "burst" as always, "even" one request every 0.4 s.
     public string CatalogPacing { get; init; } = "burst";
     internal static bool PacesCatalogEvenly(string? value) => string.Equals(value?.Trim(), "even", StringComparison.OrdinalIgnoreCase);
+    // How the workspaces live off the one address (tenant plan 5.2): "on" lends them what the installation's own leaves unused, slows everybody
+    // down for a while after Hepsiburada refused the address, and lets a category's field and value lists read for one serve the others
+    // (HepsiburadaAddress, SharedReferenceReuse). "off", the default: every workspace keeps to its fixed share and reads its own.
+    public const string CatalogSharingKey = SectionName + ":CatalogSharing";
+    public string CatalogSharing { get; init; } = "off";
+    internal static bool SharesCatalog(string? value) => string.Equals(value?.Trim(), "on", StringComparison.OrdinalIgnoreCase);
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
     public int PageSize { get; init; } = 10;
     // The most listings a request of the unfiltered listing walk may ask for (1..100). What it asks is the size proven on

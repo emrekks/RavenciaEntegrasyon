@@ -20,7 +20,7 @@ internal sealed partial class ReferenceSyncService
         // J1 (15 Nov 2026): SyncReferences answers false only for a list the store does not have (a category missing from
         // the current category tree, a malformed scope); every other failure throws its own result. That does not change on
         // a later run, so the job stays blocked with its cause instead of the generic F3_JOB_REJECTED.
-        if (!fieldsFresh && !await SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken))
+        if (!fieldsFresh && !await SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken, mayReuse: fieldsWithValues))
             throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_SCOPE_INVALID", "İstenen liste bu mağazanın güncel kategori listesinde yok; okunmadı. Kategori listesini yenileyip eşlemeyi kontrol edin."));
         if (resourceType == "CATEGORIES" && followUp.FollowMappedCategories)
             await QueueMappedCategoryReferencesAsync(tenantId, connectionId, correlationId, jobId, cancellationToken);
@@ -106,7 +106,7 @@ internal sealed partial class ReferenceSyncService
             if (ConnectionReferencePlan.IsFresh(fetched.TryGetValue(scope, out var at) ? at : null, refreshBefore)) continue;
             try
             {
-                await SyncReferences(tenantId, connectionId, JsonSerializer.Serialize(new { connectionId, resourceType = "ATTRIBUTE_VALUES", parentExternalId = scope }), correlationId, cancellationToken);
+                await SyncReferences(tenantId, connectionId, JsonSerializer.Serialize(new { connectionId, resourceType = "ATTRIBUTE_VALUES", parentExternalId = scope }), correlationId, cancellationToken, mayReuse: true);
             }
             catch (JobProcessingException exception) when (ConnectionReferencePlan.SkipsValueListFailure(exception.Result))
             {

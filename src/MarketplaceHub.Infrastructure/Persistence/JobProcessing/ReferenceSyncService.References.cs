@@ -14,15 +14,20 @@ internal sealed partial class ReferenceSyncService
     internal const int BrandReferencePageCap = 5_000;
     private static readonly PageGuard BrandReferencePageGuard = new(MaxPages: BrandReferencePageCap, StopOnRepeatedCursor: true);
 
-    internal async Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
+    internal static string ContentHashOf(IEnumerable<RemoteReferenceItem> items) =>
+        Hash(JsonSerializer.Serialize(items.OrderBy(x => x.ExternalId, StringComparer.Ordinal).Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues })));
+
+    // mayReuse: the list is wanted for the work, not asked for by name on the screen (SharedReferenceReuse).
+    internal async Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken, bool mayReuse = false)
     {
         var (resourceType, parentExternalId) = ReferenceResource(payloadJson);
         if (!await IsValidReferenceScope(tenantId, connectionId, resourceType, parentExternalId, cancellationToken)) return false;
         if (resourceType == "BRANDS") return await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
-        var items = new List<RemoteReferenceItem>();
+        var reused = mayReuse ? await SharedReferenceReuse.FindAsync(db, sharedStore, tenantId, connectionId, resourceType, parentExternalId, timeProvider.GetUtcNow(), cancellationToken) : null;
+        var items = reused?.Items ?? [];
         var visitedCursors = new HashSet<string>(StringComparer.Ordinal);
         string? cursor = null;
-        do
+        while (reused is null && !cancellationToken.IsCancellationRequested)
         {
             TrackRequest();
             var pageSize = resourceType == "BRANDS" ? 2000 : 1000;
@@ -37,7 +42,7 @@ internal sealed partial class ReferenceSyncService
             // ISLEYICI-11: empty pages under ever new cursors fill neither the item limit nor the visited set's repeat check.
             if (visitedCursors.Count >= ReferencePageCap) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_PAGE_CAP",
                 $"Referans listesi {ReferencePageCap} sayfayı aştı; okuma durduruldu, paneldeki mevcut liste korunuyor."));
-        } while (!cancellationToken.IsCancellationRequested);
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         // Shopify's categories are the store's product types, read from its products: a store with none answers an empty
@@ -75,9 +80,9 @@ internal sealed partial class ReferenceSyncService
             ? ordered.All(x => x.ParentExternalId is null || (!string.Equals(x.ExternalId, x.ParentExternalId, StringComparison.Ordinal) && identifiers.Contains(x.ParentExternalId)))
             : ordered.All(x => string.Equals(x.ParentExternalId ?? "", parentExternalId ?? "", StringComparison.Ordinal));
         if (!scopeIsValid) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_CONTRACT_INVALID", "Referans yanıtı geçerli kapsam veya kategori hiyerarşisi sağlamıyor."));
-        var canonical = JsonSerializer.Serialize(ordered.Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues }));
-        var contentHash = Hash(canonical);
+        var contentHash = ContentHashOf(ordered);
         var now = timeProvider.GetUtcNow();
+        var fetchedAt = reused?.FetchedAt ?? now;
         var scope = parentExternalId ?? "";
         // 28-2: a list far below the one it would replace is not taken (the brand list's rule); Shopify's types are the store's own.
         var toStore = shopifyProductTypes || await Shrink.HoldAsync(tenantId, connectionId, resourceType, scope, ordered.Count, now, cancellationToken);
@@ -104,7 +109,7 @@ internal sealed partial class ReferenceSyncService
                 ScopeExternalId = scope,
                 SourceVersion = sourceVersion,
                 ContentHash = contentHash,
-                FetchedAt = now,
+                FetchedAt = fetchedAt,
                 IsCurrent = true,
                 ItemCount = ordered.Count
             };
@@ -113,7 +118,7 @@ internal sealed partial class ReferenceSyncService
         else
         {
             snapshot.IsCurrent = true;
-            snapshot.FetchedAt = now;
+            snapshot.FetchedAt = fetchedAt;
             snapshot.SourceVersion = sourceVersion;
         }
         // The entries the connection's mappings on its earlier snapshots point at, read before the list changes (D6: those snapshots may
@@ -124,7 +129,7 @@ internal sealed partial class ReferenceSyncService
         // D6: a shared list goes into the store. The connection keeps rows of it only when another connection still reads the store's
         // other version (SharedReferenceHolders: WriteAsync false) or the read keeps the connection's rows (shared null: the rollback
         // setting, the store off, Shopify); a snapshot without rows then gets them, a list read again unchanged included.
-        if (shared is not null && toStore && await shared.WriteAsync(ordered, contentHash, sourceVersion, now, cancellationToken))
+        if (shared is not null && toStore && await shared.WriteAsync(ordered, contentHash, sourceVersion, fetchedAt, cancellationToken))
         {
             // The store holds exactly this list now: rows the snapshot still keeps (read before D6) are the same entries; they go.
             if (ownRows) await shared.DropConnectionRowsAsync(snapshot.Id, cancellationToken);

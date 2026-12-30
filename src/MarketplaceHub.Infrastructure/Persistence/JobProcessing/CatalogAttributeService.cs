@@ -22,7 +22,7 @@ internal sealed partial class CatalogAttributeService(
 
     // The run's reference read.
     private Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
-        referenceSync.SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
+        referenceSync.SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken, mayReuse: true);
 
     internal static bool IsWebColorOptionKey(string value)
     {

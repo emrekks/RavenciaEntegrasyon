@@ -175,4 +175,32 @@ public sealed class ProductApprovalReconciliationPolicyTests
         Assert.True(ProductBatchResultPolicy.IsMissingReason("Pazarama", ProductBatchResultPolicy.MissingReason("Pazarama")));
         Assert.False(ProductBatchResultPolicy.IsMissingReason("Pazarama", "Trendyol batch sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor."));
     }
+
+    // Hepsiburada counts the status requests of every account against the one address: the first half hour as closely as ever, then seldom.
+    [Theory]
+    [InlineData(0, true, 1)]
+    [InlineData(9, true, 1)]
+    [InlineData(10, true, 5)]
+    [InlineData(0, false, 5)]
+    [InlineData(29, false, 5)]
+    [InlineData(30, false, 15)]
+    [InlineData(30, true, 15)]
+    [InlineData(120, false, 30)]
+    [InlineData(600, false, 120)]
+    [InlineData(4000, false, 360)]
+    public void HepsiburadaIsAskedOftenAtFirstAndSeldomLater(int pendingMinutes, bool fileInProgress, int expectedMinutes)
+    {
+        var started = new DateTimeOffset(2026, 12, 30, 8, 0, 0, TimeSpan.Zero);
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes),
+            ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(started, started.AddDays(7), started.AddMinutes(pendingMinutes), fileInProgress));
+    }
+
+    // A product that waits a whole day costs some thirty requests instead of 288.
+    [Fact]
+    public void AProductThatWaitsADayAtHepsiburadaCostsFewRequests()
+    {
+        var (started, asked) = (new DateTimeOffset(2026, 12, 30, 8, 0, 0, TimeSpan.Zero), 0);
+        for (var now = started; now < started.AddDays(1); now += ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(started, started.AddDays(7), now)) asked++;
+        Assert.InRange(asked, 20, 30);
+    }
 }

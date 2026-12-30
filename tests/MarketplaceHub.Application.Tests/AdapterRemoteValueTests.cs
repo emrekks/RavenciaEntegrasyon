@@ -277,7 +277,7 @@ public sealed class AdapterRemoteValueTests
         var now = new DateTimeOffset(3000, 1, 1, 0, 0, 0, TimeSpan.Zero);
         Assert.Equal(TimeSpan.Zero, HepsiburadaRateLimitHandler.TakeFallbackCatalogSlot(now));
         Assert.Equal(HepsiburadaRateLimitHandler.CatalogFallbackSpacing, HepsiburadaRateLimitHandler.TakeFallbackCatalogSlot(now));
-        Assert.Equal(TimeSpan.FromSeconds(1), HepsiburadaRateLimitHandler.CatalogFallbackSpacing);
+        Assert.Equal(TimeSpan.FromSeconds(15), HepsiburadaRateLimitHandler.CatalogFallbackSpacing);
 
         // Wired: a broken limiter does not stop an order call, and the catalog call is still sent (after its wait).
         using var downstream = new Recording();

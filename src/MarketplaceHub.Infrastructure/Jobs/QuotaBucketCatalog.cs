@@ -80,7 +80,7 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
         var name = parts[^1];
         var shared = parts.Length >= 3 && parts[1] == HepsiburadaRateLimitHandler.EgressScope;
         if (parts[1] == HepsiburadaCatalogShare.AllBucket)
-            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)", WorkspacePackageService.CatalogRequestPool, Shared: true);
+            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)", WorkspacePackageService.CatalogRequestPool, Shared: true, BaseLimit: true);
         if (parts[1].StartsWith(HepsiburadaCatalogShare.OwnBucket, StringComparison.Ordinal))
             return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACE", "Katalog (Paketin Payı)", null);
         int? limit = HepsiburadaRateLimitHandler.LimitPerMinute(name);
