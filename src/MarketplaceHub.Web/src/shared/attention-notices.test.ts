@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendNotification, clearNotificationHistory, markNotificationRead, readNotificationHistory, syncAttentionNotices, type AttentionNotice } from './notifications'
+import { appendNotification, clearNotificationHistory, markNotificationRead, noticeForPerson, readNotificationHistory, setInstallationAdministrator, syncAttentionNotices, type AttentionNotice } from './notifications'
+import { scopedStorageKey } from './storage-scope'
 import { publicationStatusLabel, publicationStatusNote, publicationStatusTone } from '../features/catalog/publication-status'
 import { publishStatusSteps } from '../features/catalog/product-editor/publish-status-steps'
 
@@ -13,6 +14,11 @@ const expired: AttentionNotice = {
   message: "2 ürünün Pazarama onayı kontrol süresi içinde sonuçlanmadı; onaylandığı ya da reddedildiği bilinmiyor.", connectionId: 'c2', platformCode: 'PAZARAMA',
   storeName: 'Pazarama Mağaza', resourceType: 'PRODUCT_APPROVAL', failureCount: 2, lastAttemptAt: '2026-11-06T16:39:00Z', sinceAt: null, lastError: 'PRODUCT_APPROVAL_DEADLINE_EXPIRED',
   items: [{ productId: 'p1', label: 'Elbise', barcodes: ['MZ0301'] }, { productId: 'p2', label: 'Gömlek', barcodes: ['MZ0302', 'MZ0303'] }]
+}
+
+const backup: AttentionNotice = {
+  key: 'offsite-backup', revision: '7', code: 'OFFSITE_BACKUP_FAILING', title: 'Google Drive Yedeği Alınamadı', message: 'Son kopya Google Drive’a gitmedi.', connectionId: '', platformCode: '',
+  storeName: '', resourceType: 'OFFSITE_BACKUP', failureCount: 3, lastAttemptAt: '2026-12-30T00:12:00Z', sinceAt: null, lastError: null, items: []
 }
 
 const attention = () => readNotificationHistory().filter(item => item.groupKey?.startsWith('attention:'))
@@ -66,6 +72,37 @@ describe('background notices in the notification center', () => {
     expect(attention()).toHaveLength(0)
     syncAttentionNotices([{ ...expired, revision: 'p1,p2,p3' }])
     expect(attention()).toHaveLength(1)
+  })
+})
+
+describe('the backup’s notice', () => {
+  afterEach(() => { setInstallationAdministrator(false); localStorage.clear() })
+
+  it('leads the installation’s administrator to the backup page', () => {
+    setInstallationAdministrator(true)
+    syncAttentionNotices([backup])
+    expect(attention()[0]).toMatchObject({ href: '/admin/sunucu?bolum=yedek', actionLabel: 'Ayarlara Git', message: backup.message })
+    expect(syncAttentionNotices([backup])).toBe(false)
+  })
+
+  it('leads anybody else nowhere and tells them whom to inform, said once however often it is read', () => {
+    syncAttentionNotices([backup])
+    expect(syncAttentionNotices([backup])).toBe(false)
+    const [notice] = attention()
+    expect([notice.href, notice.actionLabel, notice.message]).toEqual([undefined, undefined, `${backup.message} Kurulumun yöneticisine haber verin.`])
+  })
+
+  it('asks nobody to pass on good news, and ends the sentence before the advice', () => {
+    const notice = (message: string) => ({ message, href: '/settings?tab=offsite' })
+    expect(noticeForPerson('offsite-backup:recovered:1', notice('Yedek yeniden çalışıyor.'))).toMatchObject({ message: 'Yedek yeniden çalışıyor.', href: undefined })
+    expect(noticeForPerson('offsite-backup:failed:1', notice('Kopya gönderilemedi: timeout')).message).toBe('Kopya gönderilemedi: timeout. Kurulumun yöneticisine haber verin.')
+  })
+
+  it.each([[true, '/admin/sunucu?bolum=yedek'], [false, undefined]])('no kept one leads to its old address (administrator: %s)', (administrator, href) => {
+    setInstallationAdministrator(administrator)
+    const kept = (id: string) => ({ id, title: 'Yedek', message: 'Yedek hesabı değişti.', kind: 'warning', createdAt: '2026-12-29T10:00:00Z', href: '/settings?tab=offsite', actionLabel: 'Ayarlara Git', recorded: true })
+    localStorage.setItem(scopedStorageKey('ravencia.notification-history'), JSON.stringify([kept('attention:offsite-backup:7'), { ...kept('offsite-backup:destination:3'), title: 'Hesap', createdAt: '2026-12-28T10:00:00Z' }]))
+    expect(readNotificationHistory().map(notice => notice.href)).toEqual([href, href])
   })
 })
 

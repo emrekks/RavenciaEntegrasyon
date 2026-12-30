@@ -57,6 +57,17 @@ public sealed class TrendyolOrderTierTests
         Assert.Equal(100, tier.Limit(30));
     }
 
+    // Three jobs held back by the same full window are one full window, not three.
+    [Fact]
+    public void RequestsThatWaitedTogetherCountTheirWaitOnce()
+    {
+        var tier = new TrendyolOrderTier();
+        for (var waiter = 0; waiter < 3; waiter++) Assert.False(tier.RecordWindowWait(Start.AddSeconds(waiter), TimeSpan.FromSeconds(50), 12, TimeSpan.FromMinutes(1)));
+        Assert.Equal(30, tier.Limit(30));
+        Assert.True(tier.RecordWindowWait(Start.AddSeconds(62), TimeSpan.FromSeconds(55), 12, TimeSpan.FromMinutes(1)));
+        Assert.Equal(40, tier.Limit(30));
+    }
+
     private static void Press(TrendyolOrderTier tier, DateTimeOffset at)
     {
         for (var i = 0; i < TrendyolOrderTier.PressureToStepUp; i++) tier.RecordPressure(at.AddSeconds(i));

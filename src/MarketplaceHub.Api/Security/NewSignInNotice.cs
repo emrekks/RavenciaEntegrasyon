@@ -80,7 +80,7 @@ public readonly record struct SignInDevice(string Browser, string System, string
 
 // IND-002 (c): a completed sign-in (password, and the second factor when it is on) from a device this account has not
 // completed a sign-in from in the last Lookback (in its whole history when nobody signed in since) is announced: in the person's own notification center (İşlem Takibi ›
-// Bildirimler), and for an owner or administrator also by the Alarm Bildirimleri e-mail when one is set up. "Not seen":
+// Bildirimler), and for an owner or administrator also by the workspace's alarm e-mail when one is set up. "Not seen":
 // no earlier completed sign-in of the account carries the same device key (SignInDevice). An account without any keyed
 // sign-in yet (every account right after this shipped) only starts its history and is not announced.
 // Never in the way of the sign-in: the notice is written in a scope of its own after the sign-in is saved, the e-mail is
@@ -133,7 +133,7 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
     // The event leads (it is the mail's subject and title); the workspace's name closes it, whatever full stops it holds ("Ltd. Şti.").
     public static string MailText(string title, string message, string workspace) => $"{title}. {message} Çalışma alanı: {workspace}";
 
-    // A security notice about one account of the workspace, to the address of its Alarm Bildirimleri; none saved: only logged.
+    // A security notice about one account of the workspace, to the address of its alarm e-mail; none saved: only logged.
     internal async Task MailAsync(Guid tenantId, Guid userId, string title, string message)
     {
         try
@@ -142,7 +142,7 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
             var settings = scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>();
             if (await settings.LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
             {
-                logger.LogInformation("Security notice of user {UserId} not e-mailed: Alarm Bildirimleri has no sender saved", userId);
+                logger.LogInformation("Security notice of user {UserId} not e-mailed: the alarm e-mail has no sender saved", userId);
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));

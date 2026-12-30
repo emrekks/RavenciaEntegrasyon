@@ -105,6 +105,7 @@ vi.mock('./offsite-backup-crypto', async importOriginal => ({
 import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { downloadText, generateBackupKeyPair } from './offsite-backup-crypto'
+import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { SystemSettingsPage } from './SystemSettingsPage'
 import { shippingLabelTemplatesQueryKey } from '../shipping'
 import { busyExcept, settleWhileBusy, waitFor } from '../../test/render'
@@ -136,12 +137,19 @@ async function settle() {
   await settleWhileBusy(busyExcept(client, { queries: [{ queryKey: shippingLabelTemplatesQueryKey }] }), 1, 15)
 }
 
-async function renderPage(path = '/settings', role?: string) {
+async function renderPage(path = '/settings', role?: string, hostWorkspace?: boolean, page = <SystemSettingsPage />) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  if (role) client.setQueryData(['me'], { id: 'u1', email: 'a@example.test', displayName: 'A', role, state: 'ACTIVE', tenantId: 't1' })
+  if (role) client.setQueryData(['me'], { id: 'u1', email: 'a@example.test', displayName: 'A', role, state: 'ACTIVE', tenantId: 't1', hostWorkspace })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><SystemSettingsPage /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{page}</MemoryRouter></QueryClientProvider>) })
   await settle()
+}
+
+// The backup stands on Admin Paneli › Sunucu › Yedek, whose own test is PlatformPage.test.tsx; a change there asks for the password and the code.
+const renderBackup = () => renderPage('/admin/sunucu?bolum=yedek', 'OWNER', true, <OffsiteBackupSection />)
+function confirmBackup(form: HTMLFormElement) {
+  input(form.querySelector<HTMLInputElement>('input[type="password"]')!, 'my-password')
+  input(form.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!, '123456')
 }
 
 const paneTitle = () => container.querySelector('.ss-head h2')?.textContent
@@ -205,7 +213,7 @@ describe('SystemSettingsPage', () => {
     const groups = Array.from(container.querySelectorAll('.ss-gtabs > button')).map(item => item.textContent)
     expect(groups).toEqual(['Güvenlik ve Oturumlar', 'Kullanıcılar', 'Veri', 'Yapay Zekâ', 'Kargo Ayarları', 'Görünüm'])
     expect(container.querySelector('.ss-gtabs > button.is-on')?.textContent).toBe('Güvenlik ve Oturumlar')
-    expect(Array.from(container.querySelectorAll('.ss-seg > button')).map(item => item.textContent)).toEqual(['Authenticator', 'Parola', 'Oturumlar3', 'Alarm BildirimleriAlarmlar', 'Telefon BildirimleriTelefon'])
+    expect(Array.from(container.querySelectorAll('.ss-seg > button')).map(item => item.textContent)).toEqual(['Authenticator', 'Parola', 'Oturumlar3', 'Telefon BildirimleriTelefon'])
     expect(button('Authenticator’ı Etkinleştir')).toBeTruthy()
   })
 
@@ -555,7 +563,7 @@ describe('SystemSettingsPage', () => {
   })
 
   it('keeps the saved alert app password write-only and sends it only when it is changed', async () => {
-    await renderPage('/settings?tab=alerts')
+    await renderPage('/settings?tab=alerts', 'OWNER', false)
     expect(paneTitle()).toBe('Alarm Bildirimleri')
     expect(container.textContent).toContain('Kayıtlı')
     expect(container.querySelector('input[type="password"]')).toBeNull()
@@ -581,7 +589,7 @@ describe('SystemSettingsPage', () => {
   })
 
   it('shows the Google Drive backup state, keeps the client secret write-only and saves only after the password', async () => {
-    await renderPage('/settings?tab=offsite')
+    await renderBackup()
     expect(paneTitle()).toContain('Google Drive Yedeği')
     expect(container.textContent).toContain('Çalışıyor')
     expect(container.textContent).toContain('owner@gmail.com')
@@ -608,12 +616,12 @@ describe('SystemSettingsPage', () => {
     input(days, '21')
     click(button('Ayarları Kaydet'))
     expect(apiState.calls.some(call => call.path === '/settings/offsite-backup' && call.method === 'PUT')).toBe(false)
-    input(document.querySelector<HTMLInputElement>('#ss-offsite-confirm input[type="password"]')!, 'my-password')
+    confirmBackup(document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!)
     act(() => { document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!.requestSubmit() })
     await settle()
     const save = apiState.calls.find(call => call.path === '/settings/offsite-backup' && call.method === 'PUT')!
     const sent = JSON.parse(save.body!)
-    expect(sent).toMatchObject({ enabled: true, keepDays: 21, keepMonths: 12, folderMode: 'NAME', folderValue: 'Ravencia Yedek', clientSecret: null, password: 'my-password' })
+    expect(sent).toMatchObject({ enabled: true, keepDays: 21, keepMonths: 12, folderMode: 'NAME', folderValue: 'Ravencia Yedek', clientSecret: null, password: 'my-password', code: '123456' })
     expect(save.headers?.['if-match']).toBe('"v4"')
   })
 
@@ -621,7 +629,7 @@ describe('SystemSettingsPage', () => {
     const saved = { ...offsiteView }
     Object.assign(offsiteView, { connected: false, ageRecipient: null as string | null, clientId: null as string | null, clientSecretSaved: false })
     try {
-      await renderPage('/settings?tab=offsite')
+      await renderBackup()
       expect(container.querySelector('.ss-ob-wizard')).not.toBeNull()
       expect(container.querySelector('.ss-ob-rows')).toBeNull()
       // No client yet: the short client fields come first, "Nasıl Alınır?" stays closed.
@@ -641,13 +649,13 @@ describe('SystemSettingsPage', () => {
     Object.assign(offsiteView, { connected: false, ageRecipient: null as string | null, enabled: false })
     vi.mocked(generateBackupKeyPair).mockClear()
     try {
-      await renderPage('/settings?tab=offsite')
+      await renderBackup()
       expect(container.querySelector('input[aria-label="İstemci Gizli Anahtarı"]')).toBeNull()
       click(button('Google Drive’a Bağlan'))
       await settle()
       expect(generateBackupKeyPair).toHaveBeenCalledTimes(1)
       const form = document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!
-      input(form.querySelector<HTMLInputElement>('input[type="password"]')!, 'my-password')
+      confirmBackup(form)
       // No way on without the tick.
       expect(button('Kaydet ve Google’a Git').disabled).toBe(true)
       expect(apiState.calls.some(call => call.method === 'PUT' && call.path === '/settings/offsite-backup')).toBe(false)
@@ -671,13 +679,13 @@ describe('SystemSettingsPage', () => {
     Object.assign(offsiteView, { connected: false })
     vi.mocked(generateBackupKeyPair).mockClear()
     try {
-      await renderPage('/settings?tab=offsite')
+      await renderBackup()
       click(button('Google Drive’a Bağlan'))
       await settle()
       expect(generateBackupKeyPair).not.toHaveBeenCalled()
       const form = document.querySelector<HTMLFormElement>('#ss-offsite-confirm')!
       expect(form.querySelector('input[type="checkbox"]')).toBeNull()
-      input(form.querySelector<HTMLInputElement>('input[type="password"]')!, 'my-password')
+      confirmBackup(form)
       act(() => { form.requestSubmit() })
       await settle()
       expect(apiState.calls.some(call => call.path === '/settings/offsite-backup/google/authorize')).toBe(true)
@@ -685,7 +693,7 @@ describe('SystemSettingsPage', () => {
   })
 
   it('asks the worker for a copy now', async () => {
-    await renderPage('/settings?tab=offsite')
+    await renderBackup()
     click(button('Şimdi Gönder'))
     await settle()
     expect(apiState.calls.some(call => call.path === '/settings/offsite-backup/run' && call.method === 'POST')).toBe(true)
@@ -693,7 +701,7 @@ describe('SystemSettingsPage', () => {
   })
 
   it('sends the alert test e-mail and shows where it went', async () => {
-    await renderPage('/settings?tab=alerts')
+    await renderPage('/settings?tab=alerts', 'OWNER', false)
     click(button('Test E-postası Gönder'))
     await settle()
     expect(apiState.calls.some(call => call.path === '/settings/alert-email/test' && call.method === 'POST')).toBe(true)
@@ -758,7 +766,7 @@ describe('the key file of the Google Drive setup', () => {
     Object.assign(offsiteView, { connected: false, ageRecipient: null as string | null, enabled: false })
     vi.mocked(downloadText).mockRejectedValueOnce(new Error('Dosya kaydedilemedi.'))
     try {
-      await renderPage('/settings?tab=offsite')
+      await renderBackup()
       click(button('Google Drive’a Bağlan'))
       await settle()
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('Dosya kaydedilemedi.')
@@ -768,7 +776,7 @@ describe('the key file of the Google Drive setup', () => {
 
   it('a new key cannot be used until its file is saved (F3-6)', async () => {
     vi.mocked(downloadText).mockRejectedValueOnce(new Error('Dosya kaydedilemedi.'))
-    await renderPage('/settings?tab=offsite')
+    await renderBackup()
     click(container.querySelector<HTMLElement>('[aria-label="Şifreleme Anahtarı Değiştir"]')!)
     click(button('Şifreleme Anahtarı Oluştur'))
     await settle()

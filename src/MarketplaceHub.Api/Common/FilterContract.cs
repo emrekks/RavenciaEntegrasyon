@@ -23,7 +23,6 @@ public static class FilterContract
         ["/api/v1/invoice-workspace/page"] = PeriodAndPlatforms,
         ["/api/v1/jobs"] = SinceAndPlatform,
         ["/api/v1/jobs/counts"] = SinceAndPlatform,
-        ["/api/v1/jobs/metrics"] = Platform,
         ["/api/v1/jobs/page"] = SinceAndPlatform,
         ["/api/v1/notifications"] = Period,
         ["/api/v1/orders"] = Platform,

@@ -8,7 +8,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 
 // Google sends the person back here (the redirect URI registered in the owner's OAuth client) after "Google ile Bağlan".
 // The code and state go to the server with this session and its CSRF token, which checks that the state is the one this
-// user started, unexpired and unused; then the section opens with the outcome. The code never stays in the address bar.
+// user started, unexpired and unused; then Admin Paneli › Sunucu › Yedek opens with the outcome. The code never stays in the address bar.
 export function GoogleDriveCallbackPage() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -18,7 +18,7 @@ export function GoogleDriveCallbackPage() {
     if (sent.current) return
     sent.current = true
     const { code, state, error } = readGoogleCallback(location.search)
-    const done = (kind: 'success' | 'error', message: string) => { navigate('/settings?tab=offsite', { replace: true, state: { offsiteNotice: { kind, message } } }) }
+    const done = (kind: 'success' | 'error', message: string) => { navigate('/admin/sunucu?bolum=yedek', { replace: true, state: { offsiteNotice: { kind, message } } }) }
     hubApi<OffsiteBackupView>('/settings/offsite-backup/google/complete', { method: 'POST', body: JSON.stringify({ code, state, error }) })
       .then(view => {
         client.setQueryData(queryKeys.offsiteBackup(), view)

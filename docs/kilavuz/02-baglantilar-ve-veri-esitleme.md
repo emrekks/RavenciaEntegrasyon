@@ -394,7 +394,11 @@ Ortak kurallar:
 - Bağlantı: `apigw.trendyol.com/integration/` (test `stageapigw…`); User-Agent "{sellerId} - {Entegratör}" yoksa 403
   (`.claude/skills/marketplace-docs/trendyol.md` › "Connection"). API sürümü yalnız V2.
 - Kota: belge 10 sn'de uç başına 50; kod 10 sn'de toplam 50, eşzamanlı 8. Sipariş uçları dakikada 30–100 (kademe; kod en
-  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits").
+  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits"). Ön plan
+  payı kayan penceredir: bir okumanın birkaç isteği jeton beklemeden art arda gider, pay dolunca sonraki istek pencereyi
+  bekler (`SharedRateLimiter.cs` › `WaitSlidingAsync`). Böylece okuma mağazanın sipariş kilidini kısa tutar; o sırada gelen
+  Trendyol bildirimi okumanın bitmesini bekler. Sipariş kontrolü kilidi 10 saniyelik dilimlerde bırakır
+  (`OrderReadService.OrderReconciliation.cs` › `SliceBudget`).
 - Sipariş: stream `order/sellers/{id}/orders/stream`, istek başı en çok 14 gün, 3 ay geriye, sayfa ≤200; ilk okuma 3 ay,
   sıcak okuma 10 dk örtüşür (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). Paket durumu: stream her değişikliği getirir; açık paket taraması 30
   dk'lık güvenlik ağı.
@@ -418,7 +422,7 @@ Ortak kurallar:
 **Hepsiburada** (REST, birden çok sunucu, Basic; `.claude/skills/marketplace-docs/hepsiburada.md`)
 - Kota: katalog dakikada 180 **IP başına** (tüm hesaplar paylaşır; istekler 0,4 saniye arayla gider, dakikada en çok 151), sipariş 600, listing 100, soru 60 (`.claude/skills/marketplace-docs/hepsiburada.md` › "Limits").
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
-  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
+  (`HepsiburadaRateLimitHandler.cs`; Admin Paneli › Sunucu › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
   izin verilir, fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
 - Tek adresin bütün çalışma alanlarına yetmesi (`MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on`; `off` iken hiçbiri çalışmaz; `HepsiburadaAddress.cs`): (1) kurulumun
   kendi mağazası 3 dakika katalog isteği göndermezse öteki çalışma alanları payının iki katını kullanır (birlikte dakikada 60 yerine 120); kendi mağazanın ilk isteği

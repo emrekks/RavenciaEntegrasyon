@@ -495,7 +495,7 @@ public sealed class OffsiteBackupCopier(
         {
             if (await alertSettings.LoadCredentialsAsync(tenantId, CancellationToken.None) is not { } credentials)
             {
-                logger.LogWarning("Off-site backup alert not e-mailed: Alarm Bildirimleri has no sender saved");
+                logger.LogWarning("Off-site backup alert not e-mailed: the alarm e-mail has no sender saved");
                 return;
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));

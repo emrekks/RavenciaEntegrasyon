@@ -1,20 +1,17 @@
-/* Ä°ÅŸlem Takibi â€º Kuyruk ve Kota (QueueQuotaView.tsx). */
+/* Admin Paneli › Sunucu › Kuyruk ve Kota (QueueQuotaView.tsx). */
 
 /* The rules before the @layer block stay unlayered on purpose: each one is decided against an unlayered shared rule (button,
    .rv-button, th/td, .rr-*, small, b ... in the global sheets), against another unlayered rule of this sheet, or overrides one, so a
    layer would flip the winner (or no screen state proves otherwise). The rest is in `features`. */
 .app-shell.stitch-shell main .qq .qq-window .rr-fld { display: flex; flex: none; align-items: center; gap: 8px; width: auto; }
 .app-shell.stitch-shell main .qq .qq-window .rr-fld .rr-trigger { width: 200px; min-height: 0; height: 36px; }
-@media (min-width: 761px) {
-  .app-shell.stitch-shell main .jobs-reference-page .qq-toolbar.qq-toolbar { padding: 14px 16px; }
-}
-.qq-toolbar .jobs-reference-refresh.is-busy svg { animation: qq-spin 1s linear infinite; }
+/* Yenile: a 36 px square on every width (the shared button rule makes 44 px of it on phones). */
+.app-shell.stitch-shell main .qq .qq-refresh { display: grid; flex: none; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
+.app-shell.stitch-shell main .qq .qq-refresh:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
+.qq-refresh.is-busy svg { animation: qq-spin 1s linear infinite; }
 .qq-card strong { color: var(--rv-color-ink); font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .qq-card small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-/* Phone: every framed block of the screen takes the shared 12 px padding, as the toolbar above them already does (phone-spacing.css). */
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main .jobs-reference-page :is(.qq-card, .qq-section) { padding: var(--m-pad, 12px); }
-}
 .qq-section h2 { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; }
 .qq-section .qq-sub { margin-top: -6px; }
 .qq-error { margin: 0; padding: 12px 0; color: var(--rv-color-muted); font-size: 13px; }
@@ -38,12 +35,9 @@
   .qq-table-scroll { overflow: visible; background: none; border: 0; }
   .app-shell.stitch-shell main .qq .qq-table tbody td { display: block; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
   .app-shell.stitch-shell main .qq .qq-table tbody tr:hover td { background: none; }
-  /* One 36px line: [label] [choice v] [i] ........ [refresh] (owner, 18 Nov 2026); the bar is as tall as its content. */
-  .app-shell.stitch-shell main .jobs-reference-page .qq-toolbar { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
   .qq-window { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
   .app-shell.stitch-shell main .qq .qq-window .rr-fld { flex: 0 1 auto; width: auto; min-width: 0; gap: 6px; }
   .app-shell.stitch-shell main .qq .qq-window .rr-fld .rr-trigger { flex: none; width: 132px; }
-  .app-shell.stitch-shell main .jobs-reference-page .qq-toolbar .jobs-reference-toolbar-actions { flex: none; width: auto; }
   .qq-card strong { font-size: 19px; }
 }
 .app-shell.stitch-shell main .qq .qq-table td small { display: block; margin-top: 2px; color: var(--rv-color-muted); font-size: 11.5px; font-weight: 400; }
@@ -71,6 +65,7 @@
 
 @layer features {
 .qq { display: grid; gap: 12px; min-width: 0; }
+.qq-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .qq-window { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .qq-window { align-items: center; flex: 1; }
 .app-shell.stitch-shell main .qq .qq-window .rr-fld small { white-space: nowrap; }
@@ -121,6 +116,12 @@
 .app-shell.stitch-shell main .qq .qq-table td.qq-usage-cell .qq-usage > span:not(.qq-bar) { min-width: 78px; }
 /* A dispatcher lane with reserved slots and a share: the two figures stacked (side by side the table outgrows 1280 px). */
 .qq-usage .qq-no-limit.is-stacked { white-space: pre-line; line-height: 1.25; }
+/* Phones: every framed block takes the shared 12 px padding (phone-spacing.css); the bar stays one 36px line, [label] [choice v] [i]
+   ........ [refresh] (owner, 18 Nov 2026). */
+@media (max-width: 760px) {
+  .qq-toolbar, .qq-card, .qq-section { padding: var(--m-pad, 12px); }
+  .qq-toolbar { gap: 8px; }
+}
 /* Phones: the failure counts inside the cards get a 28 px tap area without growing the row. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .qq .qq-table .qq-fail-link { position: relative; }

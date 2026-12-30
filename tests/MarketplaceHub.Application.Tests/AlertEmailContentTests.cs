@@ -91,12 +91,13 @@ public sealed class AlertEmailContentTests
     [Fact]
     public void PanelMails_AddressTheOwnerInformally()
     {
-        var removed = AlertRecipientNotice.Message("Örnek Butik", "owner@example.com");
+        var removed = AlertRecipientNotice.Message("Örnek Butik", "owner@example.com", installation: false);
         Assert.StartsWith("Bu adres alarm alıcılarından çıkarıldı", removed, StringComparison.Ordinal);
         Assert.EndsWith("Çalışma alanı: Örnek Butik", removed, StringComparison.Ordinal);
-        Assert.Contains("Bu değişikliği sen yapmadıysan", removed, StringComparison.Ordinal);
+        Assert.Contains("Bu değişikliği sen yapmadıysan Sistem Ayarları › Alarm Bildirimleri'ni hemen denetle.", removed, StringComparison.Ordinal);
+        Assert.Contains("sen yapmadıysan Admin Paneli › Sunucu › Alarm E-postası sayfasını hemen denetle.", AlertRecipientNotice.Message("Örnek Butik", "owner@example.com", installation: true), StringComparison.Ordinal);
         Assert.Equal(
-            "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Sistem Ayarları › Google Drive Yedeği.",
+            "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Admin Paneli › Sunucu › Yedek.",
             OffsiteBackupFailureMail.Text("Google Drive alanı dolu: Drive'da yer açın ya da saklama süresini kısaltın."));
         Assert.Contains("Klasör ve Saklama'dan yeniden seç: Uygulama", OffsiteBackupFailureMail.Text("Klasör ve Saklama'dan yeniden seçin: Uygulama Klasörü yeni bir klasör açar."), StringComparison.Ordinal);
         Assert.Contains("Klasör adı seçeneğini kullan. Ayarı", OffsiteBackupFailureMail.Text("Klasör adı seçeneğini kullanın."), StringComparison.Ordinal);

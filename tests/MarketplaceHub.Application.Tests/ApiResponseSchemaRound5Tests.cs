@@ -48,6 +48,7 @@ public sealed partial class ApiResponseSchemaTests
     {
         var fixture = Fixture;
         await fixture.AsHostAsync();
+        await fixture.AsPlainOwnerAsync();
         var options = fixture.Host!.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
         var run = new ProbeRun(OpenApiSchemaValidator.FromContractFile(), options);
         var tag = $"{fixture.Run}-r5";
@@ -393,7 +394,12 @@ public sealed partial class ApiResponseSchemaTests
                 await run.ProbeAsync("WorkspaceInvitationEndpoints", "POST", "/api/v1/auth/invitations/{id}/accept", $"/api/v1/auth/invitations/{invitationId}/accept", body: new { code }, same: typeof(InvitationAcceptedView));
                 (run.Client, run.Csrf) = (ownerClient, ownerCsrf);
             }
+        }
 
+        // The installation's administrator, each password step with a recovery code of its own.
+        (run.Client, run.Csrf, var recovery) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (run.Client)
+        {
             // Off-site backup: an OAuth client saved, Google's consent address, disconnected; the steps that need Google answer an error.
             await run.ProbeAsync("OffsiteBackupEndpoints", "PUT", "/api/v1/settings/offsite-backup", body: new
             {
@@ -405,11 +411,12 @@ public sealed partial class ApiResponseSchemaTests
                 keepMonths = (int?)null,
                 clientId = $"123456789-{fixture.Run}.apps.googleusercontent.com",
                 clientSecret = $"r5-{fixture.Run}",
-                password = ApiEndToEndFixture.Password
+                password = ApiEndToEndFixture.Password,
+                recoveryCode = recovery[0]
             }, same: typeof(OffsiteBackupSettingsView));
-            await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/authorize", body: new { password = ApiEndToEndFixture.Password }, same: typeof(OffsiteBackupAuthorizationView));
+            await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/authorize", body: new { password = ApiEndToEndFixture.Password, recoveryCode = recovery[1] }, same: typeof(OffsiteBackupAuthorizationView));
             await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/complete", body: new { code = "x", state = "yok", error = (string?)null }, expect: null);
-            await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/disconnect", body: new { password = ApiEndToEndFixture.Password }, same: typeof(OffsiteBackupSettingsView));
+            await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/google/disconnect", body: new { password = ApiEndToEndFixture.Password, recoveryCode = recovery[2] }, same: typeof(OffsiteBackupSettingsView));
             await run.ProbeAsync("OffsiteBackupEndpoints", "POST", "/api/v1/settings/offsite-backup/run", expect: null);
         }
 

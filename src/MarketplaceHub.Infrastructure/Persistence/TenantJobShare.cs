@@ -117,10 +117,7 @@ public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced 
     {
         var limits = new Dictionary<Guid, int>();
         foreach (var tenantId in running.Select(row => row.TenantId).Distinct())
-        {
-            using var part = db.ServeTenant(tenantId);
             if (await quotas.LimitsAsync(db, tenantId, cancellationToken) is { } given) limits[tenantId] = given.Jobs;
-        }
         return limits;
     }
 

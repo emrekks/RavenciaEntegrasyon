@@ -83,16 +83,20 @@ const logsTabParam = 'sekme'
 const logsTabSlug = 'loglar'
 
 // The main tabs of İşlem Takibi: the job list (no ?sekme), Loglar (?sekme=loglar), Sorunlar (?sekme=sorunlar), API Sağlık
-// (?sekme=api-saglik, the price/stock sending health per connection), Kuyruk ve Kota (?sekme=kuyruk-kota), Bildirimler
-// (?sekme=bildirimler, the notification center) and Pazaryeri Karşılaştırması (?sekme=pazaryeri-karsilastirma, the owner's manual comparisons).
+// (?sekme=api-saglik, the price/stock sending health per connection), Bildirimler (?sekme=bildirimler, the notification center) and
+// Pazaryeri Karşılaştırması (?sekme=pazaryeri-karsilastirma, the owner's manual comparisons).
 // An unknown value opens the job list.
-export type JobsMainTab = 'jobs' | 'logs' | 'problems' | 'health' | 'queue' | 'notifications' | 'comparison'
-const mainTabSlugs: Record<Exclude<JobsMainTab, 'jobs'>, string> = { logs: logsTabSlug, problems: 'sorunlar', health: 'api-saglik', queue: 'kuyruk-kota', notifications: 'bildirimler', comparison: 'pazaryeri-karsilastirma' }
+export type JobsMainTab = 'jobs' | 'logs' | 'problems' | 'health' | 'notifications' | 'comparison'
+const mainTabSlugs: Record<Exclude<JobsMainTab, 'jobs'>, string> = { logs: logsTabSlug, problems: 'sorunlar', health: 'api-saglik', notifications: 'bildirimler', comparison: 'pazaryeri-karsilastirma' }
 
 export function jobsMainTab(params: URLSearchParams): JobsMainTab {
   const slug = params.get(logsTabParam)
   return (Object.keys(mainTabSlugs) as Array<keyof typeof mainTabSlugs>).find(tab => mainTabSlugs[tab] === slug) ?? 'jobs'
 }
+
+// Kuyruk ve Kota was a main tab here (?sekme=kuyruk-kota); it is the Kuyruk ve Kota tab of Admin Paneli › Sunucu.
+export const adminQueueAddress = '/admin/sunucu?bolum=kuyruk'
+export const isOldQueueAddress = (params: URLSearchParams) => params.get(logsTabParam) === 'kuyruk-kota'
 
 export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URLSearchParams {
   const params = new URLSearchParams(current)

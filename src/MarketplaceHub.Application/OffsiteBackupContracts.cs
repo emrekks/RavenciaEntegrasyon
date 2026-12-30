@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace MarketplaceHub.Application;
 
-// Sistem Ayarları › Google Drive Yedeği: the server's verified backup sets (deploy/backup/backup.sh) are encrypted with
+// Admin Paneli › Sunucu › Yedek: the server's verified backup sets (deploy/backup/backup.sh) are encrypted with
 // the owner's age PUBLIC key and copied to the owner's Google Drive by the worker (OffsiteBackupCopier). These are the
 // rules that need no database, network or process: the age key check, the folder and OAuth client checks, which copies
 // on Drive retention keeps, and when the next copy is due.

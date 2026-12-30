@@ -495,6 +495,22 @@ function collapseBursts(history: AppNotification[]) {
   return collapsed
 }
 
+// The server's backup is managed in the Admin Paneli alone. Its notices reach whoever has no open one: with the right to it they lead there
+// (it says what is missing); anybody else can only pass them on. A kept notice may still name the page's address before 30 Dec 2026.
+const backupNoticeKey = /^(?:attention:)?offsite-backup/u
+const backupNoticeAdvice = 'Kurulumun yöneticisine haber verin.'
+let installationAdministrator = false
+export function setInstallationAdministrator(value: boolean) { installationAdministrator = value }
+
+/** A notice as this person may use it: a backup's leads to its page or, without the Admin Paneli, nowhere; any other as it is. */
+export function noticeForPerson<T extends { message: string; href?: string | null; actionLabel?: string | null }>(key: string, notice: T): T {
+  if (!backupNoticeKey.test(key)) return notice
+  if (installationAdministrator) return { ...notice, href: '/admin/sunucu?bolum=yedek', actionLabel: 'Ayarlara Git' }
+  const text = notice.message.trimEnd()
+  const told = key.startsWith('offsite-backup:recovered') || text.includes(backupNoticeAdvice)
+  return { ...notice, message: told ? notice.message : `${text}${/[.!?…]$/u.test(text) ? '' : '.'} ${backupNoticeAdvice}`, href: undefined, actionLabel: undefined }
+}
+
 export function readNotificationHistory(): AppNotification[] {
   try {
     const raw = localStorage.getItem(scopedStorageKey(notificationStorageKey))
@@ -522,7 +538,7 @@ export function readNotificationHistory(): AppNotification[] {
       const current = inferNotificationTarget(value.message)
       const inferred = typeof value.href !== 'string' || value.targetInferred === true || (current?.href === '/integrations' && /bağlantısında/u.test(value.message.toLocaleLowerCase('tr-TR'))) ? current : null
       const count = typeof value.count === 'number' && Number.isInteger(value.count) && value.count > 1 ? Math.min(value.count, 9999) : undefined
-      return [{
+      return [noticeForPerson<AppNotification>(value.id, {
         id: value.id,
         message: value.message,
         kind,
@@ -554,7 +570,7 @@ export function readNotificationHistory(): AppNotification[] {
         statusChange: readStatusChange(value.statusChange),
         outcome: readNotificationOutcome(value.outcome),
         stockReturns: readStockReturns(value.stockReturns), report: readToastReport(value.report)
-      } satisfies AppNotification]
+      })]
     })
     return capNotificationHistory(collapseBursts(entries))
   } catch {
@@ -752,7 +768,7 @@ function writeAttentionSeen(seen: Record<string, string>) {
 
 function attentionNotification(notice: AttentionNotice, previous?: AppNotification): AppNotification {
   const expired = notice.code === 'PRODUCT_APPROVAL_DEADLINE_EXPIRED'
-  // The Google Drive backup copy has stopped (Sistem Ayarları › Google Drive Yedeği): not a connection's notice.
+  // The Google Drive backup copy has stopped (Admin Paneli › Sunucu › Yedek): not a connection's notice.
   const backup = notice.code === 'OFFSITE_BACKUP_FAILING'
   const details: NotificationDetail[] = [
     { label: expired ? 'Süresi Dolan Kontrol' : 'Art Arda Hata', value: String(notice.failureCount), tone: 'error' },
@@ -768,16 +784,16 @@ function attentionNotification(notice: AttentionNotice, previous?: AppNotificati
   }))
   const target = expired
     ? items.length === 1 && items[0].href ? { href: items[0].href, label: 'Ürüne Git' } : { href: notificationLinks.job('PRODUCT_APPROVAL_DEADLINE_EXPIRED'), label: 'İşlem Takibine Git' }
-    : backup ? { href: '/settings?tab=offsite', label: 'Ayarlara Git' } : { href: notificationLinks.connection(notice.connectionId, 'akis'), label: 'Entegrasyona Git' }
-  return {
+    : backup ? null : { href: notificationLinks.connection(notice.connectionId, 'akis'), label: 'Entegrasyona Git' }
+  return noticeForPerson<AppNotification>(notice.key, {
     // One id per notice and revision: every browser of the tenant names it alike, so the center keeps it once.
     id: previous?.id ?? `attention:${notice.key}:${notice.revision}`.slice(0, 120),
     message: notice.message,
     kind: 'error',
     createdAt: previous?.createdAt ?? new Date().toISOString(),
     read: previous?.read ?? false,
-    href: target.href,
-    actionLabel: target.label,
+    href: target?.href,
+    actionLabel: target?.label,
     details,
     title: notice.title.slice(0, 80),
     operation: expired ? 'Ürün onay kontrolü' : backup ? 'Google Drive Yedeği' : 'Senkronizasyon',
@@ -789,7 +805,7 @@ function attentionNotification(notice: AttentionNotice, previous?: AppNotificati
     groupKey: `${attentionPrefix}${notice.key}`,
     items: items.length > 1 ? items : undefined,
     recorded: true
-  }
+  })
 }
 
 // What a notice shows: an update that leaves it the same is not written (the history is not rewritten on every poll).

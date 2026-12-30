@@ -1,9 +1,11 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Xunit;
 using Running = MarketplaceHub.Infrastructure.Persistence.TenantJobShare.Running;
 
@@ -206,6 +208,13 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             Assert.Equal((true, false, false), (waits(one, DispatcherLanes.OrderReads), waits(one, DispatcherLanes.User), waits(host, DispatcherLanes.OrderReads)));
             await using var counting = Context(new TenantQuotas(enforces: false, clock));
             Assert.Null(await TenantJobShare.WaitsByRuleAsync(counting, clock.Now, CancellationToken.None));
+
+            // The Admin Paneli asks inside a signed-in request, which serves the installation's own workspace: the other's limits are read all the same.
+            await using var request = Context(new TenantQuotas(enforces: true, clock));
+            using var served = request.ServeTenant(host);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "dispatcher" }).Build();
+            var lanes = await new QueueHealthService(request, Options.Create(new TrendyolOptions()), clock, configuration).LanesAsync(null, TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Contains(lanes, lane => lane.Running > 0);
         }
         finally { await CleanupAsync(host, one); }
     }

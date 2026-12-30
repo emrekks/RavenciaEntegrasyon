@@ -10,7 +10,7 @@ set -Eeuo pipefail
 #   alert <deploy-failed|verify-failed|test> <40-character commit SHA> <numeric run id>
 # The alert carries no text from the runner: the subject and body are fixed templates
 # below, filled with the kind, the SHA and the run's URL, and go out through the panel's
-# alarm e-mail (send-alert.sh; Sistem Ayarlari > Alarm Bildirimleri) to its recipients.
+# alarm e-mail (send-alert.sh; Admin Paneli > Sunucu > Alarm E-postasi) to its recipients.
 # One alert per kind and SHA (~/deploy-logs/alerts/<kind>-<sha>), so a rerun does not
 # send it again. Output is fixed lines only: the Actions log is public, so recipients,
 # mail settings and send-alert.sh's own output stay in ~/deploy-logs/alerts.log.
@@ -91,7 +91,7 @@ send_failure_alert() {
   printf '%s %s %s run %s exit %s\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$alert_kind" "$revision" "$alert_run_id" \
     "$status" "$output" >> "$alert_log"
   if (( status == 0 )) && [[ "$output" == *"No alert channel is configured"* ]]; then
-    echo "No alarm channel is configured on the server (Sistem Ayarları > Alarm Bildirimleri); alert not sent." >&2
+    echo "No alarm channel is configured on the server (Admin Paneli > Sunucu > Alarm E-postası); alert not sent." >&2
     exit 1
   fi
   if (( status != 0 )); then

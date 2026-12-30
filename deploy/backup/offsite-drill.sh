@@ -105,7 +105,7 @@ run_record() {
   IFS='|' read -r enabled success_epoch last_set last_size last_md5 failures auth_invalid copies now_epoch <<<"$record"
   now_epoch="${RAVENCIA_OFFSITE_DRILL_NOW:-$now_epoch}"
   if [[ "$enabled" != true ]]; then
-    echo "Off-site record check FAILED: the Google Drive copy is switched off (Sistem Ayarları › Google Drive Yedeği); no off-site copy is being made." >&2
+    echo "Off-site record check FAILED: the Google Drive copy is switched off (Admin Paneli › Sunucu › Yedek); no off-site copy is being made." >&2
     exit 1
   fi
   if [[ -n "$auth_invalid" ]]; then
@@ -113,7 +113,7 @@ run_record() {
     exit 1
   fi
   if [[ ! "$failures" =~ ^[0-9]+$ ]] || (( failures >= alert_after_failures )); then
-    echo "Off-site record check FAILED: the last $failures Drive copy runs failed (see the panel's Google Drive Yedeği card)." >&2
+    echo "Off-site record check FAILED: the last $failures Drive copy runs failed (see Admin Paneli › Sunucu › Yedek)." >&2
     exit 1
   fi
   if [[ ! "$success_epoch" =~ ^[0-9]+$ || ! "$now_epoch" =~ ^[0-9]+$ ]]; then
