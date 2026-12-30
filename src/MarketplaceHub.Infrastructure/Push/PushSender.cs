@@ -140,7 +140,8 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
             .Select(x => new { x.Id, x.ClientKey, x.Severity, x.UserId, x.PlatformCode, x.StoreName, x.Href, x.Payload, x.CreatedAt }).ToListAsync(ct);
         var notices = rows.Select(row => (Row: row, Kind: PushKinds.Of(row.ClientKey))).Where(x => x.Kind is not null && PushKinds.Qualifies(x.Kind, x.Row.Severity, x.Row.ClientKey))
             .Select(x => new PushNotice(x.Row.Id, x.Kind!, x.Row.UserId, x.Row.PlatformCode, x.Row.StoreName, AdminNoticePolicy.IsSharedBlock(x.Row.ClientKey) ? null : x.Row.Href, PushText.CountOf(x.Row.Payload), x.Row.CreatedAt,
-                InvoiceProblemNoticePolicy.IsResultUnknownKey(x.Row.ClientKey), x.Kind == PushKinds.StockCheckDigest ? ReconcileDigestPolicy.PhoneText(x.Row.Payload) : x.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PhoneWords(x.Row.ClientKey) : null)).ToList();
+                InvoiceProblemNoticePolicy.IsResultUnknownKey(x.Row.ClientKey), x.Kind == PushKinds.StockCheckDigest ? ReconcileDigestPolicy.PhoneText(x.Row.Payload)
+                    : x.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PhoneWords(x.Row.ClientKey) : null)).ToList();
         var recipients = notices.Count == 0 ? [] : await RecipientsAsync(tenantId, ct);
         var deliveries = recipients.SelectMany(recipient => PushPlan.For(recipient, notices).Select(push => new PushDelivery
         {

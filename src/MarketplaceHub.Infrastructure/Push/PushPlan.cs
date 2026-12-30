@@ -60,7 +60,8 @@ internal static class PushPlan
 
     // resultUnknown: every notice told here is a "Fatura Sonucu Belirsiz", which is not known to be an error.
     private static PlannedPush One(string workspace, PushNotice notice, PushCount count, string href, bool resultUnknown) =>
-        new(notice.Id, notice.Kind, notice.Words is { } words ? PushText.PanelBody(notice.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PanelName : workspace, words) : PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, workspace, count, resultUnknown), href);
+        new(notice.Id, notice.Kind, notice.Words is { } words ? PushText.PanelBody(notice.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PanelName : workspace, words)
+            : PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, workspace, count, resultUnknown), href);
 
     // The page that lists a kind's records.
     private static string ListHref(string kind) => kind switch
