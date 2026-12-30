@@ -137,8 +137,8 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
 - **Mağaza dizini** (`StoreClaims.cs`, tablo `integration.store_claims`): testi geçen canlı mağaza kurulumun dizinine, onu bağlayan çalışma alanının adına yazılır;
   mağaza adı ya da anahtar değil, anahtarlı özeti saklanır. Trendyol, Hepsiburada, Shopify ve PTT AVM mağaza kimliğiyle, n11 App Key'iyle ve satıcı numarasıyla
   (numara ilk üründen sonra gelir), Pazarama Client Id'siyle, E-Faturam hesap e-postasıyla tanınır. Stage mağazaları yazılmaz; bir çalışma alanı kendi mağazasını iki kez
-  bağlayabilir. Testi dizinden önce geçmiş bağlantıları saatlik temizlik ekler, silinen bağlantı mağazayı hemen bırakır. Mağaza onu ilk bağlayan çalışma alanınındır; anahtarını yenilemesi ya da ikinci bir
-  bağlantı açması sırasını değiştirmez. Aynı mağaza ikinci bir çalışma alanında bağlanırsa test ve İşleme Al
+  bağlayabilir. Testi dizinden önce geçmiş bağlantıları saatlik temizlik ekler, silinen bağlantı mağazayı hemen bırakır. Mağaza onu ilk bağlayan çalışma alanınındır; mağaza numarası bilinen bağlantıda anahtarını yenilemesi ya da ikinci bir
+  bağlantı açması sırasını değiştirmez. Numarasız tanınanlarda (Pazarama Client Id, E-Faturam e-postası, numarası henüz gelmemiş n11) yeni kimlik yeni kayıttır. Aynı mağaza ikinci bir çalışma alanında bağlanırsa test ve İşleme Al
   `CONNECTION_USED_ELSEWHERE` ile biter (sunucu ayarı `shadow` yapılırsa yalnız günlüğe yazılır); açık kalmış olanı saatlik temizlik pasife alır, zilde o firmaya ve kurulumun yöneticisine yazar, açık olmayanın kaydını siler. Birden çok çalışma alanı varken numarası bilinmeyen n11 mağazası günde bir kendiliğinden test edilir (`docs/CI-CD-DEPLOY.md`, "Mağaza dizini").
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
