@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../shared/api'
 import { busyExcept, settleWhileBusy, until } from '../../test/render'
@@ -144,7 +144,9 @@ function rowCount() {
 }
 
 let currentSearch = ''
+let goTo: NavigateFunction
 function LocationProbe() {
+  goTo = useNavigate()
   currentSearch = useLocation().search
   return null
 }
@@ -384,6 +386,23 @@ describe('JobsPage address state (W16)', () => {
     expect(rowCount()).toBe(1)
     expect(apiState.calls).toContain(`/jobs/${oldJobId}`)
     expect(container.textContent).not.toContain('eşleşen işlem yok')
+  })
+
+  // A notice's İşe Git pressed again on the page it opened: the closed window comes back; a filter picked here never opens it.
+  it('opens the same job again when its link is pressed again after the window was closed', async () => {
+    await renderPage(`/jobs?ara=${oldJobId}`)
+    await settle()
+    const closeButton = () => container.querySelector<HTMLButtonElement>('.jobs-reference-drawer-close')
+    expect(closeButton()).not.toBeNull()
+    await act(async () => closeButton()!.click())
+    await settle()
+    expect(closeButton()).toBeNull()
+    await act(async () => goTo(`/jobs?ara=${oldJobId}&adet=50`, { replace: true }))
+    await settle()
+    expect(closeButton()).toBeNull()
+    await act(async () => goTo(`/jobs?ara=${oldJobId}`))
+    await settle()
+    expect(closeButton()).not.toBeNull()
   })
 
   it('finds a job by its correlation id beyond the loaded pages without opening it', async () => {

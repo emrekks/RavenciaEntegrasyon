@@ -159,7 +159,7 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         await MoveAsync(last, InvoiceStatus.Completed, reference: "remote-3");
         await SweepAsync(Now.AddMinutes(4));
         var notice = Assert.Single(await NoticesAsync(world), row => row.ClientKey == BackgroundRunPolicy.NoticeKey(runId!.Value));
-        Assert.Equal(("WARNING", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri Faturalar sayfasında.", 3), (notice.Severity, notice.Message, notice.Count));
+        Assert.Equal(("WARNING", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesilmedi; nedenleri ayrıntısında.", 3), (notice.Severity, notice.Message, notice.Count));
     });
 
     // An invoice issued long ago goes with a new one in one press: the row and the end say which was issued now.
@@ -220,6 +220,152 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(("WARNING", "Fatura Sonucu Bilinmiyor"), Assert.Single(await NoticesAsync(world)) is var notice ? (notice.Severity, notice.Title) : default);
         Assert.Null(await RowAsync(world, Now + InvoiceRunPolicy.MaximumAge));
     });
+
+    // The opened notice (owner, 30 Dec 2026): every invoice with its amount, what became of it, why, what to do and the job that tells it.
+    [PostgreSqlFact]
+    public Task The_opened_run_tells_each_invoice_as_it_stands_now() => WithWorldAsync(async world =>
+    {
+        var done = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var refused = await SaleAsync(world, "TEST-2", InvoiceStatus.Submitting);
+        var runId = (await StartAsync(world, Now, done, refused))!.Value;
+        await MoveAsync(done, InvoiceStatus.Completed, reference: "remote-1");
+        await EndJobAsync(done);
+        await MoveAsync(refused, InvoiceStatus.Rejected, code: "EFATURAM_REQUEST_REJECTED");
+        await StopJobAsync(refused, "EFATURAM_REQUEST_REJECTED");
+        await SweepAsync(Now.AddMinutes(2));
+
+        var issued = await OpenedAsync(world, runId, "TEST-1");
+        Assert.Equal((InvoiceRunOutcomes.Delivered, false, 120m, "TRY", (string?)null, (string?)null, done.JobId),
+            (issued.Invoice!.Outcome, issued.Invoice.SettledLater, issued.Invoice.Amount, issued.Invoice.Currency, issued.Invoice.Reason, issued.Invoice.NextStep, issued.JobId));
+        var stopped = await OpenedAsync(world, runId, "TEST-2");
+        Assert.Equal((InvoiceRunOutcomes.NotIssued, false, refused.JobId), (stopped.Invoice!.Outcome, stopped.Invoice.SettledLater, stopped.JobId));
+        Assert.Contains("hiçbir fatura kesilmedi. Neden: E-Faturam isteği reddetti.", stopped.Invoice.Reason, StringComparison.Ordinal);
+        Assert.StartsWith("Nedenini düzeltin", stopped.Invoice.NextStep, StringComparison.Ordinal);
+
+        // Issued by a try of its own after the run had ended: never told as not issued, and the job to open is the one that did it.
+        var again = await JobAsync(world, refused, Now.AddHours(1), JobStatus.Succeeded);
+        await MoveAsync(refused, InvoiceStatus.Completed, reference: "remote-2");
+        var later = await OpenedAsync(world, runId, "TEST-2");
+        Assert.Equal((InvoiceRunOutcomes.Delivered, true, "E-Faturam isteği reddetti.", (string?)null, (string?)null, again),
+            (later.Invoice!.Outcome, later.Invoice.SettledLater, later.Invoice.FirstReason, later.Invoice.Reason, later.Invoice.NextStep, later.JobId));
+        Assert.Equal(BackgroundRunItemStatuses.Failed, later.Status);
+
+        // Nothing is written by the reading, and another workspace gets nothing.
+        Assert.Equal(1, await CountRunsAsync(world));
+        await using var db = fixture.CreateContext();
+        Assert.Null(await new BackgroundRunService(db, new At(Now)).DetailAsync(Guid.CreateVersion7(), runId, CancellationToken.None));
+    });
+
+    [PostgreSqlFact]
+    public Task An_invoice_still_going_names_its_open_job_and_no_problem() => WithWorldAsync(async world =>
+    {
+        var sale = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var runId = (await StartAsync(world, Now, sale))!.Value;
+        var going = await OpenedAsync(world, runId, "TEST-1");
+        Assert.Equal((InvoiceRunOutcomes.Issuing, (string?)null, (string?)null, sale.JobId), (going.Invoice!.Outcome, going.Invoice.Reason, going.Invoice.NextStep, going.JobId));
+    });
+
+    // A set-aside record speaks for the invoice that took its place: a newer draft, or the older invoice found at E-Faturam and taken back.
+    [PostgreSqlTheory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public Task A_record_set_aside_is_told_by_the_invoice_in_its_place(int days) => WithWorldAsync(async world =>
+    {
+        var sale = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var runId = (await StartAsync(world, Now, sale))!.Value;
+        await ChangeAsync(sale, invoice => { invoice.Status = InvoiceStatus.CancelledLocal; invoice.SequencePurpose = "REPLACED"; invoice.IdempotencyKey = $"replaced:{invoice.Id:N}"; invoice.OrderFiscalGuarded = false; });
+        await EndJobAsync(sale);
+        await SweepAsync(Now.AddMinutes(2));
+        Assert.Equal(InvoiceRunOutcomes.Withdrawn, (await OpenedAsync(world, runId, "TEST-1")).Invoice!.Outcome);
+
+        await using (var db = fixture.CreateContext())
+        {
+            var set = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == sale.InvoiceId);
+            set.Id = Guid.CreateVersion7();
+            (set.SequencePurpose, set.PackageId, set.IdempotencyKey, set.OrderFiscalGuarded, set.Status, set.CreatedAt) = ("SALE", null, $"run:{set.Id:N}", true, InvoiceStatus.Completed, Now.AddDays(days));
+            set.ExternalReference = $"remote-{set.Id:N}";
+            db.Invoices.Add(set);
+            await db.SaveChangesAsync();
+        }
+        var told = (await OpenedAsync(world, runId, "TEST-1")).Invoice!;
+        Assert.Equal((InvoiceRunOutcomes.Delivered, true, (string?)null, (string?)null), (told.Outcome, told.SettledLater, told.Reason, told.NextStep));
+    });
+
+    // The notice is kept seven days: a try of the fourth day is going on, although the run itself closed at three.
+    [PostgreSqlFact]
+    public Task A_try_of_today_on_an_old_run_is_still_going() => WithWorldAsync(async world =>
+    {
+        var sale = await SaleAsync(world, "TEST-1", InvoiceStatus.Rejected);
+        var runId = (await StartAsync(world, Now, sale))!.Value;
+        await StopJobAsync(sale, "EFATURAM_REQUEST_REJECTED");
+        await SweepAsync(Now.AddMinutes(2));
+        var again = await JobAsync(world, sale, Now.AddDays(4), JobStatus.Pending);
+        await MoveAsync(sale, InvoiceStatus.Submitting);
+        var going = await OpenedAsync(world, runId, "TEST-1", Now.AddDays(4));
+        Assert.Equal((InvoiceRunOutcomes.Issuing, (string?)null, again), (going.Invoice!.Outcome, going.Invoice.Reason, going.JobId));
+    });
+
+    // Nothing is left to do: the owner added the order's invoice by hand, or the order was cancelled and needs none.
+    [PostgreSqlFact]
+    public Task An_order_that_waits_for_no_invoice_is_not_told_to_issue_one() => WithWorldAsync(async world =>
+    {
+        var byHand = await SaleAsync(world, "TEST-1", InvoiceStatus.Submitting);
+        var cancelled = await SaleAsync(world, "TEST-2", InvoiceStatus.Submitting);
+        var runId = (await StartAsync(world, Now, byHand, cancelled))!.Value;
+        await MoveAsync(byHand, InvoiceStatus.Rejected, code: InvoiceProblemNoticePolicy.BuyerRejectedCode, reference: "remote");
+        await MoveAsync(cancelled, InvoiceStatus.Rejected, code: "EFATURAM_REQUEST_REJECTED");
+        await EndJobAsync(byHand);
+        await EndJobAsync(cancelled);
+        await SweepAsync(Now.AddMinutes(2));
+        Assert.Equal(InvoiceRunOutcomes.BuyerRejected, (await OpenedAsync(world, runId, "TEST-1")).Invoice!.Outcome);
+
+        await ChangeAsync(byHand, invoice => { invoice.SequencePurpose = "REPLACED"; invoice.IdempotencyKey = $"replaced:{invoice.Id:N}"; invoice.OrderFiscalGuarded = false; });
+        await using (var db = fixture.CreateContext())
+        {
+            var orderId = await db.Invoices.Where(x => x.Id == byHand.InvoiceId).Select(x => x.OrderId).SingleAsync();
+            db.ManualOrderInvoiceDocuments.Add(new ManualOrderInvoiceDocument
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = world.TenantId,
+                OrderId = orderId,
+                ConnectionId = world.MarketplaceId,
+                IdempotencyKey = $"manual:{orderId:N}",
+                DocumentType = "PDF",
+                DocumentUrl = "https://example.test/fatura.pdf",
+                Status = "ACTIVE",
+                CreatedAt = Now,
+                UpdatedAt = Now
+            });
+            await db.SaveChangesAsync();
+            var cancelledOrder = await db.Invoices.Where(x => x.Id == cancelled.InvoiceId).Select(x => x.OrderId).SingleAsync();
+            await db.ShipmentPackages.Where(x => x.OrderId == cancelledOrder).ExecuteUpdateAsync(x => x.SetProperty(package => package.Status, ShipmentPackageStatus.Cancelled));
+        }
+        var added = (await OpenedAsync(world, runId, "TEST-1")).Invoice!;
+        Assert.Equal((InvoiceRunOutcomes.ManualDocument, (string?)null, (string?)null), (added.Outcome, added.NextStep, added.InvoiceNumber));
+        var due = (await OpenedAsync(world, runId, "TEST-2")).Invoice!;
+        Assert.Equal((InvoiceRunOutcomes.NoInvoiceDue, (string?)null), (due.Outcome, due.NextStep));
+    });
+
+    private async Task<BackgroundRunItemView> OpenedAsync(World world, Guid runId, string orderNumber, DateTimeOffset? at = null)
+    {
+        await using var db = fixture.CreateStrictContext();
+        var detail = await new BackgroundRunService(db, new At(at ?? Now.AddHours(2))).DetailAsync(world.TenantId, runId, CancellationToken.None);
+        return Assert.Single(detail!.Items, item => item.Label == orderNumber);
+    }
+
+    private async Task StopJobAsync(Sale sale, string code) =>
+        await ReadAsync(db => db.IntegrationJobs.Where(x => x.Id == sale.JobId).ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, JobStatus.ManualReview).SetProperty(job => job.CompletedAt, Now)
+            .SetProperty(job => job.LastErrorCode, code)));
+
+    private async Task<Guid> JobAsync(World world, Sale sale, DateTimeOffset at, JobStatus status)
+    {
+        var job = SubmitJob(world, sale.InvoiceId, at);
+        await using var db = fixture.CreateContext();
+        db.Add(job);
+        await db.SaveChangesAsync();
+        await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(x => x.SetProperty(row => row.Status, status).SetProperty(row => row.CompletedAt, at));
+        return job.Id;
+    }
 
     // The store cannot be reached: the caller gets no run and no exception, so the issuing goes on.
     [Fact]
@@ -398,28 +544,30 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             Version = 1
         };
         if (reference is not null) invoice.ExternalReference = $"{reference}-{invoice.Id:N}";
-        var job = new IntegrationJob
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = world.TenantId,
-            ConnectionId = world.ProviderId,
-            JobType = InvoicingJobTypes.InvoiceSubmit,
-            PayloadJson = $"{{\"invoiceId\":\"{invoice.Id}\"}}",
-            PayloadVersion = 1,
-            PayloadHash = "h",
-            JobDedupKey = $"run:{Guid.NewGuid():N}",
-            EffectIdempotencyKey = $"run:{Guid.NewGuid():N}",
-            Status = JobStatus.Pending,
-            AvailableAt = Now,
-            CorrelationId = "invoice-run",
-            CreatedAt = Now,
-            Version = 1
-        }.Stamped();
+        var job = SubmitJob(world, invoice.Id, Now);
         await using var db = fixture.CreateContext();
         db.AddRange(order, package, invoice, job);
         await db.SaveChangesAsync();
         return new(invoice.Id, job.Id, orderNumber);
     }
+
+    private static IntegrationJob SubmitJob(World world, Guid invoiceId, DateTimeOffset at) => new IntegrationJob
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = world.TenantId,
+        ConnectionId = world.ProviderId,
+        JobType = InvoicingJobTypes.InvoiceSubmit,
+        PayloadJson = $"{{\"invoiceId\":\"{invoiceId}\"}}",
+        PayloadVersion = 1,
+        PayloadHash = "h",
+        JobDedupKey = $"run:{Guid.NewGuid():N}",
+        EffectIdempotencyKey = $"run:{Guid.NewGuid():N}",
+        Status = JobStatus.Pending,
+        AvailableAt = at,
+        CorrelationId = "invoice-run",
+        CreatedAt = at,
+        Version = 1
+    }.Stamped();
 
     private async Task DeleteAsync(Guid tenantId)
     {
@@ -430,6 +578,7 @@ public sealed class InvoiceRunsPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await db.AuditLogs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await db.Invoices.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.ManualOrderInvoiceDocuments.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await db.InvoicePolicies.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await db.LegalEntityProfiles.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ShipmentPackages.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();

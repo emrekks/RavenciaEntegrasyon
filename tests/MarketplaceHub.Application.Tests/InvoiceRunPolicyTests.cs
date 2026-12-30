@@ -109,7 +109,7 @@ public sealed class InvoiceRunPolicyTests
         Assert.Equal(new("SUCCESS", "3 Fatura Kesildi", "3 fatura kesildi ve pazaryerlerine iletildi."),
             InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.Delivered, InvoiceRunState.Delivered)));
         Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Kesildi",
-                "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesildi ama iletilemedi, 1 fatura kesilmedi, 1 fatura için sonuç bilinmiyor; nedenleri Faturalar sayfasında."),
+                "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 fatura kesildi ama iletilemedi, 1 fatura kesilmedi, 1 fatura için sonuç bilinmiyor; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.Delivered, InvoiceRunState.IssuedNotDelivered, InvoiceRunState.NotIssued, InvoiceRunState.Unsettled)));
         Assert.Equal(("WARNING", "Toplu Fatura Kesimi Tamamlanamadı"), (InvoiceRunNoticeText.ForMany(Items(InvoiceRunState.NotIssued, InvoiceRunState.NotIssued)) is var none ? (none.Severity, none.Title) : default));
     }
@@ -122,9 +122,9 @@ public sealed class InvoiceRunPolicyTests
         Assert.Equal(new("SUCCESS", "2 Fatura Kesildi, 1 Fatura İletildi", "2 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura N11'e iletildi."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered), Item(InvoiceRunState.Delivered, true, "N11")]));
         Assert.Equal(new("SUCCESS", "2 Fatura İletildi", "2 fatura Hepsiburada'ya iletildi."), InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered, true), Item(InvoiceRunState.Delivered, true)]));
-        Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Tamamlandı", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura iletilemedi; nedenleri Faturalar sayfasında."),
+        Assert.Equal(new("WARNING", "Faturaların Bir Kısmı Tamamlandı", "1 fatura kesildi ve Hepsiburada'ya iletildi, 1 önceden kesilmiş fatura iletilemedi; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.Delivered), Item(InvoiceRunState.IssuedNotDelivered, true)]));
-        Assert.Equal(new("WARNING", "Toplu Fatura İşlemi Tamamlanamadı", "1 önceden kesilmiş fatura için iletim doğrulanamadı, 1 fatura kesilmedi; nedenleri Faturalar sayfasında."),
+        Assert.Equal(new("WARNING", "Toplu Fatura İşlemi Tamamlanamadı", "1 önceden kesilmiş fatura için iletim doğrulanamadı, 1 fatura kesilmedi; nedenleri ayrıntısında."),
             InvoiceRunNoticeText.ForMany([Item(InvoiceRunState.NotIssued), Item(InvoiceRunState.IssuedUnsettled, true)]));
     }
 
@@ -134,4 +134,27 @@ public sealed class InvoiceRunPolicyTests
     [InlineData(1, 1, "Fatura İletiliyor")]
     [InlineData(3, 1, "3 Fatura İşleniyor")]
     public void The_row_is_named_by_what_runs(int count, int deliveryOnly, string title) => Assert.Equal(title, InvoiceRunPolicy.Title(count, deliveryOnly));
+
+    // The opened run: a cancelled or rejected invoice had arrived, so it is never told as one that was not delivered; what is unknown stays unknown.
+    [Theory]
+    [InlineData(InvoiceRunState.Delivered, InvoiceStatus.Completed, null, InvoiceRunOutcomes.Delivered)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.Cancelled, null, InvoiceRunOutcomes.Cancelled)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.CancellationPending, null, InvoiceRunOutcomes.Cancelling)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.CancellationRejected, null, InvoiceRunOutcomes.CancellationRejected)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.AdjustmentRequired, null, InvoiceRunOutcomes.AdjustmentRequired)]
+    [InlineData(InvoiceRunState.IssuedNotDelivered, InvoiceStatus.MarketplaceFailed, "TEST_REFUSED", InvoiceRunOutcomes.IssuedNotDelivered)]
+    [InlineData(InvoiceRunState.NotIssued, InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", InvoiceRunOutcomes.NotIssued)]
+    [InlineData(InvoiceRunState.IssuedUnsettled, InvoiceStatus.Accepted, null, InvoiceRunOutcomes.DeliveryUnconfirmed)]
+    [InlineData(InvoiceRunState.ResultUnknown, InvoiceStatus.ManualReview, null, InvoiceRunOutcomes.Unknown)]
+    [InlineData(InvoiceRunState.Unsettled, null, null, InvoiceRunOutcomes.Unknown)]
+    public void The_opened_run_names_what_became_of_the_invoice(InvoiceRunState state, InvoiceStatus? status, string? code, string outcome) =>
+        Assert.Equal(outcome, InvoiceRunOutcomes.Of(state, status, code));
+
+    // An invoice issued since: the first try's reason stays, its "yeniden gönderebilirsiniz" does not.
+    [Theory]
+    [InlineData("INVOICE_SUBMISSION_OUTCOME_UNKNOWN", "Sağlayıcıya gönderim sonucu alınamadı.")]
+    [InlineData("EFATURAM_REQUEST_REJECTED", "E-Faturam isteği reddetti.")]
+    [InlineData("EFATURAM_RECIPIENT_TAX_ID_INVALID", "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).")]
+    public void The_first_try_of_an_invoice_settled_since_says_only_why_it_stopped(string code, string told) =>
+        Assert.Equal(told, InvoiceRunOutcomes.FirstTry(InvoiceProblemNoticePolicy.Reasons[code]));
 }

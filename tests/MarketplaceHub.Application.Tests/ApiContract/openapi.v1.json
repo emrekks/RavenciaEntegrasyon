@@ -32553,6 +32553,76 @@
           }
         }
       },
+      "BackgroundRunInvoiceView": {
+        "required": [
+          "outcome",
+          "settledLater",
+          "deliveryOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "settledLater": {
+            "type": "boolean"
+          },
+          "deliveryOnly": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issuedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "markedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "BackgroundRunItemView": {
         "required": [
           "id",
@@ -32601,6 +32671,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackgroundRunInvoiceView"
+              }
+            ]
           }
         }
       },

@@ -184,7 +184,7 @@ public static class InvoiceRunNoticeText
             Group(null, "için sonuç bilinmiyor", InvoiceRunState.ResultUnknown, InvoiceRunState.Unsettled)
         ];
         var delivered = items.Count(item => item.State == InvoiceRunState.Delivered);
-        var message = string.Join(", ", groups.OfType<string>()) + (delivered == items.Count ? "." : "; nedenleri Faturalar sayfasında.");
+        var message = string.Join(", ", groups.OfType<string>()) + (delivered == items.Count ? "." : "; nedenleri ayrıntısında.");
         if (delivered == items.Count)
             return new(PanelNotificationSeverities.Success, onlyIssued || onlyDelivered ? $"{items.Count} Fatura {(onlyIssued ? "Kesildi" : "İletildi")}" : $"{items.Count - before} Fatura Kesildi, {before} Fatura İletildi", message);
         var (part, whole) = onlyIssued ? ("Kesildi", "Kesimi") : onlyDelivered ? ("İletildi", "İletimi") : ("Tamamlandı", "İşlemi");

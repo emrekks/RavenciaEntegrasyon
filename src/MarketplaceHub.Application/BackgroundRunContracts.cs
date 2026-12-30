@@ -49,7 +49,10 @@ public static class BackgroundRunPolicy
 public sealed record BackgroundRunView(Guid Id, string Kind, string Title, string Status, int Total, int Succeeded, int Failed, int Unknown, int Running, int Queued,
     DateTimeOffset StartedAt, IReadOnlyList<string> PlatformCodes, DateTimeOffset? CompletedAt, string? Label = null, string? Step = null);
 
-public sealed record BackgroundRunItemView(Guid Id, Guid SubjectId, string Label, string? PlatformCode, string Status, string? Message, Guid? JobId, DateTimeOffset? CompletedAt);
+// SubjectId, Label and Status are the run's own; Invoice says where the invoice of an invoice run stands now, and JobId is then the job that
+// tells it (İşlem Takibi), null once the retention removed it.
+public sealed record BackgroundRunItemView(Guid Id, Guid SubjectId, string Label, string? PlatformCode, string Status, string? Message, Guid? JobId, DateTimeOffset? CompletedAt,
+    BackgroundRunInvoiceView? Invoice = null);
 
 public sealed record BackgroundRunDetailView(BackgroundRunView Run, IReadOnlyList<BackgroundRunItemView> Items);
 

@@ -12,13 +12,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class InvoiceRuns
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string[] ChainJobTypes =
+    internal static readonly string[] ChainJobTypes =
         [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
 
     // What was pressed for the invoice. The job stands here and not in the item's JobId: until every worker runs this release (a deploy
     // replaces the api first), a sweep that knows only the returns' runs takes an item whose job ended for a lost return decision and
     // closes it; an item without a job id it leaves alone for its first five minutes.
-    private sealed record ItemCommand(bool DeliveryOnly, Guid? JobId = null);
+    internal sealed record ItemCommand(bool DeliveryOnly, Guid? JobId = null);
     // The invoice's problem notices as the run began: a later difference means the bell told its end already (InvoiceProblemNotices).
     private sealed record ItemSnapshot(IReadOnlyList<string> ProblemNotices);
 
@@ -180,7 +180,7 @@ internal static class InvoiceRuns
         item.Status == BackgroundRunItemStatuses.Succeeded ? InvoiceRunState.Delivered
         : Enum.TryParse<InvoiceRunState>(item.ErrorCode, out var state) ? state : InvoiceRunState.ResultUnknown;
 
-    private static ItemCommand CommandOf(BackgroundRunItem item) => JsonSerializer.Deserialize<ItemCommand>(item.CommandJson, Json) ?? new(false);
+    internal static ItemCommand CommandOf(BackgroundRunItem item) => JsonSerializer.Deserialize<ItemCommand>(item.CommandJson, Json) ?? new(false);
 
     // A job of this invoice stopped since the run began and has an alert of its own in the bell (JobFailureAlerts). One only counted in the
     // day's summary names no invoice and tells him nothing of this one.

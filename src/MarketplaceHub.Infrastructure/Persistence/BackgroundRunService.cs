@@ -50,8 +50,18 @@ internal sealed partial class BackgroundRunService(AppDbContext db, TimeProvider
         if (run is null) return null;
         var items = await db.Set<BackgroundRunItem>().AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId)
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Label).ToListAsync(cancellationToken);
+        var invoices = InvoiceRunPolicy.IsKind(run.Kind) ? await InvoiceRunDetails.ReadAsync(db, tenantId, items, timeProvider.GetUtcNow(), cancellationToken) : null;
+        var jobs = invoices is null ? await KeptJobsAsync(tenantId, items, cancellationToken) : [];
         return new(View(run, items.Select(x => x.Status).ToList(), items.Select(x => x.PlatformCode)),
-            [.. items.Select(x => new BackgroundRunItemView(x.Id, x.SubjectId, x.Label, x.PlatformCode, x.Status, x.Message, x.JobId, x.CompletedAt))]);
+            [.. items.Select(x => new BackgroundRunItemView(x.Id, x.SubjectId, x.Label, x.PlatformCode, x.Status, x.Message,
+                invoices is not null ? invoices[x.Id].JobId : x.JobId is { } job && jobs.Contains(job) ? job : null, x.CompletedAt, invoices?[x.Id].View))]);
+    }
+
+    // An item keeps its job's id after the job retention removed the job: only a job İşlem Takibi can still open is named.
+    private async Task<HashSet<Guid>> KeptJobsAsync(Guid tenantId, IReadOnlyList<BackgroundRunItem> items, CancellationToken cancellationToken)
+    {
+        var ids = items.Select(item => item.JobId).OfType<Guid>().ToArray();
+        return ids.Length == 0 ? [] : [.. await db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == tenantId && ids.Contains(job.Id)).Select(job => job.Id).ToListAsync(cancellationToken)];
     }
 
     private static BackgroundRunView View(BackgroundRun run, IReadOnlyList<string> statuses, IEnumerable<string?> platforms) => new(

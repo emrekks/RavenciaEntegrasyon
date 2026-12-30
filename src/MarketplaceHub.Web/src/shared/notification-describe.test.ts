@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { notificationItemGroups, deriveNotificationTitle, describeNotification, platformNamedIn, presentNotification } from './notification-describe'
+import { deriveNotificationTitle, describeNotification, platformNamedIn, presentNotification } from './notification-describe'
+import { notificationItemGroups } from './notification-items'
 import type { AppNotification } from './notifications'
 
 const make = (message: string, kind: AppNotification['kind'], href?: string, extra: Partial<AppNotification> = {}): AppNotification => ({ id: '1', message, kind, createdAt: '2026-10-13T00:00:00Z', read: false, href, ...extra })

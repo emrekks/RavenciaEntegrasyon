@@ -94,6 +94,8 @@
   font-size: 12.5px; }
 .rv-notification-subject > span { flex: none; color: var(--rv-color-subtle); font-size: 11.5px; }
 .rv-notification-subject > b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+/* A bulk run's records need the row's whole width: number, amount and result stand on one line. */
+.rv-notification-more.is-wide { grid-column: 1 / -1; padding-right: 8px; }
 /* The two actions are the Ayrıntı card's own last line: where to go on the left, Kaldır at the far end. */
 .rv-notification-more > .rv-notification-detail { border-end-start-radius: 0; border-end-end-radius: 0; }
 .rv-notification-foot { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: -8px; padding: 6px; background: var(--rv-color-surface-raised); border-top: 1px solid var(--rv-color-border); border-radius: 0 0 12px 12px; }
@@ -127,11 +129,11 @@
 .rv-notification-detail dd.is-success { color: var(--rv-color-accent); }
 .rv-notification-detail dd.is-error { color: var(--rv-color-danger); }
 .rv-notification-detail > .rv-notification-go { justify-self: start; margin: -4px 0 -4px -8px; }
-/* Records: one row per model (its colour cards together), the colours as small links, at most 176 px tall and then scrolling. */
+/* Records: one row per model (its colour cards together), the colours as small links; the window scrolls, never the list in it. */
 .rv-notification-items { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--rv-color-border); }
 .rv-notification-items-head { display: flex; align-items: baseline; gap: 6px; color: var(--rv-color-subtle); font-size: 12px; }
 .rv-notification-items-head > b { color: var(--rv-color-ink); font-weight: 500; }
-.rv-notification-items ul { display: grid; gap: 8px; max-height: 176px; margin: 0; padding: 0 4px 0 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; font-size: 12.5px; }
+.rv-notification-items ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
 .rv-notification-item { display: grid; gap: 4px; min-width: 0; }
 .rv-notification-item-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .rv-notification-item-name { display: block; min-width: 0; overflow: hidden; color: var(--rv-color-ink); text-overflow: ellipsis; white-space: nowrap; }
@@ -145,7 +147,7 @@
 .rv-notification-item-note.is-success, .rv-notification-items em.is-success { color: var(--rv-color-accent); }
 .rv-notification-item-note.is-error, .rv-notification-items em.is-error { color: var(--rv-color-danger); }
 .rv-notification-items em { color: var(--rv-color-subtle); font-style: normal; }
-.rv-notification-more-items { color: var(--rv-color-subtle); }
+.rv-notification-more-items { justify-self: start; margin-left: -8px; }
 /* A link to a record: the panel's link colour, underlined only under the pointer. */
 .rv-notification-link { display: inline; width: auto; height: auto; min-height: 0; padding: 0; color: var(--rv-color-primary-text); background: none; border: 0; border-radius: 0; font: inherit; text-align: left; cursor: pointer; }
 .rv-notification-link:hover { text-decoration: underline; }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { composeNotice, titleFromSentence } from './notice-copy'
-import { describeNotification, notificationItemList, presentNotification } from './notification-describe'
+import { describeNotification, presentNotification } from './notification-describe'
+import { notificationItemList } from './notification-items'
 import type { AppNotification } from './notifications'
 
 describe('notice wording policy', () => {
