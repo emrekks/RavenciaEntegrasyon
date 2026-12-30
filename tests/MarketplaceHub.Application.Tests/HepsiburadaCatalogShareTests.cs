@@ -98,6 +98,21 @@ public sealed class HepsiburadaCatalogShareTests
         Assert.InRange(MostInAMinute(at), 140, inAMinute);
     });
 
+    // What runs on live: both limits at once. A bulk product update stays under its own quota and no request is lost; a read beside it goes on.
+    [Fact]
+    public void WithBothLimitsOnABulkUpdateStaysUnderItsQuotaAndAReadBesideItGoesOn() => Pumped((pump, clock) =>
+    {
+        using var run = new Run(clock, enforce: true, perMinute: null, pacing: "even", updates: "enforce");
+        var uploads = Enumerable.Range(0, 300).Select(_ => run.SendAsync(Upload, Host)).ToList();
+        Task? read = null;
+        clock.Schedule(Start + TimeSpan.FromSeconds(30), () => read = run.SendAsync(Import, Host));
+        RunUntil(pump, clock, () => read is { IsCompleted: true }, TimeSpan.FromSeconds(33));
+        RunUntil(pump, clock, () => uploads.All(send => send.IsCompleted), TimeSpan.FromMinutes(10));
+        Assert.All(uploads, send => Assert.True(send.IsCompletedSuccessfully));
+        Assert.Equal(301, run.Sent.Count);
+        Assert.InRange(MostInAMinute([.. run.Sent.Select(send => send.At)]), 80, 95);
+    });
+
     // Three processes at a third of the rate each stay under the marketplace's limit without the shared limiter.
     [Fact]
     public void WithoutTheSharedLimiterAProcessSpacesItsRequests()
