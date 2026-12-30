@@ -17,9 +17,21 @@ internal sealed class TrendyolOrderTier
     private int pressure;
     private DateTimeOffset pressureWindowStart;
     private DateTimeOffset holdUntil;
+    private DateTimeOffset windowWaitsCountedTo;
 
     // Requests a minute for this seller; never below the configured floor.
     public int Limit(int floor) => Math.Max(floor, Tiers[index]);
+
+    // A read waited `waited`, until now, for a full sliding window of `limit` requests per `interval`: it counts for the requests
+    // that go in that time. Requests that waited together count it once.
+    public bool RecordWindowWait(DateTimeOffset now, TimeSpan waited, int limit, TimeSpan interval)
+    {
+        var since = now - waited;
+        if (windowWaitsCountedTo > since) since = windowWaitsCountedTo;
+        windowWaitsCountedTo = now;
+        var requests = (int)((now - since).TotalSeconds * limit / Math.Max(0.001, interval.TotalSeconds));
+        return requests > 0 && RecordPressure(now, Math.Min(requests, limit));
+    }
 
     // A read waited for a full quota as long as `requests` requests of it take. True when this moved the seller to the next tier.
     public bool RecordPressure(DateTimeOffset now, int requests = 1)

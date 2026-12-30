@@ -2231,9 +2231,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             await seedDb.SaveChangesAsync();
             await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.rate_limit_usage ("Key", "Minute", "Requests") VALUES
-                ({foregroundKey}, {now.AddMinutes(-5)}, 4), ({foregroundKey}, {now.AddMinutes(-2)}, 8),
-                ({backgroundKey}, {now.AddMinutes(-3)}, 10), ({backgroundKey + "#0"}, {now.AddMinutes(-3)}, 1), ({backgroundKey + "#59"}, {now.AddMinutes(-3)}, 1),
-                ({backgroundKey}, {now.AddHours(-2)}, 18)
+                ({foregroundKey}, {now.AddMinutes(-5)}, 4), ({foregroundKey}, {now.AddMinutes(-2)}, 6),
+                ({foregroundKey + "#0"}, {now.AddMinutes(-2)}, 1), ({foregroundKey + "#39"}, {now.AddMinutes(-2)}, 1),
+                ({backgroundKey}, {now.AddMinutes(-3)}, 12), ({backgroundKey}, {now.AddHours(-2)}, 18)
                 """);
             // Queue phase 0: the card reads the buckets the worker saw the connection use (QuotaBucketOwners).
             await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
@@ -2249,11 +2249,11 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
             var foreground = Assert.Single(quota, row => row.Bucket == "TRENDYOL:ORDERS_FG");
             Assert.Equal(12d, foreground.LimitPerMinute);
+            // The requests counted under the window's slots, the last one of the highest tier too, are the bucket's own.
             Assert.Equal(12, foreground.LastHourRequests);
             Assert.Equal(8, foreground.PeakMinuteRequests);
             var background = Assert.Single(quota, row => row.Bucket == "TRENDYOL:ORDERS_BG");
             Assert.Equal(18d, background.LimitPerMinute);
-            // The requests counted under the window's slots, the last one of the highest tier too, are the bucket's own.
             Assert.Equal(12, background.LastHourRequests);
             // One row per worker lane (Q21), not per priority band.
             Assert.Equal(MarketplaceHub.Infrastructure.Jobs.WorkerLanes.All().Count, (await service.LanesAsync(tenant.Id, TimeSpan.FromHours(1), CancellationToken.None)).Count);
@@ -2261,7 +2261,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         finally
         {
             await using var cleanup = fixture.CreateContext();
-            await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" IN ({foregroundKey}, {backgroundKey}, {backgroundKey + "#0"}, {backgroundKey + "#59"})");
+            await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_usage WHERE \"Key\" IN ({foregroundKey}, {backgroundKey}, {foregroundKey + "#0"}, {foregroundKey + "#39"})");
             await cleanup.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_bucket_connections WHERE \"ConnectionId\" = {connection.Id}");
             await DeleteInvoiceTestTenantAsync(tenant.Id);
         }

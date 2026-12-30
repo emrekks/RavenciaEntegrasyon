@@ -296,12 +296,17 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
                 if (orderQuota is { } quota)
                 {
                     quotaWaitStarted = timeProvider.GetTimestamp();
-                    // A sliding window, so the handful of requests of one order read go one after the other. ForWindow let 2 of the 12
+                    // The foreground share is a sliding window, so the handful of requests of one order read go one after the other. ForWindow let 2 of the 12
                     // go and then one every 6 s, while the read held the connection's orders lock and a delivered notification
                     // waited for it (live, 16-30 Dec 2026: order read 24 s at the median, 23 s of it this wait; 7 % of the
                     // notifications waited over 5 s, the longest 31 s).
-                    await SharedRateLimits.WaitSlidingAsync(sharedLimiter, $"trendyol:{quota.Bucket}", quota.Limit, options.OrderRequestInterval, timeProvider, cancellationToken);
-                    RecordQuotaPressure(request, quotaWaitStarted, quota.Limit);
+                    // The background share keeps the even pace: its reads are long and hand the lock over between slices, which a
+                    // full window (up to a minute until it frees) would stretch.
+                    if (quota.Sliding)
+                        await SharedRateLimits.WaitSlidingAsync(sharedLimiter, $"trendyol:{quota.Bucket}", quota.Limit, options.OrderRequestInterval, timeProvider, cancellationToken);
+                    else
+                        await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{quota.Bucket}", SharedRateLimits.ForWindow(quota.Limit, options.OrderRequestInterval), timeProvider, cancellationToken);
+                    RecordQuotaPressure(request, quotaWaitStarted, quota.Sliding ? quota.Limit : null);
                     if (quota.Spacing > TimeSpan.Zero)
                         await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{quota.SpacingBucket}", SharedRateLimits.ForSpacing(quota.Spacing), timeProvider, cancellationToken);
                     // B-1: the pages of one query run in this process, so the page spacing is also kept here: the
@@ -322,7 +327,7 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         {
             quotaWaitStarted = timeProvider.GetTimestamp();
             await WaitForRateWindowAsync(localQuota.Bucket, state.ProcessShareOf(localQuota.Limit), options.OrderRequestInterval, cancellationToken);
-            RecordQuotaPressure(request, quotaWaitStarted, localQuota.Limit);
+            RecordQuotaPressure(request, quotaWaitStarted);
             if (localQuota.Spacing > TimeSpan.Zero)
                 await WaitForRateWindowAsync(localQuota.SpacingBucket, int.MaxValue, options.OrderRequestInterval, cancellationToken, localQuota.Spacing);
             MarkPageSpacingStarted(localQuota);
@@ -357,13 +362,14 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
     }
 
     // A read that had to wait for the order quota itself (not for the page spacing) shows the quota is full.
-    // The window frees in a burst, so one wait stands for the requests the quota would have let through meanwhile.
-    private void RecordQuotaPressure(HttpRequestMessage request, long waitStarted, int limit)
+    // slidingLimit: the wait was for a sliding window, which frees in a burst, so it counts for the requests the quota would have
+    // let through meanwhile (TrendyolOrderTier.RecordWindowWait).
+    private void RecordQuotaPressure(HttpRequestMessage request, long waitStarted, int? slidingLimit = null)
     {
         var waited = timeProvider.GetElapsedTime(waitStarted);
         if (waited < TimeSpan.FromMilliseconds(500) || RateBucketFor(request) is not { } sellerBucket) return;
-        var requests = Math.Clamp((int)(waited.TotalSeconds * limit / Math.Max(0.001, options.OrderRequestInterval.TotalSeconds)), 1, Math.Max(1, limit));
-        LogTierChange(sellerBucket, tier => tier.RecordPressure(timeProvider.GetUtcNow(), requests));
+        var now = timeProvider.GetUtcNow();
+        LogTierChange(sellerBucket, tier => slidingLimit is { } limit ? tier.RecordWindowWait(now, waited, limit, options.OrderRequestInterval) : tier.RecordPressure(now));
     }
 
     private void LogTierChange(string sellerBucket, Func<TrendyolOrderTier, bool> record)
@@ -377,8 +383,9 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         if (limit is { } changed) logger?.LogInformation("Trendyol order quota for {SellerBucket} is now taken as {Limit} requests a minute", sellerBucket, changed);
     }
 
+    // Sliding: kept as a sliding window (SharedRateLimits.WaitSlidingAsync), the foreground share.
     // PageSpacingBucket is set on the first page of a stream query: it starts the page-spacing clock the next page waits on.
-    internal sealed record OrderQuota(string Bucket, int Limit, string SpacingBucket, TimeSpan Spacing, string? PageSpacingBucket = null);
+    internal sealed record OrderQuota(string Bucket, int Limit, string SpacingBucket, TimeSpan Spacing, string? PageSpacingBucket = null, bool Sliding = false);
 
     // The seller's order quota covers the stream and Order V2. It is split so background reads
     // can never use up what a new-order read or a user action needs. Trendyol recommends five
@@ -390,11 +397,11 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         var (foreground, backgroundLimit) = OrderQuotaSplit(options, learnedTotal);
         var limit = background ? backgroundLimit : foreground;
         var bucket = $"{orderBucket}:{(background ? "bg" : "fg")}";
-        if (!IsOrderStream(request)) return new(bucket, limit, $"{orderBucket}:spacing", TimeSpan.Zero);
+        if (!IsOrderStream(request)) return new(bucket, limit, $"{orderBucket}:spacing", TimeSpan.Zero, Sliding: !background);
         var nextPage = request.RequestUri?.Query.Contains("nextCursor=", StringComparison.OrdinalIgnoreCase) == true;
         return nextPage
-            ? new(bucket, limit, $"{orderBucket}:spacing", options.OrderRequestMinimumInterval)
-            : new(bucket, limit, $"{orderBucket}:spacing:start", options.OrderStreamStartMinimumInterval, $"{orderBucket}:spacing");
+            ? new(bucket, limit, $"{orderBucket}:spacing", options.OrderRequestMinimumInterval, Sliding: !background)
+            : new(bucket, limit, $"{orderBucket}:spacing:start", options.OrderStreamStartMinimumInterval, $"{orderBucket}:spacing", Sliding: !background);
     }
 
     // Requests per order interval for new-order reads and user actions, and for everything else.
@@ -405,12 +412,9 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         return (foreground, total - foreground);
     }
 
-    // The most slots either share's window can have: the larger share at the highest tier.
-    internal static int MostOrderSlots(TrendyolOptions options)
-    {
-        var (foreground, background) = OrderQuotaSplit(options, Math.Max(options.OrderRequestsPerInterval, TrendyolOrderTier.Tiers[^1]));
-        return Math.Max(foreground, background);
-    }
+    // The most slots the foreground window can have: its share at the highest tier.
+    internal static int MostOrderSlots(TrendyolOptions options) =>
+        OrderQuotaSplit(options, Math.Max(options.OrderRequestsPerInterval, TrendyolOrderTier.Tiers[^1])).Foreground;
 
     // SlidingSlots: kept as a true sliding window (SharedRateLimits.WaitAnySlotAsync), so the whole limit can go at once.
     internal sealed record GroupQuota(string Bucket, int Limit, TimeSpan Interval, bool SlidingSlots = false);

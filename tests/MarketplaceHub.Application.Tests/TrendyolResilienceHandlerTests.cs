@@ -199,7 +199,7 @@ public sealed class TrendyolResilienceHandlerTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:bg#0"], shared.Keys);
+        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:bg"], shared.Keys);
         Assert.False(TrendyolQuotaLane.IsBackground);
     }
 
@@ -478,9 +478,8 @@ public sealed class TrendyolResilienceHandlerTests
         using var downstream = new SequenceHandler([.. Enumerable.Repeat(HttpStatusCode.OK, 60)]);
         using var resilience = new TrendyolResilienceHandler(options, clock, state, new SlotBucketLimiter(clock)) { InnerHandler = downstream };
         using var client = new HttpClient(resilience);
-        using (TrendyolQuotaLane.Enter(isBackground: true))
-            for (var request = 0; request < 60; request++)
-                using (await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/v2/orders?shipmentPackageIds=1")) { }
+        for (var request = 0; request < 60; request++)
+            using (await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/v2/orders?shipmentPackageIds=1")) { }
 
         lock (state.SyncRoot) Assert.True(state.OrderTierFor("orders:unit.test:seller-42").Limit(30) > 30);
     }
