@@ -43,6 +43,6 @@ public static class PushEndpoints
 
     private static PushCaller? Caller(HttpContext http) => Tenant(http) is { } tenant
         ? new(tenant.TenantId, tenant.UserId, Guid.TryParse(http.User.FindFirstValue("session_id"), out var session) ? session : Guid.Empty,
-            RoleAuthorizationMiddleware.IsElevated(tenant.Role))
+            RoleAuthorizationMiddleware.IsElevated(tenant.Role), RoleAuthorizationMiddleware.IsPlatformAdministrator(http.User))
         : null;
 }

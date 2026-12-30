@@ -91,16 +91,23 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     // person's own (PanelNotificationUserState), so one person's "Okundu" or "Tümünü Okundu İşaretle" never clears another's
     // bell or counter. The notice's own marks stay the whole tenant's and are set by the server only.
     public Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
-        MarkAsync(tenantId, userId, selection, dismiss: false, cancellationToken);
+        MarkAsync(tenantId, userId, selection, dismiss: false, admin: false, cancellationToken);
 
     public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
-        MarkAsync(tenantId, userId, selection, dismiss: true, cancellationToken);
+        MarkAsync(tenantId, userId, selection, dismiss: true, admin: false, cancellationToken);
+
+    public Task<int> MarkUnreadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
+        UnmarkAsync(tenantId, userId, selection, admin: false, cancellationToken);
+
+    public Task<int> MarkAdminNoticesAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, AdminNoticeMark mark, CancellationToken cancellationToken) =>
+        mark == AdminNoticeMark.Unread ? UnmarkAsync(tenantId, userId, selection, admin: true, cancellationToken)
+            : MarkAsync(tenantId, userId, selection, dismiss: mark == AdminNoticeMark.Dismiss, admin: true, cancellationToken);
 
     // The person's own row, or their mark on a shared notice; the notice's own ReadAt is the whole tenant's and stays.
-    public async Task<int> MarkUnreadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    private async Task<int> UnmarkAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool admin, CancellationToken cancellationToken)
     {
-        if (Selected(tenantId, userId, selection) is null) return 0;
-        var picked = Picked(Visible(tenantId, userId), selection);
+        if (Selected(tenantId, userId, selection, admin) is null) return 0;
+        var picked = Picked(Visible(db, tenantId, userId, timeProvider.GetUtcNow(), admin), selection);
         var shared = picked.Where(x => x.UserId == null).Select(x => x.Id);
         return await picked.Where(x => x.UserId == userId && x.ReadAt != null)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, (DateTimeOffset?)null), cancellationToken)
@@ -109,11 +116,11 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
                 .ExecuteUpdateAsync(set => set.SetProperty(mark => mark.ReadAt, (DateTimeOffset?)null), cancellationToken);
     }
 
-    private async Task<int> MarkAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool dismiss, CancellationToken cancellationToken)
+    private async Task<int> MarkAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool dismiss, bool admin, CancellationToken cancellationToken)
     {
-        if (Selected(tenantId, userId, selection) is not { } selected) return 0;
+        if (Selected(tenantId, userId, selection, admin) is not { } selected) return 0;
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var own = Picked(Visible(tenantId, userId).Where(x => x.UserId == userId), selection);
+        var own = Picked(Visible(db, tenantId, userId, timeProvider.GetUtcNow(), admin).Where(x => x.UserId == userId), selection);
         var updated = dismiss
             ? await own.Where(x => x.DismissedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.DismissedAt, now), cancellationToken)
             : await own.Where(x => x.ReadAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken);
@@ -177,12 +184,10 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var sends = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(RunningSendNoticePolicy.KeyPrefix)}%", RunningSendNoticePolicy.NoticeListLimit, cancellationToken);
         // The hourly stock check's morning report ("stock-check-digest:", ReconcileDigestPolicy): one a day.
         var digests = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReconcileDigestPolicy.KeyPrefix)}%", PanelNotificationPolicy.Retention.Days, cancellationToken);
-        // The other workspaces and the room for new ones (InstallationRoomPolicy, "platform:").
-        var platform = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(InstallationRoomPolicy.KeyPrefix)}%", InstallationRoomPolicy.ListLimit, cancellationToken);
         // The person's own account notices (PanelNotificationPolicy.SecurityKeyPrefix): no browser wrote them, so the bell learns of them here.
         var security = await Seen(tenantId, userId).Where(x => x.Row.UserId == userId && x.Row.ClientKey.StartsWith(PanelNotificationPolicy.SecurityKeyPrefix))
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Take(NewOrderNoticePolicy.ListLimit).ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(platform).Concat(security)
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(security)
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
@@ -193,19 +198,46 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    public Task<IReadOnlyList<AdminNoticeView>> AdminNoticesAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken) => AdminNoticesAsync(db, tenantId, userId, timeProvider.GetUtcNow(), cancellationToken);
+
+    private static async Task<IReadOnlyList<AdminNoticeView>> AdminNoticesAsync(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var rows = await Seen(db, tenantId, userId, now, admin: true).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Take(AdminNoticePolicy.ListLimit).ToListAsync(cancellationToken);
+        if (rows.Count == 0) return [];
+        // A notice of the backup stands while its cause does (AttentionNoticeService); the others are told once and stay until they are read.
+        bool Attention(SeenNotification seen) => seen.Row.ClientKey.StartsWith(AdminNoticePolicy.BackupAttentionPrefix, StringComparison.Ordinal);
+        var standing = !rows.Any(Attention) ? []
+            : (await new AttentionNoticeService(db).OffsiteBackupAsync(tenantId, cancellationToken)).Select(notice => AttentionNoticePolicy.CenterInput(notice).ClientKey).ToHashSet(StringComparer.Ordinal);
+        return [.. rows.Select(seen =>
+        {
+            var (row, over) = (seen.Row, Attention(seen) && !standing.Contains(seen.Row.ClientKey));
+            // The stores of the own panel say nothing about a block that every firm meets; the message tells what to do.
+            var href = AdminNoticePolicy.IsSharedBlock(row.ClientKey) ? null : row.Href;
+            return new AdminNoticeView(row.ClientKey, AdminNoticePolicy.GroupOf(row.ClientKey), row.Severity, row.Title, row.Message, href, href is null ? null : row.ActionLabel, row.PlatformCode,
+                InstallationRoomPolicy.FirmOf(row.Href), InstallationRoomPolicy.IsFirmKey(row.ClientKey) ? row.StoreName : null, row.CreatedAt, seen.ReadAt, InBell: seen.DismissedAt is null && !over, over);
+        })];
+    }
+
     // The number on the phone's app icon: what this person has neither read nor removed from the bell. As in the bell, the notices
-    // of unreadable orders count only for the roles that see them there (elevated: the owner and administrators).
-    internal static Task<int> UnreadInBellAsync(AppDbContext db, Guid tenantId, Guid userId, bool elevated, DateTimeOffset now, CancellationToken cancellationToken) =>
-        Seen(db, tenantId, userId, now).CountAsync(x => x.ReadAt == null && x.DismissedAt == null && (elevated || !x.Row.ClientKey.StartsWith(OrderQuarantinePolicy.KeyPrefix)), cancellationToken);
+    // of unreadable orders count only for the roles that see them there (elevated: the owner and administrators). The Admin Paneli's are
+    // counted as the red shield of the own panel counts them: the errors alone.
+    internal static async Task<int> UnreadInBellAsync(AppDbContext db, Guid tenantId, Guid userId, bool elevated, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await Seen(db, tenantId, userId, now).CountAsync(x => x.ReadAt == null && x.DismissedAt == null && (elevated || !x.Row.ClientKey.StartsWith(OrderQuarantinePolicy.KeyPrefix)), cancellationToken)
+        + (await AdminNoticesAsync(db, tenantId, userId, now, cancellationToken)).Count(notice => notice is { InBell: true, ReadAt: null, Severity: PanelNotificationSeverities.Error });
 
-    private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId) => Visible(db, tenantId, userId, timeProvider.GetUtcNow());
-
-    private static IQueryable<PanelNotification> Visible(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now)
+    // admin: the Admin Paneli's notices, for the person who manages the installation alone; else the own panel's (AdminNoticePolicy).
+    private static IQueryable<PanelNotification> Visible(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now, bool admin)
     {
         var oldest = now.ToUniversalTime() - PanelNotificationPolicy.Retention;
-        // The notices about other workspaces are for the person who manages them, not for the others who work here.
-        return db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest
-            && (!x.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) || db.PlatformAdministrators.Any(administrator => administrator.UserId == userId && administrator.RevokedAt == null)));
+        // OfAdmin is AdminNoticePolicy.IsAdmin, as the database asks it.
+        var rows = db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest).Select(x => new
+        {
+            Row = x,
+            OfAdmin = x.UserId == null && (x.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) || x.ClientKey.StartsWith(AdminNoticePolicy.BackupAttentionPrefix) || x.ClientKey.StartsWith(AdminNoticePolicy.BackupPrefix)
+                || x.ClientKey.StartsWith(PlatformBlockPolicy.KeyPrefix) && x.ClientKey.EndsWith(AdminNoticePolicy.SharedBlockSuffix)),
+            Manages = db.PlatformAdministrators.Any(administrator => administrator.UserId == userId && administrator.RevokedAt == null)
+        });
+        return (admin ? rows.Where(x => x.OfAdmin && x.Manages) : rows.Where(x => !x.Row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) && !(x.OfAdmin && x.Manages))).Select(x => x.Row);
     }
 
     // Members set by an initializer, so EF can carry them into the queries composed on top.
@@ -220,8 +252,8 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     // or the server's whole-tenant mark on a shared notice), else the person's mark on a shared notice.
     private IQueryable<SeenNotification> Seen(Guid tenantId, Guid userId) => Seen(db, tenantId, userId, timeProvider.GetUtcNow());
 
-    private static IQueryable<SeenNotification> Seen(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now) =>
-        from row in Visible(db, tenantId, userId, now).AsNoTracking()
+    private static IQueryable<SeenNotification> Seen(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now, bool admin = false) =>
+        from row in Visible(db, tenantId, userId, now, admin).AsNoTracking()
         join mark in db.PanelNotificationUserStates.AsNoTracking().Where(mark => mark.TenantId == tenantId && mark.UserId == userId) on row.Id equals mark.NotificationId into marks
         from mark in marks.DefaultIfEmpty()
         select new SeenNotification
@@ -232,12 +264,13 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         };
 
     // Null when the selection names nothing.
-    private IQueryable<SeenNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection)
+    private IQueryable<SeenNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool admin)
     {
         var (ids, keys) = Named(selection);
-        if (selection.All) return Seen(tenantId, userId);
+        var seen = Seen(db, tenantId, userId, timeProvider.GetUtcNow(), admin);
+        if (selection.All) return seen;
         if (ids.Length == 0 && keys.Length == 0) return null;
-        return Seen(tenantId, userId).Where(x => ids.Contains(x.Row.Id) || keys.Contains(x.Row.ClientKey));
+        return seen.Where(x => ids.Contains(x.Row.Id) || keys.Contains(x.Row.ClientKey));
     }
 
     private static IQueryable<PanelNotification> Picked(IQueryable<PanelNotification> rows, PanelNotificationSelection selection)

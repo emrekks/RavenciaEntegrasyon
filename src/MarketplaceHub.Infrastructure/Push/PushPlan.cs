@@ -5,7 +5,7 @@ namespace MarketplaceHub.Infrastructure.Push;
 
 // A phone that may be told, with what decides which notices it gets.
 internal sealed record PushRecipient(Guid DeviceId, Guid UserId, string DeviceToken, string Environment, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, MembershipRole Role, string Workspace,
-    IReadOnlyDictionary<string, bool> Switches)
+    IReadOnlyDictionary<string, bool> Switches, bool PlatformAdministrator = false)
 {
     // The bell shows the notices of unreadable orders to these roles only (PanelNotificationService.NewOrdersAsync).
     public bool Elevated => Role is MembershipRole.Owner or MembershipRole.Administrator;
@@ -13,7 +13,7 @@ internal sealed record PushRecipient(Guid DeviceId, Guid UserId, string DeviceTo
     public bool Wants(string kind, Guid? noticeUserId) =>
         (noticeUserId is null || noticeUserId == UserId)
         && PushKinds.All.FirstOrDefault(entry => entry.Code == kind) is { } known
-        && (Elevated || !known.ElevatedOnly)
+        && known.IsFor(Elevated, PlatformAdministrator)
         && Switches.GetValueOrDefault(kind, known.DefaultOn);
 }
 
@@ -57,7 +57,7 @@ internal static class PushPlan
 
     // resultUnknown: every notice told here is a "Fatura Sonucu Belirsiz", which is not known to be an error.
     private static PlannedPush One(string workspace, PushNotice notice, PushCount count, string href, bool resultUnknown) =>
-        new(notice.Id, notice.Kind, notice.Words is { } words ? PushText.PanelBody(workspace, words) : PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, workspace, count, resultUnknown), href);
+        new(notice.Id, notice.Kind, notice.Words is { } words ? PushText.PanelBody(notice.Kind == PushKinds.PlatformAlerts ? AdminNoticePolicy.PanelName : workspace, words) : PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, workspace, count, resultUnknown), href);
 
     // The page that lists a kind's records.
     private static string ListHref(string kind) => kind switch
@@ -66,6 +66,7 @@ internal static class PushPlan
         PushKinds.CancelledOrders => CancelledOrderNoticePolicy.CancelledTabHref,
         PushKinds.InvoiceErrors => "/invoices",
         PushKinds.OrderQuarantine => OrderQuarantinePolicy.Href,
+        PushKinds.PlatformAlerts => AdminNoticePolicy.Href,
         _ => JobFailureAlertPolicy.SummaryHref
     };
 }

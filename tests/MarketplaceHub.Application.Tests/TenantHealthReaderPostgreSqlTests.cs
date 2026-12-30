@@ -36,8 +36,9 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
             Assert.All(told, row => Assert.Equal(fixture.TenantId, row.TenantId));
             Assert.Equal([InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.Title], told.Select(row => row.Title));
             Assert.StartsWith("Durgun Firma firmasında yeni sipariş okuması durdu: N11.", told[0].Message, StringComparison.Ordinal);
-            // Neither goes to a phone: the workspace's own people get theirs.
-            Assert.All(told, row => Assert.Null(PushKinds.Of(row.ClientKey)));
+            Assert.Equal((InstallationRoomPolicy.FirmHref(other), "Durgun Firma"), (told[0].Href, told[0].StoreName));
+            // Only what has to be looked at now goes to the administrator's phone.
+            Assert.Equal([true, false], told.Select(row => PushKinds.Qualifies(PushKinds.Of(row.ClientKey)!, row.Severity, row.ClientKey)));
 
             // The other people of the installation's own workspace do not read about somebody else's firm.
             var administrator = await UserAsync(MembershipRole.Owner);
@@ -147,16 +148,14 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
     {
         await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
         var notifications = ActivatorUtilities.GetServiceOrCreateInstance<PanelNotificationService>(scope.ServiceProvider);
-        var bell = await notifications.NewOrdersAsync(fixture.TenantId, userId, CancellationToken.None);
-        var list = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var unread = await PanelNotificationService.UnreadInBellAsync(list, fixture.TenantId, userId, elevated: true, DateTimeOffset.UtcNow, CancellationToken.None);
-        var shown = bell.Count(notice => notice.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix, StringComparison.Ordinal));
-        Assert.True(unread >= shown);
-        // İşlem Takibi › Bildirimler goes by the same rule.
-        var keys = await list.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)).Select(row => row.ClientKey).ToListAsync();
-        Assert.Equal(shown, (await notifications.PageAsync(fixture.TenantId, userId, new(Search: "firmasında yeni sipariş okuması"), CancellationToken.None)).Value!.Items.Count * 2);
-        Assert.Equal(shown, await notifications.MarkReadAsync(fixture.TenantId, userId, new(ClientKeys: keys), CancellationToken.None));
-        Assert.Equal(shown, await notifications.DismissAsync(fixture.TenantId, userId, new(ClientKeys: keys), CancellationToken.None));
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var keys = await db.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)).Select(row => row.ClientKey).ToListAsync();
+        // The own panel's bell and İşlem Takibi › Bildirimler know none of them, for nobody.
+        Assert.DoesNotContain(await notifications.NewOrdersAsync(fixture.TenantId, userId, CancellationToken.None), notice => keys.Contains(notice.ClientKey));
+        Assert.Empty((await notifications.PageAsync(fixture.TenantId, userId, new(Search: "firmasında yeni sipariş okuması"), CancellationToken.None)).Value!.Items);
+        Assert.Equal(0, await notifications.DismissAsync(fixture.TenantId, userId, new(ClientKeys: keys), CancellationToken.None));
+        var shown = (await notifications.AdminNoticesAsync(fixture.TenantId, userId, CancellationToken.None)).Count(notice => keys.Contains(notice.Key));
+        Assert.Equal(shown, await notifications.MarkAdminNoticesAsync(fixture.TenantId, userId, new(ClientKeys: keys), AdminNoticeMark.Read, CancellationToken.None));
         return shown;
     }
 

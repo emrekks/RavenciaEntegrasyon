@@ -214,6 +214,7 @@ app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
+app.MapPlatformNotificationEndpoints();
 app.MapWorkspacePackageEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });

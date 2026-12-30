@@ -153,9 +153,9 @@ public sealed class StoreClaims(AppDbContext db, TokenHasher hasher, IDataProtec
                     connection.PlatformCode, At: now), ServerNotices.Repeat.Keep, cancellationToken);
                 if (await HostWorkspace.FindAsync(db, cancellationToken) is { } host && host != tenantId)
                 {
-                    var name = await db.Tenants.AsNoTracking().Where(x => x.Id == tenantId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
-                    hostNotice = TenantHealthReader.Notice(host, $"{InstallationRoomPolicy.KeyPrefix}store-used-elsewhere:{connection.Id:N}:{connection.Version}", PanelNotificationSeverities.Warning, "Bir mağaza iki firmada bağlı",
-                        $"{name} firmasındaki {connection.DisplayName} bağlantısı pasife alındı: bu mağazayı daha önce başka bir firma bağlamış.", now);
+                    var firm = await db.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenantId, cancellationToken);
+                    hostNotice = TenantHealthReader.Notice(host, firm, $"{InstallationRoomPolicy.StoreElsewherePrefix}{connection.Id:N}:{connection.Version}", PanelNotificationSeverities.Warning, InstallationRoomPolicy.StoreElsewhereTitle,
+                        $"{firm.DisplayName} firmasındaki {connection.DisplayName} bağlantısı pasife alındı: bu mağazayı daha önce başka bir firma bağlamış.", now);
                 }
             }
         }

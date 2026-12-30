@@ -259,7 +259,7 @@ public sealed class TenantDeletionService(IServiceScopeFactory scopes, TimeProvi
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host) return;
         using var part = db.ServeTenant(host);
-        await ServerNotices.WriteAsync(db, TenantHealthReader.Notice(host, $"{InstallationRoomPolicy.KeyPrefix}deleted:{tenant.Id:N}", PanelNotificationSeverities.Info, "Kiracı kalıcı olarak silindi",
-            $"{tenant.DisplayName} firmasının kayıtları, dosyaları ve kullanıcıları silindi. Yedeklerdeki kopyaları kendi saklama sürelerinin sonunda silinir.", now), ServerNotices.Repeat.Keep, cancellationToken);
+        await ServerNotices.WriteAsync(db, TenantHealthReader.Notice(host, tenant, $"{InstallationRoomPolicy.DeletedPrefix}{tenant.Id:N}", PanelNotificationSeverities.Info, InstallationRoomPolicy.DeletedTitle,
+            $"{tenant.DisplayName} firmasının kayıtları, dosyaları ve kullanıcıları silindi. Yedeklerdeki kopyaları kendi saklama sürelerinin sonunda silinir.", now) with { Href = null, ActionLabel = null }, ServerNotices.Repeat.Keep, cancellationToken);
     }
 }
