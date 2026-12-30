@@ -44,6 +44,7 @@ internal static class RawSqlTenantInventory
             + "waits, depth, quota, order arrival) read every tenant for the installation's administrator alone (PlatformQueueEndpoints), else the tenant given."),
         new(P + "ReferenceEntries.cs", "tenant", 1, "The entity's own query: its readers start from ReferenceEntriesOf(tenantId), and both of its parts stay inside the snapshot's tenant."),
         new(P + "RunningSendNotices.cs", "all", 1, "One pass over the finished sends of every tenant, grouped by tenant; each notice is written to its own."),
+        new(P + "JobProcessing/SharedBrandFollowers.cs", "all", 4, "One read of a public brand list for every workspace: the connections that take their list from the store follow its new version, found by their snapshots' ids, each with its own mappings."),
         new(P + "SharedReferenceBackfill.cs", "all", 1, "Copies the marketplaces' public lists into the store every tenant shares; only a test names a tenant."),
         new(P + "SharedReferenceHolders.cs", "all", 1, "Whether any other connection, of any tenant, still reads this version of a shared list: that is what keeps one tenant's read from moving another's list."),
         new(P + "TenantDeletionService.cs", "tenant", 2, "The condition RowsOf gives: the row's TenantId, or its store's or its job's, is the closed tenant that is deleted for good."),

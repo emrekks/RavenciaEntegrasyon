@@ -45,9 +45,11 @@ internal static class ReferenceMappingArchive
 
     // The mappings the revalidation left on an earlier snapshot that keeps no rows of its own move to a RETIRED- archive holding the entry
     // read before the list changed (one archive per earlier snapshot: two of them may hold different entries under one id). A mapping on
-    // an earlier snapshot with rows of its own (read before D6, or with the rollback setting) keeps it: those rows stay.
+    // an earlier snapshot with rows of its own (read before D6, or with the rollback setting) keeps it: those rows stay,
+    // unless the caller says that the snapshot is leaving (SharedBrandList).
     public static async Task RetireFromRowlessSnapshotsAsync(AppDbContext db, Guid tenantId, Guid connectionId, string resourceType, string scope,
-        IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem> previous, Guid currentSnapshotId, DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem> previous, Guid currentSnapshotId, DateTimeOffset now, CancellationToken cancellationToken,
+        IReadOnlySet<Guid>? leaving = null)
     {
         var query = MappingsOf(db, resourceType);
         if (query is null || previous.Count == 0) return;
@@ -65,7 +67,7 @@ internal static class ReferenceMappingArchive
                 .Select(s => s.Id)
                 .ToListAsync(cancellationToken))
             .ToHashSet();
-        var retired = left.Where(x => !withRows.Contains(x.SnapshotId)).ToList();
+        var retired = left.Where(x => leaving?.Contains(x.SnapshotId) == true || !withRows.Contains(x.SnapshotId)).ToList();
         if (retired.Count == 0) return;
         var sources = await db.ReferenceSnapshots.AsNoTracking()
             .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.Id))
