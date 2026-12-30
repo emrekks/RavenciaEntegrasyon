@@ -42,8 +42,8 @@ internal sealed class SharedBrandFollowers
             var holders = await SharedReferenceHolders.ActiveOthersAsync(db, version, tenantId, connectionId, now, cancellationToken);
             if (holders.Count > 0 && holders.All(x => x.IsCurrent) && await HostWorkspace.FindAsync(db, cancellationToken) is { } host && holders.All(x => x.TenantId != host))
             {
-                await SharedReferenceHolders.KeepInactiveAsync(db, version, tenantId, connectionId, now, cancellationToken);
                 var snapshots = holders.Select(x => x.Id).ToArray();
+                await SharedReferenceHolders.KeepOthersAsync(db, version, tenantId, connectionId, snapshots, now, cancellationToken);
                 var mappings = await db.Database.SqlQuery<Mapped>($"""
                     /* shared_reference_store: the brand mappings of the connections that follow the store */
                     SELECT m."Id", m."TenantId", m."SnapshotId", m."ExternalId" FROM catalog.brand_mappings m
@@ -63,8 +63,9 @@ internal sealed class SharedBrandFollowers
             .ToDictionaryAsync(x => x.ExternalId, StringComparer.Ordinal, cancellationToken);
     }
 
-    // The store's entries and its list row hold the new version now: the followers' snapshots name it.
-    public async Task CarryAsync(string contentHash, int itemCount, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
+    // The store's entries and its list row hold the new version now: the followers' snapshots name it. Their read time stays theirs: their own
+    // read falls due as before, takes the list (SharedBrandList) and moves back a mapping whose brand returned.
+    public async Task CarryAsync(string contentHash, int itemCount, CancellationToken cancellationToken)
     {
         if (holders.Count == 0) return;
         var after = await EntriesAsync(db, listId, mappings, cancellationToken);
@@ -82,7 +83,7 @@ internal sealed class SharedBrandFollowers
             """, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             /* shared_reference_store: the connections that follow the store name its new version */
-            UPDATE integration.reference_snapshots SET "ContentHash" = {contentHash}, "ItemCount" = {itemCount}, "FetchedAt" = {fetchedAt.ToUniversalTime()}
+            UPDATE integration.reference_snapshots SET "ContentHash" = {contentHash}, "ItemCount" = {itemCount}
             WHERE "Id" = ANY({snapshots})
             """, cancellationToken);
     }
@@ -106,10 +107,12 @@ internal sealed class SharedBrandFollowers
                 VALUES ({Guid.CreateVersion7()}, {holder.TenantId}, {holder.ConnectionId}, {archive}, 'BRANDS', {entry.ExternalId}, {entry.ParentExternalId}, {entry.Name}, {entry.NormalizedName}, {entry.Path},
                     {entry.Depth}, {entry.IsLeaf}, {entry.IsActive}, {entry.IsRequired}, {entry.AllowsCustomValue}, {entry.AllowsMultipleValues}, {entry.PayloadHash}, {entry.SortOrder})
                 """, cancellationToken);
-        var ids = retired.Select(x => x.Id).ToArray();
+        // Not one that its workspace mapped to another brand since the mappings were read: that mapping is on the list already.
+        var (ids, externalIds) = (retired.Select(x => x.Id).ToArray(), entries.Select(x => x.ExternalId).ToArray());
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             /* shared_reference_store: a follower's mapped brands that vanished or changed keep their entry */
             UPDATE catalog.brand_mappings SET "SnapshotId" = {archive}, "Version" = "Version" + 1 WHERE "TenantId" = {holder.TenantId} AND "Id" = ANY({ids})
+              AND "SnapshotId" = {holder.Id} AND "ExternalId" = ANY({externalIds})
             """, cancellationToken);
     }
 

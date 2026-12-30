@@ -268,7 +268,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
                 "FetchedAt" = {source.FetchedAt.ToUniversalTime()}, "UpdatedAt" = {now}
             WHERE "Id" = {list.Id}
             """, cancellationToken);
-        await followers.CarryAsync(source.ContentHash, source.ItemCount, source.FetchedAt, cancellationToken);
+        await followers.CarryAsync(source.ContentHash, source.ItemCount, cancellationToken);
         logger?.LogInformation("Shared reference store: {PlatformCode} {ResourceType} list copied ({Inserted} added, {Updated} changed, {Deleted} removed, {ItemCount} entries).",
             source.PlatformCode, source.ResourceType, inserted, updated, deleted, source.ItemCount);
         return SharedReferenceCopy.Written;

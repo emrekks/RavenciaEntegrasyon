@@ -10,8 +10,8 @@ namespace MarketplaceHub.Application.Tests;
 // every other takes its list from the store, and a list that changed takes them along with their mappings' entries kept.
 public sealed partial class SharedReferenceStorePostgreSqlTests
 {
+    private const string Asked = "marketplace_reference_sync:";
     private const string BrandsPayload = """{"resourceType":"BRANDS"}""";
-    private const string AskedBrandsPayload = """{"resourceType":"BRANDS","askedFor":true}""";
 
     private static IConfiguration OneBrandList(bool diff = true, bool on = true, bool connectionWrites = false) => new ConfigurationBuilder()
         .AddConfiguration(Switches(brandDiff: diff, connectionWrites: connectionWrites))
@@ -29,10 +29,20 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
     }
 
     // Whether the marketplace was asked.
-    private async Task<bool> ReadsBrandsAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<RemoteReferenceItem> items, IConfiguration configuration, string payload = BrandsPayload)
+    private async Task<bool> ReadsBrandsAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<RemoteReferenceItem> items, IConfiguration configuration, string? dedup = null)
     {
         var port = new CountedPort(items);
-        var result = await ReadAsync(db, connection, payload, port, configuration);
+        // dedup: the read runs as a job a user started under that key.
+        IntegrationJob? job = null;
+        if (dedup is not null)
+        {
+            db.IntegrationJobs.Add(job = ConnectionReferencePlan.NewJob(connection.TenantId, connection.Id, MarketplaceJobTypes.ReferenceSync, $"{dedup}{Guid.NewGuid():N}", BrandsPayload, "one-brand", 5, "user",
+                fixture.TimeProvider.GetUtcNow()));
+            await db.SaveChangesAsync();
+        }
+        var processor = new MarketplaceJobProcessor(db, null!, port, null!, null!, null!, null!, null!, null!, null!, null!, configuration, fixture.TimeProvider);
+        var result = await processor.ProcessAsync(connection.TenantId, connection.Id, MarketplaceJobTypes.ReferenceSync, BrandsPayload, "one-brand", CancellationToken.None, job?.Id);
+        db.ChangeTracker.Clear();
         Assert.True(result.Succeeded, $"{result.ErrorCode}: {result.ErrorSummary}");
         return port.Reads > 0;
     }
@@ -65,7 +75,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
 
         // Its first list, and the one it asks for on the screen the same day.
         Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList(diff)));
-        Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList(diff), AskedBrandsPayload));
+        Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList(diff), Asked));
         var list = await ListAsync(db, environment, "BRANDS");
         var taken = await CurrentAsync(db, others, "BRANDS");
         Assert.Equal((list.ContentHash, 200, list.FetchedAt), (taken.ContentHash, taken.ItemCount, taken.FetchedAt));
@@ -81,7 +91,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.NotEqual(list.ContentHash, moved.ContentHash);
         Assert.Equal(0, await OwnRowsAsync(db, owner.Id));
         var carried = await CurrentAsync(db, others, "BRANDS");
-        Assert.Equal((taken.Id, moved.ContentHash, 200, moved.FetchedAt), (carried.Id, carried.ContentHash, carried.ItemCount, carried.FetchedAt));
+        Assert.Equal((taken.Id, moved.ContentHash, 200, taken.FetchedAt), (carried.Id, carried.ContentHash, carried.ItemCount, carried.FetchedAt));
         Assert.Equal("Yeni Marka", (await db.ReferenceEntriesOf(other.Id).SingleAsync(x => x.SnapshotId == carried.Id && x.ExternalId == "B9999")).Name);
         var kept = await MappingAsync(db, other.Id, staying.Id, "BRANDS");
         Assert.Equal((carried.Id, 1L), (kept.SnapshotId, kept.Version));
@@ -117,16 +127,21 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         // Two days old: enough for the scheduled read, not for a brand somebody looks for now.
         await AgeSharedBrandsAsync(db, environment, 2);
         Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList()));
-        Assert.True(await ReadsBrandsAsync(db, others, next, OneBrandList(), AskedBrandsPayload));
+        Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList(), ManualReadWait.InitialSyncPrefix(others.Id)));
+        Assert.True(await ReadsBrandsAsync(db, others, next, OneBrandList(), Asked));
         Assert.Equal(stamps, await SharedStampsAsync(db, environment));
         Assert.Equal((60, 61), ((await CurrentAsync(db, own, "BRANDS")).ItemCount, (await CurrentAsync(db, others, "BRANDS")).ItemCount));
         Assert.Equal(61, await OwnRowsAsync(db, other.Id));
 
-        // The list it read itself is newer than the store's: it is not taken back. The owner's next read is newer again.
+        // The list it read itself is newer than the store's: it is not taken back. The owner's next read is newer again; a mapping whose brand
+        // it no longer has keeps that one entry, not the whole list the workspace had read.
+        var left = await MapBrandAsync(db, other, others, (await CurrentAsync(db, others, "BRANDS")).Id, "B0007");
         Assert.True(await ReadsBrandsAsync(db, others, next, OneBrandList()));
-        Assert.True(await ReadsBrandsAsync(db, own, [.. next, Brand("C1", "Bir Marka Daha")], OneBrandList()));
+        Assert.True(await ReadsBrandsAsync(db, own, [.. next.Where(x => x.ExternalId != "B0007"), Brand("C1", "Bir Marka Daha")], OneBrandList()));
         Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList()));
-        Assert.Equal(((await ListAsync(db, environment, "BRANDS")).ContentHash, 62), ((await CurrentAsync(db, others, "BRANDS")).ContentHash, (await CurrentAsync(db, others, "BRANDS")).ItemCount));
+        Assert.Equal(((await ListAsync(db, environment, "BRANDS")).ContentHash, 61), ((await CurrentAsync(db, others, "BRANDS")).ContentHash, (await CurrentAsync(db, others, "BRANDS")).ItemCount));
+        var archived = await MappingAsync(db, other.Id, left.Id, "BRANDS");
+        Assert.Equal((1, "Marka 7"), (await db.ReferenceItems.CountAsync(x => x.TenantId == other.Id && x.SnapshotId == archived.SnapshotId), await MappedNameAsync(db, archived)));
 
         await AgeSharedBrandsAsync(db, environment, 11);
         Assert.True(await ReadsBrandsAsync(db, others, brands, OneBrandList()));
@@ -185,6 +200,33 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.Equal((0, 0), (await OwnRowsAsync(db, owner.Id), await OwnRowsAsync(db, other.Id)));
         var list = await ListAsync(db, environment, "BRANDS");
         Assert.Equal((62, list.ContentHash, list.ContentHash), (list.ItemCount, (await CurrentAsync(db, own, "BRANDS")).ContentHash, (await CurrentAsync(db, others, "BRANDS")).ContentHash));
+        await transaction.RollbackAsync();
+    }
+
+    // The workspace maps the brand anew while the owner's read is moving the list: the new choice stays on the list.
+    [PostgreSqlFact]
+    public async Task AMappingChangedDuringTheMove_IsLeftAlone()
+    {
+        var environment = NewEnvironment();
+        await using var db = WithQuotas();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (_, own, other, others) = await TwoWorkspacesAsync(db, environment);
+        Assert.True(await ReadsBrandsAsync(db, own, Brands(60), OneBrandList()));
+        Assert.False(await ReadsBrandsAsync(db, others, [], OneBrandList()));
+        var (list, snapshot) = (await ListAsync(db, environment, "BRANDS"), await CurrentAsync(db, others, "BRANDS"));
+        var (changed, vanishing) = (await MapBrandAsync(db, other, others, snapshot.Id, "B0010"), await MapBrandAsync(db, other, others, snapshot.Id, "B0011"));
+        await db.PlatformConnections.Where(x => x.Id == own.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ConnectionStatus.Disabled));
+        var (third, thirds) = await AddAsync(db, NewConnection("one-brand-reader", PlatformCodes.Trendyol, environment));
+
+        var followers = await SharedBrandFollowers.MayMoveAsync(db, carries: true, new(PlatformCodes.Trendyol, environment, "BRANDS", "", list.Id, list.ContentHash, list.ItemCount), 60, third.Id, thirds.Id,
+            fixture.TimeProvider.GetUtcNow(), CancellationToken.None);
+        await db.BrandMappings.Where(x => x.Id == changed.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "B0020").SetProperty(x => x.Version, 2));
+        await db.Set<SharedReferenceItem>().Where(x => x.ListId == list.Id && (x.ExternalId == "B0010" || x.ExternalId == "B0011")).ExecuteDeleteAsync();
+        await followers!.CarryAsync("NEW-LIST", 58, CancellationToken.None);
+
+        var kept = await MappingAsync(db, other.Id, changed.Id, "BRANDS");
+        Assert.Equal((snapshot.Id, "B0020", 2L), (kept.SnapshotId, kept.ExternalId, kept.Version));
+        Assert.NotEqual(snapshot.Id, (await MappingAsync(db, other.Id, vanishing.Id, "BRANDS")).SnapshotId);
         await transaction.RollbackAsync();
     }
 }

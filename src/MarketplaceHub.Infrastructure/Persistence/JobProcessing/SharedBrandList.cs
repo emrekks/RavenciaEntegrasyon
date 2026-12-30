@@ -1,5 +1,6 @@
-using System.Text.Json;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -20,24 +21,22 @@ internal sealed class SharedBrandList(AppDbContext db, SharedReferenceStore? sto
 
     private sealed record StoreVersion(string ContentHash, int ItemCount, string SourceVersion, DateTimeOffset FetchedAt);
 
-    // The list was asked for on the screen ("Marka Listesini Yenile"): a brand opened since the weekly read is looked for, so only today's list answers.
-    private static bool AskedFor(string payloadJson)
+    // The list was asked for on the screen ("Marka Listesini Yenile"), or the press joined the read that waited already (ManualReadWait): a brand
+    // opened since the weekly read is looked for, so only today's list answers. The first reads of a store ("Verileri Çek") are not that.
+    private Task<bool> AskedForAsync(Guid tenantId, Guid connectionId, Guid jobId, CancellationToken cancellationToken)
     {
-        try
-        {
-            using var payload = JsonDocument.Parse(payloadJson);
-            return payload.RootElement.ValueKind == JsonValueKind.Object && payload.RootElement.TryGetProperty("askedFor", out var value) && value.ValueKind == JsonValueKind.True;
-        }
-        catch (JsonException) { return false; }
+        var initial = ManualReadWait.InitialSyncPrefix(connectionId);
+        return db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == jobId && x.TriggerType == QuotaAwareWorkSettings.UserTrigger
+            && !x.JobDedupKey.StartsWith(initial) && !x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix), cancellationToken);
     }
 
     // True: the connection's current brand list is the store's version now. False: nothing changed, the marketplace is read.
-    public async Task<bool> TakeAsync(Guid tenantId, Guid connectionId, string payloadJson, Revalidation revalidate, CancellationToken cancellationToken)
+    public async Task<bool> TakeAsync(Guid tenantId, Guid connectionId, Guid? jobId, Revalidation revalidate, CancellationToken cancellationToken)
     {
         if (store is not { OneBrandList: true, ConnectionWrites: false } || db.Quotas is not { } quotas
             || await quotas.HostBesideOthersAsync(db, cancellationToken) is not { } host || host == tenantId) return false;
         var now = timeProvider.GetUtcNow();
-        var since = (now - (AskedFor(payloadJson) ? ConnectionReferencePlan.FreshFor : ServesFor)).ToUniversalTime();
+        var since = (now - (jobId is { } job && await AskedForAsync(tenantId, connectionId, job, cancellationToken) ? ConnectionReferencePlan.FreshFor : ServesFor)).ToUniversalTime();
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         // Locked against a read that is about to change it. Not when the connection read another list itself later than the store's.
         var list = (await db.Database.SqlQuery<StoreVersion>($"""
@@ -67,13 +66,15 @@ internal sealed class SharedBrandList(AppDbContext db, SharedReferenceStore? sto
                 ContentHash = list.ContentHash
             });
         (snapshot.IsCurrent, snapshot.ItemCount, snapshot.FetchedAt) = (true, list.ItemCount, list.FetchedAt > snapshot.FetchedAt ? list.FetchedAt : snapshot.FetchedAt);
+        // A list the connection read itself goes with its rows: a mapping that stays behind keeps its one entry, never the whole list.
+        var leaving = snapshots.Where(x => x.Id != snapshot.Id && !x.ContentHash.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, StringComparison.Ordinal)).Select(x => x.Id).ToHashSet();
         var previous = await ReferenceMappingArchive.PreviousEntriesAsync(db, tenantId, connectionId, "BRANDS", "", snapshot.Id, cancellationToken);
         await shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ConnectionReferenceRows.DropAsync(db, tenantId, snapshot.Id, cancellationToken);
         await revalidate(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken, previous);
         await db.SaveChangesAsync(cancellationToken);
-        await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, "BRANDS", "", previous, snapshot.Id, now, cancellationToken);
+        await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, "BRANDS", "", previous, snapshot.Id, now, cancellationToken, leaving);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
     }

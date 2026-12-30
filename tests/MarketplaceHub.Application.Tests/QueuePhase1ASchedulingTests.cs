@@ -149,6 +149,8 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         await using var db = fixture.CreateStrictContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (tenantId, ids) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        // Another workspace reads its lists every three days (its package), this one every day.
+        await HostMarker.SetAsync(db, tenantId);
         var connection = ids[0];
         var now = ReferenceReadSchedulePolicy.LatestSlot(Base, connection, ReferenceReadSchedulePolicy.DefaultWindowStart, ReferenceReadSchedulePolicy.DefaultWindowLength).AddMinutes(1);
 

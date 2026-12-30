@@ -55,14 +55,14 @@ internal static class SharedReferenceHolders
 
     private const string ItemsJoin = """JOIN integration.shared_reference_items i ON i."ListId" = @list""";
 
-    private const string KeepInactiveHoldersSql = $"""
-        /* shared_reference_store: an inactive holder keeps the version it reads in its own rows before the store moves */
+    private const string KeepOthersSql = $"""
+        /* shared_reference_store: a holder the read does not carry along keeps the version it reads in its own rows before the store moves */
         INSERT INTO integration.reference_items ("Id", "TenantId", "ConnectionId", "SnapshotId", "ResourceType", "ExternalId", "ParentExternalId", "Name",
             "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired", "AllowsCustomValue", "AllowsMultipleValues", "PayloadHash", "SortOrder")
         SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."Id", s."ResourceType", i."ExternalId", i."ParentExternalId", i."Name", i."NormalizedName",
                i."Path", i."Depth", i."IsLeaf", i."IsActive", i."IsRequired", i."AllowsCustomValue", i."AllowsMultipleValues", i."PayloadHash", i."SortOrder"
         {HolderSnapshots} {ItemsJoin}
-        {Holding} AND NOT ({Active})
+        {Holding} AND NOT (s."Id" = ANY(@carried))
         """;
 
     internal sealed record Version(string PlatformCode, string Environment, string ResourceType, string Scope, Guid ListId, string ContentHash, int ItemCount);
@@ -86,12 +86,14 @@ internal static class SharedReferenceHolders
     public static async Task<bool> MayMoveAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (await ActiveOthersReadAsync(db, version, tenantId, connectionId, now, cancellationToken)) return false;
-        await KeepInactiveAsync(db, version, tenantId, connectionId, now, cancellationToken);
+        await KeepOthersAsync(db, version, tenantId, connectionId, [], now, cancellationToken);
         return true;
     }
 
-    public static Task KeepInactiveAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlRawAsync(KeepInactiveHoldersSql, [.. Parameters(version, tenantId, connectionId, now), new NpgsqlParameter("list", version.ListId)], cancellationToken);
+    // Every holder but those the read carries along (SharedBrandFollowers), also one that turned active since they were read: each reads the
+    // version from its own rows from now on.
+    public static Task KeepOthersAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, Guid[] carried, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlRawAsync(KeepOthersSql, [.. Parameters(version, tenantId, connectionId, now), new NpgsqlParameter("list", version.ListId), new NpgsqlParameter("carried", carried)], cancellationToken);
 
     public static Task<List<Holder>> ActiveOthersAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.Database.SqlQueryRaw<Holder>(ActiveHoldersSql, [.. Parameters(version, tenantId, connectionId, now)]).ToListAsync(cancellationToken);

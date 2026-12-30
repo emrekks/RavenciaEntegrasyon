@@ -191,7 +191,7 @@ internal sealed class SharedReferenceWriter
             await SharedReferenceStore.NestedLoopsBackAsync(db, nestedLoops, cancellationToken);
         }
         await FinishAsync(list.Id, contentHash, itemCount, sourceVersion, now, cancellationToken);
-        if (followers is not null) await followers.CarryAsync(contentHash, itemCount, now, cancellationToken);
+        if (followers is not null) await followers.CarryAsync(contentHash, itemCount, cancellationToken);
         return true;
     }
 
@@ -309,7 +309,7 @@ internal sealed class SharedReferenceWriter
                 SET "ContentHash" = {contentHash}, "ItemCount" = {diff.ReadCount}, "SourceVersion" = {sourceVersion}, "FetchedAt" = {now.ToUniversalTime()}, "UpdatedAt" = {now.ToUniversalTime()}
                 WHERE "Id" = {list.Id}
                 """, cancellationToken);
-        if (followers is not null) await followers.CarryAsync(contentHash, diff.ReadCount, now, cancellationToken);
+        if (followers is not null) await followers.CarryAsync(contentHash, diff.ReadCount, cancellationToken);
         // The connection's snapshot names the list it now reads; the content hash is unique per connection list, so an older snapshot of
         // the same content gives its hash up first.
         var keptId = snapshot?.Id ?? Guid.Empty;
