@@ -20,8 +20,24 @@ internal static class ReportPlatformCosts
     // The costs of one order: amount is the order's (paid: without the marketplace's own discount, when it gave one), keptVatFree the kept sale without its VAT, desi the
     // parcel's (null when no line has one entered), carrier the package's carrier name. An own store's order takes store, what that shop
     // entered (StoreOrderCosts; null: nothing entered), and payment, the gateways the order names.
+    // own is what the shop typed for its marketplace store (OwnStoreCosts): its cargo and service fee stand in for the tariff's, whatever the desi and carrier.
     public static Estimate For(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier, decimal? paid = null,
-        StoreOrderCosts? store = null, string? payment = null)
+        StoreOrderCosts? store = null, string? payment = null, OwnStoreCosts? own = null)
+    {
+        var typed = own ?? OwnStoreCosts.None;
+        var backAtShopsCost = returned && typed.PaysReturn;
+        var tariff = ByTariff(platformCode, amount, keptVatFree, backAtShopsCost, desi, carrier, paid, store, payment);
+        var fee = typed.FeeOf(platformCode);
+        return tariff with
+        {
+            Cargo = typed.Cargo is { } oneWay ? Shipping(oneWay, backAtShopsCost) : tariff.Cargo,
+            CargoStated = typed.Cargo is not null || tariff.CargoStated,
+            ServiceFee = typed.TypedFee ? fee.PerOrder + amount * fee.OfSale : tariff.ServiceFee
+        };
+    }
+
+    private static Estimate ByTariff(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier, decimal? paid,
+        StoreOrderCosts? store, string? payment)
     {
         var parcel = desi is > 0 ? desi.Value : DefaultDesi;
         switch (platformCode)

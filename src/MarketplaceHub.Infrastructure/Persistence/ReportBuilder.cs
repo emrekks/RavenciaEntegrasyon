@@ -34,7 +34,17 @@ internal sealed record ReportInput(
     // (ReportMarketplaceCharges); what is not here keeps its tariff estimate.
     IReadOnlyDictionary<Guid, ReportOrderCharges>? OrderCharges = null,
     // What an order costs each own store (Shopify); a store that is not here entered none and its costs are unknown.
-    IReadOnlyDictionary<Guid, StoreOrderCosts>? StoreCosts = null);
+    IReadOnlyDictionary<Guid, StoreOrderCosts>? StoreCosts = null,
+    // The figures the shop typed for its marketplace stores (OwnStoreCosts); a store that is not here has the panel's estimates.
+    IReadOnlyDictionary<Guid, OwnStoreCosts>? OwnCosts = null)
+{
+    // What the shop typed for the store, as every page of the period takes it: a Trendyol store whose statement is not read yet is costed
+    // without it, since the sales report leaves such a store's costs out altogether (ReportCosts) and the order profit must agree.
+    public OwnStoreCosts Own(Guid connectionId) =>
+        OwnCosts?.GetValueOrDefault(connectionId) is { } typed
+        && (!Channels.TryGetValue(connectionId, out var channel) || !OwnStoreCosts.LearnsCargo(channel.PlatformCode) || ReportCosts.StoreRead(Finance, connectionId))
+            ? typed : OwnStoreCosts.None;
+}
 
 internal sealed class ReportOrderRow
 {
@@ -486,6 +496,7 @@ internal static class ReportBuilder
             // the price the marketplace also takes its commission on (LineValue is on the same base).
             var scale = order.LineValue > 0 ? order.Amount / order.LineValue : 0m;
             var lines = new List<LineFact>();
+            var own = input.Own(order.ConnectionId);
             foreach (var line in rows)
             {
                 var active = Math.Max(0m, line.OrderedQuantity - line.CancelledQuantity);
@@ -496,7 +507,9 @@ internal static class ReportBuilder
                 var commission = isTry && extra is not null
                     ? ReportBuckets.EstimatedCommission(platform, extra.CommissionType, extra.Commission, extra.CommissionRate, extra.Komisyon, paidUnit * keptUnits, keptUnits)
                     : null;
-                lines.Add(new(line, active, lineBack, paidUnit, commission, extra?.CancelReason, extra?.ListUnitPrice ?? 0m));
+                // Without a rate on the line: the rate the shop typed for the store (OwnStoreCosts).
+                var typed = isTry && commission is null ? own.Commission(paidUnit * keptUnits) : null;
+                lines.Add(new(line, active, lineBack, paidUnit, commission ?? typed, extra?.CancelReason, extra?.ListUnitPrice ?? 0m, typed is not null));
             }
             // The real commission of a Hepsiburada, n11 or Pazarama order whose own finance records were read
             // (ReportMarketplaceCommissions), net of what was given back, replaces the estimate on its lines, shared over
@@ -512,7 +525,8 @@ internal static class ReportBuilder
                 var basis = lines.Sum(fact => fact.KeptAmount);
                 lines = lines.Select(fact => fact with
                 {
-                    Commission = MoneyRounding.Round(net * (basis > 0 ? fact.KeptAmount / basis : 1m / lines.Count))
+                    Commission = MoneyRounding.Round(net * (basis > 0 ? fact.KeptAmount / basis : 1m / lines.Count)),
+                    TypedCommission = false
                 }).ToList();
             }
             var extras = input.OrderExtras.GetValueOrDefault(order.Id);
@@ -898,7 +912,7 @@ internal static class ReportBuilder
             notes.Add($"{Count(summary.OtherCurrencyOrders)} sipariş TRY dışında bir para biriminde; tutarlara girmez, yalnız adetlerde sayılır.");
         notes.Add(commission.CoveredRevenue <= 0
             ? "Komisyon bilgisi olan satış yok; tahmini komisyon ve hakediş hesaplanamaz."
-            : $"Komisyon, Hepsiburada, N11 ve Pazarama siparişlerinde pazaryerinin finans kaydı varsa oradaki gerçek tutardır (iadeler ve düzeltmeler düşülmüş); diğer siparişlerde siparişte gelen komisyon oranı ya da tutarı üzerinden, iade edilmeyen adetler için tahmin edilir. Hakediş kesinleşmiş değildir. Komisyon bilgisi net cironun {Percent(commission.Coverage)} kadarında var; Shopify komisyon göndermez, Pazarama yalnız finans hareketinde gönderir, N11 oranları tutarsız olabilir.");
+            : $"Komisyon, Hepsiburada, N11 ve Pazarama siparişlerinde pazaryerinin finans kaydı varsa oradaki gerçek tutardır (iadeler ve düzeltmeler düşülmüş); diğer siparişlerde siparişte gelen komisyon oranı ya da tutarı üzerinden, iade edilmeyen adetler için tahmin edilir. Hakediş kesinleşmiş değildir. Komisyon bilgisi net cironun {Percent(commission.Coverage)} kadarında var; Shopify komisyon göndermez, Pazarama yalnız finans hareketinde gönderir, N11 oranları tutarsız olabilir.{OwnStoreCostTexts.CommissionNote(input, orders)}");
         notes.AddRange(ReportCostNotes.Of(cost));
         notes.Add("Kargo süreleri pazaryerinin bildirdiği durum zamanlarından hesaplanır (yaklaşık); zamanı olmayan paketler süre ortalamasına girmez.");
         notes.Add("Müşteri sayısı mağazanın müşteri numarası, e-posta ya da telefondan üretilen tek yönlü bir anahtarla sayılır; aynı kişi iki pazaryerinde iki müşteri sayılabilir.");
@@ -917,7 +931,9 @@ internal static class ReportBuilder
     // back). It is the only basis every row can be computed on: a wholly cancelled order has no city or brand lines.
     internal static decimal? ReturnRate(decimal returnedUnits, decimal soldUnits) => Rate(returnedUnits, soldUnits);
 
-    internal sealed record LineFact(ReportLineRow Row, decimal Active, decimal Back, decimal PaidUnitPrice, decimal? Commission, string? CancelReason, decimal ListUnitPrice = 0m)
+    // TypedCommission: the commission is the shop's typed rate's (OwnStoreCosts), as the line carried none.
+    internal sealed record LineFact(ReportLineRow Row, decimal Active, decimal Back, decimal PaidUnitPrice, decimal? Commission, string? CancelReason, decimal ListUnitPrice = 0m,
+        bool TypedCommission = false)
     {
         public decimal KeptUnits => Active - Back;
         public decimal KeptAmount => PaidUnitPrice * KeptUnits;

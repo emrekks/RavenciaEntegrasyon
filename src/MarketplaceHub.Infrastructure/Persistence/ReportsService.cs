@@ -109,6 +109,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var previousCarriers = reads.Run(service => service.PackageCarriersAsync(tenantId, allowedIds, previous, cancellationToken));
         var learnedDesi = reads.Run(service => service.LearnedDesiAsync(tenantId, cancellationToken));
         var storeCosts = reads.Run(service => service.StoreCostsAsync(tenantId, allowed, cancellationToken));
+        var ownCosts = reads.Run(service => service.OwnCostsAsync(tenantId, allowedIds, cancellationToken));
         var questionTimes = reads.Run(service => service.QuestionTimesAsync(tenantId, allowed, current, cancellationToken));
         // Both periods' brand and category names: a product sold only in the previous period (Düşenler) is named too.
         var names = reads.After(lines, previousLines, (service, rows, previousRows) => service.CatalogNamesAsync(tenantId, [.. rows, .. previousRows], cancellationToken));
@@ -121,10 +122,10 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         await reads.AllAsync();
 
         var input = new ReportInput(current, granularity, timezone, allowed, orders.Result, orderExtras.Result, lines.Result, lineExtras.Result, claims.Result, packages.Result,
-            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result);
+            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result, ownCosts.Result);
         var previousInput = new ReportInput(previous, granularity, timezone, allowed, previousOrders.Result, previousOrderExtras.Result, previousLines.Result,
             previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCharged.Result?.Commissions,
-            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result);
+            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result, ownCosts.Result);
         var stockVariants = ReportBuilder.StockCandidates(input);
         var stock = stockVariants.Length == 0
             ? new Dictionary<Guid, decimal>()
@@ -303,7 +304,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             await FinanceAsync(tenantId, allowed, orders, current, cancellationToken),
             charged?.Commissions,
             new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges,
-            await StoreCostsAsync(tenantId, allowed, cancellationToken));
+            await StoreCostsAsync(tenantId, allowed, cancellationToken), await OwnCostsAsync(tenantId, allowedIds, cancellationToken));
     }
 
     // Fiyat Hesapla's hints: each live store's commission, cargo and service fee on the clothing orders of the last 60
@@ -565,6 +566,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
 
     private Task<IReadOnlyDictionary<Guid, StoreOrderCosts>> StoreCostsAsync(Guid tenantId, Dictionary<Guid, ReportChannelView> allowed, CancellationToken cancellationToken) =>
         StoreOrderCosts.ForAsync(db, tenantId, allowed.Values, cancellationToken);
+    private Task<IReadOnlyDictionary<Guid, OwnStoreCosts>> OwnCostsAsync(Guid tenantId, Guid[] allowedIds, CancellationToken cancellationToken) =>
+        OwnStoreCosts.ForAsync(db, tenantId, allowedIds, cancellationToken);
 
     // City, district and a one-way customer key from the order's JSON snapshots, read in the database. A snapshot that
     // is not valid JSON reads as empty. The customer key is the store's own customer id, else the e-mail, else the
@@ -766,6 +769,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var items = new List<ReportCargoItemRow>();
         var itemized = new HashSet<(Guid ConnectionId, string Serial)>();
         var samples = new Dictionary<Guid, ReportCargoSample>();
+        var neverBilled = new HashSet<Guid>();
         // Store by store: an order number is only that store's order.
         foreach (var storeId in stored.Keys)
         {
@@ -813,8 +817,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                     itemized.Add((storeId, serial));
 
             if (await CargoTariffAsync(db, tenantId, storeId, end, cancellationToken) is { } sample) samples[storeId] = sample;
+            else if (await OwnStoreCosts.NeverBilledCargoAsync(db, tenantId, storeId, cancellationToken)) neverBilled.Add(storeId);
         }
-        return new(rows, items, itemized, states, samples);
+        return new(rows, items, itemized, states, samples, neverBilled);
     }
 
     // The store's records with every per-sale fee invoice (service fee, withholding tax) of a read payout replaced by its
