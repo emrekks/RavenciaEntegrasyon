@@ -551,7 +551,25 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                                   .Min(history => (DateTimeOffset?)history.OccurredAt)
                           }).ToListAsync(cancellationToken);
         foreach (var package in rows) package.Amount = ReportBuilder.PackageAmount(package);
+        await MarkOutsidePanelAsync(tenantId, allowedIds, period, rows, cancellationToken);
         return rows;
+    }
+
+    // The packages without a panel invoice of the stores whose "Fatura Takibi" is off (InvoiceLabelPolicy.ForTracking). Where every
+    // store is tracked this is one small read of the connections.
+    private async Task MarkOutsidePanelAsync(Guid tenantId, Guid[] allowedIds, ReportPeriod period, List<ReportPackageRow> rows, CancellationToken cancellationToken)
+    {
+        var untracked = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId && allowedIds.Contains(connection.Id))
+            .Where(InvoiceLabelPolicy.Untracked).Select(connection => connection.Id).ToArrayAsync(cancellationToken);
+        if (untracked.Length == 0) return;
+        var orders = (await PeriodOrders(tenantId, untracked, period).Select(row => row.Order.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var invoices = await (from row in PeriodOrders(tenantId, untracked, period)
+                              join invoice in db.Invoices.AsNoTracking() on new { row.Order.TenantId, OrderId = row.Order.Id } equals new { invoice.TenantId, invoice.OrderId }
+                              where invoice.OriginalInvoiceId == null
+                              select new { invoice.OrderId, invoice.PackageId }).ToListAsync(cancellationToken);
+        var held = invoices.ToLookup(invoice => invoice.OrderId, invoice => invoice.PackageId);
+        foreach (var package in rows)
+            package.OutsidePanel = orders.Contains(package.OrderId) && !held[package.OrderId].Any(packageId => packageId is null || packageId == package.Id);
     }
 
     // The number, state and carrier of each current package of the period's orders and nothing else, in one narrow read: the

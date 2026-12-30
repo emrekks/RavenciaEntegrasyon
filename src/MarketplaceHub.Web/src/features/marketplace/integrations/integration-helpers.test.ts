@@ -7,6 +7,7 @@ import {
   connectionTestFeedback,
   credentialRequestBody,
   invoiceCreationFeedback,
+  invoiceTrackingFeedback,
   readIntegrationListState,
   stageTestOrderAvailable,
   writeIntegrationListState
@@ -78,6 +79,12 @@ describe('connection notices', () => {
     expect(refused.kind).toBe('error')
     expect(refused.message).toContain('açılamadı')
     expect(refused.message).not.toContain('kapatıldı')
+  })
+
+  it('says the same of Fatura Takibi', () => {
+    expect(invoiceTrackingFeedback(false, false)).toMatchObject({ kind: 'success', message: expect.stringContaining('Fatura takibi kapatıldı') })
+    expect(invoiceTrackingFeedback(true, true)).toMatchObject({ kind: 'success', message: expect.stringContaining('Fatura takibi açıldı') })
+    expect(invoiceTrackingFeedback(false, true)).toMatchObject({ kind: 'error', message: expect.stringContaining('kapatılamadı: ayar sunucuda açık kaldı') })
   })
 })
 

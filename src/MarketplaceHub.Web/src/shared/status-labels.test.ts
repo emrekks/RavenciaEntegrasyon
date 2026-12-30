@@ -28,6 +28,9 @@ describe('invoice status labels', () => {
     // An issued invoice stopped for review is not a refusal; a Shopify order without our invoice link is to be reviewed.
     expect(invoiceStatusLabel('FATURA_INCELEME_GEREKLI')).toBe('İnceleme Gerekli')
     expect(invoiceStatusLabel('FATURA_INCELENECEK')).toBe('İncelenecek')
+    // Fatura Takibi off: the order waits for nothing.
+    expect(invoiceStatusLabel('FATURA_PANEL_DISINDA')).toBe('Fatura Panel Dışında')
+    expect(invoiceStatusTone('FATURA_PANEL_DISINDA')).toBe('neutral')
     expect(invoiceStatusTone('FATURA_INCELEME_GEREKLI')).toBe('warning')
     expect(invoiceStatusTone('FATURA_INCELENECEK')).toBe('warning')
     // 38-2: as the list colours it.

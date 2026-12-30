@@ -116,7 +116,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Maliyete Göre Kâr** = **Net Kâr / Ürün Maliyeti Oranı**; tarifede **Kâr Oranı** | Kâr ÷ ürün maliyeti | "marj" |
 | **Toplam Sipariş** (ana sayfa) / **Sipariş** (Raporlar) | Ana sayfa yalnız tutarı > 0 ve ana para birimindeki; Raporlar hepsini sayar | ikisini aynı sanmak |
 | **Ortalama Sepet** | Ciro ÷ tutarı olan sipariş, iadeler dahil | "net sepet" |
-| **Yaklaşan** (Faturalar kartı) / **Süresi Yaklaşanlar** | Teslimden 4 gün geçmiş, faturası kesilmemiş | "5 gün", "vadesi geçmiş" |
+| **Yaklaşan** (Faturalar kartı) / **Süresi Yaklaşanlar** | Teslimden 4 gün geçmiş, faturası kesilmemiş (Fatura Takibi kapalı mağaza sayılmaz) | "5 gün", "vadesi geçmiş" |
 | **Düşük Stok** | Bir renk grubunda varyantların en az yarısı stoksuz olan ürün | "stoğu X adedin altında" |
 | **Hakediş** | Pazaryerinin ödeyeceği/ödediği para | "kâr", "ciro" |
 | **Toplam Güncel Bakiye** | Ödenmemiş tüm hakediş kayıtlarının neti | "gelecek ödeme" |

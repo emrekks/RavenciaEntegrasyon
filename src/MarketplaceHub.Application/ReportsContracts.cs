@@ -236,10 +236,11 @@ public sealed record ReportCustomerView(int IdentifiedOrders, int UnidentifiedOr
 
 public sealed record ReportInvoiceBucketView(string Key, string Label, int Packages, decimal Amount);
 
-public sealed record ReportInvoicePlatformView(string PlatformCode, int Invoiced, int NotInvoiced, int Unknown, int Returned = 0);
+public sealed record ReportInvoicePlatformView(string PlatformCode, int Invoiced, int NotInvoiced, int Unknown, int Returned = 0, int OutsidePanel = 0);
 
 // Packages of the period by invoice evidence: a panel invoice that was issued, a status set by hand, or the
-// marketplace's own word; none of them is "Bilinmiyor".
+// marketplace's own word; none of them is "Bilinmiyor". OUTSIDE_PANEL, only when there are any: uninvoiced packages of the
+// stores whose "Fatura Takibi" is off.
 public sealed record ReportInvoiceView(IReadOnlyList<ReportInvoiceBucketView> Buckets, IReadOnlyList<ReportInvoicePlatformView> Platforms);
 
 // Available: the MAIN warehouse's available stock now (null: the variant has no stock record). DailyAverage: kept

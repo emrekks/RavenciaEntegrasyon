@@ -14,6 +14,13 @@ describe('cargo label lock before the invoice', () => {
     expect(isMicroExportLabelBlocked({ isMicroExport: false, invoiceStatus: 'FATURA_BEKLIYOR', marks: { ...marks, microExportUnknownReason: 'micro yok' } })).toBe(true)
   })
 
+  // The store's "Fatura Takibi" decides what is counted, never this rule (the server's LabelInvoiceGate).
+  it('blocks the same orders of a store whose Fatura Takibi is off', () => {
+    expect(labelBlockedByInvoiceReason({ isMicroExport: true, invoiceStatus: 'FATURA_PANEL_DISINDA', marks: { ...marks, microExport: true } })).toBe(microExportLabelBlockedText)
+    expect(labelBlockedByInvoiceReason({ isMicroExport: false, invoiceStatus: 'FATURA_PANEL_DISINDA', marks: { ...marks, microExportUnknownReason: 'micro yok' } })).toBe(unknownExportLabelBlockedText)
+    expect(labelBlockedByInvoiceReason({ isMicroExport: false, invoiceStatus: 'FATURA_PANEL_DISINDA', marks })).toBeNull()
+  })
+
   it('lets a domestic order, or any order whose invoice is done, print', () => {
     expect(labelBlockedByInvoiceReason({ isMicroExport: false, invoiceStatus: 'FATURA_BEKLIYOR', marks })).toBeNull()
     expect(labelBlockedByInvoiceReason({ isMicroExport: false, invoiceStatus: 'FATURA_BEKLIYOR', marks: null })).toBeNull()

@@ -162,9 +162,9 @@ internal sealed partial class ReturnQueryService
                 claim.Version,
                 order is null ? "—" : Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson).Name,
                 order?.OrderedAt, order?.NetAmount ?? 0, order?.Currency ?? "TRY", claim.CargoProviderName, claim.CargoTrackingNumber, lineViews.FirstOrDefault()?.ImageUrl, claimLines.Count, firstLine?.Barcode ?? firstVariant?.Barcode,
-                lineViews, package?.ExternalPackageId, order is null ? "FATURA_BEKLIYOR"
+                lineViews, package?.ExternalPackageId, InvoiceLabelPolicy.ForTracking(order is null ? "FATURA_BEKLIYOR"
                     : InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, package is null ? []
-                        : [package.RawStatus], platformCode, packageDeliveryConfirmed),
+                        : [package.RawStatus], platformCode, packageDeliveryConfirmed), invoice is not null, InvoiceLabelPolicy.IsTracked(claimConnection)),
                     order?.GrossAmount ?? 0, order?.DiscountAmount ?? 0,
                 order is not null && IsMicroExport(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson),
                 claimConnection?.Id ?? connection?.Id, platformCode, claimConnection?.DisplayName ?? connection?.DisplayName ?? "Trendyol",

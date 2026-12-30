@@ -210,6 +210,7 @@ export const invoiceRing: Record<string,
   'Fatura İletilemedi': ['bad', 0.66],
   'Fatura Oluşturulamadı': ['bad', 0.33],
   'Fatura İptal': ['off', 0],
+  'Fatura Panel Dışında': ['off', 0],
   ...Object.fromEntries(invoiceAttentionLabels.map(label => [label, ['wait', 0.66] as [RingTone, number]]))
 }
 export const invoiceFailureText: Record<string, string> = { 'Fatura İletilemedi': 'Fatura pazar yerine iletilemedi. Ayrıntılar Faturalar sayfasında.', 'Fatura Oluşturulamadı': 'Fatura oluşturulamadı. Ayrıntılar Faturalar sayfasında.' }

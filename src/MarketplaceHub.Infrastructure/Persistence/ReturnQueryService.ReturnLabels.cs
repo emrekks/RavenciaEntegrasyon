@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using static MarketplaceHub.Infrastructure.Persistence.InvoiceLabelPolicy;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -128,6 +129,28 @@ internal sealed partial class ReturnQueryService
     // The exact label of the claims of this query, as a database expression: the claims the snapshot decides are read once
     // here (their snapshot, by JsonText) and their labels folded back in.
     internal async Task<Expression<Func<ReturnClaim, string>>> ReturnInvoiceLabelAsync(IQueryable<ReturnClaim> claims, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var label = await KnownInvoiceLabelAsync(claims, tenantId, cancellationToken);
+        var untracked = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId).Where(Untracked)
+            .Select(connection => connection.Id).ToArrayAsync(cancellationToken);
+        return untracked.Length == 0 ? label : ForTracking(label, tenantId, untracked);
+    }
+
+    // InvoiceLabelPolicy.ForTracking for the claims of the stores whose "Fatura Takibi" is off, over the label above.
+    private Expression<Func<ReturnClaim, string>> ForTracking(Expression<Func<ReturnClaim, string>> label, Guid tenantId, Guid[] untracked)
+    {
+        string[] awaiting = ["FATURA_BEKLIYOR", ShopifyUnconfirmedInvoiceLabel];
+        Expression<Func<ReturnClaim, bool>> withoutInvoice = claim => untracked.Contains(claim.ConnectionId)
+            && !db.Invoices.Any(invoice => invoice.TenantId == tenantId && invoice.OrderId == claim.OrderId && invoice.OriginalInvoiceId == null
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified)));
+        var claim = label.Parameters[0];
+        var condition = ReplacingExpressionVisitor.Replace(withoutInvoice.Parameters[0], claim, withoutInvoice.Body);
+        var waits = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(string)], Expression.Constant(awaiting), label.Body);
+        return Expression.Lambda<Func<ReturnClaim, string>>(
+            Expression.Condition(Expression.AndAlso(condition, waits), Expression.Constant(OutsidePanelLabel), label.Body), claim);
+    }
+
+    private async Task<Expression<Func<ReturnClaim, string>>> KnownInvoiceLabelAsync(IQueryable<ReturnClaim> claims, Guid tenantId, CancellationToken cancellationToken)
     {
         var marked = ReturnInvoiceLabel(tenantId, null);
         var snapshots = await claims.Where(Is(marked, SnapshotLabel))

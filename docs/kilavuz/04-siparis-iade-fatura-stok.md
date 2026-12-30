@@ -139,7 +139,7 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
   temizleyene kadar durur. Gerekçe: Trendyol yeniden gönderim paketini her zaman döndürmüyor (`resend-reminder.ts` › `useResendReminder`).
 
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
-İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz); Fatura Türü (Bireysel,
+İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz; Fatura Bekliyor, Fatura Takibi kapalı mağazanın siparişlerini getirmez); Fatura Türü (Bireysel,
 Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Sayfa açıkken basılan bir bağlantı (bildirim) kendi listesini açar; önceki sekme, arama ve süzgeçler
 kalmaz (`list-url-state.ts` › `useListUrlSync`). Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
@@ -208,8 +208,8 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   Satır ikisine de giriyorsa önce değişimin işareti sunulur (`OrderReferenceRow.tsx` › `manualShipEntry`).
 - **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
 - **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da
-  "Fatura Oluştur" yoktur, Trendyol'da ancak bağlantının **Bu Bağlantıda Fatura Oluşturma** anahtarı açıksa vardır; anahtar
-  kapalıyken "Fatura Yükle" de pasiftir, dışarıda kesilen fatura Faturalar'daki **Manuel Fatura Ekle** ile yüklenir; Faturalar'daki kuralla aynı, `invoice-creation-availability.ts` ›
+  "Fatura Oluştur" yoktur, Trendyol'da ancak bağlantının **Bu Bağlantıda Fatura Oluşturma** anahtarı açıksa vardır; "Fatura Yükle"
+  dışarıda kesilen faturayı ekler ve bu anahtara bakmaz, yalnız iptal edilmiş siparişte pasiftir; Faturalar'daki kuralla aynı, `invoice-creation-availability.ts` ›
   `isInvoiceCreationActionVisible`. Shopify'da "Fatura Durumunu Değiştir" de vardır); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
   detayını (`/invoices/{id}`) açar; e-Arşiv iptali orada istenir (4.4). Panelde kesilmemiş faturada (`invoiceId` yok) pasiftir
   ve ipucu bunu söyler (`OrderReferenceRow.tsx` › `invoiceItems`).
@@ -435,6 +435,11 @@ _Son doğrulama: 9 Aralık 2026._
   adedi olan siparişler ve sahibin elle taşıdıkları). Faturasız tamamen iade edilmiş sipariş Fatura Bekleyen'de "Tam İptal" etiketiyle kalır.
   (`InvoiceWorkspaceReader.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
   `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`; `InvoiceReviewContracts.cs` › `InvoiceReviewPolicy`)
+- **Fatura Takibi kapalı mağaza** (bağlantının Faturalama bölümü, 2.2): faturasız siparişleri Fatura Bekleyen ve Süresi Yaklaşanlar'da
+  listelenmez; menüdeki Faturalar rozetine, bu sayfanın ve ana sayfanın sayılarına, raporlardaki Faturasız sayısına girmez. Tümü'nde kalır ve
+  her ekranda **Fatura Panel Dışında** okunur. Faturası olan sipariş (reddedilen, iletilemeyen ve incelenecek olan da) anahtara bakmaz: her
+  zamanki sekmesinde ve durumuyla durur. Kapalı anahtar tek yerde okunur (`InvoiceWorkspaceReader.cs` › `ReadWorkspaceConnectionsAsync`;
+  `InvoiceLabelPolicy.cs` › `ForTracking`).
 - **Sıralama** sunucuda yapılır (varsayılan "En Yeni Faturalar"; son seçim tarayıcıda saklanır). İadeler sekmesinde ayrıca
   "En Yeni İade Onayları" / "En Eski İade Onayları" vardır (sahip, 9 Ara 2026): satır, siparişin onaylanmış ya da tamamlanmış
   iade taleplerinin en son onay tarihiyle (İadeler sayfasının "En Yeni Onay" tarihi) sıralanır; onayı olmayan satırlar iki
@@ -445,7 +450,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Toplu işlemler: "Toplu Fatura Oluştur (n)", "Fatura Durumunu Güncelle (n)" (Shopify siparişleri), İncelenecekler'de "Çözüldü Olarak İşaretle (n)" ve "İşareti Kaldır (n)".
 - **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura
   İletilemedi · Fatura İşleniyor (Otomatik Yeniden Denenecek) · Fatura Sonucu Belirsiz (kesim sonucu bilinmiyor) · E-Faturam Cevap Bekleniyor · İncelenecek / İnceleme
-  Gerekli · Fatura Düzeltme Gerekli · İade Edildi, Fatura Kesilmez · İptal Edildi · Alıcı Reddetti · Fatura Oluşturulamadı · Fatura İptal. Mikro ihracatta
+  Gerekli · Fatura Düzeltme Gerekli · İade Edildi, Fatura Kesilmez · İptal Edildi · Alıcı Reddetti · Fatura Oluşturulamadı · Fatura İptal · Fatura Panel Dışında (Fatura Takibi kapalı mağazanın faturasız siparişi). Mikro ihracatta
   "Fatura" yerine "İhracat Faturası" yazılır (`status-labels.ts` › `invoiceStatusDisplayLabel`). Pazaryerine ulaşmış ama sahibin
   incelemesini bekleyen fatura Siparişler'de de Faturalar'da da **İnceleme Gerekli** okunur, "Faturası Mevcut" değil; fatura numarası
   satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,

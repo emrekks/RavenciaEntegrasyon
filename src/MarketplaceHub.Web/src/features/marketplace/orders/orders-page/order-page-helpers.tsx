@@ -8,7 +8,9 @@ import { personName } from '../../../../shared/person-name'
 export const invoiceCreationDisabledHelp = 'Fatura oluşturmak için Entegrasyonlar > bu bağlantı ayarlarından “Fatura oluşturma” seçeneğini açın.'
 export type ProductImagePreview = { url: string; fallbackUrl?: string | null; fallbackUrls?: string[]; title: string; modelCode?: string | null; variant?: string | null }
 
-const invoiceCreationStatuses = new Set(['FATURA_BEKLIYOR', 'FATURA_INCELENECEK', 'FATURA_REDDEDILDI', 'FATURA_ISLENIYOR'])
+// FATURA_PANEL_DISINDA: an uninvoiced order of a store whose "Fatura Takibi" is off counts nowhere, but its row offers the same and an
+// export order's cargo label still waits (the server's LabelInvoiceGate).
+const invoiceCreationStatuses = new Set(['FATURA_BEKLIYOR', 'FATURA_PANEL_DISINDA', 'FATURA_INCELENECEK', 'FATURA_REDDEDILDI', 'FATURA_ISLENIYOR'])
 export function isInvoicePending(item: Pick<Order, 'invoiceStatus'>) { return invoiceCreationStatuses.has(item.invoiceStatus) }
 // No cargo label before the invoice: for a micro export (its export invoice first) and for an order whose export status the
 // one rule could not determine (MicroExportRule, Belirsiz): its invoice waits for the owner's review first (review D-1).

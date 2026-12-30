@@ -274,8 +274,8 @@ internal sealed partial class OrderQueryService
             customer.Name, buyer.OrderType, microExport, dueAt,
             OpenOrderLifecyclePolicy.ShouldShowShipmentDeadlineWarning(connection?.PlatformCode, displayStatus, dueAt, now,
                 unverifiedWithoutPackage),
-                PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, orderPackages.Select(x => x.RawStatus),
-                    connection?.PlatformCode, invoice is not null && related.ConfirmedDeliveryInvoiceIds.Contains(invoice.Id)),
+                ForTracking(PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, orderPackages.Select(x => x.RawStatus),
+                    connection?.PlatformCode, invoice is not null && related.ConfirmedDeliveryInvoiceIds.Contains(invoice.Id)), invoice is not null, IsTracked(connection)),
             package?.CargoProviderExternalId ?? JsonText(order.CustomerSnapshotJson, "marketplaceCargoProviderName"), package?.CargoTrackingNumber,
             orderLines.Select(x => catalog.CatalogImageUrl(catalog.Variant(x))).FirstOrDefault(x => x is not null),
             orderLines.Sum(x => OrderLinePresentationPolicy.ActiveQuantity(x.OrderedQuantity, x.CancelledQuantity)), MaskIdentityNumber(customer.TaxOrIdentityNumber),
@@ -359,6 +359,7 @@ internal sealed partial class OrderQueryService
                     && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED"
                         || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt && (i.PackageId == null || newer.PackageId == i.PackageId))
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == newer.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))));
+        var untracked = db.PlatformConnections.Where(Untracked);
         return invoice switch
         {
             "FATURA_KESILDI" => query.Where(x => fullyDeliveredInvoiceOrderIds.Contains(x.Id)),
@@ -382,7 +383,10 @@ internal sealed partial class OrderQueryService
             "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && (i.Status == InvoiceStatus.Submitted || i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending))),
-            "FATURA_BEKLIYOR" => query.Where(InvoiceWaitingRule(currentPackages)),
+            // A store whose "Fatura Takibi" is off waits for nothing (InvoiceLabelPolicy.ForTracking): only its orders with a panel invoice can.
+            "FATURA_BEKLIYOR" => query.Where(InvoiceWaitingRule(currentPackages))
+                .Where(x => !untracked.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId)
+                    || activeProviderInvoices.Any(i => i.OrderId == x.Id)),
             "FATURA_ISLENIYOR" => query.Where(x => shownInvoices.Any(i => i.OrderId == x.Id
                 && (i.Status == InvoiceStatus.Draft || i.Status == InvoiceStatus.Validating || i.Status == InvoiceStatus.Ready || i.Status == InvoiceStatus.Submitting || i.Status == InvoiceStatus.Submitted
                     || ((i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending) && i.LastErrorCode == null)))),

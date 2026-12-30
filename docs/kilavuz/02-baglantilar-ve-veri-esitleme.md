@@ -254,6 +254,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`). Trendyol'da da tek anahtar budur: Trendyol ya da başka bir program satıcının faturasını
   zaten kesiyorsa kapalı kalmalıdır, yeni bağlantıda kapalı gelir (`ConnectionCredentialWrites.cs`). "Portalda İptal Ettim" ve "Sağlayıcı Reddetti"
   kapalıyken yalnız eski kaydı kapatır. Yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır.
+  Aynı bölümde **Fatura Takibi** durur: **Bu Bağlantıda Fatura Takibi**, yeni ve eski her bağlantıda açık gelir. Faturalarını panelin dışında
+  kesen mağaza kapatır; o mağazanın faturasız siparişleri fatura bekleyen ve süresi yaklaşan sayılmaz (4.4). Anahtar yalnız sayımı ve listeyi
+  değiştirir: fatura kesmez, göndermez, iptal etmez; kesilmiş faturalar, faturanın pazaryerinden okunması ve ihracat siparişinin kargo etiketi
+  kuralı aynı kalır. Fatura Oluşturma açıkken takip hep açıktır ve kapatılamaz; mağazanın kendi seçimi saklanır, Fatura Oluşturma kapanınca
+  yeniden geçerli olur (`MarketplaceInvoiceTrackingPolicy.cs` › `IsTracked`, `UpdateRefusal`; `InvoiceTrackingPanel.tsx`). Yalnız Sahip ve
+  Yönetici değiştirir, değişiklik denetim kaydına yazılır.
 - **Masraflar** (yalnız Shopify): bir siparişin mağazaya maliyeti: Sipariş Başına Kargo, Kart Kesintisi (%), Kart İşlem Ücreti,
   Shopify Kesintisi (%) ve İade Kargosunu Ödeyen. Raporlar Shopify siparişlerinin kârını bunlarla hesaplar (5.3); beşi birlikte
   kaydedilir, yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır (`StoreOrderCostsService.cs` › `SaveAsync`; ekran
@@ -283,7 +289,7 @@ Yazma izinleri (`PRICE_WRITE`, `STOCK_WRITE`, `SHIPMENT_WRITE`, `RETURN_WRITE`, 
 Pazaryerine Yazma sekmesindedir. Birini açmak ya da kapatmak denetim kaydına kimin, ne zaman yaptığıyla yazılır
 (`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`). Bağlantının kendi değişiklikleri de aynı kayda
 yazılır (`ConnectionAuditTrail.cs`): API bilgilerinin değişmesi (`CONNECTION_CREDENTIAL_CHANGED`; anahtarın değeri yazılmaz,
-reddedilip kaydedilmeyen anahtar satır bırakmaz), dış yazma ana anahtarı, fatura oluşturma, ad ve N11 ayarları eski ve yeni
+reddedilip kaydedilmeyen anahtar satır bırakmaz), dış yazma ana anahtarı, fatura oluşturma, fatura takibi, ad ve N11 ayarları eski ve yeni
 değeriyle (`CONNECTION_SETTINGS_CHANGED`), etkinleştirme ve pasife alma (`CONNECTION_ACTIVATED`, `CONNECTION_DEACTIVATED`).
 
 ## 2.3 Akışların sıklığı

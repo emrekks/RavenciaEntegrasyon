@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ConnectionSettingsChangePolicyTests
 {
     private static bool Touches(UpdateConnectionCommand command) =>
-        ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites: false, currentInvoiceCreation: true);
+        ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites: false, currentInvoiceCreation: true, currentInvoiceTracking: true);
 
     [Fact]
     public void ANameEditIsNotAProtectedChange()
@@ -25,12 +25,13 @@ public sealed class ConnectionSettingsChangePolicyTests
         Assert.Equal("", ConnectionAuditTrail.SettingChanges(before, before with { Version = 4 }));
         Assert.Equal("N11: dış yazma kapalı → açık; N11 hazırlık günü 3 → 5; N11 kargo şablonu boş → Depo.",
             ConnectionAuditTrail.SettingChanges(before, before with { ExternalWritesEnabled = true, N11PreparingDay = 5, N11ShipmentTemplate = "Depo" }));
+        Assert.Equal("N11: fatura takibi açık → kapalı.", ConnectionAuditTrail.SettingChanges(before, before with { InvoiceTrackingEnabled = false }));
     }
 
     [Fact]
     public void ValuesSentBackUnchangedAreNotAChange()
     {
-        Assert.False(Touches(new UpdateConnectionCommand("Ad", Environment: "production", ExternalStoreId: "store-1", ExternalWritesEnabled: false, InvoiceCreationEnabled: true)));
+        Assert.False(Touches(new UpdateConnectionCommand("Ad", Environment: "production", ExternalStoreId: "store-1", ExternalWritesEnabled: false, InvoiceCreationEnabled: true, InvoiceTrackingEnabled: true)));
     }
 
     [Fact]
@@ -38,6 +39,7 @@ public sealed class ConnectionSettingsChangePolicyTests
     {
         Assert.True(Touches(new UpdateConnectionCommand("Ad", ExternalWritesEnabled: true)));
         Assert.True(Touches(new UpdateConnectionCommand("Ad", InvoiceCreationEnabled: false)));
+        Assert.True(Touches(new UpdateConnectionCommand("Ad", InvoiceTrackingEnabled: false)));
     }
 
     [Theory]

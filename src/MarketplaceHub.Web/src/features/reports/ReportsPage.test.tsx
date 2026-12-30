@@ -47,7 +47,7 @@ const report: ReportSales = {
     { platformCode: 'SHOPIFY', heatmap: Array.from({ length: 7 }, (_, day) => Array.from({ length: 24 }, (_, hour) => (day === 3 && hour === 12 ? 1 : 0))) }
   ],
   customers: { identifiedOrders: 3, unidentifiedOrders: 1, uniqueCustomers: 2, repeatCustomers: 1, repeatRate: 0.5, ordersPerCustomer: 1.5 },
-  invoices: { buckets: [{ key: 'INVOICED', label: 'Faturalı', packages: 2, amount: 200 }, { key: 'NOT_INVOICED', label: 'Faturasız', packages: 1, amount: 50 }, { key: 'UNKNOWN', label: 'Bilinmiyor', packages: 0, amount: 0 }], platforms: [{ platformCode: 'TRENDYOL', invoiced: 2, notInvoiced: 1, unknown: 0, returned: 0 }] },
+  invoices: { buckets: [{ key: 'INVOICED', label: 'Faturalı', packages: 2, amount: 200 }, { key: 'NOT_INVOICED', label: 'Faturasız', packages: 1, amount: 50 }, { key: 'UNKNOWN', label: 'Bilinmiyor', packages: 0, amount: 0 }], platforms: [{ platformCode: 'TRENDYOL', invoiced: 2, notInvoiced: 1, unknown: 0, returned: 0, outsidePanel: 0 }] },
   stock: { periodDays: 22, bestSellers: [{ variantId: 'v1', title: 'Koltuk Kılıfı', sku: 'KLF-1', soldQuantity: 2, available: 1, dailyAverage: 0.09, daysLeft: 11.1 }], soldOut: [] },
   channels: [{ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Ravencia Trendyol', isTest: false }, { id: 'c2', platformCode: 'SHOPIFY', displayName: 'Shopify', isTest: false }],
   costs: { source: 'estimate', lastSyncedAt: null, coveredFrom: null, coveredThrough: null, financeOrders: 3, settledOrders: 0, coverage: null, realCostTotal: null, commission: null, cargo: null, lines: [], channels: [], products: [] },
@@ -821,6 +821,22 @@ describe('ReportsPage', () => {
     await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain(tab)
     expect(body(page)).toContain(heading)
+  })
+
+  // Fatura Takibi: the packages of a store that switched it off have their own neutral count; a shop without one sees no trace of it.
+  it('counts the uninvoiced packages of a store whose Fatura Takibi is off apart from Faturasız, and only when there are some', async () => {
+    const heads = (page: Element) => Array.from(page.querySelectorAll('.reports-body .reports-panel')).find(panel => panel.textContent?.includes('Platformlara Göre Fatura Durumu'))!
+    expect(heads(await open('?detail=invoices')).textContent).not.toContain('Panel Dışında')
+    act(() => root!.unmount())
+    container!.remove()
+    const [invoiced, notInvoiced, unknown] = report.invoices.buckets
+    const page = await open('?detail=invoices', { ...report, invoices: {
+      buckets: [invoiced, { ...notInvoiced, packages: 0 }, { key: 'OUTSIDE_PANEL', label: 'Fatura Panel Dışında', packages: 7, amount: 70 }, unknown],
+      platforms: [{ platformCode: 'TRENDYOL', invoiced: 2, notInvoiced: 0, unknown: 0, returned: 0, outsidePanel: 7 }] } })
+    expect(heads(page).textContent).toContain('Panel Dışında')
+    const tiles = texts(page, '.reports-kpis > div')
+    expect(tiles.find(tile => tile.includes('Fatura Panel Dışında'))).toContain('7')
+    expect(page.querySelector('.reports-kpis .is-warn')).toBeNull()
   })
 
   it('switches the operations sub-tabs', async () => {

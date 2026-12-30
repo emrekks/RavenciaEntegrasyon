@@ -139,6 +139,8 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   if (normalized === 'FATURA_CEVAP_BEKLENIYOR') return 'E-Faturam Cevap Bekleniyor'
   // A Shopify order without a panel invoice or our invoice link: nothing says whether it was invoiced elsewhere.
   if (normalized === 'FATURA_INCELENECEK') return 'İncelenecek'
+  // No invoice in a store whose "Fatura Takibi" is off (InvoiceLabelPolicy.OutsidePanelLabel): it waits for nothing.
+  if (normalized === 'FATURA_PANEL_DISINDA') return 'Fatura Panel Dışında'
   // Issued at E-Faturam and stopped for review (the marketplace may already show an invoice): not a refusal.
   if (normalized === 'FATURA_INCELEME_GEREKLI') return 'İnceleme Gerekli'
   // The Faturalar row's display of the same state (invoice-workspace-status.ts), as its bell notice's title.
