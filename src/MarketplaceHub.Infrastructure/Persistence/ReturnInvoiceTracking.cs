@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Query;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // InvoiceLabelPolicy.ForTracking over the Returns page's label expression (ReturnQueryService.ReturnInvoiceLabelAsync): a claim of a
-// store whose "Fatura Takibi" is off, on an order without a panel invoice, waits for nothing. Where every store is tracked the label
+// store whose "Fatura Takibi" is off, on an order without a panel or uploaded invoice, waits for nothing. Where every store is tracked the label
 // stays the very expression it was, after one small read of the connections.
 internal static class ReturnInvoiceTracking
 {
@@ -18,7 +18,8 @@ internal static class ReturnInvoiceTracking
         var untracked = await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId).Where(InvoiceLabelPolicy.Untracked)
             .Select(connection => connection.Id).ToArrayAsync(cancellationToken);
         if (untracked.Length == 0) return label;
-        Expression<Func<ReturnClaim, bool>> withoutInvoice = claim => untracked.Contains(claim.ConnectionId)
+        var uploadedOrderIds = PanelUploadedInvoices.OrderIds(db, tenantId);
+        Expression<Func<ReturnClaim, bool>> withoutInvoice = claim => untracked.Contains(claim.ConnectionId) && !uploadedOrderIds.Contains(claim.OrderId)
             && !db.Invoices.Any(invoice => invoice.TenantId == tenantId && invoice.OrderId == claim.OrderId && invoice.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId
                     && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified)));

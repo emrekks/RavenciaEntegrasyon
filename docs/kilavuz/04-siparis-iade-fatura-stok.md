@@ -437,9 +437,10 @@ _Son doğrulama: 9 Aralık 2026._
   `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`; `InvoiceReviewContracts.cs` › `InvoiceReviewPolicy`)
 - **Fatura Takibi kapalı mağaza** (bağlantının Faturalama bölümü, 2.2): faturasız siparişleri Fatura Bekleyen ve Süresi Yaklaşanlar'da
   listelenmez; menüdeki Faturalar rozetine, bu sayfanın ve ana sayfanın sayılarına, raporlardaki Faturasız sayısına girmez. Tümü'nde kalır ve
-  her ekranda **Fatura Panel Dışında** okunur. Faturası olan sipariş (reddedilen, iletilemeyen ve incelenecek olan da) anahtara bakmaz: her
-  zamanki sekmesinde ve durumuyla durur. Kural tektir (`MarketplaceInvoiceTrackingPolicy.cs` › `IsTracked`): Faturalar ve sayıları onu
-  bağlantıları okurken alır (`InvoiceWorkspaceReader.cs` › `ReadWorkspaceConnectionsAsync`), siparişler, iadeler ve raporlar
+  her ekranda **Fatura Panel Dışında** okunur; elle "Fatura Bekliyor" seçilmiş sipariş de anahtar kapalıyken böyle okunur. Faturası olan
+  sipariş (reddedilen, iletilemeyen ve incelenecek olan da) ve "Fatura Yükle" ile faturası yüklenen sipariş (iletimi sonuçlanmamış ya da
+  başarısız olsa da) anahtara bakmaz: her zamanki sekmesinde ve durumuyla durur (`PanelUploadedInvoices.cs` › `OrderIds`). Kural tektir
+  (`MarketplaceInvoiceTrackingPolicy.cs` › `IsTracked`): Faturalar ve sayıları onu bağlantıları okurken alır (`InvoiceWorkspaceReader.cs` › `ReadWorkspaceConnectionsAsync`), siparişler, iadeler ve raporlar
   `InvoiceLabelPolicy.cs` › `ForTracking` ile uygular.
 - **Sıralama** sunucuda yapılır (varsayılan "En Yeni Faturalar"; son seçim tarayıcıda saklanır). İadeler sekmesinde ayrıca
   "En Yeni İade Onayları" / "En Eski İade Onayları" vardır (sahip, 9 Ara 2026): satır, siparişin onaylanmış ya da tamamlanmış

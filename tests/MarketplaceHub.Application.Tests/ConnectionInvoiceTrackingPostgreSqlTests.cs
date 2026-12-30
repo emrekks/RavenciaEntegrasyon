@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -69,6 +70,30 @@ public sealed class ConnectionInvoiceTrackingPostgreSqlTests(PostgreSqlTenantIso
         await AssertStoredAsync(PlatformCodes.N11, id, tracked: true);
     }
 
+    // The reports count the uninvoiced packages by the switch: those worked out before a change of it are dropped, an open period's too;
+    // a save that changes nothing of it keeps them.
+    [PostgreSqlFact]
+    public async Task AChangeDropsTheWorkspacesReports()
+    {
+        var (tenant, id) = await SeedAsync(PlatformCodes.N11);
+        var reports = new ReportCache();
+        async Task<bool> KeptAfterAsync(UpdateConnectionCommand command)
+        {
+            var view = (ReportSalesView)RuntimeHelpers.GetUninitializedObject(typeof(ReportSalesView));
+            reports.Set(tenant, "report", new ReportCache.Entry(view, fixture.Now, fixture.Now.AddDays(-1), fixture.Now, Closed: false));
+            var saved = await WithServiceAsync(id, (service, version) => service.UpdateAsync(tenant, id, version, command, CancellationToken.None, true), reports);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+            await using var db = fixture.CreateContext();
+            return await reports.GetAsync(db, tenant, "report", CancellationToken.None) is not null;
+        }
+        Assert.False(await KeptAfterAsync(new("Mağaza", InvoiceTrackingEnabled: false)));
+        Assert.True(await KeptAfterAsync(new("Yeni Ad")));
+        // Faturalama on counts as tracking on.
+        Assert.False(await KeptAfterAsync(new("Yeni Ad", InvoiceCreationEnabled: true)));
+        Assert.False(await KeptAfterAsync(new("Yeni Ad", InvoiceCreationEnabled: false)));
+        Assert.False(await KeptAfterAsync(new("Yeni Ad", InvoiceTrackingEnabled: true)));
+    }
+
     // The entered order costs of a Shopify store are saved into the same settings.
     [PostgreSqlFact]
     public async Task TheOrderCostsOfAShopifyStoreKeepIt()
@@ -113,11 +138,11 @@ public sealed class ConnectionInvoiceTrackingPostgreSqlTests(PostgreSqlTenantIso
     private async Task<ConnectionView> ViewAsync(Guid tenant, Guid id) =>
         (await WithServiceAsync(id, (service, _) => service.GetAsync(tenant, id, CancellationToken.None))).Value!;
 
-    private async Task<ServiceResult<ConnectionView>> WithServiceAsync(Guid id, Func<MarketplaceConnectionService, long, Task<ServiceResult<ConnectionView>>> use)
+    private async Task<ServiceResult<ConnectionView>> WithServiceAsync(Guid id, Func<MarketplaceConnectionService, long, Task<ServiceResult<ConnectionView>>> use, ReportCache? reports = null)
     {
         await using var db = fixture.CreateContext();
         var version = await db.PlatformConnections.Where(x => x.Id == id).Select(x => x.Version).SingleAsync();
         var protection = new EphemeralDataProtectionProvider();
-        return await use(new MarketplaceConnectionService(db, new CursorCodec(protection, fixture.TimeProvider), protection, fixture.TokenHasher, fixture.TimeProvider, new ConfigurationBuilder().Build()), version);
+        return await use(new MarketplaceConnectionService(db, new CursorCodec(protection, fixture.TimeProvider), protection, fixture.TokenHasher, fixture.TimeProvider, new ConfigurationBuilder().Build(), reports: reports), version);
     }
 }

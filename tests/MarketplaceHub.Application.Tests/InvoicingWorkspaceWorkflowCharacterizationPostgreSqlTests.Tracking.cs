@@ -116,6 +116,49 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         Assert.NotEqual(InvoiceLabelPolicy.OutsidePanelLabel, tracked.OrderLabel);
     }
 
+    // Set by hand to "Fatura Bekliyor", an order with an issued invoice reads as waiting: the one label the switch would take from it if
+    // it did not see the invoice. On every screen it keeps it.
+    [PostgreSqlFact]
+    public async Task Tracking_off_keeps_the_label_of_an_order_with_an_issued_invoice_on_every_screen()
+    {
+        static void SetByHand(World world) => world.Package.ManualInvoiceStatus = "PENDING";
+        void Invoice(World world, AppDbContext db) => db.Invoices.Add(NewInvoice(world, InvoiceStatus.Completed));
+        var tracked = await SeenWithAsync("TRENDYOL", CreationOff, SetByHand, Invoice);
+        Assert.All(new[] { tracked.PageLabel, tracked.ListLabel, tracked.OrderLabel, tracked.DetailLabel, tracked.ReturnLabel }, label => Assert.Equal("FATURA_BEKLIYOR", label));
+        Assert.Equal(tracked, await SeenWithAsync("TRENDYOL", TrackingOff, SetByHand, Invoice));
+    }
+
+    // "Fatura Yükle": the shop handles that order's invoice in the panel, so it reads exactly as with tracking on, whatever became of
+    // the delivery (null: uploaded, not sent).
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", null)]
+    [InlineData("TRENDYOL", "FAILED")]
+    [InlineData("TRENDYOL", "UNKNOWN")]
+    [InlineData("TRENDYOL", "CONFIRMED")]
+    [InlineData("SHOPIFY", "FAILED")]
+    [InlineData("N11", "FAILED")]
+    public async Task Tracking_off_changes_nothing_about_an_uploaded_invoice(string platform, string? delivery)
+    {
+        // A confirmed delivery marks the package invoiced (RecordConfirmedDelivery).
+        void Confirmed(World world) { if (delivery == "CONFIRMED") world.Package.MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Invoiced; }
+        void Upload(World world, AppDbContext db) => AddUploadedInvoice(db, world, delivery);
+        var tracked = await SeenWithAsync(platform, CreationOff, Confirmed, Upload);
+        Assert.Equal(tracked, await SeenWithAsync(platform, TrackingOff, Confirmed, Upload));
+        Assert.Equal(delivery == "CONFIRMED" ? (0, 1) : (1, 0), (tracked.Waiting, tracked.Invoiced));
+        Assert.Equal(delivery == "CONFIRMED" ? 0 : 1, tracked.Summary.UninvoicedCount);
+        // A document that is no longer the order's (replaced, or removed) holds nothing.
+        if (delivery == "FAILED")
+            Assert.Equal(InvoiceLabelPolicy.OutsidePanelLabel, (await SeenWithAsync(platform, TrackingOff, extra: (world, db) => AddUploadedInvoice(db, world, delivery, "REPLACED"))).OrderLabel);
+    }
+
+    private void AddUploadedInvoice(AppDbContext db, World world, string? delivery, string status = "ACTIVE")
+    {
+        var document = new ManualOrderInvoiceDocument { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, OrderId = world.Order.Id, ConnectionId = world.Marketplace.Id, InvoiceNumber = "TRK2026000000001", IssuedAt = fixture.Now.AddDays(-1), IdempotencyKey = $"track-upload:{Guid.NewGuid():N}", DocumentType = "URL", DocumentUrl = "https://example.test/fatura.pdf", Status = status, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+        db.ManualOrderInvoiceDocuments.Add(document);
+        if (delivery is null) return;
+        db.ManualOrderInvoiceDeliveryStates.Add(new ManualOrderInvoiceDeliveryState { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, DocumentId = document.Id, ConnectionId = world.Marketplace.Id, PackageId = world.Package.Id, IdempotencyKey = $"track-delivery:{document.Id:N}", RequestHash = "track", Status = delivery, AttemptCount = 1, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
+    }
+
     // The marketplace's own word stays: invoiced there is Faturalandırılmışlar, refused there still wants the owner.
     [PostgreSqlFact]
     public async Task Tracking_off_keeps_what_the_marketplace_says()
@@ -170,6 +213,23 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                 }
                 Assert.Equal(new InvoiceWorkspaceSummaryView(expected, expected), await CountersAsync(world));
             }
+        });
+    }
+
+    // And an upload, which with tracking off brings the order back into them.
+    [PostgreSqlFact]
+    public async Task The_counters_follow_an_uploaded_invoice_while_tracking_is_off()
+    {
+        var world = TrackingWorld("TRENDYOL", TrackingOff);
+        await WithWorldAsync(world, async () =>
+        {
+            Assert.Equal(new InvoiceWorkspaceSummaryView(0, 0), await CountersAsync(world));
+            await using (var db = fixture.CreateContext())
+            {
+                AddUploadedInvoice(db, world, "FAILED");
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(new InvoiceWorkspaceSummaryView(1, 1), await CountersAsync(world));
         });
     }
 }

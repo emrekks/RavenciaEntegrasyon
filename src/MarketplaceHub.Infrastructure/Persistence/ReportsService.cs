@@ -555,7 +555,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         return rows;
     }
 
-    // The packages without a panel invoice of the stores whose "Fatura Takibi" is off (InvoiceLabelPolicy.ForTracking). Where every
+    // The packages without a panel or uploaded invoice of the stores whose "Fatura Takibi" is off (InvoiceLabelPolicy.ForTracking). Where every
     // store is tracked this is one small read of the connections.
     private async Task MarkOutsidePanelAsync(Guid tenantId, Guid[] allowedIds, ReportPeriod period, List<ReportPackageRow> rows, CancellationToken cancellationToken)
     {
@@ -567,6 +567,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                               join invoice in db.Invoices.AsNoTracking() on new { row.Order.TenantId, OrderId = row.Order.Id } equals new { invoice.TenantId, invoice.OrderId }
                               where invoice.OriginalInvoiceId == null
                               select new { invoice.OrderId, invoice.PackageId }).ToListAsync(cancellationToken);
+        orders.ExceptWith(await PanelUploadedInvoices.AmongAsync(db, tenantId, orders, anyUntracked: true, cancellationToken));
         var held = invoices.ToLookup(invoice => invoice.OrderId, invoice => invoice.PackageId);
         foreach (var package in rows)
             package.OutsidePanel = orders.Contains(package.OrderId) && !held[package.OrderId].Any(packageId => packageId is null || packageId == package.Id);

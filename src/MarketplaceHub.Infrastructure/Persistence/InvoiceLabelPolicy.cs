@@ -183,8 +183,9 @@ internal static class InvoiceLabelPolicy
     internal static bool IsAwaitingInvoiceLabel(string? label) => label is "FATURA_BEKLIYOR" or ShopifyUnconfirmedInvoiceLabel;
 
     // "Fatura Panel Dışında": what an awaiting label reads as when the store's "Fatura Takibi" is off and the panel holds no invoice for
-    // the order. It waits for nothing (IsAwaitingInvoiceLabel): no count, no due date. An invoice that exists, and the marketplace's own
-    // refusal, keep their label. The cargo label rule (LabelInvoiceGate) reads the label before this.
+    // the order, neither its own nor an uploaded one (PanelUploadedInvoices). It waits for nothing (IsAwaitingInvoiceLabel): no count, no
+    // due date. An invoice that exists, and the marketplace's own refusal, keep their label. The cargo label rule (LabelInvoiceGate)
+    // reads the label before this.
     internal const string OutsidePanelLabel = "FATURA_PANEL_DISINDA";
 
     internal static string ForTracking(string label, bool hasInvoice, bool tracked) =>

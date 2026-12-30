@@ -43,6 +43,7 @@ internal sealed partial class OrderQueryService
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
+        var uploadedOrderIds = await PanelUploadedInvoices.AmongAsync(db, tenantId, [order.Id], !IsTracked(connection), cancellationToken);
         var displayPackage = SelectDisplayPackage(packages, connection?.PlatformCode);
         // The order's own invoice stands before a replaced record, whichever package each is on (LoadOrderListRelatedAsync).
         var shown = invoices.Where(x => (x.SequencePurpose == "REPLACED") == (invoices[0].SequencePurpose == "REPLACED")).ToList();
@@ -92,7 +93,7 @@ internal sealed partial class OrderQueryService
             customer.Name, customer.Email, customer.TaxOrIdentityNumber, buyer.OrderType, microExport,
             order.ShipmentAddressSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentDueAt ?? OperationalDueAt(order.CustomerSnapshotJson),
                 ForTracking(PackageInvoiceLabel(displayPackage, invoice, order.CustomerSnapshotJson, packages.Select(x => x.RawStatus), connection?.PlatformCode,
-                    deliveryConfirmed), invoice is not null, IsTracked(connection)),
+                    deliveryConfirmed), invoice is not null || uploadedOrderIds.Contains(order.Id), IsTracked(connection)),
             customer.Phone, customer.IsEInvoiceAvailable, invoiceDocumentUrl, ListAddress(order.ShipmentAddressSnapshotJson),
             UnreadableLineCount(packages), AmountMayBeIncomplete(connection?.PlatformCode, UnreadableLineCount(packages)), buyer.BuyerType));
     }
