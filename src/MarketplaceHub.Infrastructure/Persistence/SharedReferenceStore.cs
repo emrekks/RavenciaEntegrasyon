@@ -87,10 +87,10 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     // Whether a Hepsiburada list read for one workspace may serve another's read (SharedReferenceReuse).
     public bool Reuses { get; init; }
 
-    // Whether one workspace's read of a brand list serves every other (ReferenceSyncService.TakeSharedBrandsAsync, SharedBrandFollowers).
+    // Whether one workspace's read of a brand list serves every other (SharedBrandList, SharedBrandFollowers).
     // Compose variable MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST.
     public const string OneBrandListKey = "References:SharedStore:OneBrandList";
-    public const bool OneBrandListByDefault = false;
+    public const bool OneBrandListByDefault = true;
 
     public bool OneBrandList { get; init; }
 
