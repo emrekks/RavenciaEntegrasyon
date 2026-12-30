@@ -3,17 +3,30 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 // How many catalog requests of this process are on their way to Hepsiburada at once. The quota counts what arrives, the tokens count what leaves:
 // were the way to Hepsiburada blocked for half a minute, everything that got a token meanwhile would arrive together with the next half minute's.
 // With this many on their way in each of six processes (four workers, and two API copies while a deploy hands over) what arrives in any minute
-// stays under the quota whatever the network does (HepsiburadaCatalogShareTests adds it up).
-public sealed class HepsiburadaCatalogPlaces
+// stays under the quota (HepsiburadaCatalogShareTests adds it up).
+public sealed class HepsiburadaCatalogPlaces(TimeProvider timeProvider)
 {
     internal const int AtOnce = 3;
+    // Of the workspaces beside the installation's own: slow answers to them leave the installation's requests a way.
+    internal const int OfOthers = 2;
+    // A request that was given up may still arrive for a while, out of what the connection had taken already.
+    internal static readonly TimeSpan KeptUnanswered = TimeSpan.FromMinutes(1);
+    private readonly TimeProvider clock = timeProvider;
     private readonly SemaphoreSlim free = new(AtOnce, AtOnce);
+    private readonly SemaphoreSlim others = new(OfOthers, OfOthers);
 
-    // One request's place, from right before its token until its answer began. Only the first in the token's line waits for one (Asking), so the
-    // line keeps its order and no token is taken that has to wait.
+    // One request's place: held from right before its token until its answer began (Asking). A request that waits for its token holds none.
     internal sealed class Place(HepsiburadaCatalogPlaces? places) : IDisposable
     {
-        private bool held;
+        private bool held, amongOthers;
+
+        // Another workspace's request, before it stands in the common line: there it would keep the installation's waiting behind it.
+        public async Task EnterAsOtherAsync(CancellationToken cancellationToken)
+        {
+            if (places is null) return;
+            await places.others.WaitAsync(cancellationToken);
+            amongOthers = true;
+        }
 
         public async ValueTask HoldAsync(CancellationToken cancellationToken)
         {
@@ -22,29 +35,48 @@ public sealed class HepsiburadaCatalogPlaces
             held = true;
         }
 
+        public void GiveBack()
+        {
+            if (held) places!.free.Release();
+            held = false;
+        }
+
+        // Sent, and given up before an answer came: the place is given back only once nothing of it can be on its way.
+        public void GiveBackLater()
+        {
+            if (held) _ = LaterAsync(places!);
+            held = false;
+        }
+
+        private static async Task LaterAsync(HepsiburadaCatalogPlaces places)
+        {
+            await Task.Delay(KeptUnanswered, places.clock);
+            places.free.Release();
+        }
+
         public void Dispose()
         {
-            if (!held) return;
-            held = false;
-            places!.free.Release();
+            GiveBack();
+            if (amongOthers) places!.others.Release();
+            amongOthers = false;
         }
     }
 
-    // The limiter that asks for a token of the key only with a place in hand. One that fails leaves no place taken: the request may wait long now.
+    // The limiter that asks for a token of the key only with a place in hand, so that no token waits for one. Without a token the place is given back.
     internal sealed class Asking(ISharedRateLimiter limiter, string placeKey, Place place) : ISharedRateLimiter
     {
         public async ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
         {
             if (key != placeKey) return await limiter.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);
             await place.HoldAsync(cancellationToken);
-            var answered = false;
+            var taken = false;
             try
             {
                 var wait = await limiter.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);
-                answered = true;
+                taken = wait <= TimeSpan.Zero;
                 return wait;
             }
-            finally { if (!answered) place.Dispose(); }
+            finally { if (!taken) place.GiveBack(); }
         }
     }
 }

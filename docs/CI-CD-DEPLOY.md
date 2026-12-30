@@ -661,8 +661,8 @@ istek sınırını yalnız sayar, `enforce` ürün güncellemeyi pay bırakarak 
 yeniden deploy (uygulama açılırken okunur) ya da compose varsayılanını `shadow` yapıp yayınlamak.
 
 Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_PACING`; compose varsayılanı `even`, kodun kendi varsayılanı `burst`. `burst` katalog isteklerinin 36'ya kadarını birlikte, sonrasını dakikada 144 hızla gönderir; `even` 0,4 saniyede bir istek
-gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Geri almak: aynı yolla, `burst` (ortak sayaç kısmen
-yanıtsızken 180'in biraz üstüne çıkılabilir; `even` iken çıkılmaz).
+gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Geri almak: aynı yolla, `burst` (güvenli pay kalmaz: Hepsiburada'ya yol
+tıkanıp açılınca ya da ortak sayaç kısmen yanıtsızken 180'in biraz üstüne çıkılabilir; `even` iken çıkılmaz).
 
 Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose'un ve kodun varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
 alanlarına verilir, okunmuş kategori alanı ve değer listeleri 24 saat ötekilere de yeter, 429'dan sonra herkes 30 dakika yarı hızla gider (ISLEYIS-KILAVUZU 2. bölüm, "Hepsiburada"). Geri almak: aynı yolla, `off`.

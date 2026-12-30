@@ -156,9 +156,12 @@ public sealed class HepsiburadaCatalogShareTests
     });
 
     // How many workspaces the one address serves: fifty very busy ones (each 50 catalog requests an hour, ten hours a day: some ninety products
-    // created) while the installation's own shop asks 80 a minute without a pause. Nobody waits long and nothing piles up.
+    // created) while the installation's own shop asks 80 a minute without a pause. Nobody waits long and nothing piles up. (As the worker waits,
+    // first come first served: HepsiburadaCatalogLinesTests.)
     [Fact]
-    public void FiftyVeryBusyWorkspacesFitBesideAnInstallationThatNeverPauses() => Pumped((pump, clock) =>
+    public void FiftyVeryBusyWorkspacesFitBesideAnInstallationThatNeverPauses() => FiftyWorkspaces(ownLongest: null);
+
+    internal static void FiftyWorkspaces(TimeSpan? ownLongest) => Pumped((pump, clock) =>
     {
         using var run = new Run(clock, enforce: true, perMinute: 20, pacing: "even", sharing: "on");
         var (own, others, sends) = (new List<TimeSpan>(), new List<TimeSpan>(), new List<Task>());
@@ -176,8 +179,7 @@ public sealed class HepsiburadaCatalogShareTests
         Assert.All(sends, send => Assert.True(send.IsCompletedSuccessfully));
         Assert.InRange(MostInAMinute([.. run.Sent.Select(send => send.At)]), 100, 151);
         Assert.InRange(own.Order().ElementAt(own.Count * 95 / 100), TimeSpan.Zero, TimeSpan.FromSeconds(3));
-        // Without the worker's lines (QuotaLines) those who wait race for a token, so a few wait longer; with them the longest wait is 3 s.
-        Assert.InRange(own.Order().ElementAt(own.Count * 99 / 100), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        if (ownLongest is { } longest) Assert.InRange(own.Max(), TimeSpan.Zero, longest);
         Assert.InRange(others.Order().ElementAt(others.Count * 95 / 100), TimeSpan.Zero, TimeSpan.FromSeconds(20));
         Assert.InRange(run.Sent.Max(send => send.At) - Start, TimeSpan.FromMinutes(55), TimeSpan.FromMinutes(63));
     });
@@ -232,6 +234,36 @@ public sealed class HepsiburadaCatalogShareTests
         Assert.InRange(run.Sent.Count(send => send.At >= Start + TimeSpan.FromMinutes(3.5) && send.At < Start + TimeSpan.FromMinutes(4.5)), 140, 151);
     });
 
+    // Sent, and given up without an answer: it may still arrive, so its place stays taken for a minute. One that gives up earlier leaves nothing behind.
+    [Fact]
+    public void ARequestGivenUpKeepsItsPlaceForAMinute() => Pumped((pump, clock) =>
+    {
+        using var run = new Run(clock, enforce: true, perMinute: 40, pacing: "even", sharing: "on") { Blocked = (Start, Start + TimeSpan.FromSeconds(30)) };
+        using var givesUp = new CancellationTokenSource();
+        var given = Enumerable.Range(0, 5).Select(_ => run.SendAsync(Import, Host, giveUp: givesUp.Token)).ToList();
+        clock.Schedule(Start + TimeSpan.FromSeconds(20), givesUp.Cancel);
+        Task? next = null;
+        clock.Schedule(Start + TimeSpan.FromSeconds(31), () => next = run.SendAsync(Import, Host));
+        RunUntil(pump, clock, () => next is { IsCompleted: true }, TimeSpan.FromMinutes(5));
+        Assert.All(given, send => Assert.True(send.IsCanceled));
+        Assert.Equal(Start + TimeSpan.FromSeconds(80), Assert.Single(run.Sent).At);
+    });
+
+    // Answers take ten seconds: twenty jobs of others keep two of the process's places, and the installation's requests one after another find the third.
+    [Fact]
+    public void SlowAnswersToTheOthersLeaveTheInstallationsRequestsAWay() => Pumped((pump, clock) =>
+    {
+        var ends = Start + TimeSpan.FromMinutes(5);
+        using var run = new Run(clock, enforce: true, perMinute: 40, pacing: "even", sharing: "on") { Latency = TimeSpan.FromSeconds(10) };
+        var senders = Enumerable.Range(0, 20).Select(job => SendOneAfterAnotherAsync(run, clock, Others[job % 3], ends)).ToList();
+        var own = new List<TimeSpan>();
+        for (var index = 0; index < 12; index++) clock.Schedule(Start + TimeSpan.FromSeconds(30 + (20 * index)), () => senders.Add(TimedAsync(run, clock, Host, own)));
+        RunUntil(pump, clock, () => clock.GetUtcNow() >= ends && senders.All(sender => sender.IsCompleted), TimeSpan.FromMinutes(15));
+        Assert.Equal(12, own.Count);
+        Assert.InRange(own.Max(), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(11.5));
+        Assert.All(senders, sender => Assert.True(sender.IsCompletedSuccessfully));
+    });
+
     // The shared limiter fails for two seconds while requests wait: they go on with it when it is back, not after places taken meanwhile.
     [Fact]
     public void AShortFailureOfTheSharedLimiterHoldsNobodyBackAfterwards() => Pumped((pump, clock) =>
@@ -269,7 +301,7 @@ public sealed class HepsiburadaCatalogShareTests
     });
 
     // One job: each request after the answer to the one before.
-    private static async Task SendOneAfterAnotherAsync(Run run, TimeProvider clock, Guid workspace, DateTimeOffset ends, int process = 0)
+    internal static async Task SendOneAfterAnotherAsync(Run run, TimeProvider clock, Guid workspace, DateTimeOffset ends, int process = 0)
     {
         while (clock.GetUtcNow() < ends) await run.SendAsync(Import, workspace, process);
     }
@@ -358,7 +390,7 @@ public sealed class HepsiburadaCatalogShareTests
         private bool Lately(string key, TimeSpan time) => run.AskedAt.TryGetValue(key, out var at) && run.Now - at <= time;
     }
 
-    private sealed class Run : HttpMessageHandler, ISharedRateLimiter, ILogger<TenantQuotas>
+    internal sealed class Run : HttpMessageHandler, ISharedRateLimiter, ILogger<TenantQuotas>
     {
         private readonly TimeProvider clock;
         private readonly Buckets buckets;
@@ -368,8 +400,8 @@ public sealed class HepsiburadaCatalogShareTests
         {
             (this.clock, buckets) = (clock, new Buckets(clock));
             clients = [.. Enumerable.Range(0, processes).Select(_ => new HttpMessageInvoker(new HepsiburadaRateLimitHandler(clock, this, null, Options.Create(new HepsiburadaOptions { CatalogPacing = pacing, ProductUpdateQuota = updates }), new Share(enforce, perMinute, clock, this),
-                new Address(this, sharing, clock), places ? new HepsiburadaCatalogPlaces() : null)
-            { InnerHandler = this }, disposeHandler: false))];
+                new Address(this, sharing, clock), places ? new HepsiburadaCatalogPlaces(clock) : null)
+            { InnerHandler = new MarketplaceRedirectHandler(this) }, disposeHandler: false))];
         }
 
         public List<(Guid Workspace, DateTimeOffset At)> Sent { get; } = [];
@@ -379,6 +411,7 @@ public sealed class HepsiburadaCatalogShareTests
         public List<string> Log { get; } = [];
         public bool RefuseNext { get; set; }
         public DateTimeOffset Now => clock.GetUtcNow();
+        private const string MovedTo = "/product/moved";
         // The shared limiter cannot be reached from the first to the second.
         public (DateTimeOffset From, DateTimeOffset To)? Down { get; init; }
 
@@ -387,22 +420,27 @@ public sealed class HepsiburadaCatalogShareTests
         // What is sent meanwhile arrives at its end.
         public (DateTimeOffset From, DateTimeOffset To)? Blocked { get; init; }
 
-        public async Task SendAsync(Uri uri, Guid workspace, int process = 0)
+        // The catalog reads that are answered with a redirect to another address of the catalog.
+        public bool Moves { get; init; }
+
+        public async Task SendAsync(Uri uri, Guid workspace, int process = 0, HttpMethod? method = null, CancellationToken giveUp = default)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+            using var request = new HttpRequestMessage(method ?? HttpMethod.Post, uri);
             Assert.True(HepsiburadaHttpClient.ApplyAuthentication(request, new(new() { TenantId = workspace, PlatformCode = "HEPSIBURADA", Environment = "PRODUCTION", DisplayName = "Mağaza", ExternalStoreId = "1", ApiVersion = "V1.0", Status = "ACTIVE" }, uri, uri, $"store-{workspace:N}", "x")));
-            using var response = await clients[process].SendAsync(request, CancellationToken.None);
+            using var response = await clients[process].SendAsync(request, giveUp);
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.True(request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace));
+            var moved = request.RequestUri!.AbsolutePath == MovedTo;
+            Assert.True(request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace) || moved);
             if (Blocked is { } blocked && Now >= blocked.From && Now < blocked.To) await Task.Delay(blocked.To - Now, clock, cancellationToken);
             Sent.Add((workspace, clock.GetUtcNow()));
             if (Latency > TimeSpan.Zero) await Task.Delay(Latency, clock, cancellationToken);
             if (request.RequestUri == Upload) Updates.Add(clock.GetUtcNow());
             var refused = RefuseNext;
             RefuseNext = false;
+            if (Moves && !moved && request.Method == HttpMethod.Get) return new HttpResponseMessage(System.Net.HttpStatusCode.Redirect) { Headers = { Location = new(MovedTo, UriKind.Relative) } };
             return new HttpResponseMessage(refused ? System.Net.HttpStatusCode.TooManyRequests : System.Net.HttpStatusCode.OK);
         }
 

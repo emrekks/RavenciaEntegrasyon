@@ -74,14 +74,26 @@ public sealed class HepsiburadaRateLimitHandler(
     {
         var onCatalog = sharedLimiter is not null && BucketFor(request.RequestUri)?.Name == CatalogBucket;
         // Before the product update gate and the common bucket: a workspace waiting for its own allowance keeps nobody else waiting.
-        if (onCatalog && share is not null) await WaitShareAsync(sharedLimiter!, share, request, cancellationToken);
+        var ofOther = onCatalog && share is not null && await WaitShareAsync(sharedLimiter!, share, request, cancellationToken);
         using var place = new HepsiburadaCatalogPlaces.Place(places);
+        if (ofOther) await WaitingAsync(QuotaKey(request, CatalogBucket), place.EnterAsOtherAsync(cancellationToken));
         await TakeTokensAsync(request, place, cancellationToken);
-        if (onCatalog) request.Options.Set(MarketplaceRedirectHandler.BeforeHopKey, (next, time) => TakeTokensAsync(next, place, time));
+        // The request before is answered: its place is free, and the next one stands in line without one like any other.
+        request.Options.Set(MarketplaceRedirectHandler.BeforeHopKey, (next, time) =>
+        {
+            place.GiveBack();
+            return TakeTokensAsync(next, place, time);
+        });
         // The circuit's half-open probe is claimed only now that the token is held (G11).
         if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
-        var response = await base.SendAsync(request, cancellationToken);
+        HttpResponseMessage response;
+        try { response = await base.SendAsync(request, cancellationToken); }
+        catch (OperationCanceledException)
+        {
+            place.GiveBackLater();
+            throw;
+        }
         // The test host's refusal says nothing of the real one's quota.
         if (onCatalog && address is { Shares: true } && response.StatusCode == HttpStatusCode.TooManyRequests && request.RequestUri!.Host.StartsWith("mpop.", StringComparison.OrdinalIgnoreCase))
         {
@@ -133,10 +145,10 @@ public sealed class HepsiburadaRateLimitHandler(
         await ReachedAsync(CatalogBucket, async () => await limiter.TryTakeAsync(key, CountOnly.Capacity, CountOnly.TokensPerSecond, timeout.Token), cancellationToken);
     }
 
-    // The tokens a workspace beside the installation's own takes before the common one (HepsiburadaCatalogShare).
-    private async Task WaitShareAsync(ISharedRateLimiter limiter, HepsiburadaCatalogShare shares, HttpRequestMessage request, CancellationToken cancellationToken)
+    // The tokens a workspace beside the installation's own takes before the common one (HepsiburadaCatalogShare); true for such a workspace.
+    private async Task<bool> WaitShareAsync(ISharedRateLimiter limiter, HepsiburadaCatalogShare shares, HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (!request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace)) return;
+        if (!request.Options.TryGetValue(HepsiburadaCatalogShare.WorkspaceKey, out var workspace)) return false;
         var place = await shares.PlaceAsync(workspace, cancellationToken);
         // What the installation's own workspace leaves unused is lent out only while it asks for nothing.
         if (place.IsOwn && address is { Shares: true }) await MarkAsync(limiter, HepsiburadaAddress.OwnAskedKey, cancellationToken);
@@ -161,27 +173,44 @@ public sealed class HepsiburadaRateLimitHandler(
             await ReachedAsync(CatalogBucket, async () => wait = await limiter.TryTakeAsync(key, shape.Capacity, shape.TokensPerSecond, timeout.Token), cancellationToken);
             if (wait > TimeSpan.Zero) shares.TellWouldWait(workspace, key, wait);
         }
+        return buckets.Count > 0;
     }
 
     private async Task WaitCatalogAsync(ISharedRateLimiter limiter, HttpRequestMessage request, HepsiburadaCatalogPlaces.Place place, CancellationToken cancellationToken)
     {
         var key = QuotaKey(request, CatalogBucket);
         var asking = new HepsiburadaCatalogPlaces.Asking(Following(limiter, state => state.Slowed ? SlowCatalogShape : catalogShape), key, place);
-        await WaitOrSpaceAsync(asking, key, catalogShape, CatalogFallbackSpacing, cancellationToken);
-        // Sent by this process's own spacing: the place is still to be taken.
-        await place.HoldAsync(cancellationToken);
+        await WaitOrSpaceAsync(asking, key, catalogShape, CatalogFallbackSpacing, cancellationToken, place);
     }
 
     // The bucket's token; while the shared limiter cannot be reached, this process's next free place of that spacing. No place is reserved:
     // whoever waits asks the limiter again first, so the waiting ends with the failure and one that gave up holds nobody back.
-    private async Task WaitOrSpaceAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) shape, TimeSpan spacing, CancellationToken cancellationToken)
+    private async Task WaitOrSpaceAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) shape, TimeSpan spacing, CancellationToken cancellationToken,
+        HepsiburadaCatalogPlaces.Place? place = null)
     {
         for (var first = true; ; first = false)
         {
             if (await ReachedAsync(CatalogBucket, () => SharedRateLimits.WaitAsync(limiter, key, shape, timeProvider, cancellationToken), cancellationToken, tell: first)) return;
+            // With the way free first: a turn of the spacing that then waited would be sent beside the next one's.
+            if (place is not null) await place.HoldAsync(cancellationToken);
             var wait = SharedRateLimits.TakeLocalSlot(key, spacing, timeProvider.GetUtcNow());
             if (wait <= TimeSpan.Zero) return;
+            place?.GiveBack();
             await WaitFallbackAsync(wait, cancellationToken);
+        }
+    }
+
+    // A wait in this process counts like any other wait for the bucket (the job's token wait and the quota-aware lease see it).
+    private async Task WaitingAsync(string key, Task until)
+    {
+        if (until.IsCompletedSuccessfully) return;
+        var waitStarted = timeProvider.GetTimestamp();
+        var waiter = Jobs.QuotaPressure.Shared.BeginWait(key, timeProvider.GetUtcNow());
+        try { await until; }
+        finally
+        {
+            waiter.End(timeProvider.GetUtcNow());
+            Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(waitStarted));
         }
     }
 
@@ -189,17 +218,7 @@ public sealed class HepsiburadaRateLimitHandler(
     // waiter of a bucket (the job's token wait and the quota-aware lease see it).
     private async Task WaitProductUpdateAsync(ISharedRateLimiter limiter, HttpRequestMessage request, HepsiburadaCatalogPlaces.Place place, CancellationToken cancellationToken)
     {
-        if (!ProductUpdateGate.Wait(0, CancellationToken.None))
-        {
-            var waitStarted = timeProvider.GetTimestamp();
-            var waiter = Jobs.QuotaPressure.Shared.BeginWait(QuotaKey(request, ProductUpdateBucket), timeProvider.GetUtcNow());
-            try { await ProductUpdateGate.WaitAsync(cancellationToken); }
-            finally
-            {
-                waiter.End(timeProvider.GetUtcNow());
-                Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(waitStarted));
-            }
-        }
+        await WaitingAsync(QuotaKey(request, ProductUpdateBucket), ProductUpdateGate.WaitAsync(cancellationToken));
         try
         {
             for (var first = true; !await TakeTokenAsync(limiter, request, ProductUpdateBucket, ProductUpdateShape, cancellationToken, tell: first); first = false)
