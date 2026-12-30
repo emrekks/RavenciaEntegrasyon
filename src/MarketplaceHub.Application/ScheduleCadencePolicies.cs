@@ -329,7 +329,9 @@ public static class SyncCadencePolicy
         return (platform, resourceType) switch
         {
             (PlatformCodes.Trendyol, "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12.", 4, 30),
-            (PlatformCodes.Trendyol, "ORDER_LIFECYCLE" or "ORDER_CARGO_INFO") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
+            // The cargo job itself asks at most every half an hour (TrendyolCargoInfo:IntervalSeconds).
+            (PlatformCodes.Trendyol, "ORDER_CARGO_INFO") => new(1800, 21_600, "Açık paketler 50'lik gruplarla okunur; tur en sık yarım saatte bir sorar."),
+            (PlatformCodes.Trendyol, "ORDER_LIFECYCLE") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_RECOVERY") => new(900, 21_600, "Sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_INVOICE_RECONCILIATION") => new(900, 21_600, "Bir tur sipariş kotasını dakikalarca kullanır; daha sık çalışırsa yeni sipariş okumalarını geciktirir."),
             (PlatformCodes.Trendyol, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT") => new(1800, 21_600, "Son günü baştan okur; sipariş kotasının arka plan payını kullanır."),

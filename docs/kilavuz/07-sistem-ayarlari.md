@@ -453,7 +453,8 @@ _Son doğrulama: 9 Aralık 2026._
     (Küçük günde bir, Orta 4 saatte bir, Büyük 2 saatte bir). Tek istisna Yayın Kontrolü'dür: her pakette her gece. Hızlar Küçük, Orta ve Büyük sırasıyla: Yeni Siparişler 8, 5 ve 3 dk; Sorular 15, 10 ve 5 dk;
     İadeler 25, 20 ve 15 dk; Açık Siparişler Hepsiburada ve Pazarama'da 15, 10 ve 5 dk, PTT AVM'de 30, 20 ve 20 dk, Trendyol ve Shopify'da 1 saat; sipariş geçmişi, kargo bilgisi ve son 24 saatin sipariş kontrolü 1 saat;
     açık iadeler ve son 24 saatin iade kontrolü 2, 1,5 ve 1 saat; son 90 günün kontrolü 3, 2 ve 2 günde bir (Shopify'da hep 3); fatura durumu 1 saat, 45 ve 30 dk (Shopify'da hep 6 saat); hakediş ve masraf 12, 12 ve 8 saat;
-    kategori listeleri 3 günde bir. Bildirimi sağlıklı mağazada yeni sipariş okuması yalnız güvenlik ağıdır, 8 dakikadan sık olmaz; bildirimi olmayan mağazada (N11, Pazarama, PTT AVM) satılan ürünün stoğu öteki
+    kategori listeleri 3 günde bir, Trendyol ve Pazarama'nın marka listesi 9 günde bir. Hepsiburada ve N11'de cevap bekleyen sorular iki turda bir okunur (bir tur bütün listelere yetmez), soru gelmeyen mağazada Büyük
+    pakette de sorular 10 dakikada bir okunur. Bildirimi sağlıklı mağazada yeni sipariş okuması yalnız güvenlik ağıdır, 8 dakikadan sık olmaz; bildirimi olmayan mağazada (N11, Pazarama, PTT AVM) satılan ürünün stoğu öteki
     mağazalarda bu aralık kadar geç düşebilir. Paketin yazmadığı okuma uygulama varsayılanıyla çalışır. Pazaryerinin izin verdiği aralığın dışı kaydedilmez
     (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Kaydedince paketteki bütün çalışma alanlarının mağazalarına yazılır, çalışan iş kesilmez; yeni bağlanan mağaza da bu hızla başlar. Firmanın kapattığı kontrol açılmaz, yalnız
     yeniden açılınca kullanacağı sıklık değişir. Gün içi turlar yalnız farkı gönderir. PTT AVM'de kontrol her pakette günde birdir. Kurulumun kendi çalışma alanının hızlarına hiçbiri dokunmaz.

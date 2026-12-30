@@ -2,7 +2,7 @@ Kategori: Ayarlar ve Güvenlik
 Tür: İyileştirme
 Başlık: Öteki Firmaların Okuma Hızları Pakete Göre
 
-Bütün okumaların sıklığı artık firmanın paketinden gelir; kendi mağazaların değişmez.
+Bütün okumaların sıklığı artık firmanın paketinden gelir; kendi mağazalarının süreleri aynı.
 Müşteri soruları uzun süren listelerin arkasında beklemez.
 
 Ayrıntı:

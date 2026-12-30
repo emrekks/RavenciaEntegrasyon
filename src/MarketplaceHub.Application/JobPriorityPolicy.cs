@@ -86,6 +86,12 @@ public static class JobPriorityPolicy
         _ => StockSendTier.PriceOrIncrease
     };
 
+    // A scheduled read's priority. Another workspace's question read is short work (the "acil" lane): its package leaves one place for its
+    // long jobs, and behind a brand list read for an hour its customers' questions waited that hour (30 Dec 2026). The installation's own
+    // has no such limit, so its question reads stay with the background reads and never go before a return.
+    public static int ForScheduled(string jobType, bool otherWorkspace) =>
+        otherWorkspace && jobType == MarketplaceJobTypes.QuestionSync ? Interactive : For(jobType, userInitiated: false);
+
     public static int For(string jobType, bool userInitiated) => jobType switch
     {
         // A background sweep (deadlines, adjustments, delivery recovery): it must not share the first-import slot
@@ -105,9 +111,7 @@ public static class JobPriorityPolicy
         // never held for its quota nor spread at startup.
         MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate => Default,
 
-        // A customer waits for the answer: the question read takes a second or two, so it runs beside the store's long reads
-        // and does not wait for them (30 Dec 2026: a workspace's one long place read a brand list for an hour).
-        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction or MarketplaceJobTypes.QuestionSync => Interactive,
+        MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction or MarketplaceJobTypes.ReturnBulkAction => Interactive,
 
         MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync =>
             userInitiated

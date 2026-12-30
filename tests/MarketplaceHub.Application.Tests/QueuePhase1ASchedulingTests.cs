@@ -38,9 +38,9 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.InRange(local, TimeSpan.FromHours(6), TimeSpan.FromHours(10));
 
         // Due once per slot; yesterday's read (a few minutes after yesterday's slot) is stale at today's slot.
-        Assert.True(ReferenceReadSchedulePolicy.IsDue(null, slot, 86_400, slot));
-        Assert.True(ReferenceReadSchedulePolicy.IsDue(slot.AddDays(-1).AddMinutes(1), slot, 86_400, slot.AddSeconds(1)));
-        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddSeconds(1), slot, 86_400, slot.AddMinutes(1)));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(null, slot, 86_400));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(slot.AddDays(-1).AddMinutes(1), slot, 86_400));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddSeconds(1), slot, 86_400));
         var fetched = new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = slot.AddDays(-1).AddMinutes(3), ["BRANDS"] = slot.AddHours(-2) };
         Assert.Equal(["CATEGORIES"], ReferenceReadSchedulePolicy.StaleResources(["CATEGORIES", "BRANDS"], fetched, slot, 86_400));
         // Scan 4 Dec 2026 (B9): the brand list is read at one slot a week, the category tree at every slot.
@@ -63,14 +63,14 @@ public sealed class QueuePhase1ASchedulingTests
         foreach (var urgent in new[]
                  {
                      MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.PttAvmOrderSync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.PazaramaOrderStatusSync,
-                     MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.QuestionSync,
+                     MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ReturnSync,
                      InvoicingJobTypes.InvoiceDueScan, InvoicingJobTypes.InvoiceSubmit, MarketplaceJobTypes.StockReconciliation, MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.ProductUpdate
                  })
             Assert.False(Spreads(urgent), urgent);
-        foreach (var background in new[] { MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.ReturnReconciliation, MarketplaceJobTypes.ListingVerify })
+        foreach (var background in new[] { MarketplaceJobTypes.QuestionSync, MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.ReturnReconciliation, MarketplaceJobTypes.ListingVerify })
             Assert.True(Spreads(background), background);
-        var delay = StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.TrendyolFinanceSync, 180);
-        Assert.Equal(delay, StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.TrendyolFinanceSync, 180));
+        var delay = StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.QuestionSync, 180);
+        Assert.Equal(delay, StartupSpreadPolicy.Delay(A, MarketplaceJobTypes.QuestionSync, 180));
         Assert.InRange(delay, TimeSpan.Zero, TimeSpan.FromSeconds(179));
     }
 
@@ -204,6 +204,25 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         await legacyTransaction.RollbackAsync();
     }
 
+    // Another workspace's question read is short work, so its one long job does not hold it; the installation's own stays as it was.
+    [PostgreSqlTheory]
+    [InlineData(true, JobPriorityPolicy.Default)]
+    [InlineData(false, JobPriorityPolicy.Interactive)]
+    public async Task Another_workspaces_questions_are_queued_as_short_work(bool installationsOwn, int priority)
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, _) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        var (otherId, _) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        await HostMarker.SetAsync(db, installationsOwn ? tenantId : otherId);
+        await new ScheduledJobProducer(db, new FixedClock(Base), Defaults()).EnqueueDueAsync(CancellationToken.None);
+        var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
+        Assert.Equal(priority, jobs.Single(job => job.JobType == MarketplaceJobTypes.QuestionSync).Priority);
+        Assert.All(jobs.Where(job => job.JobType != MarketplaceJobTypes.QuestionSync), job => Assert.Equal(JobPriorityPolicy.For(job.JobType, userInitiated: false), job.Priority));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task Item2_the_startup_pass_spreads_background_reads_and_starts_order_reads_at_once()
     {
@@ -217,7 +236,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(Base, At(MarketplaceJobTypes.OrderSync));
         Assert.Equal(Base, At(MarketplaceJobTypes.ReturnSync));
         Assert.Equal(Base, At(MarketplaceJobTypes.OrderInvoiceReconciliation));
-        Assert.Equal(Base, At(MarketplaceJobTypes.QuestionSync));
+        Assert.Equal(Base + StartupSpreadPolicy.Delay(ids[0], MarketplaceJobTypes.QuestionSync, 180), At(MarketplaceJobTypes.QuestionSync));
         Assert.Equal(Base + StartupSpreadPolicy.Delay(ids[0], MarketplaceJobTypes.TrendyolFinanceSync, 180), At(MarketplaceJobTypes.TrendyolFinanceSync));
         Assert.Contains(jobs, job => job.AvailableAt > Base);
         Assert.All(jobs, job => Assert.InRange(job.AvailableAt, Base, Base.AddSeconds(180)));
