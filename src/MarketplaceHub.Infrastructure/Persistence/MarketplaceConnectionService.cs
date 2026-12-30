@@ -236,14 +236,26 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             });
         }
         else if (connection.PlatformCode == PlatformCodes.Pazarama)
-            connection.SettingsJson = JsonSerializer.Serialize(pazaramaSettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pazaramaSettings.InvoiceCreationEnabled,
-                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pazaramaSettings.InvoiceTrackingEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(pazaramaSettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pazaramaSettings.InvoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pazaramaSettings.InvoiceTrackingEnabled
+            });
         else if (connection.PlatformCode == PlatformCodes.PttAvm)
-            connection.SettingsJson = JsonSerializer.Serialize(pttAvmSettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pttAvmSettings.InvoiceCreationEnabled,
-                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pttAvmSettings.InvoiceTrackingEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(pttAvmSettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pttAvmSettings.InvoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pttAvmSettings.InvoiceTrackingEnabled
+            });
         else if (connection.PlatformCode == PlatformCodes.Shopify)
-            connection.SettingsJson = JsonSerializer.Serialize(shopifySettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
-                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? shopifySettings.InvoiceTrackingEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(shopifySettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? shopifySettings.InvoiceTrackingEnabled
+            });
         else
             connection.SettingsJson = JsonSerializer.Serialize((shopifySettings ?? new(false)) with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled });
 
