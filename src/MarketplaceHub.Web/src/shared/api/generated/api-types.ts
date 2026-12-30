@@ -4728,6 +4728,7 @@ export type PublicationAttributeHistoryView = {
   heldFieldIds: string[]
   basis: string
   readAt?: null | string
+  ownWebColors?: null | string[]
 }
 
 export type PublicationGap = {

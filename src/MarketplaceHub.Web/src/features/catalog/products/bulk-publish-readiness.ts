@@ -1,7 +1,16 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi, loadAllPages } from '../../../shared/api'
-import { blockLeftOutWhenAdding, fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeIssues, type PublicationAttributeSelection, type PublicationValueMappingFix } from '../publication-attribute-readiness'
+import {
+  blockLeftOutWhenAdding,
+  fixableValueMappings,
+  lacksWebColorMatch,
+  withoutOwnWebColors,
+  type PublicationAttributeIssue,
+  type PublicationAttributeIssues,
+  type PublicationAttributeSelection,
+  type PublicationValueMappingFix
+} from '../publication-attribute-readiness'
 import { isPublicationLive, isPublicationStatusPending } from '../publication-status'
 import {
   connectionCapabilitiesQueryKey,
@@ -222,19 +231,21 @@ async function readRecordOnConnection(client: QueryClient, record: CheckedRecord
   // As the editor's card: every store needs its category mapping (Shopify its product type), nothing is checked without a category.
   if (categoryId && !mappingError) {
     try {
-      // Adding to a card already there: its send history decides which left-out values may be held (the editor card's query).
-      const history = addsToListing ? (await client.query({
+      const read = await client.query({
+        queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes),
+        queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName),
+        staleTime: 15_000,
+        retry: false
+      })
+      // Adding to a card already there: its send history decides which left-out values may be held (the editor card's query), and
+      // which colours go with the store's own Web Color.
+      const history = addsToListing || lacksWebColorMatch(read) ? (await client.query({
         queryKey: queryKeys.publicationStatus(product.id, connection.id),
         queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsByIdPublicationStatusByConnectionId'>>(`/products/${product.id}/publication-status/${connection.id}`, { cache: 'no-store', signal }),
         staleTime: 15_000,
         retry: false
       }).catch(() => null))?.attributeHistory : null
-      mapping = blockLeftOutWhenAdding(await client.query({
-        queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes),
-        queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName),
-        staleTime: 15_000,
-        retry: false
-      }), addsToListing, history)
+      mapping = withoutOwnWebColors(blockLeftOutWhenAdding(read, addsToListing, history), history)
     } catch (reason) {
       mappingError = reason
       if (isAttributeListFetching(reason)) run.missingLists.set(place, reason)
