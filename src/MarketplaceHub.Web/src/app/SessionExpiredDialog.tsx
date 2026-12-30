@@ -1,19 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, ApiRequestError, backgroundPollHeaders, type Me } from '../shared/api'
+import { api, ApiRequestError, type Me } from '../shared/api'
 import type { ApiAnswer } from '../shared/api/api-answer'
-import { queryKeys } from '../shared/api/query-keys'
 import { focusOnMount } from '../shared/focus'
 import { readStoredItem } from '../shared/local-storage'
 import { offerSignInPassword } from '../shared/save-password'
 import { signOut } from '../shared/sign-out'
-import { onSessionChange, supportEndedCode } from '../shared/support-view'
-import { endSupport } from '../shared/support-leave'
-import { leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
-import { RrModal } from '../shared/ui/rr-modal'
+import { leaveForAnotherAccount } from '../shared/query-snapshot'
+import type { RrModal } from '../shared/ui/rr-modal'
 import { noWorkspaceMessage } from './no-workspace'
+import { resumeSession } from './resume-session'
 import { SignInError } from './SignInError'
-import './session-expired.css'
 
 // Scan 25 Nov 2026 (D-7): the session ended while the panel was open (idle timeout, revoked elsewhere). The workspace
 // stays where it is, behind this window: a half-filled form, an open editor and the lists keep what they hold in memory.
@@ -40,11 +37,8 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery
 
 // elsewhere: the session did not end, another tab of this browser signed in as someone else or into another workspace. Nothing of this
 // page can be saved there; signing in again as this person takes the browser back, the other button opens the account that is signed in.
-// A name in elsewhere: he opened that firm's panel in another tab (support view). There is nothing to sign in to: the window asks now and
-// then who is signed in, and the page goes on by itself once he has returned.
-const lookEveryMs = 10_000
-
-export function SessionExpiredDialog({ me, elsewhere: opened = false, onResumed }: { me: Me; elsewhere?: boolean | string; onResumed: () => void }) {
+// Window: the shell's own RrModal, handed over because a second importer would split the code of the first visit into one more file.
+export function SessionExpiredDialog({ Window, me, elsewhere = false, onResumed }: { Window: typeof RrModal; me: Me; elsewhere?: boolean; onResumed: () => void }) {
   const client = useQueryClient()
   const [step, setStep] = useState<'password' | 'code'>('password')
   // The phone is not always at hand: a recovery code opens the session here too, as on the sign-in screen (39-5).
@@ -52,37 +46,6 @@ export function SessionExpiredDialog({ me, elsewhere: opened = false, onResumed 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  const [openFirm, setOpenFirm] = useState<string | null>(typeof opened === 'string' ? opened : null)
-  const firm = openFirm
-  const elsewhere = Boolean(opened) || firm !== null
-  const waitsForReturn = useRef(elsewhere)
-  waitsForReturn.current = elsewhere
-
-  // Sent as a background poll: a page that waits keeps nobody's session alive. The first look only names the firm; a page the server has
-  // just refused goes on at a later one.
-  const supportEndAsked = useRef(false)
-  const look = useEffectEvent(async (first: boolean) => {
-    if (busy || leaving) return
-    try {
-      const current = await api<Me>('/me', { headers: backgroundPollHeaders })
-      setOpenFirm(current.support?.tenantName ?? null)
-      if (!first && current.state === 'ACTIVE' && sessionResumeResult(me, current) === 'resumed') await resume(current)
-    } catch (reason) {
-      // The firm's panel was closed without the way back: his own session is asked for once.
-      if (!(reason instanceof ApiRequestError) || reason.code !== supportEndedCode || supportEndAsked.current) return
-      supportEndAsked.current = true
-      if (await endSupport().catch(() => false)) await look(false)
-    }
-  })
-  useEffect(() => {
-    void look(true)
-    const again = () => { if (document.visibilityState === 'visible') void look(false) }
-    const timer = window.setInterval(() => { if (waitsForReturn.current) again() }, lookEveryMs)
-    const stop = onSessionChange(() => void look(false))
-    window.addEventListener('focus', again)
-    document.addEventListener('visibilitychange', again)
-    return () => { window.clearInterval(timer); stop(); window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
-  }, [])
 
   async function finish() {
     const current = await api<Me>('/me')
@@ -92,18 +55,7 @@ export function SessionExpiredDialog({ me, elsewhere: opened = false, onResumed 
       leaveForAnotherAccount()
       return
     }
-    await resume(current)
-  }
-
-  async function resume(current: Me) {
-    // An older question still on its way may name the account that was open before.
-    await client.cancelQueries({ queryKey: queryKeys.me() })
-    client.setQueryData(queryKeys.me(), current)
-    // The reload snapshot is written again for this session (it stopped when the session ended).
-    resumeQuerySnapshot(client, current.tenantId, current.id)
-    onResumed()
-    // The screens read what the server holds again; a write that failed is not sent again by itself.
-    void client.invalidateQueries({ predicate: query => query.queryKey[0] !== 'me', refetchType: 'active' })
+    await resumeSession(client, current, onResumed)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -132,12 +84,7 @@ export function SessionExpiredDialog({ me, elsewhere: opened = false, onResumed 
     window.setTimeout(() => setLeaving(false), 2_000)
   }
 
-  if (firm) return <RrModal title={`${firm} Paneli Açık`} crumb="Admin Paneli" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
-    foot={<><span className="rr-note" /><button type="button" className="rr-btn rr-primary" disabled={leaving} onClick={() => void leave()}>Yenile</button></>}>
-    <div className="rv-session-expired-form"><p id="session-expired-text">Bu tarayıcıda {firm} firmasının paneli açık. Kendi panelin, firmanın panelinden dönünce burada devam eder.</p>
-      <p>Yenile, firmanın panelini bu sekmede de açar.</p></div>
-  </RrModal>
-  return <RrModal title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false}
+  return <Window title={elsewhere ? 'Başka Hesap Açıldı' : 'Oturum Doldu'} crumb="Güvenli Erişim" size="sm" locked closeButton={false}
     role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
     foot={
       <>
@@ -164,5 +111,5 @@ export function SessionExpiredDialog({ me, elsewhere: opened = false, onResumed 
         </>}
       {error && <em className="rr-err" role="alert"><SignInError text={error} /></em>}
     </form>
-  </RrModal>
+  </Window>
 }

@@ -44,7 +44,7 @@ beforeEach(() => {
     }
     if (path === '/auth/sessions') return answer([])
     if (path === '/settings/appearance') return answer({ settings: {}, version: 1 })
-    if (path === '/platform/tenants') return answer({ total: 3, open: 3, closed: 0, failing: 0, openingEnabled: true, deletionEnabled: true, items: [], room: { full: false, measures: [] } })
+    if (path === '/platform/tenants') return answer({ total: 3, open: 3, closed: 0, failing: 0, openingEnabled: true, deletionEnabled: true, supportEnabled: true, items: [], room: { full: false, measures: [] } })
     return answer({ metrics: {}, items: [], totalCount: 0 })
   }))
 })

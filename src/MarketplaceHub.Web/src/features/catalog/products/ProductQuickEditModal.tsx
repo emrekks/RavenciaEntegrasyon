@@ -207,8 +207,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   useUnsavedChangesGuard(unsaved)
   useEffect(() => { if (!unsaved) setConfirmClose(false) }, [unsaved])
   const clearRowError = (key: string) => setRowErrors(current => { if (!(key in current)) return current; const next = { ...current }; delete next[key]; return next })
-  const contextProduct = products[0]
-  const contextTitle = contextProduct?.title || 'Toplu düzenleme'
+  const contextProduct = products[0]; const contextTitle = contextProduct?.title || 'Toplu düzenleme'
   const contextModelCode = contextProduct ? contextProduct.modelCode || contextProduct.variants.find(variant => variant.modelCode)?.modelCode || '—' : null
   // A price cell's loaded texts from the stored prices as read now (after a refresh, the fresh ones).
   const freshPriceTexts = (item: typeof variants[number], columnId: string): PriceDraft => offerPriceTexts(item.variant, columnId, followDrafts.get(columnId)?.value, quickInlinePrices(columnId, item.variant, item.product))
@@ -608,7 +607,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const crumbText = !draft && mode === 'stock' ? 'Hızlı Stok Güncelleme' : 'Toplu Düzenleme'; const modelText = contextModelCode ? `Model Kodu: ${contextModelCode}` : undefined
   const headImage = contextProduct?.primaryImageUrl || contextProduct?.mediaUrls?.[0] || null
   return <RrModal head={headImage ? <QuickEditHead image={headImage} crumb={crumbText} title={contextTitle} model={modelText} onEnlarge={() => setPreviewOpen(true)} /> : undefined} crumb={crumbText} title={contextTitle} desc={modelText} size="xl" modalClass={`rr-qe-modal rr-qe-fullscreen${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={onPhoneScreen() ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
-    ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button data-write type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={applying || !targetIds.length} aria-busy={applying || undefined}>{applying ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
+    ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button>
+      <button data-write type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={applying || !targetIds.length} aria-busy={applying || undefined}>{applying ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
     : <DraftSaveBar variant="foot" hint={applyHint(activeSelection.length, sortedVariants.length)} count={draftCount} busy={saving} invalid={firstDraftError} kind={saveKind} facts={saveFacts} warnings={jumpLines} notice={costDrafts.count === draftCount ? 'Pazaryerine bir şey gönderilmez.' : autoSendNote} result={notice ? { text: quickEditTone(notice) === 'ok' ? notice.slice(0, -1) : notice, tone: quickEditTone(notice) } : undefined} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); costDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onClose={onClose} />}>
     {previewOpen && headImage && <Suspense fallback={null}><ImageLightboxModal image={{ url: headImage, title: contextTitle, modelCode: contextModelCode || null }} onClose={() => setPreviewOpen(false)} /></Suspense>}
     {confirmClose && unsaved && <DraftLeaveDialog count={draft ? undefined : draftCount} onStay={() => setConfirmClose(false)} onLeave={onClose} />}

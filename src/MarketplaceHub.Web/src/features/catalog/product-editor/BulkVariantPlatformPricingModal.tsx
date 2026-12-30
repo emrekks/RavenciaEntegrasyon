@@ -167,7 +167,8 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
             </div>
           </section>
         </div>
-        <footer>{saveError && <p className="product-field-error variant-platform-pricing-error" role="alert">{saveError.message}</p>}<button data-write type="button" onClick={save} disabled={saving || !dirtyMatrixDraftKeys.length || !platforms.some(platform => platform.connectionId)}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button><button type="button" className="secondary" onClick={() => void close()} disabled={saving}>Vazgeç</button></footer>
+        <footer>{saveError && <p className="product-field-error variant-platform-pricing-error" role="alert">{saveError.message}</p>}<button data-write type="button" onClick={save} disabled={saving || !dirtyMatrixDraftKeys.length || !platforms.some(platform => platform.connectionId)}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+          <button type="button" className="secondary" onClick={() => void close()} disabled={saving}>Vazgeç</button></footer>
       </DialogSurface>
     </div>
     {askDialog}

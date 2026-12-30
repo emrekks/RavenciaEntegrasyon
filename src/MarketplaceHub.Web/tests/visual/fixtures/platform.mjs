@@ -75,7 +75,7 @@ const notices = [
 export const platform = [
   ['GET /platform/notifications', notices],
   ['POST ^/platform/notifications/(read|unread|dismiss)$', { updated: 1 }],
-  ['GET /platform/tenants', { total: 4, open: 3, closed: 1, failing: 1, openingEnabled: true, deletionEnabled: true, room, items }],
+  ['GET /platform/tenants', { total: 4, open: 3, closed: 1, failing: 1, openingEnabled: true, deletionEnabled: true, supportEnabled: true, room, items }],
   ['GET /platform/contact', { text: 'destek@example.com', version: 1 }],
   ['GET /auth/contact', { text: 'destek@example.com' }],
   ['GET /platform/packages', { items: packages, cadenceRules }],

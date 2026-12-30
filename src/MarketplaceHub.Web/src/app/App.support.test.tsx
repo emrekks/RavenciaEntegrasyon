@@ -23,7 +23,7 @@ const server = { me: { status: 200, body: inFirm } as Reply, end: { status: 204 
 const ends = () => server.calls.filter(call => call === 'POST /api/v1/auth/support/end').length
 
 const reply = ({ status, body }: Reply) => new Response(status === 204 ? null : JSON.stringify(body ?? {}), { status, headers: { 'Content-Type': 'application/json' } })
-beforeAll(async () => { await Promise.all([import('./SupportStrip'), import('./AuthScreens'), import('../features/platform/PlatformPage')]) }, 60_000)
+beforeAll(async () => { await Promise.all([import('./SupportStrip'), import('./SessionElsewhere'), import('./AuthScreens'), import('../features/platform/PlatformPage')]) }, 60_000)
 beforeEach(() => {
   own.loaded = 0
   Object.assign(server, { me: { status: 200, body: inFirm }, end: { status: 204 }, afterEnd: { status: 200, body: his }, orders: { status: 200, body: {} }, calls: [] })

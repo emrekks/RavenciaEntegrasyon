@@ -125,7 +125,8 @@ function ReturnLabelPreview({ item, lines, onClose }: { item: ReturnClaim; lines
   const { print, printNotice } = usePrint()
   // The window stays open when printing did not start (a blocked popup, the app without a printer): it holds the notice.
   const printLabel = async () => { if (await print(() => printHtml(returnLabelHtml(item, lines)))) onClose() }
-  return <RrModal crumb="Yazdırma Önizlemesi" title="İade Etiketi Yazdır" desc={displayOrderNumber(item.orderNumber)} hint={isNativeApp() ? 'Yazdırma ekranı açılır.' : 'Etiket yeni pencerede açılır ve yazdırma başlar.'} size="md" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button data-write type="button" className="rr-btn rr-primary" onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button></>}>
+  return <RrModal crumb="Yazdırma Önizlemesi" title="İade Etiketi Yazdır" desc={displayOrderNumber(item.orderNumber)} hint={isNativeApp() ? 'Yazdırma ekranı açılır.' : 'Etiket yeni pencerede açılır ve yazdırma başlar.'} size="md" onClose={onClose} foot={<>
+    <span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button data-write type="button" className="rr-btn rr-primary" onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button></>}>
     {printNotice}
     <div style={{ display: 'grid', placeItems: 'center' }}><div className="rr-rlabel"><div className="rr-hd"><div><small>{label.eyebrow}</small><h4>{label.title}</h4></div><b>{label.status}</b></div><div className="rr-mt">{label.fields.map(([name, value]) => <div key={name}><small>{name}</small><b>{value}</b></div>)}</div><div className="rr-bars" /><div className="rr-no">{label.barcodeValue}</div><ul>{label.products.length ? label.products.map(line => <li key={line.key}>{line.text}</li>) : <li>Ürün Ayrıntısı Yok</li>}</ul></div></div>
   </RrModal>

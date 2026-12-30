@@ -457,7 +457,8 @@ export function QuestionsPage() {
       </div>
       <div className="qi-right">{detail}</div>
     </div>
-    <Modal open={confirmAnswer !== null} title={confirmAnswer?.title ?? ''} description={confirmAnswer?.message} className="qi-confirm-modal" onClose={() => setConfirmAnswer(null)} footer={<><Button variant="secondary" onClick={() => setConfirmAnswer(null)}>Vazgeç</Button><Button data-write onClick={() => { if (confirmAnswer) sendAnswer.mutate({ id: confirmAnswer.id, version: confirmAnswer.version, text: confirmAnswer.text }); setConfirmAnswer(null) }}>Cevabı Gönder</Button></>}>
+    <Modal open={confirmAnswer !== null} title={confirmAnswer?.title ?? ''} description={confirmAnswer?.message} className="qi-confirm-modal" onClose={() => setConfirmAnswer(null)} footer={<><Button variant="secondary" onClick={() => setConfirmAnswer(null)}>Vazgeç</Button>
+      <Button data-write onClick={() => { if (confirmAnswer) sendAnswer.mutate({ id: confirmAnswer.id, version: confirmAnswer.version, text: confirmAnswer.text }); setConfirmAnswer(null) }}>Cevabı Gönder</Button></>}>
       <p className="qi-confirm-text">{confirmAnswer?.text}</p>
     </Modal>
     {templatesOpen && <RrModal title="Hazır Cevaplar" overlayCloses={!templateTitle.trim() && !templateText.trim()} desc={`${templates.data?.length ?? 0} kayıtlı cevap`} hint="Hazır cevaplar tüm pazaryerlerinde ortak kullanılır." size="xl" modalClass="qi-templates-modal" onClose={() => { setTemplatesOpen(false); setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }}>

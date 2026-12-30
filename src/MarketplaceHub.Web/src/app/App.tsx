@@ -25,8 +25,6 @@ import '../shared/components/sticky-action-bar.css'
 import { UserAvatar } from '../shared/components/UserAvatar'
 import { userRoleLabels, type UserRole } from '../features/settings/user-management'
 import { RrModal } from '../shared/ui/rr-modal'
-import { SessionExpiredDialog } from './SessionExpiredDialog'
-import { MfaReminder } from './MfaReminder'
 import { NewBuildNotice } from './NewBuildNotice'
 import { Dashboard, GoogleDriveCallbackPage, SystemSettingsPage, NewProductPage, ProductDetailPage, ProductsPage, PromotionsPage, IntegrationDetailRedirect, IntegrationsPage, MappingPage, OrdersPage, UnreadableOrdersPage, UnreadableReturnsPage, QuestionsPage, ReturnDetailPage, ReturnsPage, ShipmentDetailPage, InvoiceDetailPage, InvoicesPage, JobsPage, ReportsPage } from './route-components'
 import { AdminNoticesPage, PlatformPage } from './route-components'
@@ -71,8 +69,10 @@ import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refr
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
 import { inSupportView, onSessionChange, setSupportView, supportEndedCode } from '../shared/support-view'
-import { endSupport, loadOwnPanel } from '../shared/support-leave'
 import './support-view.css'
+// Of the two lazy parts below: their places among the shell's styles stay as they were.
+import './session-expired.css'
+import './mfa-reminder.css'
 import { dropBootLook, dropReadsOfOthers, forgetSessionHint, hasSessionHint, landingPath, recordReadsFor, rememberBootLook, touchSessionHint, watchPageLayout } from '../shared/boot'
 
 // Loaded ahead when the page is idle (NotificationPanel.preload() below), so the first open does not wait for it. Always drawn as this
@@ -82,6 +82,13 @@ const NotificationPanel = lazyPage(() => import('./NotificationPanel').then(modu
 const AdminNoticePanel = lazyPage(() => import('./AdminNotices').then(module => ({ default: module.AdminNoticePanel })))
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
+// The Oturum Doldu window, loaded ahead when the page is idle (below): it opens at once when the session ends.
+const SessionExpiredDialog = lazyPage(() => import('./SessionExpiredDialog').then(module => ({ default: module.SessionExpiredDialog })))
+// Only an account without an authenticator is reminded of one.
+const MfaReminder = lazyPage(() => import('./MfaReminder').then(module => ({ default: module.MfaReminder })))
+// The way back from a firm's panel, and the other tabs' wait for it (support view).
+const supportLeave = () => import('../shared/support-leave')
+const SessionElsewhere = lazyPage(() => import('./SessionElsewhere').then(module => ({ default: module.SessionElsewhere })))
 // The strip over a firm's panel (support view): loaded for the administrator who looks at one alone.
 const SupportStrip = lazyPage(() => import('./SupportStrip').then(module => ({ default: module.SupportStrip })))
 // The sign-in screens (AuthScreens.tsx) come in their own chunk: a browser with a session never shows them. With no session
@@ -130,7 +137,8 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => held || support ? undefined : withPush(push => push.keepPushCurrent()), [me.tenantId, me.id, held, support])
   // Invitations of other workspaces (API-GUVENLIK-6), read when the workspace opens. "Sonra Karar Ver" hides the window in
   // this tab until sign-out (sessionStorage, cleared by clearPersonalStorage); a new tab or a new sign-in asks again.
-  const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), enabled: !support, staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
+  const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }),
+    enabled: !support, staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
   const invitationsLaterKey = scopedStorageKey('rv-invitations-later')
   const [invitationsClosed, setInvitationsClosed] = useState(() => readSessionItem(invitationsLaterKey) === '1')
   const closeInvitations = () => { writeSessionItem(invitationsLaterKey, '1'); setInvitationsClosed(true) }
@@ -300,7 +308,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => {
     // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
     // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does. Another firm has no such button.
-    const load = () => void NotificationPanel.preload().then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
+    const load = () => void SessionExpiredDialog.preload().then(() => NotificationPanel.preload()).then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
     const timer = window.setTimeout(load, 2000)
     return () => window.clearTimeout(timer)
@@ -428,7 +436,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
       </ErrorBoundary> : null}
       {quickSearchOpen && <RrModal title="Hızlı Arama" size="lg" onClose={() => setQuickSearchOpen(false)}><nav className="rv-command-list" aria-label="Hızlı arama sonuçları">{quickSearchItems.map(itemOption => <Link key={itemOption.to} className="rv-command-item" to={itemOption.to} onClick={() => setQuickSearchOpen(false)}><UiIcon name={itemOption.icon} size={20} /><span><strong>{itemOption.label}</strong><small>{itemOption.description}</small></span><UiIcon name="chevronRight" size={16} /></Link>)}</nav></RrModal>}
       <Drawer open={mobileMenuOpen && !phone} className="rv-mobile-drawer" title={admin ? 'Admin Paneli' : <BrandWordmark className="rv-drawer-logo" />} description={null} onClose={() => setMobileMenuOpen(false)}><nav className="rv-mobile-navigation" aria-label="Mobil ana menü">{navigation}<div className="rv-mobile-nav-foot">{systemEntries.map(entryItem)}{!admin && !support && <button type="button" className="rv-mobile-logout" onClick={() => void signOut()}>{icon('logout')}<span className="nav-label">Oturumu Kapat</span></button>}</div></nav></Drawer>
-      {!support && <MfaReminder me={me} />}
+      {!support && me.twoFactorEnabled === false && <Suspense fallback={null}><MfaReminder me={me} /></Suspense>}
       <ShellPages me={me} />
     </main>
     {/* Phone: the dock, its task bar and the full-screen menu (BottomDock.tsx, bottom-nav.css); the sidebar belongs to wider screens. */}
@@ -504,8 +512,9 @@ export function App() {
     leavingNow.current = true
     setLeaving('going')
     try {
-      if (!ownOpen) await endSupport()
-      loadOwnPanel()
+      const support = await supportLeave()
+      if (!ownOpen) await support.endSupport()
+      support.loadOwnPanel()
     } catch { leavingNow.current = false; setLeaving('failed') }
   }, [])
   // Who is signed in. A support session that is over is ended here once, and his own session read in its place.
@@ -517,16 +526,16 @@ export function App() {
       if (shown?.tenantId && !signal.aborted && !(error instanceof ApiRequestError && error.status < 500)) return shown
       if (shown && isSignedOut(error) && inSupportView()) { void leaveSupport(); return shown }
       if (!(error instanceof ApiRequestError) || error.code !== supportEndedCode) throw error
-      // An open page of his own: the window behind which it waits ends the support session (SessionExpiredDialog).
+      // An open page of his own: the window behind which it waits ends the support session (SessionElsewhere).
       if (shown?.state === 'ACTIVE' && shown.tenantId) { endSession(shown, true); return shown }
-      if (await endSupport()) navigate(adminHome, { replace: true })
+      if (await (await supportLeave()).endSupport()) navigate(adminHome, { replace: true })
       return api<Me>('/me', { signal })
     }
   }
   useEffect(() => {
     // Another tab entered or left a firm's panel, or the back button brought this page from the browser's memory: who is signed in now?
     const look = () => { if (client.getQueryData(queryKeys.me())) void client.refetchQueries({ queryKey: queryKeys.me() }) }
-    const restored = (event: PageTransitionEvent) => { if (!event.persisted) return; if (leavingNow.current) loadOwnPanel(); else look() }
+    const restored = (event: PageTransitionEvent) => { if (!event.persisted) return; if (leavingNow.current) void supportLeave().then(support => support.loadOwnPanel()); else look() }
     const stop = onSessionChange(look)
     window.addEventListener('pageshow', restored)
     return () => { stop(); window.removeEventListener('pageshow', restored) }
@@ -566,7 +575,10 @@ export function App() {
   // The session ended under an open workspace (a request, or the session read itself, heard 401): it stays, with the window.
   const resumeMe = expiredMe ?? (sessionReadSignedOut ? me.data ?? null : null)
   // One tree shape with and without the window, so the workspace (and every form in it) is never mounted afresh.
-  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />{current.support && <Suspense fallback={null}><SupportStrip view={current.support} onLeave={ownOpen => void leaveSupport(ownOpen)} /></Suspense>}{expired && <SessionExpiredDialog me={current} elsewhere={elsewhere} onResumed={resumeWorkspace} />}</>
+  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />
+    {current.support && <Suspense fallback={null}><SupportStrip view={current.support} onLeave={ownOpen => void leaveSupport(ownOpen)} /></Suspense>}
+    {expired && typeof elsewhere !== 'string' && <Suspense fallback={null}><SessionExpiredDialog Window={RrModal} me={current} elsewhere={elsewhere} onResumed={resumeWorkspace} /></Suspense>}
+    {expired && elsewhere && <Suspense fallback={null}><SessionElsewhere Window={RrModal} me={current} opened={elsewhere} onOpened={setElsewhere} onResumed={resumeWorkspace} /></Suspense>}</>
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.

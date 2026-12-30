@@ -164,7 +164,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   const foot = <>
     <span className="rr-note" role="status">{error}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={start.isPending}>Vazgeç</button>
-    <button type="button" className="rr-btn" onClick={() => void exportList()} disabled={!canStart || exporting}><RrIcon name="download" />{exporting ? 'Hazırlanıyor…' : 'Excel’e Aktar'}</button>
+    <button data-write type="button" className="rr-btn" onClick={() => void exportList()} disabled={!canStart || exporting}><RrIcon name="download" />{exporting ? 'Hazırlanıyor…' : 'Excel’e Aktar'}</button>
     <button data-write type="button" className="rr-btn rr-primary" disabled={!canStart || start.isPending} onClick={() => start.mutate()}>{start.isPending ? 'Başlatılıyor…' : confirmLabel}</button>
   </>
   return <RrModal crumb="Veri Eşitleme"

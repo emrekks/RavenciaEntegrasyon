@@ -55,3 +55,12 @@ it('tells the app that the support session is over, from any request', async () 
   expect(handler.mock.calls).toEqual([[false, true], [false, true]])
   release()
 })
+
+it('goes back at the first press although the token of the ended session is refused', async () => {
+  await api('/logout', { method: 'POST' })
+  sent.length = 0
+  const answers = [new Response(JSON.stringify({ code: 'REQUEST_VERIFICATION_FAILED', title: 'x' }), { status: 400 }), new Response(null, { status: 204 })]
+  answer = () => answers.shift()!
+  await api('/support/end', { method: 'POST' })
+  expect(sent).toEqual(['POST /api/v1/auth/support/end', 'GET /api/v1/auth/csrf', 'POST /api/v1/auth/support/end'])
+})

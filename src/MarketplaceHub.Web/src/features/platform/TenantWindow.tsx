@@ -62,11 +62,11 @@ const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename' | 'en
   close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
 }
 
-// canDelete: Platform:TenantDeletionEnabled.
-type Props = { row: TenantRow; canDelete: boolean; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
+// canDelete: Platform:TenantDeletionEnabled; canEnter: the installation lets its administrator look at a firm's panel.
+type Props = { row: TenantRow; canDelete: boolean; canEnter: boolean; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
 
 /** Yönet: how one workspace runs, and what the administrator can do to it. */
-export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Props) {
+export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPassword }: Props) {
   const client = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.platformTenant(row.id), queryFn: ({ signal }) => hubApi<TenantDetail>(`/platform/tenants/${row.id}`, { signal }), retry: false })
   const [step, setStep] = useState<Step | null>(null)
@@ -157,7 +157,7 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
     </form> : <>
       <div className="pt-state"><span className={`ss-tag${state.tone}`}><SettingsGlyph state={state.glyph} />{state.label}</span>
         {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <button type="button" className="ss-btn is-xs" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button>}
-        {!row.own && !isClosed(row.state) && <button type="button" className="ss-btn is-xs is-primary" onClick={() => choose({ kind: 'enter' })}>Paneline Gir</button>}
+        {canEnter && !row.own && !isClosed(row.state) && <button type="button" className="ss-btn is-xs is-primary" onClick={() => choose({ kind: 'enter' })}>Paneline Gir</button>}
         {state.hint && <span className="ss-faint">{state.hint}</span>}{row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
         : <TenantDetailView detail={detail} own={row.own} onReset={(kind, owner) => choose({ kind, owner })} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
