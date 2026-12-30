@@ -258,6 +258,13 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Shopify Kesintisi (%) ve İade Kargosunu Ödeyen. Raporlar Shopify siparişlerinin kârını bunlarla hesaplar (5.3); beşi birlikte
   kaydedilir, yalnız Sahip ve Yönetici değiştirir, değişiklik denetim kaydına yazılır (`StoreOrderCostsService.cs` › `SaveAsync`; ekran
   `OrderCostsPanel.tsx`). Kurulumun kendi mağazası kaydetmedikçe raporların kullandığı tutarları gösterir; başka mağazada alanlar boştur.
+- **Mağaza masraf tutarları** (Trendyol, Hepsiburada, N11, Pazarama, PttAVM): her firma her mağazası için kendi anlaşmasını yazar: komisyon (%),
+  sipariş başına kargo (₺, tek yön), hizmet bedeli (Trendyol, Hepsiburada ve Pazarama'da sipariş başına ₺; N11 ve PttAVM'de satışın %'si) ve iade
+  kargosunu ödeyip ödemediği. Hepsi KDV dahildir ve hepsi isteğe bağlıdır: boş alan panelin tahminidir, yeni firma bütün alanları boş başlar.
+  Pazaryerinin gerçekten kestiği tutar her zaman önce gelir (sıra 5.3'te; `OwnStoreCosts.cs` › `OwnStoreCosts`). Yalnız Sahip ve Yönetici değiştirir,
+  denetim kaydı eski ve yeni tutarı yazar; bir firmanın tutarı başka firmayı etkilemez (`StoreCostFiguresService.cs` › `SaveAsync`; tablo
+  `integration.store_cost_figures`, bağlantı başına bir satır). Uçlar: `GET` ve `PUT /connections/{id}/cost-figures` (cevap panelin kendi tahminini de
+  yazar), `GET /connections/cost-figures` (tutar girilmiş mağazalar). Shopify bağlantısında bu uçlar 404 döner.
 - **Mağaza ve Kimlik**: mağaza bilgileri (yalnız Kayıt Adı / Hepsiburada'da Mağaza Adı değişir) ve kimlik yenileme formu
   ("API Bilgileri" / "Hepsiburada Servis Kimlik Bilgileri" / "Shopify Uygulama Yetkisi") + **Bağlantıyı Test Et**. Kimlik
   yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).

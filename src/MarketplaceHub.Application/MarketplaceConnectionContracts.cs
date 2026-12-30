@@ -28,6 +28,17 @@ public sealed record UpdateConnectionCommand(string DisplayName, string? Environ
 // (the installation's own shop is costed at its built-in figures until then).
 public sealed record StoreOrderCostsView(decimal? Cargo, decimal? CardPercent, decimal? CardFixed, decimal? PlatformPercent, bool PaysReturnCargo, bool Saved, long Version);
 public sealed record StoreOrderCostsCommand(decimal? Cargo, decimal? CardPercent, decimal? CardFixed, decimal? PlatformPercent, bool PaysReturnCargo);
+// The figures a workspace typed for one marketplace store, for its own deal there; null: nothing typed, the panel's estimate (Panel) is used.
+// CommissionRate and ServiceFeeRate in %, Cargo (one way) and ServiceFee in ₺ per order, all VAT included; a store has either ServiceFee or
+// ServiceFeeRate, as its marketplace charges. PaysReturnCargo false: a return's cargo costs the shop nothing. Version 0: nothing saved yet.
+public sealed record StoreCostFiguresView(decimal? CommissionRate, decimal? Cargo, decimal? ServiceFee, decimal? ServiceFeeRate, bool? PaysReturnCargo, StoreCostEstimatesView Panel, long Version);
+// CommissionRate: the store's average over its recent order lines (null: no line carries one). Cargo: a Trendyol store's amount, learned from its
+// cargo invoices (CargoLearned) or the starting one; null on a marketplace whose cargo goes by the parcel's desi and carrier.
+public sealed record StoreCostEstimatesView(decimal? CommissionRate, decimal? Cargo, bool CargoLearned, decimal? ServiceFee, decimal? ServiceFeeRate);
+public sealed record StoreCostFiguresCommand(decimal? CommissionRate, decimal? Cargo, decimal? ServiceFee, decimal? ServiceFeeRate, bool? PaysReturnCargo);
+// The stores with something typed, for the price calculator.
+public sealed record StoreCostFiguresListView(IReadOnlyList<StoreCostFiguresItemView> Items);
+public sealed record StoreCostFiguresItemView(Guid ConnectionId, string PlatformCode, decimal? CommissionRate, decimal? Cargo, decimal? ServiceFee, decimal? ServiceFeeRate);
 public sealed record CredentialCommand(
     string? ApiKey,
     string? ApiSecret,

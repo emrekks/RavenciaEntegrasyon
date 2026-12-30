@@ -111,6 +111,19 @@ public static partial class MarketplaceEndpoints
             if (!TryIfMatch(http, out var version, out var failure)) return failure!;
             return WithEtag(http, await costs.SaveAsync(tenant.TenantId, tenant.UserId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version);
         }).RequireGate(ApiGate.Elevated).Idempotent("sets the store's order costs to the values sent").Produces<StoreOrderCostsView>().IfMatch();
+        // Mağaza Masrafları: the commission, cargo and service fee a workspace typed for its own deal with a marketplace; every costing takes them from here.
+        api.MapGet("/connections/cost-figures", async (HttpContext http, StoreCostFiguresService figures) => Tenant(http) is { } tenant
+            ? Results.Ok(await figures.ListAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<StoreCostFiguresListView>();
+        api.MapGet("/connections/{id:guid}/cost-figures", async (Guid id, HttpContext http, StoreCostFiguresService figures) => Tenant(http) is { } tenant
+            ? WithEtag(http, await figures.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<StoreCostFiguresView>();
+        api.MapPut("/connections/{id:guid}/cost-figures", async (Guid id, StoreCostFiguresCommand command, HttpContext http, StoreCostFiguresService figures) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            // Without If-Match the page saw nothing saved yet; the service refuses it once something is.
+            var expected = OptionalIfMatch(http, out var malformed);
+            if (malformed is not null) return malformed;
+            return WithEtag(http, await figures.SaveAsync(tenant.TenantId, tenant.UserId, id, expected, command, http.TraceIdentifier, http.RequestAborted), x => x.Version);
+        }).RequireGate(ApiGate.Elevated).Idempotent("sets the store's cost figures to the values sent").Produces<StoreCostFiguresView>().IfMatch(required: false);
         api.MapPut("/connections/{id:guid}/active", SetConnectionActiveAsync).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {

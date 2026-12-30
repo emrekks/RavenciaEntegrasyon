@@ -6240,6 +6240,45 @@ export type StockSetCommand = {
   relative?: boolean
 }
 
+export type StoreCostEstimatesView = {
+  commissionRate?: null | number
+  cargo?: null | number
+  cargoLearned: boolean
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+}
+
+export type StoreCostFiguresCommand = {
+  commissionRate?: null | number | string
+  cargo?: null | number | string
+  serviceFee?: null | number | string
+  serviceFeeRate?: null | number | string
+  paysReturnCargo?: null | boolean
+}
+
+export type StoreCostFiguresItemView = {
+  connectionId: string
+  platformCode: string
+  commissionRate?: null | number
+  cargo?: null | number
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+}
+
+export type StoreCostFiguresListView = {
+  items: StoreCostFiguresItemView[]
+}
+
+export type StoreCostFiguresView = {
+  commissionRate?: null | number
+  cargo?: null | number
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+  paysReturnCargo?: null | boolean
+  panel: StoreCostEstimatesView
+  version: number
+}
+
 export type StoreOrderCostsCommand = {
   cargo?: null | number | string
   cardPercent?: null | number | string
@@ -7622,6 +7661,19 @@ export interface ApiOperations {
     response: CapabilityView[]
     errorStatus: 400 | 401 | 404 | 429 | 500
   }
+  getConnectionsByIdCostFigures: {
+    method: "GET"
+    path: "/api/v1/connections/{id}/cost-figures"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: StoreCostFiguresView
+    errorStatus: 400 | 401 | 404 | 429 | 500
+  }
   getConnectionsByIdFullReset: {
     method: "GET"
     path: "/api/v1/connections/{id}/full-reset"
@@ -7712,6 +7764,17 @@ export interface ApiOperations {
     status: 200
     response: WritePermissionView
     errorStatus: 400 | 401 | 404 | 429 | 500
+  }
+  getConnectionsCostFigures: {
+    method: "GET"
+    path: "/api/v1/connections/cost-figures"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: StoreCostFiguresListView
+    errorStatus: 400 | 401 | 429 | 500
   }
   getConnectionsFullStockReconcile: {
     method: "GET"
@@ -13509,6 +13572,26 @@ export interface ApiOperations {
     body: ActiveCommand
     status: 200
     response: ConnectionView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putConnectionsByIdCostFigures: {
+    method: "PUT"
+    path: "/api/v1/connections/{id}/cost-figures"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}"); without it the write does not check the version, unless the service requires one once a value is stored. */
+      "If-Match"?: string
+    }
+    body: StoreCostFiguresCommand
+    status: 200
+    response: StoreCostFiguresView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putConnectionsByIdCredential: {
