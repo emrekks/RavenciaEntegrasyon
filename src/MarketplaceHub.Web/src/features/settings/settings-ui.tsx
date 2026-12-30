@@ -243,6 +243,11 @@ export function SettingsCallout({ icon = 'alert', tone, role, children }: { icon
   return <div className={`ss-callout${tone ? ` is-${tone}` : ''}`} role={role}><SettingsIcon name={icon} /><span>{children}</span></div>
 }
 
+/** In place of a part of the Admin Paneli that the server gives in the installation's own workspace alone (useIsHostWorkspace). */
+export function HostWorkspaceOnly() {
+  return <SettingsCallout icon="lock" tone="warn" role="alert">Bu bölüm yalnız kurulumun kendi çalışma alanında açılır. Oturumu kapatıp o çalışma alanına girin.</SettingsCallout>
+}
+
 export function SettingsOnOff({ on, label }: { on: boolean; label: string }) {
   return <span className={`ss-tag${on ? ' is-ok' : ''}`}><SettingsGlyph state={on ? 'done' : 'none'} />{label}</span>
 }

@@ -159,6 +159,7 @@ public static class TenantQueryFilter
         ["TenantMembership@UserManagementEndpoints.ListAsync"] = "Which of this workspace's people also belong to another: their sign-ins there are not told here.",
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting adds a membership of the inviting workspace, not of the one signed into; the check reads that workspace.",
+        ["TenantQuota@TenantQuotas.OwnAsync"] = "One workspace's own limits by its id, asked by the lanes' shares, which weigh every workspace's running jobs, and by the Admin Paneli in the installation's own workspace.",
         ["TenantSetting@AlertEmailSettingsService.HostSettingQuery"] = "The installation's alert e-mail settings are the bootstrapped tenant's, read whichever tenant or loop asks.",
         ["TenantSetting@PlatformContact.RowAsync"] = "How the installation's administrator is reached: one public text in the installation's own workspace, read whoever asks.",
         ["TenantSetting@TenantSecurityPolicy.RequiresMfaOfUserAsync"] = "The two-factor switch of each workspace a person is an owner or administrator of (the workspaces read just before, filtered by the person).",

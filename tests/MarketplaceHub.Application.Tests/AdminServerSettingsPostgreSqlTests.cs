@@ -101,7 +101,7 @@ public sealed class AdminServerSettingsPostgreSqlTests(ApiEndToEndFixture fixtur
                 StartedAt = now.AddMinutes(-5),
                 CompletedAt = now.AddMinutes(-4),
                 Succeeded = false,
-                ErrorCode = "SOME_UNKNOWN_CODE",
+                ErrorCode = tenant == other.Id ? "SECRET-BUYER in the code" : "SOME_UNKNOWN_CODE",
                 ErrorSummary = tenant == other.Id ? "SECRET-BUYER 5551112233" : "Kendi cümlem"
             });
             await db.SaveChangesAsync();
@@ -121,6 +121,7 @@ public sealed class AdminServerSettingsPostgreSqlTests(ApiEndToEndFixture fixtur
             Assert.Equal(2, failures.GetProperty("totalCount").GetInt32());
             var items = failures.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("firmName").GetString()!, StringComparer.Ordinal);
             Assert.Equal(JsonValueKind.Null, items[other.DisplayName].GetProperty("jobId").ValueKind);
+            Assert.Equal(PlatformTenantService.OtherError, items[other.DisplayName].GetProperty("errorCode").GetString());
             Assert.Equal("Kendi cümlem", items[$"E2E {fixture.Run}"].GetProperty("reason").GetString());
 
             async Task<int> DeadAsync(string path) => (await client.GetFromJsonAsync<JsonElement>(path)).EnumerateArray()

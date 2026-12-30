@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll, settingsIfMatch } from '../../../shared/api'
 import { FieldHelp, LoadingState, Modal } from '../../../shared/components'
@@ -37,6 +37,7 @@ const consentInAppNote = 'Bu adım bilgisayardaki tarayıcıdan yapılır.'
 export function OffsiteBackupSection() {
   const client = useQueryClient()
   const location = useLocation()
+  const navigate = useNavigate()
   const [askedAt, setAskedAt] = useState<number | null>(null)
   const query = useQuery({
     queryKey: queryKeys.offsiteBackup(),
@@ -61,6 +62,8 @@ export function OffsiteBackupSection() {
   const setChangingSecret = (value: boolean) => form.setDraft(current => current ? { ...current, changingSecret: value } : current)
   const [busy, setBusy] = useState<OffsiteConfirm | 'test' | 'run' | null>(null)
   const [notice, setNotice] = useState<SettingsNoticeState | null>(() => (location.state as { offsiteNotice?: SettingsNoticeState } | null)?.offsiteNotice ?? null)
+  // Google's answer is told once: left in the history entry, the browser's back or a reload would say it again.
+  useEffect(() => { if (location.state) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null }) }, [location, navigate])
   const [actionResult, setActionResult] = useState<{ kind: 'done' | 'bad'; message: string } | null>(null)
   const [confirm, setConfirm] = useState<OffsiteConfirm | null>(null)
   const [password, setPassword] = useState('')

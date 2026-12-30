@@ -506,7 +506,9 @@ export function setInstallationAdministrator(value: boolean) { installationAdmin
 export function noticeForPerson<T extends { message: string; href?: string | null; actionLabel?: string | null }>(key: string, notice: T): T {
   if (!backupNoticeKey.test(key)) return notice
   if (installationAdministrator) return { ...notice, href: '/admin/sunucu?bolum=yedek', actionLabel: 'Ayarlara Git' }
-  return { ...notice, message: notice.message.includes(backupNoticeAdvice) ? notice.message : `${notice.message} ${backupNoticeAdvice}`, href: undefined, actionLabel: undefined }
+  const text = notice.message.trimEnd()
+  const told = key.startsWith('offsite-backup:recovered') || text.includes(backupNoticeAdvice)
+  return { ...notice, message: told ? notice.message : `${text}${/[.!?…]$/u.test(text) ? '' : '.'} ${backupNoticeAdvice}`, href: undefined, actionLabel: undefined }
 }
 
 export function readNotificationHistory(): AppNotification[] {

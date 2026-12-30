@@ -7,7 +7,7 @@ import { countReleases, onOpenReleaseNotes, onReleasesSeen, openReleaseNotes, un
 
 // "Sürüm Notları" (owner, 24 Dec 2026): a button right of the bell with the number of releases not opened yet, and the window it opens.
 // Only the Admin Paneli has it (owner, 30 Dec 2026), in the installation's own workspace and with an authenticator, as the server gives the list.
-// The window's code and styles are a chunk of their own and its notes are read when it opens; only the button is in the first load.
+// The button is loaded with the Admin Paneli's bell (AdminNotices.tsx), never in the first load; the window's code and styles are a chunk of their own and its notes are read when it opens.
 type ReleaseNotesWindow = typeof import('./ReleaseNotesWindow').ReleaseNotesWindow
 let loadedWindow: ReleaseNotesWindow | null = null
 const importWindow = () => import('./ReleaseNotesWindow')

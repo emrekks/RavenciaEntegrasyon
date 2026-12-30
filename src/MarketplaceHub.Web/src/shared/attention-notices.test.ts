@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendNotification, clearNotificationHistory, markNotificationRead, readNotificationHistory, setInstallationAdministrator, syncAttentionNotices, type AttentionNotice } from './notifications'
+import { appendNotification, clearNotificationHistory, markNotificationRead, noticeForPerson, readNotificationHistory, setInstallationAdministrator, syncAttentionNotices, type AttentionNotice } from './notifications'
 import { scopedStorageKey } from './storage-scope'
 import { publicationStatusLabel, publicationStatusNote, publicationStatusTone } from '../features/catalog/publication-status'
 import { publishStatusSteps } from '../features/catalog/product-editor/publish-status-steps'
@@ -90,6 +90,12 @@ describe('the backup’s notice', () => {
     expect(syncAttentionNotices([backup])).toBe(false)
     const [notice] = attention()
     expect([notice.href, notice.actionLabel, notice.message]).toEqual([undefined, undefined, `${backup.message} Kurulumun yöneticisine haber verin.`])
+  })
+
+  it('asks nobody to pass on good news, and ends the sentence before the advice', () => {
+    const notice = (message: string) => ({ message, href: '/settings?tab=offsite' })
+    expect(noticeForPerson('offsite-backup:recovered:1', notice('Yedek yeniden çalışıyor.'))).toMatchObject({ message: 'Yedek yeniden çalışıyor.', href: undefined })
+    expect(noticeForPerson('offsite-backup:failed:1', notice('Kopya gönderilemedi: timeout')).message).toBe('Kopya gönderilemedi: timeout. Kurulumun yöneticisine haber verin.')
   })
 
   it.each([[true, '/admin/sunucu?bolum=yedek'], [false, undefined]])('no kept one leads to its old address (administrator: %s)', (administrator, href) => {

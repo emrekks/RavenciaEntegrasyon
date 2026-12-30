@@ -9,7 +9,7 @@ import { lazyPage } from '../../shared/lazy-page'
 import { TabSlidePanel } from '../../shared/tab-slide'
 import { ViewTabsWithMore } from '../../shared/view-tabs'
 import { useIsHostWorkspace } from '../host-workspace'
-import { formatSettingsDate, SettingsCallout, SettingsIcon, type SettingsIconName } from '../settings/settings-ui'
+import { formatSettingsDate, HostWorkspaceOnly, SettingsIcon, type SettingsIconName } from '../settings/settings-ui'
 import { roomFigure, roomLabel, roomValue, type TenantList } from './platform-tenants'
 
 type BackupView = ApiAnswer<'getSettingsOffsiteBackup'>
@@ -45,7 +45,7 @@ export function ServerView({ room }: { room: Room }) {
 function ServerPart({ part }: { part: keyof typeof serverParts }) {
   // The server answers these to its administrator in the installation's own workspace only; in another firm's session the alarm settings
   // would be that firm's.
-  if (!useIsHostWorkspace()) return <SettingsCallout icon="lock" tone="warn" role="alert">Bu bölüm yalnız kurulumun kendi çalışma alanında açılır. Oturumu kapatıp o çalışma alanına girin.</SettingsCallout>
+  if (!useIsHostWorkspace()) return <HostWorkspaceOnly />
   if (part === 'kuyruk') return <Suspense fallback={waiting}><serverParts.kuyruk /></Suspense>
   // The Admin Paneli opens with an authenticator only, so a save here always takes its code.
   return <div className="ss-card"><div className="ss-pane"><Suspense fallback={waiting}>{part === 'yedek' ? <serverParts.yedek /> : <serverParts.alarm mfa />}</Suspense></div></div>
@@ -65,14 +65,16 @@ function backupRows(backup: BackupView): Array<{ label: string; text: string; ba
 
 /** How full the server is, and when its last copies went to Drive. */
 function Status({ room }: { room: Room }) {
-  const backup = useQuery({ queryKey: queryKeys.offsiteBackup(), queryFn: ({ signal }) => hubPoll<BackupView>('/settings/offsite-backup', { signal }), retry: false })
+  // Another firm's session is refused the backup: its part is not drawn there.
+  const isHost = useIsHostWorkspace()
+  const backup = useQuery({ queryKey: queryKeys.offsiteBackup(), queryFn: ({ signal }) => hubPoll<BackupView>('/settings/offsite-backup', { signal }), retry: false, enabled: isHost })
   return <div className="pt-server">
     <section className="pt-part"><h3>Doluluk</h3><dl className="pt-box pt-room" aria-label="Sunucu doluluğu">{room.measures.map(measure => <div key={measure.code} className={measure.over ? 'is-bad' : undefined}>
       <dt>{roomLabel(measure.code)}</dt><i aria-hidden="true"><u style={{ width: `${filled(measure)}%` }} /></i><dd>{roomValue(measure)}<small>en çok {roomFigure(measure.code, measure.limit)}</small></dd>
     </div>)}</dl></section>
-    <section className="pt-part"><h3>Yedekler</h3><dl className="pt-box pt-backups">
+    {isHost && <section className="pt-part"><h3>Yedekler</h3><dl className="pt-box pt-backups">
       {backup.data ? backupRows(backup.data).map(row => <div key={row.label} className={row.bad ? 'is-bad' : undefined}><dt>{row.label}</dt><dd>{row.text}</dd></div>)
         : <div><dt>Google Drive yedeği</dt><dd>{backup.isPending ? 'Okunuyor…' : 'Okunamadı'}</dd></div>}
-    </dl></section>
+    </dl></section>}
   </div>
 }

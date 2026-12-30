@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, flush, render, until, waitFor } from '../test/render'
 import { scopedStorageKey } from '../shared/storage-scope'
 import { undoOfferMs } from './hooks/useUndoOffer'
@@ -187,13 +187,23 @@ describe('the Admin Paneli', () => {
     await phone(host)
     expect(host.querySelector('.ad-phone p')?.textContent).toBe(hint)
   })
+
+  it('stands with the list only in the installation’s own workspace', async () => {
+    server.me = { ...server.me, hostWorkspace: false }
+    const host = await open('/admin/bildirimler')
+    await waitFor(() => host.querySelector('.ss-callout')?.textContent?.includes('kurulumun kendi çalışma alanında açılır'))
+    expect(host.querySelector('.ad-notices, .ad-phone')).toBeNull()
+  })
 })
 
 describe('Sürüm Notları', () => {
   const button = (host: HTMLElement) => host.querySelector('.rv-topbar [aria-label="Sürüm Notları"]')
+  // Its code comes with the Admin Paneli: loaded first, so a missing button is one the panel does not draw, never one still on its way.
+  beforeAll(() => import('./AdminNotices'))
 
   it('stand beside the bell of the Admin Paneli, where the running work does not', async () => {
     const host = await open('/admin')
+    await waitFor(() => button(host))
     const bell = host.querySelector('.rv-topbar [aria-label^="Bildirim"]')!.closest('.rv-topbar-notifications')!
     expect(bell.nextElementSibling?.contains(button(host))).toBe(true)
     expect(host.querySelector('.rv-topbar-running')).toBeNull()

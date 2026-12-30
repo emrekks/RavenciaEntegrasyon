@@ -42,12 +42,13 @@ public sealed partial class JobOperationsService
         FailureConnection? Connection(Guid? connectionId) => connectionId is { } id ? connections.GetValueOrDefault(id) : null;
         string? Reason(Guid firm, Guid? connectionId, string? code, string? summary) =>
             OperationalIssueShownText.ForMarketplace(JobErrorMessages.Display(code, firm == tenantId ? summary : null), Connection(connectionId)?.PlatformCode);
+        string? Code(Guid firm, string? code) => firm == tenantId ? code : PlatformTenantService.CodeOnly(code);
         var firmIds = everyFirm ? stored.Select(row => row.TenantId).Distinct().ToArray() : [];
         Dictionary<Guid, string> firms = firmIds.Length == 0
             ? []
             : await db.Tenants.AsNoTracking().Where(tenant => firmIds.Contains(tenant.Id)).ToDictionaryAsync(tenant => tenant.Id, tenant => tenant.DisplayName, cancellationToken);
         var groups = stored
-            .GroupBy(row => (row.ErrorCode, Reason: Reason(row.TenantId, row.ConnectionId, row.ErrorCode, row.ErrorSummary)))
+            .GroupBy(row => (ErrorCode: Code(row.TenantId, row.ErrorCode), Reason: Reason(row.TenantId, row.ConnectionId, Code(row.TenantId, row.ErrorCode), row.ErrorSummary)))
             .Select(group => new JobTypeFailureGroupView(group.Key.ErrorCode, group.Key.Reason, group.Sum(row => row.Count), group.Min(row => row.First), group.Max(row => row.Last), ConnectionRetestPolicy.IsTransient(group.Key.ErrorCode)))
             .OrderByDescending(group => group.Count).ThenByDescending(group => group.LastSeen).ThenBy(group => group.ErrorCode, StringComparer.Ordinal)
             .ToList();
@@ -61,8 +62,9 @@ public sealed partial class JobOperationsService
         var items = rows.Select(row =>
         {
             var connection = Connection(row.ConnectionId);
-            return new JobTypeFailureView(row.TenantId == tenantId ? row.JobId : null, row.Id, row.StartedAt, row.AttemptNumber, connection?.DisplayName, connection?.PlatformCode, row.ErrorCode,
-                Reason(row.TenantId, row.ConnectionId, row.ErrorCode, row.ErrorSummary), JobStatusText(ReplacedJobs.Shown(row.Status, row.LastErrorCode)), ConnectionRetestPolicy.IsTransient(row.ErrorCode), firms.GetValueOrDefault(row.TenantId));
+            return new JobTypeFailureView(row.TenantId == tenantId ? row.JobId : null, row.Id, row.StartedAt, row.AttemptNumber, connection?.DisplayName, connection?.PlatformCode, Code(row.TenantId, row.ErrorCode),
+                Reason(row.TenantId, row.ConnectionId, Code(row.TenantId, row.ErrorCode), row.ErrorSummary),
+                JobStatusText(ReplacedJobs.Shown(row.Status, row.LastErrorCode)), ConnectionRetestPolicy.IsTransient(row.ErrorCode), firms.GetValueOrDefault(row.TenantId));
         }).ToList();
         return new(type, total, groups.Count, [.. groups.Take(JobTypeFailuresView.MaximumGroups)], items, page, pageSize);
     }

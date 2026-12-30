@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider, type InitialEntry } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
@@ -99,7 +99,7 @@ describe('the tabs of Sunucu', () => {
     }
   })
   beforeAll(() => Promise.all(Object.values(serverParts).map(part => part.preload())))
-  const openAt = async (path: string, me: object = { hostWorkspace: true }) => {
+  const openAt = async (path: InitialEntry, me: object = { hostWorkspace: true }) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(queryKeys.me(), me)
     const router = createMemoryRouter([{ path: '/admin/sunucu', element: <main><PlatformPage /></main> }], { initialEntries: [path] })
@@ -146,6 +146,22 @@ describe('the tabs of Sunucu', () => {
       expect(host.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('kurulumun kendi çalışma alanında açılır')
       expect(host.querySelector('.ss-pane, .queue-here')).toBeNull()
     }
+    // Durum says how full the server is, and asks nothing the server refuses there.
+    tab('Durum')
+    expect(host.querySelector('.pt-room')).not.toBeNull()
+    expect(host.textContent).not.toContain('Yedekler')
+  })
+
+  it('says Google’s answer once, not again with the browser’s back', async () => {
+    const { host, back, tab } = await openAt({ pathname: '/admin/sunucu', search: '?bolum=yedek', state: { offsiteNotice: { kind: 'success', message: 'Google Drive bağlandı.' } } })
+    const told = () => document.body.textContent?.includes('Google Drive Bağlandı')
+    await waitFor(() => title(host)?.includes('Google Drive Yedeği'))
+    await waitFor(told)
+    tab('Durum')
+    await waitFor(() => selected(host) === 'Durum')
+    await back()
+    await waitFor(() => title(host)?.includes('Google Drive Yedeği'))
+    expect(told()).toBe(false)
   })
 
   it('leads an administrator without an authenticator to set it up, whatever the tab', async () => {
