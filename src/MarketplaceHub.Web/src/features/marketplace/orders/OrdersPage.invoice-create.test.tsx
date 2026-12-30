@@ -6,13 +6,13 @@ import { byText, cleanup, render, until } from '../../../test/render'
 
 // L49-1: Fatura Oluştur looked the order's marketplace connection up among the E-Faturam connections, so no provider was
 // ever found and the window said "Fatura Önizlemesi Açılamadı" on every order.
-const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true }, cancelledFirst: false, trendyolInvoices: false }))
+const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true }, cancelledFirst: false, trendyolInvoices: false, creationOff: false, invoiceStatus: 'FATURA_BEKLIYOR' }))
 const order = vi.hoisted(() => (id: string, platformCode: string) => ({
   id, orderNumber: `NO-${id}`, derivedStatus: 'NEW', currency: 'TRY', grossAmount: 100, discountAmount: 0, netAmount: 100, orderedAt: '2026-12-20T10:00:00Z', lineCount: 1, packageCount: 1, version: 1,
-  connectionId: `store-${platformCode}`, platformCode, platformDisplayName: platformCode, shipmentDueAt: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceId: null,
+  connectionId: `store-${platformCode}`, platformCode, platformDisplayName: platformCode, shipmentDueAt: null, invoiceStatus: state.invoiceStatus, invoiceId: null,
   packages: [{ id: `p-${id}`, orderId: id, externalPackageId: '3180000008', status: 'NEW', rawStatus: 'Created', statusOccurredAt: '2026-12-20T10:00:00Z', cargoTrackingNumber: null, cargoProviderName: null }]
 }))
-const store = (platformCode: string) => ({ id: `store-${platformCode}`, platformCode, displayName: platformCode, environment: 'PRODUCTION', status: 'ACTIVE', hasCredential: true, lastErrorCode: null, invoiceCreationEnabled: platformCode !== 'TRENDYOL' || state.trendyolInvoices })
+const store = (platformCode: string) => ({ id: `store-${platformCode}`, platformCode, displayName: platformCode, environment: 'PRODUCTION', status: 'ACTIVE', hasCredential: true, lastErrorCode: null, invoiceCreationEnabled: !state.creationOff && (platformCode !== 'TRENDYOL' || state.trendyolInvoices) })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -20,6 +20,8 @@ vi.mock('../../../shared/api', async importOriginal => {
   const answer = async (path: string, init?: RequestInit) => {
     if (init?.method === 'POST') { state.posts.push({ path, body: String(init.body) }); return path.endsWith('/instant-process') ? new Promise(() => undefined) : [] }
     if (path.startsWith('/orders?')) return { items: [order('n1', 'N11'), order('s1', 'SHOPIFY'), order('t1', 'TRENDYOL')], nextCursor: null, hasMore: false, totalCount: 3 }
+    if (path === '/orders/s1') return order('s1', 'SHOPIFY')
+    if (path === '/orders/t1') return order('t1', 'TRENDYOL')
     if (path === '/orders/n1') {
       const detail = order('n1', 'N11')
       return state.cancelledFirst ? { ...detail, packages: [{ ...detail.packages[0], id: 'p-cancelled', status: 'CANCELLED' }, ...detail.packages] } : detail
@@ -36,7 +38,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { OrdersPage } from './OrdersPage'
 
-afterEach(() => { cleanup(); state.posts.length = 0; state.cancelledFirst = false; state.trendyolInvoices = false; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
+afterEach(() => { cleanup(); state.posts.length = 0; state.cancelledFirst = false; state.trendyolInvoices = false; state.creationOff = false; state.invoiceStatus = 'FATURA_BEKLIYOR'; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
 
 async function openRow(orderNumber: string) {
   const { host } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>)
@@ -48,6 +50,12 @@ async function openInvoiceMenu(orderNumber: string) {
   const row = await openRow(orderNumber)
   await act(async () => { row.querySelector<HTMLButtonElement>('.rr-inv-trigger')!.click() })
   return [...document.querySelectorAll<HTMLButtonElement>('[role="menu"][aria-label$="fatura işlemleri"] [role="menuitem"]')]
+}
+async function openSheetActions(orderNumber: string) {
+  const row = await openRow(orderNumber)
+  await act(async () => { row.querySelector<HTMLButtonElement>('.rr-detail-open')!.click() })
+  await act(async () => { byText<HTMLButtonElement>(document.querySelector<HTMLElement>('.rr-sheet-full')!, 'button', 'İşlemler').click() })
+  return document.querySelector<HTMLElement>('.rr-sheet-full')!
 }
 async function pressCreate() {
   const create = (await openInvoiceMenu('NO-n1')).find(item => item.textContent === 'Fatura Oluştur')!
@@ -95,15 +103,48 @@ describe('Fatura Oluştur on Siparişler', () => {
     expect(items).toEqual(['Fatura Bilgileri', 'Fatura Yükle'])
     cleanup()
     const sheetActions = async (orderNumber: string) => {
-      const row = await openRow(orderNumber)
-      await act(async () => { row.querySelector<HTMLButtonElement>('.rr-detail-open')!.click() })
-      await act(async () => { byText<HTMLButtonElement>(document.querySelector<HTMLElement>('.rr-sheet-full')!, 'button', 'İşlemler').click() })
-      const text = document.querySelector('.rr-sheet-full')!.textContent
+      const text = (await openSheetActions(orderNumber)).textContent
       cleanup()
       return text
     }
     expect(await sheetActions('NO-t1')).not.toContain('Fatura Oluştur')
     expect(await sheetActions('NO-n1')).toContain('Fatura Oluştur')
+  })
+})
+
+// A seller who issues invoices outside the panel has Faturalama off, and that is the seller who uploads them.
+describe('Fatura Yükle on Siparişler while the store\'s Faturalama is off', () => {
+  const item = (items: HTMLButtonElement[], label: string) => items.find(candidate => candidate.textContent === label)
+
+  it.each([['N11', 'NO-n1'], ['Trendyol', 'NO-t1'], ['Shopify', 'NO-s1']])('is open in the menu of a %s order and opens its window', async (_, orderNumber) => {
+    state.creationOff = true
+    const upload = item(await openInvoiceMenu(orderNumber), 'Fatura Yükle')!
+    expect(upload.disabled).toBe(false)
+    await act(async () => { upload.click() })
+    await until(() => document.querySelector('input[type="file"]'), 'the upload window')
+    expect(state.posts).toEqual([])
+  })
+
+  it.each([['N11', 'NO-n1'], ['Trendyol', 'NO-t1'], ['Shopify', 'NO-s1']])('is open in the detail sheet of a %s order', async (_, orderNumber) => {
+    state.creationOff = true
+    const actions = [...(await openSheetActions(orderNumber)).querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    expect(item(actions, 'Fatura Yükle')!.disabled).toBe(false)
+  })
+
+  it('leaves what does depend on the switch closed: Fatura Oluştur, and Shopify\'s Fatura Durumunu Değiştir', async () => {
+    state.creationOff = true
+    expect(item(await openInvoiceMenu('NO-n1'), 'Fatura Oluştur')!.disabled).toBe(true)
+    cleanup()
+    expect(item(await openInvoiceMenu('NO-s1'), 'Fatura Durumunu Değiştir')!.disabled).toBe(true)
+  })
+
+  it('stays on an order of a store whose Fatura Takibi is off, whose row says so', async () => {
+    state.creationOff = true
+    state.invoiceStatus = 'FATURA_PANEL_DISINDA'
+    const items = await openInvoiceMenu('NO-n1')
+    expect(document.body.textContent).toContain('Fatura Panel Dışında')
+    expect(document.body.textContent).not.toContain('Fatura Bekliyor')
+    expect(item(items, 'Fatura Yükle')!.disabled).toBe(false)
   })
 })
 

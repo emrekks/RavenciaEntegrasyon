@@ -100,6 +100,7 @@ internal sealed partial class ReturnQueryService
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                 .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
+        var uploadedOrderIds = await PanelUploadedInvoices.AmongAsync(db, tenantId, orderIds, connections.Values, cancellationToken);
         var invoiceIds = invoices.Select(invoice => invoice.Id).ToArray();
         var returnDeliveryStates = invoiceIds.Length == 0
             ? []
@@ -162,10 +163,9 @@ internal sealed partial class ReturnQueryService
                 claim.Version,
                 order is null ? "—" : Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson).Name,
                 order?.OrderedAt, order?.NetAmount ?? 0, order?.Currency ?? "TRY", claim.CargoProviderName, claim.CargoTrackingNumber, lineViews.FirstOrDefault()?.ImageUrl, claimLines.Count, firstLine?.Barcode ?? firstVariant?.Barcode,
-                lineViews, package?.ExternalPackageId, order is null ? "FATURA_BEKLIYOR"
-                    : InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, package is null ? []
-                        : [package.RawStatus], platformCode, packageDeliveryConfirmed),
-                    order?.GrossAmount ?? 0, order?.DiscountAmount ?? 0,
+                lineViews, package?.ExternalPackageId, InvoiceLabelPolicy.ForTracking(order is null ? "FATURA_BEKLIYOR"
+                    : InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, package is null ? [] : [package.RawStatus], platformCode, packageDeliveryConfirmed),
+                    invoice is not null || uploadedOrderIds.Contains(claim.OrderId), InvoiceLabelPolicy.IsTracked(claimConnection)), order?.GrossAmount ?? 0, order?.DiscountAmount ?? 0,
                 order is not null && IsMicroExport(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson),
                 claimConnection?.Id ?? connection?.Id, platformCode, claimConnection?.DisplayName ?? connection?.DisplayName ?? "Trendyol",
                     outboundPackage?.CargoProviderExternalId, outboundPackage?.CargoTrackingNumber, claim.ReasonCode, approvedAt,

@@ -238,6 +238,7 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
             await AddEventAsync(seed.Tenant.Id, "jobs", "IntegrationJob", Guid.CreateVersion7(), """{"jobType":"RETURN_SYNC"}""");
             await AddEventAsync(seed.Tenant.Id, "orders", "Order", Guid.CreateVersion7());
             await AddEventAsync(seed.Tenant.Id, "questions", "MarketplaceQuestion", question.Id);
+            await AddEventAsync(seed.Tenant.Id, "invoices", "ManualOrderInvoiceDocument", Guid.CreateVersion7());
             Assert.Same(first, await CachedReportAsync(seed.Tenant.Id, cache));
 
             // An edit to the period's order drops it.
@@ -251,7 +252,30 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
             var third = await CachedReportAsync(seed.Tenant.Id, cache);
             Assert.NotSame(second, third);
             await AddEventAsync(seed.Tenant.Id, "products", "Product", seed.Product.Id);
-            Assert.NotSame(third, await CachedReportAsync(seed.Tenant.Id, cache));
+            var fourth = await CachedReportAsync(seed.Tenant.Id, cache);
+            Assert.NotSame(third, fourth);
+
+            // An invoice uploaded to the period's order drops it: a store without invoice tracking counts the order by it.
+            var document = new ManualOrderInvoiceDocument
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.Tenant.Id,
+                OrderId = seed.Order.Id,
+                ConnectionId = seed.Connection.Id,
+                IdempotencyKey = $"k-{Guid.NewGuid():N}",
+                DocumentType = "URL",
+                DocumentUrl = "https://example.com/fatura.pdf",
+                Status = "ACTIVE",
+                CreatedAt = ReportNow,
+                UpdatedAt = ReportNow
+            };
+            await using (var db = fixture.CreateContext())
+            {
+                db.ManualOrderInvoiceDocuments.Add(document);
+                await db.SaveChangesAsync();
+            }
+            await AddEventAsync(seed.Tenant.Id, "invoices", "ManualOrderInvoiceDocument", document.Id);
+            Assert.NotSame(fourth, await CachedReportAsync(seed.Tenant.Id, cache));
         });
     }
 
@@ -380,6 +404,7 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
             await db.StockReservations.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
             await db.OperationalIssues.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
             await db.OrderLines.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+            await db.ManualOrderInvoiceDocuments.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
             await db.Orders.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
             await db.ProductVariants.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
             await db.Products.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();

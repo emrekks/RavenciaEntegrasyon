@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The sales reports already worked out, per tenant and query, in the API's memory (ReportsService.SalesAsync). A period
 // that reaches today is kept for OpenLifetime only: its orders move all day, and the panel itself re-reads a report a
 // minute old. A closed period is kept up to ClosedLifetime and is checked against the tenant's change events
-// (integration.outbox_events) before each use: a change to an order, package, return claim or invoice of the report's
+// (integration.outbox_events) before each use: a change to an order, package, return claim or invoice (uploaded ones too) of the report's
 // days (the previous period's too), a question that may have been asked in it, a product, stock, store or other data
 // change, or a finished marketplace finance read (whose records raise no events of their own) drops it. The entry's
 // time is taken before its reads began, so a change made while it was being worked out drops it too. An event carries the time it was
@@ -93,6 +93,8 @@ public sealed class ReportCache
                 || (change.AggregateType == "ShipmentPackage" && db.ShipmentPackages.Any(package => package.TenantId == tenantId && package.Id == change.AggregateId && inPeriod.Contains(package.OrderId)))
                 || (change.AggregateType == "ReturnClaim" && db.ReturnClaims.Any(claim => claim.TenantId == tenantId && claim.Id == change.AggregateId && inPeriod.Contains(claim.OrderId)))
                 || (change.AggregateType == "Invoice" && db.Invoices.Any(invoice => invoice.TenantId == tenantId && invoice.Id == change.AggregateId && inPeriod.Contains(invoice.OrderId)))
+                || (change.AggregateType == "ManualOrderInvoiceDocument"
+                    && db.ManualOrderInvoiceDocuments.Any(document => document.TenantId == tenantId && document.Id == change.AggregateId && inPeriod.Contains(document.OrderId)))
                 || (change.AggregateType == "MarketplaceQuestion" && db.MarketplaceQuestions.Any(question => question.TenantId == tenantId && question.Id == change.AggregateId
                     && (question.CreatedAt == null || question.CreatedAt < asked)))
                 || !quiet.Contains(change.AggregateType), cancellationToken);

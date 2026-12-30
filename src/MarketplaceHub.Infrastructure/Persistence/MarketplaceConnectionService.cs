@@ -13,7 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cursors, IDataProtectionProvider dataProtection,
-    TokenHasher tokenHasher, TimeProvider timeProvider, IConfiguration configuration, IInstantNotificationService? instantNotifications = null)
+    TokenHasher tokenHasher, TimeProvider timeProvider, IConfiguration configuration, IInstantNotificationService? instantNotifications = null, ReportCache? reports = null)
     : IMarketplaceConnectionService
 {
     internal const int InitialDataSyncPriority = -1;
@@ -118,6 +118,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (string.IsNullOrWhiteSpace(command.DisplayName)) return Invalid<ConnectionView>("connection", "Bağlantı adı zorunludur.");
         if (MarketplaceInvoiceCreationPolicy.UpdateRefusal(connection.PlatformCode, command.InvoiceCreationEnabled) is { } invoiceRefusal)
             return Invalid<ConnectionView>("invoiceCreationEnabled", invoiceRefusal);
+        if (MarketplaceInvoiceTrackingPolicy.UpdateRefusal(connection.PlatformCode, command.InvoiceTrackingEnabled,
+                command.InvoiceCreationEnabled ?? MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)) is { } trackingRefusal)
+            return Invalid<ConnectionView>("invoiceTrackingEnabled", trackingRefusal);
         if ((command.N11ShipmentTemplate is not null || command.N11PreparingDay.HasValue) && connection.PlatformCode != PlatformCodes.N11)
             return Invalid<ConnectionView>("n11ShipmentTemplate", "Kargo şablonu ve hazırlık süresi yalnız N11 bağlantısında kullanılır.");
         if (command.N11ShipmentTemplate is not null && command.N11ShipmentTemplate.Trim().Length > N11ProductPublicationComposer.MaxShipmentTemplateLength)
@@ -161,8 +164,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var currentExternalWrites = currentSettings?.ExternalWritesEnabled ?? hepsiburadaSettings?.ExternalWritesEnabled
             ?? shopifySettings?.ExternalWritesEnabled ?? efaturamSettings?.ExternalWritesEnabled ?? n11Settings?.ExternalWritesEnabled
             ?? pazaramaSettings?.ExternalWritesEnabled ?? pttAvmSettings?.ExternalWritesEnabled ?? false;
-        if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled))
-            return ServiceResult<ConnectionView>.Fail("PERMISSION_DENIED", "Dış yazma ve fatura oluşturma ayarlarını yalnız sahip veya yönetici değiştirebilir.", 403);
+        var invoiceTracked = MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson);
+        if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled, invoiceTracked))
+            return ServiceResult<ConnectionView>.Fail("PERMISSION_DENIED", "Dış yazma, fatura oluşturma ve fatura takibi ayarlarını yalnız sahip veya yönetici değiştirebilir.", 403);
         var externalWritesRequested = (command.ExternalWritesEnabled ?? currentExternalWrites)
             && (currentSettings is not null || hepsiburadaSettings is not null || shopifySettings is not null || efaturamSettings is not null || n11Settings is not null || pazaramaSettings is not null || pttAvmSettings is not null);
         if (command.ExternalWritesEnabled == true && !configuration.GetValue<bool>("FeatureFlags:ExternalWrites"))
@@ -211,12 +215,14 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection.PlatformCode == PlatformCodes.Trendyol)
         {
             var current = currentSettings ?? new ConnectionSettings("", false, invoiceCreationEnabled);
-            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
+            connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
+                command.InvoiceTrackingEnabled ?? current.InvoiceTrackingEnabled));
         }
         else if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(requestedExternalWrites));
         else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
-            connection.SettingsJson = JsonSerializer.Serialize(new HepsiburadaConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
+            connection.SettingsJson = JsonSerializer.Serialize(new HepsiburadaConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
+                command.InvoiceTrackingEnabled ?? hepsiburadaSettings!.InvoiceTrackingEnabled));
         else if (connection.PlatformCode == PlatformCodes.N11)
         {
             var current = n11Settings!;
@@ -224,16 +230,32 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             {
                 ExternalWritesEnabled = requestedExternalWrites,
                 InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? current.InvoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? current.InvoiceTrackingEnabled,
                 N11ShipmentTemplate = command.N11ShipmentTemplate is null ? current.N11ShipmentTemplate : string.IsNullOrWhiteSpace(command.N11ShipmentTemplate) ? null : command.N11ShipmentTemplate.Trim(),
                 N11PreparingDay = command.N11PreparingDay ?? current.N11PreparingDay
             });
         }
         else if (connection.PlatformCode == PlatformCodes.Pazarama)
-            connection.SettingsJson = JsonSerializer.Serialize(pazaramaSettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pazaramaSettings.InvoiceCreationEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(pazaramaSettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pazaramaSettings.InvoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pazaramaSettings.InvoiceTrackingEnabled
+            });
         else if (connection.PlatformCode == PlatformCodes.PttAvm)
-            connection.SettingsJson = JsonSerializer.Serialize(pttAvmSettings! with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pttAvmSettings.InvoiceCreationEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(pttAvmSettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? pttAvmSettings.InvoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? pttAvmSettings.InvoiceTrackingEnabled
+            });
         else if (connection.PlatformCode == PlatformCodes.Shopify)
-            connection.SettingsJson = JsonSerializer.Serialize((shopifySettings ?? new(false)) with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled });
+            connection.SettingsJson = JsonSerializer.Serialize(shopifySettings! with
+            {
+                ExternalWritesEnabled = requestedExternalWrites,
+                InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
+                InvoiceTrackingEnabled = command.InvoiceTrackingEnabled ?? shopifySettings.InvoiceTrackingEnabled
+            });
         else
             connection.SettingsJson = JsonSerializer.Serialize((shopifySettings ?? new(false)) with { ExternalWritesEnabled = requestedExternalWrites, InvoiceCreationEnabled = command.InvoiceCreationEnabled ?? invoiceCreationEnabled });
 
@@ -244,7 +266,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, tenantId, id, connection.PlatformCode, cancellationToken);
 
         connection.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
+        await db.SaveChangesAsync(cancellationToken);
+        // The reports count the uninvoiced packages by it, the open periods too.
+        if (invoiceTracked != MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson)) reports?.Forget(tenantId);
+        return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
     }
 
     public async Task<ServiceResult<Guid>> EnqueueInitialDataSyncAsync(Guid tenantId, Guid id, string idempotencyKey, long expectedVersion, string correlationId, CancellationToken cancellationToken)
@@ -681,24 +706,27 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     internal static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     internal static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     internal sealed record CredentialPayload(string ApiKey, string ApiSecret);
-    internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
+    // InvoiceTrackingEnabled (every marketplace record below): the stored "Fatura Takibi" choice, on when the settings do not hold it;
+    // every save keeps it. What counts is MarketplaceInvoiceTrackingPolicy.IsTracked.
+    internal sealed record ConnectionSettings(string UserAgentIdentity, bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true, bool InvoiceTrackingEnabled = true);
     // OrderCosts: what an order of the store costs its shop (StoreOrderCosts), saved from Sipariş Masrafları; every other save keeps it.
     internal sealed record ShopifyConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? OrderCosts = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? OrderCosts = null, bool InvoiceTrackingEnabled = true);
     // Hepsiburada settings stored before this switch existed carry no InvoiceCreationEnabled; the invoicing flow has
     // always read that as on (MarketplaceInvoiceCreationPolicy) and Hepsiburada invoices were issued and delivered that
     // way, so the default keeps it on.
-    internal sealed record HepsiburadaConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true);
+    internal sealed record HepsiburadaConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = true, bool InvoiceTrackingEnabled = true);
     // Invoice creation stays off until the n11 invoice-link phase is live. The shipment
     // template (the template name in the n11 seller panel) and preparing day are written
     // into every n11 product create; n11 requires both.
-    internal sealed record N11ConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, string? N11ShipmentTemplate = null, int N11PreparingDay = N11ProductPublicationComposer.DefaultPreparingDay);
+    internal sealed record N11ConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, string? N11ShipmentTemplate = null,
+        int N11PreparingDay = N11ProductPublicationComposer.DefaultPreparingDay, bool InvoiceTrackingEnabled = true);
     // Pazarama invoice creation stays off until its invoice-link phase is live; Pazarama
     // contracted cargo is the only cargo model (docs/PAZARAMA-ENTEGRASYON-PLANI.md §2).
-    internal sealed record PazaramaConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false);
+    internal sealed record PazaramaConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, bool InvoiceTrackingEnabled = true);
     // PTT AVM starts with external writes and invoice creation off; each write is opened with the owner's
     // approval (docs/PTTAVM-ENTEGRASYON-PLANI.md §5.3).
-    internal sealed record PttAvmConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false);
+    internal sealed record PttAvmConnectionSettings(bool ExternalWritesEnabled, bool InvoiceCreationEnabled = false, bool InvoiceTrackingEnabled = true);
     internal sealed record PttAvmCredentialPayload(string Username, string Password);
     private sealed record WebhookVerifierPayload(string? Username, string? Password, string? ApiKey, string? ClientSecret);
 }
