@@ -4900,8 +4900,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         var orderPort = new StorefrontRecordingOrderPort();
         var clock = new SteppingTimeProvider(fixture.Now);
-        // Every stream page takes 20 seconds, so a 30-second slice reads two pages.
-        orderPort.OnPoll = () => clock.Advance(TimeSpan.FromSeconds(20));
+        // Every stream page takes 7 seconds, so a 10-second slice reads two pages.
+        orderPort.OnPoll = () => clock.Advance(TimeSpan.FromSeconds(7));
 
         await using (var seedDb = fixture.CreateContext())
         {
