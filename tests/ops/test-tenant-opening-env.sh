@@ -18,7 +18,7 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persi
 assert_contains "$(cat "$compose")" 'Platform__TenantDeletionEnabled: "${MARKETPLACEHUB_TENANT_DELETION:-true}"' "deleting a tenant is on without a value"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SupportSessionService.cs")" '"Platform:SupportSessionEnabled"' "support session key matches the compose variable"
 # shellcheck disable=SC2016
-assert_contains "$(cat "$compose")" 'Platform__SupportSessionEnabled: "${MARKETPLACEHUB_SUPPORT_SESSION:-false}"' "looking at a firm's panel is off without a value"
+assert_contains "$(cat "$compose")" 'Platform__SupportSessionEnabled: "${MARKETPLACEHUB_SUPPORT_SESSION:-true}"' "looking at a firm's panel is on without a value"
 # Inside the list the api merges (<<: *production_environment), before the api service starts.
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
 for key in Platform__TenantOpeningEnabled Platform__TenantDeletionEnabled Platform__SupportSessionEnabled; do
