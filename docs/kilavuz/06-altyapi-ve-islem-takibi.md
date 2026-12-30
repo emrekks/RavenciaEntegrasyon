@@ -527,7 +527,9 @@ _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle dur
 
 **Sağlık uç noktaları**: `/health/live` (süreç ayakta), `/health/ready` (veritabanı), `/health/queues` (kuyruk; 5 dk'dan eski
 süresi geçmiş kira ya da 10 dk'dan uzun bekleyen çalıştırılabilir iş varsa 503; kilit/kota yüzünden bekleyenler sayılmaz)
-(`JobQueueHealthCheck.cs` › `Evaluate`; bekleme eşiği `Health:Queues:MaximumWaitMinutes`, varsayılan 10). Kuyruk derinliği ve bu
+(`JobQueueHealthCheck.cs` › `Evaluate`; bekleme eşiği `Health:Queues:MaximumWaitMinutes`, varsayılan 10). Kendi iş sınırını ya da ilk çekim
+sırasını bekleyen çalışma alanının işi (`TenantJobShare.cs`; yeni mağazanın geçmişi okunurken uzun işler tek tek yapılır) ayrı ölçülür ve ancak
+4 saati geçerse 503 verir (`Health:Queues:MaximumOwnLimitWaitMinutes`, varsayılan 240); kurulumun kendi alanında böyle bir bekleme yoktur. Kuyruk derinliği ve bu
 uç nokta aynı sayım sorgusunu kullanır; sorgunun "meşgul kilit grubu" adımı `MATERIALIZED` yazılır, böylece PostgreSQL'in eski
 istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır; `QueueHealthService.cs` › `RunnableDepthAsync`).
 
