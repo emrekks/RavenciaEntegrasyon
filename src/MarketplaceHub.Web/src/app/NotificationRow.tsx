@@ -26,7 +26,8 @@ const categoryIcons: Partial<Record<NotificationCategory, UiIconName>> = {
 // The logo files are 192 px: a browser that shrinks one to the 36 px tile in a hurry smears its thin letters. public/platforms/tile holds each
 // at the tile's exact size on a 100, 125, 150 and 200% screen (the same picture, resampled well); a denser one takes the file itself, and so does
 // E-Faturam's mark, which is drawn smaller than its tile.
-const logoSizes = (source: string) => source.includes('efaturam') ? undefined : [...[36, 45, 54, 72].map(size => `${source.replace('/platforms/', '/platforms/tile/').replace('.webp', `-${size}.webp`)} ${size}w`), `${source} 192w`].join(', ')
+const logoSizes = (source: string) => source.includes('efaturam') ? undefined
+  : [36, 45, 54, 72].map(size => `${source.replace(/(\w+)\.webp/u, `tile/$1-${size}.webp`)} ${size}w, `).join('') + `${source} 192w`
 
 // The marketplace's logo (or what the notice is about) with the kind as a small round badge on its corner: nothing else of a row tells it.
 function Tile({ notification, platformCode }: { notification: AppNotification; platformCode: string | null }) {

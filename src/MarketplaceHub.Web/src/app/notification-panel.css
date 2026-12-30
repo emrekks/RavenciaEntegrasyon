@@ -11,7 +11,9 @@
 /* Sharp on every screen (owner, 30 Dec 2026): the main icon set is drawn on 24 px, so under 20 px its lines are thinner than two pixels and
    fall between them. The kinds have their own 16 px drawing (BellKindIcon.tsx); the others are 20 px where there is room, a little
    heavier, and on a 100% screen half a pixel in, so a line fills its pixel. */
-.rv-bell-glyph { display: block; flex: none; width: 16px; height: 16px; overflow: visible; }
+.rv-bell-glyph { display: block; flex: none; width: 16px; height: 16px; overflow: visible; stroke-width: 1.5; }
+.rv-bell-glyph > path + path { stroke-width: 2; }
+.rv-bell-glyph, .rv-double-check { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .rv-notification-panel .ui-icon { stroke-width: 2.25; }
 .rv-notification-history-heading .ui-icon { width: 20px; height: 20px; }
 @media (max-resolution: 1.1dppx) { .rv-notification-panel .ui-icon { translate: .5px .5px; } }
