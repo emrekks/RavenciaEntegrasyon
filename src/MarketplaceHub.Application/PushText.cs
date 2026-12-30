@@ -31,7 +31,7 @@ public static class PushText
     // Many different notices at once, told as one.
     public static string ManyBody(string workspace, int notices) => $"{workspace}: {notices} Yeni Bildirim";
 
-    // A line the notice's kind builds from its card's own numbers (ReconcileDigestPolicy.PhoneText).
+    // A line of fixed words, or one the notice's kind builds from its card's own numbers (AdminNoticePolicy.PhoneWords, ReconcileDigestPolicy.PhoneText).
     public static string PanelBody(string workspace, string words) => $"{workspace}: {words}";
 
     // From the notice's own card: "subject" is one record, "items" is a list of them. Anything else is not guessed.

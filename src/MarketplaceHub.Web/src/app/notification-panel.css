@@ -34,6 +34,7 @@
 
 /* Tabs: one strip of 36 px parts, as wide as their words, each with its unread count as a small pill. */
 .rv-notification-filters { display: grid; flex: none; grid-template-columns: repeat(4, auto); gap: 3px; margin: 0 12px 10px; padding: 3px; background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 12px; }
+.rv-notification-filters.is-three { grid-template-columns: repeat(3, 1fr); }
 .rv-notification-filters > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 36px; min-height: 0; padding: 0 6px; color: var(--rv-color-muted); background: transparent; border: 0;
   border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-notification-filters > button > b { display: inline-grid; box-sizing: border-box; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); border-radius: 9px;
@@ -188,3 +189,12 @@
   .rv-notification-center-link > .rv-notification-go { height: 48px; }
   .rv-notification-undo { bottom: 61px; }
 }
+
+/* The same tabs and rows inside a page (Admin Paneli › Bildirimler): the page's own button rule (design-system.css) gives way to theirs. */
+.app-shell.stitch-shell main .ad-notices { flex: none; height: auto; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-filters { margin: 0; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-filters > button { min-height: 0; padding: 0 14px; border-radius: 7px; line-height: 1.2; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-open { padding: 2px 0; border-radius: 7px; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-mark { min-height: 0; padding: 0; border-radius: 7px; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-go { min-height: 0; padding: 0 12px; border-radius: 7px; }
+@media (max-width: 760px) { .app-shell.stitch-shell main .ad-notices .rv-notification-filters > button { padding: 0; font-size: 12px; } }

@@ -1,4 +1,5 @@
 using MarketplaceHub.Api.Common;
+using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using static MarketplaceHub.Api.Common.EndpointHelpers;
@@ -47,7 +48,8 @@ public static class JobEndpoints
                     loggers.CreateLogger("MarketplaceHub.Api.AttentionNotices").LogWarning(exception, "Attention notices could not be recorded in the notification center");
                 }
             }
-            return Results.Ok(notices);
+            // The backup's belong to the Admin Paneli of the person who has one (AdminNoticePolicy).
+            return Results.Ok(RoleAuthorizationMiddleware.HasAdminPanel(http.User) ? [.. notices.Where(notice => !AdminNoticePolicy.IsAdmin(AttentionNoticePolicy.CenterInput(notice).ClientKey))] : notices);
         }).Produces<IReadOnlyList<AttentionNoticeView>>();
         api.MapGet("/counts", async (HttpContext http, IJobOperationsService service, DateTimeOffset? since, DateTimeOffset? dateFrom, string? platform, string? platforms) =>
             Tenant(http) is { } tenant

@@ -43,10 +43,10 @@ function useOpened(anchor: RefObject<HTMLElement | null>) {
 }
 
 // The double tick of "Hepsini Okundu Yap".
-const DoubleCheck = () => <svg className="ui-icon rv-double-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 12 5 5L18 6m-5 10 1 1L22 8" /></svg>
+export const DoubleCheck = () => <svg className="ui-icon rv-double-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 12 5 5L18 6m-5 10 1 1L22 8" /></svg>
 
 // The keyboard goes to Geri Al, whose press took the focused button away, and back to the list when the offer is over.
-function UndoStrip({ text, onUndo, list }: { text: string; onUndo: () => void; list: RefObject<HTMLElement | null> }) {
+export function UndoStrip({ text, onUndo, list }: { text: string; onUndo: () => void; list: RefObject<HTMLElement | null> }) {
   const button = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const [undo, rows] = [button.current, list.current]

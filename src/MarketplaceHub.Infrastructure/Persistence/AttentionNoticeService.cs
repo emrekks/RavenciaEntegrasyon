@@ -90,6 +90,9 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
         return await WithOffsiteBackupAsync(tenantId, notices, cancellationToken);
     }
 
+    // The notices of the Google Drive copy alone (AdminNoticePolicy.BackupAttentionPrefix).
+    internal Task<IReadOnlyList<AttentionNoticeView>> OffsiteBackupAsync(Guid tenantId, CancellationToken cancellationToken) => WithOffsiteBackupAsync(tenantId, [], cancellationToken);
+
     // The Google Drive copy has stopped: an invalid Google authorization, or failed runs that already alerted the owner.
     private async Task<IReadOnlyList<AttentionNoticeView>> WithOffsiteBackupAsync(Guid tenantId, List<AttentionNoticeView> notices, CancellationToken cancellationToken)
     {

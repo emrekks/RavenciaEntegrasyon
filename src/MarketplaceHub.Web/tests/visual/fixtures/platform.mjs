@@ -58,8 +58,32 @@ const given = {
 
 const room = { full: false, measures: [['DISK', 41.3, 70], ['BACKUP', 64.3, 70], ['QUEUE', 0.1, 5], ['CONNECTIONS', 18, 80]].map(([code, value, limit]) => ({ code, value, limit, over: value > limit })) }
 
+// The Admin Paneli's own bell: firms, the server and its backup (PlatformNotificationEndpoints).
+const notice = (key, group, severity, title, message, at, extra = {}) => ({
+  key, group, severity, title, message, href: group === 'FIRM' ? '/admin' : '/admin/sunucu', actionLabel: group === 'FIRM' ? 'Firmayı Aç' : 'Sunucu Sayfasını Aç', platformCode: null, firmId: null, firmName: null,
+  createdAt: ist(at), readAt: null, inBell: true, over: false, ...extra
+})
+const firm = (id, firmName) => ({ firmId: id, firmName, href: `/admin?firma=${id}` })
+const notices = [
+  notice('platform:orders:t-ada:20261020', 'FIRM', 'ERROR', 'Siparişler Okunmuyor', 'Ada Moda firmasının n11 siparişleri 7 saattir okunamıyor.', '2026-10-20 09:18', firm('t-ada', 'Ada Moda')),
+  notice('job-alert:platform-block:TRENDYOL:20261020:all', 'SERVER', 'ERROR', 'Pazaryeri Sunucuyu Engelliyor', 'Trendyol sunucunun adresinden gelen istekleri kabul etmiyor.', '2026-10-20 09:04', { platformCode: 'TRENDYOL' }),
+  notice('platform:limit:t-kuzey:20261020', 'FIRM', 'WARNING', 'Ürün Sınırı Doldu', 'Kuzey Giyim firması paketindeki 1.000 ürünün hepsini kullanıyor.', '2026-10-20 08:50', firm('t-kuzey', 'Kuzey Giyim')),
+  notice('platform:first-login:t-kuzey', 'FIRM', 'INFO', 'Firma Sahibi İlk Kez Girdi', 'Kuzey Giyim firmasının sahibi panele ilk kez girdi.', '2026-10-20 08:12', { ...firm('t-kuzey', 'Kuzey Giyim'), readAt: ist('2026-10-20 08:30') }),
+  notice('attention:offsite-backup', 'SERVER', 'ERROR', 'Google Drive Yedeği Alınamadı', 'Son kopya Google Drive’a gitmedi, birkaç saat sonra yeniden denenecek.', '2026-10-19 03:20', { href: '/settings?tab=offsite', actionLabel: 'Ayarlara Git', readAt: ist('2026-10-19 08:40'), inBell: false, over: true }),
+]
+
 export const platform = [
+  ['GET /platform/notifications', notices],
+  ['POST ^/platform/notifications/(read|unread|dismiss)$', { updated: 1 }],
   ['GET /platform/tenants', { total: 4, open: 3, closed: 1, failing: 1, openingEnabled: true, deletionEnabled: true, room, items }],
   ['GET /platform/packages', { items: packages, cadenceRules }],
   ['^/platform/tenants/([^/]+)$', ({ match }) => ({ ...detail, package: match[1] === 't-own' ? null : given, tenant: items.find(item => item.id === match[1]) ?? items[1] })],
 ]
+
+/** Google Drive's copies as they run, for Admin Paneli › Sunucu (the settings page's own fixture is not connected yet). */
+export const runningBackup = {
+  enabled: true, ageRecipient: null, folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 6, clientId: null, clientSecretSaved: true, redirectUri: 'https://panel.ravencia.example/settings/google-drive-callback',
+  scopes: 'https://www.googleapis.com/auth/drive.file', connected: true, account: 'yedek@example.com', connectedAt: ist('2026-06-01 10:00'), authorizationInvalid: false, authorizationError: null, folderId: 'f1', lastAttemptAt: ist('2026-10-20 00:10'),
+  lastSuccessAt: ist('2026-10-20 00:12'), lastSet: '20261019T210000Z', lastSize: 1024 ** 3, lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: ist('2026-10-21 00:05'), remoteCopies: 14,
+  mediaLastError: null, lastDeltaAt: ist('2026-10-20 09:25'), updatedAt: null, version: 1,
+}

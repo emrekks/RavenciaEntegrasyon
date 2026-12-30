@@ -245,7 +245,8 @@ public sealed class PlatformBlocksPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             var told = await db.PanelNotifications.AsNoTracking().Where(row => row.TenantId == host.Tenant).OrderBy(row => row.ClientKey).ToListAsync();
             Assert.Equal(["all", "own"], told.Select(row => row.ClientKey.Split(':')[^1]));
             Assert.All(told, row => Assert.Contains("Pazarama destek ekibine", row.Message, StringComparison.Ordinal));
-            Assert.All(told, row => Assert.Equal(PushKinds.JobErrors, PushKinds.Of(row.ClientKey)));
+            // A block of everybody is the Admin Paneli's; the installation's own stores' one stays in the own bell.
+            Assert.Equal([PushKinds.PlatformAlerts, PushKinds.JobErrors], told.Select(row => PushKinds.Of(row.ClientKey)));
             Assert.False(await db.PanelNotifications.AnyAsync(row => row.TenantId == one.Tenant || row.TenantId == two.Tenant));
         }
         finally { await CleanupAsync(host.Tenant, one.Tenant, two.Tenant); }

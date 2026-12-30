@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { LoadingState, Modal } from '../../../shared/components'
 import { NoticeToast, type NoticeToastKind } from '../../../shared/components/NoticeToast'
 import { appearanceColorCssVariable, appearanceColorTokenOptions, appearanceFontFamilyCss, appearanceFontFamilyOptions, appearanceFontScale, appearanceFontSizeOptions, defaultAppearanceColorTheme, defaultAppearanceSettings, grafitAppearanceColorTheme, matchingColorThemeId, defaultLightPalette, useAppearanceSettings, type AppearanceColorThemeProfile, type AppearancePalette, type AppearanceSettings } from '../appearance-settings'
@@ -110,7 +110,8 @@ function AppearanceSettingsForm({ appearance, section, onStatus }: { appearance:
     appearanceColorTokenOptions.forEach(({ key }) => root.style.setProperty(appearanceColorCssVariable(key), palette[key]))
   }, [appearance.draft, visualTheme])
 
-  useEffect(() => () => {
+  // A layout effect: it is over before the shell of the page opened next draws its own colour (the Admin Paneli's blue, App.tsx).
+  useLayoutEffect(() => () => {
     const root = document.documentElement
     const saved = savedAppearance.current
     const savedTheme: VisualTheme = readVisualThemePreference()

@@ -700,7 +700,7 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 ## Sunucu doluluğu: yeni çalışma alanı alımı
 
 `InstallationRoomPolicy.cs`: disk %70, Google Drive yedek alanı %70, kurulumun kendi işlerinin kuyruk beklemesi 5 saniye, veritabanı bağlantısı %80. Biri aşılınca yalnız yeni çalışma alanı açılmaz (409 `PLATFORM_TENANT_NO_ROOM`), değer inince kendiliğinden açılır.
-Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Kiracılar sekmesinde yazar.
+Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Sunucu sayfasında yazar.
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
