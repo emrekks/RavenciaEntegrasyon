@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BackgroundRunDetail } from './background-runs'
-import { noticeRunId, runRows, settledSentence, type RunItem } from './run-results'
+import { noticeRunId } from './notice-run-id'
+import { runRows, settledSentence, type RunItem } from './run-results'
 
 const invoice = (patch: Partial<NonNullable<RunItem['invoice']>> = {}): NonNullable<RunItem['invoice']> => ({ outcome: 'DELIVERED', settledLater: false, deliveryOnly: false, amount: 1249.9, currency: 'TRY', invoiceNumber: 'ORN1', issuedAt: '2026-12-29T19:32:00Z',
   reason: null, nextStep: null, firstReason: null, markedAt: null, ...patch })

@@ -4,7 +4,7 @@ import { UiIcon } from '../shared/components'
 import { describeNotification, notificationItemGroups, type NotificationItemGroup } from '../shared/notification-describe'
 import type { AppNotification } from '../shared/notifications'
 import { NotificationStockReturns } from '../shared/notification-stock-returns'
-import { noticeRunId } from '../shared/run-results'
+import { noticeRunId } from '../shared/notice-run-id'
 import { ToastReportView } from '../shared/components/ToastReportView'
 
 // A saved quick edit's Ayrıntı (its table and its CSS) is fetched only when such an entry is opened.

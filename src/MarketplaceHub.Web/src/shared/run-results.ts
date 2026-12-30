@@ -4,7 +4,6 @@
 import type { BackgroundRunDetail } from './background-runs'
 import { formatDateTime } from './format-date'
 import { formatMoney } from './format-money'
-import { backgroundRunPrefix } from './notifications'
 
 export type RunItem = BackgroundRunDetail['items'][number]
 export type RunGroup = 'failed' | 'check' | 'running' | 'closed' | 'done'
@@ -31,12 +30,6 @@ const returnStatuses: Record<string, [RunGroup, string]> = {
   SUCCEEDED: ['done', 'Tamamlandı'], FAILED: ['failed', 'Tamamlanamadı'], UNKNOWN: ['check', 'Sonucu Doğrulanıyor'], RUNNING: ['running', 'Gönderiliyor'], QUEUED: ['running', 'Sırada']
 }
 const decisions: Record<string, string> = { RETURN_BULK_APPROVE: 'Kabul Edildi', RETURN_BULK_REJECT: 'Reddedildi' }
-
-/** The run a "background-run:{id}" notice ends, by the notice's key; null: another notice. */
-export function noticeRunId(noticeKey: string): string | null {
-  const id = noticeKey.startsWith(backgroundRunPrefix) ? noticeKey.slice(backgroundRunPrefix.length) : ''
-  return /^[0-9a-z-]{8,40}$/iu.test(id) ? id : null
-}
 
 const fact = (label: string, value: string | null | undefined): RunFact[] => value ? [{ label, value }] : []
 const jobLink = (jobId: string | null | undefined) => jobId ? [{ label: 'İşe Git', href: `/jobs?ara=${encodeURIComponent(jobId)}` }] : []

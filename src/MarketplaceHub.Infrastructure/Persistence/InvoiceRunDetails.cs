@@ -73,8 +73,9 @@ internal static class InvoiceRunDetails
             };
             var done = outcome == InvoiceRunOutcomes.Delivered;
             // An invoice that is still going has no problem to explain yet, whatever its last try answered.
-            var (reason, nextStep) = InvoiceRunOutcomes.Settled(outcome, kind) is { } settled ? (settled, null) : InvoiceRunPolicy.HasEnded(state) ? Explain(outcome, problem, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.MayHaveIssued,
-                invoice.OldInvoiceFound && !invoice.MayHaveIssued, invoice.InvoiceType) : (null, null);
+            var (reason, nextStep) = InvoiceRunOutcomes.Settled(outcome, kind) is { } settled ? (settled, null)
+                : InvoiceRunPolicy.HasEnded(state) ? Explain(outcome, problem, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.MayHaveIssued, invoice.OldInvoiceFound && !invoice.MayHaveIssued, invoice.InvoiceType)
+                : (null, null);
             var settledLater = done && !BackgroundRunItemStatuses.IsOpen(item.Status) && item.Status != BackgroundRunItemStatuses.Succeeded;
             var markKey = problem is { } marked ? InvoiceReviewPolicy.ReasonKey(InvoiceProblemNoticePolicy.StateCode(marked), invoice.LastErrorCode) : null;
             var mark = markKey is null ? null : marks[invoice.Id].FirstOrDefault(x => x.ReasonKey == markKey || x.ReasonKey == markKey + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix);

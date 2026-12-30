@@ -7,7 +7,7 @@ import { presentNotification } from '../shared/notification-describe'
 import { bellKind, isNewOrderNotice, newOrderCount, type BellKind } from '../shared/notification-kind'
 import { notificationSubjectLabels, type AppNotification } from '../shared/notifications'
 import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
-import { noticeRunId } from '../shared/run-results'
+import { noticeRunId } from '../shared/notice-run-id'
 import { NotificationDetail } from './NotificationDetail'
 
 function shortTime(iso: string) {
