@@ -224,7 +224,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       : result
         ? <>
           <button type="button" className="rr-btn" disabled={busy} onClick={restart}>Başka Dosya Yükle</button>
-          <button type="button"
+          <button data-write type="button"
             className="rr-btn rr-primary"
             disabled={
             busy || writeCount === 0 || (guardTripped && !guardConfirmed)

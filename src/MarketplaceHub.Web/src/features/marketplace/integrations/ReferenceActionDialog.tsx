@@ -30,7 +30,7 @@ export function ReferenceActionDialog({
       <>
         <span className="rr-note" />
         <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-        <button type="button" className={destructive ? 'rr-btn rr-solid' : 'rr-btn rr-primary'} onClick={() => onConfirm()} disabled={confirmDisabled}>{confirmLabel}</button>
+        <button data-write type="button" className={destructive ? 'rr-btn rr-solid' : 'rr-btn rr-primary'} onClick={() => onConfirm()} disabled={confirmDisabled}>{confirmLabel}</button>
       </>
     }>
     <p id={`${id}-description`} className="rr-lead">{description}</p>{children}

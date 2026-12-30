@@ -149,7 +149,7 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
     <Button variant="secondary" onClick={close}>{running ? 'Vazgeç' : 'Kapat'}</Button>
     {result
       ? <><Button variant="secondary" disabled={running} onClick={() => void generate()}>Yeniden Oluştur</Button><Button disabled={running} onClick={() => onUse(result.url)}>Kullan</Button></>
-      : <Button disabled={!draft || !aiReady || running} onClick={() => void generate()}>{running ? 'Oluşturuluyor…' : 'Oluştur'}</Button>}
+      : <Button data-write disabled={!draft || !aiReady || running} onClick={() => void generate()}>{running ? 'Oluşturuluyor…' : 'Oluştur'}</Button>}
   </>
 
   return <Modal open

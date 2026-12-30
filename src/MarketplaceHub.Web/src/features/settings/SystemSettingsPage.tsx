@@ -35,6 +35,7 @@ import { AiSettingsSection } from './sections/AiSettingsSection'
 import { SecurityPolicyCard } from './sections/SecurityPolicySection'
 import { AppLockSection } from './sections/AppLockSection'
 import type { Me } from '../../shared/api'
+import { inSupportView } from '../../shared/support-view'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
 type SessionConfirmation = { action: 'revoke' | 'revoke-others' | 'delete' | 'delete-closed'; sessionId?: string }
@@ -49,13 +50,16 @@ const appearanceSections: SettingsSectionKey[] = ['read', 'palette', 'themes', '
 const hostSections: SettingsSectionKey[] = ['offsite', 'ai']
 // And it has no package of its own.
 const workspaceSections: SettingsSectionKey[] = ['package']
-const hidden = (key: SettingsSectionKey, isHost: boolean) => (isHost ? workspaceSections : hostSections).includes(key)
+// In a firm's panel (support view) the signed-in person's own sections are closed: they are his in every workspace.
+const personalSections: SettingsSectionKey[] = ['auth', 'password', 'sessions', 'push']
+const hidden = (key: SettingsSectionKey, isHost: boolean) => (isHost ? workspaceSections : hostSections).includes(key) || inSupportView() && personalSections.includes(key)
 const groupsFor = (isHost: boolean) => settingsSectionGroups.map(group => ({ ...group, items: group.items.filter(item => !hidden(item.key, isHost)) })).filter(group => group.items.length > 0)
 const [hostSectionGroups, workspaceSectionGroups] = [groupsFor(true), groupsFor(false)]
+const firstSection = (): SettingsSectionKey => inSupportView() ? 'users' : 'auth'
 
 function settingsSectionFrom(value: string | null, isHost: boolean): SettingsSectionKey {
-  if (value && legacySettingsSections[value]) return legacySettingsSections[value]
-  return settingsSections.find(item => item.key === value && !hidden(item.key, isHost))?.key ?? 'auth'
+  if (value && legacySettingsSections[value] && !hidden(legacySettingsSections[value], isHost)) return legacySettingsSections[value]
+  return settingsSections.find(item => item.key === value && !hidden(item.key, isHost))?.key ?? firstSection()
 }
 
 const reservedRowsKey = 'ravencia.reset-marketplace-rows'
@@ -76,7 +80,7 @@ export function SystemSettingsPage() {
   const client = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const isHost = useIsHostWorkspace()
-  const sectionGroups = isHost ? hostSectionGroups : workspaceSectionGroups
+  const sectionGroups = inSupportView() ? groupsFor(isHost) : isHost ? hostSectionGroups : workspaceSectionGroups
   const section = settingsSectionFrom(searchParams.get('tab'), isHost)
   const shippingSettings = useShippingLabelSettings()
   // The account's label settings are written by the owner and administrators only (PUT settings/shipping-label).
@@ -121,8 +125,8 @@ export function SystemSettingsPage() {
   useEffect(() => { if (resetConnections.data) writeReservedRows(resetConnections.data.length) }, [resetConnections.data])
   const resetMarketplaces: ResetMarketplace[] = (resetConnections.data ?? []).map((item, index) => ({ id: item.id, platformCode: item.platformCode, displayName: item.displayName, passive: item.status !== 'ACTIVE' && item.status !== 'VERIFIED', count: marketplaceResetCount(resetViews[index]?.data), counting: resetViews[index]?.isPending }))
   // Through hubApi: a session that ended shows the sign-in screen instead of an error box.
-  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
-  const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }) })
+  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }), enabled: !inSupportView() })
+  const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }), enabled: !inSupportView() })
   const [sessionCount] = useRememberedTabCounts('Ayarlar oturumlar', [{ value: 'sessions', count: sessions.isError ? unknownCount : sessions.data?.length }])
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   const succeed = (message: string) => setNotice({ kind: 'success', message })
@@ -138,7 +142,7 @@ export function SystemSettingsPage() {
 
   function selectSection(next: SettingsSectionKey) {
     setNotice(null)
-    setSearchParams(next === 'auth' ? {} : { tab: next })
+    setSearchParams(next === firstSection() ? {} : { tab: next })
   }
   function toggleResetScopes(scopes: string[], checked: boolean) {
     // A category brings the ones it requires (orders bring their invoices, products their stock and prices).

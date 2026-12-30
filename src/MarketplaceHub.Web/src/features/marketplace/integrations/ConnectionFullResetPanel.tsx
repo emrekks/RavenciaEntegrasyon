@@ -121,7 +121,7 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
           {wordMatches && <UiIcon name="check" size={16} />}
         </span>
         <ReauthInputs idPrefix={`full-reset-${item.id}`} password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} disabled={busy} fieldClassName="drl-auth" inputClassName="drl-auth-in" />
-        <button type="button" className="destructive drl-go" onClick={() => start.mutate()} disabled={!confirmed || busy || !view.data}>{start.isPending ? 'Başlatılıyor…' : running ? 'Sıfırlama Sürüyor…' : 'Tam Sıfırla'}</button>
+        <button data-write type="button" className="destructive drl-go" onClick={() => start.mutate()} disabled={!confirmed || busy || !view.data}>{start.isPending ? 'Başlatılıyor…' : running ? 'Sıfırlama Sürüyor…' : 'Tam Sıfırla'}</button>
         <button type="button" className="secondary drl-cancel" onClick={onCancel} disabled={start.isPending}>{running ? 'Kapat' : 'Vazgeç'}</button>
       </div>
     </aside>

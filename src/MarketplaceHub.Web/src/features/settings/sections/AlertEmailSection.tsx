@@ -81,7 +81,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
 
   const forbidden = query.error instanceof ApiRequestError && query.error.status === 403
   const bar = <SettingsBar own title="Alarm Bildirimleri" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
-    <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !confirmed} title={dirty && !confirmed ? 'Kaydetmek için parolanızı girin.' : undefined}
+    <button data-write type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !confirmed} title={dirty && !confirmed ? 'Kaydetmek için parolanızı girin.' : undefined}
       onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 
@@ -179,7 +179,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
         </div>
         <div className="ss-alert-row">
           {recipients.length < maximumAlertRecipients && <button type="button" className="ss-btn" onClick={() => setRecipients(current => [...current, ''])}><SettingsIcon name="plus" />Alıcı Ekle</button>}
-          <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void sendTest()}><SettingsIcon name="bell" />{busy === 'test' ? 'Gönderiliyor…' : 'Test E-postası Gönder'}</button>
+          <button data-write type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void sendTest()}><SettingsIcon name="bell" />{busy === 'test' ? 'Gönderiliyor…' : 'Test E-postası Gönder'}</button>
           {testResult ? <span role="status" className="ss-help"><SettingsGlyph state={testResult.kind} />{testResult.message}</span>
             : <span className="ss-help">{dirty ? 'Test için önce değişiklikleri kaydedin.' : configured ? '' : 'Test için önce gönderen adresi, alıcıları ve uygulama şifresini kaydedin.'}</span>}
         </div>

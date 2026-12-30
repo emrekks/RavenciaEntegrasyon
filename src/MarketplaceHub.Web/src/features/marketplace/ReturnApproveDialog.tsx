@@ -202,7 +202,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     foot={<>
       <span className="rr-note">{stockRequests.length > 0 && <>Stoğa Eklenecek: <b>+{stockQuantity.toLocaleString('tr-TR')} adet</b></>}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={approve.isPending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={approve.isPending || loading || !canSubmit} onClick={approveOnce}>{approve.isPending ? 'Gönderiliyor…' : 'Onayla'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={approve.isPending || loading || !canSubmit} onClick={approveOnce}>{approve.isPending ? 'Gönderiliyor…' : 'Onayla'}</button>
     </>}
   >
     <section className="rr-osum" aria-label="Sipariş bilgileri">

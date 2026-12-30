@@ -137,7 +137,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
     <div className="ptag-foot">
       <span className="ptag-scope">{rowCount.toLocaleString('tr-TR')} model</span>
       <button type="button" className="rr-btn" onClick={close} disabled={busy}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={!changes || busy}>{busy ? 'Kaydediliyor…' : changes ? `Uygula (${changes})` : 'Uygula'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={!changes || busy}>{busy ? 'Kaydediliyor…' : changes ? `Uygula (${changes})` : 'Uygula'}</button>
     </div>
   </div>
 }

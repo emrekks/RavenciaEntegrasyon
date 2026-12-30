@@ -99,7 +99,7 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
   const foot = <>
     <span className="rr-note fps-note" role="status">{note}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
-    <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || !ready}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
+    <button data-write type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || !ready}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
   </>
   return <RrModal crumb={`Filtredeki ${count(target.cardCount)} Ürün`} title={mode === 'price' ? 'Fiyatı Değiştir' : 'Stoğu Değiştir'} size="md" modalClass="fps-modal" locked={busy} onClose={onClose} foot={foot}>
     {confirmDialog}

@@ -31,7 +31,10 @@ vi.mock('../../shared/api/client', async importOriginal => {
   return { ...actual, hubApi, hubPoll: hubApi }
 })
 
+vi.mock('../../shared/support-leave', () => ({ openFirmPanel: vi.fn() }))
+
 import { ApiRequestError } from '../../shared/api'
+import { openFirmPanel } from '../../shared/support-leave'
 import { byText, cleanup, click, render, type, waitFor } from '../../test/render'
 import { PlatformPage } from './PlatformPage'
 import { cadenceLabel, secondsText } from './platform-packages'
@@ -292,4 +295,33 @@ it('writes the contact everybody sees, the first time without a version and late
   send('#pt-contact')
   await waitFor(() => server.sent.length > 0)
   expect(server.sent[0]).toEqual({ path: '/platform/contact', version: '"v4"', body: { text: '' } })
+})
+
+it('opens a firm\'s panel with a reason and the password, never his own or a closed one', async () => {
+  let host = open()
+  await manage(host, 'Biz')
+  await waitFor(() => button('Adını Değiştir'))
+  expect(button('Paneline Gir')).toBeUndefined()
+  cleanup()
+  server.state = 'CLOSED'
+  host = open()
+  await manage(host, 'Ada Moda')
+  await waitFor(() => button('Aktif Et'))
+  expect(button('Paneline Gir')).toBeUndefined()
+  cleanup()
+  server.state = 'ACTIVE'
+  host = open()
+  await manage(host, 'Ada Moda')
+  click(await waitFor(() => button('Paneline Gir')))
+  expect(document.querySelector('#pt-step')?.textContent).toContain('hiçbir şeyi değiştiremezsiniz')
+  type(field('Neden'), 'Siparişi düşmüyor'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  server.answer = new ApiRequestError('Parola hatalı.', 401, 'REAUTHENTICATION_FAILED')
+  send('#pt-step')
+  await waitFor(() => document.querySelector('#pt-step')?.textContent?.includes('Parola hatalı.'))
+  expect(openFirmPanel).not.toHaveBeenCalled()
+  server.answer = null
+  type(field('Doğrulama Kodu'), '654321')
+  send('#pt-step')
+  await waitFor(() => vi.mocked(openFirmPanel).mock.calls.length > 0)
+  expect(server.sent.at(-1)).toMatchObject({ path: '/platform/tenants/t1/support-session', body: { reason: 'Siparişi düşmüyor', password: 'gizli', code: '654321' } })
 })

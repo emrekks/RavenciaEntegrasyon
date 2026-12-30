@@ -74,7 +74,7 @@ export function BrandMappingDialog({ connectionId, platformName, brandId, onClos
   return <RrModal label="Marka Eşle" title="Marka Eşle" desc={`${brandName} markasının ${platformName} karşılığı; bu markanın tüm ürünleri için geçerli olur`} size="md" modalClass="brand-mapping-dialog" locked={saving} onClose={onClose}
     foot={<>
       <button type="button" className="rr-btn" onClick={onClose} disabled={saving}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => void save()} disabled={saving || !choice || saved.isPending || Boolean(unread)}>{saving ? 'Kaydediliyor…' : 'Eşlemeyi Kaydet'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => void save()} disabled={saving || !choice || saved.isPending || Boolean(unread)}>{saving ? 'Kaydediliyor…' : 'Eşlemeyi Kaydet'}</button>
     </>}>
     <div className={`missing-value-mapping-item${choice ? ' is-chosen' : ''}`}>
       <div className="missing-value-mapping-target"><span>Panel markası</span><strong>{brandName}</strong>

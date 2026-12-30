@@ -1,0 +1,10 @@
+/* The room of the strip over a firm's panel (support view, SupportStrip.tsx): 48 px at the top of everything that reaches the window's top.
+   --rv-support-top is what the page and every layer over it leave free from 761 px up; on a phone the strip takes the place of the safe
+   area instead (--rv-support-safe, added to --m-safe-top in styles/phone-spacing.css), which the phone's bar, sheets and menu leave free already. */
+@layer features {
+  html[data-rv-support] { --rv-support-top: 48px; }
+  html[data-rv-support] body { box-sizing: border-box; border-top: var(--rv-support-top) solid #f5b63d; }
+  @media (max-width: 760px) {
+    html[data-rv-support] { --rv-support-top: 0px; --rv-support-safe: 48px; }
+  }
+}

@@ -140,8 +140,8 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tip .rr-li i { width: 40px; height: 40px; border-radius: 6px; background: linear-gradient(135deg, #3a3a46, #24242c); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tip .rr-li b { display: block; font-size: 13px; font-weight: 500; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tip .rr-li small { color: var(--rr-muted); }
-@layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px 16px; overflow: auto; background: rgb(5 6 12 / 62%); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-modal { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 14px;
+@layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-overlay { position: fixed; inset: var(--rv-support-top, 0px) 0 0; z-index: 100; display: grid; place-items: center; padding: 24px 16px; overflow: auto; background: rgb(5 6 12 / 62%); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-modal { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px - var(--rv-support-top, 0px)); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 14px;
   box-shadow: 0 30px 80px rgb(0 0 0 / 45%); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-modal.rr-sm { width: min(460px, 100%); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-modal.rr-md { width: min(640px, 100%); }
@@ -198,7 +198,7 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-sum > div { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--rr-line); font-size: 13px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-sum > div:first-child { border-top: 0; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-sum small { display: block; color: var(--rr-muted); font-size: 12px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-toast { position: fixed; top: 86px; right: 16px; z-index: 120; display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; gap: 12px; width: min(380px, calc(100vw - 32px));
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-toast { position: fixed; top: calc(86px + var(--rv-support-top, 0px)); right: 16px; z-index: 120; display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; gap: 12px; width: min(380px, calc(100vw - 32px));
   padding: 12px 10px 14px 12px; overflow: hidden; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / 45%); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-toast .rr-ti { display: grid; width: 34px; height: 34px; place-items: center; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 9px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-toast strong { display: block; font-weight: 600; }

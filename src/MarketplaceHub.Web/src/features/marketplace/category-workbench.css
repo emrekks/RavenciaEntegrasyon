@@ -546,7 +546,7 @@
    9 px and back (CLS 0.045 a switch) and the loading splash giving way to the fields moved it too (0.083 on open). The
    footer band is always reserved, also while a field's values are read. */
 @media (min-width: 761px) {
-  .workspace-modal.mapping-advanced-modal { height: min(920px, calc(100dvh - 32px)); }
+  .workspace-modal.mapping-advanced-modal { height: min(920px, calc(100dvh - 32px - var(--rv-support-top, 0px))); }
   .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-layout { padding-bottom: 52px; }
 }
 /* A field chosen while its values are read: the open field stays, dimmed after a short moment, until they arrive. */

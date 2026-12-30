@@ -241,7 +241,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
                     canWithdrawInvitation(
                       invitation,
                       actorRole
-                    ) && <button type="button"
+                    ) && <button data-write type="button"
                       className="ss-btn is-xs"
                       disabled={
                       withdrawing === invitation.id
@@ -272,7 +272,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       footer={
       <>
         <button type="button" className="ss-btn" disabled={busy} onClick={close}>Vazgeç</button>
-        <button type="submit" form="ss-user-add" className="ss-btn is-primary" disabled={busy}><SettingsIcon name="plus" />{busy ? 'Ekleniyor…' : 'Kullanıcı Ekle'}</button>
+        <button data-write type="submit" form="ss-user-add" className="ss-btn is-primary" disabled={busy}><SettingsIcon name="plus" />{busy ? 'Ekleniyor…' : 'Kullanıcı Ekle'}</button>
       </>
     }>
       <form id="ss-user-add" className="ss-stack" onSubmit={event => void submitAdd(event)}>

@@ -198,7 +198,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
       <div className="rr-vt-head">
         <div className="rr-vt-bar">
           {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
-          <button type="button" className="rr-btn rr-primary rr-vt-save" style={roomy() ? undefined : SMALL}
+          <button data-write type="button" className="rr-btn rr-primary rr-vt-save" style={roomy() ? undefined : SMALL}
             disabled={saving || invalid || !stock.count} onClick={() => setAsk('save')}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
           <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" style={roomy() ? undefined : SMALL_MARK}
             disabled={saving} onClick={event => { if (stock.count) setAsk('leave'); else close(event.detail === 0) }}><UiIcon name="close" size={16} /></button>

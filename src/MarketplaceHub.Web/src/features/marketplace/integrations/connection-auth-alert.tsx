@@ -123,7 +123,7 @@ export function ConnectionAuthAlert({ item, detail, onTest, testing = false, com
   const needsTest = reactivationNeedsTest(item)
   if (!problem && !needsTest) return null
   const seenAt = item.lastErrorAt ?? item.lastTestedAt
-  const testButton = onTest && <button type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
+  const testButton = onTest && <button data-write type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
   if (!problem) return <div className={`connection-auth-alert is-info${compact ? ' is-compact' : ''}`} role="status">
     <div><strong>Yeniden açmak için yeni test gerekli</strong><p>Bağlantı pasife alındıktan sonra test edilmedi. Bağlantıyı Test Et’e basın; test başarılı olunca bağlantıyı etkinleştirebilirsiniz.</p></div>
     {testButton}

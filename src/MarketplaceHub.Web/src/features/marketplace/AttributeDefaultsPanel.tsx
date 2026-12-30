@@ -195,7 +195,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
             </div>)}
         {selected && <div className="attribute-defaults-actions">
           <button type="button" className="secondary" disabled={busy} onClick={reset}>Vazgeç</button>
-          <button type="button" disabled={busy || !canSave} onClick={() => void save()}>{busy ? 'Kaydediliyor…' : 'Varsayılanı Kaydet'}</button>
+          <button data-write type="button" disabled={busy || !canSave} onClick={() => void save()}>{busy ? 'Kaydediliyor…' : 'Varsayılanı Kaydet'}</button>
         </div>}
       </section>}
     </div>

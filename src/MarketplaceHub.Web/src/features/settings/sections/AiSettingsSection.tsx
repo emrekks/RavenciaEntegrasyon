@@ -130,7 +130,7 @@ export function AiSettingsSection() {
   }
 
   const bar = <SettingsBar own title="Yapay Zekâ" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
-    <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !model.trim()} onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
+    <button data-write type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !model.trim()} onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 
   return <>
@@ -177,7 +177,7 @@ export function AiSettingsSection() {
           </label>
         </div>
         <div className="ss-alert-row">
-          <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void testConnection()}><SettingsIcon name="sparkle" />{busy === 'test' ? 'Sınanıyor…' : 'Bağlantıyı Sına'}</button>
+          <button data-write type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void testConnection()}><SettingsIcon name="sparkle" />{busy === 'test' ? 'Sınanıyor…' : 'Bağlantıyı Sına'}</button>
           {testResult ? <span role="status" className="ss-help"><SettingsGlyph state={testResult.kind} />{testResult.message}</span>
             : <span className="ss-help">{dirty ? 'Sınamak için önce değişiklikleri kaydedin.' : configured ? '' : 'Sınamak için önce API anahtarını kaydedin.'}</span>}
         </div>

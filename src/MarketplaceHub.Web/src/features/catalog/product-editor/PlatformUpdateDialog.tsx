@@ -280,7 +280,7 @@ export function PlatformUpdateDialog({
           <div className="platform-update-actions">
             <button type="button" className="secondary" onClick={close} disabled={submitting}>Vazgeç</button>
             {onSave && <button type="button" className="secondary" onClick={() => onSave(visibleFields)} disabled={submitting || !selected.length || !sendsAnything}>Kaydet</button>}
-            <button type="button"
+            <button data-write type="button"
               onClick={
               () => onSend(visibleFields)
             }
