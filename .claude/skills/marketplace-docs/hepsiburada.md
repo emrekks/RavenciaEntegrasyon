@@ -41,12 +41,12 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   (`HepsiburadaRateLimitHandler`, 2026-11-05)
 - Product update (mpop `ticket-api`, upload and status) has its own documented quota: "100 istek/1 dakika" for each IP
   (official docs, Ürün Güncelleme Önemli Bilgiler). Code: a second bucket shared by every account
-  (`hepsiburada:egress:product-update`), taken besides the catalog token. `Hepsiburada:ProductUpdateQuota`: `shadow` (default)
-  only counts, `enforce` also holds back what is over it.
+  (`hepsiburada:egress:product-update`), taken besides the catalog token. `Hepsiburada:ProductUpdateQuota` is `enforce` on live
+  (94 a minute, the rest waits); `shadow` (the code's default) only counts.
 - Catalog share (`HepsiburadaCatalogShare`): a workspace beside the installation's own takes a token of its package's allowance
   (`hepsiburada:workspace-<id>:catalog`) and one of all such workspaces' 60 a minute (`hepsiburada:workspaces:catalog`) before the
-  common catalog token; `Tenants:Quotas` is `enforce` on live, `shadow` only counts. `Hepsiburada:CatalogPacing`: `burst` (default, 36 at once then
-  144 a minute) or `even` (one every 0.4 s, 150 a minute).
+  common catalog token; `Tenants:Quotas` is `enforce` on live, `shadow` only counts. `Hepsiburada:CatalogPacing` is `even` on live (one every 0.4 s,
+  150 a minute); `burst` (the code's default): 36 at once, then 144 a minute.
 - Repo docs say orders 1000/s and catalog 180/min per IP; a May 2024 changelog snippet says 10k per 10 s
   (**unverified** directly). Jan 2026 changelog: catalog burst measured in 5 s windows, excess blocks the IP and
   unblocking needs a ticket with a static IP (number **unverified**).
