@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Who asks: the kinds offered depend on Elevated (owner or administrator).
+// Who asks: the kinds offered depend on Elevated (owner or administrator) and PlatformAdministrator (who manages the installation).
 // SessionId: the session the request came with, which a registration depends on and is bound to.
-public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated);
+public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated, bool PlatformAdministrator);
 
 // Phone notifications as the panel sets them (PushEndpoints): a person's kind switches and phones.
 public sealed class PushSettingsService(AppDbContext db, ApnsKey apns, TimeProvider timeProvider)
@@ -62,7 +62,7 @@ public sealed class PushSettingsService(AppDbContext db, ApnsKey apns, TimeProvi
         return null;
     }
 
-    private static IEnumerable<PushKind> Offered(PushCaller caller) => PushKinds.All.Where(kind => caller.Elevated || !kind.ElevatedOnly);
+    private static IEnumerable<PushKind> Offered(PushCaller caller) => PushKinds.All.Where(kind => kind.IsFor(caller.Elevated, caller.PlatformAdministrator));
 
     private static string? Valid(PushDeviceRequest request) =>
         MarketplaceHub.Domain.PushEnvironments.All.Contains(request.Environment, StringComparer.Ordinal) ? PushDeviceTokens.Normalize(request.Token) : null;

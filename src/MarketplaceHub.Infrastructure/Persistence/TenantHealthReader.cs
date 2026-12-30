@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Backups;
@@ -96,46 +95,75 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
         return judged.Count == 0 ? null : judged.Max(wait => wait.RecentP95WaitSeconds ?? (wait.Lane == DispatcherLanes.Bulk ? null : wait.OldestWaitSeconds) ?? 0);
     }
 
-    // The bell of the installation's own workspace: no room for a new one, and another workspace whose orders are not read. Once a day each;
-    // nothing while there is no other open workspace. Returns how many notices were written.
+    // What the Admin Paneli's bell says (AdminNoticePolicy), in the installation's own workspace: the Google Drive copy that stands still (so it
+    // is told while no panel is open), and, once there is another open workspace, no room for a new one, orders that are not read, a package
+    // that is full and an owner's first sign-in. Returns how many notices were written; one that is there already is not written again.
     public async Task<int> TellHostAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host || !await db.Tenants.AsNoTracking().AnyAsync(tenant => tenant.Id != host && tenant.Status == RecordStatus.Active, cancellationToken)) return 0;
+        if (await HostWorkspace.FindAsync(db, cancellationToken) is not { } host) return 0;
+        using (db.ServeTenant(host))
+        {
+            var backup = await new AttentionNoticeService(db).OffsiteBackupAsync(host, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IPanelNotificationService>().SaveAsync(host, Guid.Empty, [.. backup.Select(AttentionNoticePolicy.CenterInput)], cancellationToken);
+        }
+        var others = await db.Tenants.AsNoTracking().Where(tenant => tenant.Id != host && tenant.Status == RecordStatus.Active).OrderBy(tenant => tenant.CreatedAt).ToListAsync(cancellationToken);
+        if (others.Count == 0) return 0;
         var notices = new List<ServerNotices.Notice>();
         foreach (var measure in (await RoomAsync(cancellationToken)).Measures)
             if (measure is { Over: true, Value: { } value })
-                notices.Add(Notice(host, InstallationRoomPolicy.ClientKey(measure.Code, now), PanelNotificationSeverities.Warning, InstallationRoomPolicy.Title, InstallationRoomPolicy.Message(measure.Code, value, measure.Limit), now));
-        var stalled = (await OrderReadStalls.FindAsync(db, null, now, cancellationToken)).Where(store => store.TenantId != host).ToList();
-        var workspaces = stalled.Select(store => store.TenantId).Distinct().ToArray();
-        var names = await db.Tenants.AsNoTracking().Where(tenant => workspaces.Contains(tenant.Id)).ToDictionaryAsync(tenant => tenant.Id, tenant => tenant.DisplayName, cancellationToken);
-        foreach (var stores in stalled.GroupBy(store => store.TenantId))
-            notices.Add(Notice(host, InstallationRoomPolicy.StalledClientKey(stores.Key, now), PanelNotificationSeverities.Error, InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.StalledMessage(names[stores.Key],
-                [.. stores.Select(store => MarketplaceDisplayNames.Of(store.PlatformCode, store.PlatformCode)).Distinct().Order(StringComparer.Ordinal)]), now));
+                notices.Add(new(host, InstallationRoomPolicy.ClientKey(measure.Code, now), PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, InstallationRoomPolicy.Title,
+                    InstallationRoomPolicy.Message(measure.Code, value, measure.Limit), InstallationRoomPolicy.ServerHref, InstallationRoomPolicy.ServerActionLabel, At: now));
+        var stalled = (await OrderReadStalls.FindAsync(db, null, now, cancellationToken)).ToLookup(store => store.TenantId);
+        foreach (var tenant in others)
+        {
+            if (stalled[tenant.Id].ToList() is { Count: > 0 } stores)
+                notices.Add(Notice(host, tenant, InstallationRoomPolicy.StalledClientKey(tenant.Id, now), PanelNotificationSeverities.Error, InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.StalledMessage(tenant.DisplayName,
+                    [.. stores.Select(store => MarketplaceDisplayNames.Of(store.PlatformCode, store.PlatformCode)).Distinct().Order(StringComparer.Ordinal)]), now));
+            // What cannot be read of one firm keeps nothing from the others.
+            var (_, own) = await SideRead.TryAsync($"Notices about workspace {tenant.Id}", async token => await OfFirmAsync(host, tenant, now, token), logger, cancellationToken);
+            notices.AddRange(own ?? []);
+        }
         using var part = db.ServeTenant(host);
         var written = 0;
         foreach (var notice in notices) written += await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Keep, cancellationToken);
         return written;
     }
 
-    internal static ServerNotices.Notice Notice(Guid host, string key, string severity, string title, string message, DateTimeOffset now) =>
-        new(host, key, severity, JobFailureAlertPolicy.Category, title, message, InstallationRoomPolicy.Href, InstallationRoomPolicy.ActionLabel, At: now, Payload: JsonSerializer.Serialize(new
+    private async Task<List<ServerNotices.Notice>> OfFirmAsync(Guid host, Tenant tenant, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateTenantScope(tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var notices = new List<ServerNotices.Notice>();
+        // While the limits only count, a full package stops nobody.
+        if (db.Quotas is { Enforces: true } quotas && await quotas.LimitsAsync(db, tenant.Id, cancellationToken) is { } limits)
         {
-            id = key,
-            message,
-            kind = severity == PanelNotificationSeverities.Error ? "error" : "warning",
-            createdAt = now,
-            read = false,
-            title,
-            operation = "Kiracılar",
-            href = InstallationRoomPolicy.Href,
-            actionLabel = InstallationRoomPolicy.ActionLabel,
-            groupKey = key,
-            recorded = true,
-            source = "Otomatik"
-        }, JsonSerializerOptions.Web));
+            if (await quotas.UsedAsync(db, tenant.Id, TenantQuotaKind.Products, cancellationToken) >= limits.Products)
+                notices.Add(Notice(host, tenant, InstallationRoomPolicy.FullClientKey(tenant.Id, "PRODUCTS", limits.Products), PanelNotificationSeverities.Warning, InstallationRoomPolicy.ProductsFullTitle,
+                    InstallationRoomPolicy.ProductsFullMessage(tenant.DisplayName, limits.Products), now));
+            if (await quotas.UsedAsync(db, tenant.Id, TenantQuotaKind.Storage, cancellationToken) >= TenantQuotas.Limit(limits, TenantQuotaKind.Storage))
+                notices.Add(Notice(host, tenant, InstallationRoomPolicy.FullClientKey(tenant.Id, "STORAGE", limits.StorageGb), PanelNotificationSeverities.Warning, InstallationRoomPolicy.StorageFullTitle,
+                    InstallationRoomPolicy.StorageFullMessage(tenant.DisplayName, limits.StorageGb), now));
+        }
+        // The first session of any of its owners in this workspace. The person who manages the installation is no news.
+        var owners = db.TenantMemberships.Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active
+            && !db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId)).Select(member => member.UserId);
+        var first = await db.UserSessions.AsNoTracking().Where(session => session.TenantId == tenant.Id && owners.Contains(session.UserId))
+            .OrderBy(session => session.IssuedAt).Select(session => new { session.IssuedAt, Owner = db.Users.Where(user => user.Id == session.UserId).Select(user => user.DisplayName).FirstOrDefault() })
+            .FirstOrDefaultAsync(cancellationToken);
+        // A person may delete their closed sessions; the audit log keeps what an owner did here before the oldest one left.
+        if (first is not null && now - first.IssuedAt <= InstallationRoomPolicy.FirstSignInNews
+            && !await db.AuditLogs.AsNoTracking().AnyAsync(entry => entry.TenantId == tenant.Id && entry.CreatedAt < first.IssuedAt && entry.ActorUserId != null && owners.Contains(entry.ActorUserId.Value), cancellationToken))
+            notices.Add(Notice(host, tenant, InstallationRoomPolicy.FirstSignInClientKey(tenant.Id), PanelNotificationSeverities.Info, InstallationRoomPolicy.FirstSignInTitle,
+                InstallationRoomPolicy.FirstSignInMessage(tenant.DisplayName, string.IsNullOrWhiteSpace(first.Owner) ? "Sahibi" : first.Owner), now));
+        return notices;
+    }
+
+    // A notice of the Admin Paneli about one firm; it opens the firm's window.
+    internal static ServerNotices.Notice Notice(Guid host, Tenant firm, string key, string severity, string title, string message, DateTimeOffset now) =>
+        new(host, key, severity, JobFailureAlertPolicy.Category, title, message, InstallationRoomPolicy.FirmHref(firm.Id), InstallationRoomPolicy.FirmActionLabel, StoreName: firm.DisplayName, At: now);
 }
 
 public sealed record InstallationRoom(IReadOnlyList<InstallationRoomMeasure> Measures)

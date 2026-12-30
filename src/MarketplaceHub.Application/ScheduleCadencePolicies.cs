@@ -329,7 +329,7 @@ public static class SyncCadencePolicy
         return (platform, resourceType) switch
         {
             (PlatformCodes.Trendyol, "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12.", 4, 30),
-            (PlatformCodes.Trendyol, "ORDER_LIFECYCLE" or "ORDER_CARGO_INFO") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
+            (PlatformCodes.Trendyol, "ORDER_LIFECYCLE") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_RECOVERY") => new(900, 21_600, "Sipariş kotasının arka plan payını (18/dk) kullanır."),
             (PlatformCodes.Trendyol, "ORDER_INVOICE_RECONCILIATION") => new(900, 21_600, "Bir tur sipariş kotasını dakikalarca kullanır; daha sık çalışırsa yeni sipariş okumalarını geciktirir."),
             (PlatformCodes.Trendyol, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT") => new(1800, 21_600, "Son günü baştan okur; sipariş kotasının arka plan payını kullanır."),
@@ -348,7 +348,9 @@ public static class SyncCadencePolicy
             // The worker reads returns every ten minutes at most (ReturnCadencePolicy.BaseSeconds) on every marketplace.
             (_, "RETURNS") => new(ReturnCadencePolicy.BaseSeconds, 3600, "İade talepleri en sık 10 dakikada bir okunur; seyrek gelirler ve açık iade yokken okuma ayrıca seyrekleşir."),
             (_, "ORDERS" or "QUESTIONS") => new(60, 3600, "Yeni kayıtlar en geç bir saatte okunur."),
-            (_, "ORDER_LIFECYCLE" or "RETURN_LIFECYCLE" or "ORDER_CARGO_INFO" or "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Açık kayıtlar en geç altı saatte bir taranır."),
+            // Only Trendyol has it; the cargo job itself asks at most every half an hour (TrendyolCargoInfo:IntervalSeconds).
+            (_, "ORDER_CARGO_INFO") => new(1800, 21_600, "Teslim edilmiş, kargo bilgisi eksik paketler tek tek sorulur; tur en sık yarım saatte bir çalışır."),
+            (_, "ORDER_LIFECYCLE" or "RETURN_LIFECYCLE" or "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Açık kayıtlar en geç altı saatte bir taranır."),
             (_, "ORDER_RECOVERY") => new(900, 21_600, "Kaçan siparişler en geç altı saatte bir aranır."),
             (_, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT" or "STOCK_RECONCILE_SHORT") => new(900, 21_600, "Sipariş ve iadelerde son 24 saati baştan okur; bekleyen stok ve fiyat gönderiminde gönderilemeyenleri yeniden gönderir."),
             (_, "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM" or "STOCK_RECONCILE_MEDIUM") => new(3600, 86_400, "Orta kontrol son günleri baştan okur."),

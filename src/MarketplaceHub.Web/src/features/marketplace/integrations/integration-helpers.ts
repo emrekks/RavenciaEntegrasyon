@@ -1,5 +1,6 @@
 import { noticeSentences, titleFromSentence } from '../../../shared/notice-copy'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { withContact } from '../../../shared/platform-contact'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Small pure pieces of the integrations pages, kept here so they can be tested on their own.
 
@@ -284,12 +285,12 @@ export function idleRuleText(kind: SyncCadence['idleKind'], platformCode?: strin
  * The toast after the Faturalama switch is saved. It follows what the server stored; when that is not what was asked
  * for it says so instead of a "kapatıldı" success (N11 used to accept "on" and keep "off").
  */
-export function invoiceCreationFeedback(requested: boolean, saved: boolean) {
+export function invoiceCreationFeedback(requested: boolean, saved: boolean, contact: string | null = null) {
   if (requested !== saved)
     return {
       kind: 'error' as const,
       message: requested
-        ? 'Fatura oluşturma açılamadı: ayar sunucuda kapalı kaldı. Sayfayı yenileyip tekrar deneyin; sorun sürerse destek ekibine bildirin.'
+        ? withContact('Fatura oluşturma açılamadı: ayar sunucuda kapalı kaldı. Sayfayı yenileyip tekrar deneyin; sorun sürerse destek ekibine bildirin.', contact)
         : 'Fatura oluşturma kapatılamadı: ayar sunucuda açık kaldı. Sayfayı yenileyip tekrar deneyin.'
     }
   return { kind: 'success' as const, message: saved ? 'Bu bağlantı için fatura oluşturma açıldı.' : 'Bu bağlantı için fatura oluşturma kapatıldı; mevcut belgeler ve fatura kayıtları korunuyor.' }

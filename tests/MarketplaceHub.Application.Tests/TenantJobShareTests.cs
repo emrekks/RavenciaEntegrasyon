@@ -3,6 +3,7 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 using Running = MarketplaceHub.Infrastructure.Persistence.TenantJobShare.Running;
 
@@ -69,6 +70,18 @@ public sealed class TenantJobShareTests
         Assert.False(Decide(DispatcherLanes.OrderReads).Holds(one));
 
         TenantJobShare Decide(string lane) => TenantJobShare.Decide(lane, Host, Rows(running), limits);
+    }
+
+    // The smallest package runs one long job at a time: while a list is read for an hour, the customers' questions are still read.
+    [Fact]
+    public void CustomerQuestionsAreReadBesideTheOneLongJob()
+    {
+        string Lane(string type) => DispatcherLanes.LaneFor(type, JobPriorityPolicy.ForRead(type, otherWorkspace: true));
+        var limits = new Dictionary<Guid, int> { [Others[0]] = 2 };
+        var reading = TenantJobShare.Decide(Lane(MarketplaceJobTypes.QuestionSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits);
+        Assert.False(reading.Holds(Others[0]));
+        Assert.Equal(DispatcherLanes.Background, DispatcherLanes.LaneFor(MarketplaceJobTypes.QuestionSync, JobPriorityPolicy.ForRead(MarketplaceJobTypes.QuestionSync, otherWorkspace: false)));
+        Assert.True(TenantJobShare.Decide(Lane(MarketplaceJobTypes.TrendyolFinanceSync), Host, Rows([(Others[0], Lane(MarketplaceJobTypes.ReferenceSync))]), limits).Holds(Others[0]));
     }
 
     // A held job is tried again when one of these stores' jobs ends: only those that can let it start.
@@ -197,6 +210,38 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         finally { await CleanupAsync(host, one); }
     }
 
+    // The server's queue alert (/health/queues) tells the job a workspace's own limit holds from one nothing holds: a new store's first reads
+    // sent the owner "the queue is stuck" (30 Dec 2026). The installation's own job, and everybody's once nobody is held, stays an alert.
+    [PostgreSqlFact]
+    public async Task TheQueueAlertTellsAHeldJobFromAFreeOne()
+    {
+        var (host, one) = (await SeedAsync(null), await SeedAsync(1));
+        // Older than anything another test left in the queue.
+        var (heldSince, freeSince) = (DateTimeOffset.UnixEpoch.AddDays(1), DateTimeOffset.UnixEpoch.AddDays(2));
+        try
+        {
+            await MarkAsync(host);
+            var quotas = new TenantQuotas(enforces: true, clock);
+            await AddAsync(one, since: heldSince);
+            // Nothing of the workspace runs yet: its job is free, and waiting this long is a stuck queue.
+            Assert.Equal((heldSince, (DateTimeOffset?)null), await WaitsAsync(quotas));
+            Assert.Equal(one, await LeaseAsync(quotas, DispatcherLanes.OrderReads));
+            await AddAsync(one, since: heldSince);
+            await AddAsync(host, since: freeSince);
+            Assert.Equal((freeSince, (DateTimeOffset?)heldSince), await WaitsAsync(quotas));
+            Assert.Equal((heldSince, (DateTimeOffset?)null), await WaitsAsync(new TenantQuotas(enforces: false, clock)));
+        }
+        finally { await CleanupAsync(host, one); }
+
+        async Task<(DateTimeOffset?, DateTimeOffset?)> WaitsAsync(TenantQuotas quotas)
+        {
+            await using var db = Context(quotas);
+            var settings = new ConfigurationBuilder().AddInMemoryCollection([new("Worker:LaneModel", WorkerLaneModel.Dispatcher)]).Build();
+            var ((free, held), _) = await new ApiHealthProbes(db, settings).JobQueueAsync(clock.Now, CancellationToken.None);
+            return (free, held);
+        }
+    }
+
     // The dispatcher's census: a job the share holds waits for the stores of those that hold it, the installation's own stays free. Only
     // counted, the census says what it said.
     [PostgreSqlFact]
@@ -259,11 +304,11 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await HostMarker.SetAsync(db, host);
     }
 
-    private async Task AddAsync(Guid tenantId, Guid? store = null)
+    private async Task AddAsync(Guid tenantId, Guid? store = null, DateTimeOffset? since = null)
     {
         await using var db = fixture.CreateContext();
         var id = Guid.CreateVersion7();
-        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, store, jobType, "{}", $"share:{id:N}", "share-test", clock.Now.AddMinutes(-5)) { Id = id, Priority = 1 });
+        JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, store, jobType, "{}", $"share:{id:N}", "share-test", since ?? clock.Now.AddMinutes(-5)) { Id = id, Priority = 1 });
         await db.SaveChangesAsync();
     }
 

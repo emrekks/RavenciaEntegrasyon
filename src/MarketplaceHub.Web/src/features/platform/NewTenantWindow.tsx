@@ -14,7 +14,7 @@ import { isShortName, shortNameFrom, type OwnerGiven } from './platform-tenants'
 const invited = (email: string, code: string | null) =>
   `${email} adresinin hesabı zaten var; Sahip daveti gönderildi. ${code ? `Davet kodu ${code}: kodu kişiye siz iletin. ` : ''}Kişi kendi hesabıyla girip bu kodla kabul edince çalışma alanı onun olur.`
 
-/** Yeni Kiracı, and Sahip Ata for a workspace whose owner never came (tenant). */
+/** Yeni Firma, and Sahip Ata for a workspace whose owner never came (tenant). */
 export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenant?: { id: string; displayName: string }; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }) {
   const client = useQueryClient()
   const [displayName, setDisplayName] = useState('')
@@ -43,7 +43,7 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
         hubApi<OwnerGiven>(tenant ? `/platform/tenants/${tenant.id}/owner` : '/platform/tenants', { method: 'POST', headers: { 'Idempotency-Key': sent }, body: JSON.stringify({ ...what, ...reauthBody(password, factor) }) }))
       await client.invalidateQueries({ queryKey: queryKeys.platformTenants() })
       onClose()
-      if (given.temporaryPassword) onPassword({ title: tenant ? 'Sahip Atandı' : 'Kiracı Açıldı', email, password: given.temporaryPassword })
+      if (given.temporaryPassword) onPassword({ title: tenant ? 'Sahip Atandı' : 'Firma Açıldı', email, password: given.temporaryPassword })
       else onDone({ kind: 'success', message: invited(email, given.invitationCode) })
     } catch (failure) {
       if (isFinishedEarlier(failure)) {
@@ -58,12 +58,12 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
     } finally { setBusy(false) }
   }
 
-  const label = tenant ? 'Sahip Ata' : 'Yeni Kiracı'
+  const label = tenant ? 'Sahip Ata' : 'Yeni Firma'
   const hint = tenant ? undefined : 'Firma için boş bir çalışma alanı açılır. Sizin ürünleriniz, siparişleriniz ve ayarlarınız ona geçmez; onunkileri de siz görmezsiniz.'
   return <Modal open title={label} description={tenant?.displayName} hint={hint} className="ss-modal is-md" onClose={() => { if (!busy) onClose() }}
     footer={<>
       <button type="button" className="ss-btn" disabled={busy} onClick={onClose}>Vazgeç</button>
-      <button type="submit" form="pt-new" className="ss-btn is-primary" disabled={busy}><SettingsIcon name={tenant ? 'user' : 'plus'} />{busy ? 'Kaydediliyor…' : tenant ? 'Sahibi Ata' : 'Kiracıyı Aç'}</button>
+      <button type="submit" form="pt-new" className="ss-btn is-primary" disabled={busy}><SettingsIcon name={tenant ? 'user' : 'plus'} />{busy ? 'Kaydediliyor…' : tenant ? 'Sahibi Ata' : 'Firmayı Aç'}</button>
     </>}>
     <form id="pt-new" className="ss-stack pt-form" onSubmit={event => void submit(event)}>
       {!tenant && <div className="ss-pair">

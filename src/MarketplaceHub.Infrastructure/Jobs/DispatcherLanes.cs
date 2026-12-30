@@ -19,7 +19,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   durum-taramasi  every platform's open-order status scans (priority 0 and above)
 //   iade            return reads (priority 0 and above)
 //   katalog         product catalogue reads, link checks and the picture archive (priority 0 and above)
-//   acil            any other job of priority 0..hot ceiling (reads a user started, the read-back of uncertain writes)
+//   acil            any other job of priority 0..hot ceiling (another workspace's questions, reads a user started, the read-back of uncertain writes)
 //   arka-plan       everything else above the hot ceiling (reconciliations, reference lists, finance, questions)
 // The ids are Turkish and differ from the earlier lanes' ids on purpose: job_attempts.Lane holds both kinds around a switch.
 // Each lane's slots (DispatcherSettings): Reserved slots only that lane ever uses; a Share of the shared slots the lane is

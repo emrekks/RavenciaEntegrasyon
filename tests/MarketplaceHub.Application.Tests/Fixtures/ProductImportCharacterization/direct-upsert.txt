@@ -135,7 +135,7 @@ statements 79 sha 7A6FA1E2F8ACB717
 
 ## 06 an observed listing whose every size is another card's
 upsert O-1 exception DbUpdateException An error occurred while saving the entity changes. See the inner exception for details. / PostgresException 23505: duplicate key value violates unique constraint "IX_product_variants_TenantId_SkuNormalized" DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
-statements 26 sha C5351A58D1BF6ABA
+statements 26 sha 46225B6336CB178A
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

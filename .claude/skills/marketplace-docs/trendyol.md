@@ -60,6 +60,8 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
+  From 15 January 2027 the service returns only claims of the last six months (Trendyol's announcement to its partners, Dec 2026; which date
+  it goes by is not said): an older one asked for by claimIds is missing from the answer, which does not mean it was deleted.
   `startDate`/`endDate` work on the claim's lastModifiedDate (offline docs `trendyol-api-son.md` getClaims parameter
   table, ~6822). A 404 on a bucket's page 0 is an empty bucket (Stage answers so, d9f341625; the docs list no
   WaitingFraudCheck status); a 404 on a later page fails the read with TRENDYOL_CLAIM_PAGE_NOT_FOUND (since 7 Dec 2026;
@@ -533,8 +535,10 @@ purpose (`TurkeyTime.cs`).
   list) or a full page at the answer's `size` (the old rule); an empty page inside totalPages is a gap. A short page is
   logged with page, size asked and count. Live 18 Dec 2026: 779 current value lists, longest 2,235/1,723/1,210 (read
   whole at size 1000 on 17 Nov), none a multiple of 200; no value list read since 30 Nov, so the cap is unseen there.
-  At 200 a page the brand read is ~4,122 requests (~40 min at the 11 Dec pace, under the 60 min job timeout and the
-  5,000-page cap). A brand list far below the stored one is read again by its job's first tries 45 min apart
+  At 200 a page the brand read is ~4,180 requests (836k brands, live 30 Dec 2026). One after the other they took 3,591 s on 26 Dec and
+  hit the 60 min job timeout on 30 Dec (~65 requests a minute, 5 s of quota wait in the whole read: the answers' own time, not the
+  limit). Since 30 Dec 2026 the pages after the first are asked for four at a time (`TrendyolHttpClient.ReadBrandPagesAsync`), under
+  the bucket's 4 requests a second; each page is still judged in its turn, and a page asked past the list's end is not looked at. A brand list far below the stored one is read again by its job's first tries 45 min apart
   (`BrandListShrinkRetry`, 3 tries); only the last raises REFERENCE_LIST_SHRANK and "Küçülmeyi Onayla"; a later
   complete read resolves the issue.
 - Finance: a 400 on the first page of a type is a refusal of the type only if the connection has no record of that

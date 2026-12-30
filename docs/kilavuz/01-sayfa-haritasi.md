@@ -22,10 +22,10 @@ Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve *
 | **Entegrasyonlar** (`/integrations`, `/integrations/:id`) | Pazaryeri ve E-Faturam bağlantıları; bağlantı menüsü, akışlar, dış yazma anahtarları, Verileri Sıfırla. | 2 |
 | **Eşleştirmeler** (`/mappings/categories`) | İki sekme: **Kategori Eşleme** ve **Marka Eşleme** (`mapping-shared.tsx` › `MappingViewTabs`). Panel kategori, seçenek, özellik ve markalarının pazaryeri karşılıkları. Markalar `?view=brands`. | 3.10 |
 | **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
-| **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Veri, Yapay Zekâ, Kargo Ayarları, Görünüm. | 7 |
+| **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Paketim (kurulumun kendi çalışma alanında yok), Veri, Yapay Zekâ (yalnız onda), Kargo Ayarları, Görünüm. | 7 |
 
-Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kiracıların listesi, Yönet penceresi ve Yeni Kiracı
-(`features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
+Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kendi menüsü, zili ve rengiyle Firmalar, Paketler (`/admin/paketler`), Sunucu (`/admin/sunucu`) ve
+Bildirimler (`/admin/bildirimler`; `app/admin-panel.ts`, `features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
 
 Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
 **Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). iOS uygulamasında Google izin sayfası açılamadığından bu düğmenin yerinde "Bu adım bilgisayardaki tarayıcıdan yapılır." yazar. Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
@@ -85,9 +85,9 @@ _Son doğrulama: 28 Aralık 2026._
   (`visual-theme.ts` › `readVisualThemePreference`). Giriş ekranı da bu tercihi okur.
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
-- **Zil** (bildirim geçmişi): 7.4.
-- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Kurulumun kendi çalışma alanı bütün
-  notları görür; başka bir firma yalnız herkes için yazılanları, onların da firmanın açıldığı günden sonrakileri (`release-note-view.ts` › `useReleaseNoteView`). Bir sürüm,
+- **Zil** (bildirim geçmişi): 7.4. Kurulumun yöneticisinde solunda, Admin Paneli'nde acil bildirim varken kırmızı bir kalkan durur (7.5).
+- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Yalnız kurulumun kendi
+  çalışma alanında vardır: başka bir firmada simge çıkmaz, notları sunucu da vermez (sahip kararı, 30 Ara 2026; `ReleaseNotesEndpoints.cs` › `MapReleaseNotesEndpoints`). Bir sürüm,
   aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
   özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
   - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
@@ -99,7 +99,7 @@ _Son doğrulama: 28 Aralık 2026._
     **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
   - Telefonda pencere boydan boya bir sayfadır; sürüm de açılır listeden seçilir ve satırlarda yalnız tür ile başlık görünür.
 - **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
-- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken ve ekranın altında sayfanın kendi düğmeleri dururken (kaydetme, toplu seçim, soru cevaplama) görünmez, onlar kapanınca geri gelir. Sürümün getirdikleri Sürüm Notları penceresindedir.
+- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken ve ekranın altında sayfanın kendi düğmeleri dururken (kaydetme, toplu seçim, soru cevaplama) görünmez, onlar kapanınca geri gelir. Her firmada çıkar ve sürümün ne getirdiğini yazmaz; o, yalnız sahibin gördüğü Sürüm Notları penceresindedir.
 
 ## 1.4 Oturum ve giriş
 
@@ -116,7 +116,8 @@ _Son doğrulama: 9 Aralık 2026._
 - iOS uygulamasında girişte telefonun **Parolalar**'ında panel için kayıtlı hesap klavyenin üstünde önerilir ve Face ID ile doldurulur. Girişten
   sonra iOS parolayı kaydetmeyi kendi penceresinde sorar (iOS 26.2 ve sonrası, hesap başına en çok 30 günde bir; panelde değiştirilen parolada
   her seferinde, başka cihazda değiştirilende ilk girişte). Parolayı uygulama değil iOS saklar (`save-password.ts` › `offerPasswordToPhone`, `Caddyfile.production` › `apple-app-site-association`).
-- **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`AuthScreens.tsx` › `Login`). Parolayı
+- **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`AuthScreens.tsx` › `Login`). Admin Paneli'nde
+  iletişim bilgisi yazılmışsa sonuna onu ekler (7.5, `SignInError.tsx`). Parolayı
   Sahip ya da Yönetici **Ayarlar › Kullanıcılar**'dan sıfırlar (7.5); kullanıcı yeni tek kullanımlık parola alır.
 - **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`AuthScreens.tsx` › `ChangePassword`).
 - Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar

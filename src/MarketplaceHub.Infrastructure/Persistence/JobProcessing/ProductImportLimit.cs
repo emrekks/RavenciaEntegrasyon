@@ -22,7 +22,7 @@ internal static class ProductImportLimit
         // What was read goes with the refusal: a retry reads the catalog afresh, and nothing else would ever clear it.
         await db.ProductImportStagingRecords.Where(x => x.TenantId == tenantId && x.JobId == importJobId).ExecuteDeleteAsync(cancellationToken);
         await db.ProductImportSessions.Where(x => x.TenantId == tenantId && x.JobId == importJobId).ExecuteDeleteAsync(cancellationToken);
-        throw new JobProcessingException(JobExecutionResult.Blocked(TenantQuotas.ReachedCode, $"{full} Hiçbir ürün aktarılmadı."));
+        throw new JobProcessingException(JobExecutionResult.Blocked(TenantQuotas.ReachedCode, $"Hiçbir ürün aktarılmadı. {full}"));
     }
 
     // The products read that no card of the panel holds: by their own link, by a variant's link, or by a stock code or barcode, the way the

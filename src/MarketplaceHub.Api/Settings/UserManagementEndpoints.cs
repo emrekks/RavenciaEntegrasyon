@@ -317,16 +317,7 @@ public static class UserManagementEndpoints
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         var user = await db.Users.SingleAsync(x => x.Id == membership.UserId, http.RequestAborted);
-        var security = await db.UserSecurities.SingleOrDefaultAsync(x => x.UserId == user.Id, http.RequestAborted);
-        if (security is null) db.UserSecurities.Add(new UserSecurity { UserId = user.Id, TotpState = TotpState.Disabled });
-        else
-        {
-            security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null;
-            security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.BumpVersion();
-        }
-        await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), http.RequestAborted);
-        user.BumpSessionVersion(); user.UpdatedAt = now;
-        var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
+        var revoked = await SecondFactorReset.ClearAsync(db, user, now, http.RequestAborted);
         Audit(db, http, tenant, MfaReset, user.Id, $"authenticator-and-recovery-codes-removed; {revoked}", now);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
@@ -402,15 +393,6 @@ public static class UserManagementEndpoints
     private static async Task<SessionEnd> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var open = db.UserSessions.Where(x => x.UserId == userId && (x.TenantId == tenantId || x.TenantId == null) && x.State != SessionState.Revoked);
-        var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
-        var ended = await open.Where(x => ids.Contains(x.Id))
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
-        return await SessionEnd.WithPhonesAsync(db, userId, ids, ended, cancellationToken);
-    }
-
-    private static async Task<SessionEnd> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var open = db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId && x.State != SessionState.Revoked);
         var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
         var ended = await open.Where(x => ids.Contains(x.Id))
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);

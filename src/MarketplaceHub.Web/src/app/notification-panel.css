@@ -8,6 +8,16 @@
 /* The window keeps its height from tab to tab. */
 @media (min-width: 761px) { .rv-notification-panel { height: min(70vh, 600px); } }
 
+/* Sharp on every screen (owner, 30 Dec 2026): the main icon set is drawn on 24 px, so under 20 px its lines are thinner than two pixels and
+   fall between them. The kinds have their own 16 px drawing (BellKindIcon.tsx); the others are 20 px where there is room, a little
+   heavier, and on a 100% screen half a pixel in, so a line fills its pixel. */
+.rv-bell-glyph { display: block; flex: none; width: 16px; height: 16px; overflow: visible; stroke-width: 1.5; }
+.rv-bell-glyph > path + path { stroke-width: 2; }
+.rv-bell-glyph, .rv-double-check { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.rv-notification-panel .ui-icon { stroke-width: 2.25; }
+.rv-notification-history-heading .ui-icon { width: 20px; height: 20px; }
+@media (max-resolution: 1.1dppx) { .rv-notification-panel .ui-icon { translate: .5px .5px; } }
+
 /* Head: one line, 52 px. */
 .rv-notification-history-heading { display: flex; flex: none; align-items: center; gap: 4px; min-height: 52px; padding: 0 12px 0 16px; }
 .rv-notification-history-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
@@ -24,16 +34,15 @@
 
 /* Tabs: one strip of 36 px parts, as wide as their words, each with its unread count as a small pill. */
 .rv-notification-filters { display: grid; flex: none; grid-template-columns: repeat(4, auto); gap: 3px; margin: 0 12px 10px; padding: 3px; background: var(--rv-color-surface-soft, var(--rv-color-surface-raised)); border-radius: 12px; }
+.rv-notification-filters.is-three { grid-template-columns: repeat(3, 1fr); }
 .rv-notification-filters > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 36px; min-height: 0; padding: 0 6px; color: var(--rv-color-muted); background: transparent; border: 0;
   border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-notification-filters > button > b { display: inline-grid; box-sizing: border-box; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); border-radius: 9px;
   font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-notification-filters > button[aria-selected="true"] { color: var(--rv-color-ink); background: var(--rv-color-surface); box-shadow: 0 0 0 1px var(--rv-color-border); }
 .rv-notification-filters > button:hover { color: var(--rv-color-ink); }
-/* A kind's icon has the colour of its badge in the rows. */
-.rv-notification-filters > [data-tab="PROBLEM"] > .ui-icon { color: var(--rv-color-danger); }
-.rv-notification-filters > [data-tab="ORDER"] > .ui-icon { color: var(--rv-color-info); }
-.rv-notification-filters > [data-tab="INFO"] > .ui-icon { color: var(--rv-color-accent); }
+/* As on every tab strip of the panel: the icons are quiet, the open tab's is purple. */
+.rv-notification-filters > button[aria-selected="true"] > .rv-bell-glyph { color: var(--rv-color-primary-text); }
 
 /* The stream: days with sticky headings, rows under them. */
 .rv-notification-timeline { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 1px solid var(--rv-color-border); outline: 0; }
@@ -46,19 +55,15 @@
 @media (hover: hover) { .rv-notification-history-item:not(.is-expanded):hover { background: var(--rv-hover, var(--rv-color-surface-raised)); } }
 .rv-notification-tile { position: relative; width: 36px; height: 36px; }
 .rv-notification-icon { display: grid; width: 36px; height: 36px; place-items: center; overflow: hidden; border-radius: 7px; }
-/* A notice of the panel itself, without a marketplace, is as much a coloured tile as a logo (owner, 27 Dec 2026). */
-.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; color: #fff; background: var(--rv-color-primary); }
+/* A notice of the panel itself, without a marketplace: the icon tile of İşlem Takibi's rows and the settings cards. */
+.rv-notification-icon > .ui-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 7px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 /* The marketplace's logo fills its tile (the logo files carry their own background). */
 .rv-notification-logo { display: block; width: 36px; height: 36px; padding: 0; object-fit: cover; background: transparent; border: 0; }
 /* E-Faturam's mark is a wordmark on a transparent file: it keeps a light tile so it stays legible. */
 .rv-notification-logo.platform-logo-trendyol-efaturam { box-sizing: border-box; padding: 3px; object-fit: contain; background: #fff; }
-/* The kind: the surface's own colour on the tone reads in every theme, as the tone does on the surface. */
-.rv-notification-kind { position: absolute; right: -4px; bottom: -4px; display: grid; width: 16px; height: 16px; place-items: center; color: var(--rv-color-surface); background: var(--rv-color-accent); border-radius: 50%; box-shadow: 0 0 0 2px var(--rv-color-surface); }
-.rv-notification-kind.is-problem { background: var(--rv-color-danger); }
-.rv-notification-kind.is-order { background: var(--rv-color-info); }
-/* Drawn, not typed: a letter sits off the middle by its font's own spacing. */
-.rv-notification-kind > svg { display: block; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.rv-notification-kind > .ui-icon { stroke-width: 3; }
+/* The kind: its tab's line icon on a round of the window's own colour. Only a problem has a colour. */
+.rv-notification-kind { position: absolute; right: -5px; bottom: -5px; display: grid; width: 18px; height: 18px; place-items: center; color: var(--rv-color-muted); background: var(--rv-color-surface); border-radius: 50%; }
+.rv-notification-kind.is-problem { color: var(--rv-color-danger); }
 
 .rv-notification-open { position: relative; display: block; min-width: 0; height: auto; min-height: 44px; padding: 2px 0; color: inherit; background: none; border: 0; border-radius: 7px; font: inherit; text-align: left; cursor: pointer; }
 .rv-notification-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }
@@ -184,3 +189,12 @@
   .rv-notification-center-link > .rv-notification-go { height: 48px; }
   .rv-notification-undo { bottom: 61px; }
 }
+
+/* The same tabs and rows inside a page (Admin Paneli › Bildirimler): the page's own button rule (design-system.css) gives way to theirs. */
+.app-shell.stitch-shell main .ad-notices { flex: none; height: auto; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-filters { margin: 0; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-filters > button { min-height: 0; padding: 0 14px; border-radius: 7px; line-height: 1.2; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-open { padding: 2px 0; border-radius: 7px; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-mark { min-height: 0; padding: 0; border-radius: 7px; }
+.app-shell.stitch-shell main .ad-notices .rv-notification-go { min-height: 0; padding: 0 12px; border-radius: 7px; }
+@media (max-width: 760px) { .app-shell.stitch-shell main .ad-notices .rv-notification-filters > button { padding: 0; font-size: 12px; } }

@@ -516,7 +516,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   uyarısı çıkar ve Kaydet eski sürümle gider, sunucu durdurur. Bu sekmede görsel silmek, görsel atamak ya da mağaza fiyatı kaydetmek
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
 - **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Komisyon, kargo ve hizmet bedeli ipuçları kadın giyim için Ekim 2026'da
-  yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`); yalnız kurulumun kendi çalışma alanında görünür. Öteki çalışma alanlarında hedef kâr ve masraf kutuları boş açılır. Hizmet Bedeli ₺ ya da yüzde olarak yazılır
+  yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`); yalnız kurulumun kendi çalışma alanında görünür. Masraf kutuları her çalışma alanında aynı sayılarla açılır (komisyon %21,5, kargo 100 ₺, hizmet bedeli 13,19 ₺) ve üzerine yazılabilir; hedef kâr kutusu öteki çalışma alanlarında boştur. Hizmet Bedeli ₺ ya da yüzde olarak yazılır
   (N11 için `%2`). "Fiyatı Uygula" düğmesinin yanında fiyatın kaç varyanta uygulanacağı yazar. Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
   Son yazılan komisyon, kargo ve hizmet bedeli bu tarayıcıda hesap ve kişi başına hatırlanır (`PriceSuggestionDialog.tsx` › `readAssumptions`).
 - **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
@@ -775,7 +775,9 @@ atlanır; seçilen değer şablon olur) (`mapping-conflict-unify.ts` › `planUn
 
 **Referans listeleri indirme**: `{PLATFORM}_REFERENCE_SYNC` işiyle salt okunur: kategoriler, markalar, kategori alanları,
 alan değerleri. Zamanlayıcı günde bir çalışır; son 24 saatte alınmış liste yeniden okunmaz. **Marka listesi yalnız
-Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Alan ve
+Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Trendyol'un marka
+listesi (836 bin marka, sayfada 200) ilk sayfadan sonra dörder sayfa birlikte okunur (`TrendyolHttpClient.Catalog.cs` › `ReadBrandPagesAsync`);
+okuma yarıda kesilirse baştan başlar. Alan ve
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
 **Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste

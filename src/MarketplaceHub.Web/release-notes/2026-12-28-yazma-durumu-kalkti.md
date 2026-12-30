@@ -1,7 +1,6 @@
 Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: İyileştirme
 Başlık: Pazaryerine Yazma Sekmesi Sadeleşti
-Kime: Herkes
 
 Pazaryerine Yazma sekmesindeki Yazma Durumu bölümü kaldırıldı.
 Gönderim durursa sekmenin üstünde tek satırlık bir uyarı çıkar.

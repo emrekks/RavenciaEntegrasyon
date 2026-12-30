@@ -1,4 +1,5 @@
 import { Connection } from '../shared'
+import { connectionScreenFacts } from './connection-screen-facts'
 
 // The panel's integrator user at Hepsiburada, the same for every store; the server writes it (IntegratorIdentity.HepsiburadaUsername).
 export const hepsiburadaIntegratorUsername = 'ravencia_dev'
@@ -43,7 +44,7 @@ export function credentialHelp(item: Connection) {
     : 'Shopify uygulama bilgileri bekleniyor.'
     : item.hasCredential
     ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.'
-    : 'API bilgileri bekleniyor.'
+    : `API bilgileri bekleniyor. ${connectionScreenFacts(item.platformCode).credentialSource ?? ''}`.trimEnd()
 }
 /** The store is connected in another workspace of the panel (StoreClaims); which one is not told. */
 const usedElsewhereHelp = 'Bu mağaza bu panelde başka bir çalışma alanına bağlı. Bir mağaza aynı anda tek çalışma alanında kullanılabilir. '

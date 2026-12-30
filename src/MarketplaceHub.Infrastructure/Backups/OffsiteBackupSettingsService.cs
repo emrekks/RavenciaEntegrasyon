@@ -40,6 +40,8 @@ public sealed record OffsiteBackupView(
     int? RemoteCopies,
     // Why the product pictures of the last copy did not all reach Drive; the set itself did (OffsiteBackupCopier.SyncMediaAsync).
     string? MediaLastError,
+    // The last good turn of the 15-minute copies between two sets (OffsiteWalDeltaCopier); null while they never ran.
+    DateTimeOffset? LastDeltaAt,
     DateTimeOffset? UpdatedAt,
     long Version);
 
@@ -722,6 +724,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             next,
             state.RemoteCopies,
             state.MediaLastError,
+            state.WalDeltaLastSuccessAt,
             settingRow?.UpdatedAt,
             settingRow?.Version ?? 0);
     }

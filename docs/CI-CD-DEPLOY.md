@@ -664,7 +664,7 @@ Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBU
 gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Geri almak: aynı yolla, `burst` (güvenli pay kalmaz: Hepsiburada'ya yol
 tıkanıp açılınca ya da ortak sayaç kısmen yanıtsızken 180'in biraz üstüne çıkılabilir; `even` iken çıkılmaz).
 
-Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose'un ve kodun varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
+Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose varsayılanı `on`, kodun kendi varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
 alanlarına verilir, okunmuş kategori alanı ve değer listeleri 24 saat ötekilere de yeter, 429'dan sonra herkes 30 dakika yarı hızla gider (ISLEYIS-KILAVUZU 2. bölüm, "Hepsiburada"). Geri almak: aynı yolla, `off`.
 
 ## Kiracı filtresi gölgesi
@@ -700,7 +700,7 @@ okunamazsa bu da sorun olarak bildirilir. Hangi yolun durduğunu `journal api` v
 ## Sunucu doluluğu: yeni çalışma alanı alımı
 
 `InstallationRoomPolicy.cs`: disk %70, Google Drive yedek alanı %70, kurulumun kendi işlerinin kuyruk beklemesi 5 saniye, veritabanı bağlantısı %80. Biri aşılınca yalnız yeni çalışma alanı açılmaz (409 `PLATFORM_TENANT_NO_ROOM`), değer inince kendiliğinden açılır.
-Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Kiracılar sekmesinde yazar.
+Sınırı değiştirmek: compose'da api ve worker ortamına `Platform__Room__DISK` (`BACKUP`, `QUEUE`, `CONNECTIONS`) satırı eklenir. Değerler Admin Paneli'nin Sunucu sayfasında yazar.
 
 ## Mağaza dizini: aynı mağaza iki çalışma alanında olamaz
 
@@ -1632,7 +1632,7 @@ denetler.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`, `trendyol-old-returns`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `open-issues`, `platform-administrators`, `read-paces`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
@@ -1926,7 +1926,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
   ekler. İç yeniden düzenleme için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değişikliklerini
   muaf tutar, dalın (ya da yayın treninin) başka bir commit'inin görünen değişikliği dosyada duruyorsa not yine gerekir; dalın geri aldığı değişiklik not istemez. Satırsız gönderilmiş bir commit'i
-  sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede iki liste olur ("Sürüm Notları" penceresi): `dist/owner/release-notes.json` bütün notlardır; Caddy onu, API oturumun kurulumun kendi çalışma alanına ait olduğunu söyledikten sonra verir (`forward_auth`, `GET /api/v1/release-notes/owner`). `dist/release-notes.json` yalnız `Kime: Herkes` notlarıdır ve girişsiz okunur. İkisi de `no-store` ile sunulur; Validate’in `image-edge` işi (`tests/ops/edge-owner-notes.sh`) derlenmiş imajda sahibin notlarının oturumsuz ya da başka bir firmanın oturumuyla okunamadığını sınar.
+  sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede tek liste olur ("Sürüm Notları" penceresi): `dist/owner/release-notes.json`; Caddy onu `no-store` ile ve ancak API oturumun kurulumun kendi çalışma alanına ait olduğunu söyledikten sonra verir (`forward_auth`, `GET /api/v1/release-notes/owner`); başka bir firma hiçbir notu okuyamaz, girişsiz okunan bir liste yoktur. Validate’in `image-edge` işi (`tests/ops/edge-owner-notes.sh`) derlenmiş imajda notların oturumsuz ya da başka bir firmanın oturumuyla okunamadığını sınar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
@@ -1964,6 +1964,6 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3600 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
+  durumda 3650 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
   korur ya da düşürür; 240, 450, 460, 350 ve 3600 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

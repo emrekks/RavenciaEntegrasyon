@@ -3,7 +3,7 @@ import { ist } from './sales.mjs'
 
 const row = (id, code, displayName, extra = {}) => ({
   id, code, displayName, state: 'ACTIVE', own: false, ownerName: null, ownerEmail: null, stores: 0, failingStores: 0,
-  lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 0, createdAt: ist('2026-10-01 10:00'), closedAt: null, packageName: null, ...extra
+  lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 0, createdAt: ist('2026-10-01 10:00'), closedAt: null, packageName: null, version: 1, ...extra
 })
 const items = [
   row('t-own', 'ravencia', 'Ravencia Moda', { own: true, ownerName: 'Deniz Yılmaz', ownerEmail: 'deniz@example.com', stores: 6, lastLoginAt: ist('2026-10-20 09:02'), lastOrderReadAt: ist('2026-10-20 09:28'), waitingJobs: 14, createdAt: ist('2026-01-05 10:00') }),
@@ -27,8 +27,18 @@ const everywhere = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHO
 const reads = [
   { type: 'ORDERS', platforms: everywhere, seconds: () => 120, minimum: 60, maximum: 3600 },
   { type: 'ORDER_LIFECYCLE', platforms: everywhere.filter(code => code !== 'N11'), seconds: code => ({ HEPSIBURADA: 120, PAZARAMA: 120, PTTAVM: 900 })[code] ?? 1800, minimum: 120, maximum: 21600 },
+  { type: 'ORDER_RECOVERY', platforms: everywhere, seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_CARGO_INFO', platforms: ['TRENDYOL'], seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_RECONCILE_SHORT', platforms: ['TRENDYOL', 'N11', 'SHOPIFY'], seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_RECONCILE_DAILY', platforms: ['TRENDYOL', 'N11', 'SHOPIFY'], seconds: () => 172_800, minimum: 21600, maximum: 259_200 },
   { type: 'RETURNS', platforms: everywhere, seconds: () => 600, minimum: 600, maximum: 3600 },
+  { type: 'RETURN_LIFECYCLE', platforms: ['TRENDYOL', 'HEPSIBURADA'], seconds: () => 5400, minimum: 900, maximum: 21600 },
+  { type: 'RETURN_RECONCILE_SHORT', platforms: ['TRENDYOL'], seconds: () => 5400, minimum: 900, maximum: 21600 },
+  { type: 'RETURN_RECONCILE_DAILY', platforms: ['TRENDYOL'], seconds: () => 172_800, minimum: 21600, maximum: 259_200 },
   { type: 'QUESTIONS', platforms: everywhere.slice(0, 4), seconds: () => 120, minimum: 120, maximum: 3600 },
+  { type: 'ORDER_INVOICE_RECONCILIATION', platforms: ['TRENDYOL', 'HEPSIBURADA', 'SHOPIFY'], seconds: () => 2700, minimum: 900, maximum: 21600 },
+  { type: 'FINANCE', platforms: everywhere.slice(0, 4), seconds: () => 43_200, minimum: 21600, maximum: 86_400 },
+  { type: 'REFERENCE_DATA', platforms: everywhere.slice(0, 5), seconds: () => 259_200, minimum: 86_400, maximum: 259_200 },
 ]
 const cadenceRules = reads.flatMap(read => read.platforms.map(platformCode => ({
   platformCode, resourceType: read.type, minimumSeconds: read.minimum, maximumSeconds: read.maximum, defaultSeconds: read.seconds(platformCode), requestsPerRun: platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: platformCode === 'TRENDYOL' ? 30 : null
@@ -48,8 +58,34 @@ const given = {
 
 const room = { full: false, measures: [['DISK', 41.3, 70], ['BACKUP', 64.3, 70], ['QUEUE', 0.1, 5], ['CONNECTIONS', 18, 80]].map(([code, value, limit]) => ({ code, value, limit, over: value > limit })) }
 
+// The Admin Paneli's own bell: firms, the server and its backup (PlatformNotificationEndpoints).
+const notice = (key, group, severity, title, message, at, extra = {}) => ({
+  key, group, severity, title, message, href: group === 'FIRM' ? '/admin' : '/admin/sunucu', actionLabel: group === 'FIRM' ? 'Firmayı Aç' : 'Sunucu Sayfasını Aç', platformCode: null, firmId: null, firmName: null,
+  createdAt: ist(at), readAt: null, inBell: true, over: false, ...extra
+})
+const firm = (id, firmName) => ({ firmId: id, firmName, href: `/admin?firma=${id}` })
+const notices = [
+  notice('platform:orders:t-ada:20261020', 'FIRM', 'ERROR', 'Siparişler Okunmuyor', 'Ada Moda firmasının n11 siparişleri 7 saattir okunamıyor.', '2026-10-20 09:18', firm('t-ada', 'Ada Moda')),
+  notice('job-alert:platform-block:TRENDYOL:20261020:all', 'SERVER', 'ERROR', 'Pazaryeri Sunucuyu Engelliyor', 'Trendyol sunucunun adresinden gelen istekleri kabul etmiyor.', '2026-10-20 09:04', { platformCode: 'TRENDYOL' }),
+  notice('platform:limit:t-kuzey:20261020', 'FIRM', 'WARNING', 'Ürün Sınırı Doldu', 'Kuzey Giyim firması paketindeki 1.000 ürünün hepsini kullanıyor.', '2026-10-20 08:50', firm('t-kuzey', 'Kuzey Giyim')),
+  notice('platform:first-login:t-kuzey', 'FIRM', 'INFO', 'Firma Sahibi İlk Kez Girdi', 'Kuzey Giyim firmasının sahibi panele ilk kez girdi.', '2026-10-20 08:12', { ...firm('t-kuzey', 'Kuzey Giyim'), readAt: ist('2026-10-20 08:30') }),
+  notice('attention:offsite-backup', 'SERVER', 'ERROR', 'Google Drive Yedeği Alınamadı', 'Son kopya Google Drive’a gitmedi, birkaç saat sonra yeniden denenecek.', '2026-10-19 03:20', { href: '/settings?tab=offsite', actionLabel: 'Ayarlara Git', readAt: ist('2026-10-19 08:40'), inBell: false, over: true }),
+]
+
 export const platform = [
+  ['GET /platform/notifications', notices],
+  ['POST ^/platform/notifications/(read|unread|dismiss)$', { updated: 1 }],
   ['GET /platform/tenants', { total: 4, open: 3, closed: 1, failing: 1, openingEnabled: true, deletionEnabled: true, room, items }],
+  ['GET /platform/contact', { text: 'destek@example.com', version: 1 }],
+  ['GET /auth/contact', { text: 'destek@example.com' }],
   ['GET /platform/packages', { items: packages, cadenceRules }],
   ['^/platform/tenants/([^/]+)$', ({ match }) => ({ ...detail, package: match[1] === 't-own' ? null : given, tenant: items.find(item => item.id === match[1]) ?? items[1] })],
 ]
+
+/** Google Drive's copies as they run, for Admin Paneli › Sunucu (the settings page's own fixture is not connected yet). */
+export const runningBackup = {
+  enabled: true, ageRecipient: null, folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 6, clientId: null, clientSecretSaved: true, redirectUri: 'https://panel.ravencia.example/settings/google-drive-callback',
+  scopes: 'https://www.googleapis.com/auth/drive.file', connected: true, account: 'yedek@example.com', connectedAt: ist('2026-06-01 10:00'), authorizationInvalid: false, authorizationError: null, folderId: 'f1', lastAttemptAt: ist('2026-10-20 00:10'),
+  lastSuccessAt: ist('2026-10-20 00:12'), lastSet: '20261019T210000Z', lastSize: 1024 ** 3, lastError: null, lastErrorAt: null, consecutiveFailures: 0, requestedAt: null, runningSince: null, nextRunAt: ist('2026-10-21 00:05'), remoteCopies: 14,
+  mediaLastError: null, lastDeltaAt: ist('2026-10-20 09:25'), updatedAt: null, version: 1,
+}

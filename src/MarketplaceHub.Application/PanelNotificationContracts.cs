@@ -18,7 +18,7 @@ public static class PanelNotificationPolicy
     // What happened to a person's own account ("Sahip Parolası Sıfırlandı"): the person's own notice, shown in the bell too.
     public const string SecurityKeyPrefix = "security:";
     // "sign-in:": a sign-in from a new device (Api NewSignInNotice).
-    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, SecurityKeyPrefix, "offsite-backup:", "sign-in:",
+    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, SecurityKeyPrefix, AdminNoticePolicy.BackupPrefix, "sign-in:",
         NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix,
         InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix, BackgroundRunPolicy.NoticeKeyPrefix, RunningSendNoticePolicy.KeyPrefix,
         ReconcileDigestPolicy.KeyPrefix, InstallationRoomPolicy.KeyPrefix];
@@ -129,4 +129,9 @@ public interface IPanelNotificationService
     // The tenant's new-order notifications (NewOrderNoticePolicy) and job alerts (JobFailureAlertPolicy) within the
     // retention, newest first, for the bell.
     Task<IReadOnlyList<PanelNotificationView>> NewOrdersAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
+    // The Admin Paneli's notices of the week (AdminNoticePolicy), newest first; none for a person who does not manage the installation. The
+    // methods above leave them out for the person who does.
+    Task<IReadOnlyList<AdminNoticeView>> AdminNoticesAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
+    // The person's mark on the selected Admin Paneli notices; nothing of the own panel's bell changes.
+    Task<int> MarkAdminNoticesAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, AdminNoticeMark mark, CancellationToken cancellationToken);
 }

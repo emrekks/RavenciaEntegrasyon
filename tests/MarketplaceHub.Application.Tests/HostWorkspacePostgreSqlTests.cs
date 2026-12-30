@@ -41,8 +41,6 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
                 Assert.Equal((path, HttpStatusCode.Forbidden, HostWorkspace.RefusedCode), await SendAsync(client, method, path, csrf));
             var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
             Assert.False(me.GetProperty("hostWorkspace").GetBoolean());
-            // Since when the workspace exists: the panel shows it the release notes of later days alone.
-            Assert.Equal(await db.Tenants.Where(tenant => tenant.Id == fixture.TenantId).Select(tenant => tenant.CreatedAt).SingleAsync(), me.GetProperty("workspaceOpenedAt").GetDateTimeOffset());
             // Marking a picture of its own as the size chart stays everyone's.
             Assert.NotEqual(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, $"/api/v1/products/{some}/size-chart", csrf)).Status);
 
@@ -209,6 +207,42 @@ public sealed class ReadPacePostgreSqlTests(PostgreSqlTenantIsolationFixture fix
             await SettleAsync(first.Value, JobStatus.Succeeded, TimeSpan.FromSeconds(5));
             foreach (var kind in new[] { null, "PRODUCT", "ORDER", "x1" })
                 Assert.Equal(ManualReadWait.Code, (await SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, kind, "read-pace", CancellationToken.None))).Error?.Code);
+        });
+    }
+
+    // Another firm's one long job would hold a background read back, and an open refresh is what the scheduled read waits for: both buttons
+    // queue its questions as short work. The installation's own keep their place behind the returns.
+    [PostgreSqlFact]
+    public async Task AnotherFirmsRefreshedQuestionsAreShortWork()
+    {
+        await WithStoreAsync("TRENDYOL", async (tenantId, connectionId) =>
+        {
+            async Task<int[]> PrioritiesAsync()
+            {
+                var priorities = new List<int>();
+                foreach (var press in new Func<Task<ServiceResult<Guid>>>[]
+                {
+                    () => RunNowAsync(tenantId, connectionId, "QUESTIONS"),
+                    () => SalesAsync(service => service.EnqueueQuestionSyncAsync(tenantId, connectionId, null, "read-pace", CancellationToken.None))
+                })
+                {
+                    var queued = await press();
+                    Assert.Null(queued.Error);
+                    await using var db = fixture.CreateContext();
+                    priorities.Add(await db.IntegrationJobs.Where(job => job.Id == queued.Value).Select(job => job.Priority).SingleAsync());
+                    await db.IntegrationJobs.Where(job => job.Id == queued.Value).ExecuteDeleteAsync();
+                }
+                return [.. priorities];
+            }
+
+            var own = JobPriorityPolicy.ForUser(MarketplaceJobTypes.QuestionSync);
+            await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, tenantId);
+            Assert.All(await PrioritiesAsync(), priority => Assert.Equal(own, priority));
+            await WithStoreAsync("TRENDYOL", async (hostId, _) =>
+            {
+                await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, hostId);
+                Assert.All(await PrioritiesAsync(), priority => Assert.Equal(JobPriorityPolicy.Interactive, priority));
+            });
         });
     }
 
