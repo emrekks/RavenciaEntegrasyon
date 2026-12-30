@@ -715,10 +715,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
         var policyDelay = JobRetryPolicy.DelayAfterAttempt(Math.Max(1, job.AttemptCount), job.Id);
         if (requested is null || requested <= TimeSpan.Zero) return policyDelay;
-        // The same for Hepsiburada's own waits (ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay): the hour's cap below would ask for a
-        // product that waits for days every hour.
-        if (job.JobType == MarketplaceJobTypes.ProductApprovalReconcile && requested > TimeSpan.FromHours(1) && ProductApprovalReconciliationPolicy.IsHepsiburadaWait(result.ErrorCode)) return requested.Value;
-        var bounded = requested > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : requested.Value;
+        // Hepsiburada's own waits (ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay) are not cut to an hour: a product that waits for days
+        // would be asked for every hour.
+        var bounded = requested > TimeSpan.FromHours(1) && !ProductApprovalReconciliationPolicy.IsHepsiburadaWait(result.ErrorCode) ? TimeSpan.FromHours(1) : requested.Value;
         return bounded > policyDelay ? bounded : policyDelay;
     }
 

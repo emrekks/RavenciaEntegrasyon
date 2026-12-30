@@ -15,7 +15,8 @@ internal sealed partial class ReferenceSyncService
     private static readonly PageGuard BrandReferencePageGuard = new(MaxPages: BrandReferencePageCap, StopOnRepeatedCursor: true);
 
     internal static string ContentHashOf(IEnumerable<RemoteReferenceItem> items) =>
-        Hash(JsonSerializer.Serialize(items.OrderBy(x => x.ExternalId, StringComparer.Ordinal).Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues })));
+        Hash(JsonSerializer.Serialize(items.OrderBy(x => x.ExternalId, StringComparer.Ordinal)
+            .Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues })));
 
     // mayReuse: the list is wanted for the work, not asked for by name on the screen (SharedReferenceReuse).
     internal async Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken, bool mayReuse = false)
