@@ -15,6 +15,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   - an inactive holder (paused, hidden, a draft, a failing credential, or a list it has not read for InactiveAfter) would freeze the
 //     store for every other connection. Before the store moves, the version it reads is written into its own rows (MayMoveAsync):
 //     the marketplace's public list, nothing of a tenant's own; its readers and mappings see exactly what they saw.
+// A brand list one read keeps for every workspace carries its active holders along instead (SharedBrandFollowers).
 // With one connection per marketplace (live, 20 Dec 2026) nobody else reads a list and every read writes the store in place.
 internal static class SharedReferenceHolders
 {
@@ -47,6 +48,11 @@ internal static class SharedReferenceHolders
         SELECT EXISTS (SELECT 1 {HolderSnapshots} {Holding} AND {Active}) AS "Value"
         """;
 
+    private const string ActiveHoldersSql = $"""
+        /* shared_reference_store: the other active connections that read this version of the list from the store */
+        SELECT s."Id", s."TenantId", s."ConnectionId", s."IsCurrent" {HolderSnapshots} {Holding} AND {Active}
+        """;
+
     private const string ItemsJoin = """JOIN integration.shared_reference_items i ON i."ListId" = @list""";
 
     private const string KeepInactiveHoldersSql = $"""
@@ -60,6 +66,9 @@ internal static class SharedReferenceHolders
         """;
 
     internal sealed record Version(string PlatformCode, string Environment, string ResourceType, string Scope, Guid ListId, string ContentHash, int ItemCount);
+
+    // A connection's snapshot that reads the version from the store.
+    internal sealed record Holder(Guid Id, Guid TenantId, Guid ConnectionId, bool IsCurrent);
 
     private static List<NpgsqlParameter> Parameters(Version version, Guid tenantId, Guid connectionId, DateTimeOffset now) =>
     [
@@ -77,9 +86,15 @@ internal static class SharedReferenceHolders
     public static async Task<bool> MayMoveAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (await ActiveOthersReadAsync(db, version, tenantId, connectionId, now, cancellationToken)) return false;
-        await db.Database.ExecuteSqlRawAsync(KeepInactiveHoldersSql, [.. Parameters(version, tenantId, connectionId, now), new NpgsqlParameter("list", version.ListId)], cancellationToken);
+        await KeepInactiveAsync(db, version, tenantId, connectionId, now, cancellationToken);
         return true;
     }
+
+    public static Task KeepInactiveAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlRawAsync(KeepInactiveHoldersSql, [.. Parameters(version, tenantId, connectionId, now), new NpgsqlParameter("list", version.ListId)], cancellationToken);
+
+    public static Task<List<Holder>> ActiveOthersAsync(AppDbContext db, Version version, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Database.SqlQueryRaw<Holder>(ActiveHoldersSql, [.. Parameters(version, tenantId, connectionId, now)]).ToListAsync(cancellationToken);
 
     // The entries of the store's list a read of this connection would replace: the list's count while no active holder reads its version
     // (an inactive one gets its rows when the store moves); 0 when the list is not shared, the store holds none of the connection's

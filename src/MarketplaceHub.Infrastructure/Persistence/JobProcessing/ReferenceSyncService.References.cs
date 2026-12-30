@@ -24,7 +24,7 @@ internal sealed partial class ReferenceSyncService
     {
         var (resourceType, parentExternalId) = ReferenceResource(payloadJson);
         if (!await IsValidReferenceScope(tenantId, connectionId, resourceType, parentExternalId, cancellationToken)) return false;
-        if (resourceType == "BRANDS") return await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
+        if (resourceType == "BRANDS") return await TakeSharedBrandsAsync(tenantId, connectionId, payloadJson, cancellationToken) || await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
         var reused = mayReuse ? await SharedReferenceReuse.FindAsync(db, sharedStore, tenantId, connectionId, resourceType, parentExternalId, timeProvider, cancellationToken) : null;
         var items = reused?.Items ?? [];
         var visitedCursors = new HashSet<string>(StringComparer.Ordinal);

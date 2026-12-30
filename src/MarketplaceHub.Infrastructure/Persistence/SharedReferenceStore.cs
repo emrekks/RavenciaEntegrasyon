@@ -87,11 +87,19 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     // Whether a Hepsiburada list read for one workspace may serve another's read (SharedReferenceReuse).
     public bool Reuses { get; init; }
 
+    // Whether one workspace's read of a brand list serves every other (ReferenceSyncService.TakeSharedBrandsAsync, SharedBrandFollowers).
+    // Compose variable MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST.
+    public const string OneBrandListKey = "References:SharedStore:OneBrandList";
+    public const bool OneBrandListByDefault = false;
+
+    public bool OneBrandList { get; init; }
+
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
         IsOn(configuration, WritesKey, WritesByDefault)
             ? new SharedReferenceStore(db, timeProvider, logger)
             {
                 ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault),
+                OneBrandList = IsOn(configuration, OneBrandListKey, OneBrandListByDefault),
                 Reuses = Adapters.Hepsiburada.HepsiburadaOptions.SharesCatalog(configuration[Adapters.Hepsiburada.HepsiburadaOptions.CatalogSharingKey]),
             }
             : null;
@@ -219,7 +227,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         // this connection keeps its own rows, and the other connection's own read moves the store later. An inactive one gets the version
         // in its own rows first.
         var version = new SharedReferenceHolders.Version(source.PlatformCode, source.Environment, source.ResourceType, source.ScopeExternalId, list.Id, list.ContentHash, list.ItemCount);
-        if (!await SharedReferenceHolders.MayMoveAsync(db, version, tenantId, source.ConnectionId, now, cancellationToken))
+        if (await SharedBrandFollowers.MayMoveAsync(db, OneBrandList, version, source.ItemCount, tenantId, source.ConnectionId, now, cancellationToken) is not { } followers)
             return SharedReferenceCopy.Kept;
         var resourceType = source.ResourceType;
         var nestedLoops = await NestedLoopsOffAsync(db, cancellationToken);
@@ -260,6 +268,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
                 "FetchedAt" = {source.FetchedAt.ToUniversalTime()}, "UpdatedAt" = {now}
             WHERE "Id" = {list.Id}
             """, cancellationToken);
+        await followers.CarryAsync(source.ContentHash, source.ItemCount, source.FetchedAt, cancellationToken);
         logger?.LogInformation("Shared reference store: {PlatformCode} {ResourceType} list copied ({Inserted} added, {Updated} changed, {Deleted} removed, {ItemCount} entries).",
             source.PlatformCode, source.ResourceType, inserted, updated, deleted, source.ItemCount);
         return SharedReferenceCopy.Written;

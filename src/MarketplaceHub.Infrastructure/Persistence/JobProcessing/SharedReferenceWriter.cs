@@ -27,7 +27,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     takes the connection's diff path and copies (ReferenceSyncService.SyncBrandReferences).
 //   - The first brand list of a marketplace (or the full-copy path, References:BrandDiffWrites=false): staged in the connection's
 //     rows as before, copied into the store, and the staging rows deleted.
-// One connection's read never moves another's list (SharedReferenceHolders): while another active connection still reads the store's
+// One connection's read never moves another's list (SharedReferenceHolders; a brand list with one read for everybody carries them along:
+// SharedBrandFollowers): while another active connection still reads the store's
 // version, a read that differs from it keeps the new list in the reading connection's own rows and leaves the store as it is; an
 // inactive one gets the version in its own rows first and the store moves. A read that changes nothing writes no entry (only the list
 // row's read time), so the requirements cache, cleared by a statement on the entries, stays.
@@ -44,8 +45,9 @@ internal sealed class SharedReferenceWriter
     private readonly string environment;
     private readonly string resourceType;
     private readonly string scope;
+    private readonly bool carriesFollowers;
 
-    private SharedReferenceWriter(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, string environment, string resourceType, string scope)
+    private SharedReferenceWriter(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, string environment, string resourceType, string scope, bool carriesFollowers)
     {
         this.db = db;
         this.tenantId = tenantId;
@@ -54,6 +56,7 @@ internal sealed class SharedReferenceWriter
         this.environment = environment;
         this.resourceType = resourceType;
         this.scope = scope;
+        this.carriesFollowers = carriesFollowers;
     }
 
     // The writer of this connection list, or null when the read keeps writing the connection's rows: the store off, its connection
@@ -67,7 +70,7 @@ internal sealed class SharedReferenceWriter
             .Select(x => new { x.PlatformCode, x.Environment })
             .FirstOrDefaultAsync(cancellationToken);
         return connection is not null && SharedReferenceScopes.IsShared(connection.PlatformCode, resourceType)
-            ? new SharedReferenceWriter(db, tenantId, connectionId, connection.PlatformCode, connection.Environment, resourceType, scope)
+            ? new SharedReferenceWriter(db, tenantId, connectionId, connection.PlatformCode, connection.Environment, resourceType, scope, store.OneBrandList)
             : null;
     }
 
@@ -102,10 +105,10 @@ internal sealed class SharedReferenceWriter
     private async Task<bool> ReadLaterAsync(Guid listId, DateTimeOffset than, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<DateTimeOffset>($"""SELECT "FetchedAt" AS "Value" FROM integration.shared_reference_lists WHERE "Id" = {listId}""").ToListAsync(cancellationToken)).Single() > than;
 
-    // Whether this read may move the store's version (SharedReferenceHolders.MayMoveAsync): false while another active connection reads it;
-    // otherwise an inactive one first gets the version in its own rows.
-    private Task<bool> MayMoveAsync(ListRow list, DateTimeOffset now, CancellationToken cancellationToken) =>
-        SharedReferenceHolders.MayMoveAsync(db, new(platformCode, environment, resourceType, scope, list.Id, list.ContentHash, list.ItemCount), tenantId, connectionId, now, cancellationToken);
+    // Whether this read may move the store's version (SharedReferenceHolders.MayMoveAsync): null while another active connection reads it,
+    // unless the read carries those along (SharedBrandFollowers); an inactive one first gets the version in its own rows.
+    private Task<SharedBrandFollowers?> MayMoveAsync(ListRow list, int readCount, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SharedBrandFollowers.MayMoveAsync(db, carriesFollowers, new(platformCode, environment, resourceType, scope, list.Id, list.ContentHash, list.ItemCount), readCount, tenantId, connectionId, now, cancellationToken);
 
     // A category, field or value list as the read built it (ordered, one entry per id): the difference to the store's list. False when
     // the store holds another version that another connection still reads: nothing is written, the caller keeps the list in the
@@ -118,7 +121,7 @@ internal sealed class SharedReferenceWriter
         if (reused && await ReadLaterAsync(list.Id, now, cancellationToken)) return list.ContentHash == contentHash && list.ItemCount == ordered.Count;
         if (list.ContentHash != contentHash || list.ItemCount != ordered.Count)
         {
-            if (!await MayMoveAsync(list, now, cancellationToken)) return false;
+            if (await MayMoveAsync(list, ordered.Count, now, cancellationToken) is null) return false;
             var rows = ordered.Select((item, index) => new Row(item.ExternalId, item.ParentExternalId, item.Name, item.Name.Trim().ToUpperInvariant(), item.Path, item.Depth, item.IsLeaf,
                 item.IsActive, item.IsRequired, item.AllowsCustomValue, item.AllowsMultipleValues, TextValues.Sha256Hex(item.RawJson), index)).ToArray();
             await db.Database.ExecuteSqlRawAsync("""
@@ -151,9 +154,11 @@ internal sealed class SharedReferenceWriter
     {
         using var _ = LongStatements();
         var list = await LockAsync(sourceVersion, now, cancellationToken);
+        SharedBrandFollowers? followers = null;
         if (list.ContentHash != contentHash || list.ItemCount != itemCount)
         {
-            if (!await MayMoveAsync(list, now, cancellationToken)) return false;
+            followers = await MayMoveAsync(list, itemCount, now, cancellationToken);
+            if (followers is null) return false;
             var (listId, source, type) = (list.Id, sourceSnapshotId, resourceType);
             // A staging snapshot written in this transaction against the store's list: joins without nested loops (SharedReferenceStore.NestedLoopsOffAsync).
             var nestedLoops = await SharedReferenceStore.NestedLoopsOffAsync(db, cancellationToken);
@@ -186,6 +191,7 @@ internal sealed class SharedReferenceWriter
             await SharedReferenceStore.NestedLoopsBackAsync(db, nestedLoops, cancellationToken);
         }
         await FinishAsync(list.Id, contentHash, itemCount, sourceVersion, now, cancellationToken);
+        if (followers is not null) await followers.CarryAsync(contentHash, itemCount, now, cancellationToken);
         return true;
     }
 
@@ -261,7 +267,8 @@ internal sealed class SharedReferenceWriter
             .OrderByDescending(x => x.FetchedAt)
             .FirstOrDefaultAsync(cancellationToken);
         var contentHash = list.ContentHash;
-        var ownCopy = !diff.IsEmpty && !await MayMoveAsync(list, now, cancellationToken);
+        var followers = diff.IsEmpty ? null : await MayMoveAsync(list, diff.ReadCount, now, cancellationToken);
+        var ownCopy = !diff.IsEmpty && followers is null;
         if (!diff.IsEmpty)
         {
             if (snapshot is not null) await RetireChangedMappedBrandsAsync(snapshot, list.Id, diff, cancellationToken);
@@ -302,6 +309,7 @@ internal sealed class SharedReferenceWriter
                 SET "ContentHash" = {contentHash}, "ItemCount" = {diff.ReadCount}, "SourceVersion" = {sourceVersion}, "FetchedAt" = {now.ToUniversalTime()}, "UpdatedAt" = {now.ToUniversalTime()}
                 WHERE "Id" = {list.Id}
                 """, cancellationToken);
+        if (followers is not null) await followers.CarryAsync(contentHash, diff.ReadCount, now, cancellationToken);
         // The connection's snapshot names the list it now reads; the content hash is unique per connection list, so an older snapshot of
         // the same content gives its hash up first.
         var keptId = snapshot?.Id ?? Guid.Empty;

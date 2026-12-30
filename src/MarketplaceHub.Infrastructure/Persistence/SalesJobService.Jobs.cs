@@ -204,7 +204,8 @@ internal sealed partial class SalesJobService
             (other, _) => ManualReadWait.Text(other, "resourceType") == normalized, Read, cancellationToken);
 
         Task<ServiceResult<Guid>> Read() => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReferenceRead, MarketplaceJobTypes.ReferenceSync,
-            JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId, cancellationToken);
+            normalized == "BRANDS" ? JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent, askedFor = true })
+                : JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId, cancellationToken);
     }
 
     private Task<string?> PlatformAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
