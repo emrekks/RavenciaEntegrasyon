@@ -418,7 +418,7 @@ Ortak kurallar:
   kategori alanı ve değer listesi, 24 saatten yeniyse, ötekilerin işine de yeter: ortak depodan alınır, Hepsiburada'ya yeniden sorulmaz; listenin okuma zamanı değişmez
   (`SharedReferenceReuse.cs`). Kurulumun kendi mağazası ve ekrandan adıyla istenen liste hep Hepsiburada'dan okunur.
 - Ortak sayaç yanıt vermezse her süreç 15 saniyede bir katalog isteği, dakikada bir ürün güncelleme gönderir; altı süreçle bile iki sınırın altında kalır (istekler eşit aralıkla giderken).
-  Bekleyen istek 5 saniyede bir ortak sayacı yeniden dener; öteki çalışma alanları birlikte en çok iki sıradan birini alır, kurulumun mağazası arkalarında kalmaz.
+  Bekleyen istek 5 saniyede bir ortak sayacı yeniden dener; öteki çalışma alanları birlikte en çok iki sıradan birini alır, gerisi kurulumun mağazasına kalır.
 - Saat: İstanbul yerel saatini ofsetsiz yazar; sorgular da İstanbul saatiyle (`.claude/skills/marketplace-docs/hepsiburada.md` › "Time").
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/
   teslim edilemeyen listeleri en çok 5 dk'da bir. İptal listesi: son gün 15 dk'da bir, 30 gün günde bir

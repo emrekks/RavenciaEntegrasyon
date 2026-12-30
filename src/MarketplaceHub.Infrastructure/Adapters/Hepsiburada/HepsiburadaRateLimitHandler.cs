@@ -201,6 +201,8 @@ public sealed class HepsiburadaRateLimitHandler(
                 await WaitFallbackAsync(wait, cancellationToken);
             }
             await WaitCatalogAsync(limiter, request, cancellationToken);
+            // Should the limiter fail right now, the next one's place counts from this one.
+            SharedRateLimits.TakeLocalSlot(QuotaKey(request, ProductUpdateBucket), ProductUpdateFallbackSpacing, timeProvider.GetUtcNow());
         }
         finally { ProductUpdateGate.Release(); }
     }

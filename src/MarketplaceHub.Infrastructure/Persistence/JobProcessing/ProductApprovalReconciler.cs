@@ -724,7 +724,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         if (pending > 0 && pending == catalogPending)
             return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_CATALOG_PROCESS",
                 $"Hepsiburada ürün katalog sürecinde. {ProductBatchResultPolicy.HepsiburadaCatalogProcessNote}",
-                HepsiburadaListingPendingPolicy.CatalogProcessRecheck(timeProvider.GetUtcNow() - payload.StartedAt), payload.ExternalOperationId);
+                ProductApprovalReconciliationPolicy.NotPastDeadline(HepsiburadaListingPendingPolicy.CatalogProcessRecheck(timeProvider.GetUtcNow() - payload.StartedAt), payload.DeadlineAt, timeProvider.GetUtcNow()), payload.ExternalOperationId);
         if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.",
             ProductApprovalReconciliationPolicy.HepsiburadaRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()), payload.ExternalOperationId);
         if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED"
