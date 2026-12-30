@@ -1,6 +1,7 @@
 GET    /api/v1/api-health-signals | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/api-health-signals/{connectionId:guid}/attempts | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/auth/change-password | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
+GET    /api/v1/auth/contact | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/auth/csrf | gate=Open | sameOrigin=no | anon=200 | owner=200 | cross=200
 GET    /api/v1/auth/invitations/ | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | cross=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/invitations/{id:guid}/accept | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
@@ -269,6 +270,8 @@ POST   /api/v1/orders/{id:guid}/instant-process | gate=Operations | sameOrigin=n
 POST   /api/v1/orders/{id:guid}/label-printed | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/orders/{id:guid}/packages | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 PUT    /api/v1/orders/{id:guid}/shopify-status | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+GET    /api/v1/platform/contact/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
+PUT    /api/v1/platform/contact/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/notifications/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
 POST   /api/v1/platform/notifications/dismiss | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/notifications/read | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
@@ -282,7 +285,9 @@ POST   /api/v1/platform/tenants/{id:guid}/close | gate=Platform | sameOrigin=no 
 POST   /api/v1/platform/tenants/{id:guid}/deletion | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/deletion/cancel | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/tenants/{id:guid}/export | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
+PUT    /api/v1/platform/tenants/{id:guid}/name | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/owner | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/mfa-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/owners/{userId:guid}/password-reset | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 PUT    /api/v1/platform/tenants/{id:guid}/package | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 POST   /api/v1/platform/tenants/{id:guid}/reopen | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
@@ -421,6 +426,7 @@ POST   /api/v1/settings/offsite-backup/google/complete | gate=Owner | sameOrigin
 POST   /api/v1/settings/offsite-backup/google/disconnect | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/settings/offsite-backup/run | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/settings/offsite-backup/test | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+GET    /api/v1/settings/package/ | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/settings/platform-update | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/platform-update | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PLATFORM_UPDATE_CHOICE_INVALID | ownerIfMatch=400 PLATFORM_UPDATE_CHOICE_INVALID
 GET    /api/v1/settings/resend-reminder | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

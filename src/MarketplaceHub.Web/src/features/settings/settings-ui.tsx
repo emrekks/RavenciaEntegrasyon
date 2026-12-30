@@ -8,7 +8,7 @@ import { PasswordOwnerField } from '../../shared/reauth'
 
 // System settings as a section list (docs/tasarim-onerileri/sistem-ayarlari.html, option 2): the four former tabs are
 // split into ten small sections; the list on the left shows each section's state, the pane on the right shows one.
-export type SettingsSectionKey = 'auth' | 'password' | 'sessions' | 'push' | 'users' | 'alerts' | 'ai' | 'database' | 'offsite' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
+export type SettingsSectionKey = 'auth' | 'password' | 'sessions' | 'push' | 'users' | 'package' | 'alerts' | 'ai' | 'database' | 'offsite' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
 export type ShippingSection = 'sender' | 'dims' | 'designer'
 export type AppearanceSection = 'read' | 'palette' | 'themes' | 'notify'
 export type SettingsIconName = 'shield' | 'truck' | 'device' | 'phone' | 'db' | 'user' | 'ruler' | 'layout' | 'type' | 'palette' | 'save' | 'bell' | 'lock' | 'info' | 'alert' | 'logout' | 'trash' | 'reset' | 'plus' | 'barcode' | 'sparkle' | 'copy' | 'back' | 'chev' | 'tag' | 'cloud'
@@ -23,6 +23,7 @@ export const settingsSectionGroups: Array<{ label: string; icon: SettingsIconNam
       { key: 'push', label: 'Telefon Bildirimleri', short: 'Telefon', icon: 'phone' }]
   },
   { label: 'Kullanıcılar', icon: 'user', items: [{ key: 'users', label: 'Kullanıcılar', icon: 'user' }] },
+  { label: 'Paketim', icon: 'tag', items: [{ key: 'package', label: 'Paketim', icon: 'tag' }] },
   { label: 'Veri', icon: 'db', items: [{ key: 'database', label: 'Veritabanı Temizliği', short: 'Temizlik', icon: 'db' }, { key: 'offsite', label: 'Google Drive Yedeği', short: 'Drive Yedeği', icon: 'cloud' }] },
   { label: 'Yapay Zekâ', icon: 'sparkle', items: [{ key: 'ai', label: 'Yapay Zekâ', icon: 'sparkle' }] },
   {
