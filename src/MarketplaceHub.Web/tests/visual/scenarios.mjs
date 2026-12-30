@@ -58,7 +58,8 @@ export const scenarios = [
     act: async page => { await page.getByRole('button', { name: 'Ada Moda çalışma alanını yönet' }).click(); await page.getByRole('button', { name: 'Paketi Değiştir' }).click(); await page.locator('#pt-tenant-package').waitFor() } },
   { name: 'platform-server', path: '/admin/sunucu', me: { platformAdministrator: true }, api: [['GET /settings/offsite-backup', runningBackup]] },
   { name: 'platform-notices', path: '/admin/bildirimler', me: { platformAdministrator: true }, act: async page => { await page.locator('.rv-notification-open').first().click(); await page.locator('.rv-notification-more').waitFor() } },
-  { name: 'platform-bell', path: '/admin', me: { platformAdministrator: true }, act: async page => { await page.locator('.rv-topbar-notification-trigger').click(); await page.locator('.rv-notification-panel .rv-notification-open').first().waitFor() } },
+  { name: 'platform-bell', path: '/admin', me: { platformAdministrator: true },
+    act: async page => { await page.locator('.rv-topbar-notification-trigger').click(); await page.locator('.rv-notification-panel .rv-notification-open').first().waitFor() } },
   // The own panel of the administrator: the red shield and the red count on Admin Paneli.
   { name: 'platform-alarm', path: '/dashboard', me: { platformAdministrator: true } },
   { name: 'jobs', path: '/jobs' },

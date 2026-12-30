@@ -189,3 +189,15 @@
   .rv-notification-center-link > .rv-notification-go { height: 48px; }
   .rv-notification-undo { bottom: 61px; }
 }
+
+/* The same tabs and rows inside a page (Admin Paneli › Bildirimler): the page's own button rule (design-system.css) gives way to theirs. */
+.app-shell.stitch-shell main .ad-notices {
+  flex: none;
+  height: auto;
+  .rv-notification-filters { margin: 0; }
+  .rv-notification-filters > button { min-height: 0; padding: 0 14px; border-radius: 7px; line-height: 1.2; }
+  .rv-notification-open { padding: 2px 0; border-radius: 7px; }
+  .rv-notification-mark { min-height: 0; padding: 0; border-radius: 7px; }
+  .rv-notification-go { min-height: 0; padding: 0 12px; border-radius: 7px; }
+  @media (max-width: 760px) { .rv-notification-filters > button { padding: 0; font-size: 12px; } }
+}

@@ -141,7 +141,7 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
   }
   return <div className="rv-notification-panel">
     <div className="rv-notification-history-heading">
-      <strong className="rv-notification-history-title">Admin Bildirimleri</strong>
+      <strong className="rv-notification-history-title">Bildirimler</strong>
       <button type="button" role="switch" className="rv-notification-switch" aria-checked={unreadOnly} onClick={() => show(tab, !unreadOnly)}><span>Yalnız Okunmamış</span><i aria-hidden="true" /></button>
       <button type="button" className="rv-notification-mark-all" onClick={readAll} disabled={unread.length === 0} title="Hepsini Okundu Yap" aria-label="Hepsini Okundu Yap"><DoubleCheck /></button>
       <button type="button" className="rv-notification-clear" title="Okunmuşları Temizle" aria-label="Okunmuşları Temizle" disabled={clearable.length === 0}
@@ -167,10 +167,10 @@ export function AdminNoticesPage() {
   const rows = rowsOf(tab)
   const unread = rows.filter(row => !row.readAt)
   return <section className="content ss-page">
-    <header className="ss-page-head"><span className="ss-crumb">Admin Paneli</span><h1>Bildirimler</h1></header>
+    <div className="ad-page-head"><header className="ss-page-head"><span className="ss-crumb">Admin Paneli</span><h1>Bildirimler</h1></header>
+      <button type="button" className="ss-btn" disabled={unread.length === 0} onClick={() => mark('read', keysOf(unread))}>Hepsini Okundu Yap</button></div>
     {isPending ? <LoadingState>Bildirimler yükleniyor…</LoadingState> : <div className="ad-notices rv-notification-panel">
-      <div className="ad-notices-head"><Tabs tab={tab} rowsOf={rowsOf} onChange={setTab} />
-        <button type="button" className="ss-btn" disabled={unread.length === 0} onClick={() => mark('read', keysOf(unread))}>Hepsini Okundu Yap</button></div>
+      <div className="ad-notices-head"><Tabs tab={tab} rowsOf={rowsOf} onChange={setTab} /></div>
       <div id="rv-admin-notice-rows" role="tabpanel" aria-label={tabs.find(({ value }) => value === tab)!.label}>
         <Stream key={tab} notices={rows} mark={mark} onOpen={href => navigate(href)}
           empty={notices ? <><strong>Son 7 Günde Bildirim Yok</strong><p>{tabs.find(({ value }) => value === tab)!.hint}</p></> : <strong>Bildirimler Alınamadı</strong>} />
