@@ -12,14 +12,14 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private readonly JobDetailReader details = new(db);
     private readonly JobMetricsReader metrics = new(db, timeProvider);
 
-    public Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid tenantId, TimeSpan window, IReadOnlyList<string>? platforms, CancellationToken cancellationToken) =>
-        metrics.MetricsAsync(tenantId, window, platforms, cancellationToken);
+    public Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken) =>
+        metrics.MetricsAsync(tenantId, window, cancellationToken);
 
-    public async Task<IReadOnlyList<JobCountView>> CountAsync(Guid tenantId, DateTimeOffset? since, IReadOnlyList<string>? platforms, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<JobCountView>> CountAsync(Guid? tenantId, DateTimeOffset? since, IReadOnlyList<string>? platforms, CancellationToken cancellationToken)
     {
-        var query = db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId);
+        var query = tenantId is { } own ? OfPlatforms(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == own), own, platforms)
+            : db.IntegrationJobs.AcrossTenants("IntegrationJob@JobOperationsService.CountAsync").AsNoTracking();
         if (since is { } from) query = InWindow(query, from);
-        query = OfPlatforms(db, query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
         // A failed job the owner marked as seen (SeenMarks) is counted apart too (JobCountView.Acknowledged). One a newer job replaced
         // counts as cancelled, whatever it is stored as (ReplacedJobs).

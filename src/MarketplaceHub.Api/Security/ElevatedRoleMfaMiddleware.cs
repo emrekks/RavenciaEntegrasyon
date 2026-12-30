@@ -12,13 +12,14 @@ namespace MarketplaceHub.Api.Security;
 // too. With one the code was asked at sign-in, so a session that gets here has passed it.
 public sealed class ElevatedRoleMfaMiddleware(RequestDelegate next)
 {
+    internal const string PlatformMessage = "Admin Paneli için iki adımlı doğrulama zorunludur; önce Güvenlik ayarlarından kurun.";
     public const string SettingKey = TenantSecurityPolicy.ServerSettingKey;
 
     public async Task InvokeAsync(HttpContext context, IConfiguration configuration, TenantSecurityPolicy policy)
     {
         if (IsPlatformRequest(context) && !HasAuthenticator(context))
         {
-            await ApiProblems.WriteAsync(context, "MFA_ENROLLMENT_REQUIRED", "Admin Paneli için iki adımlı doğrulama zorunludur; önce Güvenlik ayarlarından kurun.", StatusCodes.Status403Forbidden);
+            await ApiProblems.WriteAsync(context, "MFA_ENROLLMENT_REQUIRED", PlatformMessage, StatusCodes.Status403Forbidden);
             return;
         }
         if (MustEnrollFirst(context, enforced: true)

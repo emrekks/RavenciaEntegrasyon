@@ -195,11 +195,6 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs");
             await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/page");
             await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/counts");
-            await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/metrics");
-            await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/metrics/failures", "/api/v1/jobs/metrics/failures?jobType=PTTAVM_ORDER_SYNC");
-            await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/metrics/lanes");
-            await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/metrics/quota");
-            await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/metrics/order-latency");
             await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/attention");
             await run.ProbeAsync("JobEndpoints", "GET", "/api/v1/jobs/{id}", $"/api/v1/jobs/{Guid.NewGuid()}", expect: 404);
 
@@ -229,8 +224,6 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
 
             await run.ProbeAsync("AiEndpoints", "GET", "/api/v1/settings/ai");
             await run.ProbeAsync("AiEndpoints", "GET", "/api/v1/products/{id}/size-chart", $"/api/v1/products/{productId}/size-chart");
-            await run.ProbeAsync("AlertEmailEndpoints", "GET", "/api/v1/settings/alert-email", same: typeof(MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsView));
-            await run.ProbeAsync("OffsiteBackupEndpoints", "GET", "/api/v1/settings/offsite-backup", same: typeof(OffsiteBackupSettingsView));
             await run.ProbeAsync("UserManagementEndpoints", "GET", "/api/v1/settings/users", same: typeof(TenantUsersView));
 
             await run.ProbeAsync("SettingsEndpoints", "GET", "/api/v1/settings/shipping-label", same: typeof(VersionedSettingsView));
@@ -241,6 +234,19 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("SettingsEndpoints", "GET", "/api/v1/settings/appearance", same: typeof(VersionedSettingsView));
             await run.ProbeAsync("SettingsEndpoints", "GET", "/api/v1/settings/resend-reminder", same: typeof(ResendReminderView));
             await run.ProbeAsync("SettingsEndpoints", "GET", "/api/v1/settings/platform-update", same: typeof(VersionedSettingsView));
+        }
+        // What only the installation's administrator reads.
+        (run.Client, run.Csrf, _) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (run.Client)
+        {
+            await run.ProbeAsync("AlertEmailEndpoints", "GET", "/api/v1/settings/alert-email", same: typeof(MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsView));
+            await run.ProbeAsync("OffsiteBackupEndpoints", "GET", "/api/v1/settings/offsite-backup", same: typeof(OffsiteBackupSettingsView));
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/lanes");
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/types");
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/types/failures", "/api/v1/platform/queue/types/failures?jobType=PTTAVM_ORDER_SYNC");
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/states");
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/quota");
+            await run.ProbeAsync("PlatformQueueEndpoints", "GET", "/api/v1/platform/queue/order-latency");
         }
 
         Assert.True(run.Failures.Count == 0, string.Join("\n", run.Failures));

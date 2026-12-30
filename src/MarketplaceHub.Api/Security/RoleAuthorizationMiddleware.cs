@@ -73,6 +73,12 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             && segments[2].Equals("platform", StringComparison.OrdinalIgnoreCase);
     }
 
+    // What the Admin Paneli shows of the server and is served outside /api/v1/platform: the backup's settings (Google sends the person
+    // back to a page of the same name) and the release notes (Caddy asks that address before it sends them).
+    private static bool IsInstallationSetting(string[] segments) =>
+        segments.Length > 3 && (segments[2].Equals("settings", StringComparison.OrdinalIgnoreCase) && segments[3].Equals("offsite-backup", StringComparison.OrdinalIgnoreCase)
+            || segments[2].Equals("release-notes", StringComparison.OrdinalIgnoreCase));
+
     internal static bool HasWorkspaceSession(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true && Guid.TryParse(user.FindFirstValue("tenant_id"), out _) && Guid.TryParse(user.FindFirstValue("session_id"), out _);
 
@@ -93,7 +99,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             return null;
 
         // Reads and writes alike are the installation's administrator's alone, not a workspace owner's.
-        if (IsPlatformArea(path)) return Common.RequiredGate.PlatformOnly;
+        if (IsPlatformArea(path) || IsInstallationSetting(segments)) return Common.RequiredGate.PlatformOnly;
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.
@@ -154,8 +160,6 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             "connections" when IsFullStockReconcile(segments) => ElevatedRoles,
             // Who gets the operator alerts, and from which account, is for the owner and administrators.
             "settings" when last == "alert-email" => ElevatedRoles,
-            // Sistem Ayarları › Google Drive Yedeği (the OAuth client, the Drive account, the copy status) is the owner's and administrators'.
-            "settings" when segments.Length > 3 && segments[3].Equals("offsite-backup", StringComparison.OrdinalIgnoreCase) => ElevatedRoles,
             // Paneli Tamamen Sıfırla's counts and progress are the owner's and administrators', like the reset itself.
             "settings" when last == "factory-reset" => ElevatedRoles,
             // Ayarlar › Yapay Zekâ (the Claude key's state, skills, usage and cost) is the owner's and administrators'.
@@ -248,11 +252,6 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
             case "products" when segments.Length is 4 or 5 && segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase):
                 return ElevatedRoles;
-            // Where the off-site backup goes (the age key, the Google account and OAuth client, the folder) decides who can
-            // read a copy of the whole database and its encryption keys: the owner's alone. Testing the connection and
-            // "Şimdi Gönder" change nothing of that and stay with the administrators.
-            case "settings" when segments.Length > 3 && segments[3].Equals("offsite-backup", StringComparison.OrdinalIgnoreCase):
-                return last is "test" or "run" ? ElevatedRoles : OwnerRoles;
             // "İki Adımlı Doğrulama Zorunlu" for the owner and administrators is the owner's switch (IND-002 b).
             case "settings" when segments.Length == 4 && last == "security-policy":
                 return OwnerRoles;

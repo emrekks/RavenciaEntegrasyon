@@ -7,13 +7,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // scope's DbContext; JobOperationsService answers MetricsAsync through it.
 internal sealed class JobMetricsReader(AppDbContext db, TimeProvider timeProvider)
 {
-    // platforms keeps the jobs of those connection platforms, like the list and the counts (none = every job).
-    public async Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid tenantId, TimeSpan window, IReadOnlyList<string>? platforms, CancellationToken cancellationToken)
+    // No tenant: every firm's jobs.
+    public async Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var since = now - window;
-        var codes = (platforms ?? []).Select(code => code.Trim().ToUpperInvariant()).Where(code => code.Length > 0).Distinct().ToArray();
-        var anyPlatform = codes.Length == 0;
         // A waiting check (the marketplace was still processing) is not a failed attempt.
         var waitingCodes = JobWaitingPolicy.Codes.ToArray();
         var attempts = await db.Database.SqlQuery<JobAttemptMetricRow>($"""
@@ -32,9 +30,7 @@ internal sealed class JobMetricsReader(AppDbContext db, TimeProvider timeProvide
             CROSS JOIN LATERAL (SELECT CASE WHEN attempt."AttemptNumber" = 1 AND job."AttemptCount" <= 1 AND job."AvailableAt" <= attempt."StartedAt"
                 THEN EXTRACT(EPOCH FROM attempt."StartedAt" - job."AvailableAt")::double precision END AS seconds) wait
             CROSS JOIN LATERAL (SELECT EXTRACT(EPOCH FROM attempt."CompletedAt" - attempt."StartedAt")::double precision AS seconds) run
-            WHERE attempt."TenantId" = {tenantId} AND attempt."StartedAt" >= {since}
-              AND ({anyPlatform} OR EXISTS (SELECT 1 FROM integration.platform_connections connection
-                  WHERE connection."TenantId" = {tenantId} AND connection."Id" = job."ConnectionId" AND connection."PlatformCode" = ANY({codes})))
+            WHERE ({tenantId}::uuid IS NULL OR attempt."TenantId" = {tenantId}::uuid) AND attempt."StartedAt" >= {since}
             GROUP BY job."JobType"
             """).ToListAsync(cancellationToken);
         // Queue phase 1A: the lanes that ran each type's attempts (recorded since phase 0; older attempts have none).
@@ -43,9 +39,7 @@ internal sealed class JobMetricsReader(AppDbContext db, TimeProvider timeProvide
                    count(*) FILTER (WHERE attempt."Borrowed")::int AS "Borrowed"
             FROM integration.job_attempts attempt
             JOIN integration.jobs job ON job."Id" = attempt."JobId"
-            WHERE attempt."TenantId" = {tenantId} AND attempt."StartedAt" >= {since} AND attempt."Lane" IS NOT NULL
-              AND ({anyPlatform} OR EXISTS (SELECT 1 FROM integration.platform_connections connection
-                  WHERE connection."TenantId" = {tenantId} AND connection."Id" = job."ConnectionId" AND connection."PlatformCode" = ANY({codes})))
+            WHERE ({tenantId}::uuid IS NULL OR attempt."TenantId" = {tenantId}::uuid) AND attempt."StartedAt" >= {since} AND attempt."Lane" IS NOT NULL
             GROUP BY job."JobType", attempt."Lane"
             """).ToListAsync(cancellationToken);
         var lanesByType = laneRows.GroupBy(row => row.JobType, StringComparer.Ordinal)
@@ -53,11 +47,7 @@ internal sealed class JobMetricsReader(AppDbContext db, TimeProvider timeProvide
                 .Select(row => new JobTypeLaneView(QueueHealthService.LaneCode(row.Lane), row.Attempts, row.Borrowed))], StringComparer.Ordinal);
         // Queued counts only jobs a slot could take now, as the lane metrics do: one waiting for its connection's
         // busy lock group or quota backoff is not counted.
-        var platformConnections = anyPlatform
-            ? null
-            : (await db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId && codes.Contains(connection.PlatformCode)).Select(connection => connection.Id).ToListAsync(cancellationToken)).ToHashSet();
         var queue = (await QueueHealthService.RunnableDepthAsync(db, tenantId, now, cancellationToken))
-            .Where(row => platformConnections is null || row.ConnectionId is { } connectionId && platformConnections.Contains(connectionId))
             .GroupBy(row => row.JobType)
             .Select(group => new { JobType = group.Key, Queued = group.Where(row => !row.Running).Sum(row => row.Count), Running = group.Where(row => row.Running).Sum(row => row.Count) })
             .ToDictionary(row => row.JobType);

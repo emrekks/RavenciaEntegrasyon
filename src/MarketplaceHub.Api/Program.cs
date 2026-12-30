@@ -215,6 +215,7 @@ app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
 app.MapPlatformNotificationEndpoints();
+app.MapPlatformQueueEndpoints();
 app.MapWorkspacePackageEndpoints();
 app.MapPlatformContactEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");

@@ -13,7 +13,6 @@ public sealed class ApiDeprecatedParametersTests
     [
         "GET /api/v1/jobs platform",
         "GET /api/v1/jobs/counts platform",
-        "GET /api/v1/jobs/metrics platform",
         "GET /api/v1/jobs/page platform",
         "GET /api/v1/orders platform",
         "GET /api/v1/orders/facets platform",

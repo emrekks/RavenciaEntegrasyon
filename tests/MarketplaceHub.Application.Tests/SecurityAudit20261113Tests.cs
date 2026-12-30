@@ -11,21 +11,28 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The security review of 13 Nov 2026: where the off-site copy goes is the owner's, the bell writes only its user's own
+// The security review of 13 Nov 2026: where the off-site copy goes is the installation's administrator's, the bell writes only its user's own
 // notifications with links inside the panel, the Google consent address is never replayed, the stage probe is elevated.
 public sealed class SecurityAudit20261113Tests
 {
     [Theory]
-    [InlineData("PUT", "/api/v1/settings/offsite-backup", "OWNER")]
-    [InlineData("POST", "/api/v1/settings/offsite-backup/google/authorize", "OWNER")]
-    [InlineData("POST", "/api/v1/settings/offsite-backup/google/complete", "OWNER")]
-    [InlineData("POST", "/api/v1/settings/offsite-backup/google/disconnect", "OWNER")]
-    [InlineData("POST", "/api/v1/settings/offsite-backup/run", "ADMINISTRATOR,OWNER")]
-    [InlineData("POST", "/api/v1/settings/offsite-backup/test", "ADMINISTRATOR,OWNER")]
-    [InlineData("GET", "/api/v1/settings/offsite-backup", "ADMINISTRATOR,OWNER")]
     [InlineData("POST", "/api/v1/invoices/11111111-1111-1111-1111-111111111111/stage-capability-probe-jobs", "ADMINISTRATOR,OWNER")]
     public void Routes_TakeTheirRoles(string method, string path, string roles) =>
         Assert.Equal(roles.Split(',').Order(StringComparer.Ordinal), RoleAuthorizationMiddleware.RolesFor(method, path)!.Order(StringComparer.Ordinal));
+
+    // Where the off-site copy goes, and its state, are the installation's administrator's: no role of a workspace passes, OWNER included.
+    [Theory]
+    [InlineData("GET", "/api/v1/settings/offsite-backup")]
+    [InlineData("PUT", "/api/v1/settings/offsite-backup")]
+    [InlineData("POST", "/api/v1/settings/offsite-backup/google/authorize")]
+    [InlineData("POST", "/api/v1/settings/offsite-backup/google/complete")]
+    [InlineData("POST", "/api/v1/settings/offsite-backup/google/disconnect")]
+    [InlineData("POST", "/api/v1/settings/offsite-backup/run")]
+    [InlineData("POST", "/API/v1/Settings/Offsite-Backup/test/")]
+    [InlineData("GET", "/api/v1/release-notes/owner")]
+    [InlineData("GET", "/api/v1/platform/queue/lanes")]
+    public void TheServersOwnRoutes_TakeNoRoleOfAWorkspace(string method, string path) =>
+        Assert.Same(MarketplaceHub.Api.Common.RequiredGate.PlatformOnly, RoleAuthorizationMiddleware.RolesFor(method, path));
 
     [Fact]
     public void TheGoogleConsentAddressIsNeverStoredForReplay()

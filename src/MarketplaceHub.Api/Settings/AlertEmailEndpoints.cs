@@ -12,7 +12,9 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Settings;
 
-// Settings → Alarm Bildirimleri (owner and administrator only; RoleAuthorizationMiddleware) and the host's sync.
+// Ayarlar › Alarm Bildirimleri of a firm (owner and administrator only; RoleAuthorizationMiddleware) and the host's sync. The settings of
+// the installation's own workspace are also the server's: they stand in Admin Paneli › Sunucu › Alarm E-postası, and there only the
+// installation's administrator reads or changes them (RequireAdministratorInHostWorkspace).
 //   GET  /api/v1/settings/alert-email        sender, recipients, whether an app password is saved (never the password)
 //   PUT  /api/v1/settings/alert-email        save; a blank appPassword keeps the saved one; takes the signed-in
 //                                            password (and authenticator code) again; audit-logged; removed recipients are told
@@ -31,7 +33,7 @@ public static class AlertEmailEndpoints
 
     public static IEndpointRouteBuilder MapAlertEmailEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var api = endpoints.MapGroup("/api/v1/settings/alert-email").WithGates(ApiGate.Elevated, ApiGate.Elevated);
+        var api = endpoints.MapGroup("/api/v1/settings/alert-email").WithGates(ApiGate.Elevated, ApiGate.Elevated).RequireAdministratorInHostWorkspace();
         api.MapGet("", GetAsync).Produces<AlertEmailSettingsView>();
         api.MapPut("", SaveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
             .Idempotent("replaces the stored alert e-mail settings; If-Match refuses a stale repeat").Produces<AlertEmailSettingsView>().IfMatch(required: false);
