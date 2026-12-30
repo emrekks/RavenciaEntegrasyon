@@ -181,11 +181,11 @@ describe('PriceSuggestionDialog costs', () => {
     expect(document.querySelector('button.title-hint[aria-label="Komisyon Oranı (%) hakkında"]')).toBeNull()
   })
 
-  it('starts empty in another workspace: the usual figures are the installation’s own shop’s', async () => {
+  it('starts with the same costs in another workspace, and leaves its target empty', async () => {
     client.setQueryData(queryKeys.me(), { hostWorkspace: false })
     await open()
-    for (const label of ['Hedef Kâr Oranı (%)', 'Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺ ya da %)'])
-      expect([label, [...document.querySelectorAll<HTMLLabelElement>('.price-suggestion-modal label')].find(item => item.textContent === label) && (label.startsWith('Hedef') ? document.querySelector<HTMLInputElement>('.price-suggestion-fields > label:nth-child(2) input')!.value : box(label).value)]).toEqual([label, ''])
+    expect(['Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺ ya da %)'].map(label => box(label).value)).toEqual(['21,5', '100', '13,19'])
+    expect(document.querySelector<HTMLInputElement>('.price-suggestion-fields > label:nth-child(2) input')!.value).toBe('')
     expect(button('Fiyatı Uygula').disabled).toBe(true)
   })
 

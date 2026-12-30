@@ -33,9 +33,9 @@ const earlierStorageKey = 'rv.priceSuggestion.assumptions.v2'
 // A number as the window shows it: Turkish decimal comma (the fields are text, so "21,5" can be typed).
 const shown = (value: number) => String(value).replace('.', ',')
 type Assumptions = { commissionRate: string; cargo: string; serviceFee: string }
-// ownFigures: the starting figures are the installation's own shop's; another shop types its own, and the window says which are missing.
-function readAssumptions(ownFigures: boolean): Assumptions {
-  const fallback = ownFigures ? { commissionRate: shown(DEFAULT_COMMISSION_RATE), cargo: shown(DEFAULT_CARGO), serviceFee: shown(DEFAULT_SERVICE_FEE) } : { commissionRate: '', cargo: '', serviceFee: '' }
+// Every shop starts with the same figures and types its own over them (owner, 30 Dec 2026).
+function readAssumptions(): Assumptions {
+  const fallback = { commissionRate: shown(DEFAULT_COMMISSION_RATE), cargo: shown(DEFAULT_CARGO), serviceFee: shown(DEFAULT_SERVICE_FEE) }
   try {
     const saved = JSON.parse(window.localStorage.getItem(storageKey()) ?? (ownsDeviceCopies() ? window.localStorage.getItem(earlierStorageKey) : null) ?? 'null') as Partial<Assumptions> | null
     return saved ? { ...fallback, ...Object.fromEntries(Object.entries(saved).filter(([, value]) => typeof value === 'string')) } : fallback
@@ -74,7 +74,7 @@ export function PriceSuggestionLink({ fields, variantCount = 0, onApply }: { fie
 }
 
 export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApply }: { fields: PriceSuggestionFields; variantCount?: number; onClose: () => void; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
-  // The hints and the starting figures are the installation's own shop's (its cargo contract, its card processor, its profit): no other shop is shown them.
+  // The hints and the starting target are the installation's own shop's (its cargo contract, its card processor, its profit): no other shop is shown them.
   const ownFigures = useIsHostWorkspace()
   const [basis, setBasis] = useState<PriceTargetBasis>('cost')
   const [cost, setCost] = useState(fields.cost)
@@ -82,7 +82,7 @@ export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApp
   const [targetRate, setTargetRate] = useState(ownFigures ? '65' : '')
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
   const [targetAmount, setTargetAmount] = useState(ownFigures ? '200' : '')
-  const [assumptions, setAssumptions] = useState(() => readAssumptions(ownFigures))
+  const [assumptions, setAssumptions] = useState(readAssumptions)
   // The profit's KDV is the product's own: without one there is no suggestion, never a usual rate in its place.
   const vatRate = rateOf(fields.vatRate)
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
