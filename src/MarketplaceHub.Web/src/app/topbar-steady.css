@@ -3,6 +3,11 @@
    Çalışanlar left of it never move (owner, 20 Dec 2026). Tablets and phones show the icon alone at their own width: those
    rules are unlayered and win over this one. A long workspace name ends in an ellipsis and leaves the page's name its room. */
 @layer components {
+  /* 20 px and 2 px lines, as the menu's: thinner ones break into steps on a 100% screen (notification-panel.css). Çalışanlar' icon stands in a ring. */
+  @media (min-width: 761px) {
+    .rv-topbar-actions .ui-icon { width: 20px; height: 20px; stroke-width: 2.4; }
+    .rv-topbar-running .ui-icon { width: 18px; height: 18px; }
+  }
   .rv-topbar-theme { box-sizing: border-box; width: 136px; justify-content: center; white-space: nowrap; }
   .rv-breadcrumb-workspace { flex-shrink: 100; max-width: 260px; }
   /* Something urgent waits in the Admin Paneli: a red shield beside the own panel's bell and a red count on its menu entry. The parts keep
