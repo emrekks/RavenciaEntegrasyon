@@ -12,8 +12,8 @@ public sealed class HepsiburadaCatalogPlaces(TimeProvider timeProvider)
     // A request that was given up may still arrive for a while, out of what the connection had taken already.
     internal static readonly TimeSpan KeptUnanswered = TimeSpan.FromMinutes(1);
     private readonly TimeProvider clock = timeProvider;
-    private readonly SemaphoreSlim free = new(AtOnce, AtOnce);
-    private readonly SemaphoreSlim others = new(OfOthers, OfOthers);
+    private readonly Slots free = new(AtOnce);
+    private readonly Slots others = new(OfOthers);
 
     // One request's place: held from right before its token until its answer began (Asking). A request that waits for its token holds none.
     internal sealed class Place(HepsiburadaCatalogPlaces? places) : IDisposable
@@ -79,6 +79,39 @@ public sealed class HepsiburadaCatalogPlaces(TimeProvider timeProvider)
                 return wait;
             }
             finally { if (!taken) place.GiveBack(); }
+        }
+    }
+
+    // First come, first served. A request is given a slot or gives up, never both. Not a SemaphoreSlim: that one goes on with a waiting request from
+    // another thread, so on the simulated clock of the tests what a request waited would depend on the machine.
+    private sealed class Slots(int count)
+    {
+        private readonly Lock gate = new();
+        private readonly Queue<TaskCompletionSource> waiting = new();
+        private int left = count;
+
+        public async Task WaitAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TaskCompletionSource turn;
+            lock (gate)
+            {
+                if (left > 0) { left--; return; }
+                turn = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                waiting.Enqueue(turn);
+            }
+            await using var givesUp = cancellationToken.Register(() => turn.TrySetCanceled(cancellationToken));
+            await turn.Task;
+        }
+
+        public void Release()
+        {
+            lock (gate)
+            {
+                while (waiting.TryDequeue(out var turn))
+                    if (turn.TrySetResult()) return;
+                left++;
+            }
         }
     }
 }
