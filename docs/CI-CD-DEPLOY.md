@@ -664,7 +664,7 @@ Anahtar `Hepsiburada:CatalogPacing`, compose değişkeni `MARKETPLACEHUB_HEPSIBU
 gönderir (hiçbir 5 saniyede 13'ten, hiçbir dakikada 151'den çok değil). Geri almak: aynı yolla, `burst` (güvenli pay kalmaz: Hepsiburada'ya yol
 tıkanıp açılınca ya da ortak sayaç kısmen yanıtsızken 180'in biraz üstüne çıkılabilir; `even` iken çıkılmaz).
 
-Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose'un ve kodun varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
+Anahtar `Hepsiburada:CatalogSharing`, compose değişkeni `MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING`; compose varsayılanı `on`, kodun kendi varsayılanı `off`. `on`: kurulumun kullanmadığı katalog payı bekleyen çalışma
 alanlarına verilir, okunmuş kategori alanı ve değer listeleri 24 saat ötekilere de yeter, 429'dan sonra herkes 30 dakika yarı hızla gider (ISLEYIS-KILAVUZU 2. bölüm, "Hepsiburada"). Geri almak: aynı yolla, `off`.
 
 ## Kiracı filtresi gölgesi
