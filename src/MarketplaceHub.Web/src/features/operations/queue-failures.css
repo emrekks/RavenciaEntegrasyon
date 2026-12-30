@@ -1,4 +1,4 @@
-/* İşlem Takibi › Kuyruk ve Kota › Hata window (QueueFailuresDialog.tsx); the table base is monitor-detail.css (md-*). */
+/* Admin Paneli › Sunucu › Kuyruk ve Kota › Hata window (QueueFailuresDialog.tsx); the table base is monitor-detail.css (md-*). */
 .rr-layer .qf-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .rr-layer.rr-layer .qf-lead strong { color: var(--rv-color-ink); font-weight: 600; }
 .rr-layer .qf-part { display: grid; gap: 8px; min-width: 0; }
@@ -10,7 +10,7 @@
 .rr-layer .qf-tbl td.qf-store { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rr-layer .qf-tbl td.qf-reason { min-width: 260px; }
 .rr-layer .qf-reason > span { display: block; color: var(--rv-color-ink); }
-.rr-layer.rr-layer .qf-reason small { display: block; margin-top: 2px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer.rr-layer :is(.qf-reason, .qf-store) small { display: block; margin-top: 2px; color: var(--rr-muted); font-size: 11.5px; }
 .rr-layer .qf-reason .qf-code { font-family: var(--rv-font-mono); overflow-wrap: anywhere; }
 .rr-layer.rr-layer .qf-reason .qf-hint { color: var(--rv-color-success); }
 .rr-layer .qf-note { margin: 0; font-size: 12.5px; }
@@ -36,4 +36,9 @@
 /* Phones: the rows are cards, so the column heads (a clipped 1 px strip) are left out instead of overlapping the first card. */
 @media (max-width: 760px) {
   .rr-layer .qf-modal .qf-tbl thead { display: none; }
+}
+
+@layer features {
+  /* The firm under its store: a long name ends in "…", as the store's does. */
+  .rr-layer .qf-tbl .qf-store small { overflow: hidden; text-overflow: ellipsis; }
 }

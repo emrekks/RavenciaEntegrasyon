@@ -382,7 +382,7 @@ sudo systemctl start ravencia-alert@deneme.service && journalctl -u ravencia-ale
 sudo systemctl start ravencia-backup.service && journalctl -u ravencia-backup -n 5                          # "verified"
 ```
 
-Panelde Sistem Ayarları › Google Drive Yedeği: "Bağlantıyı Test Et", sonra "Şimdi Gönder" (yeni sunucunun ilk seti Drive'a
+Panelde Admin Paneli › Sunucu › Yedek: "Bağlantıyı Test Et", sonra "Şimdi Gönder" (yeni sunucunun ilk seti Drive'a
 çıksın). CrowdSec (simülasyonda kurulur; canlı gibi yürürlüğe almak birkaç sakin günden sonra `--enforce`, CI-CD-DEPLOY "CrowdSec"):
 `bash deploy/scripts/install-crowdsec.sh`.
 fail2ban'ın sshd hapishanesi `sshd-session` kayıtlarını da dinlemelidir (yeni OpenSSH sürümü kayıtları o süreçle yazar; Debian

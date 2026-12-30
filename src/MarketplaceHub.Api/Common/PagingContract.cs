@@ -120,7 +120,7 @@ public static class PagingContract
         ["/api/v1/connections/{connectionId}/issues"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
         ["/api/v1/operational-issues"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
         ["/api/v1/api-health-signals/{connectionId}/attempts"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
-        ["/api/v1/jobs/metrics/failures"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
+        ["/api/v1/platform/queue/types/failures"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
         // İşlem Takibi › Pazaryeri Karşılaştırması: a run's stored rows (NumberedPageRequest).
         ["/api/v1/marketplace-comparisons/history"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),
         ["/api/v1/marketplace-comparisons/{runId}/rows"] = Format(PagePageSize, ("page", new(1, EndpointHelpers.MaximumPageNumber, 1)), ("pageSize", CheckedLimit)),

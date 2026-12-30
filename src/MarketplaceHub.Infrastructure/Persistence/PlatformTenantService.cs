@@ -90,7 +90,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
             history);
     }
 
-    private static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
+    // Of another workspace only a code is told, never a sentence stored in its place.
+    internal static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
 
     [GeneratedRegex(@"^[A-Z0-9_]{1,96}\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodeShape();

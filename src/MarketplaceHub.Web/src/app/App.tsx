@@ -36,7 +36,9 @@ import { releaseOrphanedScrollLock } from '../shared/hooks/useScrollLock'
 import { stuckChangeEvent } from '../shared/hooks/useStuckHead'
 import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { appearanceColorCssVariable, appearanceColorTokenOptions, appearanceFontFamilyCss, appearanceFontScale, useAppearanceSettings } from '../features/settings/appearance-settings'
-import { readNotificationHistory, registerNotificationActorResolver, registerNotificationConnectionResolver, subscribeNotificationHistory, syncAttentionNotices, syncNewOrderNotices, type AppNotification } from '../shared/notifications'
+import {
+  readNotificationHistory, registerNotificationActorResolver, registerNotificationConnectionResolver, setInstallationAdministrator, subscribeNotificationHistory, syncAttentionNotices, syncNewOrderNotices, type AppNotification
+} from '../shared/notifications'
 import { connectionIdentityFromCache } from '../shared/notification-connections'
 import { startNotificationCenterSink } from '../shared/notification-center'
 import { orderNavigationCount, pendingOrdersQuery } from '../shared/order-navigation-count'
@@ -56,8 +58,6 @@ import { BackgroundRunEndToast } from './BackgroundRunEndToast'
 import { NativeFailureToast } from './NativeFailureToast'
 import { followNotificationBell } from './notification-history-placement'
 import { RunningWorkButton } from './RunningWorkButton'
-import { useIsHostWorkspace } from '../features/host-workspace'
-import { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
 import { queryKeys } from '../shared/api/query-keys'
 import './bottom-nav.css'
 import './topbar-steady.css'
@@ -76,7 +76,12 @@ import { dropBootLook, dropReadsOfOthers, forgetSessionHint, hasSessionHint, lan
 // one element: lazyPage draws a loaded panel directly, and an open panel is never mounted anew by the shell's next render.
 const NotificationPanel = lazyPage(() => import('./NotificationPanel').then(module => ({ default: module.NotificationPanel })))
 // The same window in the Admin Paneli, with its own notices.
-const AdminNoticePanel = lazyPage(() => import('./AdminNotices').then(module => ({ default: module.AdminNoticePanel })))
+const loadAdminBell = () => import('./AdminNotices')
+const AdminNoticePanel = lazyPage(() => loadAdminBell().then(module => ({ default: module.AdminNoticePanel })))
+const ReleaseNotesButton = lazyPage(() => loadAdminBell().then(module => ({ default: module.ReleaseNotesButton })))
+const ReleaseNotesHost = lazyPage(() => loadAdminBell().then(module => ({ default: module.ReleaseNotesHost })))
+// Sürüm Notları stand beside that bell, their code comes with it: a part it can do without, so a failed download leaves the button out and nothing else.
+const releaseNotesPart = (part: ReactNode) => <ErrorBoundary fallback={null}><Suspense fallback={null}>{part}</Suspense></ErrorBoundary>
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
 // The sign-in screens (AuthScreens.tsx) come in their own chunk: a browser with a session never shows them. With no session
@@ -90,18 +95,20 @@ const signIn = (step: 'login' | 'password' | 'mfa' | 'invitation', notice?: stri
 
 const detailParents = [['/products/', 'Ürünler'], ['/returns/', 'İadeler'], ['/shipments/', 'Siparişler'], ['/invoices/', 'Faturalar']] as const
 
+// Sürüm Notları stand in the Admin Paneli alone, where the server answers their list.
+const hasReleaseNotes = (me: Me, pathname: string) => Boolean(me.platformAdministrator) && me.twoFactorEnabled !== false && me.hostWorkspace !== false && isAdminPath(pathname)
+
 // The open page, kept apart from the shell's own state: opening the bell, the mobile menu or Hızlı Arama, hovering the
 // collapsed menu or the header hiding on scroll re-rendered the whole page under it (an İşlem Takibi or Genel Bakış page
 // cost 100-220 ms per open on a 4x slowed CPU), so every open stuttered. Only `me` and the address re-render it.
 const ShellPages = memo(function ShellPages({ me }: { me: Me }) {
   const location = useLocation()
-  return <ToastStackProvider><NewBuildNotice /><ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && <>
+  return <ToastStackProvider><NewBuildNotice />{hasReleaseNotes(me, location.pathname) && releaseNotesPart(<ReleaseNotesHost />)}<BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} />{me.platformAdministrator && <>
     <Route path="/admin" element={<PlatformPage />} /><Route path="/admin/paketler" element={<PlatformPage />} /><Route path="/admin/sunucu" element={<PlatformPage />} />
     <Route path="/admin/bildirimler" element={<AdminNoticesPage />} /></>}<Route path="*" element={<Navigate to={landingPath} replace />} /></Routes></Suspense></ErrorBoundary></ToastStackProvider>
 })
 
 function Shell({ me, held }: { me: Me; held: boolean }) {
-  const hostWorkspace = useIsHostWorkspace()
   const appearanceSettings = useAppearanceSettings()
   const queryClient = useQueryClient()
   // A notification that names only its connection gets the store name from the connections already loaded.
@@ -165,6 +172,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   const navigate = useNavigate()
   // Which of the two panels is open: the account that manages the installation has the Admin Paneli beside its own (app/admin-panel.ts).
   const admin = Boolean(me.platformAdministrator) && isAdminPath(location.pathname)
+  const releaseNotes = hasReleaseNotes(me, location.pathname)
   // Every block of a page plays the page entry (styles/motion.css) once, when it is first on screen.
   const mainRef = useRef<HTMLElement>(null)
   usePageEntryReveal(mainRef, { quietFirstPage: true })
@@ -292,12 +300,12 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => installOverlayScrollLock(), [])
   useEffect(() => {
     // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
-    // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does. Another firm has no such button.
-    const load = () => void NotificationPanel.preload().then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
+    // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does. Only where the button stands.
+    const load = () => void NotificationPanel.preload().then(() => releaseNotes ? loadAdminBell().then(module => module.loadReleaseNotesWindow()) : undefined).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
     const timer = window.setTimeout(load, 2000)
     return () => window.clearTimeout(timer)
-  }, [hostWorkspace])
+  }, [releaseNotes])
   // Placed before the browser paints: positioned after painting, the panel first showed at its default spot and jumped.
   // Written on the panel's style, not in state: a re-render per scroll event re-rendered the open page under it.
   useLayoutEffect(() => notificationsOpen ? followNotificationBell(() => notificationRef.current, () => notificationHistoryRef.current, 500) : undefined, [notificationsOpen])
@@ -409,7 +417,8 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
           {!admin && urgentNotices > 0 && <Link className="rv-topbar-notification-trigger rv-topbar-alarm" to={adminNoticesPath} aria-label={`Admin Paneli, ${urgentNotices} acil bildirim`}
             title="Admin Paneli’nde acil bildirim var"><UiIcon name="shield" size={18} /><span className="rv-topbar-notification-count" aria-hidden="true">{urgentNotices > 99 ? '99+' : urgentNotices}</span></Link>}
           <div ref={notificationRef} className="rv-topbar-notifications"><button type="button" className="rv-topbar-notification-trigger" aria-label="Bildirim geçmişini aç" aria-expanded={notificationsShown} aria-controls="rv-notification-history" onPointerEnter={preloadBell} onFocus={preloadBell} onClick={() => { if (notificationsShown) closeNotifications(); else openNotifications() }}><UiIcon name="bell" size={18} />{unreadNotificationCount > 0 && <span className="rv-topbar-notification-count" aria-label={`${unreadNotificationCount} okunmamış bildirim`}>{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button></div>
-          {!admin && <><ReleaseNotesButton /><RunningWorkButton onNavigate={href => navigate(href)} /></>}
+          {releaseNotes && releaseNotesPart(<ReleaseNotesButton />)}
+          {!admin && <RunningWorkButton onNavigate={href => navigate(href)} />}
           <button type="button" className="rv-topbar-theme" aria-label={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'}
             title={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} aria-pressed={visualTheme === 'dark'}
             onClick={() => switchVisualThemeSmoothly(visualTheme === 'light' ? 'dark' : 'light')}><UiIcon name={visualTheme === 'light' ? 'moon' : 'sun'} size={18} /><span>{visualTheme === 'light' ? 'Koyu Tema' : 'Açık Tema'}</span></button>
@@ -524,6 +533,7 @@ export function App() {
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
   setStorageScope(me.data.tenantId, me.data.id, me.data.hostWorkspace !== false)
   setWorkspaceName(me.data.workspaceName)
+  setInstallationAdministrator(Boolean(me.data.platformAdministrator))
   if (me.data.state === 'REVOKED') return signIn('login', sessionExpiredNotice)
   if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')
   if (me.data.state === 'MFA_CHALLENGE') return signIn('mfa')

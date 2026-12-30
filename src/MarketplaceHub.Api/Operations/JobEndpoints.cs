@@ -55,32 +55,6 @@ public static class JobEndpoints
             Tenant(http) is { } tenant
                 ? Results.Ok(await service.CountAsync(tenant.TenantId, EndpointHelpers.Unified(dateFrom, since), Platforms(platform, platforms), http.RequestAborted))
                 : Unauthorized(http)).Produces<IReadOnlyList<JobCountView>>();
-        api.MapGet("/metrics", async (HttpContext http, IJobOperationsService service, int? hours, string? platform, string? platforms) =>
-            Tenant(http) is { } tenant
-                ? Results.Ok(await service.MetricsAsync(tenant.TenantId, TimeSpan.FromHours(Math.Clamp(hours ?? 24, 1, 168)), Platforms(platform, platforms), http.RequestAborted))
-                : Unauthorized(http)).Produces<IReadOnlyList<JobTypeMetricView>>();
-        // The Hata cell of one job type behind its number: the failed attempts /metrics counts for the same hours and
-        // platforms, grouped by reason, and one page of them (page, pageSize 1-200). jobType is required.
-        api.MapGet("/metrics/failures", async (HttpContext http, IJobOperationsService service, string? jobType, int? hours, string? platforms, int? page, int? pageSize) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (string.IsNullOrWhiteSpace(jobType)) throw new RequestArgumentException("jobType zorunludur.");
-            var request = NumberedPageRequest.From(page, pageSize);
-            return Results.Ok(await service.FailuresAsync(tenant.TenantId, jobType, TimeSpan.FromHours(Math.Clamp(hours ?? 24, 1, 168)), Platforms(null, platforms), request.Page, request.PageSize, http.RequestAborted));
-        }).Produces<JobTypeFailuresView>();
-        api.MapGet("/metrics/lanes", async (HttpContext http, IQueueHealthService service, int? hours) =>
-            Tenant(http) is { } tenant
-                ? Results.Ok(await service.LanesAsync(tenant.TenantId, TimeSpan.FromHours(Math.Clamp(hours ?? 24, 1, 168)), http.RequestAborted))
-                : Unauthorized(http)).Produces<IReadOnlyList<LaneMetricView>>();
-        api.MapGet("/metrics/quota", async (HttpContext http, IQueueHealthService service) =>
-            Tenant(http) is { } tenant
-                ? Results.Ok(await service.QuotaAsync(tenant.TenantId, http.RequestAborted))
-                : Unauthorized(http)).Produces<IReadOnlyList<QuotaUsageView>>();
-        // Queue phase 0: the last 24 hours' orders, from the marketplace's order time to the panel, per marketplace and source.
-        api.MapGet("/metrics/order-latency", async (HttpContext http, IQueueHealthService service) =>
-            Tenant(http) is { } tenant
-                ? Results.Ok(await service.OrderLatencyAsync(tenant.TenantId, http.RequestAborted))
-                : Unauthorized(http)).Produces<IReadOnlyList<OrderLatencyView>>();
         api.MapGet("/{id:guid}", async (Guid id, HttpContext http, IJobOperationsService service) =>
             Tenant(http) is { } tenant
                 ? Result(http, MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(await service.GetAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role))

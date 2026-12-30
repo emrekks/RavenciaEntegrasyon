@@ -5,7 +5,7 @@ import { jobLaneText, laneCountsFor, laneLabel, lanePlatformTabs, laneSlotKind, 
 describe('queue phase 2 dispatcher lanes', () => {
   const lane = (code: string, reserved: number | null, share: number | null, model: string, platforms: LaneMetric['platforms'] = null): LaneMetric => ({
     lane: code, attempts: 0, averageWaitSeconds: null, p95WaitSeconds: null, queued: 3, running: 2, slots: (reserved ?? 0) + (share ?? 0), targetSeconds: 5,
-    recentP95WaitSeconds: null, oldestWaitSeconds: null, waitStatus: 'OK', alertSince: null, borrowed: null, waitCauses: null, reserved, share, platforms, model
+    recentP95WaitSeconds: null, oldestWaitSeconds: null, waitStatus: 'OK', alertSince: null, borrowed: null, waitCauses: null, reserved, share, platforms, model, waitFirmName: null
   })
 
   it('names the work-type lanes and says what their slots are', () => {

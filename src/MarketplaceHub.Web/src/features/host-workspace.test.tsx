@@ -1,7 +1,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../shared/api/query-keys'
 import { ConnectionReadProbeButton } from './marketplace/integrations/connection-read-probe'
@@ -39,9 +39,9 @@ describe('the installation’s own workspace', () => {
   beforeEach(() => { state.calls = []; container = document.createElement('div'); document.body.append(container) })
   afterEach(async () => { await act(async () => root?.unmount()); root = null; container.remove() })
 
-  async function render(node: ReactNode, hostWorkspace: boolean | undefined, path = '/') {
+  async function render(node: ReactNode, hostWorkspace: boolean | undefined, path = '/', platformAdministrator = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    client.setQueryData(queryKeys.me(), { role: 'OWNER', hostWorkspace })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER', hostWorkspace, platformAdministrator })
     root = createRoot(container)
     await act(async () => { root!.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></QueryClientProvider>) })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
@@ -113,8 +113,31 @@ describe('the installation’s own workspace', () => {
 
   it('speaks of the workspace’s own mails, not of the server’s alarms', async () => {
     await render(<SystemSettingsPage />, false, '/settings?tab=alerts')
+    expect(document.querySelector('.ss-head h2')?.textContent).toContain('Alarm Bildirimleri')
     expect(document.body.textContent).toContain('Çalışma alanınızın güvenlik uyarıları')
     expect(document.body.textContent).not.toContain('deploy')
+  })
+
+  // The server's backup and alarms stand on Admin Paneli › Sunucu (owner, 30 Dec 2026).
+  const Address = () => { const { pathname, search } = useLocation(); return <p id="address">{pathname + search}</p> }
+  const settings = <Routes><Route path="/settings" element={<><SystemSettingsPage /><Address /></>} /><Route path="*" element={<Address />} /></Routes>
+  const address = () => document.querySelector('#address')?.textContent
+  it.each([
+    ['the installation’s own workspace', true, 'offsite', '/admin/sunucu?bolum=yedek'],
+    ['the installation’s own workspace', true, 'alerts', '/admin/sunucu?bolum=alarm'],
+    ['another firm’s session', false, 'offsite', '/admin/sunucu?bolum=yedek'],
+    ['another firm’s session', false, 'alerts', '/settings?tab=alerts']
+  ])('leads the administrator in %s (%s) from the old tab %s to %s', async (_, host, tab, to) => {
+    await render(settings, host, `/settings?tab=${tab}`, true)
+    expect(address()).toBe(to)
+  })
+
+  it.each(['offsite', 'alerts'])('opens the first section for anybody else at the old tab %s, and has no such tab', async tab => {
+    await render(settings, true, `/settings?tab=${tab}`)
+    expect(address()).toBe(`/settings?tab=${tab}`)
+    expect(document.querySelector('.ss-head h2')?.textContent).toContain('Authenticator')
+    expect(tabs().some(label => /Alarm|Drive/u.test(label))).toBe(false)
+    expect(state.calls.some(call => /offsite-backup|alert-email/u.test(call.path))).toBe(false)
   })
 
   it('offers the Hepsiburada trial to the installation’s own workspace alone', async () => {

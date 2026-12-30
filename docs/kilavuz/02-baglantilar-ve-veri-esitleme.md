@@ -422,7 +422,7 @@ Ortak kurallar:
 **Hepsiburada** (REST, birden çok sunucu, Basic; `.claude/skills/marketplace-docs/hepsiburada.md`)
 - Kota: katalog dakikada 180 **IP başına** (tüm hesaplar paylaşır; istekler 0,4 saniye arayla gider, dakikada en çok 151), sipariş 600, listing 100, soru 60 (`.claude/skills/marketplace-docs/hepsiburada.md` › "Limits").
 - Ürün güncellemenin kendi sınırı var: dakikada 100, yine **IP başına**. Güncelleme isteği katalog sayacından başka bu ortak sayaca da yazılır
-  (`HepsiburadaRateLimitHandler.cs`; İşlem Takibi › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
+  (`HepsiburadaRateLimitHandler.cs`; Admin Paneli › Sunucu › Kuyruk ve Kota'da "Ürün Güncelleme" satırı). Güncellemeye 0,9 saniyede bir, dakikada en çok 67
   izin verilir, fazlası sırasını bekler (`MARKETPLACEHUB_HEPSIBURADA_PRODUCT_UPDATE_QUOTA` `enforce`; `shadow` yalnız sayar).
 - Tek adresin bütün çalışma alanlarına yetmesi (`MARKETPLACEHUB_HEPSIBURADA_CATALOG_SHARING` `on`; `off` iken hiçbiri çalışmaz; `HepsiburadaAddress.cs`): (1) kurulumun
   kendi mağazası 3 dakika katalog isteği göndermezse öteki çalışma alanları payının iki katını kullanır (birlikte dakikada 60 yerine 120); kendi mağazanın ilk isteği

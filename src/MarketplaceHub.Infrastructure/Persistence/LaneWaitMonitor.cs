@@ -160,16 +160,21 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
             .Select(issue => new { TenantId = issue.TenantId!.Value, issue.DedupeKey })
             .ToListAsync(cancellationToken)).Select(issue => (issue.TenantId, issue.DedupeKey))];
 
-    // The open lane alerts of a tenant: lane name -> since when (the issue's last opening).
-    public async Task<Dictionary<string, DateTimeOffset>> OpenAlertsAsync(Guid tenantId, CancellationToken cancellationToken)
+    public sealed record OpenAlert(Guid TenantId, DateTimeOffset Since);
+
+    // The open lane alerts of a tenant, or with none each lane's oldest among every tenant's: lane name -> whose, and since when (the
+    // issue's last opening).
+    public async Task<Dictionary<string, OpenAlert>> OpenAlertsAsync(Guid? tenantId, CancellationToken cancellationToken)
     {
-        var issues = await db.OperationalIssues.AsNoTracking()
-            .Where(issue => issue.TenantId == tenantId && issue.Code == LaneWaitTargets.IssueCode && issue.Status == IssueStatus.Open)
-            .Select(issue => new { issue.DedupeKey, issue.LastSeenAt })
+        var issues = await (tenantId is { } own ? db.OperationalIssues.Where(issue => issue.TenantId == own)
+                : db.OperationalIssues.AcrossTenants("OperationalIssue@LaneWaitMonitor.OpenAlertsAsync").Where(issue => issue.TenantId != null)).AsNoTracking()
+            .Where(issue => issue.Code == LaneWaitTargets.IssueCode && issue.Status == IssueStatus.Open)
+            .Select(issue => new { TenantId = issue.TenantId!.Value, issue.DedupeKey, issue.LastSeenAt })
             .ToListAsync(cancellationToken);
         const string prefix = "queue-wait:";
         return issues.Where(issue => issue.DedupeKey.StartsWith(prefix, StringComparison.Ordinal))
-            .ToDictionary(issue => issue.DedupeKey[prefix.Length..], issue => issue.LastSeenAt, StringComparer.Ordinal);
+            .GroupBy(issue => issue.DedupeKey[prefix.Length..], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderBy(issue => issue.LastSeenAt).Select(issue => new OpenAlert(issue.TenantId, issue.LastSeenAt)).First(), StringComparer.Ordinal);
     }
 
     // Queued jobs a slot could take now (not waiting for a busy lock group, a quota backoff or the tenant's Paneli Tamamen

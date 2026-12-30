@@ -13,13 +13,13 @@ import { routes } from './routes.mjs'
 export const ROUTE_SECONDS = {
   'products': 232, 'reports': 170, 'orders': 87, 'reports-profit': 83, 'product-editor': 68, 'invoices': 63,
   'settings-designer': 62, 'product-new': 61, 'jobs-api-saglik': 59, 'returns': 54, 'reports-products': 54, 'integrations': 52,
-  'reports-payouts': 50, 'reports-customers': 50, 'reports-geo': 50, 'reports-ops': 49, 'questions': 48, 'jobs-kuyruk-kota': 48,
+  'reports-payouts': 50, 'reports-customers': 50, 'reports-geo': 50, 'reports-ops': 49, 'questions': 48,
   'mappings': 48, 'invoices-returns': 47, 'jobs': 46, 'reports-stock': 44, 'settings-ai': 44, 'jobs-loglar': 43,
   'invoices-cancelled': 42, 'settings-sessions': 42, 'jobs-bildirimler': 40, 'promotions': 40, 'mappings-brands': 39,
   'settings-palette': 38, 'reports-orders': 36, 'promotions-plus': 36, 'settings-read': 36, 'settings-sender': 34,
-  'settings-users': 31, 'settings-offsite': 31, 'settings-themes': 31, 'settings-database': 30, 'settings-notify': 30,
+  'settings-users': 31, 'platform-server-yedek': 31, 'settings-themes': 31, 'settings-database': 30, 'settings-notify': 30,
   'settings': 29, 'jobs-pazaryeri-karsilastirma': 26, 'settings-dims': 25, 'dashboard': 24, 'integration-detail-kontrol': 24,
-  'settings-alerts': 24, 'orders-unreadable': 15, 'integration-detail-yaz': 13, 'integration-detail-fatura': 13,
+  'platform-server-alarm': 24, 'orders-unreadable': 15, 'integration-detail-yaz': 13, 'integration-detail-fatura': 13,
   'integration-detail': 12, 'integration-detail-magaza': 12, 'integration-detail-arac': 12, 'integration-detail-akis': 11,
 }
 const DEFAULT_SECONDS = 35

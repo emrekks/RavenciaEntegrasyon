@@ -159,8 +159,8 @@ işleri slot doluyken burada görünebilir. Bu yüzden Q5 bir geri dönüş teti
 
 ### Q6 Şerit sayfasının kendi uyarıları
 
-Kuyruk ve Kota sayfasında her şeridin Durum sütunu (Hedefte / Hedef Aşıldı) ve açık uyarının başlama zamanı; aynı bilgi
-`/jobs/metrics/lanes` yanıtında. Hedefler: Kullanıcı ve Webhook 5 sn, Pazaryerine Yazma, Elle Başlatılan Okuma, Sipariş
+Admin Paneli › Sunucu › Kuyruk ve Kota'da her şeridin Durum sütunu (Hedefte / Hedef Aşıldı) ve açık uyarının başlama zamanı; aynı bilgi
+`/api/v1/platform/queue/lanes` yanıtında. Hedefler: Kullanıcı ve Webhook 5 sn, Pazaryerine Yazma, Elle Başlatılan Okuma, Sipariş
 Okuma ve Katalog 60 sn, İlk Çekim 120 sn, Durum Taraması ve İade 300 sn, Toplu İşler ve Arka Plan 600 sn.
 
 ### Q7 Boşta işlem hızı

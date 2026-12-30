@@ -524,6 +524,7 @@ export const backOffice = [
     { kind: 'JOB_ERRORS', label: 'İşlem Hataları', enabled: true },
     { kind: 'INVOICE_ERRORS', label: 'Fatura Hataları', enabled: true },
     { kind: 'ORDER_QUARANTINE', label: 'Okunamayan Siparişler', enabled: false },
+    { kind: 'PLATFORM_ALERTS', label: 'Firma ve Sunucu Uyarıları', enabled: true },
   ] }],
   ['GET /settings/users', tenantUsers],
   ['GET /settings/factory-reset', factoryReset],

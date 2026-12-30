@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll, settingsIfMatch } from '../../../shared/api'
 import { FieldHelp, LoadingState, Modal } from '../../../shared/components'
@@ -16,7 +16,7 @@ import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, Sett
 import { notPersonalField } from '../../../shared/not-personal-field'
 import { isNativeApp } from '../../../shared/native-app'
 
-// Sistem Ayarları › Google Drive Yedeği (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
+// Admin Paneli › Sunucu › Yedek (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
 // backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive once a night. The owner's own Google OAuth
 // client connects it ("Google ile Bağlan"); the client secret and the Google token are write-only (never shown again).
 // Saving, connecting and disconnecting take the password again (and the authenticator code when it is on). The key pair is
@@ -34,9 +34,10 @@ const offsiteConfirmCopy: Record<OffsiteConfirm, { title: string; hint: string; 
 // developers.google.com/identity/protocols/oauth2/web-server): in the iOS app this note stands in for the connect buttons.
 const consentInAppNote = 'Bu adım bilgisayardaki tarayıcıdan yapılır.'
 
-export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
+export function OffsiteBackupSection() {
   const client = useQueryClient()
   const location = useLocation()
+  const navigate = useNavigate()
   const [askedAt, setAskedAt] = useState<number | null>(null)
   const query = useQuery({
     queryKey: queryKeys.offsiteBackup(),
@@ -61,6 +62,8 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
   const setChangingSecret = (value: boolean) => form.setDraft(current => current ? { ...current, changingSecret: value } : current)
   const [busy, setBusy] = useState<OffsiteConfirm | 'test' | 'run' | null>(null)
   const [notice, setNotice] = useState<SettingsNoticeState | null>(() => (location.state as { offsiteNotice?: SettingsNoticeState } | null)?.offsiteNotice ?? null)
+  // Google's answer is told once: left in the history entry, the browser's back or a reload would say it again.
+  useEffect(() => { if (location.state) void navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null }) }, [location, navigate])
   const [actionResult, setActionResult] = useState<{ kind: 'done' | 'bad'; message: string } | null>(null)
   const [confirm, setConfirm] = useState<OffsiteConfirm | null>(null)
   const [password, setPassword] = useState('')
@@ -252,9 +255,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
 
   return <>
     {notice && <SettingsNotice notice={notice} />}
-    <SettingsPaneHead section="offsite" description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip her gece 00:00’da bir kez Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
+    <SettingsPaneHead title="Google Drive Yedeği"
+      description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip her gece 00:00’da bir kez Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
     <div className="ss-body">
-      {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <SettingsCallout icon="lock" role="alert">Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</SettingsCallout> : query.isError || !saved || !draft || !state ? <SettingsCallout tone="danger" role="alert">Yedek ayarları alınamadı.</SettingsCallout> : <>
+      {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <SettingsCallout icon="lock" role="alert">Google Drive yedeğini yalnız kurulumun yöneticisi görür ve değiştirir.</SettingsCallout> : query.isError || !saved || !draft || !state ? <SettingsCallout tone="danger" role="alert">Yedek ayarları alınamadı.</SettingsCallout> : <>
         {setupDone ? <>
           <section className="ss-ob-status" aria-label="Yedek Durumu">
             <div className="ss-ob-state"><span className="ss-tile"><SettingsIcon name="cloud" /></span><span className={`ss-tag is-lg${state.tone === 'done' ? ' is-ink' : ''}`}><SettingsGlyph state={state.tone} />{state.label}</span><span className="ss-ob-account"><span className="ss-ob-mail" title={saved.account ?? undefined}>{saved.account ?? 'Google hesabı'}</span>{saved.connectedAt ? <span className="ss-ob-since"><span className="ss-ob-dot">, </span>bağlandı {formatSettingsDate(saved.connectedAt)}</span> : null}</span></div>
@@ -316,7 +320,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
           <div className="ss-alert-row"><button type="button" className="ss-btn" onClick={() => void saveKeyFile(setupKey, setConfirmError)}><SettingsIcon name="save" />Dosyayı Yeniden İndir</button></div>
           <label className="ss-ob-check"><input type="checkbox" checked={keyStored} onChange={event => setKeyStored(event.target.checked)} /><span>Dosyayı indirdim ve sakladım.</span></label>
         </>}
-        <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
+        <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa />
         <SettingsError>{confirmError}</SettingsError>
       </form>
     </Modal>

@@ -81,7 +81,7 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
         var shared = parts.Length >= 3 && parts[1] == HepsiburadaRateLimitHandler.EgressScope;
         if (parts[1] == HepsiburadaCatalogShare.AllBucket)
             // The most they may take: with the installation's unused share while it is lent.
-            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Kiracıların Ortak Payı)",
+            return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACES", "Katalog (Firmaların Ortak Payı)",
                 WorkspacePackageService.CatalogRequestPool * (HepsiburadaOptions.SharesCatalog(hepsiburada?.CatalogSharing) ? HepsiburadaCatalogShare.LentTimes : 1), Shared: true);
         if (parts[1].StartsWith(HepsiburadaCatalogShare.OwnBucket, StringComparison.Ordinal))
             return new(PlatformCodes.Hepsiburada, "HEPSIBURADA:CATALOG_WORKSPACE", "Katalog (Paketin Payı)", null);
