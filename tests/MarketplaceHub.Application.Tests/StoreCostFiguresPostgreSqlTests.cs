@@ -31,8 +31,17 @@ public sealed class StoreCostFiguresPostgreSqlTests(ApiEndToEndFixture fixture) 
     {
         var connection = new PlatformConnection
         {
-            Id = Guid.CreateVersion7(), TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = $"{platform} masraf testi",
-            ExternalStoreId = $"cf{Guid.NewGuid():N}"[..16], Status = status, ApiVersion = "V1", SettingsJson = "{}", Version = 1
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = platform,
+            Environment = "PRODUCTION",
+            DisplayName = $"{platform} masraf testi",
+            ExternalStoreId = $"cf{Guid.NewGuid():N}"[..16],
+            Status = status,
+            ApiVersion = "V1",
+            SettingsJson = "{}",
+            Version = 1
         };
         await using var db = NewContext();
         db.PlatformConnections.Add(connection);
@@ -203,8 +212,23 @@ public sealed class StoreCostFiguresPostgreSqlTests(ApiEndToEndFixture fixture) 
             {
                 var order = new Order
                 {
-                    Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection, ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20], OrderNumber = $"cf-{Guid.NewGuid():N}"[..20], Currency = "TRY", GrossAmount = 1000m, NetAmount = 1000m,
-                    OrderedAt = at, LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = at, UpdatedAt = at, Version = 1
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    ConnectionId = connection,
+                    ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20],
+                    OrderNumber = $"cf-{Guid.NewGuid():N}"[..20],
+                    Currency = "TRY",
+                    GrossAmount = 1000m,
+                    NetAmount = 1000m,
+                    OrderedAt = at,
+                    LastRemoteModifiedAt = at,
+                    CustomerSnapshotJson = "{}",
+                    ShipmentAddressSnapshotJson = "{}",
+                    InvoiceAddressSnapshotJson = "{}",
+                    DerivedStatus = "DELIVERED",
+                    CreatedAt = at,
+                    UpdatedAt = at,
+                    Version = 1
                 }.Derived();
                 db.Orders.Add(order);
                 db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = "CF", TitleSnapshot = "Bluz", SourceSnapshotJson = "{}", OrderedQuantity = 1m, UnitPrice = 1000m, VatRate = 10m, RawStatus = "DELIVERED" });
@@ -266,8 +290,23 @@ public sealed class StoreCostFiguresPostgreSqlTests(ApiEndToEndFixture fixture) 
         {
             var order = new Order
             {
-                Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store, ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20], OrderNumber = $"cf-{Guid.NewGuid():N}"[..20], Currency = "TRY", GrossAmount = price, NetAmount = price,
-                OrderedAt = at, LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = at, UpdatedAt = at, Version = 1
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = store,
+                ExternalOrderId = $"cf-{Guid.NewGuid():N}"[..20],
+                OrderNumber = $"cf-{Guid.NewGuid():N}"[..20],
+                Currency = "TRY",
+                GrossAmount = price,
+                NetAmount = price,
+                OrderedAt = at,
+                LastRemoteModifiedAt = at,
+                CustomerSnapshotJson = "{}",
+                ShipmentAddressSnapshotJson = "{}",
+                InvoiceAddressSnapshotJson = "{}",
+                DerivedStatus = "DELIVERED",
+                CreatedAt = at,
+                UpdatedAt = at,
+                Version = 1
             }.Derived();
             db.Orders.Add(order);
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = "CF", TitleSnapshot = "Bluz", SourceSnapshotJson = snapshot, OrderedQuantity = 1m, UnitPrice = price, VatRate = 10m, RawStatus = "DELIVERED" });
