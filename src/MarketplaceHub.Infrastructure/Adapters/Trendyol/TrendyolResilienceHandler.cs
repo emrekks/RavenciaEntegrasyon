@@ -296,8 +296,12 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
                 if (orderQuota is { } quota)
                 {
                     quotaWaitStarted = timeProvider.GetTimestamp();
-                    await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{quota.Bucket}", SharedRateLimits.ForWindow(quota.Limit, options.OrderRequestInterval), timeProvider, cancellationToken);
-                    RecordQuotaPressure(request, quotaWaitStarted);
+                    // A sliding window, so the handful of requests of one order read go one after the other. ForWindow let 2 of the 12
+                    // go and then one every 6 s, while the read held the connection's orders lock and a delivered notification
+                    // waited for it (live, 16-30 Dec 2026: order read 24 s at the median, 23 s of it this wait; 7 % of the
+                    // notifications waited over 5 s, the longest 31 s).
+                    await SharedRateLimits.WaitSlidingAsync(sharedLimiter, $"trendyol:{quota.Bucket}", quota.Limit, options.OrderRequestInterval, timeProvider, cancellationToken);
+                    RecordQuotaPressure(request, quotaWaitStarted, quota.Limit);
                     if (quota.Spacing > TimeSpan.Zero)
                         await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{quota.SpacingBucket}", SharedRateLimits.ForSpacing(quota.Spacing), timeProvider, cancellationToken);
                     // B-1: the pages of one query run in this process, so the page spacing is also kept here: the
@@ -318,7 +322,7 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         {
             quotaWaitStarted = timeProvider.GetTimestamp();
             await WaitForRateWindowAsync(localQuota.Bucket, state.ProcessShareOf(localQuota.Limit), options.OrderRequestInterval, cancellationToken);
-            RecordQuotaPressure(request, quotaWaitStarted);
+            RecordQuotaPressure(request, quotaWaitStarted, localQuota.Limit);
             if (localQuota.Spacing > TimeSpan.Zero)
                 await WaitForRateWindowAsync(localQuota.SpacingBucket, int.MaxValue, options.OrderRequestInterval, cancellationToken, localQuota.Spacing);
             MarkPageSpacingStarted(localQuota);
@@ -353,10 +357,13 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
     }
 
     // A read that had to wait for the order quota itself (not for the page spacing) shows the quota is full.
-    private void RecordQuotaPressure(HttpRequestMessage request, long waitStarted)
+    // The window frees in a burst, so one wait stands for the requests the quota would have let through meanwhile.
+    private void RecordQuotaPressure(HttpRequestMessage request, long waitStarted, int limit)
     {
-        if (timeProvider.GetElapsedTime(waitStarted) < TimeSpan.FromMilliseconds(500) || RateBucketFor(request) is not { } sellerBucket) return;
-        LogTierChange(sellerBucket, tier => tier.RecordPressure(timeProvider.GetUtcNow()));
+        var waited = timeProvider.GetElapsedTime(waitStarted);
+        if (waited < TimeSpan.FromMilliseconds(500) || RateBucketFor(request) is not { } sellerBucket) return;
+        var requests = Math.Clamp((int)(waited.TotalSeconds * limit / Math.Max(0.001, options.OrderRequestInterval.TotalSeconds)), 1, Math.Max(1, limit));
+        LogTierChange(sellerBucket, tier => tier.RecordPressure(timeProvider.GetUtcNow(), requests));
     }
 
     private void LogTierChange(string sellerBucket, Func<TrendyolOrderTier, bool> record)
@@ -396,6 +403,13 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         var total = Math.Max(2, learnedTotal ?? options.OrderRequestsPerInterval);
         var foreground = Math.Clamp((int)Math.Round(total * Math.Clamp(options.OrderForegroundShare, 0.1, 0.9)), 1, total - 1);
         return (foreground, total - foreground);
+    }
+
+    // The most slots either share's window can have: the larger share at the highest tier.
+    internal static int MostOrderSlots(TrendyolOptions options)
+    {
+        var (foreground, background) = OrderQuotaSplit(options, Math.Max(options.OrderRequestsPerInterval, TrendyolOrderTier.Tiers[^1]));
+        return Math.Max(foreground, background);
     }
 
     // SlidingSlots: kept as a true sliding window (SharedRateLimits.WaitAnySlotAsync), so the whole limit can go at once.

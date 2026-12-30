@@ -2,7 +2,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 
 // Trendyol's order quota (stream and Order V2) depends on the seller's product listing limit tier:
 // 30, 40, 50 or 100 requests a minute. The API does not report the tier, so it is learned: reads start
-// at the configured floor; when the quota keeps filling up (reads had to wait for it many times within
+// at the configured floor; when the quota keeps filling up (reads waited for it as long as 20 requests take within
 // ten minutes) and no 429 came for a day, the next tier is tried. A 429 steps one tier back and holds
 // it for a day. One seller's tier, kept per process; guarded by the resilience state's lock.
 internal sealed class TrendyolOrderTier
@@ -21,15 +21,15 @@ internal sealed class TrendyolOrderTier
     // Requests a minute for this seller; never below the configured floor.
     public int Limit(int floor) => Math.Max(floor, Tiers[index]);
 
-    // The read waited for a full quota. True when this moved the seller to the next tier.
-    public bool RecordPressure(DateTimeOffset now)
+    // A read waited for a full quota as long as `requests` requests of it take. True when this moved the seller to the next tier.
+    public bool RecordPressure(DateTimeOffset now, int requests = 1)
     {
         if (now - pressureWindowStart > PressureWindow)
         {
             pressureWindowStart = now;
             pressure = 0;
         }
-        pressure++;
+        pressure += requests;
         if (pressure < PressureToStepUp || now < holdUntil || index == Tiers.Length - 1) return false;
         index++;
         pressure = 0;

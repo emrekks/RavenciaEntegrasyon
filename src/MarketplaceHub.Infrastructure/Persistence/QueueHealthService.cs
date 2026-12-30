@@ -381,8 +381,9 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var options = trendyolOptions.Value;
         string[] hosts = [.. new[] { options.ProductionBaseAddress.Host, options.StageBaseAddress.Host }.Distinct(StringComparer.OrdinalIgnoreCase)];
         // A sliding-window bucket counts its requests under its slot keys "{key}#{n}" (SharedRateLimits.WaitAnySlotAsync,
-        // Trendyol's claim approve/reject since 1 Dec 2026): they count as the bucket's own, minute by minute.
-        string[] slotKeys = [.. Enumerable.Range(0, Math.Max(1, options.ClaimActionRequestsPerInterval)).Select(slot => $"#{slot}").Prepend("")];
+        // Trendyol's claim approve/reject since 1 Dec 2026; WaitSlidingAsync, its order quota since 30 Dec 2026): they count as
+        // the bucket's own, minute by minute.
+        string[] slotKeys = [.. Enumerable.Range(0, Math.Max(options.ClaimActionRequestsPerInterval, TrendyolResilienceHandler.MostOrderSlots(options))).Select(slot => $"#{slot}").Prepend("")];
         var rows = await db.Database.SqlQuery<QuotaRow>($"""
             WITH derived AS (
                 SELECT 'trendyol:' || kind.bucket || ':' || host.name || ':' || connection."ExternalStoreId" || kind.suffix AS "Key", connection."Id" AS "ConnectionId"
