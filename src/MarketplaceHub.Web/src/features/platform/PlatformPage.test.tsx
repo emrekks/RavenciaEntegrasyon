@@ -33,6 +33,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
 import { ApiRequestError } from '../../shared/api'
 import { byText, cleanup, click, render, type, waitFor } from '../../test/render'
 import { PlatformPage } from './PlatformPage'
+import { cadenceLabel, secondsText } from './platform-packages'
 import { isShortName, shortNameFrom } from './platform-tenants'
 
 function open(path = '/admin') {
@@ -193,6 +194,16 @@ it('saves a package over the version it read, and says what a changed read pace 
   send('#pt-package')
   await waitFor(() => server.sent.length > 0)
   expect(server.sent[0]).toMatchObject({ path: '/platform/packages/p1', version: '"v3"', body: { name: 'Küçük', limits: { products: 1500, stores: 2 }, fullStockFrequency: 'DAILY', cadences: [{ platformCode: 'TRENDYOL', seconds: 60 }, { platformCode: 'PTTAVM', seconds: 120 }] } })
+})
+
+it('sets the slower reads in the package window only, and writes days and half hours', async () => {
+  const host = open('/admin/paketler')
+  await waitFor(() => host.querySelector('[aria-label="Küçük paketini düzenle"]'))
+  expect(host.textContent).not.toContain('Hakediş ve Masraf')
+  click(host.querySelector<HTMLElement>('[aria-label="Küçük paketini düzenle"]')!)
+  expect((await waitFor(() => document.querySelector('.pt-cadences'))).textContent).toContain('Yedek Kontroller ve Listeler')
+  expect([60, 1500, 2700, 3600, 5400, 43_200, 86_400, 259_200].map(secondsText)).toEqual(['1 dk', '25 dk', '45 dk', '1 saat', '1,5 saat', '12 saat', '1 gün', '3 gün'])
+  expect(cadenceLabel('FINANCE')).toBe('Hakediş ve Masraf')
 })
 
 it('gives a workspace another package and keeps an emptied limit the package’s; the installation’s own has none', async () => {

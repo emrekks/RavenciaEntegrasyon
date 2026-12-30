@@ -27,8 +27,18 @@ const everywhere = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHO
 const reads = [
   { type: 'ORDERS', platforms: everywhere, seconds: () => 120, minimum: 60, maximum: 3600 },
   { type: 'ORDER_LIFECYCLE', platforms: everywhere.filter(code => code !== 'N11'), seconds: code => ({ HEPSIBURADA: 120, PAZARAMA: 120, PTTAVM: 900 })[code] ?? 1800, minimum: 120, maximum: 21600 },
+  { type: 'ORDER_RECOVERY', platforms: everywhere, seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_CARGO_INFO', platforms: ['TRENDYOL'], seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_RECONCILE_SHORT', platforms: ['TRENDYOL', 'N11', 'SHOPIFY'], seconds: () => 3600, minimum: 900, maximum: 21600 },
+  { type: 'ORDER_RECONCILE_DAILY', platforms: ['TRENDYOL', 'N11', 'SHOPIFY'], seconds: () => 172_800, minimum: 21600, maximum: 259_200 },
   { type: 'RETURNS', platforms: everywhere, seconds: () => 600, minimum: 600, maximum: 3600 },
+  { type: 'RETURN_LIFECYCLE', platforms: ['TRENDYOL', 'HEPSIBURADA'], seconds: () => 5400, minimum: 900, maximum: 21600 },
+  { type: 'RETURN_RECONCILE_SHORT', platforms: ['TRENDYOL'], seconds: () => 5400, minimum: 900, maximum: 21600 },
+  { type: 'RETURN_RECONCILE_DAILY', platforms: ['TRENDYOL'], seconds: () => 172_800, minimum: 21600, maximum: 259_200 },
   { type: 'QUESTIONS', platforms: everywhere.slice(0, 4), seconds: () => 120, minimum: 120, maximum: 3600 },
+  { type: 'ORDER_INVOICE_RECONCILIATION', platforms: ['TRENDYOL', 'HEPSIBURADA', 'SHOPIFY'], seconds: () => 2700, minimum: 900, maximum: 21600 },
+  { type: 'FINANCE', platforms: everywhere.slice(0, 4), seconds: () => 43_200, minimum: 21600, maximum: 86_400 },
+  { type: 'REFERENCE_DATA', platforms: everywhere.slice(0, 5), seconds: () => 259_200, minimum: 86_400, maximum: 259_200 },
 ]
 const cadenceRules = reads.flatMap(read => read.platforms.map(platformCode => ({
   platformCode, resourceType: read.type, minimumSeconds: read.minimum, maximumSeconds: read.maximum, defaultSeconds: read.seconds(platformCode), requestsPerRun: platformCode === 'TRENDYOL' ? 4 : null, requestsPerMinute: platformCode === 'TRENDYOL' ? 30 : null

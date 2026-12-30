@@ -11,8 +11,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // rows when the package changes, and again with the scheduler's defaults pass. The installation's own workspace is never touched.
 internal static class WorkspaceReadPaces
 {
-    // The reads a package paces. Every other read keeps the application's default.
-    private static readonly string[] Reads = ["ORDERS", "ORDER_LIFECYCLE", "RETURNS", "QUESTIONS"];
+    // The reads a package paces: every scheduled read but the nightly link verification, which has its own window and rhythm
+    // (ListingVerificationPolicy).
+    private static readonly string[] Reads = ["ORDERS", "ORDER_LIFECYCLE", "ORDER_RECOVERY", "ORDER_CARGO_INFO", "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_DAILY", "RETURNS", "RETURN_LIFECYCLE",
+        "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_DAILY", "QUESTIONS", "ORDER_INVOICE_RECONCILIATION", "FINANCE", "REFERENCE_DATA"];
     private static readonly string[] Platforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
 
     // Which marketplace has which read, what it allows and what the application does by itself.

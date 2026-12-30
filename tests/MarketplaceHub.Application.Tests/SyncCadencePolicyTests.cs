@@ -51,10 +51,35 @@ public sealed class SyncCadencePolicyTests
     {
         var slot = Now.AddMinutes(-1);
         var queued = slot.AddDays(-1).AddMinutes(1);
-        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddMinutes(1), slot, 21_600, slot.AddHours(12)));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddMinutes(1), slot, 21_600, Now.AddMinutes(1)));
         Assert.True(ReferenceReadSchedulePolicy.IsDue(queued, slot, 86_400, Now));
         Assert.False(ReferenceReadSchedulePolicy.IsDue(queued, slot, 259_200, Now));
         Assert.Equal((86_400, 259_200), (SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MinimumSeconds, SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MaximumSeconds));
+    }
+
+    // The two rules together over a month, asked every ten minutes: a list is read at its slot, as many days apart as its interval says.
+    [Theory]
+    [InlineData(86_400, "CATEGORIES", 1)]
+    [InlineData(172_800, "CATEGORIES", 2)]
+    [InlineData(259_200, "CATEGORIES", 3)]
+    [InlineData(86_400, "BRANDS", 7)]
+    [InlineData(259_200, "BRANDS", 9)]
+    public void A_reference_list_is_read_at_its_slot_every_so_many_days(int intervalSeconds, string list, int days)
+    {
+        var connection = Guid.Parse("0193a6e0-0000-7000-8000-00000000a101");
+        DateTimeOffset Slot(DateTimeOffset at) => ReferenceReadSchedulePolicy.LatestSlot(at, connection, ReferenceReadSchedulePolicy.DefaultWindowStart, ReferenceReadSchedulePolicy.DefaultWindowLength);
+        var first = Slot(Now);
+        var (fetched, last, read) = (new Dictionary<string, DateTimeOffset>(), (DateTimeOffset?)null, new List<DateTimeOffset>());
+        for (var at = first; at < first.AddDays(30); at = at.AddMinutes(10))
+        {
+            if (!ReferenceReadSchedulePolicy.IsDue(last, Slot(at), intervalSeconds, at)) continue;
+            last = at;
+            if (ReferenceReadSchedulePolicy.StaleResources([list], fetched, Slot(at), intervalSeconds).Count == 0) continue;
+            read.Add(at);
+            fetched[list] = at.AddMinutes(20);
+        }
+        Assert.Equal(Enumerable.Range(0, read.Count).Select(index => first.AddDays(index * days)), read, (left, right) => (left - right).Duration() <= TimeSpan.FromMinutes(10));
+        Assert.Equal((30 + days - 1) / days, read.Count);
     }
 
     [Theory]
