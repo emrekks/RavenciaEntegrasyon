@@ -29,10 +29,12 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
         {
             await InDb(async db => { await HostMarker.SetAsync(db, fixture.TenantId); return 0; });
             (configuration[DiskLimit], configuration[ConnectionsLimit]) = ("0", "1000");
-            Assert.Equal(2, await TellAsync());
+            // The workspaces of the tests before this one may have something to say as well: a first sign-in, for one.
+            Assert.InRange(await TellAsync(), 2, int.MaxValue);
             Assert.Equal(0, await TellAsync());
 
-            var told = await InDb(db => db.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)).OrderBy(row => row.ClientKey).ToListAsync());
+            var told = await InDb(db => db.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) && (row.Href == InstallationRoomPolicy.ServerHref || row.Href == InstallationRoomPolicy.FirmHref(other)))
+                .OrderBy(row => row.ClientKey).ToListAsync());
             Assert.All(told, row => Assert.Equal(fixture.TenantId, row.TenantId));
             Assert.Equal([InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.Title], told.Select(row => row.Title));
             Assert.StartsWith("Durgun Firma firmasında yeni sipariş okuması durdu: N11.", told[0].Message, StringComparison.Ordinal);
@@ -48,7 +50,7 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
                 if (!await db.PlatformAdministrators.AnyAsync(row => row.UserId == administrator)) db.PlatformAdministrators.Add(new PlatformAdministrator { UserId = administrator, CreatedAt = DateTimeOffset.UtcNow });
                 return await db.SaveChangesAsync();
             });
-            Assert.Equal((2, 0), (await SeenAsync(administrator), await SeenAsync(colleague)));
+            Assert.Equal((2, 0), (await SeenAsync(administrator, [.. told.Select(row => row.ClientKey)]), await SeenAsync(colleague, [.. told.Select(row => row.ClientKey)])));
         }
         finally
         {
@@ -144,12 +146,10 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
         return await scope.ServiceProvider.GetRequiredService<TenantHealthReader>().RoomAsync(CancellationToken.None);
     }
 
-    private async Task<int> SeenAsync(Guid userId)
+    private async Task<int> SeenAsync(Guid userId, string[] keys)
     {
         await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
         var notifications = ActivatorUtilities.GetServiceOrCreateInstance<PanelNotificationService>(scope.ServiceProvider);
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var keys = await db.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix)).Select(row => row.ClientKey).ToListAsync();
         // The own panel's bell and İşlem Takibi › Bildirimler know none of them, for nobody.
         Assert.DoesNotContain(await notifications.NewOrdersAsync(fixture.TenantId, userId, CancellationToken.None), notice => keys.Contains(notice.ClientKey));
         Assert.Empty((await notifications.PageAsync(fixture.TenantId, userId, new(Search: "firmasında yeni sipariş okuması"), CancellationToken.None)).Value!.Items);

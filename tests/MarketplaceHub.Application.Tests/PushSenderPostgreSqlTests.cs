@@ -230,6 +230,40 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(world.Apns.Calls, call => Assert.Equal("Trendyol Ravencia: Okunamayan Sipariş", call.Text));
     }
 
+    // The Admin Paneli's urgent notices: to the person who manages the installation, whatever the role, and to nobody else of the workspace.
+    [PostgreSqlFact]
+    public async Task TheAdminPanelsErrorsReachOnlyItsAdministrator()
+    {
+        var (tenant, _, _) = await world.OwnerWithPhoneAsync();
+        var administrator = await world.MemberAsync(tenant, MembershipRole.ReadOnly);
+        var former = await world.MemberAsync(tenant);
+        var phone = await world.DeviceAsync(tenant, administrator);
+        await world.DeviceAsync(tenant, former);
+        await using (var db = world.Db())
+        {
+            db.PlatformAdministrators.AddRange(new() { UserId = administrator, CreatedAt = world.Clock.Now }, new() { UserId = former, CreatedAt = world.Clock.Now, RevokedAt = world.Clock.Now });
+            await db.SaveChangesAsync();
+        }
+        async Task<(string Text, string? Href)[]> TellAsync(string key, string severity, string? href)
+        {
+            var before = world.Apns.Calls.Count;
+            await world.WriteAsync(new(tenant, key, severity, "JOB", "Başlık", "Deniz Tekstil firmasında bir sorun", href, StoreName: "Deniz Tekstil", At: world.Clock.Now));
+            await world.PassAsync();
+            Assert.All(world.Apns.Calls.Skip(before), call => Assert.Equal(phone.DeviceToken, call.DeviceToken));
+            return [.. world.Apns.Calls.Skip(before).Select(call => (call.Text, call.Payload.TryGetProperty("href", out var at) ? at.GetString() : null))];
+        }
+        var firm = Guid.NewGuid();
+
+        // A locked phone names no firm.
+        Assert.Equal([("Admin Paneli: Bir Firmanın Siparişleri Okunmuyor", InstallationRoomPolicy.FirmHref(firm))], await TellAsync(InstallationRoomPolicy.StalledClientKey(firm, world.Clock.Now), PanelNotificationSeverities.Error, InstallationRoomPolicy.FirmHref(firm)));
+        Assert.Equal([("Admin Paneli: Google Drive Yedeğinde Sorun Var", "/settings/system")], await TellAsync(AttentionNoticePolicy.OffsiteBackupClientKey(world.Clock.Now), PanelNotificationSeverities.Error, "/settings/system"));
+        Assert.Equal([$"Admin Paneli: {PlatformBlockPolicy.Title}"], (await TellAsync(PlatformBlockPolicy.ClientKey("TRENDYOL", shared: true, world.Clock.Now), PanelNotificationSeverities.Error, "/integrations")).Select(call => call.Text));
+        // What only has to be known waits in the bell.
+        Assert.Empty(await TellAsync(InstallationRoomPolicy.FirstSignInClientKey(firm), PanelNotificationSeverities.Info, InstallationRoomPolicy.FirmHref(firm)));
+        await world.SwitchAsync(tenant, administrator, PushKinds.PlatformAlerts, false);
+        Assert.Empty(await TellAsync(InstallationRoomPolicy.StalledClientKey(Guid.NewGuid(), world.Clock.Now), PanelNotificationSeverities.Error, null));
+    }
+
     [PostgreSqlFact]
     public async Task ASwitchedOffKindIsNotSent()
     {
