@@ -163,7 +163,7 @@ public sealed class TrendyolResilienceHandlerTests
         using var response = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?nextCursor=a");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:fg", "trendyol:orders:unit.test:seller-42:spacing"], shared.Keys);
+        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:fg#0", "trendyol:orders:unit.test:seller-42:spacing"], shared.Keys);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class TrendyolResilienceHandlerTests
         using var response = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/v2/orders?shipmentPackageIds=1");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:fg"], shared.Keys);
+        Assert.Equal(["trendyol:global:unit.test:anonymous:order-reads", "trendyol:orders:unit.test:seller-42:fg#0"], shared.Keys);
     }
 
     [Fact]
@@ -437,6 +437,66 @@ public sealed class TrendyolResilienceHandlerTests
         Assert.Equal(6, limiter.Taken);
         Assert.True(clock.GetUtcNow() - start >= TimeSpan.FromSeconds(60), (clock.GetUtcNow() - start).ToString());
         Assert.Equal(["trendyol:claim-actions:h:s#0", "trendyol:claim-actions:h:s#1", "trendyol:claim-actions:h:s#2", "trendyol:claim-actions:h:s#3", "trendyol:claim-actions:h:s#4"], limiter.TakenKeys.Take(5));
+    }
+
+    // Owner, 30 Dec 2026: "Trendyol webhook yavaş mı yakalıyor". Live: an order read (one request a storefront) held the orders
+    // lock 24 s at the median, 23 s of it waiting for the order quota (2 at once, then one every 6 s), and a delivered
+    // notification waited for that lock. The whole share goes within the read now; the next request waits for the window.
+    [Fact]
+    public async Task OrderQuota_LetsOneReadsRequestsGoWithoutWaitingForTokens_AndNeverPassesTheShareInAWindow()
+    {
+        var options = Options.Create(new TrendyolOptions { MaxConcurrency = 1 });
+        var clock = NewSteppingClock();
+        var limiter = new SlotBucketLimiter(clock);
+        var sent = new List<DateTimeOffset>();
+        using var downstream = new SequenceHandler([.. Enumerable.Repeat(HttpStatusCode.OK, 36)]);
+        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options), limiter) { InnerHandler = downstream };
+        using var client = new HttpClient(resilience);
+        // Three full windows: after them the seller's tier, and with it the share, is learned higher.
+        for (var request = 0; request < 36; request++)
+        {
+            using var response = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?size=200");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            sent.Add(clock.GetUtcNow());
+        }
+
+        // Seven storefronts: only the 1 s between two queries (it was 2 at once and then 6 s each, 30 s).
+        Assert.True(sent[6] - sent[0] < TimeSpan.FromSeconds(8), (sent[6] - sent[0]).ToString());
+        for (var request = 12; request < sent.Count; request++)
+            Assert.True(sent[request] - sent[request - 12] > TimeSpan.FromMinutes(1), $"request {request + 1}: {sent[request] - sent[request - 12]}");
+        // And not slower over a long read than before (2 at once + 10 a minute: 36 requests in 204 s).
+        Assert.True(sent[^1] - sent[0] < TimeSpan.FromSeconds(204), (sent[^1] - sent[0]).ToString());
+    }
+
+    // The tier is still learned while the window frees in bursts: one long wait counts for the requests it held back.
+    [Fact]
+    public async Task OrderQuota_AFullWindowStillTeachesTheHigherTier()
+    {
+        var options = Options.Create(new TrendyolOptions { MaxConcurrency = 1 });
+        var clock = NewSteppingClock();
+        var state = new TrendyolResilienceState(options);
+        using var downstream = new SequenceHandler([.. Enumerable.Repeat(HttpStatusCode.OK, 60)]);
+        using var resilience = new TrendyolResilienceHandler(options, clock, state, new SlotBucketLimiter(clock)) { InnerHandler = downstream };
+        using var client = new HttpClient(resilience);
+        for (var request = 0; request < 60; request++)
+            using (await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/v2/orders?shipmentPackageIds=1")) { }
+
+        lock (state.SyncRoot) Assert.True(state.OrderTierFor("orders:unit.test:seller-42").Limit(30) > 30);
+    }
+
+    // A job's quota record, its line and its pressure see the bucket, never its slots.
+    [Fact]
+    public async Task OrderQuota_RecordsTheBucketsOwnKeyForTheJob()
+    {
+        var options = Options.Create(new TrendyolOptions { MaxConcurrency = 1 });
+        using var downstream = new SequenceHandler(HttpStatusCode.OK);
+        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, new TrendyolResilienceState(options), new RecordingSharedLimiter()) { InnerHandler = downstream };
+        using var client = new HttpClient(resilience);
+        using var scope = MarketplaceHub.Infrastructure.Jobs.JobQuotaScope.Enter();
+        using (await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/v2/orders?shipmentPackageIds=1")) { }
+
+        Assert.Contains("trendyol:orders:unit.test:seller-42:fg", scope.Keys);
+        Assert.DoesNotContain(scope.Keys, key => key.Contains('#'));
     }
 
     // integration.take_rate_token in memory: a bucket per key, a failed take consumes nothing.
@@ -705,6 +765,10 @@ public sealed class TrendyolResilienceHandlerTests
         private long advancedTicks;
 
         public override DateTimeOffset GetUtcNow() => start + TimeSpan.FromTicks(Interlocked.Read(ref advancedTicks));
+
+        // Elapsed times are read on this clock too, not on the machine's.
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref advancedTicks);
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {

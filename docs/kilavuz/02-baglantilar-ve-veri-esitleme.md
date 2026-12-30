@@ -394,7 +394,11 @@ Ortak kurallar:
 - Bağlantı: `apigw.trendyol.com/integration/` (test `stageapigw…`); User-Agent "{sellerId} - {Entegratör}" yoksa 403
   (`.claude/skills/marketplace-docs/trendyol.md` › "Connection"). API sürümü yalnız V2.
 - Kota: belge 10 sn'de uç başına 50; kod 10 sn'de toplam 50, eşzamanlı 8. Sipariş uçları dakikada 30–100 (kademe; kod en
-  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits").
+  düşük 30'dan öğrenir), %40'ı ön plana ayrılır (`.claude/skills/marketplace-docs/trendyol.md` › "Limits"). Ön plan
+  payı kayan penceredir: bir okumanın birkaç isteği jeton beklemeden art arda gider, pay dolunca sonraki istek pencereyi
+  bekler (`SharedRateLimiter.cs` › `WaitSlidingAsync`). Böylece okuma mağazanın sipariş kilidini kısa tutar; o sırada gelen
+  Trendyol bildirimi okumanın bitmesini bekler. Sipariş kontrolü kilidi 10 saniyelik dilimlerde bırakır
+  (`OrderReadService.OrderReconciliation.cs` › `SliceBudget`).
 - Sipariş: stream `order/sellers/{id}/orders/stream`, istek başı en çok 14 gün, 3 ay geriye, sayfa ≤200; ilk okuma 3 ay,
   sıcak okuma 10 dk örtüşür (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). Paket durumu: stream her değişikliği getirir; açık paket taraması 30
   dk'lık güvenlik ağı.
