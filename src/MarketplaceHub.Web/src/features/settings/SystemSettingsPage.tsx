@@ -28,6 +28,7 @@ import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
 import { AuthenticatorSection } from './sections/AuthenticatorSection'
+import { PackageSection } from './sections/PackageSection'
 import { PasswordSection } from './sections/PasswordSection'
 import { PushNotificationsSection } from './sections/PushNotificationsSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
@@ -46,11 +47,15 @@ const appearanceSections: SettingsSectionKey[] = ['read', 'palette', 'themes', '
 
 // The server's own copy and the paid drawing belong to the installation's own workspace; the server refuses them to every other.
 const hostSections: SettingsSectionKey[] = ['offsite', 'ai']
-const workspaceSectionGroups = settingsSectionGroups.map(group => ({ ...group, items: group.items.filter(item => !hostSections.includes(item.key)) })).filter(group => group.items.length > 0)
+// And it has no package of its own.
+const workspaceSections: SettingsSectionKey[] = ['package']
+const hidden = (key: SettingsSectionKey, isHost: boolean) => (isHost ? workspaceSections : hostSections).includes(key)
+const groupsFor = (isHost: boolean) => settingsSectionGroups.map(group => ({ ...group, items: group.items.filter(item => !hidden(item.key, isHost)) })).filter(group => group.items.length > 0)
+const [hostSectionGroups, workspaceSectionGroups] = [groupsFor(true), groupsFor(false)]
 
 function settingsSectionFrom(value: string | null, isHost: boolean): SettingsSectionKey {
   if (value && legacySettingsSections[value]) return legacySettingsSections[value]
-  return settingsSections.find(item => item.key === value && (isHost || !hostSections.includes(item.key)))?.key ?? 'auth'
+  return settingsSections.find(item => item.key === value && !hidden(item.key, isHost))?.key ?? 'auth'
 }
 
 const reservedRowsKey = 'ravencia.reset-marketplace-rows'
@@ -71,7 +76,7 @@ export function SystemSettingsPage() {
   const client = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const isHost = useIsHostWorkspace()
-  const sectionGroups = isHost ? settingsSectionGroups : workspaceSectionGroups
+  const sectionGroups = isHost ? hostSectionGroups : workspaceSectionGroups
   const section = settingsSectionFrom(searchParams.get('tab'), isHost)
   const shippingSettings = useShippingLabelSettings()
   // The account's label settings are written by the owner and administrators only (PUT settings/shipping-label).
@@ -294,6 +299,7 @@ export function SystemSettingsPage() {
         </>}
         {section === 'push' && <PushNotificationsSection />}
         {section === 'users' && <UserManagementSection mfa={totpEnabled} />}
+        {section === 'package' && <PackageSection />}
         {section === 'alerts' && <AlertEmailSettingsSection mfa={totpEnabled} />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}

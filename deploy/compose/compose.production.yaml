@@ -120,7 +120,7 @@ services:
       # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
       # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).
       References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"
-      # One read of a marketplace's brand list serves every workspace (SharedBrandFollowers): empty is the code default (off).
+      # One read of a marketplace's brand list serves every workspace (SharedBrandFollowers): empty is the code default (on).
       References__SharedStore__OneBrandList: "${MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST:-}"
       # Phone notifications: the installation's one APNs key (ApnsKey), put on the server by deploy/scripts/install-apns-key.sh. Not set: push
       # is off. The key itself is only in the secret file that api and worker mount: here are its two ids, which are no secret, and the file's

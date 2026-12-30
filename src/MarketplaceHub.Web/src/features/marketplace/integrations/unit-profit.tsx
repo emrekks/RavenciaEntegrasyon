@@ -11,6 +11,8 @@ const twoDecimals = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, m
 export type UnitProfitCosts = { cost: number; cargo: number; serviceFee: number; stoppage: number; netVat: number; vatRate: number }
 
 const expenseVatRate = 20
+// The server's own service fee (ReportCosts.PlatformServiceFeePerOrder): any other amount is what the shop typed for its store.
+const panelServiceFee = 13.19
 const vat = (amount: number, rate: number) => rate > 0 ? amount * rate / (100 + rate) : 0
 // To kuruş, half away from zero as the server rounds (16,865 is 16,87, not the float's 16,86).
 export const kurus = (value: number) => { const rounded = Math.round(Number((Math.abs(value) * 100).toPrecision(12))) / 100; return value < 0 ? -rounded : rounded }
@@ -78,8 +80,8 @@ export function ProfitBreakdown({ price, title, tag, aside, onClose }: { price: 
     ['Satış Fiyatı', 'Müşterinin ödediği', price.price],
     ['Komisyon Tutarı', price.rate === null ? 'Komisyon oranı bilinmiyor' : `Komisyon oranı %${price.rate.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`, -(price.commission ?? 0)],
     ['Ürün Maliyeti', `Ürün ayarlarındaki maliyet, KDV'si %${costs.vatRate.toLocaleString('tr-TR')}`, -costs.cost],
-    ['Kargo Ücreti', 'Mağazanın güncel kargo tarifesi', -costs.cargo],
-    ['Hizmet Bedeli', 'Sipariş başına 10,99 ₺ + KDV', -costs.serviceFee],
+    ['Kargo Ücreti', 'Mağazanın sipariş başına kargo tutarı', -costs.cargo],
+    ['Hizmet Bedeli', costs.serviceFee === panelServiceFee ? 'Sipariş başına 10,99 ₺ + KDV' : 'Mağazanın girdiği tutar', -costs.serviceFee],
     ['Stopaj Kesintisi', "KDV hariç fiyatın %1'i", -costs.stoppage],
     ['Net KDV', vatBack ? "Giderlerin KDV'si satışınkinden fazla; fark kâra eklenir" : "Satış KDV'si − maliyet, komisyon, kargo ve hizmet bedeli KDV'si", -costs.netVat]
   ]

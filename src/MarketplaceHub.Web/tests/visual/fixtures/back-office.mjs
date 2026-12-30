@@ -515,6 +515,7 @@ export const backOffice = [
   // Sahip ve Yöneticiler İçin Zorunlu (Ayarlar › Güvenlik › Authenticator): off, as on a fresh workspace.
   ['GET /settings/security-policy', { requireMfaForElevatedRoles: false, enforcedByServer: false, version: 0 }],
   ['GET /auth/sessions', securitySessions],
+  ['GET /settings/package', { packageName: 'Orta', stores: { used: 3, limit: 4 }, products: { used: 5240, limit: 8000 }, users: { used: 3, limit: 3 }, storageBytes: { used: 4.2 * 1024 ** 3, limit: 10 * 1024 ** 3 } }],
   ['GET /settings/alert-email', alertEmail],
   // Telefon Bildirimleri: the owner's view with the sending key stored and the default kinds (PushSettingsView).
   ['GET /notifications/push', { configured: true, deviceCount: 1, kinds: [

@@ -14,8 +14,9 @@ internal sealed record ReportOrderCharges(decimal? Cargo, decimal? ServiceFee, d
 {
     public static readonly ReportOrderCharges None = new(null, null, null);
 
-    // The charges of an order with a return: an amount that does not cover it yet is unknown.
-    public ReportOrderCharges WithReturn() => this with { Cargo = ReturnCargo ? Cargo : null, ServiceFee = ReturnFee ? ServiceFee : null, Stoppage = ReturnTax ? Stoppage : null };
+    // The charges of an order with a return: an amount that does not cover it yet is unknown. A shop that pays nothing for the way back
+    // (OwnStoreCosts) waits for no return cargo: its shipment's record is the whole of it.
+    public ReportOrderCharges WithReturn(bool paysReturnCargo = true) => this with { Cargo = ReturnCargo || !paysReturnCargo ? Cargo : null, ServiceFee = ReturnFee ? ServiceFee : null, Stoppage = ReturnTax ? Stoppage : null };
 }
 
 // The real cargo, service fee and withholding tax of the Hepsiburada, n11 and Pazarama orders, from the same finance

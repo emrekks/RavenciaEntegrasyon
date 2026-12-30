@@ -1122,7 +1122,7 @@ geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 Bir yazım sorununda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` ve yeniden deploy'dur (aşağıda D6, 1. adım):
 okumalar listeyi bağlantıya da yazar; veri silinmez. Reads kapatılırsa yalnız kendi satırı olan bir bağlantının marka seçicisi o satırları okur;
 satırı olmayan (D6'dan beri hepsi) yine depodan okur. Günlük karşılaştırma (Verify) D7 ile kalktı.
-Tek marka okuması (`MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST`, varsayılan kapalı; kılavuz §2.13) sorun çıkarırsa `false` ve yeniden deploy:
+Tek marka okuması (`MARKETPLACEHUB_SHARED_REFERENCE_ONE_BRAND_LIST`, varsayılan açık; kılavuz §2.13) sorun çıkarırsa `false` ve yeniden deploy:
 öteki çalışma alanları bir sonraki okumalarında listeyi pazaryerinden okur, veri geri yazmak gerekmez.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
 şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı

@@ -63,6 +63,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TenantInvitation> TenantInvitations => Set<TenantInvitation>();
     public DbSet<UserSecurity> UserSecurities => Set<UserSecurity>();
     public DbSet<StoreClaim> StoreClaims => Set<StoreClaim>();
+    public DbSet<StoreCostFigures> StoreCostFigures => Set<StoreCostFigures>();
     public DbSet<PlatformAdministrator> PlatformAdministrators => Set<PlatformAdministrator>();
     public DbSet<WorkspacePackage> WorkspacePackages => Set<WorkspacePackage>();
     public DbSet<WorkspacePackageCadence> WorkspacePackageCadences => Set<WorkspacePackageCadence>();
@@ -717,6 +718,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         MarketplaceDelivery value => (value.TenantId, "invoices", "Invoice", value.InvoiceId, null),
         MarketplaceDeliveryState value => (value.TenantId, "invoices", "Invoice", value.InvoiceId, value.Version),
         PlatformConnection value => (value.TenantId, "connections", "PlatformConnection", value.Id, value.Version),
+        // The figures a shop typed for the store: every kept report of the workspace is dropped, as after a change of the connection (ReportCache).
+        StoreCostFigures value => (value.TenantId, "connections", "PlatformConnection", value.ConnectionId, null),
         MarketplaceQuestion value => (value.TenantId, "questions", "MarketplaceQuestion", value.Id, value.Version),
         _ => null
     };

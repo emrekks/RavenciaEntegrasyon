@@ -672,6 +672,8 @@ export const catalog = [
   ['^/connections/([^/]+)/instant-notifications$', instantNotifications],
   ['^/connections/([^/]+)/sync-policies$', syncPolicies],
   // Sipariş Masrafları of the Shopify shop (OrderCostsPanel).
+  ['^/connections/([^/]+)/cost-figures$', { commissionRate: 18, cargo: null, serviceFee: null, serviceFeeRate: null, paysReturnCargo: null, panel: { commissionRate: null, cargo: 98.34, cargoLearned: true, serviceFee: 13.19, serviceFeeRate: 1.5 }, version: 2 }],
+  ['^/connections/cost-figures$', { items: [] }],
   ['^/connections/([^/]+)/order-costs$', { cargo: 95, cardPercent: 3.5, cardFixed: 0.25, platformPercent: 2, paysReturnCargo: false, saved: true, version: 3 }],
   // The write diagnosis (ARC-012): what the live connections said on 8 Dec 2026; nothing here is a hold the screen warns about.
   ['^/connections/([^/]+)/write-permission$', ({ url }) => ({

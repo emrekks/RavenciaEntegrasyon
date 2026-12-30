@@ -3,13 +3,14 @@
 # 7. Sistem Ayarları, Kullanıcılar, Bildirimler ve Veri Temizliği
 _Son doğrulama: 9 Aralık 2026._
 
-**Sistem Ayarları** altı grup sekmesinden oluşur; bir grubun birden çok bölümü varsa grup içinde ikinci sekme satırı çıkar.
+**Sistem Ayarları** yedi grup sekmesinden oluşur (kurulumun kendi çalışma alanında **Paketim**, ötekilerde **Yapay Zekâ** yoktur); bir grubun birden çok bölümü varsa grup içinde ikinci sekme satırı çıkar.
 Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı açar (`SystemSettingsPage.tsx` › `settingsSectionFrom`).
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
 | Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
+| Paketim | Paketim (`package`) | Okuma herkes, değiştirilemez; kurulumun kendi çalışma alanında yoktur (paketi yoktur) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5); yalnız kurulumun kendi çalışma alanında |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici; yalnız kurulumun kendi çalışma alanında |
 | Kargo Ayarları | Gönderici ve Yazdırma (`sender`), Etiket Ölçüleri (`dims`), Etiket Tasarımı (`designer`) | Okuma herkes; kaydetme Sahip ve Yönetici |
@@ -42,7 +43,8 @@ QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturu
 (`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
 bir kurtarma kodu istenir. Veritabanında tanınmayan bir doğrulama durumu da açık sayılır, ikinci adım atlanmaz (`IdentityModelConfiguration.cs` ›
 `TotpStateConverter`). Doğrulama açıkken kayıtlı anahtar yoksa hiçbir kod denetlenemez: giriş bunu yazar, yanlış kod saymaz (409
-`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
+`MFA_SECRET_MISSING`) ve kurtarma koduyla sürer; o da yoksa doğrulama sıfırlanır: başka kullanıcınınkini Sahip Kullanıcılar'dan, bir firmanın sahibininkini kurulumun yöneticisi
+Admin Paneli'nden (**Yönet › İki Adımlı Doğrulamayı Sıfırla**), kurulumun yöneticisininkini yalnız sunucu komutu (`identity reset-mfa`, RUNBOOK-OLAY 2.2).
 
 Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
 **parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
@@ -241,6 +243,7 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
+| Mağaza masraf tutarları | `integration.store_cost_figures` |
 
 Stok kurallarını ve depo eşleşmelerini yazan bir ekran ya da kod yoktur: kayıt varsa okunur (yeni teklifin varsayılan Güvenlik
 Stoğu, Shopify depo stoğunun iç depoyla eşleşmesi), yoksa Güvenlik Stoğu 0 sayılır ve depo eşleşmesiz kalır.
@@ -417,8 +420,8 @@ _Son doğrulama: 9 Aralık 2026._
   `PERMISSION_DENIED` alır. İki adımlı doğrulaması kapalıysa ona da açılmaz (403 `MFA_ENROLLMENT_REQUIRED`; `ElevatedRoleMfaMiddleware.cs`), açıkken
   kod her girişte sorulur ve kapatılamaz (7.1). Yetki her istekte yeniden okunur; geri alınınca (`RevokedAt`) hemen biter. Ekranı
   **Admin Paneli**'dir (menüde yalnız ona görünür) ve kendi menüsü, zili ve rengi vardır (aşağıda). **Firmalar** sayfası (`/admin`; `features/platform/PlatformPage.tsx`): Toplam, Açık, Kapalı ve Sorunlu kartları, firma listesi,
-  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, sahibi
-  yoksa **Sahip Ata**) ve **Yeni Firma** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma ve parola sıfırlama düğmesi yoktur. Bağlantısı ya da
+  **Yönet** penceresi (`TenantWindow.tsx`: sahip, mağazalar, iş kuyruğu, son 7 günün hataları, işlem geçmişi; **Adını Değiştir**, **Çalışma Alanını Kapat**, **Aktif Et**, **Parolasını Sıfırla**, **İki Adımlı Doğrulamayı Sıfırla**, sahibi
+  yoksa **Sahip Ata**) ve **Yeni Firma** (`NewTenantWindow.tsx`; açma ayarı kapalıyken düğme de kapalıdır). Kendi çalışma alanında kapatma, parola ve doğrulama sıfırlama düğmesi yoktur. Bağlantısı ya da
   sipariş okuması hata veren mağazası olan firma **Sorunlu** görünür. **Sunucu** sayfası (`/admin/sunucu`; `ServerView.tsx`) son Google Drive yedeklerini (tam yedek, 15 dakikalık, sıradaki) ve sunucunun doluluğunu sınırıyla yazar (`TenantHealthReader.cs`, `InstallationRoomPolicy.cs`):
   Sunucu Diski (en çok %70), Yedek Alanı (Google Drive, en çok %70; son 3 günde okunmadıysa "Okunamadı"), Kuyruk Beklemesi (sahibin kendi sipariş okuma, iade, arka plan ve toplu işlerinin son 30 dakikadaki p95 beklemesinin
   en kötüsü, en çok 5 saniye; sipariş okuma, iade ve arka planda hiç iş başlamadıysa en uzun bekleyen iş; elle başlatılan toplu işler bilerek sırada beklediği için sayılmaz) ve Veritabanı Bağlantısı (en çok %80). Sınırlar `Platform:Room:<DISK|BACKUP|QUEUE|CONNECTIONS>` ayarıyla değişir. Biri aşılınca Firmalar ve Sunucu sayfaları uyarır, **Yeni Firma** kapanır ve sunucu yeni firmayı
@@ -434,9 +437,14 @@ _Son doğrulama: 9 Aralık 2026._
     telefona da gider (**Firma ve Sunucu Uyarıları** anahtarı, 6.10). Sunucunun alarm e-postaları (7.1) bunlardan ayrıdır.
   - `GET /api/v1/platform/tenants` çalışma alanlarını durumu (`ACTIVE`, `CLOSED`, `READING_ORDERS`; kalıcı silmede `DELETION_WAITS`, `DELETING`, `DELETED`), sahibi, mağaza ve hatalı mağaza sayısı, son giriş,
     son sipariş okuması ve bekleyen iş sayısıyla listeler; `GET …/{id}` sahiplerini, bekleyen sahip davetini, mağazalarını, kuyruğunu, son 7 günde hatayla biten işlerin kodlarını ve yöneticinin orada yaptıklarını verir.
+    Kuyruk İşlem Takibi'ndeki gibi sayılır: parça parça süren iş (`SLICE_CONTINUES`) **Çalışıyor**, pazaryerinin yanıtını bekleyen iş (`JobWaitingPolicy.cs`) **Bekliyor**, yeniden denenecek öteki işler **Yeniden Denenecek** görünür.
+    Listedeki **Bekleyen İş** Bekliyor ile Yeniden Denenecek'in toplamıdır; parça parça süren iş girmez.
     Ürün, sipariş, müşteri, fatura ve hata metni hiçbirinde yoktur; kod yerine metin saklanmışsa `OTHER` yazar.
   - `POST …/{id}/close` ve `POST …/{id}/reopen` çalışma alanını kapatır ve açar (2. bölüm, "Kapalı çalışma alanı"). Neden zorunludur, parola ve
     doğrulama kodu yeniden sorulur, denetim kaydına yazılır. Yöneticinin üye olduğu ve kurulumun kendi çalışma alanı kapatılamaz (409 `PLATFORM_TENANT_IS_OWN`).
+  - `PUT …/{id}/name` (**Adını Değiştir**) çalışma alanının adını düzeltir: 1-160 karakter (açarken istenenle aynı), neden, parola ve doğrulama kodu sorulur; eski ve yeni ad işlem geçmişine yazılır (`TENANT_RENAMED`). Okunan sürümün üstüne yazılır; eskiyse 412 `PLATFORM_TENANT_STALE` döner ve pencere firmayı yeniden okur. Aynı ad hiçbir şey yazmaz, kalıcı silmesi istenmiş
+    olanın adı değişmez (409 `PLATFORM_TENANT_BEING_DELETED`). Kısa ad (sunucu komutları, indirilen verinin dosya adı, Shopify ürün adresi) hiç değişmez. Ad şuralarda kullanılır: panelin üst satırı ve panelden indirilen dosyaların adı, gönderici adı yazılmamış kargo etiketi, girişteki çalışma alanı seçimi ve davetler,
+    uyarı ve güvenlik e-postaları, telefon bildirimleri, Admin Paneli'nin listesi, uyarıları ve kalıcı silmenin onayı, markası yazılmamış ürünün Shopify'daki satıcısı (`vendor`; mağazadaki, ürün yeniden gönderilince değişir). Sunucu adın kopyasını tutmaz; açık bir panel yeni adı sayfa yenilenince gösterir, eskiden yazılmış bildirimler eski adla kalır.
   - `POST /api/v1/platform/tenants` yeni çalışma alanı açar: ad, kısa ad (küçük harf, rakam, aralarda tire; tekildir, aynısı 409 `PLATFORM_TENANT_CODE_TAKEN`),
     sahibinin adı ve e-postası. Yeni e-postaya hesap açılır ve bir kez görünen parola döner; hesabı olan kişiye Sahip daveti gider, üyelik eklenmez; davet kodu yanıtta ve Yönet penceresinde görünür, kişiye yönetici iletir.
     `Platform:TenantOpeningEnabled` ayarı (compose `MARKETPLACEHUB_TENANT_OPENING`) kapalıyken açılamaz (409 `PLATFORM_TENANT_OPENING_OFF`; canlıda açık, kodun varsayılanı kapalı). Sunucu doluluk sınırını aşmışsa da açılmaz (409 `PLATFORM_TENANT_NO_ROOM`). Sahibi hiç katılmamış çalışma
@@ -451,13 +459,22 @@ _Son doğrulama: 9 Aralık 2026._
   - `GET …/{id}/export` (**Firmanın Verisi › İndir**, `TenantExport.cs`) kapalı firmanın ürün, sipariş ve fatura listelerini (Excel) ve fatura PDF'lerini tek zip'te verir; indirme işlem geçmişine yazılır.
   - `POST …/{id}/owners/{userId}/password-reset` sahibin parolasını sıfırlar: bir kez görünen parola döner, bütün oturumları kapanır, ilk girişte parolasını
     değiştirir. O çalışma alanının sahip ve yöneticilerine zilde bildirim düşer, Alarm Bildirimleri'nde gönderici kayıtlıysa e-posta da gider.
-    Yöneticinin kendi hesabı buradan sıfırlanmaz.
+    Yöneticinin kendi hesabı (409 `USER_IS_PLATFORM_ADMINISTRATOR`) ve kurulumun kendi çalışma alanında da çalışan hesap (409 `PLATFORM_TENANT_IS_OWN`; parola ve doğrulama hesaba bağlıdır, istek hangi firmadan gelirse gelsin) buradan sıfırlanmaz.
+  - `POST …/{id}/owners/{userId}/mfa-reset` doğrulama uygulamasını ve kurtarma kodlarını kaybeden sahibin iki adımlı doğrulamasını kapatır; aynı kurallarla: neden, yöneticinin parolası ve kodu, aynı redler, bütün oturumlarının kapanması, işlem geçmişi,
+    firmanın denetim kaydı ve aynı kişilere bildirim (`PlatformTenantOwnerService.cs` › `ResetAsync`, `SecondFactorReset.cs`). Parola değişmez: hesaba yeni doğrulayıcı kurulana kadar yalnız parolayla girilir. Doğrulaması açık olmayana (kurulumu yarıda kalan da) düğme görünmez, uç 409 `PLATFORM_OWNER_MFA_OFF` verir.
+  - **İletişim Bilgisi** (Firmalar sayfasında listenin altındaki kart; `ContactCard.tsx`, `PlatformContact.cs`): firmaların kurulumun yöneticisine nasıl ulaşacağını söyleyen, isteğe bağlı tek satır (en çok 120 karakter); bütün kurulum için birdir.
+    `GET` ve `PUT /api/v1/platform/contact` okur ve okunan sürümün üstüne yazar (eskiyse 412 `PLATFORM_CONTACT_STALE`); değişiklik kurulumun kendi çalışma alanının işlem geçmişine düşer. Metin o çalışma alanının ayarlarında durur; onu gösteren kayıt yoksa yazılamaz (409 `PLATFORM_CONTACT_NO_WORKSPACE`).
+    Yazılıysa yöneticiye ya da desteğe gönderen metinlerin sonuna düz metin olarak "İletişim: …" eklenir: **Parolamı Unuttum**, açık çalışma alanı olmayan hesabın girişi (**Oturum Doldu** penceresinde de), açılamayan **Faturalama** anahtarı, **Paketim**, dolan paketin uyarısı, sıfırlanan sahip parolasının bildirimi ve silinemeyen dosya sorunu. Boşsa metinler olduğu gibi kalır.
+    Giriş ekranında göründüğü için **herkese açıktır**: `GET /api/v1/auth/contact` oturumsuz yanıtlar ve yalnız bu metni verir.
   - **Paketler** (`iam.packages`; `WorkspacePackageService.cs`, `WorkspacePackageEndpoints.cs`): her çalışma alanı bir paketle çalışır, paketi yazılmamış olan ilk paketi (**Küçük**) kullanır;
     kurulumun kendi çalışma alanının paketi yoktur. Paketin sekiz sınırı vardır: mağaza, ürün (arşivdekiler hariç), kullanıcı (yanıt bekleyen davet de sayılır), dosya alanı (sunucuda duran
     dosyalar; pazaryerinin sunucusundaki görsel ve panelin görsellerden çıkardığı küçük kopyalar sayılmaz), aynı anda çalışan iş, Hepsiburada'da dakikadaki katalog isteği, aynı anda panel isteği ve ekran sorgusu süresi. İlk dördü aşağıdaki "Sınırların sorulması", ötekiler onun altındaki kurallar ile okunur.
     `GET /api/v1/platform/packages` paketleri ve kaç çalışma alanının kullandığını, `GET …/tenants/{id}` çalışma alanının paketini, geçerli sınırlarını ve ne kadarını kullandığını verir. `PUT …/packages/{id}` adı ve sınırları
     değiştirir (okunan sürümün üstüne; eskiyse 412 `PLATFORM_PACKAGE_STALE`). `PUT …/tenants/{id}/package` paketi ve yalnız o çalışma alanına özel sınırları (`iam.tenant_quotas`) verir; özel sınır paketinkinin yerine
     geçer, okunan sürümün üstüne yazılır, parola ve doğrulama kodu yeniden sorulur, işlem geçmişinde görünür. Kurulumun kendi çalışma alanına paket verilmez (409 `PLATFORM_TENANT_WITHOUT_PACKAGE`).
+  - Firma paketini **Sistem Ayarları › Paketim**'de görür (`PackageSection.tsx`): paketin adı ve Mağaza, Ürün, Kullanıcı ve Dosya Alanı için birer kartta kullanılan ve sınır; dolan kart kırmızıdır ve **Dolu** yazar. `GET /api/v1/settings/package` yalnız oturumun kendi çalışma alanını okur, her rol açar;
+    paketi olmayan çalışma alanı 404 `WORKSPACE_WITHOUT_PACKAGE` alır. Sayılar sınır sorulurken kullanılanlardır (`TenantQuotas.cs` › `UsedAsync`): her renk kartı bir üründür, Mağaza'ya fatura sağlayıcısının bağlantısı ve gizlenen bağlantı da girer (Admin Paneli'ndeki mağaza sayısı ikisini saymaz).
+    Altında paketi büyütmek için kiminle görüşüleceği ve yazılmışsa iletişim bilgisi durur.
   - Paketin **okuma hızları** (`iam.package_cadences`; `WorkspaceReadPaces.cs`): zamanlanmış her okumanın her pazaryerinde ne kadar sık yapıldığı ve Stok ve Fiyat Kontrolü'nün sıklığı
     (Küçük günde bir, Orta 4 saatte bir, Büyük 2 saatte bir). Tek istisna Yayın Kontrolü'dür: her pakette her gece. Hızlar Küçük, Orta ve Büyük sırasıyla: Yeni Siparişler 8, 5 ve 3 dk; Sorular 15, 10 ve 5 dk;
     İadeler 25, 20 ve 15 dk; Açık Siparişler Hepsiburada ve Pazarama'da 15, 10 ve 5 dk, PTT AVM'de 30, 20 ve 20 dk, Trendyol ve Shopify'da 1 saat; sipariş geçmişi, kargo bilgisi ve son 24 saatin sipariş kontrolü 1 saat;
@@ -470,8 +487,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Ekranda **Paketler** sayfası (`/admin/paketler`; `PackagesView.tsx`, `PackageWindow.tsx`) her paketi yan yana bir kartta gösterir: üstte mağaza, ürün, kullanıcı ve dosya alanı, altta öteki sınırlar ve dört ana okumanın hızı; **Düzenle** adı, sınırları ve bütün okumaların hızını değiştirir; değişen hızın mağaza başına dakikada kaç istek harcayacağı kaydetmeden önce yazar.
     Yönet penceresindeki **Paket** bölümü (`TenantPackage.tsx`) ne kadarının kullanıldığını yazar; **Paketi Değiştir** başka paket ya da **Bu Firmaya Özel** sınır verir.
   - **Sınırların sorulması** (`TenantQuotas.cs`, anahtar `Tenants:Quotas`, canlıda `enforce`: uygular; kodun kendi varsayılanı `shadow` yalnız sayar): yeni mağaza, yeni ürün ya da arşivden açılan ürün, yeni kullanıcı ya da davet ve yeni görsel eklenmeden önce kullanılan sayı
-    sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
-    kimsenin sınırı yoktur. Sayılar Admin Paneli'ndekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda eklenen mağaza, ürün ve kullanıcılar sırayla sayılır (`HoldAsync`), son yeri yalnız biri alır; ürün aktarımı ve görsel yüklemesi o sırada sürenler kadar aşabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
+    sınırla karşılaştırılır. `shadow` aşanı günlüğe yazar ("Workspace limits (counting only)"), hiçbir şeyi durdurmaz. `enforce` işlemi nedenini, paketi büyütmek için kiminle görüşüleceğini ve yazılmışsa iletişim bilgisini söyleyerek durdurur (`TENANT_QUOTA_REACHED`). Kurulumun kendi alanı sınırsızdır; onu gösteren kayıt yoksa
+    kimsenin sınırı yoktur. Sayılar Paketim'dekilerle aynıdır; değişen sınır bir dakika içinde uygulanır, aynı anda eklenen mağaza, ürün ve kullanıcılar sırayla sayılır (`HoldAsync`), son yeri yalnız biri alır; ürün aktarımı ve görsel yüklemesi o sırada sürenler kadar aşabilir. Platformdan Ürün Aktar'da katalog okununca, yazma başlamadan yeni ürün
     sayısı sorulur: sığmayan aktarım hiçbir ürünü yazmaz, başlamış olan durdurulmaz; mevcut ürünleri güncelleyen çalışma ile yeni ürün açmayan Hepsiburada aktarımı sorulmaz. Sahibi olmayan çalışma alanına yöneticinin sahip vermesi de sorulmaz. Dosya alanı dolunca ürün görseli, beden tablosu ve görsel arşivinin yeni kopyası durur;
     fatura, kargo etiketi, iade kanıtı ve pazaryeri adresiyle eklenen görsel durmaz.
   - **Aynı anda çalışan iş ve kurulumun payı** (`TenantJobShare.cs`, aynı anahtar): Worker'ın 20 iş yerinden öteki çalışma alanları birlikte en çok 12'sini tutar, 8'i hep kurulumun kendi alanına kalır. Bunun içinde bir çalışma alanı

@@ -148,6 +148,7 @@ public static class DependencyInjection
         services.AddScoped<TenantDeletionService>();
         services.AddScoped<TenantExport>();
         services.AddScoped<WorkspacePackageService>();
+        services.AddScoped<PlatformContact>();
         services.AddScoped<TenantReopeningService>();
         services.AddScoped<IOperationalIssueService, OperationalIssueService>();
         services.AddScoped<IOperationalProblemService, OperationalProblemService>();
@@ -266,6 +267,7 @@ public static class DependencyInjection
         services.AddScoped<HepsiburadaHttpClient>();
         services.AddScoped<HepsiburadaListingPageProbe>();
         services.AddScoped<StoreOrderCostsService>();
+        services.AddScoped<StoreCostFiguresService>();
         services.AddTransient<N11RateLimitHandler>();
         services.AddHttpClient("N11", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()

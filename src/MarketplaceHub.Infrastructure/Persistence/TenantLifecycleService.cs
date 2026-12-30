@@ -14,15 +14,19 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     public const string OpenedAction = "TENANT_OPENED";
     public const string OwnerSetAction = "TENANT_OWNER_SET";
     public const string OwnerPasswordResetAction = "TENANT_OWNER_PASSWORD_RESET";
+    public const string OwnerMfaResetAction = "TENANT_OWNER_MFA_RESET";
+    public const string RenamedAction = "TENANT_RENAMED";
     public const string PackageSetAction = "TENANT_PACKAGE_SET";
     public const string DeletionRequestedAction = "TENANT_DELETION_REQUESTED";
     public const string DeletionCancelledAction = "TENANT_DELETION_CANCELLED";
     public const string WebhooksLeftAction = "TENANT_WEBHOOKS_LEFT";
     public const string DeletedAction = "TENANT_DELETED";
     public const string ExportedAction = "TENANT_EXPORTED";
+    // Of the installation, not of one workspace: recorded in its own workspace (PlatformContact).
+    public const string ContactChangedAction = "PLATFORM_CONTACT_CHANGED";
     // What the platform administrator did to a workspace, as its history shows it.
-    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, ClosedAction, ReopenedAction, PackageSetAction,
-        DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction];
+    public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, OwnerMfaResetAction, ClosedAction, ReopenedAction, RenamedAction, PackageSetAction,
+        DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction, ContactChangedAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions

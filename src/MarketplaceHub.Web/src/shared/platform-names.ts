@@ -46,6 +46,9 @@ export const reportsNoPayoutAmount = (code: string): boolean => withoutPayoutAmo
 const regionalPayouts: ReadonlySet<string> = new Set(['TRENDYOL'])
 export const paysByRegion = (code: string): boolean => regionalPayouts.has(code)
 
+/** The marketplace whose rates Fiyat Hesapla prices with (its profit has the items of Komisyon Tarifeleri). */
+export const priceCalculatorPlatform: MarketplaceCode = 'TRENDYOL'
+
 export const platformDisplayNames: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, string> = {
   TRENDYOL: 'Trendyol',
   HEPSIBURADA: 'Hepsiburada',
