@@ -57,7 +57,9 @@ public static class AttentionNoticePolicy
         return new PanelNotificationInput(key.Length > PanelNotificationPolicy.MaximumClientKeyLength ? key[..PanelNotificationPolicy.MaximumClientKeyLength] : key,
             PanelNotificationSeverities.Error, PanelNotificationCategories.Attention, notice.Title.Length > 80 ? notice.Title[..80] : notice.Title, notice.Message,
             Href: href, ActionLabel: label, PlatformCode: backup ? null : notice.PlatformCode.ToUpperInvariant(), StoreName: backup ? null : notice.StoreName,
-            Count: Math.Max(1, notice.FailureCount), Shared: true);
+            // A growing count makes a notice unread again (ServerNotices.MergeAsync). The backup's message already says how many runs failed, and
+            // the next failed one is no news: it stays read.
+            Count: backup ? 1 : Math.Max(1, notice.FailureCount), Shared: true);
     }
 
     // Three failed runs in a row make a read worth a notice: one or two are usually a passing marketplace hiccup.

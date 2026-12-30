@@ -27,6 +27,12 @@ public sealed class PushContractsTests
         { OrderQuarantinePolicy.NoticeKey(Id), "ORDER_QUARANTINE" },
         { OrderQuarantinePolicy.EarlierNoticeKey(Id), "ORDER_QUARANTINE" },
         { ReconcileDigestPolicy.ClientKey(new DateOnly(2026, 12, 23)), "STOCK_CHECK_DIGEST" },
+        // The Admin Paneli's: a block of one store alone stays the shop's own.
+        { InstallationRoomPolicy.StalledClientKey(Id, Now), "PLATFORM_ALERTS" },
+        { AttentionNoticePolicy.OffsiteBackupClientKey(Now), "PLATFORM_ALERTS" },
+        { AdminNoticePolicy.BackupPrefix + "x", "PLATFORM_ALERTS" },
+        { PlatformBlockPolicy.ClientKey("TRENDYOL", shared: true, Now), "PLATFORM_ALERTS" },
+        { PlatformBlockPolicy.ClientKey("TRENDYOL", shared: false, Now), "JOB_ERRORS" },
     };
 
     // The keys the bell already holds stay the summaries of the stopped jobs, and each summary knows the alerts it counts.
@@ -49,8 +55,6 @@ public sealed class PushContractsTests
     {
         NewSignInNotice.KeyPrefix + "x",
         PanelNotificationPolicy.AttentionKeyPrefix + "x",
-        AttentionNoticePolicy.OffsiteBackupClientKey(Now),
-        "offsite-backup:x",
         ReactivationCatchUpPolicy.ClientKey(Id, 3),
         BackgroundRunPolicy.NoticeKey(Id),
         RunningSendNoticePolicy.KeyPrefix + "x",
@@ -73,6 +77,8 @@ public sealed class PushContractsTests
     [InlineData("CANCELLED_ORDERS", "WARNING", true)]
     [InlineData("ORDER_QUARANTINE", "WARNING", true)]
     [InlineData("STOCK_CHECK_DIGEST", "SUCCESS", true)]
+    [InlineData("PLATFORM_ALERTS", "ERROR", true)]
+    [InlineData("PLATFORM_ALERTS", "WARNING", false)]
     [InlineData("SOMETHING_ELSE", "ERROR", false)]
     public void OnlyTheErrorKindsAskForAnError(string kind, string severity, bool qualifies) => Assert.Equal(qualifies, PushKinds.Qualifies(kind, severity, "job-alert:20261223:x"));
 
@@ -91,9 +97,29 @@ public sealed class PushContractsTests
     [Fact]
     public void QuarantineIsTheOnlyKindThatStartsOffAndIsElevated()
     {
-        Assert.Equal(["NEW_ORDERS", "CANCELLED_ORDERS", "JOB_ERRORS", "INVOICE_ERRORS", "STOCK_CHECK_DIGEST", "ORDER_QUARANTINE"], PushKinds.All.Select(kind => kind.Code));
+        Assert.Equal(["NEW_ORDERS", "CANCELLED_ORDERS", "JOB_ERRORS", "INVOICE_ERRORS", "STOCK_CHECK_DIGEST", "ORDER_QUARANTINE", "PLATFORM_ALERTS"], PushKinds.All.Select(kind => kind.Code));
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code != "ORDER_QUARANTINE", kind.DefaultOn));
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code == "ORDER_QUARANTINE", kind.ElevatedOnly));
+        Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code == "PLATFORM_ALERTS", kind.AdminOnly));
+    }
+
+    // Managing the installation and a role in the workspace are two rights: neither brings the other's kinds.
+    [Theory]
+    [InlineData("PLATFORM_ALERTS", true, false, false)]
+    [InlineData("PLATFORM_ALERTS", false, true, true)]
+    [InlineData("ORDER_QUARANTINE", false, true, false)]
+    [InlineData("ORDER_QUARANTINE", true, false, true)]
+    [InlineData("NEW_ORDERS", false, false, true)]
+    public void AKindIsOfferedToWhoeverHasItsRight(string code, bool elevated, bool administrator, bool offered) =>
+        Assert.Equal(offered, PushKinds.All.Single(kind => kind.Code == code).IsFor(elevated, administrator));
+
+    // A locked phone shows no firm's name.
+    [Fact]
+    public void ThePhoneSaysWhatKindOfAlertItIs()
+    {
+        Assert.Equal("Bir Firmanın Siparişleri Okunmuyor", AdminNoticePolicy.PhoneWords(InstallationRoomPolicy.StalledClientKey(Id, Now)));
+        Assert.Equal("Google Drive Yedeğinde Sorun Var", AdminNoticePolicy.PhoneWords(AttentionNoticePolicy.OffsiteBackupClientKey(Now)));
+        Assert.Equal(PlatformBlockPolicy.Title, AdminNoticePolicy.PhoneWords(PlatformBlockPolicy.ClientKey("N11", shared: true, Now)));
     }
 
     // A request that ends up in a log line or an exception names no secret.

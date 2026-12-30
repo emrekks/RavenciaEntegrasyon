@@ -768,7 +768,7 @@ _Son doğrulama: 9 Aralık 2026._
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
-  - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
+  - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş, yalnız kurulumun yöneticisine Firma ve Sunucu Uyarıları (Admin Paneli'nin hata düzeyindeki bildirimleri, 7.5; kilit ekranında firma adı yazmaz) (`PushContracts.cs` › `PushKinds`). İşlem ve
     fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
     Hataları" anahtarına bağlıdır). Bir günde 30 işlem bildiriminden (faturada 10) sonrası zilde iki özette sayılır: duran işler "Başka
     İşler de Durdu", yalnız bekleyenler "Başka İşler de Bekliyor"; faturada ve Sorunlar'da da böyle. Duranların özeti telefona bir kez gider,
@@ -786,7 +786,7 @@ _Son doğrulama: 9 Aralık 2026._
   - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
     Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
   - Metin tür, pazaryeri, mağaza ve (yeni siparişte, iptalde, birleşen fatura hatalarında ve günlük özette) sayıdan kurulur; mağaza yazmayan bildirim çalışma alanının adıyla başlar ("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı"); sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
-    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
+    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır; kurulumun yöneticisinde kırmızı kalkanın saydıkları da eklenir (7.5). Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
     5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, reddeden Apple sunucusuna

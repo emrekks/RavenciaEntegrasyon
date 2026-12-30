@@ -5,4 +5,11 @@
 @layer components {
   .rv-topbar-theme { box-sizing: border-box; width: 136px; justify-content: center; white-space: nowrap; }
   .rv-breadcrumb-workspace { flex-shrink: 100; max-width: 260px; }
+  /* Something urgent waits in the Admin Paneli: a red shield beside the own panel's bell and a red count on its menu entry. The parts keep
+     their own rules; only the colours they read are red here. */
+  .rv-topbar-alarm { --rv-color-ink: var(--rv-color-danger); --rv-color-border: color-mix(in srgb, var(--rv-color-danger) 50%, transparent); --rv-color-border-strong: var(--rv-color-danger); --rv-color-primary-fill: color-mix(in srgb, var(--rv-color-danger) 80%, #000); }
+  /* The Admin Paneli's blue is light on a dark page: under white words it is the darker of the two. */
+  .is-admin .ss-btn.is-primary { --rv-color-primary: var(--rv-color-primary-fill); --rv-color-primary-hover: var(--rv-color-primary-fill-hover); }
+  .is-admin .rv-breadcrumb > svg:first-child { color: var(--rv-color-primary-text); }
+  a[href="/admin"] > .is-warn { --rv-color-warning: var(--rv-color-danger); --rv-color-warning-soft: var(--rv-color-danger-soft); }
 }
