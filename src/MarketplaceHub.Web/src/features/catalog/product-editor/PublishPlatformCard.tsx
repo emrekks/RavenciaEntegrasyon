@@ -12,7 +12,7 @@ import type { PublicationProductCheck } from './publication-readiness'
 import { productGapHref } from './editor-gap-target'
 import { gapNeedText, type PublishGapIssue } from './publish-gap-issues'
 import type { PublishGapFix } from './use-publish-gap-fixes'
-import { blockLeftOutWhenAdding, fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeSelection } from '../publication-attribute-readiness'
+import { blockLeftOutWhenAdding, fixableValueMappings, withoutOwnWebColors, type PublicationAttributeIssue, type PublicationAttributeSelection } from '../publication-attribute-readiness'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { CategoryMappingDialog } from '../CategoryMappingDialog'
 import { attributeListWaitedOutNote } from '../publication-readiness-wait'
@@ -334,7 +334,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   })
   // Variants added to a card already on the store (some linked) cannot go without a left-out value the store may hold (its send
   // history, the publication status's attributeHistory, as the server decides): red there; yellow on a new card or a value never sent.
-  const readinessData = blockLeftOutWhenAdding(readinessRead, someLinked, publication.data?.attributeHistory)
+  const readinessData = withoutOwnWebColors(blockLeftOutWhenAdding(readinessRead, someLinked, publication.data?.attributeHistory), publication.data?.attributeHistory)
   const requiredMappingIssues = readinessData?.requiredIssues ?? []
   const optionalMappingWarnings = readinessData?.optionalWarnings ?? []
   // The card shows its state once, when everything it rests on is in: the publish statuses (also the colour family's), the

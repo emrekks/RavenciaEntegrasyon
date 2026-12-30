@@ -12,7 +12,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration, PublicationSharedReads? shared = null)
+internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration, PublicationSharedReads? shared = null, TimeProvider? timeProvider = null)
 {
     internal const int MaximumPublicationImageCount = 8;
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -319,7 +319,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             SalesDataIssue = state.SalesDataIssue,
             SkippedVariants = state.Skipped,
             AddsToListing = state.AddsToListing,
-            LeftOutValues = [.. state.LeftOutAssignments.Values.Distinct()]
+            LeftOutValues = [.. state.LeftOutAssignments.Values.Concat(state.LeftOutWebColors).Distinct()]
         });
     }
 
@@ -372,6 +372,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         }
         if (await AddAssignedAttributesAsync(state, run, variant, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
         if (await AddOptionAttributesAsync(state, run, variant, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } optionFailure) return optionFailure;
+        await AddOwnWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken);
         if (AddFilledAttributes(state, run, variant, payloadAttributes, emittedRemoteAttributeIds) is { } filledFailure && run.StopsVariant(filledFailure, variant.Sku) is { } unfilled) return unfilled;
         if (run.Found<ProductPublicationDraft>() is { } found) return found;
 
@@ -395,6 +396,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             ["attributes"] = payloadAttributes
         };
         state.Items.Add(item);
+        NoteMissingWebColor(state, payloadAttributes, emittedRemoteAttributeIds);
         state.DraftVariants.Add(new PublicationVariantDraft(variant.Id, variant.Sku.Trim(), variant.Barcode.Trim()));
         return null;
     }
@@ -574,12 +576,44 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             if (localValue is not null && webColorMapping is not null && webColorMapping.ExternalId != optionMapping.ExternalId && long.TryParse(webColorMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var webColorRemoteId) && emittedRemoteAttributeIds.Add(webColorRemoteId))
             {
                 var webColorValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, webColorMapping.ExternalId, localValue.Id, "Web Color", option.ValueLabel, cancellationToken);
+                if (webColorValue.Error is not null && await OwnWebColorAsync(state, option.ValueLabel, cancellationToken) is { } own) webColorValue = ServiceResult<long>.Ok(own);
                 if (Relayed(webColorValue) is { } unusable && run.StopsVariant(unusable, variant.Sku) is { } refusal) return refusal;
                 payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorRemoteId, ["attributeValueId"] = webColorValue.Value });
             }
         }
         return null;
     }
+
+    // The colour the item carries, as it goes to Trendyol; null when it carries none.
+    private static string? SentColour(TrendyolDraftState state, List<Dictionary<string, object?>> payloadAttributes) =>
+        state.RemoteAttributes.Where(field => TrendyolColorValuePolicy.UsesCustomPanelColorValue(field.Name))
+            .SelectMany(field => payloadAttributes.Where(attribute => Convert.ToString(attribute["attributeId"], CultureInfo.InvariantCulture) == field.ExternalId))
+            .Select(attribute => attribute.GetValueOrDefault("customAttributeValue") as string).FirstOrDefault(colour => !string.IsNullOrWhiteSpace(colour));
+
+    // The Web Color Trendyol itself shows for the colour (TrendyolOwnWebColors); null when that is not certain.
+    private async Task<long?> OwnWebColorAsync(TrendyolDraftState state, string? colour, CancellationToken cancellationToken) =>
+        TrendyolOwnWebColors.Of(state.OwnWebColors ??= await TrendyolOwnWebColors.ReadAsync(db, state.Profile, state.CategoryMapping.ExternalId, state.RemoteAttributes,
+            (timeProvider ?? TimeProvider.System).GetUtcNow(), shared, cancellationToken), colour);
+
+    // Neither the card nor its colour gave a Web Color (the panel holds no such colour, or no match of the field): Trendyol's own goes.
+    private async Task AddOwnWebColorAsync(TrendyolDraftState state, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
+    {
+        if (MissingWebColor(state, emittedRemoteAttributeIds) is not { } webColorId || SentColour(state, payloadAttributes) is not { } colour) return;
+        if (await OwnWebColorAsync(state, colour, cancellationToken) is not { } own) return;
+        payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorId, ["attributeValueId"] = own });
+        emittedRemoteAttributeIds.Add(webColorId);
+    }
+
+    // An item whose colour goes without the optional Web Color: a left-out value like any other, so a list that would delete the one
+    // Trendyol may hold stops (PublicationLeftOutHistory) and a first send goes. A required one is refused above.
+    private static void NoteMissingWebColor(TrendyolDraftState state, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds)
+    {
+        if (MissingWebColor(state, emittedRemoteAttributeIds) is null || SentColour(state, payloadAttributes) is not { } colour) return;
+        if (TrendyolOwnWebColors.WebColorField(state.RemoteAttributes) is { IsRequired: not true } field) state.LeftOutWebColors.Add(new(field.ExternalId, field.Name, colour, Stale: false));
+    }
+
+    private static long? MissingWebColor(TrendyolDraftState state, HashSet<long> emittedRemoteAttributeIds) =>
+        TrendyolOwnWebColors.WebColorField(state.RemoteAttributes) is { } field && long.TryParse(field.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && !emittedRemoteAttributeIds.Contains(id) ? id : null;
 
     // The connection defaults and product fields that fill what the product left empty, then the required check.
     private static ServiceResult<ProductPublicationDraft>? AddFilledAttributes(TrendyolDraftState state, PublicationDryRun? run, CatalogVariant variant, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds)

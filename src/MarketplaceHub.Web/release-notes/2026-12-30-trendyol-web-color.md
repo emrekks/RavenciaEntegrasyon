@@ -3,11 +3,13 @@ Tür: Düzeltme
 Başlık: Yayındaki Üründe Web Color Uyarısı Çıkmıyor
 
 Trendyol'da yayında olan varyant için artık Web Color uyarısı çıkmaz.
-Eşlemesi olmayan rengin Web Color'ı Trendyol'daki üründen alınıp karta yazılır.
+Eşlemesi olmayan renkte Trendyol'daki Web Color korunur, gönderim onu silmez.
 
 Ayrıntı:
-Ürün çekerken bir rengin Web Color eşlemesi yoksa panel uyarı açıyordu; oysa yayındaki ürünün Web Color'ı Trendyol'da zaten seçilmişti. Artık uyarı yalnız yayında olmayan varyanta yazılır: 24 varyantın hepsi yayındaysa uyarı yok; birinin bağlantısı koparsa ya da ilanı reddedilirse yalnız o varyant için çıkar. Yayındaki varyantların eski uyarıları günlük bakımda kapanır.
+Ürün çekerken bir rengin Web Color eşlemesi yoksa panel uyarı açıyordu; oysa yayındaki ürünün Web Color'ı Trendyol'da zaten seçilmişti. Artık çekim bu uyarıyı yalnız yayında olmayan varyanta yazar: 24 varyantın hepsi yayındaysa uyarı yok. Yayındaki varyantların eski uyarıları günlük bakımda kapanır.
 
-Çekim ayrıca, ilandaki Web Color'ı ürün kartının Web Color alanına yazar; böylece o ürünün özelliklerini sonradan güncellerken "Web Color eşlemesi yok" diye durmaz. Örnek: iki ürünün de rengi Violet, birinin Web Color'ı Mor, ötekinin Kırmızı ise her kart kendi değerini alır. Kartta seçtiğin Web Color ve yaptığın renk eşlemeleri değişmez. Trendyol'da Web Color yoksa ya da ürünün bedenlerinde farklıysa alan boş kalır.
+Bir varyantın bağlantısı sonradan koparsa ve renginin Web Color'ı bilinmiyorsa, eksik eşlemeyi ürünün yayın kartında görürsün.
 
-Daha önce çekilmiş ürünlerin alanı, bütün ürünleri okuyan sonraki ürün çekmede dolar.
+Ürünün özelliklerini güncellerken ya da yayındaki karta beden eklerken sıra şöyle: önce kartta seçtiğin Web Color, sonra renk eşlemen, ikisi de yoksa Trendyol'da o an duran Web Color. Örnek: iki ürünün de rengi Violet, birinin Web Color'ı Mor, ötekinin Kırmızı ise her ürün kendi değeriyle gider. Panele bir şey yazılmaz; Trendyol'da değiştirirsen sonraki gece okumasından sonra yeni değer gider.
+
+Renk panelden kaldırılmışsa özellik güncellemesi eskiden Web Color'sız gidiyordu ve Trendyol'dakini silebiliyordu. Artık Trendyol'daki değer gider; bilinmiyorsa güncelleme durur ve nedenini yazar.

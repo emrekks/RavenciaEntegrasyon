@@ -8,7 +8,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (the colour has no Web Color match) and product-web-color-value:{product}:{variant}:{colour} (the panel has no such colour).
 // Only a variant that is not live on the marketplace is warned of (owner, 30 Dec 2026): a live one has its Web Color there.
 // They do not close by age (owner, 25 Dec 2026), and an unchanged listing is not written again, so what settles them closes them:
-// here once a run writes the variant's Web Color or finds it live, and in the daily pass (OrphanedOperationalIssues).
+// here once a run writes the variant's Web Color or finds it live, and in the daily pass (OrphanedOperationalIssues). A closed one is not
+// opened again by itself when the link breaks later: the publish card then names the missing match (the send's own check).
 internal sealed class WebColorIssues
 {
     public const string MappingRequiredCode = "PRODUCT_WEBCOLOR_MAPPING_REQUIRED";
@@ -19,52 +20,52 @@ internal sealed class WebColorIssues
     public const string LiveDetail = "varyant pazaryerinde yayında.";
     public static readonly string[] Codes = [MappingRequiredCode, ValueUnmappedCode];
 
-    // The open keys, and the cards whose "no match" warning was closed only because the variant is live: read once for the run, so a
-    // listing without a warning costs no query.
+    // The open keys, read once for the run: a listing without a warning costs no query.
     private HashSet<string>? open;
-    private readonly HashSet<Guid> liveCards = [];
+    // The variants of a card with an open warning that are live on every store it can come from, read once for the card.
+    private (Guid ProductId, HashSet<Guid> Variants)? liveOfCard;
 
-    private async Task<HashSet<string>> OpenAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    private async Task<List<string>> OpenOfAsync(AppDbContext db, Guid tenantId, Guid productId, Guid? variantId, CancellationToken cancellationToken)
     {
-        if (open is not null) return open;
-        var read = await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && Codes.Contains(x.Code) && (x.Status != IssueStatus.Resolved || x.Code == MappingRequiredCode && x.Summary.Contains(LiveDetail)))
-            .Select(x => new { x.DedupeKey, Closed = x.Status == IssueStatus.Resolved }).ToListAsync(cancellationToken);
-        foreach (var issue in read.Where(x => x.Closed))
-            if (Parse(issue.DedupeKey) is { } key) liveCards.Add(key.ProductId);
-        return open = read.Where(x => !x.Closed).Select(x => x.DedupeKey).ToHashSet(StringComparer.Ordinal);
+        open ??= (await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && Codes.Contains(x.Code))
+            .Select(x => x.DedupeKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        if (open.Count == 0) return [];
+        string[] prefixes = [.. new[] { MappingPrefix, ValuePrefix }.Select(prefix => variantId is null ? $"{prefix}{productId}:" : $"{prefix}{productId}:{variantId}:")];
+        return [.. open.Where(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)))];
     }
 
-    // Whether a colour of the card was found without a Web Color match before this run. A warning closed for a live variant still counts:
-    // the panel has no match for the colour all the same.
-    public async Task<bool> IsWarnedAsync(AppDbContext db, Guid tenantId, Guid productId, CancellationToken cancellationToken)
+    // The import wrote the variant's Web Color: what it warned of the variant before, under this or an earlier colour, is over.
+    public async Task ResolveOfVariantAsync(AppDbContext db, Guid tenantId, Guid productId, Guid variantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var prefix = $"{MappingPrefix}{productId}:";
-        return (await OpenAsync(db, tenantId, cancellationToken)).Any(key => key.StartsWith(prefix, StringComparison.Ordinal)) || liveCards.Contains(productId);
-    }
-
-    // What the import warned of the variant before, under this or an earlier colour, is over: it wrote the variant's Web Color, or found
-    // the variant live, which the closed record then says.
-    public async Task ResolveOfVariantAsync(AppDbContext db, Guid tenantId, Guid productId, Guid variantId, DateTimeOffset now, CancellationToken cancellationToken, bool live = false)
-    {
-        var open = await OpenAsync(db, tenantId, cancellationToken);
-        if (open.Count == 0) return;
-        string[] prefixes = [$"{MappingPrefix}{productId}:{variantId}:", $"{ValuePrefix}{productId}:{variantId}:"];
-        var liveSuffix = OrphanedOperationalIssues.SuffixOf(OrphanedOperationalIssues.ConditionCleared, LiveDetail, OrphanedOperationalIssues.ImportActor);
-        foreach (var key in open.Where(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))).ToList())
-        {
-            // Saved with the variant's own write; a write that fails leaves the warning open and in the set.
+        // Saved with the variant's own write; a write that fails leaves the warning open and in the set.
+        foreach (var key in await OpenOfAsync(db, tenantId, productId, variantId, cancellationToken))
             await new IssueRecorder(db).ResolveAsync(tenantId, key, now, cancellationToken);
-            if (live && db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } issue && !issue.Summary.EndsWith(liveSuffix, StringComparison.Ordinal))
-                issue.Summary += liveSuffix;
+    }
+
+    // The variant is live on the store being read. The warning does not say which store it came from, so it closes only where the daily
+    // pass would close it (LiveAsync: live on every store that lists a Web Color); else two stores would open and close it in turn.
+    public async Task ResolveOfLiveVariantAsync(AppDbContext db, Guid tenantId, Guid productId, Guid variantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var keys = await OpenOfAsync(db, tenantId, productId, variantId, cancellationToken);
+        if (keys.Count == 0) return;
+        if (liveOfCard?.ProductId != productId)
+            liveOfCard = (productId, await LiveAsync(db, tenantId, [.. (await OpenOfAsync(db, tenantId, productId, null, cancellationToken)).Select(VariantOf).OfType<Guid>().Distinct()], cancellationToken));
+        if (!liveOfCard.Value.Variants.Contains(variantId)) return;
+        var suffix = OrphanedOperationalIssues.SuffixOf(OrphanedOperationalIssues.ConditionCleared, LiveDetail, OrphanedOperationalIssues.ImportActor);
+        foreach (var key in keys)
+        {
+            await new IssueRecorder(db).ResolveAsync(tenantId, key, now, cancellationToken);
+            if (db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } issue && !issue.Summary.EndsWith(suffix, StringComparison.Ordinal))
+                issue.Summary += suffix;
         }
     }
 
-    // Whether the listing being read shows the variant live (ProductListingHealth.IsMatched). The listing's own answer comes first: a
-    // waiting or refused one is not live, and on the approved list a state an earlier import wrote is over (ImportedApprovalStates).
+    // Whether the listing being read shows the variant live (ProductListingHealth.IsMatched). The listing's own answer comes first: one of
+    // the unapproved list is not live, whatever its state is called, and on the approved list a state an earlier import wrote is over.
     public static async Task<bool> IsLiveAsync(AppDbContext db, Guid tenantId, Guid connectionId, Product product, Guid variantId, RemoteCatalogProduct? listing, CancellationToken cancellationToken)
     {
-        if (listing is { IsPendingApproval: true } && ImportedApprovalStates.ListingStatus(listing.ApprovalStatus) is not null) return false;
+        if (listing is { IsPendingApproval: true }) return false;
         var link = db.MarketplaceVariantLinks.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
             ?? await db.MarketplaceVariantLinks.AsNoTracking().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId, cancellationToken);
         var rows = await (from row in db.ChannelListingVariants.AsNoTracking()

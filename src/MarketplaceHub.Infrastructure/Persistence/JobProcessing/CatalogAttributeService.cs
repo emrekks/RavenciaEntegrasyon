@@ -20,9 +20,6 @@ internal sealed partial class CatalogAttributeService(
 
     private readonly WebColorIssues webColorIssues = new();
 
-    private ListingWebColor? listingWebColor;
-    public ListingWebColor ListingWebColor => listingWebColor ??= new(db, timeProvider, this, webColorIssues);
-
     // The run's reference read.
     private Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
         referenceSync.SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken, mayReuse: true);

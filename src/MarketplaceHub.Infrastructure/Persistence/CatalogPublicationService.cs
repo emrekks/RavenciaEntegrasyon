@@ -330,7 +330,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // rule, and PTT AVM and Shopify send the whole family, their adapters adding only what the product lacks.
         Task<ServiceResult<ProductPublicationDraft>> ComposeAsync(PublicationDryRun? noted) => isShopify
             ? new ShopifyProductPublicationComposer(db, configuration, noted?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, noted)
-            : new ProductPublicationComposer(db, configuration, noted?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: noted);
+            : new ProductPublicationComposer(db, configuration, noted?.Shared, timeProvider).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: noted);
         var built = family is null || run is null ? await ComposeAsync(run) : await family.AnswerAsync(run, ComposeAsync);
         // Variants added to a card already on Trendyol join its live content: a value a first send would leave out stops them when
         // Trendyol may hold it (PublicationLeftOutHistory); one the panel never sent there goes on without it, as on a new card.
@@ -749,6 +749,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             .Where(x => x.TenantId == tenantId && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix)) || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")) || (x.JobType == MarketplaceJobTypes.ProductArchive && x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")) || (hasProfile && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile && x.JobDedupKey.StartsWith(approvalPrefix))))
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         var history = await PublicationLeftOutHistory.ReadAsync(db, tenantId, connectionId, productId, timeProvider.GetUtcNow(), cancellationToken);
+        if (profile is not null && await TrendyolOwnWebColors.ColoursAsync(db, profile, timeProvider.GetUtcNow(), cancellationToken) is { } ownWebColors) history = history with { OwnWebColors = ownWebColors };
         return ServiceResult<PublicationStatusView>.Ok(new(productId, connectionId, profile?.Id, profile?.DesiredStatus, profile?.ActualStatus, profile?.LastRejectionCode, job?.Id, job is null ? null : JobWire(job.Status), lines, history));
     }
 

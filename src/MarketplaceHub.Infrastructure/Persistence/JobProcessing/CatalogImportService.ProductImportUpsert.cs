@@ -54,7 +54,6 @@ internal sealed partial class CatalogImportService
         // Adding new sizes only ("Yeni Ürünleri Aktar") leaves the panel's variants as they are, an empty desi too.
         if (!upsert.IsNewProduct && !upsert.AddOnly)
             await FillMissingImportedDesi(tenantId, connectionId, snapshot, upsert.Now, cancellationToken);
-        if (!upsert.IsNewProduct && !upsert.AddOnly && !observeOnly) await catalogAttributes.ListingWebColor.FillWarnedAsync(tenantId, connectionId, upsert.Product!, snapshot, categoryContext, cancellationToken);
 
         if (await SkipUnchangedListing(upsert, cancellationToken) is { } skipped) return skipped;
         await ApplyProductContent(upsert, cancellationToken);
@@ -531,7 +530,6 @@ internal sealed partial class CatalogImportService
         var importedNewVariantCount = 0;
         if (!onlyNewVariants)
             await NormalizeLegacyWebColorOptions(tenantId, product.Id, cancellationToken);
-        if (!onlyNewVariants && !observeOnly) await catalogAttributes.ListingWebColor.FillAsync(tenantId, connectionId, product, snapshot, categoryContext, listingIsWritten: true, cancellationToken);
         var existingVariantExternalIds = onlyNewVariants
             ? (await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId)
