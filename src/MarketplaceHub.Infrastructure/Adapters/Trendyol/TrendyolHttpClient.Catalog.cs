@@ -13,8 +13,8 @@ public sealed partial class TrendyolHttpClient
     {
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Configuration());
         var type = resource.ResourceType.Trim().ToUpperInvariant(); string endpoint;
+        if (type == "BRANDS") return await ReadBrandPagesAsync(authorized, page, cancellationToken);
         if (type == "CATEGORIES") endpoint = TrendyolEndpoints.Categories;
-        else if (type == "BRANDS") endpoint = TrendyolEndpoints.Brands + $"?page={TrendyolReferencePaging.BrandCursor.Parse(page.Cursor).Page}&size={page.Limit}";
         else if (type == "CATEGORY_ATTRIBUTES" && !string.IsNullOrWhiteSpace(resource.ParentExternalId)) endpoint = TrendyolEndpoints.CategoryAttributes(resource.ParentExternalId);
         else if (type == "ATTRIBUTE_VALUES" && TryParts(resource.ParentExternalId, out var categoryId, out var attributeId)) endpoint = TrendyolEndpoints.AttributeValues(categoryId, attributeId) + $"?page={Page(page.Cursor)}&size={page.Limit}";
         else return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Unsupported("Reference resource için resmî V2 endpoint doğrulanmadı."));
@@ -36,6 +36,39 @@ public sealed partial class TrendyolHttpClient
                 : AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolReferencePaging.InconsistentError(), response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Contract()); }
+    }
+
+    // Incident 30 Dec 2026: one page after the other, the list (836k brands at 200 a page, ~4,180 requests) took 3,591 s on 26 Dec
+    // and ran into the job's 60 minute limit on 30 Dec; every new try starts at page 0 again. Once the first page gave the list's page
+    // size, the next pages are asked for together. Each is judged in its turn as if it had been read alone (TrendyolReferencePaging):
+    // the first page that fails or does not fit fails the read, and what was asked past the list's end is not looked at.
+    // Four at once stays under the 50 requests per 10 s of the endpoint, which the shared bucket keeps anyway, and leaves the
+    // seller's other reads half of the connection's request slots (TrendyolOptions.MaxConcurrency).
+    internal const int BrandPagesAtOnce = 4;
+
+    internal async Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadBrandPagesAsync(TrendyolRequestContext context, AdapterPageRequest page, CancellationToken cancellationToken)
+    {
+        var at = TrendyolReferencePaging.BrandCursor.Parse(page.Cursor);
+        var pages = at is { FullPageSize: not null, AfterShortPage: false } ? BrandPagesAtOnce : 1;
+        var responses = await Task.WhenAll(Enumerable.Range(at.Page, pages).Select(number =>
+            SendAsync(context, HttpMethod.Get, TrendyolEndpoints.BrandPage(number, page.Limit), null, cancellationToken)));
+        var brands = new List<RemoteReferenceItem>();
+        var cursor = page.Cursor;
+        RateLimitMetadata? rateLimit = null;
+        foreach (var response in responses)
+        {
+            rateLimit = response.RateLimit ?? rateLimit;
+            if (!response.IsSuccess) return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(response.Error!, response.RateLimit);
+            IReadOnlyList<RemoteReferenceItem> items;
+            try { items = TrendyolJsonMapper.References("BRANDS", response.Value!, null); }
+            catch (JsonException) { return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolErrorMapper.Contract()); }
+            var step = TrendyolReferencePaging.Next("BRANDS", page with { Cursor = cursor }, items.Count, response.Value!, context.Connection.Id, logger);
+            if (step.Inconsistency is not null) return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Failure(TrendyolReferencePaging.InconsistentError(), response.RateLimit);
+            brands.AddRange(items);
+            cursor = step.NextCursor;
+            if (!step.HasMore) break;
+        }
+        return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(brands, cursor, cursor is not null), rateLimit);
     }
 
     public async Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)

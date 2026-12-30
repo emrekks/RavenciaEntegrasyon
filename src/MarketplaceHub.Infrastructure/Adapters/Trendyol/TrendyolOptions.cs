@@ -75,7 +75,7 @@ internal static class TrendyolEndpoints
     // https://developers.trendyol.com/v2.0/docs/delete-customer-invoice-link
     public static string InvoiceLinkDelete(string sellerId) => $"{InvoiceLinks(sellerId)}/delete";
     public const string Categories = "product/product-categories";
-    public const string Brands = "product/brands";
+    public static string BrandPage(int page, int size) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"product/brands?page={page}&size={size}");
     public static string CategoryAttributes(string categoryId) => $"product/categories/{Uri.EscapeDataString(categoryId)}/attributes";
     public static string AttributeValues(string categoryId, string attributeId) => $"product/categories/{Uri.EscapeDataString(categoryId)}/attributes/{Uri.EscapeDataString(attributeId)}/values";
 }
