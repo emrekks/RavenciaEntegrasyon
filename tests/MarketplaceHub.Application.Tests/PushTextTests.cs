@@ -90,6 +90,21 @@ public sealed class PushTextTests
         Assert.Equal("Trendyol Ravencia: Fatura Hatası", Assert.Single(PushPlan.For(phone, [one])).Body);
     }
 
+    // One outage stops the orders of many firms: one push that leads to the Admin Paneli, before the shops' own.
+    [Fact]
+    public void AnOutageOfManyFirmsRingsOnce()
+    {
+        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, Workspace, new Dictionary<string, bool>(), PlatformAdministrator: true);
+        PushNotice Alert(int index, string words) => new(Guid.NewGuid(), PushKinds.PlatformAlerts, null, null, $"Firma {index}", InstallationRoomPolicy.FirmHref(Guid.NewGuid()), PushCount.Unknown, At.AddMinutes(1), Words: words);
+        var stalled = AdminNoticePolicy.PhoneWords(InstallationRoomPolicy.StalledClientKey(Guid.NewGuid(), At));
+        var backup = AdminNoticePolicy.PhoneWords(AttentionNoticePolicy.OffsiteBackupClientKey(At));
+        var orders = Enumerable.Range(0, 12).Select(index => new PushNotice(Guid.NewGuid(), PushKinds.NewOrders, null, "N11", $"Mağaza {index}", null, new(1), At.AddMinutes(5)));
+        var told = PushPlan.For(phone, [.. Enumerable.Range(0, 12).Select(index => Alert(index, stalled)), Alert(12, backup), .. orders]);
+        Assert.Equal([("Admin Paneli: 12 Firmanın Siparişleri Okunmuyor", AdminNoticePolicy.Href)], told.Where(push => push.Body.Contains("Firma", StringComparison.Ordinal)).Select(push => (push.Body, push.Href)));
+        Assert.Contains(told, push => push.Body == "Admin Paneli: Google Drive Yedeğinde Sorun Var");
+        Assert.Equal(PushPlan.DeviceLimit + 1, told.Count);
+    }
+
     [Fact]
     public void ManyNoticesAreOneLine() => Assert.Equal("Örnek Butik: 12 Yeni Bildirim", PushText.ManyBody(Workspace, 12));
 

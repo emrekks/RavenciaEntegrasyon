@@ -16,7 +16,7 @@ export const limitRows: ReadonlyArray<{ key: LimitKey; label: string; shortLabel
   { key: 'products', label: 'Ürün', hint: 'Bir renk kartı bir üründür. Ürün aktarımı sınıra sığmıyorsa hiç başlamaz.' },
   { key: 'users', label: 'Kullanıcı', hint: 'Sahibi dahil, çalışma alanına girebilen kişi sayısı.' },
   { key: 'storageGb', label: 'Dosya Alanı', unit: 'GB', hint: 'Dolunca yalnız yeni görsel eklenemez; fatura, etiket ve iade kanıtı her zaman kaydedilir.' },
-  { key: 'jobs', label: 'Aynı Anda Çalışan İş', hint: 'Fazlası sırada bekler, hiçbiri silinmez. Son yer hep sipariş, iade, stok ve fiyata kalır.' },
+  { key: 'jobs', label: 'Aynı Anda Çalışan İş', hint: 'Fazlası sırada bekler, hiçbiri silinmez. Son yer hep sipariş, iade, müşteri sorusu, stok ve fiyata kalır.' },
   { key: 'catalogRequests', label: 'Hepsiburada Katalog İsteği', shortLabel: 'Hepsiburada İsteği', unit: 'dakikada', hint: 'Hepsiburada bu isteği bütün firmalar için birlikte sayar; bu, firmanın payıdır.' },
   { key: 'panelRequests', label: 'Aynı Anda Panel İsteği', hint: 'Fazlası hata almaz, kısa süre sırada bekler.' },
   { key: 'querySeconds', label: 'Ekran Sorgusu Süresi', shortLabel: 'Ekran Sorgusu', unit: 'saniye', hint: 'Excel, PDF ve arka plan işleri bunun dışındadır.' }
@@ -29,10 +29,19 @@ export const limitText = (row: (typeof limitRows)[number], value: number) => {
 export const cadenceRows = [
   { type: 'ORDERS', label: 'Yeni Siparişler' }, { type: 'ORDER_LIFECYCLE', label: 'Açık Siparişler' }, { type: 'RETURNS', label: 'İadeler' }, { type: 'QUESTIONS', label: 'Sorular' }
 ] as const
+/** The slower reads behind them: only the package's own window shows them. */
+export const backgroundCadenceRows = [
+  { type: 'ORDER_RECOVERY', label: 'Sipariş Geçmişi' }, { type: 'ORDER_CARGO_INFO', label: 'Kargo Bilgisi' },
+  { type: 'ORDER_RECONCILE_SHORT', label: 'Sipariş, Son 24 Saat' }, { type: 'ORDER_RECONCILE_DAILY', label: 'Sipariş, Son 90 Gün' },
+  { type: 'RETURN_LIFECYCLE', label: 'Açık İadeler' }, { type: 'RETURN_RECONCILE_SHORT', label: 'İade, Son 24 Saat' }, { type: 'RETURN_RECONCILE_DAILY', label: 'İade, Son 90 Gün' },
+  { type: 'ORDER_INVOICE_RECONCILIATION', label: 'Fatura Durumu' }, { type: 'FINANCE', label: 'Hakediş ve Masraf' }, { type: 'REFERENCE_DATA', label: 'Kategori Listesi' }
+] as const
+export const cadenceLabel = (type: string) => [...cadenceRows, ...backgroundCadenceRows].find(row => row.type === type)?.label
 export const cadencePlatforms = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'] as const
 
-const steps = [60, 120, 180, 300, 480, 600, 900, 1200, 1800, 3600, 7200, 14_400, 21_600]
-export const secondsText = (seconds: number) => seconds % 3600 === 0 ? `${seconds / 3600} saat` : `${seconds / 60} dk`
+const steps = [60, 120, 180, 300, 480, 600, 900, 1200, 1500, 1800, 2700, 3600, 5400, 7200, 14_400, 21_600, 28_800, 43_200, 86_400, 172_800, 259_200]
+export const secondsText = (seconds: number) => seconds % 86_400 === 0 ? `${seconds / 86_400} gün`
+  : seconds >= 3600 && seconds % 1800 === 0 ? `${(seconds / 3600).toLocaleString('tr-TR')} saat` : `${(seconds / 60).toLocaleString('tr-TR')} dk`
 /** The intervals the marketplace allows for the read, the saved one among them. */
 export const cadenceChoices = (rule: CadenceRule, saved: number) =>
   [...new Set([...steps.filter(step => step >= rule.minimumSeconds && step <= rule.maximumSeconds), saved])].sort((left, right) => left - right)

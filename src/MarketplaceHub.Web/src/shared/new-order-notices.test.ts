@@ -460,10 +460,10 @@ describe('the result of a send in the bell', () => {
     expect(readNotificationHistory()[0]).toMatchObject({ kind: 'warning', title: 'Sahip Parolası Sıfırlandı' })
   })
 
-  // What the installation's administrator is told of the other workspaces ("platform:", InstallationRoomPolicy).
-  it('takes the notices about the other workspaces and the room for new ones', () => {
-    const rows = [['platform:orders:t1:20261229', 'ERROR', 'Kiracının Siparişleri Okunmuyor'], ['platform:room:DISK:20261229', 'WARNING', 'Yeni Kiracı Alımı Durdu']]
-    expect(syncNewOrderNotices(rows.map(([clientKey, severity, title]) => ({ ...told, clientKey, severity, title, href: '/admin', platformCode: null, storeName: null, payload: null })))).toBe(true)
-    expect(readNotificationHistory().map(notice => [notice.kind, notice.title, notice.href])).toEqual(expect.arrayContaining([['error', 'Kiracının Siparişleri Okunmuyor', '/admin'], ['warning', 'Yeni Kiracı Alımı Durdu', '/admin']]))
+  // What the installation's administrator is told of the other firms ("platform:") is the Admin Paneli's own (app/AdminNotices.tsx).
+  it('leaves the notices about the other firms to the Admin Paneli', () => {
+    const row = { ...told, clientKey: 'platform:orders:t1:20261229', severity: 'ERROR' as const, title: 'Siparişler Okunmuyor', href: '/admin?firma=t1', platformCode: null, storeName: null, payload: null }
+    expect(syncNewOrderNotices([row])).toBe(false)
+    expect(readNotificationHistory()).toEqual([])
   })
 })

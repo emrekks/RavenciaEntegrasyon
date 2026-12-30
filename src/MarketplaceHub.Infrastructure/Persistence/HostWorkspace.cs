@@ -18,6 +18,10 @@ public sealed class HostWorkspace(AppDbContext db)
     internal static Task<bool> IsHostAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
         db.BootstrapStates.AsNoTracking().AnyAsync(marker => marker.TenantId == tenantId && marker.Key == BootstrapKey, cancellationToken);
 
+    // Whether it is known to be another firm's workspace; without the marker nobody's is.
+    internal static async Task<bool> IsAnotherAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
+        await FindAsync(db, cancellationToken) is { } host && host != tenantId;
+
     // Which workspace it is, for the platform's own lists, whichever workspace asks; null without the marker.
     internal static Task<Guid?> FindAsync(AppDbContext db, CancellationToken cancellationToken) =>
         db.BootstrapStates.AcrossTenants("BootstrapState@HostWorkspace.FindAsync").AsNoTracking().Where(marker => marker.Key == BootstrapKey).Select(marker => (Guid?)marker.TenantId).SingleOrDefaultAsync(cancellationToken);

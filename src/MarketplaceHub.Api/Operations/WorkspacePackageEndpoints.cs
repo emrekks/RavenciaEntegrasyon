@@ -65,7 +65,7 @@ public static class WorkspacePackageEndpoints
         WorkspacePackageOutcome.Stale => ApiProblems.Of(null, "PLATFORM_PACKAGE_STALE", "Paket başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412),
         WorkspacePackageOutcome.NameTaken => ApiProblems.Of(null, "PLATFORM_PACKAGE_NAME_TAKEN", "Bu adla bir paket var; başka bir ad yazın.", 409),
         WorkspacePackageOutcome.Host => ApiProblems.Of(null, "PLATFORM_TENANT_WITHOUT_PACKAGE", "Kendi çalışma alanınız pakete bağlı değildir.", 409),
-        _ => ApiProblems.Of(null, "PLATFORM_PACKAGE_NOT_FOUND", "Paket ya da kiracı bulunamadı.", 404)
+        _ => ApiProblems.Of(null, "PLATFORM_PACKAGE_NOT_FOUND", "Paket ya da firma bulunamadı.", 404)
     };
 
     private static IResult Invalid(string message) => ApiProblems.Of(null, "INVALID_REQUEST", message, 400);

@@ -446,6 +446,9 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         // One read for every key the planned jobs would take (any status: a key in use is the job, ReuseAnyWithKey).
         var takenKeys = await TakenDedupKeysAsync(plannedPolicies.SelectMany(planned => planned.Jobs.Select(job => (planned.Policy.TenantId, planned.JobType, job.Dedup))), cancellationToken);
         var reservedReferenceTenants = new HashSet<Guid>();
+        var host = plannedPolicies.Count > 0 ? await HostWorkspace.FindAsync(db, cancellationToken) : null;
+        void Queue(PlannedPolicy planned, string dedup, string payloadJson) => JobEnqueuer.Add(db, NewJobRequest(planned.Policy.TenantId, planned.Connection.Id, planned.JobType, dedup, payloadJson,
+            StartAt(now, atStartup, timing, planned.Connection.Id, planned.JobType), $"scheduler-{Guid.NewGuid():N}", otherWorkspace: host is not null && planned.Policy.TenantId != host));
         foreach (var planned in plannedPolicies)
         {
             // The jobs added during this pass are not visible to the AsNoTracking
@@ -467,9 +470,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
                 var open = planned.Jobs.Where(job => !takenKeys.Contains((planned.Policy.TenantId, planned.JobType, job.Dedup))).ToList();
                 if (open.Count > 0)
                 {
-                    JobEnqueuer.Add(db,
-                        NewJobRequest(planned.Policy.TenantId, planned.Connection.Id, planned.JobType, open[0].Dedup, open[0].PayloadJson,
-                            StartAt(now, atStartup, timing, planned.Connection.Id, planned.JobType), $"scheduler-{Guid.NewGuid():N}"));
+                    Queue(planned, open[0].Dedup, open[0].PayloadJson);
                     added++;
                     reservedReferenceTenants.Add(planned.Policy.TenantId);
                     reservedExecutionGroups.Add(planned.ReservationKey);
@@ -481,7 +482,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             foreach (var (dedup, payloadJson) in planned.Jobs)
             {
                 if (takenKeys.Contains((planned.Policy.TenantId, planned.JobType, dedup))) continue;
-                JobEnqueuer.Add(db, NewJobRequest(planned.Policy.TenantId, planned.Connection.Id, planned.JobType, dedup, payloadJson, StartAt(now, atStartup, timing, planned.Connection.Id, planned.JobType), $"scheduler-{Guid.NewGuid():N}"));
+                Queue(planned, dedup, payloadJson);
                 queuedCount++;
             }
             if (queuedCount == 0) continue;
@@ -921,7 +922,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
         var job = NewJob(tenantId, connectionId, definition.JobType, $"{manualPrefix}:{Guid.CreateVersion7():N}", definition.PayloadJson, now, correlationId);
         job.TriggerType = "user";
-        job.Priority = JobPriorityPolicy.For(definition.JobType, userInitiated: true);
+        job.Priority = JobPriorityPolicy.ForRead(definition.JobType, await HostWorkspace.IsAnotherAsync(db, tenantId, cancellationToken), userInitiated: true);
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(job.Id);
@@ -983,11 +984,9 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     }
 
     // A scheduler job: the type's background priority, the trigger left for AppDbContext to set from the type.
-    private static IntegrationJobRequest NewJobRequest(Guid tenantId, Guid? connectionId, string type, string dedup, string payload, DateTimeOffset availableAt, string correlationId) =>
-        new(tenantId, connectionId, type, payload, dedup, correlationId, availableAt) { Priority = Priority(type) };
+    private static IntegrationJobRequest NewJobRequest(Guid tenantId, Guid? connectionId, string type, string dedup, string payload, DateTimeOffset availableAt, string correlationId, bool otherWorkspace = false) =>
+        new(tenantId, connectionId, type, payload, dedup, correlationId, availableAt) { Priority = JobPriorityPolicy.ForRead(type, otherWorkspace) };
 
     private static IntegrationJob NewJob(Guid tenantId, Guid? connectionId, string type, string dedup, string payload, DateTimeOffset availableAt, string correlationId) =>
         IntegrationJobFactory.New(NewJobRequest(tenantId, connectionId, type, dedup, payload, availableAt, correlationId));
-
-    private static int Priority(string type) => JobPriorityPolicy.For(type, userInitiated: false);
 }

@@ -253,7 +253,7 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
 Bir çalışma alanının (kiracı) verisi zarar gördüyse öteki firmalar çalışırken yalnız onunki yedekten geri yazılır (`deploy/backup/extract-tenant.sh`). Kurulumun kendi çalışma alanında kullanılamaz, onun yolu bölüm 3'tür. Sunucuda çalışır ve canlıya yazar:
 `apply` ve `files` adımları sahibin onayıyla çalıştırılır.
 
-1. **Firmayı kapat:** Admin Paneli › Kiracılar › Yönet. Kapalı değilse yazma adımları reddeder.
+1. **Firmayı kapat:** Admin Paneli › Firmalar › Yönet. Kapalı değilse yazma adımları reddeder.
 2. **Yeni bir yedek al** (`sudo bash deploy/scripts/daily-backup.sh`; şimdiki hale dönmenin tek yolu), sonra zarardan önceki seti yan veritabanına aç. Set, çalışan sürümün şemasına yükseltilir; dışarı çıkışı olmayan bir ağda durur, API ve Worker açılmaz:
    ```bash
    sudo bash deploy/backup/restore-drill.sh --keep-open <set> "$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1))" deploy/secrets

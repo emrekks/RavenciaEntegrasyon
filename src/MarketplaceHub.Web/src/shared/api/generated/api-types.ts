@@ -38,6 +38,23 @@ export type AddedBody = {
   invitationCode?: null | string
 }
 
+export type AdminNoticeView = {
+  key: string
+  group: string
+  severity: string
+  title: string
+  message: string
+  href?: null | string
+  actionLabel?: null | string
+  platformCode?: null | string
+  firmId?: null | string
+  firmName?: null | string
+  createdAt: string
+  readAt?: null | string
+  inBell: boolean
+  over: boolean
+}
+
 export type AdReportStoreView = {
   connectionId: string
   storeName: string
@@ -2798,6 +2815,7 @@ export type OffsiteBackupSettingsView = {
   nextRunAt?: null | string
   remoteCopies?: null | number
   mediaLastError?: null | string
+  lastDeltaAt?: null | string
   updatedAt?: null | string
   version: number
 }
@@ -8944,6 +8962,17 @@ export interface ApiOperations {
     response: PlatformContactView
     errorStatus: 400 | 401 | 403 | 429 | 500
   }
+  getPlatformNotifications: {
+    method: "GET"
+    path: "/api/v1/platform/notifications"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: AdminNoticeView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
   getPlatformPackages: {
     method: "GET"
     path: "/api/v1/platform/packages"
@@ -12138,6 +12167,54 @@ export interface ApiOperations {
     body: never
     status: 200
     response: ShopifyOrderCsvImportResult
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postPlatformNotificationsDismiss: {
+    method: "POST"
+    path: "/api/v1/platform/notifications/dismiss"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PanelNotificationSelection
+    status: 200
+    response: NotificationsUpdatedView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postPlatformNotificationsRead: {
+    method: "POST"
+    path: "/api/v1/platform/notifications/read"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PanelNotificationSelection
+    status: 200
+    response: NotificationsUpdatedView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postPlatformNotificationsUnread: {
+    method: "POST"
+    path: "/api/v1/platform/notifications/unread"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PanelNotificationSelection
+    status: 200
+    response: NotificationsUpdatedView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   postPlatformTenants: {

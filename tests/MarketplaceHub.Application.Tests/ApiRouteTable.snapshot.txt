@@ -269,6 +269,10 @@ POST   /api/v1/orders/{id:guid}/packages | gate=Operations | sameOrigin=no | ano
 PUT    /api/v1/orders/{id:guid}/shopify-status | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/platform/contact/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
 PUT    /api/v1/platform/contact/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+GET    /api/v1/platform/notifications/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
+POST   /api/v1/platform/notifications/dismiss | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/notifications/read | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
+POST   /api/v1/platform/notifications/unread | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/packages | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED
 PUT    /api/v1/platform/packages/{id:guid} | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | ownerIfMatch=403 PERMISSION_DENIED
 GET    /api/v1/platform/tenants/ | gate=Platform | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=403 PERMISSION_DENIED | cross=403 PERMISSION_DENIED

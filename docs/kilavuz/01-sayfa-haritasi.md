@@ -24,8 +24,8 @@ Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve *
 | **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
 | **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Paketim (kurulumun kendi çalışma alanında yok), Veri, Yapay Zekâ (yalnız onda), Kargo Ayarları, Görünüm. | 7 |
 
-Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kiracıların listesi, Yönet penceresi ve Yeni Kiracı
-(`features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
+Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kendi menüsü, zili ve rengiyle Firmalar, Paketler (`/admin/paketler`), Sunucu (`/admin/sunucu`) ve
+Bildirimler (`/admin/bildirimler`; `app/admin-panel.ts`, `features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
 
 Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
 **Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). iOS uygulamasında Google izin sayfası açılamadığından bu düğmenin yerinde "Bu adım bilgisayardaki tarayıcıdan yapılır." yazar. Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
@@ -85,7 +85,7 @@ _Son doğrulama: 28 Aralık 2026._
   (`visual-theme.ts` › `readVisualThemePreference`). Giriş ekranı da bu tercihi okur.
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
-- **Zil** (bildirim geçmişi): 7.4.
+- **Zil** (bildirim geçmişi): 7.4. Kurulumun yöneticisinde solunda, Admin Paneli'nde acil bildirim varken kırmızı bir kalkan durur (7.5).
 - **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Yalnız kurulumun kendi
   çalışma alanında vardır: başka bir firmada simge çıkmaz, notları sunucu da vermez (sahip kararı, 30 Ara 2026; `ReleaseNotesEndpoints.cs` › `MapReleaseNotesEndpoints`). Bir sürüm,
   aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye

@@ -9,7 +9,7 @@ import { platformDisplayName } from '../../shared/platform-names'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import { SettingsCallout, SettingsError } from '../settings/settings-ui'
-import { cadenceChoices, cadencePlatforms, cadenceRows, fullStockChoices, limitRows, secondsText, type CadenceRule, type LimitKey, type Package } from './platform-packages'
+import { backgroundCadenceRows, cadenceChoices, cadenceLabel, cadencePlatforms, cadenceRows, fullStockChoices, limitRows, secondsText, type CadenceRule, type LimitKey, type Package } from './platform-packages'
 
 type Props = { item: Package; rules: CadenceRule[]; onClose: () => void; onDone: (notice: SettingsNoticeState) => void }
 
@@ -26,6 +26,15 @@ export function PackageWindow({ item, rules, onClose, onDone }: Props) {
   const now = (platform: string, type: string) => cadences.find(entry => entry.platformCode === platform && entry.resourceType === type)?.seconds
   const changed = cadences.filter(entry => entry.seconds !== saved(entry.platformCode, entry.resourceType))
   const change = (platform: string, type: string, seconds: number) => setCadences(current => current.map(entry => entry.platformCode === platform && entry.resourceType === type ? { ...entry, seconds } : entry))
+
+  const paceRow = (row: { type: string; label: string }) => <tr key={row.type}><th scope="row">{row.label}</th>{cadencePlatforms.map(platform => {
+    const rule = rules.find(entry => entry.platformCode === platform && entry.resourceType === row.type)
+    const value = now(platform, row.type)
+    return <td key={platform} data-label={platformDisplayName(platform)}>{rule && value !== undefined
+      ? <PanelSelect ariaLabel={`${platformDisplayName(platform)}, ${row.label}`} width={90} value={String(value)} options={cadenceChoices(rule, value).map(seconds => ({ value: String(seconds), label: secondsText(seconds) }))}
+        onChange={next => change(platform, row.type, Number(next))} />
+      : <span className="ss-faint">Okunmaz</span>}</td>
+  })}</tr>
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -54,14 +63,8 @@ export function PackageWindow({ item, rules, onClose, onDone }: Props) {
       <div className="pt-cadences">
         <table>
           <thead><tr><th scope="col" aria-label="Okuma" />{cadencePlatforms.map(platform => <th key={platform} scope="col"><span><PlatformSquareMark code={platform} size="sm" />{platformDisplayName(platform)}</span></th>)}</tr></thead>
-          <tbody>{cadenceRows.map(row => <tr key={row.type}><th scope="row">{row.label}</th>{cadencePlatforms.map(platform => {
-            const rule = rules.find(entry => entry.platformCode === platform && entry.resourceType === row.type)
-            const value = now(platform, row.type)
-            return <td key={platform} data-label={platformDisplayName(platform)}>{rule && value !== undefined
-              ? <PanelSelect ariaLabel={`${platformDisplayName(platform)}, ${row.label}`} width={90} value={String(value)} options={cadenceChoices(rule, value).map(seconds => ({ value: String(seconds), label: secondsText(seconds) }))}
-                onChange={next => change(platform, row.type, Number(next))} />
-              : <span className="ss-faint">Okunmaz</span>}</td>
-          })}</tr>)}</tbody>
+          <tbody>{cadenceRows.map(paceRow)}</tbody>
+          <tbody><tr><th scope="rowgroup" colSpan={cadencePlatforms.length + 1}>Yedek Kontroller ve Listeler</th></tr>{backgroundCadenceRows.map(paceRow)}</tbody>
         </table>
       </div>
       <div className="ss-fld pt-package-name"><small>Stok ve Fiyat Kontrolü
@@ -71,7 +74,7 @@ export function PackageWindow({ item, rules, onClose, onDone }: Props) {
         const rule = rules.find(candidate => candidate.platformCode === entry.platformCode && candidate.resourceType === entry.resourceType)
         const cost = rule?.requestsPerRun ? Math.max(1, Math.round(rule.requestsPerRun * 60 / entry.seconds)) : null
         return <span key={`${entry.platformCode}-${entry.resourceType}`} className="pt-cost">
-          <b>{platformDisplayName(entry.platformCode)}, {cadenceRows.find(row => row.type === entry.resourceType)?.label}:</b> {secondsText(saved(entry.platformCode, entry.resourceType) ?? 0)} yerine {secondsText(entry.seconds)}.
+          <b>{platformDisplayName(entry.platformCode)}, {cadenceLabel(entry.resourceType)}:</b> {secondsText(saved(entry.platformCode, entry.resourceType) ?? 0)} yerine {secondsText(entry.seconds)}.
           {cost !== null && rule?.requestsPerMinute ? ` Mağaza başına dakikada yaklaşık ${cost.toLocaleString('tr-TR')} istek; pazaryerinin sınırı ${rule.requestsPerMinute.toLocaleString('tr-TR')}.` : ''}</span>
       })}</SettingsCallout>}
       <SettingsError>{error}</SettingsError>

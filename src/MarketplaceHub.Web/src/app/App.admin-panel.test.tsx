@@ -1,0 +1,177 @@
+import { act } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byText, cleanup, click, flush, render, until, waitFor } from '../test/render'
+import { scopedStorageKey } from '../shared/storage-scope'
+import { undoOfferMs } from './hooks/useUndoOffer'
+import { App } from './App'
+import './AdminNotices'
+import '../features/platform/PlatformPage'
+import '../features/settings/SystemSettingsPage'
+
+// The Admin Paneli (owner, 30 Dec 2026): a menu, a bell and a colour of its own under /admin; the own panel shows a red shield while
+// something urgent is unread there.
+vi.mock('../features/dashboard/DashboardPage', () => ({ DashboardPage: () => <h1>Genel bakış ekranı</h1> }))
+vi.mock('./hooks/useOperationsRealtime', () => ({ useOperationsRealtime: () => undefined }))
+
+const today = new Date().toISOString()
+const notice = (key: string, group: string, severity: string, title: string, more = {}) => ({
+  key, group, severity, title, message: `${title} metni`, firmName: group === 'FIRM' ? 'Ada Moda' : null, platformCode: null, href: null, actionLabel: null, createdAt: today, readAt: null as string | null, inBell: true, over: false, ...more })
+const rows = () => [
+  notice('platform:orders:t1', 'FIRM', 'ERROR', 'Siparişler Okunmuyor', { href: '/admin?firma=t1', actionLabel: 'Firmayı Aç' }),
+  notice('platform:room:DISK', 'SERVER', 'WARNING', 'Sunucu Doluyor'),
+  notice('platform:first-login:t1', 'FIRM', 'INFO', 'Firma Sahibi İlk Kez Girdi', { readAt: today }),
+  notice('platform:offsite', 'SERVER', 'ERROR', 'Yedek Alınamadı', { readAt: today, inBell: false, over: true })
+]
+const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', workspaceName: 'Ravencia Moda' }
+const server = { me: {} as object, notices: rows(), refused: false, sent: [] as Array<{ path: string; keys: string[] }>, asked: 0 }
+const answer = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  Object.assign(server, { me: { ...me, platformAdministrator: true, twoFactorEnabled: true }, notices: rows(), refused: false, sent: [], asked: 0 })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const path = url.replace('/api/v1', '')
+    if (path === '/auth/me') return answer(server.me)
+    if (path === '/auth/csrf') return answer({ token: 'csrf' })
+    if (path === '/platform/notifications') { server.asked += 1; return server.refused ? answer({ code: 'MFA_ENROLLMENT_REQUIRED', message: 'Olmaz.' }, 403) : answer(server.notices) }
+    if (path.startsWith('/platform/notifications/')) {
+      const what = path.split('/').at(-1)!
+      const { clientKeys } = JSON.parse(String(init?.body)) as { clientKeys: string[] }
+      server.sent.push({ path: what, keys: clientKeys })
+      server.notices = server.notices.map(row => !clientKeys.includes(row.key) ? row : what === 'dismiss' ? { ...row, inBell: false } : { ...row, readAt: what === 'read' ? today : null })
+      return answer(null, 204)
+    }
+    if (path === '/auth/sessions') return answer([])
+    if (path === '/settings/appearance') return answer({ settings: {}, version: 1 })
+    if (path === '/platform/tenants') return answer({ total: 3, open: 3, closed: 0, failing: 0, openingEnabled: true, deletionEnabled: true, items: [], room: { full: false, measures: [] } })
+    return answer({ metrics: {}, items: [], totalCount: 0 })
+  }))
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); document.documentElement.removeAttribute('style') })
+
+async function open(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const { host } = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></QueryClientProvider>)
+  await until(() => host.querySelector('main h1') && host.querySelector('aside nav a'), 'the panel')
+  return host
+}
+const menu = (host: HTMLElement) => [...host.querySelectorAll('aside a .nav-label')].map(item => item.textContent)
+const colour = () => document.documentElement.style.getPropertyValue('--rv-color-primary')
+const panel = () => document.querySelector<HTMLElement>('.rv-notification-panel')!
+const titles = () => [...panel().querySelectorAll('.rv-notification-title')].map(item => item.textContent)
+async function openBell(host: HTMLElement) {
+  await until(() => host.querySelector('.rv-topbar-notification-count'), 'the count on the bell')
+  click(host.querySelector<HTMLElement>('.rv-topbar-notification-trigger[aria-label^="Bildirim"]')!)
+  await until(() => panel(), 'the bell')
+}
+
+describe('the Admin Paneli', () => {
+  it('has a menu, a name and a colour of its own, and gives the own ones back on the way out', async () => {
+    const host = await open('/admin')
+    await until(() => host.querySelector('aside a[href="/admin"] .nav-count')?.textContent?.startsWith('3'), 'the number of firms')
+    expect(menu(host)).toEqual(['Firmalar', 'Paketler', 'Sunucu', 'Kendi Panelime Dön'])
+    expect(host.querySelector('.sidebar-brand-home')?.textContent).toBe('Admin Paneli')
+    expect(host.querySelector('.rv-topbar-alarm')).toBeNull()
+    const blue = colour()
+    click(byText(host, 'aside a', 'Kendi Panelime Dön'))
+    await until(() => host.querySelector('main h1')?.textContent === 'Genel bakış ekranı', 'the own panel')
+    expect(menu(host)).toEqual(expect.arrayContaining(['Siparişler', 'Admin Paneli', 'Sistem Ayarları']))
+    expect(colour()).not.toBe(blue)
+  })
+
+  it('keeps its colour when it is opened from Sistem Ayarları, whose Görünüm puts the own colours back as it closes', async () => {
+    const blue = await open('/admin').then(colour)
+    cleanup()
+    const host = await open('/settings?tab=read')
+    await until(() => host.querySelector('.ss-pv'), 'Görünüm')
+    expect(colour()).not.toBe(blue)
+    click(host.querySelector<HTMLElement>('aside a[href="/admin"]')!)
+    await until(() => host.querySelector('.is-admin .pt-page'), 'the Admin Paneli')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(colour()).toBe(blue)
+  })
+
+  it('says how to get in while the authenticator is off', async () => {
+    Object.assign(server, { me: { ...me, platformAdministrator: true, twoFactorEnabled: false }, refused: true })
+    const host = await open('/admin/bildirimler')
+    const link = await waitFor(() => host.querySelector<HTMLAnchorElement>('main a[href="/settings?tab=auth"]'))
+    expect(link.textContent).toBe('Authenticator kurun')
+  })
+
+  it('counts and shows only its own notices in the bell, and keeps the marks at the server', async () => {
+    localStorage.setItem(scopedStorageKey('ravencia.notifications') ?? 'ravencia.notifications', '[]')
+    const host = await open('/admin')
+    await openBell(host)
+    expect(host.querySelector('.rv-topbar-notification-count')?.textContent).toBe('2')
+    expect(titles()).toEqual(['Siparişler Okunmuyor', 'Sunucu Doluyor', 'Firma Sahibi İlk Kez Girdi'])
+    click(byText(panel(), '[role="tab"]', 'Sunucu'))
+    expect(titles()).toEqual(['Sunucu Doluyor'])
+    click(byText(panel(), '[role="tab"]', 'Firmalar'))
+    click(panel().querySelector<HTMLElement>('.rv-notification-open')!)
+    expect(byText(panel(), '.rv-notification-foot button', 'Firmayı Aç')).toBeTruthy()
+    await until(() => server.sent.length === 1, 'the mark')
+    expect(server.sent[0]).toEqual({ path: 'read', keys: ['platform:orders:t1'] })
+    click(byText(panel(), '[role="tab"]', 'Tümü'))
+    click(panel().querySelector<HTMLElement>('[aria-label="Hepsini Okundu Yap"]')!)
+    await until(() => server.sent.length === 2, 'the second mark')
+    expect(server.sent[1]).toEqual({ path: 'read', keys: ['platform:room:DISK'] })
+    click(byText(panel(), 'button', 'Geri Al'))
+    await until(() => server.sent.length === 3, 'the mark taken back')
+    expect(server.sent[2]).toEqual({ path: 'unread', keys: ['platform:room:DISK'] })
+  })
+
+  it('takes a notice out of the bell once Geri Al is no longer offered', async () => {
+    const host = await open('/admin')
+    await openBell(host)
+    const remove = () => { click(panel().querySelector<HTMLElement>('.rv-notification-open')!); click(byText(panel(), 'button', 'Kaldır')) }
+    remove()
+    expect(titles()).not.toContain('Siparişler Okunmuyor')
+    click(byText(panel(), 'button', 'Geri Al'))
+    expect(titles()).toContain('Siparişler Okunmuyor')
+    await flush()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    click(byText(panel(), 'button', 'Kaldır'))
+    expect(server.sent.some(({ path }) => path === 'dismiss')).toBe(false)
+    act(() => { vi.advanceTimersByTime(undoOfferMs + 10) })
+    vi.useRealTimers()
+    await until(() => server.sent.some(({ path }) => path === 'dismiss'), 'the notice taken out')
+    expect(server.sent.at(-1)).toEqual({ path: 'dismiss', keys: ['platform:orders:t1'] })
+    expect(titles()).not.toContain('Siparişler Okunmuyor')
+  })
+
+  it('lists the whole week on Bildirimler, the ones taken out of the bell and over too', async () => {
+    const host = await open('/admin/bildirimler')
+    const list = await waitFor(() => host.querySelector('.ad-notices .rv-notification-day'))
+    expect(list.querySelectorAll('.rv-notification-open')).toHaveLength(4)
+    click([...host.querySelectorAll<HTMLElement>('.rv-notification-open')].at(-1)!)
+    expect(host.querySelector('.rv-notification-detail .is-success')?.textContent).toBe('Düzeldi')
+    click(byText(host, 'button', 'Hepsini Okundu Yap'))
+    await until(() => server.sent.length === 1, 'the mark')
+    expect(server.sent[0].keys).toHaveLength(2)
+    expect(byText<HTMLButtonElement>(host, 'button', 'Hepsini Okundu Yap').disabled).toBe(true)
+  })
+})
+
+describe('the own panel of the installation\'s administrator', () => {
+  it('shows a red shield with the unread problems, and none of them in its own bell', async () => {
+    const host = await open('/dashboard')
+    const shield = await waitFor(() => host.querySelector<HTMLAnchorElement>('.rv-topbar-alarm'))
+    expect([shield.getAttribute('href'), shield.textContent]).toEqual(['/admin/bildirimler', '1'])
+    expect(host.querySelector('aside a[href="/admin"] .nav-count')?.textContent).toMatch(/^1/)
+    expect(host.querySelector('[aria-label^="Bildirim"] .rv-topbar-notification-count')).toBeNull()
+  })
+
+  it.each([
+    ['nothing urgent is unread', () => { server.notices = rows().map(row => ({ ...row, readAt: today })) }, 1],
+    ['the person is no administrator of the installation', () => { server.me = me }, 0],
+    ['the authenticator is off', () => { server.me = { ...me, platformAdministrator: true, twoFactorEnabled: false } }, 0],
+    ['the server refuses the list', () => { server.refused = true }, 1]
+  ])('has no shield while %s', async (_, set, asked) => {
+    set()
+    const host = await open('/dashboard')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(host.querySelector('.rv-topbar-alarm')).toBeNull()
+    expect(server.asked).toBe(asked)
+  })
+})

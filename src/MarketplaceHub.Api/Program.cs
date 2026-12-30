@@ -214,6 +214,7 @@ app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
+app.MapPlatformNotificationEndpoints();
 app.MapWorkspacePackageEndpoints();
 app.MapPlatformContactEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");

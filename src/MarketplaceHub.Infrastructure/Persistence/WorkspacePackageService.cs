@@ -176,8 +176,8 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
             ("Aynı Anda Panel İsteği", limits.PanelRequests, 4, 64), ("Ekran Sorgusu Süresi", limits.QuerySeconds, 5, 120)])
             if (value < least || value > most) return $"{label} {least} ile {most} arasında olmalıdır.";
         // The last place is always left to orders, returns, stock and price, so one place would run no long job.
-        if (limits.Jobs is < 2 or > JobPool) return $"Aynı Anda Çalışan İş 2 ile {JobPool} arasında olmalıdır; kiracıların bütün payı {JobPool}.";
-        return limits.CatalogRequests is < 1 or > CatalogRequestPool ? $"Hepsiburada Katalog İsteği dakikada 1 ile {CatalogRequestPool} arasında olmalıdır; kiracıların bütün payı {CatalogRequestPool}." : null;
+        if (limits.Jobs is < 2 or > JobPool) return $"Aynı Anda Çalışan İş 2 ile {JobPool} arasında olmalıdır; firmaların bütün payı {JobPool}.";
+        return limits.CatalogRequests is < 1 or > CatalogRequestPool ? $"Hepsiburada Katalog İsteği dakikada 1 ile {CatalogRequestPool} arasında olmalıdır; firmaların bütün payı {CatalogRequestPool}." : null;
     }
 
     // Each interval must lie within what the marketplace allows.

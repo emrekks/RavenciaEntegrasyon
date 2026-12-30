@@ -2347,9 +2347,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var oldest = await QueueHealthService.OldestRunnableAvailableAtAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+            var oldest = await QueueHealthService.OldestRunnableAvailableAtAsync(db, (_, _) => MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.OrderReads, DateTimeOffset.UtcNow, CancellationToken.None);
 
-            Assert.Equal(runnable.AvailableAt, oldest);
+            Assert.Equal(runnable.AvailableAt, oldest.Free);
         }
         finally
         {

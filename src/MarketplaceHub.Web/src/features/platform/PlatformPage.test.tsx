@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
@@ -15,6 +15,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
   const hubApi = async (path: string, init?: RequestInit) => {
     if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); if (server.answer instanceof Error) throw server.answer; return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
+    if (path === '/settings/offsite-backup') return server.backup
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items: items.map(item => ({ ...item })),
       room: { full: server.disk > 70, measures: [{ code: 'DISK', value: server.disk, limit: 70, over: server.disk > 70 }, { code: 'BACKUP', value: null, limit: 70, over: false }, { code: 'QUEUE', value: 0.1, limit: 5, over: false }] } }
@@ -33,11 +34,12 @@ vi.mock('../../shared/api/client', async importOriginal => {
 import { ApiRequestError } from '../../shared/api'
 import { byText, cleanup, click, render, type, waitFor } from '../../test/render'
 import { PlatformPage } from './PlatformPage'
+import { cadenceLabel, secondsText } from './platform-packages'
 import { isShortName, shortNameFrom } from './platform-tenants'
 
-function open() {
+function open(path = '/admin') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={client}><MemoryRouter><main><PlatformPage /></main></MemoryRouter></QueryClientProvider>).host
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><main><PlatformPage /></main></MemoryRouter></QueryClientProvider>).host
 }
 const manage = async (host: HTMLElement, name: string) => click(await waitFor(() => host.querySelector(`[aria-label="${name} çalışma alanını yönet"]`)))
 const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent === text)
@@ -57,16 +59,35 @@ it('lists the workspaces and says why one is in trouble', async () => {
 })
 
 it('shows how full the server is and stops new workspaces past a limit', async () => {
-  let host = open()
+  let host = open('/admin/sunucu')
   await waitFor(() => host.querySelector('.pt-room'))
   expect([...host.querySelectorAll('.pt-room dd')].map(item => item.textContent)).toEqual(['%41,3en çok %70', 'Okunamadıen çok %70', '0,1 snen çok 5 sn'])
-  expect(button('Yeni Kiracı')?.disabled).toBe(false)
+  expect(button('Yeni Firma')).toBeUndefined()
+  cleanup()
+  host = open()
+  await waitFor(() => host.querySelector('.pt-cards'))
+  expect(button('Yeni Firma')?.disabled).toBe(false)
   cleanup()
   server.disk = 71.5
   host = open()
   await waitFor(() => host.querySelector('.pt-full'))
   expect(host.querySelector('.pt-full')?.textContent).toContain('Sınırı aşan: Sunucu Diski %71,5.')
-  expect(button('Yeni Kiracı')?.disabled).toBe(true)
+  expect(button('Yeni Firma')?.disabled).toBe(true)
+})
+
+it('says when the last copies went to Drive, and what is wrong with them', async () => {
+  const copy = { enabled: true, connected: true, authorizationInvalid: false, lastSuccessAt: '2026-12-30T00:12:00+03:00', lastDeltaAt: '2026-12-30T09:25:00+03:00', nextRunAt: '2026-12-31T00:05:00+03:00', consecutiveFailures: 0, lastError: null }
+  server.backup = copy
+  const host = open('/admin/sunucu')
+  await waitFor(() => host.querySelector('.pt-backups')?.textContent?.includes('30.12.2026 00:12'))
+  expect(host.querySelector('.pt-backups')!.textContent).toContain('30.12.2026 09:25')
+  expect(host.querySelector('.pt-backups .is-bad')).toBeNull()
+  expect([...host.querySelectorAll('.pt-backups a')].map(item => item.getAttribute('href'))).toEqual(['/settings?tab=offsite', '/settings?tab=alerts'])
+})
+
+it('opens the firm a notice leads to', async () => {
+  open('/admin?firma=t1')
+  expect((await waitFor(() => document.querySelector('.pt-parts'))).textContent).toContain('Ada n11')
 })
 
 it('closes a workspace only with a reason, the password and a code, and asks for a fresh code after a refusal', async () => {
@@ -172,7 +193,7 @@ it('takes a lost authenticator off its owner with a reason, the password and a c
 
 it('opens a workspace with a short name made from the company, and shows the owner password once', async () => {
   const host = open()
-  click(await waitFor(() => byText(host, 'button', 'Yeni Kiracı')))
+  click(await waitFor(() => byText(host, 'button', 'Yeni Firma')))
   type(field('Firma Adı'), 'Çınar Örme')
   expect(field('Kısa Ad').value).toBe('cinar-orme')
   type(field('Sahibinin Adı'), 'Ali Çınar'); type(field('Sahibinin E-postası'), 'ali@example.invalid'); type(field('Neden'), 'Anlaşma'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
@@ -188,17 +209,17 @@ it('tells the code of an owner invitation once it is sent and in the workspace\'
   await waitFor(() => document.querySelector('.pt-parts')?.textContent?.includes('Davet Kodu: K7MP-3XQA'))
   cleanup()
   const again = open()
-  click(await waitFor(() => byText(again, 'button', 'Yeni Kiracı')))
+  click(await waitFor(() => byText(again, 'button', 'Yeni Firma')))
   type(field('Firma Adı'), 'Çınar Örme'); type(field('Sahibinin Adı'), 'Ali Çınar'); type(field('Sahibinin E-postası'), 'ali@example.invalid'); type(field('Neden'), 'Anlaşma'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
   server.answer = { tenantId: 't9', temporaryPassword: null, invited: true, invitationCode: 'QRST-2345' }
   send('#pt-new')
   await waitFor(() => document.body.textContent?.includes('Davet kodu QRST-2345: kodu kişiye siz iletin.'))
 })
 
-it('keeps Yeni Kiracı off until the installation opens it, and asks for the authenticator when it is off', async () => {
+it('keeps Yeni Firma off until the installation opens it, and asks for the authenticator when it is off', async () => {
   server.openingEnabled = false
   const off = open()
-  expect(await waitFor(() => byText<HTMLButtonElement>(off, 'button', 'Yeni Kiracı'))).toHaveProperty('disabled', true)
+  expect(await waitFor(() => byText<HTMLButtonElement>(off, 'button', 'Yeni Firma'))).toHaveProperty('disabled', true)
   cleanup()
   server.refusal = 'MFA_ENROLLMENT_REQUIRED'
   const host = open()
@@ -213,8 +234,7 @@ it('makes short names the server takes', () => {
 })
 
 it('saves a package over the version it read, and says what a changed read pace costs', async () => {
-  const host = open()
-  click(await waitFor(() => [...host.querySelectorAll('button')].find(item => item.textContent?.startsWith('Paketler'))))
+  const host = open('/admin/paketler')
   click(await waitFor(() => host.querySelector('[aria-label="Küçük paketini düzenle"]')))
   type(field('Ürün'), '1500')
   click(document.querySelector<HTMLElement>('[aria-label="Trendyol, Yeni Siparişler: 2 dk"]')!)
@@ -223,6 +243,16 @@ it('saves a package over the version it read, and says what a changed read pace 
   send('#pt-package')
   await waitFor(() => server.sent.length > 0)
   expect(server.sent[0]).toMatchObject({ path: '/platform/packages/p1', version: '"v3"', body: { name: 'Küçük', limits: { products: 1500, stores: 2 }, fullStockFrequency: 'DAILY', cadences: [{ platformCode: 'TRENDYOL', seconds: 60 }, { platformCode: 'PTTAVM', seconds: 120 }] } })
+})
+
+it('sets the slower reads in the package window only, and writes days and half hours', async () => {
+  const host = open('/admin/paketler')
+  await waitFor(() => host.querySelector('[aria-label="Küçük paketini düzenle"]'))
+  expect(host.textContent).not.toContain('Hakediş ve Masraf')
+  click(host.querySelector<HTMLElement>('[aria-label="Küçük paketini düzenle"]')!)
+  expect((await waitFor(() => document.querySelector('.pt-cadences'))).textContent).toContain('Yedek Kontroller ve Listeler')
+  expect([60, 1500, 2700, 3600, 5400, 43_200, 86_400, 259_200].map(secondsText)).toEqual(['1 dk', '25 dk', '45 dk', '1 saat', '1,5 saat', '12 saat', '1 gün', '3 gün'])
+  expect(cadenceLabel('FINANCE')).toBe('Hakediş ve Masraf')
 })
 
 it('gives a workspace another package and keeps an emptied limit the package’s; the installation’s own has none', async () => {

@@ -5,14 +5,20 @@
   .pt-cards > div { display: grid; gap: 4px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .pt-cards dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; }
   .pt-cards dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
-  /* How full the server is: one quiet row under the counts. */
-  .pt-room { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-  .pt-room > div { min-width: 0; padding: 10px 16px; font-size: 13px; }
-  .pt-room > div + div { border-left: 1px solid var(--rv-color-border); }
-  .pt-room dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; }
-  .pt-room dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .pt-room small { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
-  .pt-room .is-bad dd { color: var(--rv-color-danger); }
+  /* Sunucu: how full it is as bars, and the last copies on Drive beside them. */
+  .pt-server { display: grid; grid-template-columns: 3fr 2fr; align-items: start; gap: 20px; }
+  .pt-box { margin: 0; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
+  .pt-box > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 6px 16px; }
+  .pt-box > div + div { border-top: 1px solid var(--rv-color-border); }
+  .pt-box dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pt-box .is-bad dd { color: var(--rv-color-danger); }
+  .pt-box small { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
+  .pt-room > div { display: grid; grid-template-columns: 160px minmax(60px, 1fr) 160px; }
+  .pt-room dd { display: grid; grid-template-columns: 1fr 88px; align-items: baseline; gap: 10px; text-align: right; }
+  .pt-room small { text-align: left; }
+  .pt-room i { height: 4px; overflow: hidden; background: var(--rv-color-surface-soft); border-radius: 4px; }
+  .pt-room u { display: block; height: 100%; background: var(--rv-color-muted); border-radius: 4px; }
+  .pt-room .is-bad u { background: var(--rv-color-danger); }
   .pt-full { margin-bottom: 16px; }
   .pt-cards .is-bad dd { color: var(--rv-color-danger); }
   /* Ayarlar › Paketim: the same cards with the limit beside the number and what it counts under it. */
@@ -37,14 +43,13 @@
   .pt-rows > div + div { border-top: 1px solid var(--rv-color-border); }
   .pt-rows > .pt-store { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .pt-rows > div > span { min-width: 0; overflow-wrap: anywhere; }
-  .pt-rows a.ss-btn { text-decoration: none; }
+  .pt-rows a.ss-btn, .pt-box a.ss-btn { text-decoration: none; }
   .pt-name { display: block; font-weight: 500; }
   .pt-sub { display: block; color: var(--rv-color-muted); font-size: 12px; }
   .pt-sub.is-bad { color: var(--rv-color-danger); }
   .pt-code { white-space: nowrap; user-select: all; }
   .pt-rows .pt-side { display: flex; align-items: center; gap: 12px; color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-  .pt-tabs { margin-bottom: 16px; }
   /* Paketler: two tables beside each other, a package a column; under each other where they no longer fit. */
   .pt-packages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
   .pt-package { container-type: inline-size; min-width: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; font-variant-numeric: tabular-nums; }
@@ -95,11 +100,9 @@
   .pt-uses .is-full b { color: var(--rv-color-danger); }
   .pt-reads { margin: 0; font-size: 12px; }
 
+  @media (max-width: 1100px) { .pt-server { grid-template-columns: minmax(0, 1fr); } }
+  /* An owner's buttons stand under the name, on a second line where one is too narrow. */
   @media (max-width: 900px) {
-    .pt-room { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .pt-room > div:nth-child(odd) { border-left: 0; }
-    .pt-room > div:nth-child(n + 3) { border-top: 1px solid var(--rv-color-border); }
-    /* An owner's buttons stand under the name, on a second line where one is too narrow. */
     .pt-rows > .pt-person { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
     .pt-rows > .pt-person > .pt-side { flex-wrap: wrap; grid-column: 2; gap: 6px 12px; }
   }
@@ -108,6 +111,9 @@
     .pt-state > button ~ span { flex-basis: 100%; }
     .pt-limits, .pt-rows > .pt-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pt-room > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding-block: 10px; }
+    .pt-room dd { display: flex; }
+    .pt-room i { grid-row: 2; grid-column: 1 / -1; }
     .pt-rows > div:not(.pt-count, .pt-uses) { grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; }
     .pt-rows > .pt-store:not(.pt-count) { grid-template-columns: 20px minmax(0, 1fr); }
     .pt-rows > div:not(.pt-count, .pt-uses) > :nth-child(3) { grid-column: 2; justify-self: start; }

@@ -66,7 +66,7 @@ public static class PlatformTenantEndpoints
 
     internal static IResult Answer(PlatformTenantChange outcome) => outcome switch
     {
-        PlatformTenantChange.NotFound => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Kiracı bulunamadı.", 404),
+        PlatformTenantChange.NotFound => ApiProblems.Of(null, "PLATFORM_TENANT_NOT_FOUND", "Firma bulunamadı.", 404),
         PlatformTenantChange.Own => ApiProblems.Of(null, "PLATFORM_TENANT_IS_OWN", "Kendi çalışma alanınız kapatılamaz.", 409),
         PlatformTenantChange.StillRunning => ApiProblems.Of(null, "PLATFORM_TENANT_STILL_RUNNING", "Kapatılırken başlamış bir gönderim henüz bitmedi; birkaç dakika sonra yeniden deneyin.", 409),
         PlatformTenantChange.BeingDeleted => ApiProblems.Of(null, "PLATFORM_TENANT_BEING_DELETED", "Bu çalışma alanı için kalıcı silme istendi ya da yapıldı.", 409),
