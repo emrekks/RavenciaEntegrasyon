@@ -399,6 +399,7 @@ internal sealed partial class OrderIngestionService
             .Where(x => x.MovementType == OrderInventoryStockPolicy.ShortfallMovementType)
             .GroupBy(x => x.SourceId)
             .ToDictionary(group => group.Key, group => group.Sum(x => x.QuantityDelta), StringComparer.Ordinal);
+        var openedWith = await OrdersInOpeningStock(tenantId, lines.Where(line => !stockBaselines.ContainsKey(line.Id.ToString("D"))).ToList(), itemsByVariant, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var outbox = new List<StockProjectionChange>();
         string? platformCode = null;
@@ -434,8 +435,11 @@ internal sealed partial class OrderIngestionService
                 // A line read for the first time takes its units from stock whatever its status, shipped and delivered
                 // included (owner decision, 30 Oct 2026). Only units a shipment of the time before order-time deduction
                 // already took (ORDER_SHIPPED rows) are its opening baseline; a line of a reset or a late match brings its
-                // own baseline (AdoptResetOrderLineStock, AdoptLateMatchedLineStock).
-                baselineQuantity = OrderInventoryStockPolicy.InitialBaselineQuantity(legacyShippedLedger.GetValueOrDefault(sourceId));
+                // own baseline (AdoptResetOrderLineStock, AdoptLateMatchedLineStock), and an order placed before an import
+                // opened the card with the marketplace's number is already missing from that number (OpeningStockOrderPolicy).
+                baselineQuantity = openedWith.Contains(line.Id)
+                    ? OrderInventoryStockPolicy.TargetCommittedQuantity(line.OrderedQuantity, line.CancelledQuantity, targetShipped)
+                    : OrderInventoryStockPolicy.InitialBaselineQuantity(legacyShippedLedger.GetValueOrDefault(sourceId));
                 stockBaselines[sourceId] = baselineQuantity;
                 StockMovementWriter.Record(db, tenantId, item.Id, baselineQuantity, BaselineSource(item.Id, sourceId, line.OrderId, modifiedAtByLine[line.Id], now));
             }
@@ -492,6 +496,32 @@ internal sealed partial class OrderIngestionService
         // Every connection selling the variant gets the new stock, not only the one that sold it; what an order lowers goes
         // ahead of every other decrease (JobPriorityPolicy.ForStockSend).
         await StockProjectionOutbox.EnqueueAsync(db, tenantId, [.. outbox.Select(change => change with { Sale = true })], now, cancellationToken);
+    }
+
+    // The lines projected for the first time whose order was placed before an import opened their stock card with the
+    // marketplace's own number (OpeningStockOrderPolicy).
+    private async Task<HashSet<Guid>> OrdersInOpeningStock(Guid tenantId, IReadOnlyCollection<OrderLine> lines, Dictionary<Guid, InventoryItem> itemsByVariant, CancellationToken cancellationToken)
+    {
+        var firstRead = lines.Where(line => itemsByVariant.ContainsKey(line.VariantId!.Value)).ToList();
+        if (firstRead.Count == 0) return [];
+        var itemIds = firstRead.Select(line => itemsByVariant[line.VariantId!.Value].Id).Distinct().ToArray();
+        string[] openings = [ProductActivityTypes.ImportOpening, MarketplaceStockImportPolicy.EmptyOpeningMovementType];
+        var openedAt = (await db.StockLedgerEntries.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId) && openings.Contains(x.MovementType) && x.SourceType == MarketplaceStockImportPolicy.SourceType)
+                .Select(x => new { x.InventoryItemId, x.OccurredAt })
+                .ToListAsync(cancellationToken))
+            .GroupBy(x => x.InventoryItemId).ToDictionary(group => group.Key, group => group.Min(x => x.OccurredAt));
+        if (openedAt.Count == 0) return [];
+        var orderIds = firstRead.Select(line => line.OrderId).Distinct().ToArray();
+        var orderedAt = db.Orders.Local.Where(x => x.TenantId == tenantId && orderIds.Contains(x.Id)).ToDictionary(x => x.Id, x => x.OrderedAt);
+        var unloaded = orderIds.Where(id => !orderedAt.ContainsKey(id)).ToArray();
+        if (unloaded.Length > 0)
+            foreach (var row in await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && unloaded.Contains(x.Id)).Select(x => new { x.Id, x.OrderedAt }).ToListAsync(cancellationToken))
+                orderedAt[row.Id] = row.OrderedAt;
+        return [.. firstRead
+            .Where(line => openedAt.TryGetValue(itemsByVariant[line.VariantId!.Value].Id, out var readAt)
+                && orderedAt.TryGetValue(line.OrderId, out var placedAt) && OpeningStockOrderPolicy.AlreadyInOpening(placedAt, readAt))
+            .Select(line => line.Id)];
     }
 
     // The units of an order line that stock could not give (positive) or that are no longer owed (negative). A marker, not

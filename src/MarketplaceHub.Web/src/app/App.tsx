@@ -56,6 +56,7 @@ import { BackgroundRunEndToast } from './BackgroundRunEndToast'
 import { NativeFailureToast } from './NativeFailureToast'
 import { followNotificationBell } from './notification-history-placement'
 import { RunningWorkButton } from './RunningWorkButton'
+import { useIsHostWorkspace } from '../features/host-workspace'
 import { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
 import { queryKeys } from '../shared/api/query-keys'
 import './bottom-nav.css'
@@ -96,6 +97,7 @@ const ShellPages = memo(function ShellPages({ me }: { me: Me }) {
 })
 
 function Shell({ me, held }: { me: Me; held: boolean }) {
+  const hostWorkspace = useIsHostWorkspace()
   const appearanceSettings = useAppearanceSettings()
   const queryClient = useQueryClient()
   // A notification that names only its connection gets the store name from the connections already loaded.
@@ -278,12 +280,12 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => installOverlayScrollLock(), [])
   useEffect(() => {
     // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
-    // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does.
-    const load = () => void NotificationPanel.preload().then(() => loadReleaseNotesWindow()).catch(() => undefined)
+    // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does. Another firm has no such button.
+    const load = () => void NotificationPanel.preload().then(() => hostWorkspace ? loadReleaseNotesWindow() : undefined).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
     const timer = window.setTimeout(load, 2000)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [hostWorkspace])
   // Placed before the browser paints: positioned after painting, the panel first showed at its default spot and jumped.
   // Written on the panel's style, not in state: a re-render per scroll event re-rendered the open page under it.
   useLayoutEffect(() => notificationsOpen ? followNotificationBell(() => notificationRef.current, () => notificationHistoryRef.current, 500) : undefined, [notificationsOpen])

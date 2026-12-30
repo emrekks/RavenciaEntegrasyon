@@ -24,8 +24,7 @@ public sealed record SessionStateView(string State);
 /// this workspace must have one before changing anything (server or workspace switch, TenantSecurityPolicy). WorkspaceName: the
 /// workspace of an active session, shown in the top bar.</summary>
 public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, string? WorkspaceName,
-    // Since when the workspace exists: a firm reads the release notes of later days alone.
-    DateTimeOffset? WorkspaceOpenedAt, bool TwoFactorEnabled, bool MfaRequired,
+    bool TwoFactorEnabled, bool MfaRequired,
     // Manages the installation: the panel shows Admin Paneli.
     bool PlatformAdministrator,
     // The installation's own workspace (HostWorkspace): the panel shows the server's backup, the size chart's design, the trials and the read pace controls.

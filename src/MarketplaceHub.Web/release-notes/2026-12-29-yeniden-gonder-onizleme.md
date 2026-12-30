@@ -1,7 +1,6 @@
 Kategori: Faturalar
 Tür: Düzeltme
 Başlık: Yeniden Gönderimde Önizleme Kendiliğinden Açılır
-Kime: Herkes
 
 Sağlayıcıda Fatura Yok, Yeniden Gönder onaylanınca faturanın önizlemesi hemen açılır.
 Fatura yine yalnız önizlemeyi onaylayınca gönderilir.

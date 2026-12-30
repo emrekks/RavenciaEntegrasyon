@@ -4,7 +4,7 @@ import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { Modal } from '../../../shared/components'
-import { reauthBody } from '../../../shared/reauth'
+import { PasswordOwnerField, reauthBody } from '../../../shared/reauth'
 import type { SettingsNoticeState } from '../SettingsNotifications'
 import { mfaErrorMessage, outcomeUnknown, SettingsCallout, SettingsError, SettingsGlyph, SettingsIcon } from '../settings-ui'
 
@@ -127,6 +127,7 @@ export function AuthenticatorWindow({ purpose, onNotice, onClose }: { purpose: P
   const [pane, footer] = step === 'password' ? [
     form('ss-stack', <>
       {text.note && <SettingsCallout icon={off ? 'alert' : 'info'} tone={off && 'warn'}>{text.note}</SettingsCallout>}
+      <PasswordOwnerField />
       <label className="ss-fld"><small>Mevcut Parola</small>
         <input className="ss-in" name="password" type="password" autoComplete="current-password" required readOnly={busy} data-autofocus placeholder="••••••••" /></label>
       {purpose !== 'setup' && <label className="ss-fld"><small>Doğrulama Kodu</small>

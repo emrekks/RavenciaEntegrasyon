@@ -789,6 +789,10 @@ _Son doğrulama: 9 Aralık 2026._
 **Sipariş düşümü** (`InventoryImportPolicies.cs` › `OrderInventoryStockPolicy`):
 
 - Sipariş **okunduğu anda** adet eldeki stoktan düşülür. Bağlantı izin vermedikçe stok sıfırın altına inmez.
+  Bir istisna vardır: stok kartını ürün çekme açtıysa, pazaryerinin sayısı okunmadan **önce** verilmiş sipariş stoktan düşmez, çünkü o
+  sayıda zaten yoktur; durumu ne olursa olsun, hangi mağazadan gelirse gelsin (`InventoryImportPolicies.cs` ›
+  `OpeningStockOrderPolicy`). Sonradan iptal edilirse adedi stoğa döner. Stoğu 0 açılan kart için
+  (pazaryeri 0 dediyse ya da o mağazanın sayısı yalnız izleniyorsa) aynı anı görünmeyen bir kayıt tutar (`IMPORT_OPENING_EMPTY`). İlk stoğu panelde elle yazılan kartta kural değişmez.
 - Stoğun karşılayamadığı adet **eksik adet** (`ORDER_STOCK_SHORTFALL`) olarak kaydedilir; yalnız bilgi amaçlıdır ve
   **sonradan da düşülmez**. İptalde önce eksik adet geri alınır, sonra düşülmüş adetler stoğa döner.
 - `STOCK_ORDER_CONSUMPTION_BLOCKED` sorunu satır stoktan tam düşülemediğinde açılır: "Sipariş stoğu kısmen düşürüldü: … N

@@ -292,12 +292,15 @@ internal sealed partial class CatalogImportService
                 db.InventoryItems.Add(opening);
                 // The opening stock is a stock move like any other, so Ürün Hareketleri shows where the first number
                 // came from. It is not an on-hand movement for MarketplaceStockImportPolicy (it is the remote number).
+                // It happened when the number was read, not when it is written: an order placed in between is not in it.
+                var openingEventId = $"catalog-opening:{connectionId:N}:{opening.Id:N}";
                 if (opening.OnHand != 0)
                 {
                     run.StockChangedVariantIds.Add(variant.Id);
-                    var openingEventId = $"catalog-opening:{connectionId:N}:{opening.Id:N}";
-                    StockMovementWriter.Record(db, tenantId, opening.Id, opening.OnHand, CatalogStockSource(ProductActivityTypes.ImportOpening, connectionId, openingEventId, now, now));
+                    StockMovementWriter.Record(db, tenantId, opening.Id, opening.OnHand, CatalogStockSource(ProductActivityTypes.ImportOpening, connectionId, openingEventId, MarketplaceStockReadAt(now), now));
                 }
+                else
+                    StockMovementWriter.Record(db, tenantId, opening.Id, 0m, CatalogStockSource(MarketplaceStockImportPolicy.EmptyOpeningMovementType, connectionId, openingEventId, MarketplaceStockReadAt(now), now));
             }
             else
             {
