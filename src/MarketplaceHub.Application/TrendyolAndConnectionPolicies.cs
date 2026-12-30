@@ -38,9 +38,10 @@ public static class TrendyolStorefrontPolicy
                 && !(seen.PausedUntil > now))
             .ToArray();
 
-    // Every stream request waits for a token of the foreground order quota (one per 6 s after the first two), and
-    // a new-order read holds the connection's orders lock throughout: reading all seven live storefronts on every
-    // run kept the lock ~30 s for nothing but token waits, and the webhooks waited behind it (audit 2026-10-24 Q2).
+    // Every stream request takes a place in the foreground order quota (12 a minute at the base tier), and a new-order
+    // read holds the connection's orders lock throughout: reading all seven live storefronts on every run kept the lock
+    // ~30 s for nothing but token waits, and the webhooks waited behind it (audit 2026-10-24 Q2; the quota was one
+    // request every 6 s after the first two until 30 Dec 2026).
     // A run therefore reads Türkiye and the storefronts that sold in the last day; an active storefront quiet for a
     // day is read on its own, over the time since its last read, at most QuietReadsPerRun per run and each at most
     // every QuietReadInterval. With six quiet storefronts and a run every few minutes that is about hourly; webhooks
