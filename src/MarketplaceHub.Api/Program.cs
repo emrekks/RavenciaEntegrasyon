@@ -101,10 +101,12 @@ builder.Services.AddHttpClient(PublicNetwork.ClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(12);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; RavenciaMediaProxy/1.0)");
 }).ConfigurePrimaryHttpMessageHandler(PublicNetwork.Handler);
+// While the platform administrator looks at a firm's panel no request goes out with its keys; a product's picture is still fetched.
+builder.Services.AddSingleton<Microsoft.Extensions.Http.IHttpMessageHandlerBuilderFilter>(new SupportView.NoOutgoingRequests(PublicNetwork.ClientName));
 // Sign-in, the steps after it, a per-network ceiling and the webhook limits (see RateLimitPolicies).
 builder.Services.AddRateLimiter(options => RateLimitPolicies.Configure(options, builder.Configuration));
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();
-// Sistem Ayarları › Google Drive Yedeği: tells the owner when the copy's age key or Google account changes.
+// Admin Paneli › Sunucu › Yedek: tells the owner when the copy's age key or Google account changes.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteBackupChangeAlert>();
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertRecipientNotice>();
 // A completed sign-in from a device the account has not used: the notification center, and the alert e-mail for owners and administrators.
@@ -181,6 +183,7 @@ app.UseMiddleware<RequestSecurityMiddleware>();
 app.UseRateLimiter();
 app.UseMiddleware<SessionAuthMiddleware>();
 app.UseMiddleware<SessionStateBoundaryMiddleware>();
+app.UseMiddleware<SupportSessionMiddleware>();
 app.UseMiddleware<RoleAuthorizationMiddleware>();
 app.UseMiddleware<ElevatedRoleMfaMiddleware>();
 // Before the idempotency record is opened: a request that waits for its workspace's place holds nothing meanwhile.
@@ -215,8 +218,10 @@ app.MapWorkspaceInvitationEndpoints();
 app.MapPlatformTenantEndpoints();
 app.MapPlatformTenantOwnerEndpoints();
 app.MapPlatformTenantProblemEndpoints();
+app.MapSupportSessionEndpoints();
 app.MapPlatformTenantDeletionEndpoints();
 app.MapPlatformNotificationEndpoints();
+app.MapPlatformQueueEndpoints();
 app.MapWorkspacePackageEndpoints();
 app.MapPlatformContactEndpoints();
 app.MapHub<OperationsHub>("/hubs/operations");

@@ -214,7 +214,7 @@ export function ShippingLabelModal({
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!detailReady} onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={!detailReady} onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
     {printNotice}
@@ -269,7 +269,7 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
     <>
       <span className="rr-note">{details.data ? `${items.length} etiket yazdırılmaya hazır.` : details.isError ? 'Alıcı bilgileri alınamadı.' : 'Alıcı bilgileri yükleniyor…'}</span>
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={() => void printLabels()}><RrIcon name="print" />Yazdır</button>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={() => void printLabels()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
     {printNotice}
@@ -379,7 +379,7 @@ export function SingleOrderSyncModal({ activeConnection: activeConnections, onCl
     <>
       <span className="rr-note">{selectedConnectionIds.length} bağlantı seçili</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={isSubmitting}>İptal</button>
-      <button type="submit"
+      <button data-write type="submit"
         form="order-sync-form"
         className="rr-btn rr-primary"
         disabled={

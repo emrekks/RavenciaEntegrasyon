@@ -63,7 +63,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
   return <RrModal title={label} hint={purpose || undefined} label={`${label} ayarları`} size="md" flush locked={saving} modalClass="sync-policy-modal sp-sade" onClose={onClose}
     foot={
       <>
-        <button type="button"
+        <button data-write type="button"
           className="rr-btn sync-policy-run-now"
           disabled={
           running || externalWriteBlocked
@@ -78,7 +78,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
         </button>
         <span className="rr-note" />
         <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-        <button type="submit" form={formId} className="rr-btn rr-primary" disabled={saving || externalWriteBlocked}>{saving ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button>
+        <button data-write type="submit" form={formId} className="rr-btn rr-primary" disabled={saving || externalWriteBlocked}>{saving ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button>
       </>
     }>
     <form id={
@@ -93,7 +93,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
         <label className="sync-policy-modal-state cs-switch-row">
           <span><strong>Otomatik Çalışma</strong><small>{externalWriteBlocked ? 'Dış yazma kapalı olduğu için bu akış çalıştırılmaz.' : healthHelp}</small></span>
           <em className="cs-switch-state">{effectiveEnabled ? 'Açık' : 'Kapalı'}</em>
-          <input type="checkbox" role="switch" className="cs-switch" checked={effectiveEnabled} onChange={event => setEnabled(event.target.checked)} disabled={externalWriteBlocked} />
+          <input data-write type="checkbox" role="switch" className="cs-switch" checked={effectiveEnabled} onChange={event => setEnabled(event.target.checked)} disabled={externalWriteBlocked} />
         </label>
         {/* Yayın Kontrolü runs once a night in its own window (ListingVerificationPolicy): neither setting would change it. */}
         {isHost && paceShown && <div className="sync-policy-modal-fields">
@@ -152,7 +152,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
             <label className="sync-policy-modal-state cs-switch-row">
               <span><strong>Seyrekleşme<TitleHint label="Seyrekleşme">{idleRuleText(cadence.idleKind, platformCode)}</TitleHint></strong></span>
               <em className="cs-switch-state">{idleEnabled ? 'Açık' : 'Kapalı'}</em>
-              <input type="checkbox" role="switch" className="cs-switch" checked={idleEnabled} onChange={event => setIdleEnabled(event.target.checked)} disabled={externalWriteBlocked} />
+              <input data-write type="checkbox" role="switch" className="cs-switch" checked={idleEnabled} onChange={event => setIdleEnabled(event.target.checked)} disabled={externalWriteBlocked} />
             </label>
             <div className="sync-policy-modal-fields">
               <label htmlFor="sync-policy-idle">

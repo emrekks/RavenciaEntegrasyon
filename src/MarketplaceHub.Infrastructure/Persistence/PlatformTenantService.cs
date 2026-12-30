@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Security;
@@ -11,8 +12,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // endpoints and the server's `tenant` commands. It reads each workspace in a scope of its own (CreateTenantScope), so no query here passes the
 // tenant filter, and it says how a workspace runs, never what it sells or to whom: no product, order, customer or invoice, and of a failure
 // a code the panel knows only (PlatformTenantProblems), since an error text may hold an order number or a buyer's name.
-public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration, TenantHealthReader health, PlatformTenantProblemCounts counts, ISignInBlocks? blocks = null)
+public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration, TenantHealthReader health, PlatformTenantProblemCounts counts, ISignInBlocks? blocks = null)
 {
+    internal const string OtherError = PlatformProblemCodes.Other;
     private const int HistoryRows = 50;
 
     public async Task<PlatformTenantList> ListAsync(CancellationToken cancellationToken)
@@ -31,7 +33,8 @@ public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvi
             rows.Add(await RowAsync(db, tenant, problems, cancellationToken));
         }
         var closed = rows.Count(row => row.ClosedAt is not null);
-        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.Problems > 0), PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
+        return new(rows.Count, rows.Count - closed, closed, rows.Count(row => row.Problems > 0),
+            PlatformTenantOwnerService.IsOpeningOn(configuration), TenantDeletionService.IsOn(configuration), SupportSessionService.IsOn(configuration), await health.RoomAsync(cancellationToken), rows);
     }
 
     private async Task<int> CountAsync(AppDbContext db, Tenant tenant, CancellationToken cancellationToken) =>
@@ -63,6 +66,12 @@ public sealed class PlatformTenantService(IServiceScopeFactory scopes, TimeProvi
             .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt, invitation.ExpiresAt <= now ? null : InvitationCode.Of(hasher, invitation))).ToList();
         return new(row, await WorkspacePackageService.OfAsync(db, tenant, row.Stores, now, cancellationToken), owners, invited, judged.Problems, judged.Stores, history);
     }
+
+    // Of another workspace only a code is told, never a sentence stored in its place.
+    internal static string? CodeOnly(string? stored) => stored is null || CodeShape().IsMatch(stored) ? stored : OtherError;
+
+    [GeneratedRegex(@"^[A-Z0-9_]{1,96}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeShape();
 
     // The workspace a server command names by its code; its code is unique in the installation.
     public async Task<Guid?> FindAsync(string code, CancellationToken cancellationToken)
@@ -166,7 +175,7 @@ public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, B
 // installation's own workspace, which has no package. Version: what a new name is written over.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int Problems,
     DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName, long Version);
-public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
+public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, bool SupportEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantEvent(string Action, string? Reason, string? ActorName, DateTimeOffset At);
 public sealed record PlatformTenantOwner(Guid UserId, string DisplayName, string Email, bool LockedOut, bool PasswordChangePending, bool MfaEnabled, DateTimeOffset? LastLoginAt);
 public sealed record PlatformTenantInvitedOwner(string DisplayName, string Email, DateTimeOffset InvitedAt, DateTimeOffset ExpiresAt, string? Code);

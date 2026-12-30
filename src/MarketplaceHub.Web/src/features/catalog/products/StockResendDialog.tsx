@@ -173,7 +173,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     : <>
       <span className="rr-note" role="status">{sendError || (answered && !understood ? serverBehindMessage : needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : footNote)}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!data || sending || needsConfirmation || !chosen.length || !understood} onClick={() => void send()}>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={!data || sending || needsConfirmation || !chosen.length || !understood} onClick={() => void send()}>
         {sending ? 'Gönderiliyor…' : data ? sendButtonText(data, excluded, mode) : 'Gönder'}
       </button>
     </>

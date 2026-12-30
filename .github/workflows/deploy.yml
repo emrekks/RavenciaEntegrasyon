@@ -309,8 +309,8 @@ jobs:
 
   # Audit QA-003 / OPS-008. A failure after the SSH connection worked (a round's alert_kind: its "Deploy to server" step
   # failed, or its "Verify production" step did) is sent through the server: one more SSH call to the same forced command,
-  # "alert <kind> <sha> <run id>". The server fills fixed templates and mails the panel's alarm recipients (Sistem
-  # Ayarları › Alarm Bildirimleri), once per kind and SHA. Nothing but the kind, the SHA and the run id leaves the
+  # "alert <kind> <sha> <run id>". The server fills fixed templates and mails the panel's alarm recipients (Admin
+  # Paneli › Sunucu › Alarm E-postası), once per kind and SHA. Nothing but the kind, the SHA and the run id leaves the
   # runner, and the server answers with fixed lines only: no recipient or mail setting reaches this public log.
   # When SSH never reached the server, the optional repository secret ALERT_WEBHOOK_URL (same URL as the server's
   # deploy/secrets/alert_webhook_url.txt) is the only channel besides GitHub's own failure e-mail.

@@ -277,12 +277,12 @@
 .category-chip-list > span.active .category-chip-remove:hover { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); }
 
 @layer features {
-  .panel-attribute-modal-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(720px, 100%); max-height: calc(100dvh - 32px); min-width: 0; overflow: hidden; color: var(--rv-color-ink);
+  .panel-attribute-modal-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(720px, 100%); max-height: calc(100dvh - 32px - var(--rv-support-top, 0px)); min-width: 0; overflow: hidden; color: var(--rv-color-ink);
     background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-lg); box-shadow: var(--rv-shadow-lg); }
 }
 
 @layer features {
-  .panel-attribute-category-modal-card { grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(820px, 100%); height: min(720px, calc(100dvh - 32px)); min-height: 0; }
+  .panel-attribute-category-modal-card { grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(820px, 100%); height: min(720px, calc(100dvh - 32px - var(--rv-support-top, 0px))); min-height: 0; }
 }
 
 @layer features {
@@ -553,7 +553,7 @@
 }
 
 @layer features {
-  .mapping-values-modal { width: min(980px, 100%); max-height: min(820px, calc(100dvh - 32px)); }
+  .mapping-values-modal { width: min(980px, 100%); max-height: min(820px, calc(100dvh - 32px - var(--rv-support-top, 0px))); }
 }
 
 @layer features {
@@ -772,7 +772,7 @@
 
 .panel-attribute-quick-modal-card {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  max-height: min(680px, calc(100dvh - 32px));
+  max-height: min(680px, calc(100dvh - 32px - var(--rv-support-top, 0px)));
 }
 
 .panel-attribute-quick-add-value {
@@ -782,7 +782,7 @@
 .app-shell.stitch-shell main .panel-attribute-category-modal-card {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: min(720px, 100%);
-  height: min(560px, calc(100dvh - 32px));
+  height: min(560px, calc(100dvh - 32px - var(--rv-support-top, 0px)));
 }
 
 .app-shell.stitch-shell main .panel-attribute-value-editor > div > div > button {
@@ -814,7 +814,7 @@
 .value-mapping-quick-value-backdrop .panel-attribute-quick-modal-card {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: min(580px, calc(100vw - 32px));
-  max-height: min(520px, calc(100dvh - 32px));
+  max-height: min(520px, calc(100dvh - 32px - var(--rv-support-top, 0px)));
   border-radius: var(--rv-radius-lg);
 }
 .value-mapping-quick-value-backdrop .panel-attribute-quick-add-value {
@@ -829,7 +829,7 @@
   padding: 8px 20px;
 }
 .value-mapping-quick-value-backdrop .panel-attribute-quick-modal-card {
-  max-height: min(620px, calc(100dvh - 32px));
+  max-height: min(620px, calc(100dvh - 32px - var(--rv-support-top, 0px)));
 }
 .value-mapping-quick-value-backdrop .panel-attribute-quick-modal-card > .panel-attribute-value-editor {
   display: grid;

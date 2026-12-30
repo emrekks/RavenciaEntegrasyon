@@ -28,7 +28,12 @@ public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName,
     // Manages the installation: the panel shows Admin Paneli.
     bool PlatformAdministrator,
     // The installation's own workspace (HostWorkspace): the panel shows the server's backup, the size chart's design, the trials and the read pace controls.
-    bool HostWorkspace);
+    bool HostWorkspace,
+    // The platform administrator looks at this firm's panel (SupportSessionService) and changes nothing; null in every other session.
+    SupportSessionView? Support);
+
+/// <summary>The firm a support session looks at, and when its hour is over at the latest.</summary>
+public sealed record SupportSessionView(string TenantName, DateTimeOffset EndsAt);
 
 /// <summary>GET and PUT /settings/security-policy.</summary>
 public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);

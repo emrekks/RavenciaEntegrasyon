@@ -13,7 +13,7 @@ export function OptionValueAddButton({ attributeName, values, query, adding, onA
   const value = optionValueToAdd(attributeName, values, query)
   if (!value) return null
   return <div className="option-value-add">
-    <button type="button"
+    <button data-write type="button"
       className="secondary option-value-add-button"
       disabled={
       adding

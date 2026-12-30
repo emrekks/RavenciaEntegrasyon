@@ -1,4 +1,4 @@
-// Sistem Ayarları › Google Drive Yedeği (OffsiteBackupEndpoints): what the server says, and the small rules the section
+// Admin Paneli › Sunucu › Yedek (OffsiteBackupEndpoints): what the server says, and the small rules the section
 // shows before it asks the server. The server checks everything again; the client secret and the Google token never
 // come back to the browser.
 import type { ApiAnswer } from '../../shared/api/api-answer'

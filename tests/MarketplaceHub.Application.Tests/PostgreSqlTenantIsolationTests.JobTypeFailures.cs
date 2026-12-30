@@ -6,11 +6,12 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// İşlem Takibi › Kuyruk ve Kota: the window behind a job type's Hata number lists exactly the attempts the number counts
-// (same window, same platforms, waiting checks, successes, unfinished and older attempts left out), of the tenant only.
+// Admin Paneli › Sunucu › Kuyruk ve Kota: the window behind a job type's Hata number lists exactly the attempts the number counts
+// (same window, waiting checks, successes, unfinished and older attempts left out), of one firm or of every firm.
 public sealed partial class PostgreSqlTenantIsolationTests
 {
     private const string FailureJobType = "PTTAVM_ORDER_SYNC";
+    private const string PersonInSummary = "Deneme Alici icin 4711 numarali siparis okunamadi";
 
     [PostgreSqlFact]
     public async Task JobTypeFailures_TotalEqualsTheMetricsFailedCount_GroupedByReason_PagedNewestFirst_OfTheTenantOnly()
@@ -61,6 +62,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Attempt(dead, 3, 60 * 30);
         Attempt(otherType, 1, 15);
         Attempt(otherTenant, 1, 15);
+        Attempt(otherTenant, 2, 14, code: "PTTAVM_UNKNOWN_ANSWER", summary: PersonInSummary);
 
         await using (var setup = fixture.CreateContext())
         {
@@ -76,8 +78,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
             await using var db = fixture.CreateContext();
             var service = new JobOperationsService(db, fixture.TimeProvider);
             var window = TimeSpan.FromHours(24);
-            var metric = Assert.Single(await service.MetricsAsync(tenant.Id, window, null, CancellationToken.None), row => row.JobType == FailureJobType);
-            var failures = await service.FailuresAsync(tenant.Id, FailureJobType, window, null, 1, 20, CancellationToken.None);
+            var metric = Assert.Single(await service.MetricsAsync(tenant.Id, window, CancellationToken.None), row => row.JobType == FailureJobType);
+            var failures = await service.FailuresAsync(tenant.Id, FailureJobType, window, 1, 20, CancellationToken.None);
 
             Assert.Equal(5, metric.Failed);
             Assert.Equal(metric.Failed, failures.TotalCount);
@@ -99,20 +101,28 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Assert.DoesNotContain(failures.Items, item => item.JobId == otherTenant.Id || item.JobId == otherType.Id);
 
             // Paging: two per page, the third page holds the oldest; the groups and the total stay whole.
-            var third = await service.FailuresAsync(tenant.Id, FailureJobType, window, null, 3, 2, CancellationToken.None);
+            var third = await service.FailuresAsync(tenant.Id, FailureJobType, window, 3, 2, CancellationToken.None);
             Assert.Equal((5, 3, 2), (third.TotalCount, third.Page, third.PageSize));
             Assert.Equal(recovered.Id, Assert.Single(third.Items).JobId);
 
-            // The platform filter is that of the metrics: another platform has none, this one has them all.
-            var trendyolMetric = (await service.MetricsAsync(tenant.Id, window, ["TRENDYOL"], CancellationToken.None)).SingleOrDefault(row => row.JobType == FailureJobType);
-            Assert.Equal(trendyolMetric?.Failed ?? 0, (await service.FailuresAsync(tenant.Id, FailureJobType, window, ["TRENDYOL"], 1, 20, CancellationToken.None)).TotalCount);
-            Assert.Equal(5, (await service.FailuresAsync(tenant.Id, FailureJobType, window, ["pttavm"], 1, 20, CancellationToken.None)).TotalCount);
-
             // The other tenant sees its own attempt only, never this tenant's.
-            var theirs = await service.FailuresAsync(other.Id, FailureJobType, window, null, 1, 20, CancellationToken.None);
-            Assert.Equal(1, theirs.TotalCount);
-            Assert.Equal(otherTenant.Id, Assert.Single(theirs.Items).JobId);
+            var theirs = await service.FailuresAsync(other.Id, FailureJobType, window, 1, 20, CancellationToken.None);
+            Assert.Equal(2, theirs.TotalCount);
+            Assert.All(theirs.Items, item => Assert.Equal(otherTenant.Id, item.JobId));
             Assert.Null(theirs.Items[0].StoreName);
+
+            // Asked for every firm (Admin Paneli), the number still equals its list. Both firms are named; of the other one neither the job nor
+            // the sentence a marketplace wrote is told, only what the code itself says.
+            var everyMetric = Assert.Single(await service.MetricsAsync(null, window, CancellationToken.None), row => row.JobType == FailureJobType);
+            var every = await service.FailuresAsync(tenant.Id, FailureJobType, window, 1, 200, CancellationToken.None, everyFirm: true);
+            Assert.Equal(everyMetric.Failed, every.TotalCount);
+            Assert.All(every.Items.Where(item => item.FirmName == tenant.DisplayName), item => Assert.NotNull(item.JobId));
+            Assert.Equal(5, every.Items.Count(item => item.FirmName == tenant.DisplayName));
+            var masked = every.Items.Where(item => item.FirmName == other.DisplayName).ToList();
+            Assert.Equal(2, masked.Count);
+            Assert.All(masked, item => Assert.Null(item.JobId));
+            Assert.DoesNotContain(PersonInSummary, System.Text.Json.JsonSerializer.Serialize(every), StringComparison.Ordinal);
+            Assert.Contains(PersonInSummary, System.Text.Json.JsonSerializer.Serialize(theirs), StringComparison.Ordinal);
         }
         finally
         {

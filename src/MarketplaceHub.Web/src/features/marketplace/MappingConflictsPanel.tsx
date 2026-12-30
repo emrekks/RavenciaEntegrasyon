@@ -232,7 +232,7 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
                   </button>
                 })}
               </div>
-              <button type="button" className={`mc-apply${selected ? '' : ' secondary'}`} disabled={busyKey !== '' || !selected} onClick={() => void applyEverywhere(conflict, selected)}
+              <button data-write type="button" className={`mc-apply${selected ? '' : ' secondary'}`} disabled={busyKey !== '' || !selected} onClick={() => void applyEverywhere(conflict, selected)}
                 title={selectedName ? `Bütün kategorilerde “${selectedName}” kullanılsın` : 'Önce bir değer seçin'}>
                 {busyKey === rowKey ? 'Kaydediliyor…' : 'Hepsinde Bunu Kullan'}
               </button>

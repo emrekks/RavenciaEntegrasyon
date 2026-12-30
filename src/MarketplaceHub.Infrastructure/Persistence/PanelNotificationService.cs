@@ -175,7 +175,8 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var invoices = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%", InvoiceProblemNoticePolicy.ListLimit, cancellationToken);
         // "Sipariş İçeri Alınamadı" (OrderQuarantinePolicy, "order-quarantine:"): one per quarantined order, with a limit of its
         // own, for the roles that can act on it ("Yeniden Oku" and "Görüldü": the owner and administrators).
-        var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
+        // The platform administrator looking at the firm's panel (SupportView) sees them as its administrator does.
+        var canAct = SupportView.IsOpen || await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
             && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
         var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogText.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
         // The end of a background run ("background-run:", BackgroundRunPolicy): one per bulk return decision, with a limit of its own.

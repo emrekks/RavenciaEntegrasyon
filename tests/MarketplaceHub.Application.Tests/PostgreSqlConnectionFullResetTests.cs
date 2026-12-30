@@ -482,6 +482,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM integration.outbox_events WHERE "TenantId"={{tenantId}};
             DELETE FROM ops.audit_logs WHERE "TenantId"={{tenantId}};
             DELETE FROM ops.operational_issues WHERE "TenantId"={{tenantId}};
+            DELETE FROM ops.panel_notifications WHERE "TenantId"={{tenantId}};
             DELETE FROM dashboard.snapshot WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.sync_cursors WHERE "TenantId"={{tenantId}};
@@ -546,6 +547,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM ops.file_assets WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.store_claims WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.store_cost_figures WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.connection_sync_policies WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.webhook_subscriptions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.attribute_mapping_templates WHERE "TenantId"={{tenantId}};

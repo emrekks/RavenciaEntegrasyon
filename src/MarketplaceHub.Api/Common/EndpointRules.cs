@@ -157,6 +157,22 @@ public static class EndpointRules
         });
 
     /// <summary>
+    /// A setting every firm keeps for itself which, in the installation's own workspace, is the server's: a session there also needs the
+    /// installation's administrator with an active authenticator, as the Platform gate asks. The other firms meet the endpoint's gate alone.
+    /// </summary>
+    public static TBuilder RequireAdministratorInHostWorkspace<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (EndpointHelpers.Tenant(http) is not { } tenant) return EndpointHelpers.Unauthorized(http);
+            if (RoleAuthorizationMiddleware.HasAdminPanel(http.User) || !await http.RequestServices.GetRequiredService<HostWorkspace>().IsHostAsync(tenant.TenantId, http.RequestAborted))
+                return await next(context);
+            return RoleAuthorizationMiddleware.IsPlatformAdministrator(http.User)
+                ? ApiProblems.Of(http, "MFA_ENROLLMENT_REQUIRED", ElevatedRoleMfaMiddleware.PlatformMessage, StatusCodes.Status403Forbidden)
+                : ApiProblems.Of(http, "PERMISSION_DENIED", "Bu işlem için yeterli yetkiniz yok.", StatusCodes.Status403Forbidden);
+        });
+
+    /// <summary>
     /// Declares a success answer that is one of several shapes (a null entry: the JSON null). The first non-null type is
     /// also declared the usual way, so the document generates its schema; the rest are added by OpenApiOperationContract.
     /// </summary>

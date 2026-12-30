@@ -7,7 +7,6 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { Me } from '../shared/api'
 import { readStoredItem, writeStoredItem } from '../shared/local-storage'
-import './mfa-reminder.css'
 
 export const mfaSetupHref = '/settings?kurulum=authenticator'
 // One key per user: another person signing in on the same browser still gets their own reminder.

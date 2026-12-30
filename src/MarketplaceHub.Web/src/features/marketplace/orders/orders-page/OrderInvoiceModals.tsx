@@ -290,8 +290,8 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
     <>
       <span className="rr-note">{!canSend ? invoiceSendDeniedReason : null}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button>
-      <button type="button" className="rr-btn" disabled={!hasOneSource || saveDocument.isPending || detail.isLoading} onClick={() => saveDocument.mutate()}>{saveDocument.isPending ? 'Kaydediliyor…' : 'Belgeyi Kaydet'}</button>
-      <button type="button"
+      <button data-write type="button" className="rr-btn" disabled={!hasOneSource || saveDocument.isPending || detail.isLoading} onClick={() => saveDocument.mutate()}>{saveDocument.isPending ? 'Kaydediliyor…' : 'Belgeyi Kaydet'}</button>
+      <button data-write type="button"
         className="rr-btn rr-primary"
         disabled={
         !canSend || !savedDocumentId || !issuedAt || (item.platformCode === 'SHOPIFY' && !invoiceNumber.trim()) || deliverDocument.isPending

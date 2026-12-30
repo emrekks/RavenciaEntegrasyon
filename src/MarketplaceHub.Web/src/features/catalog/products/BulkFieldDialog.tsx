@@ -269,7 +269,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, scope = 'sele
       <>
         <span className="rr-note bf-summary" role="status" title={progress ? undefined : summary}>{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} kayıt gönderildi` : summary}</span>
         <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
-        <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || confirming}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
+        <button data-write type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || confirming}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
       </>
     }>
     {confirmDialog}

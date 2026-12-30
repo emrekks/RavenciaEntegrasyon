@@ -76,7 +76,7 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, scope
   return <RrModal crumb="Ürünler" title={title} desc={desc} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
     <span className="rr-note" role="status">{Object.keys(failures).length ? 'Gönderilemeyen mağazanın nedeni satırında yazıyor.' : 'Sonucu bildirimlerde görürsünüz.'}</span>
     <button type="button" className="rr-btn" onClick={leave} disabled={sending}>Vazgeç</button>
-    <button type="button" className={`rr-btn ${direction ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>
+    <button data-write type="button" className={`rr-btn ${direction ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>
       {sending ? 'Gönderiliyor…' : direction === undefined ? 'İşlem Seçin' : choosing && !chosen.length ? 'Mağaza Seçin' : saleSendLabel(chosen, close)}</button>
   </>}>
     {preview.isLoading ? <RrLoading text="Pazaryerlerindeki durum okunuyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>

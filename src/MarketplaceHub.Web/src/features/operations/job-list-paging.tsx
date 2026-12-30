@@ -29,7 +29,7 @@ export function ExcelExportButton({ path, query, fallbackName, disabled }: { pat
     } finally { setBusy(false) }
   }
   return <span className="jc-export">
-    <Button variant="secondary"
+    <Button data-write variant="secondary"
       size="sm"
       loading={
       busy

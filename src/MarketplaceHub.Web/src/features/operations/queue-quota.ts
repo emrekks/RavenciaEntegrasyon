@@ -2,13 +2,13 @@ import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayName, platformDisplayOrder } from '../../shared/platform-names'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 
-// İşlem Takibi › Kuyruk ve Kota: what GET /jobs/metrics, /jobs/metrics/lanes, /jobs/metrics/quota,
-// /jobs/metrics/order-latency and /jobs/counts answer, and the words the tab shows for them.
+// Admin Paneli › Sunucu › Kuyruk ve Kota: what GET /platform/queue/lanes, /types, /types/failures, /states, /quota and
+// /order-latency answer (every firm's jobs), and the words the tab shows for them.
 
-export type LaneMetric = ApiAnswer<'getJobsMetricsLanes'>[number]
-export type JobTypeMetric = ApiAnswer<'getJobsMetrics'>[number]
-export type QuotaUsage = ApiAnswer<'getJobsMetricsQuota'>[number]
-export type JobCount = ApiAnswer<'getJobsCounts'>[number]
+export type LaneMetric = ApiAnswer<'getPlatformQueueLanes'>[number]
+export type JobTypeMetric = ApiAnswer<'getPlatformQueueTypes'>[number]
+export type QuotaUsage = ApiAnswer<'getPlatformQueueQuota'>[number]
+export type JobCount = ApiAnswer<'getPlatformQueueStates'>[number]
 
 export type QueueWindow = '1' | '24' | '168'
 export const queueWindowOptions: Array<{ value: QueueWindow; label: string }> = [
@@ -174,7 +174,7 @@ export function latencySeconds(seconds: number | null | undefined) {
   return seconds < 10 ? `${seconds.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn` : formatSeconds(seconds)
 }
 
-// How an order reached the panel (GET /jobs/metrics/order-latency): every order, by a webhook delivery, or by a read.
+// How an order reached the panel (GET /platform/queue/order-latency): every order, by a webhook delivery, or by a read.
 const latencySources: Record<string, string> = { ALL: 'Tüm Siparişler', WEBHOOK: 'Webhook ile', POLLING: 'Okuma ile' }
 export function latencySourceLabel(source: string) {
   return latencySources[source] ?? source
@@ -252,20 +252,20 @@ export function countsByStatus(counts: readonly JobCount[]) {
     .sort((a, b) => (statusOrder.indexOf(a.status) + 1 || 99) - (statusOrder.indexOf(b.status) + 1 || 99))
 }
 
-/** The /jobs/counts since value of a window, rounded down to the minute so the query key holds for a minute. */
+/** The dateFrom of a window's job states, rounded down to the minute so the query key holds for a minute. */
 export function windowSince(hours: QueueWindow, now = Date.now()) {
   const minute = Math.floor(now / 60_000) * 60_000
   return new Date(minute - Number(hours) * 3_600_000).toISOString()
 }
 
-export type JobTypeFailures = ApiAnswer<'getJobsMetricsFailures'>
+export type JobTypeFailures = ApiAnswer<'getPlatformQueueTypesFailures'>
 
 /** Rows per page of the Hata window's attempt list. */
 export const failurePageSize = 20
 
-/** GET /jobs/metrics/failures for one job type: the window (hours) of the table, so its total is the clicked number. */
+/** GET /platform/queue/types/failures for one job type: the window (hours) of the table, so its total is the clicked number. */
 export function failuresPath(jobType: string, hours: QueueWindow, page: number) {
-  return `/jobs/metrics/failures?jobType=${encodeURIComponent(jobType)}&hours=${hours}&page=${page}&pageSize=${failurePageSize}`
+  return `/platform/queue/types/failures?jobType=${encodeURIComponent(jobType)}&hours=${hours}&page=${page}&pageSize=${failurePageSize}`
 }
 
 /** What became of a failed attempt's job, from its stored status only: it succeeded later, still fails, or is retried. */
@@ -278,9 +278,9 @@ export function failureOutcome(jobStatus: string): { label: string; tone: 'ok' |
   return { label: jobStatusLabel(status), tone: 'muted' }
 }
 
-/** The reason a failure shows: the stored sentence, else its code, else that none was stored. */
-export function failureReason(reason: string | null | undefined, errorCode: string | null | undefined) {
-  return reason?.trim() || errorCode?.trim() || 'Sebep kaydedilmemiş'
+/** The sentence a failure shows. None: nothing was stored, or it is another firm's, whose stored words stay with it; the code stands under it. */
+export function failureReason(reason: string | null | undefined) {
+  return reason?.trim() || 'Bu hatanın açıklaması yok.'
 }
 
 /** The tab of the jobs that belong to no marketplace (question sync, reset, retention, invoice provider…). */

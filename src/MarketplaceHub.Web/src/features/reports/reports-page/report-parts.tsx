@@ -258,15 +258,18 @@ export type Money = {
   guessed: string[]
 }
 
-// The deductions of the account that are estimates, not a marketplace's record. Net KDV is worked out from the other figures, so
+// The deductions of the account that are estimates, not a marketplace's record: an amount the shop typed is one, a typed 0 too, so the
+// orders that wait for their record are read where the amount says nothing. Net KDV is worked out from the other figures, so
 // it is as real as they are and is not named on its own.
 function guessedDeductions(finance: ReportCosts | null, commissionKnown: boolean) {
   if (!finance) return commissionKnown ? ['Komisyon'] : []
   const { commission, cargo } = finance
+  // Trendyol's shipments and returns not billed yet; an order whose cargo is unknown is a gap (Money.gaps), not an estimate.
+  const awaited = cargo && cargo.estimated !== null && !cargo.unestimatedOrders ? cargo.unbilledOrders + (cargo.unbilledReturns ?? 0) : 0
   return [
-    ...commission && commission.estimatedForUnsettled !== 0 ? ['Komisyon'] : [],
-    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0) > (cargo.platformBilledOrders ?? 0)) ? ['Kargo'] : [],
-    ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && (line.estimated ?? 0) !== 0)).map(fee => fee.label),
+    ...commission && (commission.estimatedForUnsettled !== 0 || commission.typedOrders) ? ['Komisyon'] : [],
+    ...cargo && ((cargo.estimated ?? 0) !== 0 || awaited > 0 || (cargo.platformOrders ?? 0) - (cargo.storeCostsMissingOrders ?? 0) > (cargo.platformBilledOrders ?? 0)) ? ['Kargo'] : [],
+    ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && ((line.estimated ?? 0) !== 0 || line.typedOrders))).map(fee => fee.label),
     // An order whose country could not be read: its VAT is assumed to be Turkey's.
     ...finance.netVat?.unknownCountryOrders ? ['Net KDV'] : []
   ]
@@ -667,16 +670,20 @@ function commissionNote(costs: ReportCosts) {
   if (!commission) return ''
   const missing = (commission.missingOrders ?? 0) > 0 ? ` ${formatCount(commission.missingOrders ?? 0)} siparişin komisyonu bilinmiyor (siparişte ve mağazanın bu dönemdeki satışlarında oran yok); komisyon eksik.` : ''
   return (commission.realOrders > 0
-    ? `Gerçek Komisyon: ${formatCount(commission.realOrders)} siparişte pazaryerinin kendi kaydından, iadeler düşülmüş: ${formatTl(commission.real)}. Tahmini Komisyon: kaydı olmayan siparişlerde siparişteki komisyon oranından, ${formatTl(commission.estimatedForUnsettled)}.`
-    : 'Pazaryerlerinin komisyon kaydı henüz yok; tümü Tahmini Komisyon, siparişteki komisyon oranından.') + missing
+    ? `Gerçek Komisyon: ${formatCount(commission.realOrders)} siparişte pazaryerinin kendi kaydından, iadeler düşülmüş: ${formatTl(commission.real)}. `
+      + `Tahmini Komisyon: kaydı olmayan siparişlerde siparişteki, yoksa mağazanın komisyon oranından, ${formatTl(commission.estimatedForUnsettled)}.`
+    : 'Pazaryerlerinin komisyon kaydı henüz yok; tümü Tahmini Komisyon, siparişteki, yoksa mağazanın komisyon oranından.') + missing
 }
+
+// An estimate takes the figure the shop typed for its store (Entegrasyonlar › Masraflar) before the panel's; the sums do not tell them apart.
+export const tariffOrOwn = '2026 tarifelerinden ya da mağazanın girdiği tutardan'
 
 function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
   const recorded = cargo.platformBilledOrders ?? 0
   const uncosted = cargo.storeCostsMissingOrders ?? 0
   const priced = (cargo.platformOrders ?? 0) - recorded - uncosted
   const others = (orders: number, from: string, amount = 0) => orders > 0 ? ` Diğer platformların ${formatCount(orders)} siparişi ${from}: ${formatTl(amount)}.` : ''
-  const platforms = others(recorded, 'pazaryeri kaydından', cargo.platformReal) + others(priced, '2026 tarifelerinden tahmini', cargo.platformEstimated)
+  const platforms = others(recorded, 'pazaryeri kaydından', cargo.platformReal) + others(priced, `${tariffOrOwn} tahmini`, cargo.platformEstimated)
     + (priced > 0 ? desiSourcesNote(cargo.desiSources) : '')
     + (uncosted > 0 ? ` ${storeCostsMissing(uncosted)}` : '')
   const returns = cargo.unbilledReturns ?? 0
@@ -689,7 +696,7 @@ function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
   const missing = unestimated > 0 ? ` ${formatCount(unestimated)} siparişin kargosu tahmin edilemedi (mağazada son 60 günde faturalı kargo yok); kargo eksik.` : ''
   return cargo.estimated === null || (unestimated > 0 && trendyolEstimated <= 0)
     ? `${billed} Faturası henüz gelmeyen ${unbilled} tahmin edilemedi.${platforms}`
-    : `${billed} Faturası henüz gelmeyen ${unbilled}, mağazanın kargo tarifesiyle tahmin edildi: ${formatTl(trendyolEstimated)}.${missing}${platforms}`
+    : `${billed} Faturası henüz gelmeyen ${unbilled}, mağazanın sipariş başına kargo tutarıyla tahmin edildi: ${formatTl(trendyolEstimated)}.${missing}${platforms}`
 }
 
 // The orders whose cargo is neither billed nor could be estimated: the period's figures are short of them, said where the
@@ -718,7 +725,8 @@ export function profitSteps(data: ReportSales): ProfitSteps {
   const finance = financeCosts(data)
   const unread = unreadFeePlatforms(data)
   const description = finance
-    ? `${trendyolRead(data) ? 'Trendyol\'da gerçek tutarla, kesinleşmeyeni tahmini; reklam, ceza ve paylaştırılamayan faturalar Reklam ve Diğer Kesintiler satırında.' : 'Komisyon siparişteki orandan tahmini.'} Diğer platformların kargo ve kesintileri pazaryeri kaydından, kaydı olmayanda 2026 tarifelerinden tahmini.${unread.length ? ` ${unread.join(', ')} kargo ve hizmet bedeli düşülmedi.` : ''}`
+    ? `${trendyolRead(data) ? 'Trendyol\'da gerçek tutarla, kesinleşmeyeni tahmini; reklam, ceza ve paylaştırılamayan faturalar Reklam ve Diğer Kesintiler satırında.' : 'Komisyon siparişteki, yoksa mağazanın oranından tahmini.'}`
+      + ` Diğer platformların kargo ve kesintileri pazaryeri kaydından, kaydı olmayanda ${tariffOrOwn} tahmini.${unread.length ? ` ${unread.join(', ')} kargo ve hizmet bedeli düşülmedi.` : ''}`
     : 'Yalnız okunabilen kalemlerle; kargo, hizmet bedeli, stopaj, reklam ve ceza düşülmedi.'
   if (now.ordersWithAmount === 0) return { steps: null, description }
   const hasCommission = commission.coveredRevenue > 0

@@ -957,6 +957,7 @@ export type CurrentUserView = {
   mfaRequired: boolean
   platformAdministrator: boolean
   hostWorkspace: boolean
+  support?: null | SupportSessionView
 }
 
 export type DashboardBootstrapView = {
@@ -2225,7 +2226,7 @@ export type JobTypeFailuresView = {
 }
 
 export type JobTypeFailureView = {
-  jobId: string
+  jobId?: null | string
   attemptId: string
   attemptedAt: string
   attemptNumber: number
@@ -2235,6 +2236,7 @@ export type JobTypeFailureView = {
   reason?: null | string
   jobStatus: string
   transient: boolean
+  firmName?: null | string
 }
 
 export type JobTypeLaneView = {
@@ -2349,6 +2351,7 @@ export type LaneMetricView = {
   share?: null | number
   platforms?: null | LanePlatformView[]
   model?: null | string
+  waitFirmName?: null | string
 }
 
 export type LanePlatformView = {
@@ -3731,6 +3734,7 @@ export type PlatformTenantList = {
   failing: number
   openingEnabled: boolean
   deletionEnabled: boolean
+  supportEnabled: boolean
   room: InstallationRoom
   items: PlatformTenantRow[]
 }
@@ -4964,6 +4968,7 @@ export type QuotaUsageView = {
   averagePerMinute: number
   shared: boolean
   baseLimit: boolean
+  firmName?: null | string
 }
 
 export type ReauthenticateRequest = {
@@ -5194,6 +5199,7 @@ export type ReportCostLineView = {
   orderLinked: number
   estimated: number
   trendyol?: null | ReportCostShareView
+  typedOrders?: null | number
 }
 
 export type ReportCostProductView = {
@@ -5472,6 +5478,7 @@ export type ReportRealCommissionView = {
   estimatedForUnsettled: number
   combined: number
   missingOrders: number
+  typedOrders?: null | number
 }
 
 export type ReportReasonView = {
@@ -6335,6 +6342,46 @@ export type StockSetCommand = {
   relative?: boolean
 }
 
+export type StoreCostEstimatesView = {
+  commissionRate?: null | number
+  cargo?: null | number
+  cargoLearned: boolean
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+}
+
+export type StoreCostFiguresCommand = {
+  commissionRate?: null | number | string
+  cargo?: null | number | string
+  serviceFee?: null | number | string
+  serviceFeeRate?: null | number | string
+  paysReturnCargo?: null | boolean
+}
+
+export type StoreCostFiguresItemView = {
+  connectionId: string
+  platformCode: string
+  commissionRate?: null | number
+  cargo?: null | number
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+  onlyStore: boolean
+}
+
+export type StoreCostFiguresListView = {
+  items: StoreCostFiguresItemView[]
+}
+
+export type StoreCostFiguresView = {
+  commissionRate?: null | number
+  cargo?: null | number
+  serviceFee?: null | number
+  serviceFeeRate?: null | number
+  paysReturnCargo?: null | boolean
+  panel: StoreCostEstimatesView
+  version: number
+}
+
 export type StoreOrderCostsCommand = {
   cargo?: null | number | string
   cardPercent?: null | number | string
@@ -6354,6 +6401,11 @@ export type StoreOrderCostsView = {
 }
 
 export type Stream = string
+
+export type SupportSessionView = {
+  tenantName: string
+  endsAt: string
+}
 
 export type SyncCadenceView = {
   effectiveIntervalSeconds: number
@@ -7728,6 +7780,19 @@ export interface ApiOperations {
     response: CapabilityView[]
     errorStatus: 400 | 401 | 404 | 429 | 500
   }
+  getConnectionsByIdCostFigures: {
+    method: "GET"
+    path: "/api/v1/connections/{id}/cost-figures"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: StoreCostFiguresView
+    errorStatus: 400 | 401 | 404 | 429 | 500
+  }
   getConnectionsByIdFullReset: {
     method: "GET"
     path: "/api/v1/connections/{id}/full-reset"
@@ -7818,6 +7883,17 @@ export interface ApiOperations {
     status: 200
     response: WritePermissionView
     errorStatus: 400 | 401 | 404 | 429 | 500
+  }
+  getConnectionsCostFigures: {
+    method: "GET"
+    path: "/api/v1/connections/cost-figures"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: StoreCostFiguresListView
+    errorStatus: 400 | 401 | 429 | 500
   }
   getConnectionsFullStockReconcile: {
     method: "GET"
@@ -8264,77 +8340,6 @@ export interface ApiOperations {
     body: never
     status: 200
     response: JobCountView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetrics: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics"
-    pathParams: Record<string, never>
-    query: {
-      hours?: number | string
-      /** @deprecated Use platforms; kept for older browser tabs. */
-      platform?: string
-      platforms?: string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: JobTypeMetricView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsFailures: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/failures"
-    pathParams: Record<string, never>
-    query: {
-      jobType?: string
-      hours?: number | string
-      platforms?: string
-      /** 1-100000; outside it the request is refused (400). Default 1. */
-      page?: number | string
-      /** 1-200; outside it the request is refused (400). Default 50. */
-      pageSize?: number | string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: JobTypeFailuresView
-    errorStatus: 400 | 401 | 429 | 500
-    paging: "page+pageSize"
-  }
-  getJobsMetricsLanes: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/lanes"
-    pathParams: Record<string, never>
-    query: {
-      hours?: number | string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: LaneMetricView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsOrderLatency: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/order-latency"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: OrderLatencyView[]
-    errorStatus: 400 | 401 | 429 | 500
-  }
-  getJobsMetricsQuota: {
-    method: "GET"
-    path: "/api/v1/jobs/metrics/quota"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: QuotaUsageView[]
     errorStatus: 400 | 401 | 429 | 500
   }
   getJobsPage: {
@@ -9026,6 +9031,86 @@ export interface ApiOperations {
     status: 200
     response: WorkspacePackageList
     errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueLanes: {
+    method: "GET"
+    path: "/api/v1/platform/queue/lanes"
+    pathParams: Record<string, never>
+    query: {
+      hours?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: LaneMetricView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueOrderLatency: {
+    method: "GET"
+    path: "/api/v1/platform/queue/order-latency"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: OrderLatencyView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueQuota: {
+    method: "GET"
+    path: "/api/v1/platform/queue/quota"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: QuotaUsageView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueStates: {
+    method: "GET"
+    path: "/api/v1/platform/queue/states"
+    pathParams: Record<string, never>
+    query: {
+      dateFrom?: string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobCountView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueTypes: {
+    method: "GET"
+    path: "/api/v1/platform/queue/types"
+    pathParams: Record<string, never>
+    query: {
+      hours?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobTypeMetricView[]
+    errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getPlatformQueueTypesFailures: {
+    method: "GET"
+    path: "/api/v1/platform/queue/types/failures"
+    pathParams: Record<string, never>
+    query: {
+      jobType?: string
+      hours?: number | string
+      /** 1-100000; outside it the request is refused (400). Default 1. */
+      page?: number | string
+      /** 1-200; outside it the request is refused (400). Default 50. */
+      pageSize?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: JobTypeFailuresView
+    errorStatus: 400 | 401 | 403 | 429 | 500
+    paging: "page+pageSize"
   }
   getPlatformTenants: {
     method: "GET"
@@ -10601,6 +10686,20 @@ export interface ApiOperations {
   postAuthSessionsRevokeOthers: {
     method: "POST"
     path: "/api/v1/auth/sessions/revoke-others"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+    }
+    body: never
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 422 | 429 | 500
+  }
+  postAuthSupportEnd: {
+    method: "POST"
+    path: "/api/v1/auth/support/end"
     pathParams: Record<string, never>
     query: Record<string, never>
     headers: {
@@ -12455,6 +12554,24 @@ export interface ApiOperations {
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  postPlatformTenantsByIdSupportSession: {
+    method: "POST"
+    path: "/api/v1/platform/tenants/{id}/support-session"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ChangeRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   postPriceStockMonitorByConnectionIdInvalidOffersNoProblem: {
     method: "POST"
     path: "/api/v1/price-stock-monitor/{connectionId}/invalid-offers/no-problem"
@@ -13766,6 +13883,26 @@ export interface ApiOperations {
     body: ActiveCommand
     status: 200
     response: ConnectionView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putConnectionsByIdCostFigures: {
+    method: "PUT"
+    path: "/api/v1/connections/{id}/cost-figures"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}"); without it the write does not check the version, unless the service requires one once a value is stored. */
+      "If-Match"?: string
+    }
+    body: StoreCostFiguresCommand
+    status: 200
+    response: StoreCostFiguresView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putConnectionsByIdCredential: {

@@ -306,7 +306,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
             return <form className="commission-period-edit" aria-label="Geçerlilik Tarihleri" onSubmit={event => { event.preventDefault(); if (!problem) changeDays.mutate({ tariffId: first.id, days: editing.days }) }}>
               <ValidityFields days={editing.days} onChange={days => setEditing({ groupId: group.id, days })} disabled={changeDays.isPending} />
               <div className="commission-period-edit-actions">
-                <button type="submit" disabled={changeDays.isPending || problem !== null}>{changeDays.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button>
+                <button data-write type="submit" disabled={changeDays.isPending || problem !== null}>{changeDays.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button>
                 <button type="button" className="secondary" disabled={changeDays.isPending} onClick={() => setEditing(null)}>Vazgeç</button>
               </div>
               {problem && <small className="commission-validity-hint">{problem}</small>}

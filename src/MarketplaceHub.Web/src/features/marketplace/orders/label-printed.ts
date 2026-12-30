@@ -4,6 +4,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { markShippingLabelPrinted, unmarkShippingLabelPrinted, type ShippingLabelFormat } from '../../shipping'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { appendNotification } from '../../../shared/notifications'
+import { inSupportView } from '../../../shared/support-view'
 
 // The server's refusal of a print record: a micro-export (or unknown export) order whose invoice must come first (SK-1).
 export const labelBlockedByInvoiceCode = 'LABEL_BLOCKED_BY_INVOICE'
@@ -19,6 +20,8 @@ export const labelPrintedBatchSize = 500
 // An order the server refuses to mark (LABEL_BLOCKED_BY_INVOICE) loses its local mark again and its reason is shown; a
 // call that failed keeps the local marks (they back up the server's record).
 export function recordShippingLabelsPrinted(ids: readonly string[], format: ShippingLabelFormat, onPrinted: () => void, client: Pick<QueryClient, 'invalidateQueries'>) {
+  // A label looked at in a firm's panel (support view) leaves no mark on its order.
+  if (inSupportView()) return Promise.resolve()
   ids.forEach(id => markShippingLabelPrinted(id, format))
   onPrinted()
   const parts: string[][] = []

@@ -109,12 +109,19 @@ public sealed class WorkspaceWallPostgreSqlTests(ApiEndToEndFixture fixture) : I
             return await db.Database.ExecuteSqlAsync($"""INSERT INTO integration.rate_limit_usage ("Key", "Minute", "Requests") VALUES ({key}, date_trunc('minute', now()) - interval '5 minutes', 4321)""");
         });
         var a = await SignInAsync(fixture.Email(MembershipRole.Administrator), ApiEndToEndFixture.Password, host: strict);
-        var before = await a.Client.GetStringAsync("/api/v1/jobs/metrics/quota");
+        var before = await QuotaAsync();
         Assert.DoesNotContain("4321", before, StringComparison.Ordinal);
         var draft = await SendAsync(a, "/api/v1/connections", new { displayName = "Deneme", environment = "PRODUCTION", externalStoreId = seller, apiVersion = "V2", platformCode = "TRENDYOL" });
         Assert.True((int)draft.Status is 200 or 201, $"{draft.Status} {draft.Body}");
-        var after = await a.Client.GetStringAsync("/api/v1/jobs/metrics/quota");
+        var after = await QuotaAsync();
         Assert.DoesNotContain("4321", after, StringComparison.Ordinal);
+
+        // No screen of a workspace shows it any more; asked for one workspace, the read itself still tells of no other's.
+        async Task<string> QuotaAsync()
+        {
+            await using var scope = strict.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+            return JsonSerializer.Serialize(await scope.ServiceProvider.GetRequiredService<IQueueHealthService>().QuotaAsync(fixture.TenantId, CancellationToken.None));
+        }
     }
 
     // A person of both workspaces signs into B: A's list of users says when.

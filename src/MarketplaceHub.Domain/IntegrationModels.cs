@@ -28,6 +28,26 @@ public sealed class StoreClaim
     public DateTimeOffset ClaimedAt { get; set; }
 }
 
+// The cost figures a workspace typed for one of its marketplace stores, for its own deal with the marketplace. Every figure is optional:
+// null is the panel's own estimate, and no row at all is the same as a row of nulls. What the marketplace really charged wins over
+// all of them (OwnStoreCosts). An own shop's costs are not here (StoreOrderCosts).
+public sealed class StoreCostFigures : IConcurrencyVersioned
+{
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    // The share of a sale the marketplace takes, VAT included.
+    public decimal? CommissionRate { get; set; }
+    // One parcel, one way, VAT included.
+    public decimal? Cargo { get; set; }
+    // The marketplace's fee per order (VAT included), or its share of the sale: a marketplace has one of the two.
+    public decimal? ServiceFee { get; set; }
+    public decimal? ServiceFeeRate { get; set; }
+    // False: the shop pays nothing for a return's way back.
+    public bool? PaysReturnCargo { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
 public sealed class PlatformCapability : IConcurrencyVersioned
 {
     public Guid Id { get; set; }

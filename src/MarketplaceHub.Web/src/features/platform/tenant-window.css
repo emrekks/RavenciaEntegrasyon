@@ -1,7 +1,7 @@
 /* Admin Paneli › Yönet: the list of problems with the chosen one beside it, and the table of the stores. Everything stays in the features layer; no
    small or b in here, for the shell's unlayered rules for those in main would win over it. */
 @layer features {
-  .tw-head .tw-rename { margin-left: auto; }
+  .tw-head-acts { display: flex; gap: 8px; margin-left: auto; }
   .pt-part h3 > .tw-side { margin-left: 8px; font-size: 12px; font-weight: 400; }
   .tw-icon { display: grid; width: 20px; height: 20px; place-items: center; color: var(--rv-color-muted); }
   .tw-icon svg { width: 18px; height: 18px; }
@@ -48,7 +48,8 @@
 
   @media (max-width: 640px) {
     .pt-state.tw-head { gap: 10px; }
-    .tw-head .tw-rename { flex: 1 1 100%; margin-left: 0; }
+    .tw-head-acts { flex: 1 1 100%; }
+    .tw-head-acts > button { flex: 1; }
     .tw-focus { display: block; }
     .tw-detail { padding: 4px 14px 16px 42px; background: var(--rv-color-surface-raised); border-left: 0; }
     .tw-detail h4 { display: none; }

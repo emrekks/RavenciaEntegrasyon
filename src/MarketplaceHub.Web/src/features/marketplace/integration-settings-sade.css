@@ -187,6 +187,8 @@
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin-inline: 20px; --rv-tab-pad: 8px; }
   /* Shopify's six tabs with their counts fit the row of a 1440 px screen. */
   @layer features { .cs-tabs:has(> :nth-child(6)) > * { --rv-tab-pad: 5px; } }
+  /* N11's seven, Masraflar and Araçlar among them. */
+  @layer features { .cs-tabs:has(> :nth-child(7)) > * { --rv-tab-pad: 3px; } }
 }
 @media (max-width: 760px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin: var(--m-pad, 12px) var(--m-pad, 12px) 0; }
@@ -421,7 +423,7 @@ html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; wid
 
 /* The window has one fixed size on a desktop (owner, 14 Nov 2026: it must not resize by itself): same for every tab, platform and load state; only the right pane scrolls. */
 @media (min-width: 861px) {
-  .app-shell.stitch-shell main .integration-settings-modal { width: min(1160px, 100%); height: min(800px, 100%); max-height: 100%; }
+  .app-shell.stitch-shell main .integration-settings-modal { width: min(1200px, 100%); height: min(800px, 100%); max-height: 100%; }
 }
 /* Narrower than the two columns: the summary folds into one row above the tabs. */
 

@@ -973,14 +973,13 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
 public sealed class OffsiteBackupEndToEndTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
     [PostgreSqlFact]
-    public async Task Settings_AreReadByOwnersAndAdministrators_ChangedByTheOwnerAlone_TakeThePassword_AndNeverReturnTheSecret()
+    public async Task Settings_AreTheInstallationsAdministratorsAlone_TakeThePassword_AndNeverReturnTheSecret()
     {
         await fixture.AsHostAsync();
-        var (admin, csrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Owner);
+        var (admin, csrf, codes) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
         var (administrator, administratorCsrf, administratorSignIn) = await fixture.SignInAsync(MembershipRole.Administrator);
         var (operations, _, operationsSignIn) = await fixture.SignInAsync(MembershipRole.Operations);
         using (admin)
-        using (adminSignIn)
         using (administrator)
         using (administratorSignIn)
         using (operations)
@@ -990,9 +989,9 @@ public sealed class OffsiteBackupEndToEndTests(ApiEndToEndFixture fixture) : ICl
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
 
             var body = new { enabled = false, ageRecipient = OffsiteBackupRulesTests.Recipient, folderMode = "NAME", folderValue = "", keepDays = 14, keepMonths = 12, clientId = "123456789-abcdefghijklmnop.apps.googleusercontent.com", clientSecret = "GOCSPX-e2e-secret-000001" };
-            // An administrator reads the copy's state but cannot change where it goes, even with the right password.
+            // A workspace's administrator neither reads the copy's state nor changes where it goes, even with the right password.
             using (var adminRead = await administrator.GetAsync("/api/v1/settings/offsite-backup"))
-                Assert.Equal(HttpStatusCode.OK, adminRead.StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, adminRead.StatusCode);
             using (var adminSave = await administrator.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/offsite-backup", administratorCsrf, new { body.enabled, body.ageRecipient, body.folderMode, body.folderValue, body.keepDays, body.keepMonths, body.clientId, body.clientSecret, password = ApiEndToEndFixture.Password })))
                 Assert.Equal(HttpStatusCode.Forbidden, adminSave.StatusCode);
             using (var adminConnect = await administrator.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/settings/offsite-backup/google/authorize", administratorCsrf, new { password = ApiEndToEndFixture.Password })))
@@ -1001,7 +1000,7 @@ public sealed class OffsiteBackupEndToEndTests(ApiEndToEndFixture fixture) : ICl
             using var withoutPassword = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/offsite-backup", csrf, body));
             Assert.False(withoutPassword.IsSuccessStatusCode);
 
-            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/offsite-backup", csrf, new { body.enabled, body.ageRecipient, body.folderMode, body.folderValue, body.keepDays, body.keepMonths, body.clientId, body.clientSecret, password = ApiEndToEndFixture.Password }));
+            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/offsite-backup", csrf, new { body.enabled, body.ageRecipient, body.folderMode, body.folderValue, body.keepDays, body.keepMonths, body.clientId, body.clientSecret, password = ApiEndToEndFixture.Password, recoveryCode = codes[0] }));
             var savedText = await saved.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             Assert.DoesNotContain("GOCSPX-e2e-secret-000001", savedText, StringComparison.Ordinal);
@@ -1009,7 +1008,7 @@ public sealed class OffsiteBackupEndToEndTests(ApiEndToEndFixture fixture) : ICl
             Assert.True(view.GetProperty("clientSecretSaved").GetBoolean());
             Assert.EndsWith("/settings/google-drive-callback", view.GetProperty("redirectUri").GetString(), StringComparison.Ordinal);
 
-            using var authorize = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/settings/offsite-backup/google/authorize", csrf, new { password = ApiEndToEndFixture.Password }));
+            using var authorize = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/settings/offsite-backup/google/authorize", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode = codes[1] }));
             Assert.Equal(HttpStatusCode.OK, authorize.StatusCode);
             var url = JsonDocument.Parse(await authorize.Content.ReadAsStringAsync()).RootElement.GetProperty("url").GetString()!;
             Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth?", url, StringComparison.Ordinal);

@@ -24,8 +24,9 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   then 4/s); concurrency 8 per process, timeout 30 s (`TrendyolResilienceHandler.GlobalRateBucketFor`,
   `SharedRateLimits.ForWindow`, `TrendyolOptions`).
 - Order packages (stream and V2): 30/40/50/100/100 per minute by listing tier (50k/75k/150k/500k/unlimited listings).
-  Code learns the tier (`TrendyolOrderTier`): floor 30, steps up after 20 quota waits in 10 min, a 429 steps back and
-  holds a day. 40% of the order quota is reserved for foreground work.
+  Code learns the tier (`TrendyolOrderTier`): floor 30, steps up after 20 quota waits in 10 min (a wait for the full window counts for the requests of that time), a 429 steps back and
+  holds a day. 40% of the order quota is reserved for foreground work. The foreground share is a sliding window
+  (30 Dec 2026, `SharedRateLimits.WaitSlidingAsync`; slots `...:fg#n`, each back after 66 s): all of it may go at once.
 - Stream: at least 5 s between pages of one query (docs); code waits 1 s between new queries.
 - Group limits since 14 Sep 2026: Product Read 1000-2000/min, Product Write 200-600/min, Inventory & Price Write
   350-2000/min, per-barcode price 30/min, claim approve/reject 5/min, finance 100/min. Brand and category lists

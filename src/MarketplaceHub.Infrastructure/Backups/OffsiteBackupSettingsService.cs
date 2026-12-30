@@ -63,7 +63,7 @@ public sealed record OffsiteBackupResult(OffsiteBackupView? View, ServiceError? 
 // What the worker needs for one run; secrets decrypted.
 public sealed record OffsiteBackupRunContext(Guid TenantId, string AgeRecipient, string FolderMode, string FolderValue, int KeepDays, int KeepMonths, GoogleOAuthClient Client, string RefreshToken, Guid ConnectionId, string? FolderId);
 
-// Sistem Ayarları › Google Drive Yedeği, per tenant in tenant_settings (kept by every reset, like the other settings):
+// Admin Paneli › Sunucu › Yedek, per tenant in tenant_settings (kept by every reset, like the other settings):
 //   "offsite-backup"        what the owner chose (age public key, folder, retention, OAuth client); its Version is the
 //                           page's If-Match.
 //   "offsite-backup-state"  what the app keeps: the Google refresh token, the pending "Google ile Bağlan", the last runs.

@@ -78,7 +78,7 @@ public sealed class ExpiredApprovalShownTextPostgreSqlTests(PostgreSqlTenantIsol
             await using var db = fixture.CreateContext();
             var jobs = new JobOperationsService(db, TimeProvider.System);
             var detail = (await jobs.GetAsync(tenantId, job.Id, CancellationToken.None)).Value!;
-            var failures = await jobs.FailuresAsync(tenantId, job.JobType, TimeSpan.FromHours(24), null, 1, 20, CancellationToken.None);
+            var failures = await jobs.FailuresAsync(tenantId, job.JobType, TimeSpan.FromHours(24), 1, 20, CancellationToken.None);
             var health = (await new ApiHealthSignalsService(db, TimeProvider.System).AttemptsAsync(tenantId, connection.Id, null, 1, 20, CancellationToken.None)).Value!;
             var dashboard = Assert.Single(await DashboardIntegrationMatrix.QueryAsync(db, tenantId, now, CancellationToken.None));
 

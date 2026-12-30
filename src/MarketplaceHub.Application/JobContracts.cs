@@ -283,15 +283,17 @@ public sealed record JobTypeMetricView(
 // Hepsiburada, Pazarama or PttAVM recovery read runs in Arka Plan, the same read started by hand in its platform's lane.
 public sealed record JobTypeLaneView(string Lane, int Attempts, int Borrowed);
 
-// The Hata cell of İşlem Takibi › Kuyruk ve Kota behind its number: the failed attempts of one job type that
-// JobTypeMetricView.Failed counts (same window, same platforms, waiting checks left out). TotalCount equals that number.
+// The Hata cell of Admin Paneli › Sunucu › Kuyruk ve Kota behind its number: the failed attempts of one job type that
+// JobTypeMetricView.Failed counts (same window, waiting checks left out). TotalCount equals that number.
 // Groups: one row per error code and the sentence a job screen shows for it, most frequent first (at most
 // MaximumGroups; GroupCount is how many there are). Transient: the code is one that comes and goes
 // (ConnectionRetestPolicy.IsTransient), so the job retries on its own. Items: the attempts, newest first, one page.
 // JobStatus is the job's stored status now (SUCCEEDED: it succeeded later; DEAD / MANUAL_REVIEW: still failing;
-// PENDING / RETRY_SCHEDULED / LEASED: it will be or is being retried).
+// PENDING / RETRY_SCHEDULED / LEASED: it will be or is being retried). FirmName: whose it is, when every firm's are read; JobId is
+// then null for a firm other than the asking one, whose job is not opened from here.
 public sealed record JobTypeFailureGroupView(string? ErrorCode, string? Reason, int Count, DateTimeOffset FirstSeen, DateTimeOffset LastSeen, bool Transient);
-public sealed record JobTypeFailureView(Guid JobId, Guid AttemptId, DateTimeOffset AttemptedAt, int AttemptNumber, string? StoreName, string? PlatformCode, string? ErrorCode, string? Reason, string JobStatus, bool Transient);
+public sealed record JobTypeFailureView(Guid? JobId, Guid AttemptId, DateTimeOffset AttemptedAt, int AttemptNumber, string? StoreName, string? PlatformCode, string? ErrorCode, string? Reason, string JobStatus, bool Transient,
+    string? FirmName = null);
 public sealed record JobTypeFailuresView(string JobType, int TotalCount, int GroupCount, IReadOnlyList<JobTypeFailureGroupView> Groups, IReadOnlyList<JobTypeFailureView> Items, int Page, int PageSize)
 {
     public const int MaximumGroups = 50;
@@ -339,9 +341,12 @@ public sealed record JobAcknowledgeMatchingResult(int Marked, bool More)
 // DURUM_TARAMASI), and Share, its share of the shared slots (null with the other models); Slots is the two together and
 // Borrowed the lane's running jobs outside them. Platforms: the lane's queued and running jobs per marketplace (the tenant's;
 // PlatformCode "" for jobs without a connection), every model.
+// Asked for every firm (Admin Paneli), all figures count every firm's jobs, but the wait against the target is that of the firm that
+// waits longest in the lane: WaitFirmName, whenever WaitStatus is not OK.
 public sealed record LaneMetricView(string Lane, int Attempts, double? AverageWaitSeconds, double? P95WaitSeconds, int Queued, int Running, int Slots = 0,
     double? TargetSeconds = null, double? RecentP95WaitSeconds = null, double? OldestWaitSeconds = null, string WaitStatus = LaneWaitStatus.Ok, DateTimeOffset? AlertSince = null,
-    int? Borrowed = null, LaneWaitCausesView? WaitCauses = null, int? Reserved = null, int? Share = null, IReadOnlyList<LanePlatformView>? Platforms = null, string? Model = null);
+    int? Borrowed = null, LaneWaitCausesView? WaitCauses = null, int? Reserved = null, int? Share = null, IReadOnlyList<LanePlatformView>? Platforms = null, string? Model = null,
+    string? WaitFirmName = null);
 
 public sealed record LanePlatformView(string PlatformCode, int Queued, int Running);
 
@@ -365,7 +370,9 @@ public static class LaneWaitStatus
 //   PeakMinuteRequests, AveragePerMinute: the busiest minute of the last hour and the hour's requests over 60 minutes.
 // BaseLimit: LimitPerMinute is the limit the code starts from, not necessarily the one in force: the worker learns Trendyol's
 // order tier (30/40/50/100 a minute) from its answers in its own memory, which the api cannot read (queue phase 1A, item 6).
-public sealed record QuotaUsageView(string PlatformCode, string StoreName, string Bucket, string Label, double? LimitPerMinute, int LastHourRequests, int PeakMinuteRequests, double AveragePerMinute, bool Shared = false, bool BaseLimit = false);
+// FirmName: whose bucket it is, when every firm's are read (none for a shared one).
+public sealed record QuotaUsageView(string PlatformCode, string StoreName, string Bucket, string Label, double? LimitPerMinute, int LastHourRequests, int PeakMinuteRequests, double AveragePerMinute, bool Shared = false, bool BaseLimit = false,
+    string? FirmName = null);
 
 // Queue phase 0: how long the orders first stored in the last 24 hours took from the marketplace's order time to the panel,
 // per marketplace. Source ALL (every order), WEBHOOK (stored by a webhook delivery's job) or POLLING (stored by a read); the
@@ -379,18 +386,21 @@ public sealed record OrderLatencyView(string PlatformCode, string Source, int Or
 
 public interface IQueueHealthService
 {
-    Task<IReadOnlyList<LaneMetricView>> LanesAsync(Guid tenantId, TimeSpan window, CancellationToken cancellationToken);
-    Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid tenantId, CancellationToken cancellationToken);
-    Task<IReadOnlyList<OrderLatencyView>> OrderLatencyAsync(Guid tenantId, CancellationToken cancellationToken);
+    // No tenant: every firm's (Admin Paneli).
+    Task<IReadOnlyList<LaneMetricView>> LanesAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken);
+    Task<IReadOnlyList<QuotaUsageView>> QuotaAsync(Guid? tenantId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OrderLatencyView>> OrderLatencyAsync(Guid? tenantId, CancellationToken cancellationToken);
 }
 
 public interface IJobOperationsService
 {
     // Platforms (connection PlatformCode values) limits the counts to jobs of those connections; jobs without a connection count only without it.
-    Task<IReadOnlyList<JobCountView>> CountAsync(Guid tenantId, DateTimeOffset? since, IReadOnlyList<string>? platforms, CancellationToken cancellationToken);
-    Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid tenantId, TimeSpan window, IReadOnlyList<string>? platforms, CancellationToken cancellationToken);
-    // The failed attempts behind one job type's Failed metric (same window and platforms), grouped and one page of them.
-    Task<JobTypeFailuresView> FailuresAsync(Guid tenantId, string jobType, TimeSpan window, IReadOnlyList<string>? platforms, int page, int pageSize, CancellationToken cancellationToken);
+    // No tenant, here and in MetricsAsync: every firm's jobs (Admin Paneli), whatever their platform.
+    Task<IReadOnlyList<JobCountView>> CountAsync(Guid? tenantId, DateTimeOffset? since, IReadOnlyList<string>? platforms, CancellationToken cancellationToken);
+    Task<IReadOnlyList<JobTypeMetricView>> MetricsAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken);
+    // The failed attempts behind one job type's Failed metric (same window), grouped and one page of them. everyFirm: every firm's, those of
+    // another than tenantId without their job and their stored sentence.
+    Task<JobTypeFailuresView> FailuresAsync(Guid tenantId, string jobType, TimeSpan window, int page, int pageSize, CancellationToken cancellationToken, bool everyFirm = false);
     Task<IReadOnlyList<JobSummaryView>> ListAsync(Guid tenantId, JobListQuery query, CancellationToken cancellationToken);
     // Cursor-paged list: Items holds at most EffectiveLimit jobs; NextCursor continues after the last one.
     Task<ServiceResult<PageResult<JobSummaryView>>> PageAsync(Guid tenantId, JobListQuery query, CancellationToken cancellationToken);

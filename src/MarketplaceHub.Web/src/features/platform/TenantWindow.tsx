@@ -6,6 +6,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
 import { notPersonalField } from '../../shared/not-personal-field'
 import { UiIcon } from '../../shared/components/UiIcon'
+import { openFirmPanel } from '../../shared/support-leave'
 import { RrModal } from '../../shared/ui/rr-modal'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
@@ -19,9 +20,14 @@ import { whenText } from './tenant-problem-text'
 import { isProblem, problemKey, retryingText, solversText } from './tenant-problems'
 import { eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
-type Step = { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner } | ProblemStep
+type Step = { kind: 'enter' } | { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner } | ProblemStep
 
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
+  enter: {
+    title: 'Paneline Gir', confirm: 'Paneline Gir',
+    warning: <><b>Firmanın her sayfasını görürsünüz, müşterileri ve faturaları da; hiçbir şeyi değiştiremezsiniz.</b> En çok 1 saat sürer, 15 dakika işlem yapılmazsa kendiliğinden biter.
+      Firmaya adınız ve yazdığınız neden bildirim olarak gider.</>
+  },
   rename: {
     title: 'Adını Değiştir', confirm: 'Adı Kaydet',
     warning: 'Firma kendi panelinde, davetlerde ve uyarı e-postalarında bu adla görünür. Kısa adı değişmez. Markası yazılmamış ürünleri Shopify’a satıcı olarak bu adla gider.'
@@ -63,15 +69,15 @@ const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: 
   }
 }
 
-const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename' | 'unlock' | 'tell'>, string> = {
+const stepDone: Record<Exclude<Step['kind'], 'password' | 'mfa' | 'rename' | 'enter' | 'unlock' | 'tell'>, string> = {
   close: 'kapatıldı.', reopen: 'açıldı; mağazalarının siparişleri okunuyor.', delete: 'silinmeyi bekliyor; sonraki yedekten sonra silinir.', keep: 'silinmeyecek; çalışma alanı kapalı.'
 }
 
-// canDelete: Platform:TenantDeletionEnabled.
-type Props = { row: TenantRow; canDelete: boolean; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
+// canDelete: Platform:TenantDeletionEnabled; canEnter: the installation lets its administrator look at a firm's panel.
+type Props = { row: TenantRow; canDelete: boolean; canEnter: boolean; onClose: () => void; onDone: (notice: SettingsNoticeState) => void; onPassword: (password: OneTimePassword) => void }
 
 /** Yönet: how one workspace runs, and what the administrator can do to it. */
-export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Props) {
+export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPassword }: Props) {
   const client = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.platformTenant(row.id), queryFn: ({ signal }) => hubApi<TenantDetail>(`/platform/tenants/${row.id}`, { signal }), retry: false })
   const [step, setStep] = useState<Step | null>(null)
@@ -102,6 +108,11 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
     setBusy(true); setError('')
     const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : step.kind === 'rename' ? { displayName: name.trim() } : {}), reason: reason.trim(), ...reauthBody(password, factor) })
     try {
+      if (step.kind === 'enter') {
+        await hubApi(`/platform/tenants/${row.id}/support-session`, { method: 'POST', body })
+        openFirmPanel()
+        return
+      }
       if (step.kind === 'password') {
         const given = await hubApi<ApiAnswer<'postPlatformTenantsByIdOwnersByUserIdPasswordReset'>>(`/platform/tenants/${row.id}/owners/${step.owner.userId}/password-reset`, { method: 'POST', body })
         onPassword({ title: 'Sahip Parolası Sıfırlandı', email: step.owner.email, password: given.temporaryPassword })
@@ -168,7 +179,9 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       <div className="pt-state tw-head"><span className={`ss-tag${calm ? '' : state.tone}`}><SettingsGlyph state={state.glyph} />{calm ? 'Sorun Yok' : state.label}</span>
         <span className="ss-faint">{problems.length > 0 ? solversText(problems) : calm && detail ? allWell(detail) : state.hint}</span>
         {row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}
-        {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <button type="button" className="ss-btn is-xs tw-rename" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button>}</div>
+        {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <span className="tw-head-acts">
+          {canEnter && !row.own && !isClosed(row.state) && <button type="button" className="ss-btn is-xs is-primary" onClick={() => choose({ kind: 'enter' })}>Paneline Gir</button>}
+          <button type="button" className="ss-btn is-xs" onClick={() => choose({ kind: 'rename' })}>Adını Değiştir</button></span>}</div>
       {query.isPending ? <LoadingState>Ayrıntı yükleniyor…</LoadingState> : !detail ? <SettingsCallout tone="danger" role="alert">Ayrıntı alınamadı.</SettingsCallout>
         : <TenantDetailView detail={detail} own={row.own} onReset={(kind, owner) => choose({ kind, owner })} onStep={choose} onName={() => setNaming(true)} onPackage={() => setPackaging(true)} />}
     </>}

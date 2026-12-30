@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Keeps the host's alert e-mail settings in step with the panel (Settings → Alarm Bildirimleri). Runs as root:
+# Keeps the host's alert e-mail settings in step with the panel (Admin Paneli › Sunucu › Alarm E-postası). Runs as root:
 # from send-alert.sh before each alert, and from every deploy (fast-deploy.sh, through sudo).
 #   - asks the API over loopback (GET /internal/alert-settings; Caddy and the API answer it only from the server's
 #     own networks, and only with the token in deploy/secrets/alert_sync_token.txt);

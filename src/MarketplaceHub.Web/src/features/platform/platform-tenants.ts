@@ -1,7 +1,8 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import type { SettingsGlyphState } from '../settings/settings-ui'
 
-export type TenantList = ApiAnswer<'getPlatformTenants'>
+// supportEnabled: whether a firm's panel may be opened from here (an older server does not say so).
+export type TenantList = ApiAnswer<'getPlatformTenants'> & { supportEnabled?: boolean }
 export type TenantRow = TenantList['items'][number]
 export type TenantDetail = ApiAnswer<'getPlatformTenantsById'>
 export type TenantOwner = TenantDetail['owners'][number]
@@ -38,6 +39,7 @@ export const roomValue = (measure: RoomMeasure) => measure.value == null ? 'Okun
 const eventLabels: Record<string, string> = {
   TENANT_OPENED: 'Açıldı', TENANT_CLOSED: 'Kapatıldı', TENANT_REOPENED: 'Yeniden Açıldı', TENANT_RENAMED: 'Adı Değişti', TENANT_PACKAGE_SET: 'Paket Değişti',
   TENANT_OWNER_SET: 'Sahip Atandı', TENANT_OWNER_PASSWORD_RESET: 'Sahip Parolası Sıfırlandı', TENANT_OWNER_MFA_RESET: 'Sahibin Doğrulaması Sıfırlandı', TENANT_OWNER_UNLOCKED: 'Sahibin Kilidi Açıldı', TENANT_NOTIFIED: 'Firmaya Bildirildi',
+  TENANT_SUPPORT_ENTERED: 'Paneline Girildi', TENANT_SUPPORT_LEFT: 'Panelinden Çıkıldı',
   TENANT_EXPORTED: 'Verisi İndirildi', TENANT_DELETION_REQUESTED: 'Kalıcı Silme İstendi', TENANT_DELETION_CANCELLED: 'Kalıcı Silmeden Vazgeçildi',
   TENANT_WEBHOOKS_LEFT: 'Pazaryerinde Bildirimi Kalan Mağazalar', TENANT_DELETED: 'Kalıcı Olarak Silindi', PLATFORM_CONTACT_CHANGED: 'İletişim Bilgisi Değişti'
 }

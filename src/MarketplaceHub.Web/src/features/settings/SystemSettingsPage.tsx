@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll } from '../../shared/api'
 import { LoadingState, Modal } from '../../shared/components'
@@ -24,7 +24,6 @@ import { staticResetGroups } from './data-reset-inventory'
 import { resetGroupsOf, type ResetMarketplace, SettingsDataReset } from './sections/DataResetSection'
 import { AppearanceSettingsSection } from './sections/AppearanceSection'
 import { ShippingLabelSettingsPanel } from './sections/ShippingLabelSection'
-import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
 import { AuthenticatorSection } from './sections/AuthenticatorSection'
@@ -35,6 +34,7 @@ import { AiSettingsSection } from './sections/AiSettingsSection'
 import { SecurityPolicyCard } from './sections/SecurityPolicySection'
 import { AppLockSection } from './sections/AppLockSection'
 import type { Me } from '../../shared/api'
+import { inSupportView } from '../../shared/support-view'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
 type SessionConfirmation = { action: 'revoke' | 'revoke-others' | 'delete' | 'delete-closed'; sessionId?: string }
@@ -45,17 +45,20 @@ const legacySettingsSections: Record<string, SettingsSectionKey> = { security: '
 const shippingSections: SettingsSectionKey[] = ['sender', 'dims', 'designer']
 const appearanceSections: SettingsSectionKey[] = ['read', 'palette', 'themes', 'notify']
 
-// The server's own copy and the paid drawing belong to the installation's own workspace; the server refuses them to every other.
-const hostSections: SettingsSectionKey[] = ['offsite', 'ai']
-// And it has no package of its own.
-const workspaceSections: SettingsSectionKey[] = ['package']
-const hidden = (key: SettingsSectionKey, isHost: boolean) => (isHost ? workspaceSections : hostSections).includes(key)
+// The paid drawing belongs to the installation's own workspace; the server refuses it to every other.
+const hostSections: SettingsSectionKey[] = ['ai']
+// And it has no package of its own; its alarms are the server's (Admin Paneli › Sunucu).
+const workspaceSections: SettingsSectionKey[] = ['package', 'alerts']
+// In a firm's panel (support view) the signed-in person's own sections are closed: they are his in every workspace.
+const personalSections: SettingsSectionKey[] = ['auth', 'password', 'sessions', 'push']
+const hidden = (key: SettingsSectionKey, isHost: boolean) => (isHost ? workspaceSections : hostSections).includes(key) || inSupportView() && personalSections.includes(key)
 const groupsFor = (isHost: boolean) => settingsSectionGroups.map(group => ({ ...group, items: group.items.filter(item => !hidden(item.key, isHost)) })).filter(group => group.items.length > 0)
 const [hostSectionGroups, workspaceSectionGroups] = [groupsFor(true), groupsFor(false)]
+const firstSection = (): SettingsSectionKey => inSupportView() ? 'users' : 'auth'
 
 function settingsSectionFrom(value: string | null, isHost: boolean): SettingsSectionKey {
-  if (value && legacySettingsSections[value]) return legacySettingsSections[value]
-  return settingsSections.find(item => item.key === value && !hidden(item.key, isHost))?.key ?? 'auth'
+  if (value && legacySettingsSections[value] && !hidden(legacySettingsSections[value], isHost)) return legacySettingsSections[value]
+  return settingsSections.find(item => item.key === value && !hidden(item.key, isHost))?.key ?? firstSection()
 }
 
 const reservedRowsKey = 'ravencia.reset-marketplace-rows'
@@ -72,11 +75,20 @@ function revealSelectedTab(row: HTMLElement | null) {
   row.scrollLeft += tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2
 }
 
+/** An address from before the server's settings moved to Admin Paneli › Sunucu leads its administrator there; for anybody else it is an unknown tab. */
 export function SystemSettingsPage() {
+  const me = useQueryClient().getQueryData<Me>(queryKeys.me())
+  const isHost = useIsHostWorkspace()
+  const tab = useSearchParams()[0].get('tab')
+  const moved = tab === 'offsite' ? 'yedek' : tab === 'alerts' && isHost ? 'alarm' : null
+  return moved && me?.platformAdministrator ? <Navigate to={`/admin/sunucu?bolum=${moved}`} replace /> : <SettingsSections />
+}
+
+function SettingsSections() {
   const client = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const isHost = useIsHostWorkspace()
-  const sectionGroups = isHost ? hostSectionGroups : workspaceSectionGroups
+  const sectionGroups = inSupportView() ? groupsFor(isHost) : isHost ? hostSectionGroups : workspaceSectionGroups
   const section = settingsSectionFrom(searchParams.get('tab'), isHost)
   const shippingSettings = useShippingLabelSettings()
   // The account's label settings are written by the owner and administrators only (PUT settings/shipping-label).
@@ -121,8 +133,8 @@ export function SystemSettingsPage() {
   useEffect(() => { if (resetConnections.data) writeReservedRows(resetConnections.data.length) }, [resetConnections.data])
   const resetMarketplaces: ResetMarketplace[] = (resetConnections.data ?? []).map((item, index) => ({ id: item.id, platformCode: item.platformCode, displayName: item.displayName, passive: item.status !== 'ACTIVE' && item.status !== 'VERIFIED', count: marketplaceResetCount(resetViews[index]?.data), counting: resetViews[index]?.isPending }))
   // Through hubApi: a session that ended shows the sign-in screen instead of an error box.
-  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
-  const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }) })
+  const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }), enabled: !inSupportView() })
+  const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }), enabled: !inSupportView() })
   const [sessionCount] = useRememberedTabCounts('Ayarlar oturumlar', [{ value: 'sessions', count: sessions.isError ? unknownCount : sessions.data?.length }])
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   const succeed = (message: string) => setNotice({ kind: 'success', message })
@@ -138,7 +150,7 @@ export function SystemSettingsPage() {
 
   function selectSection(next: SettingsSectionKey) {
     setNotice(null)
-    setSearchParams(next === 'auth' ? {} : { tab: next })
+    setSearchParams(next === firstSection() ? {} : { tab: next })
   }
   function toggleResetScopes(scopes: string[], checked: boolean) {
     // A category brings the ones it requires (orders bring their invoices, products their stock and prices).
@@ -301,7 +313,6 @@ export function SystemSettingsPage() {
         {section === 'users' && <UserManagementSection mfa={totpEnabled} />}
         {section === 'package' && <PackageSection />}
         {section === 'alerts' && <AlertEmailSettingsSection mfa={totpEnabled} />}
-        {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}
         {section === 'database' && <SettingsDataReset forbidden={resetForbidden} ownerOnlyLocked={actorRole != null && actorRole.toUpperCase() !== 'OWNER'} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
         <ShippingLabelSettingsPanel section={isShipping ? section as ShippingSection : null} settings={labelSettings} saved={savedLabelSettings} dirty={shippingDirty} saving={labelSaving} loadFailed={!shippingSettings.data} loading={shippingSettings.isPending} format={labelFormat} setFormat={setLabelFormat} onChange={shippingSettings.setSettings} onSave={() => void saveLabelSettings()} saveDenied={labelSaveDenied} conflict={shippingSettings.conflict} onAcceptServer={shippingSettings.acceptServer} onOverwrite={() => void saveLabelSettings(true)} />

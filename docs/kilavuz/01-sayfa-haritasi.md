@@ -21,11 +21,11 @@ Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve *
 | **Promosyon** (`/promotions`) | Trendyol promosyon kârlılığı: Ürün Komisyon Tarifesi, Plus Komisyon Tarifesi, Avantajlı Ürün Etiketi, Flash Ürünler. Pazaryerine hiçbir şey göndermez. | 5.4 |
 | **Entegrasyonlar** (`/integrations`, `/integrations/:id`) | Pazaryeri ve E-Faturam bağlantıları; bağlantı menüsü, akışlar, dış yazma anahtarları, Verileri Sıfırla. | 2 |
 | **Eşleştirmeler** (`/mappings/categories`) | İki sekme: **Kategori Eşleme** ve **Marka Eşleme** (`mapping-shared.tsx` › `MappingViewTabs`). Panel kategori, seçenek, özellik ve markalarının pazaryeri karşılıkları. Markalar `?view=brands`. | 3.10 |
-| **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
+| **İşlem Takibi** (`/jobs`) | Arka plan işleri. Ana sekmeler: **İşler**, **Loglar** (Ürün Hareketleri, Pazaryeri Gönderimleri), **Sorunlar**, **API Sağlık**, **Pazaryeri Karşılaştırması** (yalnız yetkili roller) ve **Bildirimler** (`operations/pages.tsx` › `JobsPage`). | 6.10 |
 | **Sistem Ayarları** (`/settings`) | Güvenlik ve Oturumlar, Kullanıcılar, Paketim (kurulumun kendi çalışma alanında yok), Veri, Yapay Zekâ (yalnız onda), Kargo Ayarları, Görünüm. | 7 |
 
 Kurulumun yöneticisinin menüsünde Sistem Ayarları'nın üstünde **Admin Paneli** (`/admin`) de vardır: kendi menüsü, zili ve rengiyle Firmalar, Paketler (`/admin/paketler`), Sunucu (`/admin/sunucu`) ve
-Bildirimler (`/admin/bildirimler`; `app/admin-panel.ts`, `features/platform/PlatformPage.tsx`; bölüm 7.5). Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
+Bildirimler (`/admin/bildirimler`; `app/admin-panel.ts`, `features/platform/PlatformPage.tsx`; bölüm 7.5). Sunucu sayfasının sekmeleri **Durum**, **Kuyruk ve Kota**, **Yedek** ve **Alarm E-postası**'dır. Başkasının menüsünde görünmez (`App.tsx` › `systemEntries`).
 
 Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
 **Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). iOS uygulamasında Google izin sayfası açılamadığından bu düğmenin yerinde "Bu adım bilgisayardaki tarayıcıdan yapılır." yazar. Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
@@ -86,8 +86,8 @@ _Son doğrulama: 28 Aralık 2026._
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
 - **Zil** (bildirim geçmişi): 7.4. Kurulumun yöneticisinde solunda, Admin Paneli'nde acil bildirim varken kırmızı bir kalkan durur (7.5).
-- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Yalnız kurulumun kendi
-  çalışma alanında vardır: başka bir firmada simge çıkmaz, notları sunucu da vermez (sahip kararı, 30 Ara 2026; `ReleaseNotesEndpoints.cs` › `MapReleaseNotesEndpoints`). Bir sürüm,
+- **Sürüm Notları** (Admin Paneli'nin üst çubuğunda zilin yanındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Yalnız kurulumun
+  yöneticisinindir: kendi panelinde ve başka bir firmada simge çıkmaz, notları sunucu da başkasına vermez (sahip kararı, 30 Ara 2026; `ReleaseNotesEndpoints.cs` › `MapReleaseNotesEndpoints`). Bir sürüm,
   aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
   özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
   - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
@@ -98,7 +98,7 @@ _Son doğrulama: 28 Aralık 2026._
     Aranan söz başlıkta değil ayrıntıdaysa satır açık gelir; arama silinince satırlar eski hâline döner.
     **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
   - Telefonda pencere boydan boya bir sayfadır; sürüm de açılır listeden seçilir ve satırlarda yalnız tür ile başlık görünür.
-- **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
+- **Çalışanlar** (kendi panelin üst çubuğunda): yalnız süren işleri listeler; sonuç zile düşer (6.10).
 - **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken ve ekranın altında sayfanın kendi düğmeleri dururken (kaydetme, toplu seçim, soru cevaplama) görünmez, onlar kapanınca geri gelir. Her firmada çıkar ve sürümün ne getirdiğini yazmaz; o, yalnız sahibin gördüğü Sürüm Notları penceresindedir.
 
 ## 1.4 Oturum ve giriş
@@ -127,6 +127,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Aynı tarayıcının sekmeleri tek oturumu paylaşır. Panelin her isteği ekrandaki firmayı ve kişiyi söyler (`client.ts` › `screenAccountHeader`);
   başka sekmede başka bir hesapla ya da firmayla giriş yapıldıysa sunucu eski sekmenin isteğini okumadan ve yazmadan reddeder (`ScreenAccount.cs` › `Matches`)
   ve o sekmede **Başka Hesap Açıldı** penceresi çıkar: yeniden giriş yapan kaldığı yerden sürer, **Açık Hesaba Geç** sayfayı açık hesapla yeniler.
+- Yönetici Admin Paneli'nden bir firmanın paneline girdiyse (7.5, **Paneline Gir**) her ekranın üstünde turuncu şerit durur (`SupportStrip.tsx`): firmanın adı, kalan süre ve **Kendi Panelime Dön**. Yalnız bakılır: işlem yapan düğmeler kilitlidir. Süre dolunca firmanın sayfası kapanır ve Admin Paneli baştan yüklenir. Kendi panelinin açık kalan öteki sekmeleri o sırada **Firma Paneli Açık** diye bekler (`SessionElsewhere.tsx`), dönünce kaldıkları yerden sürer.
 - **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
   (`sign-out.ts` › `takeSignOutFailure`).
 - Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye

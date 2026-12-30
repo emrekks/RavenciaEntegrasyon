@@ -234,7 +234,7 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
       </div>
       <footer>
         <button type="button" className="secondary" onClick={onClose}>Kapat</button>
-        <button type="button" disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? 'Kaydediliyor…' : changes.length ? `Kaydet (${changes.length.toLocaleString('tr-TR')})` : 'Kaydet'}</button>
+        <button data-write type="button" disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? 'Kaydediliyor…' : changes.length ? `Kaydet (${changes.length.toLocaleString('tr-TR')})` : 'Kaydet'}</button>
       </footer>
     </DialogSurface>
   </div>

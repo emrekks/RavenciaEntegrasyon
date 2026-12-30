@@ -318,6 +318,19 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Equal((SoleProprietorTaxNumber, true), TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(CorporateCustomer, address, decision.InvoiceType));
     }
 
+    // The platform administrator looking at the firm's panel (SupportView): its E-Faturam account is not used, the buyer's kind stays unknown.
+    [Fact]
+    public async Task In_a_look_at_the_firm_the_provider_is_not_asked()
+    {
+        const string address = $$"""{"address":"Örnek Cadde No:1","name":"Deneme Alıcı","company":"Örnek Ticaret","city":"Konya","district":"Selçuklu","identityNumber":"{{SoleProprietorTaxNumber}}"}""";
+        var provider = new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered());
+        using (SupportView.Begin())
+            Assert.Equal(EInvoiceTaxpayerState.Unknown, (await Resolve(provider, "SHOPIFY", "{}", address)).TaxpayerState);
+        Assert.Empty(provider.TaxIds);
+        await Resolve(provider, "SHOPIFY", "{}", address);
+        Assert.NotEmpty(provider.TaxIds);
+    }
+
     private static Task<EInvoiceRecipientDecision> Resolve(IInvoiceProviderPort? provider, string platform, string customer, string address) =>
         EInvoiceRecipientResolver.ResolveAsync(provider, new AdapterContext(Guid.NewGuid(), Guid.NewGuid(), "test", "test", DateTimeOffset.UtcNow.AddMinutes(1)),
             platform, customer, address, fresh: true, CancellationToken.None);

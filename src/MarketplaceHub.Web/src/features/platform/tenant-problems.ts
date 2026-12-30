@@ -50,13 +50,17 @@ function reason(code: string | null | undefined, store: string) {
 
 export type ProblemText = { title: string; why: string; todo: string }
 
+// What several lines ask for in the same words.
+const checkAgain = 'Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.', testNow = 'Entegrasyonlar’da Bağlantıyı Test Et’e basmaları gerekir.'
+const inProblems = 'Mağaza sahibi nedenini kendi panelinde Sorunlar’da görüp çözer.', inLogs = 'Mağaza sahibi nedenini kendi panelinde Loglar’da görüp düzeltir.'
+const biggerPackage = 'Paketini değiştir ya da sınırını artır.'
+
 /** The invoice provider is an account, no store: nothing is read from it and its key is an e-mail and a password. */
 function providerText({ kind, code }: TenantProblem, name: string, tell: string): ProblemText | null {
-  const check = `${tell}Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.`
   switch (kind) {
     case 'KEY_REJECTED': return { title: 'E-Faturam Girişi Reddedildi', why: `${name} kayıtlı e-posta ve parolayı artık kabul etmiyor. Fatura kesilemiyor.`, todo: `${tell}Bilgilerini Entegrasyonlar’da yeniden girmeleri gerekir.` }
-    case 'STORE_TEST_FAILED': return { title: 'E-Faturam Testi Geçmedi', why: `${name} hesabının son bağlantı testi geçmedi.${reason(code, name)}`, todo: check }
-    case 'STORE_UNTESTED': return { title: 'E-Faturam Test Edilmedi', why: `${name} hesabı test edilmediği için fatura kesilemiyor.`, todo: `${tell}Entegrasyonlar’da Bağlantıyı Test Et’e basmaları gerekir.` }
+    case 'STORE_TEST_FAILED': return { title: 'E-Faturam Testi Geçmedi', why: `${name} hesabının son bağlantı testi geçmedi.${reason(code, name)}`, todo: tell + checkAgain }
+    case 'STORE_UNTESTED': return { title: 'E-Faturam Test Edilmedi', why: `${name} hesabı test edilmediği için fatura kesilemiyor.`, todo: tell + testNow }
     case 'STORE_ELSEWHERE': return { title: 'E-Faturam Hesabı Başka Firmada Kayıtlı', why: `Bu ${name} hesabı başka bir firmada bağlı olduğu için burada çalışmıyor.`, todo: 'Firma doğru hesabın bilgilerini girer.' }
     case 'ACCESS_MISSING': return { title: 'E-Faturam Yetkisi Eksik', why: `${name} bu hesapla bazı işlemlere izin vermiyor.`, todo: 'Firma hesabının yetkisini açar, sonra bağlantıyı yeniden test eder.' }
     default: return null
@@ -69,13 +73,12 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
   const n = count(problem.count)
   const tell = problem.notice ? 'Firmaya bildir. ' : ''
   const why = reason(problem.code, store)
-  const inProblems = 'Mağaza sahibi nedenini kendi panelinde Sorunlar’da görüp çözer.'
   const provider = problem.platformCode === TRENDYOL_EFATURAM_CODE && providerText(problem, store, tell)
   if (provider) return provider
   switch (problem.kind) {
     case 'KEY_REJECTED': return { title: 'Anahtar Reddedildi', why: `${store} kayıtlı anahtarı artık kabul etmiyor. Bu mağazada hiçbir aktarım çalışmıyor.`, todo: `${tell}${store} panelinden yeni anahtarı alıp Entegrasyonlar’da girmeleri gerekir.` }
-    case 'STORE_TEST_FAILED': return { title: 'Bağlantı Testi Geçmedi', why: `${store} bağlantısının son testi geçmedi.${why}`, todo: `${tell}Bilgilerini Entegrasyonlar’da kontrol edip yeniden test etmeleri gerekir.` }
-    case 'STORE_UNTESTED': return { title: 'Bağlantı Test Edilmedi', why: `${store} mağazası test edilmediği için siparişleri okunmuyor.`, todo: `${tell}Entegrasyonlar’da Bağlantıyı Test Et’e basmaları gerekir.` }
+    case 'STORE_TEST_FAILED': return { title: 'Bağlantı Testi Geçmedi', why: `${store} bağlantısının son testi geçmedi.${why}`, todo: tell + checkAgain }
+    case 'STORE_UNTESTED': return { title: 'Bağlantı Test Edilmedi', why: `${store} mağazası test edilmediği için siparişleri okunmuyor.`, todo: tell + testNow }
     case 'STORE_ELSEWHERE': return { title: 'Mağaza Başka Firmada Kayıtlı', why: `Bu ${store} mağazası başka bir firmada bağlı olduğu için burada çalışmıyor.`, todo: 'Firma doğru mağazanın bilgilerini girer.' }
     case 'ACCESS_MISSING': return { title: 'Erişim İzni Eksik', why: `${store} bu anahtarla bazı bilgilere erişim vermiyor.`, todo: `Firma ${store} panelinde anahtarın izinlerini açar.` }
     case 'ORDERS_STALLED': return { title: 'Sipariş Okuması Durdu', why: `${store} siparişleri okunamıyor. Yeni siparişler panele düşmüyor.`, todo: 'Panel okumayı kendiliğinden yeniden dener. Sürerse pazaryerinin düzelmesi beklenir.' }
@@ -88,12 +91,12 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
       todo: problem.until ? `Kilidi aç ya da bekle, ${suffixed(whenText(problem.until, now), 'at')} kendiliğinden açılır.` : 'Kilidi aç.' }
     case 'OWNER_MISSING': return { title: 'Firmanın Sahibi Yok', why: 'Bu firmanın etkin sahibi yok, bekleyen daveti de yok.', todo: 'Aşağıdaki Sahip bölümünden bir sahip ata.' }
     case 'PACKAGE_FULL': return problem.area === 'STORAGE'
-      ? { title: 'Dosya Alanı Doldu', why: `Paketindeki ${n} GB dosya alanının hepsi dolu. Yeni resim ve belge yüklenemez.`, todo: 'Paketini değiştir ya da sınırını artır.' }
-      : { title: 'Ürün Sınırı Doldu', why: `Paketindeki ${n} ürünün hepsi kullanılıyor. Yeni ürün eklenemez.`, todo: 'Paketini değiştir ya da sınırını artır.' }
+      ? { title: 'Dosya Alanı Doldu', why: `Paketindeki ${n} GB dosya alanının hepsi dolu. Yeni resim ve belge yüklenemez.`, todo: biggerPackage }
+      : { title: 'Ürün Sınırı Doldu', why: `Paketindeki ${n} ürünün hepsi kullanılıyor. Yeni ürün eklenemez.`, todo: biggerPackage }
     case 'PANEL_FAULT': return { title: 'Panel Hatası', why: `Panelin kendi hatası yüzünden ${n} iş durdu.`, todo: 'Ekrandan çözülmez, yazılımın düzeltilmesi gerekir.' }
     case 'PRICE_REJECTED': return { title: `${n} Fiyat Reddedildi`, why: `${store} bu fiyatları kabul etmedi. Orada eski fiyat duruyor.${why}`, todo: 'Fiyatı yalnız mağaza sahibi düzeltir.' }
-    case 'STOCK_REJECTED': return { title: `${n} Stok Reddedildi`, why: `${store} bu stokları kabul etmedi. Orada eski stok duruyor.${why}`, todo: 'Mağaza sahibi nedenini kendi panelinde Loglar’da görüp düzeltir.' }
-    case 'PRICE_STOCK_REJECTED': return { title: `${n} Fiyat ve Stok Reddedildi`, why: `${store} bu fiyat ve stokları kabul etmedi. Orada eskileri duruyor.${why}`, todo: 'Mağaza sahibi nedenini kendi panelinde Loglar’da görüp düzeltir.' }
+    case 'STOCK_REJECTED': return { title: `${n} Stok Reddedildi`, why: `${store} bu stokları kabul etmedi. Orada eski stok duruyor.${why}`, todo: inLogs }
+    case 'PRICE_STOCK_REJECTED': return { title: `${n} Fiyat ve Stok Reddedildi`, why: `${store} bu fiyat ve stokları kabul etmedi. Orada eskileri duruyor.${why}`, todo: inLogs }
     case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi tamamlanamadı.${why}`, todo: inProblems }
     case 'STOCK_DIFFERENCE': return { title: `${n} Bedende Stok Farkı`, why: `${store} mağazasındaki stok paneldekinden farklı.`, todo: 'Farkı mağaza sahibi kendi panelinden gönderir.' }
     case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadı.${why}`, todo: inProblems }

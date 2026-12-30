@@ -57,7 +57,7 @@ export function HepsiburadaListingProbeButton({ connectionId }: { connectionId: 
   const close = () => { setResult(null); setFailure(null); setUndone(false) }
   const canUndo = !undone && (result === null || result.pageSize > 10)
   return <>
-    <button type="button" className="secondary" disabled={probe.isPending} onClick={() => probe.mutate()}
+    <button data-write type="button" className="secondary" disabled={probe.isPending} onClick={() => probe.mutate()}
       title="İlk 100 ilanı 10'luk, 50'lik ve 100'lük sayfayla okur; Hepsiburada'ya ve kataloğa hiçbir şey yazmaz.">
       {probe.isPending ? 'Deneniyor…' : 'Sayfa Boyutunu Dene'}
     </button>

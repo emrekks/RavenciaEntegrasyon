@@ -21,9 +21,9 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
     [PostgreSqlFact]
     public async Task TheServersCopyThePaidDrawingAndTheTrials_AnswerTheInstallationsOwnWorkspaceAlone()
     {
-        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
+        // Also the installation's administrator, once the session is in another workspace.
+        var (client, csrf, _) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
         using (client)
-        using (signIn)
         {
             await using var scope = fixture.Host!.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -32,7 +32,7 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
             (HttpMethod Method, string Path)[] calls =
             [
                 (HttpMethod.Get, "/api/v1/settings/offsite-backup"), (HttpMethod.Post, "/api/v1/settings/offsite-backup/run"),
-                (HttpMethod.Get, "/api/v1/release-notes/owner"),
+                (HttpMethod.Get, "/api/v1/release-notes/owner"), (HttpMethod.Get, "/api/v1/platform/queue/lanes"), (HttpMethod.Get, "/api/v1/platform/queue/types/failures?jobType=X"),
                 (HttpMethod.Get, "/api/v1/settings/ai"), (HttpMethod.Get, "/api/v1/settings/ai/usage"), (HttpMethod.Post, $"/api/v1/products/{some}/size-chart/generate"),
                 (HttpMethod.Post, $"/api/v1/connections/{some}/hepsiburada-listing-page-probe"), (HttpMethod.Delete, $"/api/v1/connections/{some}/hepsiburada-listing-page-probe"),
                 (HttpMethod.Post, $"/api/v1/invoices/{some}/stage-capability-probe-jobs")
@@ -61,9 +61,9 @@ public sealed class HostWorkspaceApiPostgreSqlTests(ApiEndToEndFixture fixture) 
     public void EveryRouteOfTheseAreasAsksForTheInstallationsWorkspace()
     {
         var routes = fixture.Host!.Services.GetServices<EndpointDataSource>().SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText is { } path && (path.Contains("/release-notes/owner", StringComparison.Ordinal) || path.Contains("/settings/offsite-backup", StringComparison.Ordinal) || path.Contains("/settings/ai", StringComparison.Ordinal)
+            .Where(endpoint => endpoint.RoutePattern.RawText is { } path && (path.Contains("/release-notes/owner", StringComparison.Ordinal) || path.Contains("/platform/queue/", StringComparison.Ordinal) || path.Contains("/settings/offsite-backup", StringComparison.Ordinal) || path.Contains("/settings/ai", StringComparison.Ordinal)
                 || path.Contains("/size-chart/generate", StringComparison.Ordinal) || path.Contains("hepsiburada-listing-page-probe", StringComparison.Ordinal) || path.Contains("stage-capability-probe-jobs", StringComparison.Ordinal))).ToList();
-        Assert.True(routes.Count >= 16, $"{routes.Count} routes found");
+        Assert.True(routes.Count >= 22, $"{routes.Count} routes found");
         Assert.All(routes, route => Assert.NotNull(route.Metadata.GetMetadata<HostWorkspaceOnly>()));
     }
 

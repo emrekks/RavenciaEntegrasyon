@@ -175,7 +175,7 @@ export function StartComparisonDialog({ onClose, onStarted, productIds }: { onCl
   const foot = <>
     <span className="rr-note" role="status">{error}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
-    <button type="button" className="rr-btn rr-primary" onClick={() => void start()} disabled={sending || chosenUsable.length === 0 || fields.length === 0}>{sending ? 'Başlatılıyor…' : 'Karşılaştırmayı Başlat'}</button>
+    <button data-write type="button" className="rr-btn rr-primary" onClick={() => void start()} disabled={sending || chosenUsable.length === 0 || fields.length === 0}>{sending ? 'Başlatılıyor…' : 'Karşılaştırmayı Başlat'}</button>
   </>
   const desc = productIds?.length
     ? `Seçtiğiniz ${productIds.length.toLocaleString('tr-TR')} ürünün modelleri (tüm renkleriyle) seçtiğiniz pazaryerlerinde panelle karşılaştırılır. Hiçbir şey gönderilmez.`

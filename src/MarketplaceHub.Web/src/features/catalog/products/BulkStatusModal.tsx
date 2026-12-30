@@ -26,7 +26,7 @@ export function BulkStatusModal({ request, recordOf, progress, onClose, onConfir
   const busy = progress != null
   const foot = <><span className="rr-note" role="status">{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} renk kartı güncellendi` : ''}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
-    <button type="button" className={`rr-btn ${opening ? 'rr-primary' : 'rr-danger'}`} disabled={busy} onClick={onConfirm}>{progress ? 'Uygulanıyor…' : opening ? 'Satışa Aç' : 'Satışa Kapat'}</button></>
+    <button data-write type="button" className={`rr-btn ${opening ? 'rr-primary' : 'rr-danger'}`} disabled={busy} onClick={onConfirm}>{progress ? 'Uygulanıyor…' : opening ? 'Satışa Aç' : 'Satışa Kapat'}</button></>
   // Models when the records are known; with none known only the cards can be counted.
   const desc = groups.length ? statusRequestText(groups.length, request.status, request.scope)
     : statusRequestText(request.productIds.length, request.status, request.scope, 'renk kartı')

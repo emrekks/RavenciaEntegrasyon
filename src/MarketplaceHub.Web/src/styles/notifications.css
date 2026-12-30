@@ -6,7 +6,7 @@
 
 /* The bottom-right toast lives in shared/components/notice-toast.css. */
 
-.rv-notification-history { position: fixed; top: calc(var(--rv-topbar-height) + 10px); right: 16px; z-index: var(--rv-z-toast); display: flex; flex-direction: column; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 640px); overflow: hidden; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-md); }
+.rv-notification-history { position: fixed; top: calc(var(--rv-topbar-height) + 10px + var(--rv-support-top, 0px)); right: 16px; z-index: var(--rv-z-toast); display: flex; flex-direction: column; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 640px); overflow: hidden; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-md); }
 /* Opens like a menu of kit "A · iOS Yay": grows from the bell's corner on a light spring as it fades in (styles/motion.css);
    still for people who ask for less motion. */
 /* Phones: the card that drops from under the top bar is placed by app/bottom-nav.css (its "html body .rv-notification-history" rule); the

@@ -77,12 +77,27 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             var pause = InstantNotificationService.PausePendingKey(a.Other.Id);
             var resume = InstantNotificationService.ResumePendingKey(a.Reset.Id);
             var resolvedPause = InstantNotificationService.PausePendingKey(Guid.CreateVersion7());
+            var adminNotice = $"{AdminNoticePolicy.BackupPrefix}destination:audit";
             await using (var db = fixture.CreateContext())
             {
                 db.OperationalIssues.AddRange(Issue(a.Tenant.Id, pause), Issue(a.Tenant.Id, resume), Issue(a.Tenant.Id, "order-coverage:x:1:1"));
                 var done = Issue(a.Tenant.Id, resolvedPause);
                 done.Status = IssueStatus.Resolved;
                 db.OperationalIssues.Add(done);
+                // The Admin Paneli's bell keeps its rows when only the notifications go; an ordinary one leaves.
+                foreach (var key in new[] { adminNotice, "n-audit" })
+                    db.PanelNotifications.Add(new PanelNotification
+                    {
+                        Id = Guid.CreateVersion7(),
+                        TenantId = a.Tenant.Id,
+                        ClientKey = key,
+                        Severity = PanelNotificationSeverities.Info,
+                        Category = "ACCOUNT",
+                        Title = "Test",
+                        Message = "Test",
+                        CreatedAt = fixture.Now,
+                        UpdatedAt = fixture.Now
+                    });
                 await db.SaveChangesAsync();
             }
             Guid jobId;
@@ -102,6 +117,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             await using var verification = fixture.CreateContext();
             var left = await verification.OperationalIssues.AsNoTracking().Where(x => x.TenantId == a.Tenant.Id).Select(x => x.DedupeKey).OrderBy(x => x).ToListAsync();
             Assert.Equal(new[] { pause, resume }.Order(StringComparer.Ordinal), left.Order(StringComparer.Ordinal));
+            Assert.Equal([adminNotice], await verification.PanelNotifications.Where(x => x.TenantId == a.Tenant.Id).Select(x => x.ClientKey).ToListAsync());
             // The panel does not count them as notifications still to remove.
             var after = (await NewPanelService(verification).GetAsync(a.Tenant.Id, CancellationToken.None)).Value!;
             Assert.Equal(0, after.Groups.Single(x => x.Key == "NOTIFICATIONS").Count);

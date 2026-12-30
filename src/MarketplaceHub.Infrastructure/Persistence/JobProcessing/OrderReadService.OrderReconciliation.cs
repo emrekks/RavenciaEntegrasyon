@@ -21,7 +21,9 @@ internal sealed partial class OrderReadService
     // refusal, so a cursor Trendyol kept refusing read the window's first page again and again, slice after slice, until
     // the pass was a day old, spending the order quota the new-order read shares.
     internal const int OrderReconcileCursorResetLimit = 1;
-    private static readonly TimeSpan SliceBudget = TimeSpan.FromSeconds(30);
+    // 30 s until 30 Dec 2026: a delivered Trendyol notification waits for the same lock (live: up to 31 s). The pass is not slower for
+    // it, its pace is the background quota's (one request every 4 s) and the pause between slices is shorter than that.
+    private static readonly TimeSpan SliceBudget = TimeSpan.FromSeconds(10);
 
     // The tier's own cursor (ReconciliationTierPolicy) and how far its last complete pass reached; none for a job that
     // names no tier (its window stays "now − lookback").
@@ -32,8 +34,8 @@ internal sealed partial class OrderReadService
 
     // Trendyol reconciliation re-reads the order stream over the last 1, 3 or 90 days (14-day
     // windows, active storefronts) instead of asking for orders one by one. It works in slices of
-    // about 30 seconds and saves its place, so the shared orders lock is never held long and a
-    // new-order read waits at most one slice.
+    // about 10 seconds and saves its place, so the shared orders lock is never held long and a
+    // new-order read or a notification waits at most one slice.
     internal async Task<JobExecutionResult> ReconcileTrendyolOrderWindows(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var lookback = TimeSpan.FromDays(ReadBoundedInt(payloadJson, "lookbackDays", 1, 1, 90));

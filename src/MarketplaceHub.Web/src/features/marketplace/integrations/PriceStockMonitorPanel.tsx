@@ -80,7 +80,7 @@ export function EmergencyStopButton({ anyOpen, onFeedback }: { anyOpen: boolean;
   }
   return <>
     {confirmDialog}
-    <button type="button"
+    <button data-write type="button"
       className="psm-stop"
       disabled={
       stop.isPending || !anyOpen

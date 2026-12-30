@@ -86,8 +86,9 @@ public sealed class TenantQuotas(bool enforces, TimeProvider timeProvider, ILogg
         return limits;
     }
 
+    // Of the workspace named, whichever one asks: the lanes' shares and the Admin Paneli read the others' limits (TenantJobShare).
     internal static async Task<WorkspaceLimitOverrides> OwnAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
-        (await db.TenantQuotas.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken))?.Overrides ?? WorkspaceLimitOverrides.None;
+        (await db.TenantQuotas.AcrossTenants("TenantQuota@TenantQuotas.OwnAsync").AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken))?.Overrides ?? WorkspaceLimitOverrides.None;
 
     // Why the addition is refused, in the screen's words; null: it goes on. A picture's size is not known before it is made: adds is 1 then.
     // A context no container made carries no reader and no limit.

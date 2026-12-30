@@ -73,28 +73,34 @@ internal static class ReportPriceAssumptions
             var takesCommission = !ReportCosts.TakesNoCommission(channel.PlatformCode);
             decimal? rate = !takesCommission ? 0m
                 : sample.Count >= MinimumOrders && sales > 0 ? PercentRounding.Percent(commission / sales * 100m) : null;
+            // An own store's figures are the ones it entered (StoreOrderCosts); none entered is none shown. What the shop typed for a
+            // marketplace store comes before what the panel knows of it, for the commission too; a price has no statement to wait for.
+            var typed = input.OwnCosts?.GetValueOrDefault(channel.Id) ?? OwnStoreCosts.None;
+            if (takesCommission && typed.CommissionRate is { } typedRate) rate = typedRate;
             // Hepsiburada's rate is without VAT; it charges 20 % VAT on top (ReportBuckets.EstimatedCommission).
             decimal? beforeVat = channel.PlatformCode == PlatformCodes.Hepsiburada && rate is { } charged
                 ? PercentRounding.Percent(charged / ReportBuckets.HepsiburadaCommissionVat) : null;
             var real = sample.Count(view => !view.Costs.First(cost => cost.Key == "commission").Estimated);
 
-            // An own store's figures are the ones it entered (StoreOrderCosts); none entered is none shown.
             var storeCosts = input.StoreCosts?.GetValueOrDefault(channel.Id);
             var (cargo, cargoSource) = channel.PlatformCode switch
             {
+                not PlatformCodes.Shopify when typed.Cargo is { } typedCargo => (typedCargo, "own"),
                 // Trendyol's current tariff from its cargo invoices (ReportCargoSample.Tariff: 98.34 TL in Oct 2026).
-                PlatformCodes.Trendyol => (input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? MoneyRounding.Round(perOrder) : (decimal?)null, "invoice"),
+                // A store that never had one shows the starting amount.
+                PlatformCodes.Trendyol => input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? (MoneyRounding.Round(perOrder), "invoice")
+                    : (input.Finance?.StartsCargo(channel.Id) == true ? OwnStoreCosts.StartingTrendyolCargo : (decimal?)null, "start"),
                 PlatformCodes.Shopify => (storeCosts?.Cargo, "assumption"),
                 _ => (Mode(own.Where(order => order.Amount > 0).Select(order => MoneyRounding.Round(OneWayCargo(order, carriers, desiInput)))), "tariff")
             };
 
-            var fee = ReportPlatformCosts.ServiceFee(channel.PlatformCode);
+            var fee = typed.FeeOf(channel.PlatformCode);
             var trendyol = channel.PlatformCode == PlatformCodes.Trendyol;
-            var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
-                PercentRounding.Percent(fee.OfSale * 100m), "tariff", 0);
+            var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol && !typed.TypedFee ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
+                PercentRounding.Percent(fee.OfSale * 100m), typed.TypedFee ? "own" : "tariff", 0);
             // Hepsiburada: the mean of what its records charged the clothing orders it has billed (a commission record of
             // their own), once there are enough of them.
-            if (channel.PlatformCode == PlatformCodes.Hepsiburada)
+            if (channel.PlatformCode == PlatformCodes.Hepsiburada && !typed.TypedFee)
             {
                 var billed = sample.Where(view => !view.Costs.First(cost => cost.Key == "commission").Estimated).ToList();
                 if (billed.Count >= MinimumOrders)

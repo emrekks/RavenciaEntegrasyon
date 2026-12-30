@@ -5,7 +5,8 @@
   .pt-cards > div { display: grid; gap: 4px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .pt-cards dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; }
   .pt-cards dd { margin: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
-  /* Sunucu: how full it is as bars, and the last copies on Drive beside them. */
+  .pt-tab { margin-top: 16px; }
+  /* Sunucu › Durum: how full it is as bars, and the last copies on Drive beside them. */
   .pt-server { display: grid; grid-template-columns: 3fr 2fr; align-items: start; gap: 20px; }
   .pt-box { margin: 0; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
   .pt-box > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 6px 16px; }
@@ -34,7 +35,6 @@
   /* A label with a help mark and one without stand on one line. */
   .pt-form .ss-pair small { height: 15px; line-height: 15px; }
   .pt-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 16px; }
-  .pt-state > button { order: 1; margin-left: auto; }
   .pt-parts { display: grid; gap: 18px; }
   .pt-part { display: grid; gap: 8px; }
   .pt-part h3 { font-size: 13px; font-weight: 600; }
@@ -42,7 +42,7 @@
   .pt-rows > div { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; font-size: 13px; }
   .pt-rows > div + div { border-top: 1px solid var(--rv-color-border); }
   .pt-rows > div > span { min-width: 0; overflow-wrap: anywhere; }
-  .pt-rows a.ss-btn, .pt-box a.ss-btn { text-decoration: none; }
+  .pt-rows a.ss-btn { text-decoration: none; }
   .pt-name { display: block; font-weight: 500; }
   .pt-sub { display: block; color: var(--rv-color-muted); font-size: 12px; }
   .pt-sub.is-bad { color: var(--rv-color-danger); }
@@ -100,12 +100,7 @@
   .pt-reads { margin: 0; font-size: 12px; }
 
   @media (max-width: 1100px) { .pt-server { grid-template-columns: minmax(0, 1fr); } }
-  /* An owner's buttons stand under the name, on a second line where one is too narrow. */
-  @media (max-width: 900px) {
-  }
   @media (max-width: 640px) {
-    .pt-state > button { order: 0; }
-    .pt-state > button ~ span { flex-basis: 100%; }
     .pt-limits, .pt-rows > .pt-uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pt-room > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding-block: 10px; }

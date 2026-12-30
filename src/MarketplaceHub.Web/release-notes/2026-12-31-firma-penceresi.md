@@ -12,4 +12,4 @@ Admin Paneli › Firmalar'da bir firmanın Yönet penceresi yenilendi. Mağazala
 - Mağazalar tablosunda sipariş, iade, soru, ürün, stok, fiyat ve faturanın son aktarım saati yan yana durur. Satırı açınca o mağazanın bugünkü sayıları gelir.
 - Kilidi Aç, art arda yanlış parola giren sahibin girişini açar; parolası değişmez.
 - Firmaya Bildir, hazır yazıyı firmanın sahip ve yöneticilerinin ziline düşürür. Göndermeden önce yazıyı görürsün; aynı sorun 12 saatte bir bildirilebilir.
-- Firma listesinde Sorunlu yerine sorun sayısı yazar ve pencereyle aynı sayıdır.
+- Firma listesinde Sorunlu yerine sorun sayısı yazar; yeni bir sorun orada en çok bir dakika sonra görünür.

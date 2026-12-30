@@ -210,7 +210,7 @@ services:
     # Copies of the worker (A7): 1 unless production.env sets MARKETPLACEHUB_WORKER_REPLICAS (at most 4, WorkerReplicas.Maximum).
     # They are named marketplacehub-worker-1, -2, ...; scripts find them by their Compose labels (lib.sh running_service_containers).
     scale: ${MARKETPLACEHUB_WORKER_REPLICAS:-1}
-    # Sistem Ayarları › Google Drive Yedeği: the worker reads the verified backup sets (read-only) to send their
+    # Admin Paneli › Sunucu › Yedek: the worker reads the verified backup sets (read-only) to send their
     # age-encrypted copy to the owner's Drive (OffsiteBackupCopier). backup.sh gives new sets to the app's group (1654).
     volumes:
       - app_files:/var/lib/marketplacehub/files

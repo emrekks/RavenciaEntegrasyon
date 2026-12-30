@@ -11,6 +11,7 @@ vi.mock('../shared/api', async importOriginal => ({ ...(await importOriginal<typ
 
 import { api, ApiRequestError } from '../shared/api'
 import { byText, cleanup, click, flush, render, type } from '../test/render'
+import { RrModal } from '../shared/ui/rr-modal'
 import { SessionExpiredDialog } from './SessionExpiredDialog'
 import { noWorkspaceMessage } from './no-workspace'
 
@@ -18,7 +19,7 @@ afterEach(cleanup)
 
 it('takes a recovery code when the phone is not at hand, so the open form is not lost (39-5)', async () => {
   const onResumed = vi.fn()
-  render(<QueryClientProvider client={new QueryClient()}><SessionExpiredDialog me={{ id: 'u', tenantId: 't', email: 'kisi@example.com', state: 'ACTIVE' } as Me} onResumed={onResumed} /></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient()}><SessionExpiredDialog Window={RrModal} me={{ id: 'u', tenantId: 't', email: 'kisi@example.com', state: 'ACTIVE' } as Me} onResumed={onResumed} /></QueryClientProvider>)
   const form = document.querySelector<HTMLFormElement>('#session-expired-form')!
   type(form.querySelector('[name="password"]')!, 'x')
   act(() => form.requestSubmit())
@@ -33,7 +34,7 @@ it('takes a recovery code when the phone is not at hand, so the open form is not
 
 it('says that the workspace is closed, not that the connection failed', async () => {
   vi.mocked(api).mockRejectedValueOnce(new ApiRequestError('x', 403, 'TENANT_NOT_AVAILABLE'))
-  render(<QueryClientProvider client={new QueryClient()}><SessionExpiredDialog me={{ id: 'u', tenantId: 't', email: 'kisi@example.com', state: 'ACTIVE' } as Me} onResumed={vi.fn()} /></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient()}><SessionExpiredDialog Window={RrModal} me={{ id: 'u', tenantId: 't', email: 'kisi@example.com', state: 'ACTIVE' } as Me} onResumed={vi.fn()} /></QueryClientProvider>)
   const form = document.querySelector<HTMLFormElement>('#session-expired-form')!
   type(form.querySelector('[name="password"]')!, 'x')
   act(() => form.requestSubmit())

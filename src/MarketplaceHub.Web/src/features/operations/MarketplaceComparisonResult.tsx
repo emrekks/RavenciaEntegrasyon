@@ -131,7 +131,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
       <button type="button" className="mpc-back" onClick={onBack}><UiIcon name="arrowLeft" size={14} />Karşılaştırmalar</button>
       <div className="mpc-result-title"><PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong><span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span></div>
       <small className="mpc-result-meta" title={resultMeta}>{resultMeta}</small>
-      {isOpen(run) && <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={stopping}>{stopping ? 'Durduruluyor…' : 'Durdur'}</Button>}
+      {isOpen(run) && <Button data-write variant="secondary" size="sm" onClick={() => void cancel()} disabled={stopping}>{stopping ? 'Durduruluyor…' : 'Durdur'}</Button>}
     </div>
     {cancelError && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{cancelError}</div>}
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}

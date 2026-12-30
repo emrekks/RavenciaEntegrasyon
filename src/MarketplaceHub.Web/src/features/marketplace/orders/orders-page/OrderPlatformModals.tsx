@@ -91,7 +91,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
     <>
       <span className="rr-note">Seçili kalem: <b>{selectedCount}</b></span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={saving}>Vazgeç</button>
-      <button type="submit" form="hb-package-form" className="rr-btn rr-primary" disabled={saving || !ready}><RrIcon name="box" />{saving ? 'Paket Oluşturuluyor…' : 'Hepsiburada’da Paketi Oluştur'}</button>
+      <button data-write type="submit" form="hb-package-form" className="rr-btn rr-primary" disabled={saving || !ready}><RrIcon name="box" />{saving ? 'Paket Oluşturuluyor…' : 'Hepsiburada’da Paketi Oluştur'}</button>
     </>
   }>
     <form id="hb-package-form" style={{ display: 'contents' }} onSubmit={submit}>
@@ -261,7 +261,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose} disabled={upload.isPending}>Kapat</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => upload.mutate()} disabled={!file || connections.length === 0 || upload.isPending}>{upload.isPending ? 'Aktarılıyor…' : 'Shopify Siparişlerini Aktar'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => upload.mutate()} disabled={!file || connections.length === 0 || upload.isPending}>{upload.isPending ? 'Aktarılıyor…' : 'Shopify Siparişlerini Aktar'}</button>
     </>
   }>
     {
@@ -346,7 +346,7 @@ export function ShopifyOrderStatusModal({ item, onClose, onFeedback }: { item: O
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose} disabled={update.isPending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button>
     </>
   }>
     <label className="rr-fld"
@@ -429,7 +429,7 @@ export function ShopifyBulkStatusModal({ kind, items, onClose, onFeedback, onUpd
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose} disabled={update.isPending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={!validStatus || update.isPending}>{update.isPending ? 'Güncelleniyor…' : `${items.length} Siparişi Güncelle`}</button>
+      <button data-write type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={!validStatus || update.isPending}>{update.isPending ? 'Güncelleniyor…' : `${items.length} Siparişi Güncelle`}</button>
     </>
   }>
     <label className="rr-fld"

@@ -4,7 +4,7 @@ import { lazyPage } from '../../shared/lazy-page'
 import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { hubApi, hubPoll, type Me } from '../../shared/api'
 import { RrLogo, RrPageSize } from '../../shared/ui/rr-components'
 import { ChoiceField, OpsFilterCard, SearchField, type FilterMenuGroup } from './filter-fields'
@@ -29,7 +29,7 @@ import { jobProgressPercent, keepsReadRecords, readProgressCounts, type JobReadS
 import { jobDirections, jobPresentation, jobSubtitle, jobTitle, jobTypeCode, jobTypesForDirection, type JobDirection, type JobTypeIconName } from './job-presentation'
 import { isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, jobTimeRangeOptions, jobCountsQueryString, jobDetailPollInterval, jobListHeadPollInterval, jobListPollInterval, jobListPollMs, jobListServerPageSize, jobListSummary, jobPageQueryString, jobPlatformsFromSearch, jobPlatformOptions, withFreshFirstPage, type JobListTimeRange } from './job-list-query'
 import { jobCategoryMatcher, jobCategoryTabs, jobTypesForCategoryTab, type JobCategory } from './job-categories'
-import { jobPageSizes, jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, type JobsMainTab, type JobStatusChip, type JobsViewState } from './jobs-url-state'
+import { adminQueueAddress, isOldQueueAddress, jobPageSizes, jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, type JobsMainTab, type JobStatusChip, type JobsViewState } from './jobs-url-state'
 import type { IntegrationFeedback } from '../marketplace/shared'
 
 // The logs (Loglar: Ürün Hareketleri and the send log) and the sending health (API Sağlık) load with their own chunks the
@@ -40,7 +40,6 @@ const destructiveJobTypes: ReadonlySet<string> = new Set(['PANEL_FACTORY_RESET',
 const OperationLogs = lazyPage(() => import('./OperationLogs'))
 const ProblemsView = lazyPage(() => import('./ProblemsView'))
 const ApiHealthView = lazyPage(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
-const QueueQuotaView = lazyPage(() => import('./QueueQuotaView'))
 const NotificationCenter = lazyPage(() => import('./NotificationCenter'))
 const MarketplaceComparison = lazyPage(() => import('./MarketplaceComparison'))
 // İş detayı › Gidenler ve Değişenler, loaded when a price/stock or product import job is opened.
@@ -74,7 +73,7 @@ import { useTabSlide } from '../../shared/tab-slide'
 import { useLacksElevatedRole } from '../elevated-role'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 
-const jobsMainTabOrder = ['jobs', 'logs', 'problems', 'health', 'queue', 'comparison', 'notifications']
+const jobsMainTabOrder = ['jobs', 'logs', 'problems', 'health', 'comparison', 'notifications']
 // CONTINUING is the server's own name, in counts and filters, for a job that continues in windows (isContinuingJob).
 type JobStatus = 'PENDING' | 'LEASED' | 'RETRY_SCHEDULED' | 'CONTINUING' | 'BLOCKED' | 'MANUAL_REVIEW' | 'SUCCEEDED' | 'DEAD' | 'CANCELLED'
 // CONTRACT: the API declares a job's status as a string; JobOperationsService.JobStatusText writes one of JobStatus.
@@ -322,7 +321,8 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
         {isAcknowledgeable(job) && (job.acknowledgedAt || ack.allowed) && <div className="jobs-ack-drawer">{job.acknowledgedAt ? <span className="jobs-ack-chip">{acknowledgedTitle(job)}</span> : <span>Bu hatayı gördüyseniz işaretleyin: iş değişmez ve listede kalır, Genel Bakış’taki hata sayımından çıkar.</span>}{ack.allowed && (job.acknowledgedAt
           ? <button type="button" className="secondary" disabled={ack.pending} onClick={() => ack.onClear([job.id])}><UiIcon name="undo" size={16} />Geri Al</button>
           : <button type="button" className="secondary" disabled={ack.pending} onClick={() => ack.onMark([job.id])}><UiIcon name="eye" size={16} />Görüldü Olarak İşaretle</button>)}</div>}
-        {elevated && <div className="job-detail-actions">{retryable &&<button type="button" disabled={actionPending} onClick={() => void confirmAction(job.id, 'retry')}>Manuel Yeniden Dene</button>}{cancellable && <button type="button" className="secondary" disabled={actionPending} onClick={() => void confirmAction(job.id, 'cancel')}>{actionPending ? selectedIsRunning ? 'Durduruluyor…' : 'İptal Ediliyor…' : selectedIsRunning ? 'Durdur' : 'İptal Et'}</button>}</div>}
+        {elevated && <div className="job-detail-actions">
+          {retryable &&<button data-write type="button" disabled={actionPending} onClick={() => void confirmAction(job.id, 'retry')}>Manuel Yeniden Dene</button>}{cancellable && <button data-write type="button" className="secondary" disabled={actionPending} onClick={() => void confirmAction(job.id, 'cancel')}>{actionPending ? selectedIsRunning ? 'Durduruluyor…' : 'İptal Ediliyor…' : selectedIsRunning ? 'Durdur' : 'İptal Et'}</button>}</div>}
         {action.isError && actionOnThisJob && <div role="alert" className="error">İşlem güncellenemedi.</div>}
         <section className="jobs-reference-attempts-section" aria-labelledby="job-attempts-title"><div className="jobs-reference-section-heading"><div><span className="jobs-reference-section-kicker">Yürütme Geçmişi</span><h3 id="job-attempts-title">Deneme Geçmişi</h3></div><span>{detail.data.attempts.length} kayıt</span></div><div className="table-wrap"><table><thead><tr><th scope="col">#</th><th scope="col">Başlangıç</th><th scope="col">Sonuç</th><th scope="col">Ayrıntı</th></tr></thead><tbody>{detail.data.attempts.map(attempt => <tr key={attempt.attemptNumber} data-outcome={jobAttemptOutcome(attempt).toLowerCase()}><td>{attempt.attemptNumber}</td><td>{formatDateTime(attempt.startedAt)}</td><td>{jobAttemptResultLabel(attempt)}</td><td>{attempt.errorCode ?? '—'}<small>{attempt.errorSummary ?? ''}</small></td></tr>)}{detail.data.attempts.length === 0 && <tr><td colSpan={4}>Henüz deneme yok.</td></tr>}</tbody></table></div></section>
       </div>
@@ -374,6 +374,12 @@ function JobCategorySegment({ items: givenItems, value, onChange }: { items: Arr
 }
 
 export function JobsPage({ me }: { me: Me }) {
+  const [searchParams] = useSearchParams()
+  // Kuyruk ve Kota is the installation's: its old address leads the account that manages it to Admin Paneli › Sunucu, anyone else to İşler.
+  return me.platformAdministrator && isOldQueueAddress(searchParams) ? <Navigate to={adminQueueAddress} replace /> : <JobsView me={me} />
+}
+
+function JobsView({ me }: { me: Me }) {
   const client = useQueryClient()
   // Filters and the page live in the address (jobs-url-state.ts): Back, a refresh or a link opens the same view.
   // ?durum=hata opens the list with the error filter on (the overview's İncele link uses it); ?platform=trendyol keeps
@@ -619,13 +625,12 @@ export function JobsPage({ me }: { me: Me }) {
       </div>
       {mainTab === 'comparison' && <div className="jobs-reference-heading-actions" ref={setHeadSlot} />}
     </div>
-    <Tabs className="rv-view-tabs jobs-reference-main-tabs" ariaLabel="İşlem Takibi görünümü" value={mainTab} onChange={setMainTab} items={[{ value: 'jobs', label: viewTabLabel('processing', 'İşler') }, { value: 'logs', label: viewTabLabel('log', 'Loglar') }, { value: 'problems', label: viewTabLabel('attention', 'Sorunlar'), count: problemCounts.data ? problemCounts.data.open.toLocaleString('tr-TR') : undefined }, { value: 'health', label: viewTabLabel('connected', 'API Sağlık') }, { value: 'queue', label: viewTabLabel('waiting', 'Kuyruk ve Kota') }, ...(lacksElevatedRole ? [] : [{ value: 'comparison', label: viewTabLabel('product', 'Pazaryeri Karşılaştırması') }]), { value: 'notifications', label: viewTabLabel('unread', 'Bildirimler') }]} />
+    <Tabs className="rv-view-tabs jobs-reference-main-tabs" ariaLabel="İşlem Takibi görünümü" value={mainTab} onChange={setMainTab} items={[{ value: 'jobs', label: viewTabLabel('processing', 'İşler') }, { value: 'logs', label: viewTabLabel('log', 'Loglar') }, { value: 'problems', label: viewTabLabel('attention', 'Sorunlar'), count: problemCounts.data ? problemCounts.data.open.toLocaleString('tr-TR') : undefined }, { value: 'health', label: viewTabLabel('connected', 'API Sağlık') }, ...(lacksElevatedRole ? [] : [{ value: 'comparison', label: viewTabLabel('product', 'Pazaryeri Karşılaştırması') }]), { value: 'notifications', label: viewTabLabel('unread', 'Bildirimler') }]} />
     <div key={mainSlide.key} className={`jobs-reference-canvas${mainSlide.className ? ` ${mainSlide.className}` : ''}`}>
       {!listHidden && <JobCategorySegment value={category} onChange={setCategory} items={jobCategoryTabs.filter(tab => tab.key === 'ALL' || tab.key === category || categoryCounts.get(tab.key) !== 0).map(tab => ({ value: tab.key, label: tab.label, title: tab.title, count: list.isLoading ? undefined : categoryCounts.get(tab.key) ?? 0 }))} />}
       {mainTab === 'logs' ? <Suspense fallback={<Busy text="Loglar yükleniyor…" />}><OperationLogs platformOptions={platformOptions} onOpenJob={setSelectedId} /></Suspense>
         : mainTab === 'problems' ? <Suspense fallback={<Busy text="Sorunlar yükleniyor…" />}><ProblemsView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'health' ? <Suspense fallback={<Busy text="API sağlığı yükleniyor…" />}><ApiHealthView onFeedback={showPanelFeedback} onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
-        : mainTab === 'queue' ? <Suspense fallback={<Busy text="Kuyruk ölçümleri yükleniyor…" />}><QueueQuotaView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison headSlot={headSlot} /></Suspense>
         : mainTab === 'notifications' ? <Suspense fallback={<Busy text="Bildirimler yükleniyor…" />}><NotificationCenter /></Suspense> : <>
       <OpsFilterCard label="İşlem filtreleri" active={cardFilterCount} clearCount={cardFilterCount + (searchText.value.trim() ? 1 : 0)} onClear={() => clearFilters()} onApply={refreshJobs}>

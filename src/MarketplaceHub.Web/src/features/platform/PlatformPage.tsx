@@ -82,7 +82,7 @@ export function PlatformPage() {
                 <ContactCard onDone={setNotice} />
               </>}
             </>}
-    {openedRow && <TenantWindow row={openedRow} canDelete={list?.deletionEnabled ?? false} onClose={() => open(null)} onDone={setNotice} onPassword={setOneTime} />}
+    {openedRow && <TenantWindow row={openedRow} canDelete={list?.deletionEnabled ?? false} canEnter={list?.supportEnabled ?? false} onClose={() => open(null)} onDone={setNotice} onPassword={setOneTime} />}
     {adding && <NewTenantWindow onClose={() => setAdding(false)} onDone={setNotice} onPassword={setOneTime} />}
     <OneTimePasswordModal oneTime={oneTime} onCopy={() => void copyOneTime()} onClose={() => setOneTime(null)} />
   </section>

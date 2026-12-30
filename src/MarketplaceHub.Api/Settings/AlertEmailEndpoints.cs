@@ -4,6 +4,7 @@ using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -12,7 +13,9 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Settings;
 
-// Settings → Alarm Bildirimleri (owner and administrator only; RoleAuthorizationMiddleware) and the host's sync.
+// Ayarlar › Alarm Bildirimleri of a firm (owner and administrator only; RoleAuthorizationMiddleware) and the host's sync. The settings of
+// the installation's own workspace are also the server's: they stand in Admin Paneli › Sunucu › Alarm E-postası, and there only the
+// installation's administrator reads or changes them (RequireAdministratorInHostWorkspace).
 //   GET  /api/v1/settings/alert-email        sender, recipients, whether an app password is saved (never the password)
 //   PUT  /api/v1/settings/alert-email        save; a blank appPassword keeps the saved one; takes the signed-in
 //                                            password (and authenticator code) again; audit-logged; removed recipients are told
@@ -31,7 +34,7 @@ public static class AlertEmailEndpoints
 
     public static IEndpointRouteBuilder MapAlertEmailEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var api = endpoints.MapGroup("/api/v1/settings/alert-email").WithGates(ApiGate.Elevated, ApiGate.Elevated);
+        var api = endpoints.MapGroup("/api/v1/settings/alert-email").WithGates(ApiGate.Elevated, ApiGate.Elevated).RequireAdministratorInHostWorkspace();
         api.MapGet("", GetAsync).Produces<AlertEmailSettingsView>();
         api.MapPut("", SaveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
             .Idempotent("replaces the stored alert e-mail settings; If-Match refuses a stale repeat").Produces<AlertEmailSettingsView>().IfMatch(required: false);
@@ -48,7 +51,7 @@ public static class AlertEmailEndpoints
         return Versioned(http, view);
     }
 
-    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service, AlertRecipientNotice notice,
+    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service, AlertRecipientNotice notice, HostWorkspace host,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -65,11 +68,12 @@ public static class AlertEmailEndpoints
         var before = await SavedCredentialsAsync(service, tenant.TenantId, http.RequestAborted);
         // Read before the save: once the addresses have changed nothing may stand between them and the removed ones' notice.
         var workspace = await service.WorkspaceNameAsync(tenant.TenantId, http.RequestAborted);
+        var installation = await host.IsHostAsync(tenant.TenantId, http.RequestAborted);
         try
         {
             var result = await service.SaveAsync(tenant.TenantId, tenant.UserId, http.TraceIdentifier, request.SenderAddress, request.Recipients, request.AppPassword, expected, http.RequestAborted);
             if (result.Settings is not { } saved) return Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", result.Error ?? "Alarm e-postası ayarları geçersiz.", 400));
-            await notice.SendAsync(before, saved.Recipients, workspace, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı");
+            await notice.SendAsync(before, saved.Recipients, workspace, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı", installation);
             return Versioned(http, saved);
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception))

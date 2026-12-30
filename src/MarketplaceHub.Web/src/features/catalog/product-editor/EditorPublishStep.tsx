@@ -106,7 +106,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               {selectedChannelIds.length > 0 && locked && !submitting && <span className="publish-selection-warning" role="status"><UiIcon name="alert" /> {locked.text}</span>}
             </>
           }>
-            <button type="submit"
+            <button data-write type="submit"
               form={editorFormId(publishOnly)}
               data-dock-primary
               disabled={

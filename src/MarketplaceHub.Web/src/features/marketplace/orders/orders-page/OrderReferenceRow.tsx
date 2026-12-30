@@ -141,7 +141,7 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
   // mistake while scrolling); wider screens hide it (orders-sade.css) and keep the row as it is.
   const detailOpenButton = <button type="button" className="rr-btn rr-detail-open" aria-haspopup="dialog" onClick={() => setDetailOpen(true)}>Detayları Aç</button>
   const closeDetailThen = (run: () => void) => () => { setDetailOpen(false); setDetailActionsOpen(false); run() }
-  const detailPrimaryAction = isCancelledOrder ? null : isCargoTrackingStage ? (shipment?.cargoTrackingNumber ? <Link className="rr-btn rr-primary" to={`/shipments/${shipment.id}`}>Kargo Takip</Link> : null) : isCargoLabelStage && shipment ? <>{enabledLabelFormats.map(format => <button type="button" key={format} className="rr-btn rr-primary" disabled={labelBlockedByInvoice} onClick={closeDetailThen(() => onPrintLabel(format))}><RrIcon name="print" />{format === 'a4' ? 'A4' : 'Sticker'} Etiketi Yazdır</button>)}</> : null
+  const detailPrimaryAction = isCancelledOrder ? null : isCargoTrackingStage ? (shipment?.cargoTrackingNumber ? <Link className="rr-btn rr-primary" to={`/shipments/${shipment.id}`}>Kargo Takip</Link> : null) : isCargoLabelStage && shipment ? <>{enabledLabelFormats.map(format => <button data-write type="button" key={format} className="rr-btn rr-primary" disabled={labelBlockedByInvoice} onClick={closeDetailThen(() => onPrintLabel(format))}><RrIcon name="print" />{format === 'a4' ? 'A4' : 'Sticker'} Etiketi Yazdır</button>)}</> : null
   const hasInvoiceDocument = hasOrderInvoiceDocument(item)
   const openInvoiceDocument = () => openOrderInvoiceDocument(item)
   // A cancelled order's sheet offers what its desktop invoice menu does: reading only, and the way to cancel the issued
@@ -151,7 +151,8 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
     { key: 'invoice-info', label: 'Fatura Bilgileri', run: onInvoiceDetails },
     ...(!invoiceNeedsAction ? [{ key: 'invoice-cancel', label: 'Fatura İptal Et', disabled: !item.invoiceId, run: () => navigate(`/invoices/${item.invoiceId}`) }] : [])
   ]) : [
-    ...(isShopifyOrder ? [{ key: 'status', label: 'Sipariş Durumunu Değiştir', run: onOrderStatusChange }] : normalizedOrderStatus === 'NEW' && canTakeIntoWork ? [{ key: 'process', label: processing ? 'İşleniyor…' : 'İşleme Al', disabled: processing, run: isHepsiburadaOrder ? onCreatePackage : onProcessOrder }] : []),
+    ...(isShopifyOrder ? [{ key: 'status', label: 'Sipariş Durumunu Değiştir', run: onOrderStatusChange }]
+      : normalizedOrderStatus === 'NEW' && canTakeIntoWork ? [{ key: 'process', label: processing ? 'İşleniyor…' : 'İşleme Al', disabled: processing, run: isHepsiburadaOrder ? onCreatePackage : onProcessOrder }] : []),
     ...(isHepsiburadaOrder && !['SHIPPED', 'UNDELIVERED', 'DELIVERED', 'RETURNED'].includes(normalizedOrderStatus) ? [{ key: 'package', label: 'Paket Oluştur', run: onCreatePackage }] : []),
     ...(canChangeCargo ? [{ key: 'courier', label: 'Başka Kargo Firması İle Gönder', run: onCourierChange }] : []),
     ...(invoiceCreatable ? [{ key: 'invoice-create', label: 'Fatura Oluştur', disabled: !invoiceCreationEnabled, run: onInvoiceCreate }] : []),
@@ -197,7 +198,8 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
     ...(canPrintLabels ? ['hr' as const, ...enabledLabelFormats.map(format => ['print', `${format === 'a4' ? 'A4' : 'Sticker'} Etiketi Yazdır`, () => onPrintLabel(format), '', labelBlockedByInvoice, labelBlockedReason ?? ''] as ['print', string, () => void, string, boolean, string])] : []),
     'hr', ['ban', 'İptal Et', () => undefined, 'rr-danger', true, 'Sipariş iptali pazar yerinin panelinden yapılır.'],
   ]
-  const menu = (items: typeof actionItems | typeof invoiceItems, label: string) => <div className="rr-menu" role="menu" aria-label={label}>{items.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? entry[5] : undefined} onClick={() => { onMenuChange(null); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>
+  const menu = (items: typeof actionItems | typeof invoiceItems, label: string) => <div className="rr-menu" role="menu" aria-label={label}>
+    {items.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} data-write={entry[0] === 'info' || entry[0] === 'open' ? undefined : true} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? entry[5] : undefined} onClick={() => { onMenuChange(null); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>
   const detailSheet = detailOpen ? createPortal(<div className="rr-layer rr-sheet-layer" role="presentation" onMouseDown={event => { if (phone && event.target === event.currentTarget) setDetailOpen(false) }}><DialogSurface as="div" onClose={() => setDetailOpen(false)} className="rr-sheet rr-sheet-full" aria-label={`Sipariş ${item.orderNumber} detayı`}>
     <header className="rr-sheet-h"><button type="button" className="rr-icon-btn" aria-label="Detayı kapat" onClick={() => setDetailOpen(false)}><RrIcon name="left" /></button><b>Sipariş Detayı</b><span /></header>
     <div className="rr-sheet-b">
@@ -207,9 +209,10 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
       <article className="rr-scard"><header><div className="rr-h3">Fatura Bilgileri</div>{isCancelledOrder && invoiceStatusDisplayLabel(item.invoiceStatus, false) === 'Fatura Bekliyor' ? <span className="rr-muted-note">İptal edildi</span> : <ReturnInvoiceRing status={item.invoiceStatus} isMicroExport={item.isMicroExport} setByHand={Boolean(handSetInvoiceStatus(shipment?.manualInvoiceStatus))} />}</header><dl className="rr-kv">{hasDiscount && <><dt>Satış Tutarı</dt><dd className="rr-num">{money(saleTotal)}</dd><dt>Satıcı İndirimi</dt><dd className="rr-num">{money(item.discountAmount)}</dd></>}<dt>Faturalanacak Tutar</dt><dd className="rr-num"><b>{money(invoiceableTotal)}</b></dd>{!invoiceNeedsAction && hasInvoiceDocument && <><dt>Fatura Belgesi</dt><dd>{item.invoiceId ? <a className="rr-btn rr-link" href={`/api/v1/invoices/${item.invoiceId}/documents/latest/content`} download>Faturayı Gör</a> : <button type="button" className="rr-btn rr-link" onClick={openInvoiceDocument}>Faturayı Gör</button>}</dd></>}</dl></article>
     </div>
     <footer className="rr-sheet-f">
-      {detailActionsOpen && detailMenuActions.length > 0 && <div ref={detailMenuRef} className="rr-menu rr-sheet-menu" role="menu">{detailMenuActions.map(action => <button type="button" role="menuitem" key={action.key} disabled={action.disabled} onClick={closeDetailThen(action.run)}>{action.label}</button>)}</div>}
+      {detailActionsOpen && detailMenuActions.length > 0 && <div ref={detailMenuRef} className="rr-menu rr-sheet-menu" role="menu">
+        {detailMenuActions.map(action => <button type="button" role="menuitem" key={action.key} data-write={action.key === 'invoice-info' || action.key === 'invoice-view' ? undefined : true} disabled={action.disabled} onClick={closeDetailThen(action.run)}>{action.label}</button>)}</div>}
       {detailMenuActions.length > 0 && <button ref={detailActionsTriggerRef} type="button" className={`rr-trigger rr-sheet-trigger${detailActionsOpen ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={detailActionsOpen} onClick={() => setDetailActionsOpen(open => !open)}><span>İşlemler</span><RrIcon name="chev" /></button>}
-      {detailQuickAction && <button type="button" className="rr-btn" disabled={detailQuickAction.disabled} onClick={closeDetailThen(detailQuickAction.run)}><RrIcon name="play" />{detailQuickAction.label}</button>}
+      {detailQuickAction && <button data-write={detailQuickAction.key === 'invoice-info' || detailQuickAction.key === 'invoice-view' ? undefined : true} type="button" className="rr-btn" disabled={detailQuickAction.disabled} onClick={closeDetailThen(detailQuickAction.run)}><RrIcon name="play" />{detailQuickAction.label}</button>}
       {detailPrimaryAction}
     </footer>
   </DialogSurface></div>, document.body) : null

@@ -121,12 +121,13 @@ public static class UserManagementEndpoints
                 openSessions = x.OpenSessions,
                 self = x.Id == tenant.UserId
             });
+        // The code opens the firm to whoever has it, so a look at its panel (SupportView) does not show it.
         // The name and e-mail the inviter typed, not the account's own: the list tells nothing about the account.
         var invitationRows = await db.TenantInvitations.AsNoTracking().Where(x => x.TenantId == tenant.TenantId).ToListAsync(http.RequestAborted);
         var invitations = invitationRows
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .Select(x => new TenantInvitationView(x.Id, x.DisplayName, x.Email, RoleWire(x.Role), x.CreatedAt, x.ExpiresAt, x.ExpiresAt <= now,
-                x.ExpiresAt <= now || (x.Role == MembershipRole.Owner && !IsOwner(tenant)) ? null : InvitationCode.Of(hasher, x)));
+                x.ExpiresAt <= now || SupportView.IsOpen || (x.Role == MembershipRole.Owner && !IsOwner(tenant)) ? null : InvitationCode.Of(hasher, x)));
         return Results.Ok(new { currentUserId = tenant.UserId, currentRole = tenant.Role, items, invitations });
     }
 
