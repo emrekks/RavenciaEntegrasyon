@@ -3722,6 +3722,7 @@ export type PlatformTenantRow = {
   createdAt: string
   closedAt?: null | string
   packageName?: null | string
+  version: number
 }
 
 export type PlatformTenantStore = {
@@ -13962,11 +13963,13 @@ export interface ApiOperations {
       "X-CSRF-TOKEN": string
       /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
       "Idempotency-Key"?: string
+      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
+      "If-Match": string
     }
     body: RenameRequest
     status: 204
     response: void
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putPlatformTenantsByIdPackage: {
     method: "PUT"

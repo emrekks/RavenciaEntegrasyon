@@ -81,11 +81,11 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
                 : (new(PlatformOwnerOutcome.Done, tenantId, password), $"platform; one-time-password; {ended}");
         }, cancellationToken);
 
-    // For an owner whose authenticator and recovery codes are lost; the password stays. An account without a second factor is refused, so a
-    // repeat ends no session and tells nobody again.
+    // For an owner whose authenticator and recovery codes are lost; the password stays. An account whose second factor is not on (a setup
+    // begun and not confirmed is not) is refused, so a repeat ends no session and tells nobody again.
     public Task<PlatformOwnerResult> ResetMfaAsync(Guid tenantId, Guid userId, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken) =>
         ResetAsync(tenantId, userId, actorUserId, reason, correlationId, new(TenantLifecycleService.OwnerMfaResetAction, UserMfaReset, "owner-mfa-reset", MfaNoticeTitle, "iki adımlı doğrulaması"), async (db, _, user, now) =>
-            await db.UserSecurities.AsNoTracking().AnyAsync(row => row.UserId == user.Id && row.TotpState != TotpState.Disabled, cancellationToken)
+            await db.UserSecurities.AsNoTracking().AnyAsync(row => row.UserId == user.Id && row.TotpState == TotpState.Enabled, cancellationToken)
                 ? (new(PlatformOwnerOutcome.Done, tenantId), $"platform; authenticator-and-recovery-codes-removed; {await SecondFactorReset.ClearAsync(db, user, now, cancellationToken)}")
                 : (new(PlatformOwnerOutcome.MfaIsOff), string.Empty), cancellationToken);
 
@@ -104,7 +104,8 @@ public sealed partial class PlatformTenantOwnerService(IServiceScopeFactory scop
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { Role: MembershipRole.Owner, Status: RecordStatus.Active }) return new(PlatformOwnerOutcome.NotFound);
         // His own is changed in Güvenlik, or by the server's command.
         if (await services.GetRequiredService<TenantSecurityPolicy>().IsPlatformAdministratorAsync(userId, cancellationToken)) return new(PlatformOwnerOutcome.Administrator);
-        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken)) return new(PlatformOwnerOutcome.Host);
+        // The password and the second factor belong to the account: reset through another workspace of his, they would open the installation's own.
+        if (await HostWorkspace.IsHostAsync(db, tenantId, cancellationToken) || await HostWorkspace.HasMemberAsync(db, userId, cancellationToken)) return new(PlatformOwnerOutcome.Host);
         if (await users.FindByIdAsync(userId.ToString()) is not { } user) return new(PlatformOwnerOutcome.NotFound);
         var now = timeProvider.GetUtcNow();
         var (result, detail) = await work(db, users, user, now);

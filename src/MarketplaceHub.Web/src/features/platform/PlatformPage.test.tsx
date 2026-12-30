@@ -3,17 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', ownerMfa: true, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
-  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null }
+  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, failingStores: 1, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
   const limits = { stores: 2, products: 1000, users: 2, storageGb: 5, jobs: 2, catalogRequests: 15, panelRequests: 8, querySeconds: 30 }
   const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
   const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
   const packages = ['Küçük', 'Orta'].map((name, index) => ({ id: `p${index + 1}`, name, tenants: 1 - index, version: 3, limits, cadences, fullStockFrequency: 'DAILY' }))
-  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state } }]
+  const items = [{ ...row, id: 't0', code: 'biz', displayName: 'Biz', own: true, failingStores: 0, packageName: null }, { ...row, get state() { return server.state }, get displayName() { return server.name }, get version() { return server.version } }]
   const hubApi = async (path: string, init?: RequestInit) => {
-    if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); return undefined }
+    if (init?.method === 'PUT') { server.sent.push({ path, body: JSON.parse(String(init.body)), version: new Headers(init.headers).get('If-Match') }); if (server.answer instanceof Error) throw server.answer; return undefined }
     if (init?.method === 'POST') { server.sent.push({ path, body: JSON.parse(String(init.body)) }); if (server.answer instanceof Error) throw server.answer; return server.answer }
     if (server.refusal) throw new actual.ApiRequestError('Olmaz.', 403, server.refusal)
     if (path === '/platform/tenants') return { total: 2, open: 2, closed: 0, failing: 1, openingEnabled: server.openingEnabled, deletionEnabled: server.deletionEnabled, items,
@@ -44,7 +44,7 @@ const button = (text: string) => [...document.querySelectorAll('button')].find(i
 const field = (label: string) => [...document.querySelectorAll('label')].find(item => item.querySelector('small')?.textContent?.startsWith(label))!.querySelector('input')!
 const send = (form: string) => act(() => { document.querySelector<HTMLFormElement>(form)!.requestSubmit() })
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', ownerMfa: true, contact: { text: null, version: 0 }, sent: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], answer: null }) })
 afterEach(cleanup)
 
 it('lists the workspaces and says why one is in trouble', async () => {
@@ -130,12 +130,28 @@ it('corrects the name of a workspace with a reason, the password and a code, and
   type(field('Yeni Ad'), ' Ada Tekstil '); type(field('Neden'), 'Yazım hatası'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
   send('#pt-step')
   await waitFor(() => !document.querySelector('#pt-step'))
-  expect(server.sent).toMatchObject([{ path: '/platform/tenants/t1/name', body: { displayName: 'Ada Tekstil', reason: 'Yazım hatası', password: 'gizli', code: '123456' } }])
+  expect(server.sent).toMatchObject([{ path: '/platform/tenants/t1/name', version: '"v5"', body: { displayName: 'Ada Tekstil', reason: 'Yazım hatası', password: 'gizli', code: '123456' } }])
   cleanup()
   server.state = 'DELETION_WAITS'
   await manage(open(), 'Ada Moda')
   await waitFor(() => button('Silmekten Vazgeç'))
   expect(button('Adını Değiştir')).toBeUndefined()
+})
+
+it('reads the workspace again when somebody changed it meanwhile, and writes the next try over what it reads', async () => {
+  await manage(open(), 'Ada Moda')
+  click(await waitFor(() => button('Adını Değiştir')))
+  type(field('Yeni Ad'), 'Ada Tekstil'); type(field('Neden'), 'Yazım hatası'); type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
+  Object.assign(server, { answer: new ApiRequestError('Çalışma alanı bu sırada değişti.', 412, 'PLATFORM_TENANT_STALE'), name: 'Ada Giyim', version: 6 })
+  send('#pt-step')
+  await waitFor(() => document.querySelector('#pt-step')?.textContent?.includes('bu sırada değişti') && document.querySelector('[role="dialog"]')?.textContent?.includes('Ada Giyim'))
+  // What was typed stays; the code was used up.
+  expect([field('Yeni Ad').value, field('Doğrulama Kodu').value]).toEqual(['Ada Tekstil', ''])
+  server.answer = null
+  type(field('Doğrulama Kodu'), '654321')
+  send('#pt-step')
+  await waitFor(() => !document.querySelector('#pt-step'))
+  expect(server.sent.map(item => item.version)).toEqual(['"v5"', '"v6"'])
 })
 
 it('takes a lost authenticator off its owner with a reason, the password and a code, and only where one is on', async () => {

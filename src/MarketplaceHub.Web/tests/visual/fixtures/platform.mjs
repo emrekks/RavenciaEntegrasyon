@@ -3,7 +3,7 @@ import { ist } from './sales.mjs'
 
 const row = (id, code, displayName, extra = {}) => ({
   id, code, displayName, state: 'ACTIVE', own: false, ownerName: null, ownerEmail: null, stores: 0, failingStores: 0,
-  lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 0, createdAt: ist('2026-10-01 10:00'), closedAt: null, packageName: null, ...extra
+  lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 0, createdAt: ist('2026-10-01 10:00'), closedAt: null, packageName: null, version: 1, ...extra
 })
 const items = [
   row('t-own', 'ravencia', 'Ravencia Moda', { own: true, ownerName: 'Deniz Yılmaz', ownerEmail: 'deniz@example.com', stores: 6, lastLoginAt: ist('2026-10-20 09:02'), lastOrderReadAt: ist('2026-10-20 09:28'), waitingJobs: 14, createdAt: ist('2026-01-05 10:00') }),

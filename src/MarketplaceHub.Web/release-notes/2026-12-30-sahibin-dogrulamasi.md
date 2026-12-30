@@ -10,4 +10,5 @@ Telefonunu ve kurtarma kodlarını kaybeden tek sahip panele giremiyordu ve bunu
 
 - Parola sıfırlamadaki gibi nedenini, kendi parolanı ve doğrulama kodunu ister.
 - Sahibin bütün oturumları kapanır; firmanın sahip ve yöneticilerine bildirim gider.
+- Kendi çalışma alanında da çalışan bir hesap buradan sıfırlanamaz; parolası da öyle.
 - Yeni doğrulayıcı kurulana kadar hesaba yalnız parolayla girilir; isteyenin sahibin kendisi olduğundan emin ol.

@@ -154,6 +154,7 @@ public static class TenantQueryFilter
         ["StoreClaim@StoreClaims.UsedElsewhereAsync"] = "Whether another tenant connected this store first: the answer is yes or no, never whose it is.",
         ["TenantInvitation@WorkspaceInvitationEndpoints.ListAsync"] = "A person's own invitations come from other workspaces than the one signed into (filtered by the person).",
         ["TenantMembership@AuthEndpoints.ActiveTenantMemberships"] = "A person's own memberships across workspaces, to choose the workspace at sign-in (filtered by the person).",
+        ["TenantMembership@HostWorkspace.HasMemberAsync"] = "Whether an account also works in the installation's own workspace: another workspace's administration does not reset its password or second factor.",
         ["TenantMembership@UserManagementEndpoints.ListAsync"] = "Which of this workspace's people also belong to another: their sign-ins there are not told here.",
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting adds a membership of the inviting workspace, not of the one signed into; the check reads that workspace.",

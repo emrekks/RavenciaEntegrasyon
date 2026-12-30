@@ -161,6 +161,8 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal((tenant, "OWNER"), await MeAsync(first.Client));
 
             var secret = await ApiSecurityEndToEndTests.StartSetupAsync(first.Client, first.Csrf, new { password = NewPassword });
+            // A setup he began and did not confirm is none that is on: nothing is taken off, and he can finish it.
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_OWNER_MFA_OFF"), await CodeAsync(path, Body(3)));
             var owned = await ApiSecurityEndToEndTests.ConfirmAsync(first.Client, first.Csrf, secret);
             Assert.Equal("MFA_CHALLENGE", (await SignInAsync(email, NewPassword)).State);
 
@@ -221,11 +223,17 @@ public sealed class PlatformTenantOwnersPostgreSqlTests(ApiEndToEndFixture fixtu
             Assert.Equal(HttpStatusCode.NotFound, (await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{owner}/mfa-reset", Body(1))).Item1);
             var self = await InDb(db => db.Users.Where(user => user.Email == fixture.Email(MembershipRole.Owner)).Select(user => user.Id).SingleAsync());
             Assert.Equal((HttpStatusCode.Conflict, "USER_IS_PLATFORM_ADMINISTRATOR"), await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{self}/mfa-reset", Body(5)));
-            // The installation's own workspace, whoever owns it beside him: neither way.
+            // Whoever works in the installation's own workspace beside him, asked there or in another workspace of his: neither way, his account opens both.
+            var firm = await InDb(db => db.Tenants.Where(tenant => tenant.Code == shortName).Select(tenant => tenant.Id).SingleAsync());
+            var stamp = await InDb(db => db.Users.Where(user => user.Id == owner).Select(user => user.PasswordHash).SingleAsync());
             var beside = new TenantMembership { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = owner, Role = MembershipRole.Owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
             await InDb(db => { db.TenantMemberships.Add(beside); return db.SaveChangesAsync(); });
-            foreach (var (way, code) in new[] { ("mfa-reset", 6), ("password-reset", 7) })
-                Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_IS_OWN"), await CodeAsync($"{Tenants}/{fixture.TenantId}/owners/{owner}/{way}", Body(code)));
+            foreach (var (tenant, way, code) in new[] { (fixture.TenantId, "mfa-reset", 6), (fixture.TenantId, "password-reset", 7), (firm, "mfa-reset", 2), (firm, "password-reset", 3) })
+                Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_IS_OWN"), await CodeAsync($"{Tenants}/{tenant}/owners/{owner}/{way}", Body(code)));
+            Assert.Equal(stamp, await InDb(db => db.Users.Where(user => user.Id == owner).Select(user => user.PasswordHash).SingleAsync()));
+            // One who no longer works there is an owner like any other.
+            await InDb(db => db.TenantMemberships.Where(row => row.Id == beside.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, RecordStatus.Disabled)));
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_OWNER_MFA_OFF"), await CodeAsync($"{Tenants}/{firm}/owners/{owner}/mfa-reset", Body(4)));
             await InDb(db => db.TenantMemberships.Where(row => row.TenantId == fixture.TenantId && row.UserId == owner).ExecuteDeleteAsync());
         }
     }

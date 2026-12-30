@@ -126,8 +126,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
     }
 
     // The name alone: its short name (Code) stays, which commands and file names use. Nothing on the server keeps a copy of the name; every
-    // reader takes it from the row. The history shows the old name beside the new one; a reason that no longer fits after them is cut.
-    public async Task<PlatformTenantChange> RenameAsync(Guid tenantId, string name, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
+    // reader takes it from the row. It is written over the version the administrator read. The history shows the old name beside the new one; a reason that no longer fits after them is cut.
+    public async Task<PlatformTenantChange> RenameAsync(Guid tenantId, long version, string name, Guid actorUserId, string reason, string correlationId, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -135,6 +135,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         if (await TenantReopening.Locked(db, tenantId).SingleOrDefaultAsync(cancellationToken) is not { } tenant) return PlatformTenantChange.NotFound;
         // Its deletion was asked for under the name it has.
         if (tenant.DeletionRequestedAt is not null) return PlatformTenantChange.BeingDeleted;
+        if (tenant.Version != version) return PlatformTenantChange.Stale;
         if (string.Equals(tenant.DisplayName, name, StringComparison.Ordinal)) return PlatformTenantChange.Already;
         var now = timeProvider.GetUtcNow();
         TenantLifecycleService.Audit(db, tenantId, actorUserId, TenantLifecycleService.RenamedAction, CatalogText.Truncate($"Eski adı: {tenant.DisplayName}, yeni adı: {name}. {reason}", 512), correlationId, now);
@@ -161,14 +162,16 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var stores = await Stores(db, tenantId).Select(connection => new { connection.Id, connection.Status, connection.LastErrorCode }).ToListAsync(cancellationToken);
         var stalled = await StalledAsync(db, tenantId, now, cancellationToken);
         var lastOrderRead = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource).MaxAsync(cursor => cursor.LastSuccessAt, cancellationToken);
-        var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled), cancellationToken);
+        // The window's rule (DetailAsync): a job between two slices is running, not waiting.
+        var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId
+            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled && job.LastErrorCode != JobExecutionResult.ContinueCode), cancellationToken);
         var state = tenant.DeletedAt is not null ? PlatformTenantStates.Deleted : tenant.DeletionStartedAt is not null ? PlatformTenantStates.Deleting
             : tenant.DeletionRequestedAt is not null ? PlatformTenantStates.DeletionWaits
             : tenant.Status != RecordStatus.Active ? PlatformTenantStates.Closed : tenant.SendHeldSince is not null ? PlatformTenantStates.ReadingOrders : PlatformTenantStates.Active;
         return new(tenant.Id, tenant.Code, tenant.DisplayName, state, await IsOwnAsync(db, tenantId, cancellationToken), owner?.DisplayName, owner?.Email, stores.Count,
             stores.Count(store => stalled.Contains(store.Id) || store.Status is ConnectionStatus.Active or ConnectionStatus.Verified && store.LastErrorCode is not null),
             members.Max(member => member.LastLoginAt), lastOrderRead, waiting, tenant.CreatedAt, tenant.Status == RecordStatus.Active ? null : tenant.ClosedAt,
-            (await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken))?.Name);
+            (await WorkspacePackageService.PackageOfAsync(db, tenant, cancellationToken))?.Name, tenant.Version);
     }
 
     // The marketplace stores the workspace's own list shows; not the invoice provider, which reads no order.
@@ -192,12 +195,13 @@ public static class PlatformTenantStates
     public const string ReadingOrders = "READING_ORDERS";
 }
 
-public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff }
+public enum PlatformTenantChange { Done, Already, NotFound, Own, StillRunning, BeingDeleted, NotClosed, WrongName, DeletionIsOff, Stale }
 
 // Own: a workspace the platform administrator works in; it cannot be closed. LastLoginAt: the last sign-in of any of its people, in whichever
-// workspace. WaitingJobs: queued or waiting to retry. PackageName: null for the installation's own workspace, which has no package.
+// workspace. WaitingJobs: queued, waiting for the marketplace or waiting to retry; not one between two slices, which is running. PackageName: null for the
+// installation's own workspace, which has no package. Version: what a new name is written over.
 public sealed record PlatformTenantRow(Guid Id, string Code, string DisplayName, string State, bool Own, string? OwnerName, string? OwnerEmail, int Stores, int FailingStores,
-    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName);
+    DateTimeOffset? LastLoginAt, DateTimeOffset? LastOrderReadAt, int WaitingJobs, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, string? PackageName, long Version);
 public sealed record PlatformTenantList(int Total, int Open, int Closed, int Failing, bool OpeningEnabled, bool DeletionEnabled, InstallationRoom Room, IReadOnlyList<PlatformTenantRow> Items);
 public sealed record PlatformTenantStore(string PlatformCode, string DisplayName, string Status, string? ErrorCode, DateTimeOffset? LastOrderReadAt, bool OrderReadStalled);
 public sealed record PlatformTenantQueue(string Status, int Count);

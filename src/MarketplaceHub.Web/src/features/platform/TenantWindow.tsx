@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { hubApi } from '../../shared/api'
+import { ApiRequestError, hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
 import { jobStatusLabel } from '../../shared/job-status-labels'
@@ -94,7 +94,7 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
         await hubApi(`/platform/tenants/${row.id}/owners/${step.owner.userId}/mfa-reset`, { method: 'POST', body })
         onDone({ kind: 'success', message: `${step.owner.displayName} için iki adımlı doğrulama sıfırlandı; parolasıyla girip yeni doğrulayıcı kurabilir.` })
       } else if (step.kind === 'rename') {
-        await hubApi(`/platform/tenants/${row.id}/name`, { method: 'PUT', body })
+        await hubApi(`/platform/tenants/${row.id}/name`, { method: 'PUT', headers: { 'If-Match': `"v${row.version}"` }, body })
         onDone({ kind: 'success', message: `${row.displayName} firmasının adı ${name.trim()} oldu.` })
         // His own workspace's name stands in the top bar.
         if (row.own) await client.invalidateQueries({ queryKey: queryKeys.me() })
@@ -110,6 +110,8 @@ export function TenantWindow({ row, canDelete, onClose, onDone, onPassword }: Pr
       // The server may have used the code up, and a code works once: the next try needs a fresh one.
       setFactor('')
       setError(failure instanceof Error ? failure.message : 'İşlem tamamlanamadı.')
+      // Changed by somebody else meanwhile: the window shows it as it is now, and the next try is written over that.
+      if (failure instanceof ApiRequestError && failure.status === 412) await Promise.all([client.invalidateQueries({ queryKey: queryKeys.platformTenants() }), client.invalidateQueries({ queryKey: queryKeys.platformTenant(row.id) })])
     } finally { setBusy(false) }
   }
 
