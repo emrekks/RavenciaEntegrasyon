@@ -316,7 +316,8 @@ _Son doğrulama: 9 Aralık 2026._
      (yeni ve iptal edilen sipariş), **Bilgiler** (kalan her şey: yapılan işlerin sonucu, iade kabulü, soru yanıtı ve fatura sonucu da)
      (`notification-kind.ts` › `bellKind`). Zilin üstündeki sayı bütün okunmamışlardır.
    - Kayıtlar tek akışta, yeniden eskiye, Bugün / Dün / tarih başlıkları altındadır; her satır aynı görünür, türünü logonun köşesindeki küçük yuvarlak
-     işaret söyler. Kapalı satırın metni en çok iki satırdır. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
+     işaret söyler. İşaret sekmesinin çizgi ikonudur (Sorunlar ünlem, Siparişler menüdeki kutu, Bilgiler "i"; `bell-kind-icons.ts`); yalnız sorununki kırmızıdır. Pazaryeri olmayan bildirimin ikonu
+     İşlem Takibi satırlarındaki gibi koyu zeminli, ince çerçeveli karededir. Kapalı satırın metni en çok iki satırdır. Tümü'nde aynı gün art arda gelen yeni siparişler tek satırda toplanır ("3 Yeni Sipariş"), basınca açılır
      (`notification-stream.ts` › `notificationStream`).
    - Satırın neresine basılırsa basılsın ayrıntısı yerinde açılır, yeniden basınca kapanır (gidilecek sayfa ve **Kaldır** orada) ve bildirim okundu olur; satırın sağındaki yuvarlak düğme okundu ile
      okunmadı arasında değiştirir. **Yalnız Okunmamış** anahtarı her sekmede çalışır; açıkken okunan satır, sekme ya da anahtar değişene kadar yerinde kalır.

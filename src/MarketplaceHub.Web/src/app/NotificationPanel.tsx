@@ -7,15 +7,16 @@ import { notificationCenterHref } from '../shared/notification-center'
 import { bellKind, type BellKind } from '../shared/notification-kind'
 import { markNotificationsRead, markNotificationsUnread, removeNotifications, type AppNotification } from '../shared/notifications'
 import { NewOrderGroup, NotificationRow } from './NotificationRow'
+import { bellKindIcons } from './bell-kind-icons'
 import { notificationStream, type StreamEntry } from './notification-stream'
 import { useUndoOffer } from './hooks/useUndoOffer'
 
 type Tab = 'ALL' | BellKind
 const tabs: Array<{ value: Tab; label: string; icon: UiIconName; empty: string; hint: string }> = [
   { value: 'ALL', label: 'Tümü', icon: 'list', empty: 'Bildirim Yok', hint: 'Yeni sipariş, fatura ve hata bildirimleri burada görünür.' },
-  { value: 'PROBLEM', label: 'Sorunlar', icon: 'alertTriangle', empty: 'Sorun Yok', hint: 'Hatalar ve sizi bekleyen işler burada görünür.' },
-  { value: 'ORDER', label: 'Siparişler', icon: 'bag', empty: 'Sipariş Bildirimi Yok', hint: 'Yeni ve iptal edilen siparişler, iadeler ve müşteri soruları burada görünür.' },
-  { value: 'INFO', label: 'Bilgiler', icon: 'infoCircle', empty: 'Bilgi Yok', hint: 'Tamamlanan işler ve kesilen faturalar burada görünür.' }
+  { value: 'PROBLEM', label: 'Sorunlar', icon: bellKindIcons.PROBLEM, empty: 'Sorun Yok', hint: 'Hatalar ve sizi bekleyen işler burada görünür.' },
+  { value: 'ORDER', label: 'Siparişler', icon: bellKindIcons.ORDER, empty: 'Sipariş Bildirimi Yok', hint: 'Yeni ve iptal edilen siparişler, iadeler ve müşteri soruları burada görünür.' },
+  { value: 'INFO', label: 'Bilgiler', icon: bellKindIcons.INFO, empty: 'Bilgi Yok', hint: 'Tamamlanan işler ve kesilen faturalar burada görünür.' }
 ]
 
 // The rows the first frame of an open draws; the rest follow once the panel has opened. Opening with all 20 cards
