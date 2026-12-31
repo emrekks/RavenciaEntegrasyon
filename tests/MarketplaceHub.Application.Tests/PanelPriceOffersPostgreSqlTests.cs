@@ -68,8 +68,9 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             var there = await db.ChannelOffers.SingleAsync(x => x.TenantId == seed.Tenant.Id);
             (there.LastPriceHash, there.LastStockProjectionVersion) = (PriceInventoryComposer.CurrentPriceHash(platformCode, there), 5);
             foreach (var policy in await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync()) policy.Enabled = writesOn;
-            // Its stock last moved before it was linked.
+            // Its stock last moved before it was linked; what was recorded since then moved none.
             await MoveStockAsync(db, seed, seed.Priced, DateTimeOffset.UtcNow.AddHours(-1));
+            await MoveStockAsync(db, seed, seed.Priced, DateTimeOffset.UtcNow.AddMinutes(1), "ORDER_STOCK_BASELINE");
             await db.SaveChangesAsync();
         }
         await CatchUpAsync(seed);
@@ -120,10 +121,10 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.True(result.Succeeded, result.ErrorSummary);
     }
 
-    private static async Task MoveStockAsync(AppDbContext db, Seed seed, ProductVariant variant, DateTimeOffset at)
+    private static async Task MoveStockAsync(AppDbContext db, Seed seed, ProductVariant variant, DateTimeOffset at, string movementType = "ORDER_RECEIVED")
     {
         var item = await db.InventoryItems.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.VariantId == variant.Id);
-        db.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, InventoryItemId = item.Id, MovementType = "ORDER_RECEIVED", QuantityDelta = -1m, SourceType = "ORDER", SourceId = "order", SourceEventId = "order", IdempotencyKey = $"moved-{Guid.NewGuid():N}", OccurredAt = at, RecordedAt = at, CorrelationId = "moved" });
+        db.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, InventoryItemId = item.Id, MovementType = movementType, QuantityDelta = -1m, SourceType = "ORDER", SourceId = "order", SourceEventId = "order", IdempotencyKey = $"moved-{Guid.NewGuid():N}", OccurredAt = at, RecordedAt = at, CorrelationId = "moved" });
     }
 
     [PostgreSqlFact]

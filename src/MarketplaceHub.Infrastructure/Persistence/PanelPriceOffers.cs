@@ -12,8 +12,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // when the owner opens them for a connection from Entegrasyonlar, for the variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or
 // "Ürün Eşleme" (MappedVariantOffers.cs) links on Trendyol, Hepsiburada and Shopify, and, while a connection's automatic writes are on, by its
 // catch-up pass (OpenMissingAsync), so a linked variant never stays without one. A connection whose writes are off gets none by itself.
-// Every opened offer counts as sent at its values (decision B), so opening it sends nothing; only a later change of its stock or panel
-// price goes. One exception: the catch-up pass leaves a variant whose panel stock moved after it was linked waiting (MarkMovedStockAsync).
+// Every opened offer counts as sent at its values (decision B), so opening it queues nothing: it goes with a later change of its stock or
+// panel price, or with the connection's next full stock and price check, which sends every offer (FullStockReconcileRuns.PlanAsync).
+// One exception: the catch-up pass leaves a variant whose panel stock moved after it was linked waiting (MarkMovedStockAsync).
 // Unknown stays unknown: a variant without a panel sale price above zero, with a list price below it, or without a VAT
 // rate gets no offer and is counted for the owner.
 internal static class PanelPriceOffers
@@ -168,10 +169,12 @@ internal static class PanelPriceOffers
     // A sale or a count that moved the panel stock after the variant was linked had no offer to go with, so the marketplace still shows the
     // stock from before it and could sell a piece that is gone: such an offer is opened as waiting, and the pass that opened it sends it.
     // The link's id is a UUIDv7, so it says when the link was made; a link with another kind of id says nothing and its offer counts as sent.
+    // Only movements of the stock on hand count: a baseline, a shipment's progress or a marketplace read tells nothing about a stale store.
     private static async Task MarkMovedStockAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var opened = db.ChannelOffers.Local.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && db.Entry(offer).State == EntityState.Added).ToDictionary(offer => offer.VariantId);
         var variantIds = opened.Keys.ToArray();
+        var movements = MarketplaceStockImportPolicy.OnHandMovementTypes;
         var rows = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
                           join item in db.InventoryItems.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { item.TenantId, item.VariantId }
                           where link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId) && item.LocationCode == "MAIN"
@@ -179,7 +182,7 @@ internal static class PanelPriceOffers
                           {
                               link.VariantId,
                               LinkId = link.Id,
-                              MovedAt = db.StockLedgerEntries.Where(entry => entry.TenantId == tenantId && entry.InventoryItemId == item.Id).Max(entry => (DateTimeOffset?)entry.RecordedAt)
+                              MovedAt = db.StockLedgerEntries.Where(entry => entry.TenantId == tenantId && entry.InventoryItemId == item.Id && movements.Contains(entry.MovementType)).Max(entry => (DateTimeOffset?)entry.RecordedAt)
                           }).ToListAsync(cancellationToken);
         foreach (var row in rows)
             if (row.LinkId.Version == 7 && row.MovedAt?.ToUnixTimeMilliseconds() > LinkedAtMilliseconds(row.LinkId))
