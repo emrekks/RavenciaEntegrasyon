@@ -305,6 +305,8 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             await ExecuteAsync($"DELETE FROM integration.jobs WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'open:%'");
             await EndOrdersAsync(id);
             Assert.Equal(FirstSendStates.Products, await StateAsync());
+            // The panel has products, so it matches them itself; here its owner's own reads are what counts.
+            await ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'CANCELLED' WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'first-match:%'");
             // One product by its code is not the list, and a list being read is not read.
             await ReadProductsAsync(id, payload: "{\"productLookup\":\"KZK-1\"}");
             Assert.Equal(FirstSendStates.Products, await StateAsync());
@@ -370,7 +372,7 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             var switches = await SwitchesAsync(id);
             Assert.All(Automatic, write => Assert.False(switches[write]));
             var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
-            Assert.Equal((1, "Kazak"), (preview.GetProperty("farOffProducts").GetInt32(), preview.GetProperty("items").EnumerateArray().First().GetProperty("productName").GetString()));
+            Assert.Equal(("1 ürünün fiyatı yarıdan aza düşüyor ya da iki katını aşıyor.", "Kazak"), (preview.GetProperty("hold").GetString(), preview.GetProperty("items").EnumerateArray().First().GetProperty("productName").GetString()));
             await using (var db = NewContext())
                 Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == fixture.TenantId && x.Title == "Açılış testi: ilk gönderim onayınızı bekliyor"));
 
@@ -378,6 +380,83 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Equal(HttpStatusCode.OK, started);
             switches = await SwitchesAsync(id);
             Assert.All(Automatic, write => Assert.True(switches[write]));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // Sold out in the panel alone, more than half of what the store sells: more likely a stock the panel does not know than an empty store.
+    [PostgreSqlFact]
+    public async Task A_first_send_that_would_empty_the_store_waits_for_its_owner()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            for (var round = 0; round < 3; round++) await SeedProductsAsync(id);
+            await ExecuteAsync($"UPDATE inventory.inventory_items SET \"OnHand\" = 0, \"Available\" = 0 WHERE \"TenantId\" = {fixture.TenantId} AND \"ObservedRemoteQuantity\" = 5");
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal((FirstSendStates.Scheduled, (DateTimeOffset?)null), ((await StoreAsync(id)).FirstSendState, (await StoreAsync(id)).FirstSendAt));
+            var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
+            Assert.Equal("Mağazadaki 9 bedenin 6 tanesi tükenecek.", preview.GetProperty("hold").GetString());
+            await using var db = NewContext();
+            var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Title == "Açılış testi: ilk gönderim onayınızı bekliyor");
+            Assert.Contains("9 bedenin 6 tanesi tükenecek", notice.Message);
+            var switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.False(switches[write]));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // A store connected where the panel has products: no list has to be pulled, so the panel matches it once by itself, after the orders and
+    // never beside another read of the firm's products. A list with nothing of the panel's on it counts as read: what is published later goes.
+    [PostgreSqlFact]
+    public async Task A_store_connected_where_the_panel_has_products_is_matched_by_itself()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            async Task<List<IntegrationJob>> MatchesAsync()
+            {
+                await AdvanceAsync(host, id);
+                await using var db = NewContext();
+                return await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == id && x.JobDedupKey.StartsWith("first-match:")).ToListAsync();
+            }
+            Task EndAsync(string status) => ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = {status}, \"StartedAt\" = now(), \"CompletedAt\" = now() WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'first-match:%'");
+
+            // The orders come first; a firm without products has nothing to match.
+            Assert.Empty(await MatchesAsync());
+            await EndOrdersAsync(id);
+            Assert.Empty(await MatchesAsync());
+            Assert.Equal(FirstSendStates.Products, (await StoreAsync(id)).FirstSendState);
+
+            var other = await ConnectAsync(panel);
+            await SeedProductsAsync(other);
+            await ReadProductsAsync(other, JobStatus.Leased);
+            Assert.Empty(await MatchesAsync());
+            await ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'SUCCEEDED', \"CompletedAt\" = now() WHERE \"ConnectionId\" = {other} AND \"JobDedupKey\" LIKE 'open:%'");
+            var match = Assert.Single(await MatchesAsync());
+            Assert.Equal((MarketplaceJobTypes.ForPlatform("N11", MarketplaceJobTypes.ProductSync), JobStatus.Pending), (match.JobType, match.Status));
+            using (var payload = JsonDocument.Parse(match.PayloadJson)) Assert.True(payload.RootElement.GetProperty("mappingOnly").GetBoolean());
+            Assert.Single(await MatchesAsync());
+
+            // Failed: again a day later, not at once.
+            await EndAsync("DEAD");
+            Assert.Single(await MatchesAsync());
+            await ExecuteAsync($"UPDATE integration.jobs SET \"CreatedAt\" = now() - interval '25 hours' WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'first-match:%'");
+            Assert.Equal(2, (await MatchesAsync()).Count);
+
+            await EndAsync("SUCCEEDED");
+            Assert.Equal(2, (await MatchesAsync()).Count);
+            Assert.Equal(FirstSendStates.Products, (await StoreAsync(id)).FirstSendState);
+            // Published from the panel afterwards: the store has something to send.
+            await SeedProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal((FirstSendStates.Scheduled, true), ((await StoreAsync(id)).FirstSendState, (await StoreAsync(id)).FirstSendAt is not null));
         }
         finally { await CleanupAsync(); }
     }

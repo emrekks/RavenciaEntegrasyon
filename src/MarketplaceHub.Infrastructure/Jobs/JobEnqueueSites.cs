@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   types, but no group at all for invoicing and panel types, so filling one there would serialize them).
 // - Dedup is the site's rule; for CallerChecked sites CallerRule says what the caller checks itself. Unifying those
 //   rules is the owner's decision; they are listed here so it can be made from one place.
-// Today's verdict: auto-fill would change priority at 27 of the 65 sites (and the lock group of invoicing types), so
+// Today's verdict: auto-fill would change priority at 27 of the 66 sites (and the lock group of invoicing types), so
 // the factory keeps taking both from the request; ON CONFLICT and a job event on insert would change how every
 // EF-saved site behaves on a key race and what the outbox carries, so they were not added either.
 public sealed record JobEnqueueSite(
@@ -104,6 +104,8 @@ public static class JobEnqueueSites
         new("WebhookIngestService.QueueHepsiburadaOrderReadsAsync", "HEPSIBURADA_ORDER_SYNC", 0, false, true, null, ReuseAnyWithKey),
         new("ActivationBootstrap.AddBootstrapJob", "TRENDYOL_ORDER_RECOVERY_SYNC", -1, false, false, null, CallerChecked,
             "The key prefix carries the connection version just bumped, so it is unique by construction."),
+        new("FirstSendService.MatchAsync", "PRODUCT_SYNC", 5, false, true, null, CallerChecked,
+            "Under the connection's lock: no open product read of the firm, and none of the store's list in the last day."),
         new("SalesJobService.EnqueueStageTestOrderAsync", "TRENDYOL_STAGE_TEST_ORDER", 3, true, true, null, CallerChecked,
             "A job with the same effect key is returned."),
         new("SalesJobService.Enqueue (behind active work)", "TRENDYOL_ORDER_SYNC", -3, true, false, null, CallerChecked,
@@ -182,6 +184,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/WebhookIngestService.Webhooks.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/ActivationBootstrap.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/FirstSendService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/TenantReopeningService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/SaleStatusJobService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/SaleStatusService.cs"] = 1,
