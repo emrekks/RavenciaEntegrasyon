@@ -37,12 +37,18 @@ internal static class ManualStockSets
         Func<CancellationToken, Task<ServiceResult<InventoryItemView>>> attempt, CancellationToken cancellationToken)
     {
         if (await replay() is { } earlier) return earlier;
-        try { return await SerializableWriteRetry.RunAsync(db, attempt, Collided, cancellationToken); }
+        // The database may tell the loser of the key as a collision too, each time it tries: the movement that won answers that one as well.
+        var collided = false;
+        try
+        {
+            var written = await SerializableWriteRetry.RunAsync(db, attempt, () => { collided = true; return Collided(); }, cancellationToken);
+            if (!collided) return written;
+        }
         catch (DbUpdateException exception) when (IsKeyTaken(exception))
         {
             db.ChangeTracker.Clear();
-            return await replay() ?? Collided();
         }
+        return await replay() ?? Collided();
     }
 
     // K6: a stock write that kept colliding with the worker's order and reservation writes wrote nothing.
