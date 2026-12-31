@@ -810,6 +810,8 @@ Hepsiburada, N11, Pazarama, PttAVM; durum `ACTIVE` ya da `VERIFIED`. Yöntem: **
 kodu + renk + beden. Tek varyanta inmeyen model kodu asla seçilmez. N11/Pazarama'da çapraz bakılır (uzak stok kodu ↔ panel
 barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır (aşağıda). Sonuç: Eşlenen · Zaten eşli · Panelde
 karşılığı yok · Çakışma.
+Shopify, N11 ve Pazarama bir modelin renklerini tek üründe toplar, panel her rengi ayrı kartta tutar: aynı modelin renk kartlarına düşen
+ürünün varyantları tek tek bağlanır, uyarı yazılmaz. Farklı modellerin kartlarına düşerse Sorunlar'a yazılır.
 
 **PttAVM'de Ürün Eşleme** (`PttAvmProductMapping.cs` › `PttAvmProductMapping`, karar `PttAvmVariantMatch.cs` › `PttAvmVariantMatch`):
 
