@@ -838,6 +838,8 @@ internal sealed partial class CatalogImportService
         // focused price/stock run records the codes of the links it made alone: the links the panel had stay as
         // they were. The links the model's mapping, variants and codes re-addressed unsend their offers right before its save (K-3).
         await SaveImportedLinksAsync(sync, snapshotGroups, cancellationToken);
+        if (sync.MappingOnly && FirstSendObservations.Wanted(connection))
+            await FirstSendObservations.RecordAsync(db, connection, snapshotGroups, timeProvider.GetUtcNow(), cancellationToken);
         // The title, description and desi the marketplace gave for each variant these reads link on the connection, for the "Platformlarda
         // Güncelle" summary (MarketplaceKnownListingValueStore): every mode, dated with the read. A full import also records the fields Trendyol's
         // approved list shows on each card (CardAttributeReads); a focused one writes only its own field. Nothing of the panel card is written.

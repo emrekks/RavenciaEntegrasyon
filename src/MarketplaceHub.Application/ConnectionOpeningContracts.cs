@@ -39,6 +39,8 @@ public static class FirstSendPolicy
     public static bool Empties(int onSale, int emptied) => emptied >= 5 && emptied * 2 > onSale;
     // How long after a failed read of the store's products the panel matches them again by itself.
     public static readonly TimeSpan MatchAgain = TimeSpan.FromDays(1);
+    // How the job key of that match begins.
+    public const string MatchKey = "first-match:";
     public const string WaitsCode = "FIRST_SEND_WAITS";
     public const string WaitsMessage = "Otomatik fiyat ve stok gönderimi bu mağazada açık; ilk gönderimin ne beklediği Pazaryerine Yazma sekmesinde yazar.";
     public const string NotReadyCode = "FIRST_SEND_NOT_READY";

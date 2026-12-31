@@ -555,10 +555,12 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 - **Fiyatı çok uzağa giden ürün**: pazaryerinde görülen fiyatın yarısından aza ya da iki katından çoğa gidecek bir ürün varsa (`FirstSendPolicy` › `FarOff`) gönderim
   kendiliğinden başlamaz; kart bunları listenin başında gösterir, zil onay ister, yalnız **Hemen Başlat** başlatır. Bir saat dolunca fiyatlara yeniden bakılır.
 - **Mağazanın çoğu tükenecekse**: mağazada satılan bedenlerin yarısından fazlası, en az 5 beden, gönderimle 0 stoğa inecekse (`FirstSendPolicy` › `Empties`) gönderim yine
-  sahibini bekler; kart ve zil kaç bedenin tükeneceğini yazar. Mağazadaki stoğu bilinmeyen beden satılıyor sayılır.
+  sahibini bekler; kart ve zil kaç bedenin tükeneceğini yazar. Pazaryerinin stoğunu bildirmediği beden satılıyor sayılır.
 - **Panelde ürün varken bağlanan mağaza**: siparişler okununca, mağazanın ürün listesi hiç okunmadıysa ve firmada aktif ürün varsa panel **Ürün Eşleme**'yi kendisi başlatır
-  (`FirstSendService.cs` › `MatchAsync`); yalnız bağlantı ve teklif açar, paneldeki ürüne, fiyata ve stoğa dokunmaz. Firmanın herhangi bir mağazasında ürün okuması sürerken beklenir;
-  okuma başarısız olursa bir gün sonra yeniden denenir (`FirstSendPolicy` › `MatchAgain`). Eşleşen bir şey çıkmazsa liste okunmuş sayılır: sonradan panelden yayınlanan ürünle ilk gönderim başlar.
+  (`FirstSendService.cs` › `MatchAsync`); yalnız bağlantı ve teklif açar, paneldeki ürüne, fiyata ve stoğa dokunmaz. İlk gönderimi bekleyen mağazada Ürün Eşleme, mağazadaki fiyatı ve stoğu
+  da not eder (`FirstSendObservations.cs`); yukarıdaki iki kontrol ve kartın eski değerleri buna bakar. Firmanın herhangi bir mağazasında ürün okuması sürerken beklenir;
+  okuma başarısız olursa bir gün sonra yeniden denenir (`FirstSendPolicy` › `MatchAgain`), iptal edilirse bir daha başlamaz. Bu iş sürerken istenen ürün çekimi
+  reddedilmez, arkasında sıraya girer. Eşleşen bir şey çıkmazsa liste okunmuş sayılır: sonradan panelden yayınlanan ürünle ilk gönderim başlar.
 - **Öteki firmaların önceden bağlanmış mağazaları** (sahip kararı, 31 Aralık 2026; `ConnectedStoreCatchUp.cs`, saatte bir): yazma anahtarlarına kimsenin
   dokunmadığı etkin mağazada yazmalar yeni mağazadaki gibi açılır ve ilk gönderim `ORDERS`'tan yürür. Sahibinin açtığı ya da kapattığı bir yazma ya da firmada **Tüm Otomatik
   Yazmaları Durdur** varsa hiçbir şey değişmez; siparişleri henüz okunmamış mağaza okununca ele alınır. Kurulumun kendi mağazaları bunun dışındadır.

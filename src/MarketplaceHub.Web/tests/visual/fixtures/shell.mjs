@@ -69,7 +69,7 @@ export const shell = [
   ['GET /connections', { items: connections, nextCursor: null, hasMore: false, totalCount: connections.length }],
   // Pazaryerine Yazma of a store whose first price and stock send waits for its hour (31 Dec 2026).
   ['^/connections/([^/]+)/first-send$', {
-    state: 'SCHEDULED', startsAt: ist('2026-10-20 10:15'), products: 214, priceProducts: 38, farOffProducts: 0, stockProducts: 197, soldOutProducts: 4, moreItems: 612,
+    state: 'SCHEDULED', startsAt: ist('2026-10-20 10:15'), products: 214, priceProducts: 38, stockProducts: 197, soldOutProducts: 4, moreItems: 612, hold: null,
     items: [
       { productId: 'p1', variantId: 'v1', productName: 'Kemerli Oversize Keten Gömlek', sku: 'KG-0147-EKRU-S', priceBefore: 499.9, price: 549.9, stockBefore: 3, stock: 12 },
       { productId: 'p1', variantId: 'v2', productName: 'Kemerli Oversize Keten Gömlek', sku: 'KG-0147-EKRU-M', priceBefore: 499.9, price: 549.9, stockBefore: 6, stock: 0 },

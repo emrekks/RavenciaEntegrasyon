@@ -136,7 +136,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
     // A store connected where the panel has products already, or filled from the panel, has no product list to pull: nothing would ever read it,
     // and its links, offers and first send would wait for a button (31 Dec 2026). The panel presses Ürün Eşleme itself: it links what the store
     // lists of the panel's products and changes no product, price or stock. Not while products are still being read for any store of the firm,
-    // and again a day after a list read that failed.
+    // again a day after a list read that failed, and never again once somebody cancelled one.
     private async Task MatchAsync(PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = connection.TenantId;
@@ -144,9 +144,11 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
             || await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && Imports.Contains(job.JobType) && Open.Contains(job.Status), cancellationToken)) return;
         var reads = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.ConnectionId == connection.Id && ProductReads.Contains(job.JobType) && job.CreatedAt > now - FirstSendPolicy.MatchAgain).Select(job => job.PayloadJson).ToListAsync(cancellationToken);
-        if (reads.Any(ReadsList) || !await db.Products.AnyAsync(product => product.TenantId == tenantId && product.Status == ProductStatus.Active && product.ArchivedAt == null, cancellationToken)) return;
+        if (reads.Any(ReadsList)
+            || await db.IntegrationJobs.AnyAsync(job => job.TenantId == tenantId && job.ConnectionId == connection.Id && job.Status == JobStatus.Cancelled && job.JobDedupKey.StartsWith(FirstSendPolicy.MatchKey), cancellationToken)
+            || !await db.Products.AnyAsync(product => product.TenantId == tenantId && product.Status == ProductStatus.Active && product.ArchivedAt == null, cancellationToken)) return;
         var type = MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.ProductSync);
-        var key = $"first-match:{connection.Id:N}:{now.ToUnixTimeMilliseconds()}";
+        var key = $"{FirstSendPolicy.MatchKey}{connection.Id:N}:{now.ToUnixTimeMilliseconds()}";
         JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connection.Id, type, JsonSerializer.Serialize(new { connectionId = connection.Id, mappingOnly = true }), key, key, now)
         { Priority = JobPriorityPolicy.For(type, userInitiated: false) });
     }

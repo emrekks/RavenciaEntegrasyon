@@ -444,6 +444,12 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             using (var payload = JsonDocument.Parse(match.PayloadJson)) Assert.True(payload.RootElement.GetProperty("mappingOnly").GetBoolean());
             Assert.Single(await MatchesAsync());
 
+            // Cancelled: whoever did it does not want it, not a day later either.
+            await EndAsync("CANCELLED");
+            await ExecuteAsync($"UPDATE integration.jobs SET \"CreatedAt\" = now() - interval '25 hours' WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'first-match:%'");
+            Assert.Single(await MatchesAsync());
+            await ExecuteAsync($"UPDATE integration.jobs SET \"CreatedAt\" = now() WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'first-match:%'");
+
             // Failed: again a day later, not at once.
             await EndAsync("DEAD");
             Assert.Single(await MatchesAsync());

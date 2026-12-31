@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class CatalogImportService
 {
-    private static string NormalizeCurrency(string? value)
+    internal static string NormalizeCurrency(string? value)
     {
         var currency = value?.Trim().ToUpperInvariant();
         return currency is { Length: 3 } && currency.All(character => character is >= 'A' and <= 'Z') ? currency : "TRY";
