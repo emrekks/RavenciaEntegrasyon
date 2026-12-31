@@ -862,7 +862,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Yeni Trendyol mağazası** webhook'uyla birlikte açılır: mağaza etkinleşirken dış yazması açıksa ve hiç webhook'u olmadıysa panel **Webhook'u Aç**'ın
   çağrısını kendisi yapar (`NewStoreWebhook.cs`). Trendyol kabul etmezse mağaza yine açılır, siparişler düzenli okunur; nedeni Webhook bölümünde ve bağlantının
   sorunlarında yazar, panel saatte bir yeniden dener, **Webhook'u Aç** düğmesi durur. Sahibinin kapattığı webhook yeniden açılmaz. Hepsiburada ve
-  Shopify'da, test ortamında ve 31 Aralık 2026'dan önce bağlanmış mağazalarda webhook'u sahibi açar (`NewStoreWebhook.cs` › `OpensWith`, `WaitsAsync`).
+  Shopify'da, test ortamında ve 31 Aralık 2026'dan önce bağlanmış mağazalarda webhook'u sahibi açar (`NewStoreWebhook.cs` › `AskAsync`, `WaitsAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
