@@ -174,6 +174,8 @@ const DEFAULT_PG = 3    // a class without a measured time
 export function classSeconds(set) {
   const out = new Map()
   for (const [unit, seconds] of Object.entries(set?.seconds ?? {})) { const name = unit.split('.')[0]; out.set(name, (out.get(name) ?? 0) + seconds) }
+  // Classes that run beside the balanced ones: no lane depends on them, a local run's length does.
+  for (const [name, seconds] of Object.entries(set?.besideSeconds ?? {})) out.set(name, seconds)
   for (const lane of set?.fixed ?? []) for (const name of lane.classes ?? []) out.set(name, 70)
   return out
 }

@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.Reflection;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
 // 10 Dec 2026: Validate's backend-postgres matrix (.github/workflows/ci.yml) splits the PostgreSQL tests by class-name
-// filters; main-3 is the complement of the others, so a day of new classes all landed in main-3 and it hit its timeout.
+// filters; main-3 was the complement of the others, so a day of new classes all landed in main-3 and it hit its timeout.
+// Each job asks .github/scripts/ci-lanes.mjs for its filter (31 Dec 2026); the test asks the same script for all of them.
 // This test applies the real matrix filters to every PostgreSQL test method of this assembly (class FQN + the traits
 // Category=PostgreSql and PostgreSqlLane): each must run in exactly one lane (none twice, none never), and no lane may
 // hold more than MaxMethodsPerLane methods, so growth asks for a split here, not at the timeout. Listed methods are a
@@ -37,11 +40,27 @@ public sealed class PostgreSqlLaneSplitArchitectureTests
     private static List<(string Lane, string Filter)> MatrixLanes()
     {
         var yaml = File.ReadAllText(Path.Combine(TestRepository.Root(), ".github", "workflows", "ci.yml")).Replace("\r\n", "\n");
-        // A job runs one lane, or two side by side (pair, pair_filter): both count as lanes.
-        var lanes = Regex.Matches(yaml, @"^\s*(?:- lane|pair): (?<lane>\S+)\n\s+(?:pair_)?filter: (?<filter>.+)$", RegexOptions.Multiline)
-            .Select(match => (match.Groups["lane"].Value, match.Groups["filter"].Value.Trim())).ToList();
-        Assert.True(lanes.Count >= 2, "The backend-postgres matrix (lane/filter pairs) was not found in ci.yml.");
+        var block = Regex.Match(yaml, @"# BEGIN ci-lanes postgres:.*?# END ci-lanes postgres", RegexOptions.Singleline).Value;
+        // A job runs one lane, or two side by side (pair): both count as lanes.
+        var names = Regex.Matches(block, @"^\s*(?:- lane|pair): (?<lane>\S+)$", RegexOptions.Multiline).Select(match => match.Groups["lane"].Value).ToList();
+        Assert.True(names.Count >= 2, "The backend-postgres matrix (lane names) was not found in ci.yml.");
+        var lanes = ScriptLanes();
+        // The jobs of ci.yml are the lanes of the script: none without a job, none twice.
+        Assert.Equal(lanes.Select(lane => lane.Lane).Order(StringComparer.Ordinal), names.Order(StringComparer.Ordinal));
         return lanes;
+    }
+
+    private static List<(string Lane, string Filter)> ScriptLanes()
+    {
+        var start = new ProcessStartInfo("node") { WorkingDirectory = TestRepository.Root(), RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in new[] { ".github/scripts/ci-lanes.mjs", "--lanes", "postgres" }) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var json = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"ci-lanes.mjs --lanes postgres failed: {error.Result}");
+        using var document = JsonDocument.Parse(json);
+        return [.. document.RootElement.EnumerateArray().Select(lane => (lane.GetProperty("name").GetString()!, lane.GetProperty("filter").GetString()!))];
     }
 
     [Fact]
@@ -61,7 +80,7 @@ public sealed class PostgreSqlLaneSplitArchitectureTests
             foreach (var hit in hits) perLane[hit].Add(test.FullName);
         }
 
-        Assert.True(uncovered.Count == 0, $"PostgreSQL tests no backend-postgres lane runs (the lanes come from .github/scripts/ci-lanes.mjs --write):\n    {string.Join("\n    ", uncovered.Take(20))}");
+        Assert.True(uncovered.Count == 0, $"PostgreSQL tests no backend-postgres lane runs (the lanes come from .github/scripts/ci-lanes.mjs):\n    {string.Join("\n    ", uncovered.Take(20))}");
         Assert.True(duplicated.Count == 0, $"PostgreSQL tests that run in more than one lane:\n    {string.Join("\n    ", duplicated.Take(20))}");
         var tooBig = perLane.Where(x => x.Key != "load" && x.Value.Count > MaxMethodsPerLane)
             .Select(x => $"{x.Key}: {x.Value.Count} methods (limit {MaxMethodsPerLane})").ToList();

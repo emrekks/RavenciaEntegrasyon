@@ -69,23 +69,7 @@ jobs:
       # As in Validate's ui-layout job: the Ubuntu archive only, three attempts against a flaky apt mirror.
       - name: Install Chromium
         working-directory: src/MarketplaceHub.Web
-        env:
-          CACHE_HIT: ${{ steps.chromium-cache.outputs.cache-hit }}
-        run: |
-          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
-            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
-          for attempt in 1 2 3; do
-            status=0
-            if [[ "$CACHE_HIT" == "true" ]]; then
-              npx playwright install-deps chromium || status=$?
-            else
-              npx playwright install --with-deps chromium || status=$?
-            fi
-            [[ "$status" -ne 0 ]] || exit 0
-            echo "::warning::Chromium install failed on attempt $attempt of 3 (exit code $status)"
-            [[ "$attempt" -lt 3 ]] || exit "$status"
-            sleep 20
-          done
+        run: bash "$GITHUB_WORKSPACE/.claude/scripts/ci-chromium.sh" "${{ steps.chromium-cache.outputs.cache-hit == 'true' }}"
 
       - name: Build frontend
         working-directory: src/MarketplaceHub.Web

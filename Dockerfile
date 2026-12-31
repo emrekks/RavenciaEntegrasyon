@@ -24,7 +24,8 @@ COPY skills/ skills/
 COPY deploy/scripts/alert-email/ deploy/scripts/alert-email/
 COPY deploy/backup/tenant-tables.txt deploy/backup/
 # The analyzers do not change the output; Validate's backend-analyze job runs them over the same source before a deploy.
-RUN dotnet publish src/MarketplaceHub.Api/MarketplaceHub.Api.csproj -c Release --no-restore -p:RunAnalyzers=false -o /out/api \
+# DOTNET_TieredPGO=0: the compiler's own profiling costs more than it gives in one build; the output is the same.
+RUN export DOTNET_TieredPGO=0; dotnet publish src/MarketplaceHub.Api/MarketplaceHub.Api.csproj -c Release --no-restore -p:RunAnalyzers=false -o /out/api \
  && dotnet publish src/MarketplaceHub.Worker/MarketplaceHub.Worker.csproj -c Release --no-restore -p:RunAnalyzers=false -o /out/worker
 
 FROM build AS validation
