@@ -1,6 +1,6 @@
 -- Live check (live-check.yml preset sql): why a Hepsiburada store of a workspace other than the installation's own stopped sending prices and
 -- stock: where its first send stands, are the two switches on, the state of its links, and who or what acted in the last nine hours (log_...:
--- audit rows by a person or by the panel, jobs_...: jobs of the store). minutes_since_...: 0 when it never happened, at most 3000.
+-- audit rows by a person or by the panel, jobs_...: jobs of the store). minutes_since_...: at most 3000, also when it never happened.
 SELECT
   count(*) FILTER (WHERE kind = 'first_send_orders') AS first_send_orders,
   count(*) FILTER (WHERE kind = 'first_send_products') AS first_send_products,
@@ -90,7 +90,26 @@ SELECT
   count(*) FILTER (WHERE kind = 'check_failed') AS check_failed,
   count(*) FILTER (WHERE kind = 'offers_never_sent_mark') AS offers_never_sent_mark,
   count(*) FILTER (WHERE kind = 'offers_price_known') AS offers_price_known,
-  count(*) FILTER (WHERE kind = 'offers_no_price_link_changed') AS offers_no_price_link_changed
+  count(*) FILTER (WHERE kind = 'offers_no_price_link_changed') AS offers_no_price_link_changed,
+  count(*) FILTER (WHERE kind = 'unverified_code_hb') AS unverified_code_hb,
+  count(*) FILTER (WHERE kind = 'unverified_code_barcode') AS unverified_code_barcode,
+  count(*) FILTER (WHERE kind = 'unverified_code_stock_code') AS unverified_code_stock_code,
+  count(*) FILTER (WHERE kind = 'unverified_code_other') AS unverified_code_other,
+  count(*) FILTER (WHERE kind = 'unverified_products') AS unverified_products,
+  count(*) FILTER (WHERE kind = 'unverified_seen_before') AS unverified_seen_before,
+  count(*) FILTER (WHERE kind = 'unverified_minutes_apart') AS unverified_minutes_apart,
+  count(*) FILTER (WHERE kind = 'store_writes_closed') AS store_writes_closed,
+  count(*) FILTER (WHERE kind = 'store_writes_opened') AS store_writes_opened,
+  count(*) FILTER (WHERE kind = 'store_settings_changed') AS store_settings_changed,
+  count(*) FILTER (WHERE kind = 'store_credential_changed') AS store_credential_changed,
+  count(*) FILTER (WHERE kind = 'store_activated') AS store_activated,
+  count(*) FILTER (WHERE kind = 'store_deactivated') AS store_deactivated,
+  count(*) FILTER (WHERE kind = 'minutes_since_writes_closed') AS minutes_since_writes_closed,
+  count(*) FILTER (WHERE kind = 'minutes_since_writes_opened') AS minutes_since_writes_opened,
+  count(*) FILTER (WHERE kind = 'minutes_since_bulk_field') AS minutes_since_bulk_field,
+  count(*) FILTER (WHERE kind = 'sessions_seen') AS sessions_seen,
+  count(*) FILTER (WHERE kind = 'sessions_people') AS sessions_people,
+  count(*) FILTER (WHERE kind = 'sessions_by_owner_workspace_member') AS sessions_by_owner_workspace_member
 FROM (
   SELECT 'first_send_orders' AS kind FROM integration.platform_connections c WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND c."FirstSendState" = 'ORDERS'
   UNION ALL
@@ -269,4 +288,42 @@ FROM (
   SELECT 'offers_price_known' AS kind FROM inventory.channel_offers f JOIN integration.platform_connections c ON c."TenantId" = f."TenantId" AND c."Id" = f."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND f."LastSentSalePrice" IS NOT NULL
   UNION ALL
   SELECT 'offers_no_price_link_changed' AS kind FROM inventory.channel_offers f JOIN integration.platform_connections c ON c."TenantId" = f."TenantId" AND c."Id" = f."ConnectionId" JOIN catalog.marketplace_variant_links k ON k."TenantId" = f."TenantId" AND k."ConnectionId" = f."ConnectionId" AND k."VariantId" = f."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND f."LastSentSalePrice" IS NULL AND k."HealthStatus" IS NOT NULL
+  UNION ALL
+  SELECT 'unverified_code_hb' AS kind FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED' AND k."ExternalId" LIKE 'HB%'
+  UNION ALL
+  SELECT 'unverified_code_barcode' AS kind FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED' AND k."ExternalId" = v."Barcode"
+  UNION ALL
+  SELECT 'unverified_code_stock_code' AS kind FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED' AND k."ExternalId" = v."Sku"
+  UNION ALL
+  SELECT 'unverified_code_other' AS kind FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED' AND k."ExternalId" NOT LIKE 'HB%' AND k."ExternalId" IS DISTINCT FROM v."Barcode" AND k."ExternalId" IS DISTINCT FROM v."Sku"
+  UNION ALL
+  SELECT 'unverified_products' AS kind FROM (SELECT DISTINCT v."ProductId" FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED') AS once
+  UNION ALL
+  SELECT 'unverified_seen_before' AS kind FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED' AND k."LastSeenAt" IS NOT NULL
+  UNION ALL
+  SELECT 'unverified_minutes_apart' AS kind FROM (SELECT DISTINCT date_trunc('minute', k."HealthChangedAt") FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND k."HealthStatus" = 'UNVERIFIED') AS once
+  UNION ALL
+  SELECT 'store_writes_closed' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Reason" LIKE '%dış yazma açık → kapalı%'
+  UNION ALL
+  SELECT 'store_writes_opened' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Reason" LIKE '%dış yazma kapalı → açık%'
+  UNION ALL
+  SELECT 'store_settings_changed' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Action" = 'CONNECTION_SETTINGS_CHANGED'
+  UNION ALL
+  SELECT 'store_credential_changed' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Action" = 'CONNECTION_CREDENTIAL_CHANGED'
+  UNION ALL
+  SELECT 'store_activated' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Action" = 'CONNECTION_ACTIVATED'
+  UNION ALL
+  SELECT 'store_deactivated' AS kind FROM (SELECT a."Action", a."ActorUserId", a."Reason", a."TenantId" FROM ops.audit_logs a JOIN integration.platform_connections c ON c."TenantId" = a."TenantId" AND a."TargetId" = CAST(c."Id" AS text) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND a."CreatedAt" > now() - interval '12 hours') AS a WHERE a."Action" = 'CONNECTION_DEACTIVATED'
+  UNION ALL
+  SELECT 'minutes_since_writes_closed' AS kind FROM integration.platform_connections c CROSS JOIN LATERAL generate_series(1, least(3000, (SELECT CAST(extract(epoch FROM now() - (SELECT max(a."CreatedAt") FROM ops.audit_logs a WHERE a."TenantId" = c."TenantId" AND a."TargetId" = CAST(c."Id" AS text) AND a."Reason" LIKE '%dış yazma açık → kapalı%')) / 60 AS integer)))) AS one(n) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA'
+  UNION ALL
+  SELECT 'minutes_since_writes_opened' AS kind FROM integration.platform_connections c CROSS JOIN LATERAL generate_series(1, least(3000, (SELECT CAST(extract(epoch FROM now() - (SELECT max(a."CreatedAt") FROM ops.audit_logs a WHERE a."TenantId" = c."TenantId" AND a."TargetId" = CAST(c."Id" AS text) AND a."Reason" LIKE '%dış yazma kapalı → açık%')) / 60 AS integer)))) AS one(n) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA'
+  UNION ALL
+  SELECT 'minutes_since_bulk_field' AS kind FROM integration.platform_connections c CROSS JOIN LATERAL generate_series(1, least(3000, (SELECT CAST(extract(epoch FROM now() - (SELECT max(a."CreatedAt") FROM ops.audit_logs a WHERE a."TenantId" = c."TenantId" AND a."Action" = 'PRODUCT_BULK_FIELD_SET')) / 60 AS integer)))) AS one(n) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA'
+  UNION ALL
+  SELECT 'sessions_seen' AS kind FROM (SELECT x."UserId" FROM iam.user_sessions x JOIN integration.platform_connections c ON c."TenantId" = x."TenantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND x."LastSeenAt" > now() - interval '9 hours') AS x
+  UNION ALL
+  SELECT 'sessions_people' AS kind FROM (SELECT DISTINCT x."UserId" FROM (SELECT x."UserId" FROM iam.user_sessions x JOIN integration.platform_connections c ON c."TenantId" = x."TenantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND x."LastSeenAt" > now() - interval '9 hours') AS x) AS once
+  UNION ALL
+  SELECT 'sessions_by_owner_workspace_member' AS kind FROM (SELECT x."UserId" FROM iam.user_sessions x JOIN integration.platform_connections c ON c."TenantId" = x."TenantId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND x."LastSeenAt" > now() - interval '9 hours') AS x JOIN iam.tenant_memberships m ON m."UserId" = x."UserId" AND m."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner')
 ) AS found;
