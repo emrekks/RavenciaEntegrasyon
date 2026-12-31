@@ -3,6 +3,7 @@ import { ApiRequestError } from '../../shared/api'
 import { FieldHelp, StickyActionBar, TitleHint, UnsavedChangesGuard } from '../../shared/components'
 import { useUnsavedChangesGuard } from '../../shared/draft-edits'
 import { uiGlyph16, type UiIconName } from '../../shared/components/UiIcon'
+import { focusOnMount } from '../../shared/focus'
 import { formatIstanbul } from '../../shared/format-date'
 import { PasswordOwnerField } from '../../shared/reauth'
 
@@ -225,13 +226,16 @@ export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { 
   return <div className={mfa ? 'ss-pair' : 'ss-stack'}>
     <PasswordOwnerField />
     <label className="ss-fld"><small>Parolanız</small><input className="ss-in" type="password" autoComplete="current-password" required value={password} onChange={event => onPassword(event.target.value)} placeholder="••••••••" /></label>
-    {
-      mfa && <label className="ss-fld">
-        <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
-        <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" />
-      </label>
-    }
+    {mfa && <CodeField factor={factor} onFactor={onFactor} />}
   </div>
+}
+
+/** The authenticator's code by itself, for the step that asks for no password (Paneline Gir). */
+export function CodeField({ factor, onFactor, first }: { factor: string; onFactor: (value: string) => void; first?: boolean }) {
+  return <label className="ss-fld">
+    <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
+    <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" ref={first ? focusOnMount : undefined} />
+  </label>
 }
 
 /** A form's error line; nothing without a message. */

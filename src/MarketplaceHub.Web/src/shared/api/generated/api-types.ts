@@ -1095,6 +1095,11 @@ export type DeletionRequest = {
   recoveryCode?: null | string
 }
 
+export type EnterRequest = {
+  code?: null | string
+  recoveryCode?: null | string
+}
+
 export type ExternalWriteGroupPolicy = {
   resourceType: string
   version: number | string
@@ -12595,7 +12600,7 @@ export interface ApiOperations {
       /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
       "Idempotency-Key"?: string
     }
-    body: ChangeRequest
+    body: EnterRequest
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500

@@ -4,6 +4,8 @@ using System.Text.Json;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,8 +29,6 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
         var (client, csrf, codes) = await StartAsync();
         using (client)
         {
-            // The password alone is not enough.
-            Assert.Equal(HttpStatusCode.Unauthorized, (await EnterAsync(client, csrf, firm, null)).Status);
             Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_IS_OWN"), await EnterAsync(client, csrf, fixture.TenantId, codes[1]));
             Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await EnterAsync(client, csrf, Guid.CreateVersion7(), codes[2]));
             Assert.False((await MeAsync(client)).GetProperty("support").ValueKind == JsonValueKind.Object);
@@ -76,6 +76,92 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             Assert.Equal([TenantLifecycleService.SupportLeftAction, TenantLifecycleService.SupportEnteredAction], detail.GetProperty("history").EnumerateArray().Select(row => row.GetProperty("action").GetString()));
         }
     }
+
+    // He is asked for the code alone, and nothing opens without one: not for the password, not for a code that was used, not on an account whose
+    // authenticator is off. The fifth wrong one ends his session.
+    [PostgreSqlFact]
+    public async Task TheCodeAloneOpensIt_OnceEach_AndNothingElseDoes()
+    {
+        var (firm, _) = await SeedFirmAsync();
+        var (client, csrf, codes) = await StartAsync();
+        using (client)
+        {
+            var enter = $"/api/v1/platform/tenants/{firm}/support-session";
+            Task<(HttpStatusCode Status, string? Code)> TryAsync(object body) => SendAsync(client, ApiTestHost.Json(HttpMethod.Post, enter, csrf, body));
+            var refused = (HttpStatusCode.Unauthorized, "SECOND_FACTOR_FAILED");
+            Assert.Equal(refused, await TryAsync(new { password = ApiEndToEndFixture.Password }));
+            Assert.Equal(refused, await TryAsync(new { code = "", recoveryCode = " " }));
+
+            // The authenticator's own code (the setup used this step's, so the next one is typed), and the same one again.
+            var secret = await SecretAsync();
+            var code = TotpService.Generate(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TotpService.StepSeconds + 1);
+            Assert.Equal((HttpStatusCode.NoContent, null), await TryAsync(new { code }));
+            Assert.Equal((HttpStatusCode.NoContent, null), await SendAsync(client, HttpMethod.Post, End, csrf));
+            // A right code cleared the two wrong ones in his session.
+            await InDb(async db => Assert.Equal(0, await Sessions(db).Where(row => row.State == SessionState.Active).Select(row => row.MfaFailedAttempts).SingleAsync()));
+            Assert.Equal(refused, await TryAsync(new { code }));
+            Assert.Equal((HttpStatusCode.NoContent, null), await TryAsync(new { recoveryCode = codes[0] }));
+            Assert.Equal((HttpStatusCode.NoContent, null), await SendAsync(client, HttpMethod.Post, End, csrf));
+            Assert.Equal(refused, await TryAsync(new { recoveryCode = codes[0] }));
+            Assert.Equal([TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction, TenantLifecycleService.SupportEnteredAction, TenantLifecycleService.SupportLeftAction], await HistoryAsync(firm));
+
+            // Without an authenticator there is no way in, whatever is sent.
+            await SetAuthenticatorAsync(TotpState.Disabled);
+            foreach (var body in new object[] { new { password = ApiEndToEndFixture.Password }, new { recoveryCode = codes[1] } })
+                Assert.Equal((HttpStatusCode.Forbidden, "MFA_ENROLLMENT_REQUIRED"), await TryAsync(body));
+            await SetAuthenticatorAsync(TotpState.Enabled);
+        }
+
+        (client, csrf, _) = await StartAsync();
+        using (client)
+        {
+            for (var wrong = 1; wrong <= 4; wrong++) Assert.Equal((HttpStatusCode.Unauthorized, "SECOND_FACTOR_FAILED"), await EnterAsync(client, csrf, firm, "AAAA-AAAA-AAAA"));
+            using var last = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session", csrf, new { recoveryCode = "AAAA-AAAA-AAAA" }));
+            Assert.Equal((HttpStatusCode.Unauthorized, "MFA_ATTEMPTS_EXCEEDED"), (last.StatusCode, (await ApiTestHost.ProblemAsync(last)).GetProperty("code").GetString()));
+            await InDb(async db => Assert.False(await Sessions(db).AnyAsync(row => row.State == SessionState.Active)));
+        }
+    }
+
+    // Wrong tries from a network that brought it a block (the step-ups that ask for the password count towards it too): not even a right code is
+    // looked at, and the try is written down. A right code before that cleared only the session's own count, never the network's.
+    [PostgreSqlFact]
+    public async Task ABlockedNetworkMayNotTryACode_AndARightCodeClearsNoWrongPassword()
+    {
+        var (firm, _) = await SeedFirmAsync();
+        var (client, csrf, codes) = await StartAsync();
+        using (client)
+        {
+            async Task WrongPasswordsAsync(int count)
+            {
+                for (var index = 0; index < count; index++)
+                    Assert.Equal((HttpStatusCode.Unauthorized, "REAUTHENTICATION_FAILED"),
+                        await SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/close", csrf, new { reason = "deneme", password = "yanlis-parola", recoveryCode = codes[1] })));
+            }
+            await WrongPasswordsAsync(SignInThrottle.FailuresPerBlock - 1);
+            Assert.Equal((HttpStatusCode.NoContent, null), await EnterAsync(client, csrf, firm, codes[0]));
+            Assert.Equal((HttpStatusCode.NoContent, null), await SendAsync(client, HttpMethod.Post, End, csrf));
+            await WrongPasswordsAsync(1);
+            Assert.Equal((HttpStatusCode.TooManyRequests, "RATE_LIMITED"), await EnterAsync(client, csrf, firm, codes[1]));
+            await InDb(async db =>
+            {
+                var session = (await Sessions(db).Where(row => row.State == SessionState.Active).Select(row => row.Id).SingleAsync()).ToString("D");
+                Assert.Equal(1, await db.AuditLogs.AcrossTenants("AuditLog@SupportSessionPostgreSqlTests").CountAsync(row => row.TargetId == session && row.Action == AuthAudit.MfaFailed && row.Reason!.StartsWith("recovery-code; network-blocked;")));
+            });
+        }
+    }
+
+    private async Task<byte[]> SecretAsync()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var email = fixture.Email(MembershipRole.Owner);
+        var user = await db.Users.Where(row => row.Email == email).Select(row => row.Id).SingleAsync();
+        var stored = await db.UserSecurities.Where(row => row.UserId == user).Select(row => row.ProtectedTotpSecret).SingleAsync();
+        return AuthEndpoints.UnprotectTotp(scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(), user, stored!);
+    }
+
+    private Task SetAuthenticatorAsync(TotpState state) => InDb(db =>
+        db.UserSecurities.Where(row => db.Users.Any(user => user.Id == row.UserId && user.Email == fixture.Email(MembershipRole.Owner))).ExecuteUpdateAsync(set => set.SetProperty(row => row.TotpState, state)));
 
     // His own panel left open in another tab names his own workspace (X-Screen-Account): it reads and writes nothing in the firm's, and the
     // firm's panel left open names the firm and reaches nothing of his own.
@@ -326,7 +412,7 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
     private static Task<JsonElement> MeAsync(HttpClient client) => client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
 
     private Task<(HttpStatusCode Status, string? Code)> EnterAsync(HttpClient client, string csrf, Guid firm, string? recoveryCode) =>
-        SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode }));
+        SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session", csrf, new { recoveryCode }));
 
     private Task<(HttpStatusCode Status, string? Code)> SendAsync(HttpClient client, HttpMethod method, string path, string? csrf = null, string? screen = null)
     {
