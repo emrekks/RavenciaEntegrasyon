@@ -42,9 +42,9 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         var currentJobIsBootstrap = jobId is { } currentJobId
             && await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == currentJobId).Select(x => x.JobDedupKey).AnyAsync(x => x.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix), cancellationToken);
         if (!currentJobIsBootstrap && IsBootstrapManagedJob(jobType)
-            && await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+            && await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
-                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken))
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)).AnyAsync(FirstReads.HeldBy(jobType, platform), cancellationToken))
             // Waiting for the first full import is not a failure: the job keeps its attempts (a day at most,
             // like any deferral) instead of ending Dead while the bootstrap runs.
             return JobExecutionResult.Deferred("INITIAL_SYNC_PENDING", "İlk kapsamlı veri çekimi tamamlanmadan artımlı senkronizasyon başlatılmayacak.", TimeSpan.FromSeconds(30));

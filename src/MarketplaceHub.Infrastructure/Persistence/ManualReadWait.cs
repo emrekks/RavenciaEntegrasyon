@@ -62,7 +62,8 @@ internal static class ManualReadWait
         $"{storeName} son bir saat içinde {ActivationBootstrap.FullReadsAnHour} kez açıldı ve her seferinde baştan okundu; {Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} dakika sonra yeniden açılabilir.";
 
     // The jobs of Verileri Çek (MarketplaceConnectionService.EnqueueInitialDataSyncAsync).
-    public static string InitialSyncPrefix(Guid connectionId) => $"manual-initial-sync:{connectionId:N}:";
+    public const string InitialSyncKeys = "manual-initial-sync:";
+    public static string InitialSyncPrefix(Guid connectionId) => $"{InitialSyncKeys}{connectionId:N}:";
 
     // One order or return asked for by its number, or one order's invoice check: not the whole flow.
     public static bool ReadsOne(string payload) => Text(payload, "externalOrderId") is not null || Text(payload, "targetOrderId") is not null;

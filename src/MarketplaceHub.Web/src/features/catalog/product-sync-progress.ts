@@ -1,3 +1,5 @@
+import { queuedWait } from '../operations/job-waiting'
+
 export type ProductSyncProgress = {
   progressReceived: number
   progressTotal: number | null
@@ -24,4 +26,12 @@ export function productSyncLabel(label: string): string {
     .replace(/^\s*[\d.,]+(?:\s*\/\s*[\d.,]+)?\s*·\s*/, '')
     .replace(/\d{1,3}(?:,\d{3})+/g, group => group.replace(/,/g, '.'))
     .replaceAll(' · ', ', ')
+}
+
+// What an import that has read nothing yet waits for; null once it reads. The server gives it no progress line of its own until then.
+export function productSyncWait(job: { status: string; lastErrorCode: string | null; progressLabel: string | null; progressReceived: number }): string | null {
+  if (job.progressReceived > 0) return null
+  const wait = queuedWait(job)
+  if (wait) return `${wait.label}, ${wait.line}`
+  return job.status === 'PENDING' && !job.progressLabel ? 'Sırada, önündeki okuma bitince başlayacak' : null
 }

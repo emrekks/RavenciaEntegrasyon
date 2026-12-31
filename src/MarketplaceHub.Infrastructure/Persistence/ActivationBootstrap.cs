@@ -20,15 +20,15 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
         var correlationId = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}";
         var includeHepsiburadaCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada
             || MarketplaceConnectionService.ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);
-        foreach (var item in MarketplaceConnectionService.CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog))
-            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{prefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        var other = await HostWorkspace.IsAnotherAsync(db, tenantId, cancellationToken);
+        AddPlan(tenantId, connection.Id, MarketplaceConnectionService.CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog), prefix, correlationId, other);
         // The pause's customer questions and payouts are read at once too (reads only), under a key of their own: the
         // activation-bootstrap prefix holds the incremental order reads back while any of its jobs is open, and a question
         // or finance read waiting on a quota must never delay new orders. The question read goes back to its last success
         // (MarketplaceQuestionService.CatchUpStart), the finance read too (FinanceGapPolicy, n11 RewalkAfterGap).
         var readsPrefix = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:{connection.Version}:";
         foreach (var item in MarketplaceConnectionService.ActivationReads(connection.PlatformCode, connection.Environment, connection.Id))
-            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{readsPrefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+            AddBootstrapJob(tenantId, connection.Id, item, readsPrefix, correlationId, other);
         await SnapshotPauseAsync(tenantId, connection, cancellationToken);
     }
 
@@ -97,14 +97,18 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
         row.BumpVersion();
     }
 
-    public void AddBootstrapJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId)
+    // The first reads of a store (MarketplaceConnectionService.CreateInitialDataSyncPlan). Keep these jobs in the hot lane: incremental
+    // priority-0 work is continuously produced, so priority 1 can starve. They are read-only imports; the hot priority lets older snapshots
+    // drain before newer incremental work. Beside the installation's own workspace: FirstReads.PriorityOf.
+    public void AddPlan(Guid tenantId, Guid connectionId, IReadOnlyList<MarketplaceConnectionService.InitialDataSyncJobPlanItem> plan, string prefix, string correlationId, bool otherWorkspace)
     {
-        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()));
-        // Keep activation/manual bootstrap jobs in the hot lane. Incremental
-        // priority-0 work is continuously produced, so priority 1 can starve.
-        // These queued plans are read-only imports; giving them the hot priority
-        // lets older snapshots drain before newer incremental work.
-        job.Priority = MarketplaceConnectionService.InitialDataSyncPriority;
+        foreach (var item in plan) AddBootstrapJob(tenantId, connectionId, item, prefix, correlationId, otherWorkspace);
+    }
+
+    private void AddBootstrapJob(Guid tenantId, Guid connectionId, MarketplaceConnectionService.InitialDataSyncJobPlanItem item, string prefix, string correlationId, bool otherWorkspace)
+    {
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, item.JobType, item.PayloadJson, $"{prefix}{item.KeySuffix}", correlationId, timeProvider.GetUtcNow()));
+        job.Priority = FirstReads.PriorityOf(item.JobType, otherWorkspace);
         db.IntegrationJobs.Add(job);
     }
 }
