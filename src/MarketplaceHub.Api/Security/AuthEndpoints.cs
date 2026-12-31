@@ -592,11 +592,16 @@ public static class AuthEndpoints
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
         var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null) return Forbidden(context);
+        var request = new ReauthenticateRequest(string.Empty, code, recoveryCode);
+        // The network's own block after wrong tries: nothing is checked, and the try is still written down.
         if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true))
+        {
+            AuthAudit.Record(db, context, AuthAudit.MfaFailed, session.UserId, session.TenantId, $"{SecondFactorMethod(request)}; network-blocked", time.GetUtcNow(), session.Id);
+            await db.SaveChangesAsync(CancellationToken.None);
             return Problem("RATE_LIMITED", "Çok fazla yanlış deneme yapıldı. Bir süre sonra yeniden deneyin.", 429);
+        }
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
         if (security.TotpState != TotpState.Enabled) return Problem("MFA_ENROLLMENT_REQUIRED", ElevatedRoleMfaMiddleware.PlatformMessage, 403);
-        var request = new ReauthenticateRequest(string.Empty, code, recoveryCode);
         if (!await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
             return await SecondFactorFailedAsync(session, user, users, db, context, time, SecondFactorMethod(request), Problem("SECOND_FACTOR_FAILED", "Doğrulama kodu kabul edilmedi.", 401));
         if (session.MfaFailedAttempts == 0) return null;

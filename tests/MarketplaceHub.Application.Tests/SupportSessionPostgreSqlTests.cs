@@ -122,6 +122,34 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
         }
     }
 
+    // Wrong tries from a network that brought it a block (the step-ups that ask for the password count towards it too): not even a right code is
+    // looked at, and the try is written down. A right code before that cleared only the session's own count, never the network's.
+    [PostgreSqlFact]
+    public async Task ABlockedNetworkMayNotTryACode_AndARightCodeClearsNoWrongPassword()
+    {
+        var (firm, _) = await SeedFirmAsync();
+        var (client, csrf, codes) = await StartAsync();
+        using (client)
+        {
+            async Task WrongPasswordsAsync(int count)
+            {
+                for (var index = 0; index < count; index++)
+                    Assert.Equal((HttpStatusCode.Unauthorized, "REAUTHENTICATION_FAILED"),
+                        await SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/close", csrf, new { reason = "deneme", password = "yanlis-parola", recoveryCode = codes[1] })));
+            }
+            await WrongPasswordsAsync(SignInThrottle.FailuresPerBlock - 1);
+            Assert.Equal((HttpStatusCode.NoContent, null), await EnterAsync(client, csrf, firm, codes[0]));
+            Assert.Equal((HttpStatusCode.NoContent, null), await SendAsync(client, HttpMethod.Post, End, csrf));
+            await WrongPasswordsAsync(1);
+            Assert.Equal((HttpStatusCode.TooManyRequests, "RATE_LIMITED"), await EnterAsync(client, csrf, firm, codes[1]));
+            await InDb(async db =>
+            {
+                var session = (await Sessions(db).Where(row => row.State == SessionState.Active).Select(row => row.Id).SingleAsync()).ToString("D");
+                Assert.Equal(1, await db.AuditLogs.AcrossTenants("AuditLog@SupportSessionPostgreSqlTests").CountAsync(row => row.TargetId == session && row.Action == AuthAudit.MfaFailed && row.Reason!.StartsWith("recovery-code; network-blocked;")));
+            });
+        }
+    }
+
     private async Task<byte[]> SecretAsync()
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
