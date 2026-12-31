@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +15,18 @@ internal static class UnmatchedOrderLineNotices
 
     public static string ConnectionPrefix(Guid connectionId) => $"{KeyPrefix}{connectionId:N}:";
 
+    // How long a new store may leave its products unread before its unmatched sales count.
+    public static readonly TimeSpan ProductsWithin = TimeSpan.FromDays(3);
+
+    // A new store's orders are read before its products, so at first no code has a variant to match: a record for each of them told the
+    // owner to create variants the product import brings anyway (31 Dec 2026). Until its products are read the pass matches and stays silent.
+    public static Task<bool> WaitForProductsAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var since = now - ProductsWithin;
+        return db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.ConnectedAt > since
+            && (x.FirstSendState == FirstSendStates.Orders || x.FirstSendState == FirstSendStates.Products), cancellationToken);
+    }
+
     // What a pass saw of one code: the shown code, the sentence, and when the panel first had the newest order with it.
     public sealed record Sighting(string Key, string? Code, string Summary, DateTimeOffset NewestOrderAt);
 
@@ -22,10 +35,12 @@ internal static class UnmatchedOrderLineNotices
     // again (OperationalIssueAlerts), never for another order of an open one.
     // passStartedAt: the start of a rematch pass read in several batches; a record this pass sees is marked seen in it, so the
     // pass's last batch does not resolve it.
-    public static async Task RecordAsync(AppDbContext db, Guid tenantId, Guid connectionId, Sighting seen, DateTimeOffset now, DateTimeOffset? passStartedAt, CancellationToken cancellationToken)
+    // openOnly: a record that is open is kept, none is opened (WaitForProductsAsync).
+    public static async Task RecordAsync(AppDbContext db, Guid tenantId, Guid connectionId, Sighting seen, DateTimeOffset now, DateTimeOffset? passStartedAt, CancellationToken cancellationToken, bool openOnly = false)
     {
         var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == seen.Key)
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == seen.Key, cancellationToken);
+        if (openOnly && issue is null or { Status: IssueStatus.Resolved }) return;
         if (issue is null)
         {
             issue = new OperationalIssue

@@ -64,13 +64,13 @@
     },
     {
       "LocationCode": "MAIN",
-      "OnHand": 0.0000,
-      "Available": 0.0000
+      "OnHand": 2.0000,
+      "Available": 2.0000
     },
     {
       "LocationCode": "MAIN",
-      "OnHand": 0.0000,
-      "Available": 0.0000
+      "OnHand": 3.0000,
+      "Available": 3.0000
     }
   ],
   "AttributeAssignments": 0,

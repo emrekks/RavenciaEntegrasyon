@@ -413,11 +413,13 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
     }
 
     // The opening is dated when the store was read, not when the row is written (OpeningStockOrderPolicy compares orders with it),
-    // also for a card that opens with 0: the store's number is 0, or a store whose number is only looked at names one.
+    // also for a card that opens with 0. A store whose number is only looked at afterwards (n11, Shopify...) opens the card with it too
+    // (31 Dec 2026): opened at 0, a firm whose first store was n11 would have sent it zeros.
     [PostgreSqlTheory]
     [InlineData(3, false, "IMPORT_OPENING", 3)]
     [InlineData(0, false, "IMPORT_OPENING_EMPTY", 0)]
-    [InlineData(3, true, "IMPORT_OPENING_EMPTY", 0)]
+    [InlineData(3, true, "IMPORT_OPENING", 3)]
+    [InlineData(0, true, "IMPORT_OPENING_EMPTY", 0)]
     public async Task CatalogStock_DatesTheOpeningWhenTheStoreWasRead(int remote, bool observeOnly, string movementType, int onHand)
     {
         var seed = await SeedAsync("sm-opening-read", onHand: 4m);

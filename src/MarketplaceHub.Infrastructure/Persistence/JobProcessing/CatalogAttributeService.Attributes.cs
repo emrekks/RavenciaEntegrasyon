@@ -131,7 +131,7 @@ internal sealed partial class CatalogAttributeService
         // not hidden either: it counts again as it was when the attribute is opened again.
         var importedAttributeIds = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED"
-                && db.AttributeDefinitions.Any(attribute => attribute.Id == x.LocalId && attribute.IsActive))
+                && db.AttributeDefinitions.Any(attribute => attribute.TenantId == tenantId && attribute.Id == x.LocalId && attribute.IsActive))
             .Select(x => x.LocalId)
             .ToListAsync(cancellationToken);
         var visibleAttributeIds = attributes.Values.Select(x => x.Definition.Id).ToHashSet();

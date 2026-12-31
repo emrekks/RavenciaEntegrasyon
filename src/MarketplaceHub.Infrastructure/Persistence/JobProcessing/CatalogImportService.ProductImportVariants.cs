@@ -277,12 +277,13 @@ internal sealed partial class CatalogImportService
                     TenantId = tenantId,
                     VariantId = variant.Id,
                     LocationCode = "MAIN",
-                    // The first catalog snapshot initializes an untouched
-                    // inventory row. Subsequent writes still require the
-                    // explicit remote-authoritative mode.
-                    OnHand = observeOnly && !forceStockUpdate ? 0 : observedRemoteQuantity,
+                    // A stock card opens with the number of the marketplace that brought its variant, whichever that is, an
+                    // observed one too: opened at 0 (until 31 Dec 2026 outside Trendyol), a firm whose first store was n11 had every
+                    // product sold out in the panel, and the first send took those zeros to the store. Later writes still require
+                    // the explicit remote-authoritative mode or Stokları Güncelle.
+                    OnHand = observedRemoteQuantity,
                     Reserved = 0,
-                    Available = observeOnly && !forceStockUpdate ? 0 : observedRemoteQuantity,
+                    Available = observedRemoteQuantity,
                     ObservedRemoteQuantity = observedRemoteQuantity,
                     ObservedRemoteAt = now,
                     ReconciledAt = now,

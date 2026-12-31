@@ -36,11 +36,13 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
             var told = await InDb(db => db.PanelNotifications.AsNoTracking().Where(row => row.ClientKey.StartsWith(InstallationRoomPolicy.KeyPrefix) && (row.Href == InstallationRoomPolicy.ServerHref || row.Href == InstallationRoomPolicy.FirmHref(other)))
                 .OrderBy(row => row.ClientKey).ToListAsync());
             Assert.All(told, row => Assert.Equal(fixture.TenantId, row.TenantId));
-            Assert.Equal([InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.Title], told.Select(row => row.Title));
+            Assert.Equal([InstallationRoomPolicy.StalledTitle, InstallationRoomPolicy.Title, InstallationRoomPolicy.SetupTitle], told.Select(row => row.Title));
+            // Its products were never read: the setup of the store stands still (NewStoreStalls).
+            Assert.Equal(("Durgun Firma firmasının N11 mağazasında ürünler bir gündür okunup eşleşmedi; stok ve fiyat gönderimi bu yüzden başlamadı.", InstallationRoomPolicy.FirmHref(other)), (told[2].Message, told[2].Href));
             Assert.StartsWith("Durgun Firma firmasında yeni sipariş okuması durdu: N11.", told[0].Message, StringComparison.Ordinal);
             Assert.Equal((InstallationRoomPolicy.FirmHref(other), "Durgun Firma"), (told[0].Href, told[0].StoreName));
             // Only what has to be looked at now goes to the administrator's phone.
-            Assert.Equal([true, false], told.Select(row => PushKinds.Qualifies(PushKinds.Of(row.ClientKey)!, row.Severity, row.ClientKey)));
+            Assert.Equal([true, false, false], told.Select(row => PushKinds.Qualifies(PushKinds.Of(row.ClientKey)!, row.Severity, row.ClientKey)));
 
             // The other people of the installation's own workspace do not read about somebody else's firm.
             var administrator = await UserAsync(MembershipRole.Owner);
@@ -51,7 +53,7 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
                 await db.UserSecurities.Where(row => row.UserId == administrator).ExecuteUpdateAsync(set => set.SetProperty(row => row.TotpState, TotpState.Enabled));
                 return await db.SaveChangesAsync();
             });
-            Assert.Equal((2, 0), (await SeenAsync(administrator, [.. told.Select(row => row.ClientKey)]), await SeenAsync(colleague, [.. told.Select(row => row.ClientKey)])));
+            Assert.Equal((3, 0), (await SeenAsync(administrator, [.. told.Select(row => row.ClientKey)]), await SeenAsync(colleague, [.. told.Select(row => row.ClientKey)])));
         }
         finally
         {
@@ -170,7 +172,7 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"other-{Guid.NewGuid():N}"[..20], DisplayName = "Durgun Firma", CreatedAt = now, UpdatedAt = now };
-        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "Durgun n11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "Durgun n11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = """{"ExternalWritesEnabled":true}""", Version = 1, ConnectedAt = now.AddHours(-25), FirstSendState = FirstSendStates.Products };
         await InDb(async db =>
         {
             db.Tenants.Add(tenant);
