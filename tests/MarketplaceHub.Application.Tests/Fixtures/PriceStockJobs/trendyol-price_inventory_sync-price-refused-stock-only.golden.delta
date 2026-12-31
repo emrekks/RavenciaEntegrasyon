@@ -261,14 +261,7 @@
 +      ]
 +    },
 +    {
-=4  Tables[PlatformConnection].Rows[0].DisabledAt
--          "ConnectedAt": null,
-=4  Tables[PlatformConnection].Rows[0].Id
--          "FirstSendAt": null,
--          "FirstSendState": null,
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
--          "OpeningState": null,
-=12  Tables[PriceStockSendLog].Table
+=29  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
 +      "Rows": [
 +        {
@@ -296,7 +289,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PR-1"
 +        },
-@ 566-590 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[1]
+@ 570-594 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:48",
 =3
@@ -310,7 +303,7 @@
 ~          "PreviousQuantity": 5.0000,
 ~          "PreviousSalePrice": 120.0000,
 =6
-@ 566-590 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[2]
+@ 570-594 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[2]
 =6
 ~          "ErrorCode": "TRENDYOL_PRICE_REFUSED",
 ~          "ErrorMessage": "<message:TRENDYOL_PRICE_REFUSED>",
@@ -324,7 +317,7 @@
 =2
 ~          "VariantId": "variant-PR-2"
 =1
-@ 616-640 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[3]
+@ 620-644 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:01:48",
 =1
