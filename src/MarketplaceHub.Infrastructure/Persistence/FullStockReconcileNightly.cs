@@ -47,7 +47,7 @@ internal static class FullStockReconcileNightly
         public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
     }
 
-    private static MarketplaceComparisonService Comparisons(AppDbContext db, IConfiguration configuration, DateTimeOffset now) => new(db, new FixedClock(now), configuration);
+    internal static MarketplaceComparisonService Comparisons(AppDbContext db, IConfiguration configuration, DateTimeOffset now) => new(db, new FixedClock(now), configuration);
 
     // A round of a run outside its SEND phase. Null: the run moved to SEND in this round and the caller sends now.
     internal static Task<JobExecutionResult?> RoundAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run,
@@ -145,14 +145,20 @@ internal static class FullStockReconcileNightly
             if (orphan.CreatedAt >= since) return orphan.Id;
             await Comparisons(db, configuration, now).CancelAsync(run.TenantId, orphan.Id, cancellationToken);
         }
-        if (await db.MarketplaceComparisonRuns.AnyAsync(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId
+        return await QueueReadAsync(db, run.TenantId, connection, purpose, run.Id, correlationId, now, cancellationToken);
+    }
+
+    // The read itself, for a run or for nobody's (LateOfferPrices: no purpose, no run). Null while the connection's slot is taken.
+    internal static async Task<Guid?> QueueReadAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, string? purpose, Guid? reconcileRunId, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await db.MarketplaceComparisonRuns.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connection.Id
             && (x.Status == MarketplaceComparisonStatuses.Pending || x.Status == MarketplaceComparisonStatuses.Running), cancellationToken))
             return null;
         var fields = NightlyDiffPolicy.ReadFields(connection.PlatformCode).Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)).ToArray();
         var id = Guid.CreateVersion7();
         var jobId = Guid.CreateVersion7();
         var at = now.ToUniversalTime();
-        var job = Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(run.TenantId, run.ConnectionId, MarketplaceJobTypes.MarketplaceComparison,
+        var job = Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.MarketplaceComparison,
             JsonSerializer.Serialize(new MarketplaceComparisonJob.Payload(id), WebJson), $"comparison:{id:N}", correlationId, at)
         {
             Id = jobId,
@@ -163,8 +169,8 @@ internal static class FullStockReconcileNightly
         var comparison = new MarketplaceComparisonRun
         {
             Id = id,
-            TenantId = run.TenantId,
-            ConnectionId = run.ConnectionId,
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
             BatchId = id,
             Scope = MarketplaceComparisonPolicy.ScopeAll,
             Fields = string.Join(',', fields),
@@ -172,7 +178,7 @@ internal static class FullStockReconcileNightly
             JobId = job.Id,
             CreatedAt = at,
             Purpose = purpose,
-            ReconcileRunId = run.Id,
+            ReconcileRunId = reconcileRunId,
             Version = 1
         };
         db.MarketplaceComparisonRuns.Add(comparison);

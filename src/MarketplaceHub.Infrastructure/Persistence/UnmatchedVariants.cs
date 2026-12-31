@@ -34,7 +34,7 @@ internal static class UnmatchedVariants
         if (left.Count > 0) parts.Add($"{TurkishNumber.Count(left.Count)} varyant bağlanmadı");
         // Every send starts from the offer: without one nothing goes.
         var offers = (withoutOffer.Count == 0 ? "" : $" {TurkishNumber.Count(withoutOffer.Count)} varyantın teklifi açılamadı, stok ve fiyat gitmez: {Reasons(asked, withoutOffer)}."
-                + " Düzeltip Entegrasyonlar'da Otomatik Dış Yazmalar altındaki Eksik Teklifleri Aç'a bas.")
+                + " Düzeltince, otomatik gönderim açıkken panel teklifi kendisi açar.")
             + (paused == 0 ? "" : $" {TurkishNumber.Count(paused)} varyantın teklifi kapalı; stok ve fiyatı kendiliğinden gönderilmez.");
         return CatalogImportService.Short($"Eşleştirme denendi: {string.Join(", ", parts)}.{(left.Count > 0 ? $" Nedeni: {Reasons(left, match.Left)}." : "")}{offers}", 1000);
     }

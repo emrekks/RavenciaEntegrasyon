@@ -574,14 +574,22 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   gönder; Özel Fiyat açıksa kendi fiyatıyla"). Bir bağlantıda otomatik fiyat/stok yazması açılırken, pazaryeri ilanına bağlı
   ama orada teklifi olmayan aktif bedenlere **panel fiyatıyla teklif açılır** (`FollowsPanelPrice = true`, KDV modelden,
   güvenlik stoğu bağlantı varsayılanı) ve açılan teklif de "gönderilmiş" sayılır: **açılışta pazaryerine hiçbir şey
-  gitmez**; bedenin bir sonraki stok ya da fiyat gönderiminde stokla birlikte geçerli fiyat da gider. Yazması zaten açık bağlantıda aynı işi Entegrasyonlar ›
+  gitmez**; bedenin bir sonraki stok ya da fiyat gönderiminde, en geç bütün teklifleri gönderen ilk **Stok ve Fiyat Kontrolü (gece turu)**'nda stokla birlikte geçerli fiyat da gider. Yazması zaten açık bağlantıda aynı işi Entegrasyonlar ›
   Otomatik Dış Yazmalar altındaki **Eksik Teklifleri Aç** yapar (yalnız sahip/yönetici; denetim kaydı
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
   KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Trendyol, Hepsiburada ve Shopify'da
   Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Aynı üçünde Ürün Eşleme de,
-  bağlantının otomatik fiyat/stok yazması açıksa, o çalışmada bağladığı bedenlerin teklifini açar; yazma kapalıysa teklifler açılışta,
-  daha önceden bağlı bedenler için **Eksik Teklifleri Aç** ile açılır (`MappedVariantOffers.cs`). Bağını kopardığın bedene teklif açılmaz. Deploy, tarama ve
-  migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
+  bağlantının otomatik fiyat/stok yazması açıksa, o çalışmada bağladığı bedenlerin teklifini açar; yazma kapalıysa teklifler açılışta
+  açılır (`MappedVariantOffers.cs`). Yazması açık bağlantıda geriye kalan teklifsiz bedeni (kuraldan önce bağlanmış, fiyatı ya da KDV'si sonradan
+  girilmiş) 15 dakikalık **Bekleyen Stok ve Fiyat Gönderimi** kendisi tamamlar, kimsenin düğmeye basması gerekmez (sahip kararı, 31 Ara
+  2026; `PanelPriceOffers.cs` › `OpenMissingAsync`); bu teklifler de "gönderilmiş" sayılır. Tek istisna: beden
+  bağlandıktan sonra panel stoğu değişmişse (satış, sayım) o beden bekliyor açılır ve ilk uygun turda gider, pazaryeri satılmış ürünü satmasın. 50'den çok teklif birden
+  açılacaksa bu, mağazanın ilk gönderimi demektir: tur önce Pazaryeri Karşılaştırması ile mağazanın bugünkü fiyatlarını okutur (yazmaz), bitince her
+  teklife bilinen son fiyat olarak saklar (gönderim günlüğündeki önceki fiyat). Panel fiyatı bunun yarısından az ya da iki katından fazla olan tek varyant bile varsa
+  hiçbiri açılmaz. Okumanın fiyatını göstermediği varyant o okumayla açılmaz; geriye 50 ya da daha az kalırsa sonraki tur onları fiyatsız açar. Bir kez böyle okunmuş
+  mağazada az sayıda eksik teklif de en çok bir günlük okumaya bakar. Okuma günde en çok bir kez yapılır, başarısızsa 6 saat sonra yeniden denenir. Uzak fiyat, okunamayan mağaza ya da 50'den çok gösterilmeyen varyant için zil haftada en çok bir kez
+  haber verir (`LateOfferPrices.cs`). Yazması kapalı bağlantıda tur teklif açmaz. Bağını
+  kopardığın bedene teklif açılmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
   teklif yazma modeli, panelden gönderim ve Stok ve Fiyatı Yeniden Gönder) aynı kuralı sorar (`StandardPriceInventoryBuild.cs`). Bütün
