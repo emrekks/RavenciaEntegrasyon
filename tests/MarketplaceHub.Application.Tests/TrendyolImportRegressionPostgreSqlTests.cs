@@ -384,6 +384,49 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
     }
 
+    // 2e. While a new store's first send waits, the mapping notes what the store asks and holds (FirstSendObservations): the panel's stock and
+    // price stay as they are, and so does everything of a store that sends already.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol, FirstSendStates.Products)]
+    [InlineData(PlatformCodes.Hepsiburada, FirstSendStates.Products)]
+    [InlineData(PlatformCodes.N11, FirstSendStates.Products)]
+    [InlineData(PlatformCodes.Trendyol, null)]
+    public async Task Mapping_OfAStoreWhoseFirstSendWaits_NotesTheStoresPriceAndStock(string platform, string? firstSend)
+    {
+        var seed = await SeedAsync();
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki"), Spec("Bordo")])), "{\"full\":true}");
+        await using (var before = fixture.CreateContext())
+        {
+            await before.ChannelPriceHistory.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await before.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await before.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await before.MarketplaceProductLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await before.InventoryItems.Where(row => row.TenantId == seed.TenantId)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.OnHand, 1m).SetProperty(row => row.Available, 1m).SetProperty(row => row.ObservedRemoteQuantity, (decimal?)null).SetProperty(row => row.ObservedRemoteAt, (DateTimeOffset?)null));
+            await before.ProductVariants.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.DefaultSalePrice, 450m).SetProperty(row => row.DefaultListPrice, 500m));
+            await before.PlatformConnections.Where(row => row.Id == seed.ConnectionId)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.PlatformCode, platform).SetProperty(row => row.FirstSendState, firstSend).SetProperty(row => row.SettingsJson, "{\"ExternalWritesEnabled\":true}"));
+        }
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki") with { Stock = 8, SalePrice = 1000m }, Spec("Bordo") with { Stock = 0, SalePrice = 1000m }])), "{\"mappingOnly\":true}");
+
+        await using var after = fixture.CreateContext();
+        Assert.Equal(Sizes.Length * 2, await after.MarketplaceVariantLinks.CountAsync(row => row.TenantId == seed.TenantId));
+        var stock = await after.InventoryItems.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync();
+        Assert.All(stock, item => Assert.Equal((1m, 1m), (item.OnHand, item.Available)));
+        var offers = await after.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync();
+        if (firstSend is null)
+        {
+            Assert.All(stock, item => Assert.Null(item.ObservedRemoteQuantity));
+            Assert.Empty(offers);
+            return;
+        }
+        Assert.Equal((Sizes.Length, Sizes.Length), (stock.Count(item => item.ObservedRemoteQuantity == 8m), stock.Count(item => item.ObservedRemoteQuantity == 0m)));
+        Assert.Equal(Sizes.Length * 2, offers.Count);
+        Assert.All(offers, offer => Assert.Equal((450m, 1000m, null), (offer.SalePrice, offer.LastSentSalePrice, offer.LastSentCode)));
+        Assert.Equal(0, await after.IntegrationJobs.CountAsync(row => row.TenantId == seed.TenantId));
+    }
+
     // 3. Trendyol adds a size to an existing colour and a new colour later.
     [PostgreSqlFact]
     public async Task VariantsAddedOnTrendyolLater_LandOnTheirColoursCard()

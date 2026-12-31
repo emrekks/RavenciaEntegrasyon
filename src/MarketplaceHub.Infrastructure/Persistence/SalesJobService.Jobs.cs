@@ -317,7 +317,8 @@ internal sealed partial class SalesJobService
         {
             // One import at a time. Any other product work of the store (a send, an approval check, the link verification)
             // does not do what the import was asked for, so the import is queued behind it: the lane lock runs them in turn.
-            if (conflictingJobs.Any(x => ProductImportConcurrencyPolicy.IsProductImportJob(x.JobType)))
+            // The match a new store starts by itself (FirstSendService.MatchAsync) is nobody's: what its owner asks for waits behind it.
+            if (conflictingJobs.Any(x => ProductImportConcurrencyPolicy.IsProductImportJob(x.JobType) && !x.JobDedupKey.StartsWith(FirstSendPolicy.MatchKey, StringComparison.Ordinal)))
                 return ServiceResult<Guid>.Fail("PRODUCT_SYNC_ALREADY_RUNNING", "Bu bağlantıda başka bir ürün çekimi sürüyor. Bitmesini bekleyin ya da onu durdurup yeniden başlatın.", 409);
             conflictingJobs.Clear();
         }

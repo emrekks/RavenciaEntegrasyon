@@ -41,6 +41,22 @@ public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((409, "PRODUCT_SYNC_ALREADY_RUNNING"), (second.Error!.Status, second.Error.Code));
     }
 
+    // The match a new store starts by itself is nobody's request: the owner's own import is queued behind it, not refused.
+    [PostgreSqlTheory]
+    [InlineData(JobStatus.Pending)]
+    [InlineData(JobStatus.Leased)]
+    public async Task An_import_waits_behind_the_match_a_new_store_started_by_itself(JobStatus status)
+    {
+        var (tenantId, connectionId) = await SeedAsync();
+        var match = await AddJobAsync(tenantId, connectionId, MarketplaceJobTypes.ProductSync, status, FirstSendPolicy.MatchKey);
+
+        var asked = await ImportAsync(tenantId, connectionId, newOnly: false);
+
+        Assert.True(asked.Succeeded, asked.Error?.Message);
+        Assert.NotEqual(match, asked.Value);
+        Assert.Equal((409, "PRODUCT_SYNC_ALREADY_RUNNING"), ((await ImportAsync(tenantId, connectionId, newOnly: true)).Error is { } second ? (second.Status, second.Code) : default));
+    }
+
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", MarketplaceJobTypes.ReturnSync, JobStatus.Pending)]
     [InlineData("TRENDYOL", MarketplaceJobTypes.ReturnStatusSync, JobStatus.Leased)]
@@ -108,9 +124,9 @@ public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationF
     private MarketplaceSalesService Service(AppDbContext db) => new(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider),
         new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
 
-    private async Task<Guid> AddJobAsync(Guid tenantId, Guid connectionId, string type, JobStatus status)
+    private async Task<Guid> AddJobAsync(Guid tenantId, Guid connectionId, string type, JobStatus status, string key = "open:")
     {
-        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, "{}", $"open:{Guid.NewGuid():N}", "corr-open", fixture.Now));
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, "{}", $"{key}{Guid.NewGuid():N}", "corr-open", fixture.Now));
         job.Status = status;
         await using var db = fixture.CreateContext();
         db.IntegrationJobs.Add(job);
