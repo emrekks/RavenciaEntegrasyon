@@ -25,9 +25,13 @@ internal static class InstantNotificationTexts
         $"{platform} webhook'u {(setsPassive ? "pasife alınmadı" : "kapatılmadı")}: {closedSwitch} dış yazma kapalı. Bağlantı pasifken gelen bildirimler yine işlenmez; dış yazma açılınca panel saatte bir yeniden dener.";
 
     // Activation that did not open the webhook Pasife Al closed; failure: null while the external writes are off.
-    public static string NotResumed(string platform, string? failure, string? closedSwitch) => failure is not null
-        ? $"{platform} webhook'u yeniden açılamadı. Neden: {failure.TrimEnd('.')}. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener, {OrdersMeanwhile}."
-        : $"{platform} webhook'u yeniden açılmadı: {closedSwitch} dış yazma kapalı. Dış yazma açılınca panel saatte bir yeniden dener; {OrdersMeanwhile}.";
+    // first: a new store's first webhook (NewStoreWebhook), which nothing had closed.
+    public static string NotResumed(string platform, string? failure, string? closedSwitch, bool first = false) => failure is not null
+        ? $"{platform} webhook'u {(first ? "" : "yeniden ")}açılamadı. Neden: {failure.TrimEnd('.')}. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener, {OrdersMeanwhile}."
+        : $"{platform} webhook'u {(first ? "" : "yeniden ")}açılmadı: {closedSwitch} dış yazma kapalı. Dış yazma açılınca panel saatte bir yeniden dener; {OrdersMeanwhile}.";
+
+    // A new store's webhook, before the marketplace is asked: read only when that call was cut off midway.
+    public static string Opening(string platform) => $"{platform} webhook'u mağazayla birlikte açılıyor; yarıda kalırsa panel saatte bir yeniden dener.";
 
     // A registration the panel has as open that the marketplace no longer has (missing) or holds only in part / passive.
     // retried: the hourly upkeep opens it once the writes are on (a Trendyol webhook that is gone is left to the owner).

@@ -2,9 +2,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
+
+// Lazy chunks: loaded before the tests, since settle() waits for requests and not for imports.
+beforeAll(async () => { await Promise.all([import('./FirstSendPanel'), import('./InstantNotificationsPanel')]) })
 
 const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
 

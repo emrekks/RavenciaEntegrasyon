@@ -103,6 +103,12 @@ public sealed record PlatformProfile
     /// <summary>What the connection test must have proven before the store's writes may be on (NewStoreWrites); empty: a passed test is enough.</summary>
     public IReadOnlyList<string> WriteEvidence { get; init; } = [];
 
+    /// <summary>
+    /// Whether a new store's order webhook opens with the store (NewStoreWebhook; owner's project, 31 Dec 2026). Trendyol: registered by one
+    /// call. Hepsiburada's is set up by hand; Shopify's is left to Webhook'u Aç, which takes the app's client secret.
+    /// </summary>
+    public bool OpensWebhookWithStore { get; init; }
+
     /// <summary>Whether its order address carries the country as a name (Shopify's "Germany"), not only as a code.</summary>
     public bool AddressNamesCountry { get; init; }
 
@@ -234,7 +240,7 @@ public sealed record PlatformProfile
     [
         new()
         {
-            Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", StoreIdSignsIn = true, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
+            Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", StoreIdSignsIn = true, OpensWebhookWithStore = true, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,

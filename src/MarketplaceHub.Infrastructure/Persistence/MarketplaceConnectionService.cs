@@ -356,7 +356,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection is null) return NotFound<ConnectionView>();
         if (!ActiveIntegrationScope.Contains(connection.PlatformCode) && active) return Deferred<ConnectionView>();
         if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
-        var (queueActivationBootstrap, joinsReopening) = (false, false);
+        var (queueActivationBootstrap, joinsReopening, opensWebhook) = (false, false, false);
         if (active)
         {
             // Hidden data is shown again through the data visibility switch, never by activating directly.
@@ -386,7 +386,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 return ServiceResult<ConnectionView>.Fail(ManualReadWait.Code, ManualReadWait.OpeningMessage(connection.DisplayName, wait), 409);
             // The first send waits for the reads this opening queues.
             if (queueActivationBootstrap && connection.FirstSendState is not null) (connection.FirstSendState, connection.FirstSendAt) = (connection.FirstSendState == FirstSendStates.Starting ? null : FirstSendStates.Orders, null);
-            if (connection is { OpeningState: ConnectionOpeningStates.New, FirstSendState: not null }) await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, timeProvider.GetUtcNow(), cancellationToken);
+            if (connection is { OpeningState: ConnectionOpeningStates.New, FirstSendState: not null })
+            {
+                await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, timeProvider.GetUtcNow(), cancellationToken);
+                opensWebhook = NewStoreWebhook.OpensWith(connection);
+            }
             connection.OpeningState = null;
             connection.Status = "ACTIVE";
         }
@@ -413,19 +417,20 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         }
         await db.SaveChangesAsync(cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        var webhookNotice = await ConnectionWebhookAsync(connection, active, cancellationToken);
+        var webhookNotice = await ConnectionWebhookAsync(connection, active, opensWebhook, cancellationToken);
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)) with { WebhookNotice = webhookNotice, WebhookNoticeCode = InstantNotificationTexts.NoticeCode(active, webhookNotice) });
     }
 
     // Pasife Al closes the connection's webhook at the marketplace and activation opens it again (the activation
     // bootstrap above reads what came meanwhile). Either way the connection's own change has been saved: a webhook that
-    // could not follow comes back as a note, and the hourly upkeep tries again.
-    private async Task<string?> ConnectionWebhookAsync(PlatformConnection connection, bool active, CancellationToken cancellationToken)
+    // could not follow comes back as a note, and the hourly upkeep tries again. firstWebhook: a new store's webhook opens with it.
+    private async Task<string?> ConnectionWebhookAsync(PlatformConnection connection, bool active, bool firstWebhook, CancellationToken cancellationToken)
     {
         if (instantNotifications is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.Hepsiburada)) return null;
         var correlationId = $"connection-{(active ? "activate" : "deactivate")}:{connection.Id:N}:{connection.Version}";
         try
         {
+            if (firstWebhook) await NewStoreWebhook.AskAsync(db, timeProvider, connection, cancellationToken);
             return active
                 ? await instantNotifications.ResumeAfterActivationAsync(connection.TenantId, connection.Id, correlationId, cancellationToken)
                 : await instantNotifications.PauseForInactiveConnectionAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);
@@ -433,7 +438,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return active
-                ? "Webhook yeniden açılamadı. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener."
+                ? "Webhook açılamadı. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener."
                 : "Webhook kapatılamadı. Webhook bölümünden Webhook'u Kapat'a basın; panel saatte bir yeniden dener.";
         }
     }

@@ -29,7 +29,9 @@ import { useFullStockFlow } from './full-stock-flow'
 import { formFieldText, notPersonalField } from '../../../shared/not-personal-field'
 const FullStockFlowRow = lazy(() => import('./FullStockFlowRow').then(module => ({ default: module.FullStockFlowRow })))
 import { fullStockFlowGlyph, fullStockTitleFor } from './full-stock-reconcile'
+const FirstSendPanel = lazy(() => import('./FirstSendPanel').then(module => ({ default: module.FirstSendPanel })))
 const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').then(module => ({ default: module.FullStockReconcilePanel })))
+const InstantNotificationsPanel = lazy(() => import('./InstantNotificationsPanel').then(module => ({ default: module.InstantNotificationsPanel })))
 const StoreCostFiguresPanel = lazy(() => import('./StoreCostFiguresPanel').then(module => ({ default: module.StoreCostFiguresPanel })))
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { connectionScreenFacts, type CostFigureFacts } from './connection-screen-facts'
@@ -39,7 +41,6 @@ import { formatDateTime } from '../../../shared/format-date'
 import { Badge, Connection, DateText, Empty, IntegrationFeedback, MappingStateGlyph } from '../shared'
 import { ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
 import { connectionCreatedFeedback, connectionStateLabel, firstSendLabel, waitingWriteState } from './connection-opening'
-import { FirstSendPanel } from './FirstSendPanel'
 import { useCredentialSave } from './use-credential-save'
 import { ConnectionReadProbeButton } from './connection-read-probe'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
@@ -59,7 +60,6 @@ import { HepsiburadaCredentialFields, ShopifyCredentialFields, TrendyolIdentityF
 import { credentialLabel, credentialHelp, connectionOrderHelp, connectionTestHelp } from './connection-credential-help'
 import { ReferenceActionDialog } from './ReferenceActionDialog'
 import { marketplaceMayInvoice } from '../../invoicing/invoice-creation-availability'
-import { InstantNotificationsPanel } from './InstantNotificationsPanel'
 import { PazaramaSaleStatusPanel, PriceStockSendPanel, HepsiburadaSitPriceStockPanel, N11PublishSettingsPanel } from './PlatformSendPanels'
 import { InvoiceTrackingPanel } from './InvoiceTrackingPanel'
 import { OrderCostsPanel } from './OrderCostsPanel'
@@ -306,7 +306,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
    })
    const saveFlowGroup = useMutation({ mutationFn: saveFlowGroupRequest, onSuccess: async notice => { setFeedback(notice); await refreshFlows() } })
    const saveExternalWriteGroup = useMutation({ mutationFn: (request: { policies: SyncPolicy[]; enabled: boolean }) => saveExternalWriteGroupRequest(id, request.policies, request.enabled), onSuccess: async (_, request) => { setFeedback({ kind: 'success', message: `${connection.data?.displayName ?? 'Entegrasyon'} için dış yazma grubu ${request.enabled ? 'açıldı' : 'kapatıldı'}.`, details: [{ label: 'Entegrasyon', value: `${connection.data?.platformCode ?? ''}, ${connection.data?.displayName ?? id}` }, { label: 'Grup', value: request.policies.map(policy => policy.resourceType).join(', ') }], target: { href: `/integrations/${id}`, label: 'Entegrasyona Git' } }); await refreshFlows() }, onError: async reason => { setFeedback(failureNotice(reason, 'Dış yazma grubu güncellenemedi.')); await refreshFlows() } })
-  const reloadConnection = () => Promise.all([queryKeys.connection(id), queryKeys.connections(), queryKeys.capabilities(id), queryKeys.writePermission(id)].map(queryKey => client.invalidateQueries({ queryKey })))
+  const reloadConnection = () => Promise.all([queryKeys.connection(id), queryKeys.connections(), queryKeys.capabilities(id), queryKeys.writePermission(id), instantNotificationsQueryKey(id)].map(queryKey => client.invalidateQueries({ queryKey })))
   const { saveCredential, refusedFields, submitCredential: credential } = useCredentialSave(id, connection.data, reloadConnection, setFeedback)
   const rootClass = inline ? 'integration-inline-workspace' : 'content f3'
   // Both start from the connection when it is already read, and take it before paint when it arrives (no empty name or
@@ -547,11 +547,11 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
     // The webhook sits under the data sync flows: it is one more way orders reach the panel.
     ...(flowsAvailable || webhookSupported ? [{ key: 'akis', label: 'Veri Eşitleme', icon: 'sync' as const, badge: flowCounts.issue, node: <>
       {flowsAvailable && <><div className="cs-sec-head"><h3>Veri Eşitleme Akışları<TitleHint label="Veri Eşitleme Akışları">Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Çalışma sıklığını görmek ve değiştirmek için akışın adına tıklayın.</TitleHint></h3></div>{flowTable}</>}
-      {webhookSupported && <InstantNotificationsPanel connectionId={id} connectionActive={item.status === 'ACTIVE' || item.status === 'VERIFIED'} platformCode={item.platformCode} />}
+      {webhookSupported && <Suspense fallback={null}><InstantNotificationsPanel connectionId={id} connectionActive={item.status === 'ACTIVE' || item.status === 'VERIFIED'} platformCode={item.platformCode} /></Suspense>}
     </> }] : []),
     ...(writeSupported ? [{ key: 'yaz', label: 'Pazaryerine Yazma', icon: 'write' as const, node: <>
       {marketplace && <WriteHoldNotice connectionId={id} />}
-      <FirstSendPanel item={item} storeTo={externalWriteTo} onFeedback={setFeedback} switchingOff={saveExternalWriteGroup.isPending} onSwitchOff={() => void toggleExternalWriteGroup('automatic-external-writes', externalWriteGroupStatus(externalWriteGroups[0]).policies, false)} />
+      {item.firstSendState && <Suspense fallback={null}><FirstSendPanel item={item} storeTo={externalWriteTo} onFeedback={setFeedback} switchingOff={saveExternalWriteGroup.isPending} onSwitchOff={() => void toggleExternalWriteGroup('automatic-external-writes', externalWriteGroupStatus(externalWriteGroups[0]).policies, false)} /></Suspense>}
       <section className="panel integration-detail-write-panel"><div className="integration-detail-write-heading"><div><h2>{externalWriteTo} Dış Yazma<TitleHint label={`${externalWriteTo} Dış Yazma`}>{efaturam ? 'Fatura yalnız önizlemeyi onayladığınızda, sipariş başına bir kez kesilir; otomatik oluşturulmaz. Anahtar kapalıyken E-Faturam’a fatura gönderilmez.' : `Otomatik dış yazmalar sistemin kendiliğinden gönderdiği fiyat ve stok güncellemeleri, manuel olanlar sizin panelden başlattığınız işlemlerdir. Ana anahtar kapalıyken ${externalWriteTo} hiçbir veri gönderilmez.`}</TitleHint></h2></div><span className={`integration-detail-write-status ${externalWritesEnabled ? 'is-enabled' : ''}`}>{externalWritesEnabled ? 'Açık' : 'Kapalı'}</span></div><label className="integration-write-toggle"><em className="cs-switch-state">{externalWritesEnabled ? 'Açık' : 'Kapalı'}</em><input data-write type="checkbox" role="switch" checked={externalWritesEnabled} disabled={saveExternalWrites.isPending || !readConnectionReady} onChange={event => void toggleMasterSwitch(event.target.checked)} /><span><strong>{efaturam ? `${externalWriteTo} Dış Yazma` : 'Dış Yazma Ana Anahtarı'}</strong><small>{efaturam ? (externalWritesEnabled ? 'Açık. Onayladığınız fatura istekleri E-Faturam’a gönderilir.' : 'Kapalıyken panel E-Faturam’dan veri okur; fatura oluşturmaz.') : externalWritesEnabled ? 'Ana anahtar açık. Otomatik ve manuel yazmaları aşağıda ayrı ayrı yönetin.' : `Kapalıyken panel yalnız ${externalWriteFrom} veri çeker; otomatik ve manuel hiçbir yazma gönderilmez.`}</small></span></label></section>
       {marketplace && (syncPolicies.isLoading ? <Busy text="Dış yazma seçenekleri yükleniyor…" /> : syncPolicies.isError ? <ErrorBox error={syncPolicies.error} onRetry={() => void syncPolicies.refetch()} /> : <div className="cs-write-groups" aria-label={`${externalWritePlatform} otomatik ve manuel dış yazma seçenekleri`}>{externalWriteGroups.map(renderExternalWriteGroup)}</div>)}
     </> }] : []),

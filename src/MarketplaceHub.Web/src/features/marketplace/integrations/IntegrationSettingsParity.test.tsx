@@ -50,7 +50,7 @@ const settle = () => settleWhileBusy(client, 1, 20)
 // (which waits for requests, not for imports), and the first test that opened them found nothing. Loading both before
 // the tests makes every test see them at once, so a "stays closed" check is not passing only because the chunk is late.
 beforeAll(async () => {
-  await Promise.all([import('./FullStockFlowRow'), import('./FullStockReconcilePanel')])
+  await Promise.all([import('./FullStockFlowRow'), import('./FullStockReconcilePanel'), import('./InstantNotificationsPanel')])
 })
 const fullStockWindow = () => document.querySelector('.rr-modal.fsr-window')
 

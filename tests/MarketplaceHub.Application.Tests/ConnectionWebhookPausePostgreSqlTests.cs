@@ -801,6 +801,87 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // A store connected from 31 Dec 2026 on opens with its writes on, and at Trendyol with its webhook (NewStoreWebhook). Refused there: the
+    // store is open all the same, the card says why and the hourly upkeep opens it. One its owner closes stays closed.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewTrendyolStore_OpensWithItsWebhook_ARefusalKeepsItOpenAndIsRetried(bool refused)
+    {
+        var context = await SeedWebhookPauseAsync("webhook-new-store", PlatformCodes.Trendyol);
+        try
+        {
+            await MakeNewAsync(context, DateTimeOffset.UtcNow);
+            context.Port.FailCreate = refused;
+            await using (var db = fixture.CreateContext())
+            {
+                var opened = (await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), true, CancellationToken.None)).Value!;
+                Assert.Equal("ACTIVE", opened.Status);
+                Assert.True(await db.IntegrationJobs.AnyAsync(x => x.ConnectionId == context.ConnectionId && x.JobDedupKey.EndsWith(":orders")));
+                var note = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.ResumePendingKey(context.ConnectionId));
+                Assert.Equal((refused ? IssueStatus.Open : IssueStatus.Resolved, refused ? 0 : 1), (note.Status, context.Port.Created));
+                Assert.Equal(refused ? WebhookNoticeCodes.NotOpened : null, opened.WebhookNoticeCode);
+                var card = (await context.Notifications(db).StatusAsync(context.TenantId, context.ConnectionId, "status", CancellationToken.None)).Value!;
+                if (refused)
+                {
+                    Assert.StartsWith("Trendyol webhook'u açılamadı. Neden: ", opened.WebhookNotice);
+                    Assert.Equal(("OFF", opened.WebhookNotice), (card.State, card.Message));
+                }
+                else Assert.NotEqual("OFF", card.State);
+            }
+            context.Port.FailCreate = false;
+            await using (var db = fixture.CreateContext()) await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+            Assert.Equal(1, context.Port.Created);
+            await using (var db = fixture.CreateContext())
+            {
+                var notifications = context.Notifications(db);
+                Assert.Null((await notifications.DisableAsync(context.TenantId, context.ConnectionId, "close", CancellationToken.None)).Error);
+                await notifications.RetryConnectionWebhooksAsync(CancellationToken.None);
+                Assert.Null(await notifications.ResumeAfterActivationAsync(context.TenantId, context.ConnectionId, "again", CancellationToken.None));
+                Assert.Null((await notifications.StatusAsync(context.TenantId, context.ConnectionId, "status", CancellationToken.None)).Value!.Message);
+            }
+            Assert.Equal(1, context.Port.Created);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // Nothing is registered unasked for a store connected before, for one whose writes do not come on (a test store) and at Shopify.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol, false, true)]
+    [InlineData(PlatformCodes.Trendyol, true, false)]
+    [InlineData(PlatformCodes.Shopify, true, true)]
+    public async Task NoWebhookIsOpenedUnasked_ForAnOlderStore_ATestStore_OrShopify(string platform, bool connectedNow, bool writesComeOn)
+    {
+        var context = await SeedWebhookPauseAsync("webhook-not-asked", platform);
+        try
+        {
+            await MakeNewAsync(context, connectedNow ? DateTimeOffset.UtcNow : null, connectedNow && writesComeOn ? FirstSendStates.Orders : null);
+            await using var db = fixture.CreateContext();
+            var opened = (await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), true, CancellationToken.None)).Value!;
+            Assert.Equal(("ACTIVE", null), (opened.Status, opened.WebhookNotice));
+            await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+            Assert.Equal(0, context.Port.Created);
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.ResumePendingKey(context.ConnectionId)));
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // The seeded store as it is before its first opening: its test has passed, its writes are off.
+    private async Task MakeNewAsync(WebhookPauseContext context, DateTimeOffset? connectedAt, string? firstSend = FirstSendStates.Orders)
+    {
+        await SetConnectionWritesAsync(context, open: false);
+        await using var db = fixture.CreateContext();
+        await db.PlatformConnections.Where(x => x.TenantId == context.TenantId && x.Id == context.ConnectionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "VERIFIED").SetProperty(x => x.ConnectedAt, connectedAt)
+                .SetProperty(x => x.OpeningState, connectedAt == null ? null : ConnectionOpeningStates.New).SetProperty(x => x.FirstSendState, firstSend));
+    }
+
     private const string WritesOn = """{"ExternalWritesEnabled":true}""";
 
     // The connection's own external write switch (the server's stays on).

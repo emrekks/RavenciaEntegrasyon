@@ -58,7 +58,8 @@ public sealed class InstantNotificationService(
             // The marketplace still calls a definition the panel closed (refused with 404): said, not shown as plain "off".
             if (!paused && await CalledWhileClosedAsync(tenantId, connectionId, cancellationToken) is { } lastCall)
                 return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, CalledWhileOffState, CalledWhileClosedMessage(connection, lastCall), cancellationToken));
-            return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF", paused ? PausedMessage(connection) : null, cancellationToken));
+            return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF",
+                paused ? PausedMessage(connection) : await NewStoreWebhook.ReasonAsync(db, connection, cancellationToken), cancellationToken));
         }
         if (subscription.ExternalSubscriptionId == ManualRegistration)
         {
@@ -423,7 +424,7 @@ public sealed class InstantNotificationService(
 
     // Activating a connection opens the webhook Pasife Al closed, with the call Webhook'u Aç makes (a new address and
     // registration; a Shopify webhook keeps the secret it was signed with). A failure does not stop the activation: the
-    // returned note asks for Webhook'u Aç, and the hourly upkeep tries again.
+    // returned note asks for Webhook'u Aç, and the hourly upkeep tries again. A new store's first webhook opens here too (NewStoreWebhook).
     public async Task<string?> ResumeAfterActivationAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await ConnectionAsync(tenantId, connectionId, cancellationToken);
@@ -439,8 +440,9 @@ public sealed class InstantNotificationService(
         if (paused is not null)
             await notes.BeginAsync(tenantId, ResumePendingKey(connectionId), "WEBHOOK_RESUME_PENDING",
                 $"{connection.DisplayName}: {platform} webhook'u bağlantı etkinleşirken yeniden açılıyor; yarıda kalırsa panel saatte bir yeniden dener.", cancellationToken);
+        var first = paused is null && await NewStoreWebhook.WaitsAsync(db, connection, cancellationToken);
         string? failure;
-        if (paused is null || await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken) is not null)
+        if (paused is null && !first || await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken) is not null)
         {
             await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken);
             // A Shopify registration the panel keeps as open is checked against Shopify's list: Shopify removes a
@@ -468,11 +470,11 @@ public sealed class InstantNotificationService(
             return null;
         }
         // External writes off: the closed webhook is neither activated nor made anew; the opening stays pending.
-        if (WebhookWritesClosed(connection)) return await ResumeFailedAsync(connection, failure: null, cancellationToken);
+        if (WebhookWritesClosed(connection)) return await ResumeFailedAsync(connection, failure: null, cancellationToken, first);
         // Trendyol: the webhook Pasife Al set passive is activated again (same id and address). One Trendyol no longer has,
         // or that refuses to activate, is removed and a new one is made, as Webhook'u Aç does. A quota wait, a network or
         // server fault leaves the passive webhook as it is: the hourly upkeep activates the same one again.
-        if (connection.PlatformCode == PlatformCodes.Trendyol && paused.ExternalSubscriptionId is { } pausedId && pausedId != ManualRegistration)
+        if (connection.PlatformCode == PlatformCodes.Trendyol && paused?.ExternalSubscriptionId is { } pausedId && pausedId != ManualRegistration)
         {
             var (outcome, reason) = await ActivatePausedTrendyolAsync(connection, paused.Id, pausedId, correlationId, cancellationToken);
             if (outcome == PausedActivation.Activated)
@@ -484,22 +486,22 @@ public sealed class InstantNotificationService(
         }
         try
         {
-            var enabled = await EnableAsync(tenantId, connectionId, correlationId, cancellationToken, await ReopeningSecretAsync(paused, cancellationToken));
+            var enabled = await EnableAsync(tenantId, connectionId, correlationId, cancellationToken, paused is null ? null : await ReopeningSecretAsync(paused, cancellationToken));
             failure = enabled.Succeeded ? null : enabled.Error!.Message;
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             failure = $"{platform}'a ulaşılamadı";
         }
-        if (failure is not null) return await ResumeFailedAsync(connection, failure, cancellationToken);
+        if (failure is not null) return await ResumeFailedAsync(connection, failure, cancellationToken, first);
         await FinishResumeAsync(tenantId, connectionId, cancellationToken);
         return null;
     }
 
     // failure: null when a write switch that is off stopped the opening.
-    private async Task<string> ResumeFailedAsync(PlatformConnection connection, string? failure, CancellationToken cancellationToken)
+    private async Task<string> ResumeFailedAsync(PlatformConnection connection, string? failure, CancellationToken cancellationToken, bool first = false)
     {
-        var note = InstantNotificationTexts.NotResumed(PlatformName(connection.PlatformCode), failure, ClosedSwitch(connection));
+        var note = InstantNotificationTexts.NotResumed(PlatformName(connection.PlatformCode), failure, ClosedSwitch(connection), first);
         await NotePendingAsync(connection.TenantId, ResumePendingKey(connection.Id), "WEBHOOK_RESUME_FAILED", $"{connection.DisplayName}: {note}", cancellationToken);
         logger.LogWarning("Order webhook of reactivated connection {ConnectionId} could not be opened again at {Platform}", connection.Id, connection.PlatformCode);
         return note;

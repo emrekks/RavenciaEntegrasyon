@@ -850,6 +850,10 @@ _Son doğrulama: 9 Aralık 2026._
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
   webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`). Webhook Trendyol'un listesinde hiç yoksa panel
   kendiliğinden yenisini açmaz; bağlantının sorunlarına "bulunamadı, kapatıp yeniden açın" yazar (`WebhookPendingNotes.cs` › `ListedAsync`).
+- **Yeni Trendyol mağazası** webhook'uyla birlikte açılır: mağaza ilk açıldığında dış yazma da açıldıysa panel **Webhook'u Aç**'ın
+  çağrısını kendisi yapar. Trendyol kabul etmezse mağaza yine açılır, siparişler düzenli okunur; nedeni Webhook bölümünde ve bağlantının
+  sorunlarında yazar, panel saatte bir yeniden dener, **Webhook'u Aç** düğmesi durur. Sahibinin kapattığı webhook yeniden açılmaz. Hepsiburada ve
+  Shopify'da, test ortamında ve 31 Aralık 2026'dan önce bağlanmış mağazalarda webhook'u sahibi açar (`NewStoreWebhook.cs` › `OpensWith`, `WaitsAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
