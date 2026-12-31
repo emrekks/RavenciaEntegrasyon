@@ -23,7 +23,8 @@ internal static class MappedVariantOffers
         if (!await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken))
         {
             await saveLinks();
-            // Writes switched on while the links were being saved opened the offers of the links they saw, not of these: asked again.
+            // Writes switched on while the links were being saved opened the offers of the links they saw, not of these: asked again. A switch
+            // that commits only after this answer still misses them; "Eksik Teklifleri Aç" counts and opens those.
             if (await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken)) await OpenAsync();
             return;
         }
