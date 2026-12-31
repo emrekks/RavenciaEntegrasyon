@@ -11,7 +11,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // a store connected before keeps what its owner set. Where the marketplace did not grant the panel its writes they stay off as before.
 internal static class NewStoreWrites
 {
-    private static readonly string[] Writes = [MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return, MarketplaceExternalWritePolicies.Manual];
+    private static readonly string[] Writes =
+    [
+        MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment,
+        MarketplaceExternalWritePolicies.Return, MarketplaceExternalWritePolicies.Manual
+    ];
 
     // The caller saves. The price and stock rows are written switched off: what waits for the first reads is held back by them.
     public static async Task OpenAsync(AppDbContext db, ConnectionSyncPolicies policies, IConfiguration configuration, PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
@@ -29,7 +33,8 @@ internal static class NewStoreWrites
         var opened = new List<string>();
         foreach (var write in Writes)
         {
-            if (write == MarketplaceExternalWritePolicies.Manual && connection.PlatformCode != PlatformCodes.PttAvm) continue;
+            // The manual writes' own switch is PTT AVM's alone.
+            if (write == MarketplaceExternalWritePolicies.Manual && !ScheduledJobProducer.DefaultPolicyEnabled(connection.PlatformCode, write)) continue;
             if (!ScheduledJobProducer.SupportsScheduledPolicy(connection.PlatformCode, write) || ScheduledJobProducer.DefaultPolicyValues(configuration, connection.PlatformCode, write) is not { } defaults) continue;
             var row = rows.SingleOrDefault(row => row.ResourceType == write);
             if (row is null)
@@ -68,12 +73,7 @@ internal static class NewStoreWrites
     private static async Task<bool> GrantedAsync(ConnectionSyncPolicies policies, IConfiguration configuration, PlatformConnection connection, CancellationToken cancellationToken)
     {
         if (!FullStockReconcileRuns.GlobalWritesEnabled(configuration)) return false;
-        string[] evidence = connection.PlatformCode switch
-        {
-            PlatformCodes.Shopify => [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite],
-            PlatformCodes.Hepsiburada => [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ShipmentWrite, MarketplaceCapabilities.ReturnWrite],
-            _ => []
-        };
-        return evidence.Length == 0 || await policies.HasVerifiedWriteEvidenceAsync(connection, cancellationToken, evidence);
+        var evidence = PlatformProfile.TryOf(connection.PlatformCode)?.WriteEvidence ?? [];
+        return evidence.Count == 0 || await policies.HasVerifiedWriteEvidenceAsync(connection, cancellationToken, [.. evidence]);
     }
 }

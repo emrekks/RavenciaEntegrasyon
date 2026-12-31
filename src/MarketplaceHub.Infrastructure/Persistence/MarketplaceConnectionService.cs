@@ -156,7 +156,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (correctsStoreId && !NeverConnected(connection)) return ScopeImmutable("externalStoreId");
         if (correctsStoreId && connection.PlatformCode == PlatformCodes.Trendyol && !requestedStoreId!.All(char.IsAsciiDigit))
             return Invalid<ConnectionView>("externalStoreId", "Trendyol Satıcı ID yalnız rakamlardan oluşur.");
-        if (correctsStoreId && await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.Status != "DELETED" && x.PlatformCode == connection.PlatformCode
+        if (correctsStoreId && await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.Status != ConnectionStatus.Deleted && x.PlatformCode == connection.PlatformCode
                 && x.Environment == connection.Environment && x.ExternalStoreId == requestedStoreId, cancellationToken))
             return ServiceResult<ConnectionView>.Fail("CONNECTION_ALREADY_EXISTS", "Bu mağaza için bağlantı zaten var.", 409);
         var invoiceCreationEnabled = MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson);

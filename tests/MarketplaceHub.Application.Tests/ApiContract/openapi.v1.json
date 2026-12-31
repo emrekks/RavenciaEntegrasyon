@@ -7538,6 +7538,123 @@
         }
       }
     },
+    "/api/v1/connections/{id}/first-send": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsByIdFirstSend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstSendView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "postConnectionsByIdFirstSend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstSendView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/{id}/full-reset": {
       "get": {
         "tags": [
@@ -35759,6 +35876,40 @@
           }
         }
       },
+      "ConnectionCheckView": {
+        "required": [
+          "passed",
+          "fields",
+          "retriesItself"
+        ],
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retriesItself": {
+            "type": "boolean"
+          }
+        }
+      },
       "ConnectionFullResetJobView": {
         "required": [
           "jobId",
@@ -35858,7 +36009,9 @@
           "externalWritesEnabled",
           "version",
           "invoiceCreationEnabled",
-          "invoiceTrackingEnabled"
+          "invoiceTrackingEnabled",
+          "opensItself",
+          "storeIdEditable"
         ],
         "type": "object",
         "properties": {
@@ -35964,6 +36117,37 @@
           "invoiceTrackingEnabled": {
             "type": "boolean",
             "default": true
+          },
+          "opensItself": {
+            "type": "boolean",
+            "default": false
+          },
+          "storeIdEditable": {
+            "type": "boolean",
+            "default": false
+          },
+          "firstSendState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstSendAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "check": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectionCheckView"
+              }
+            ]
           }
         }
       },
@@ -37264,6 +37448,114 @@
               "string"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "FirstSendItemView": {
+        "required": [
+          "productId",
+          "variantId",
+          "productName",
+          "sku",
+          "stock"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "priceBefore": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "stockBefore": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "stock": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "FirstSendView": {
+        "required": [
+          "state",
+          "products",
+          "priceProducts",
+          "stockProducts",
+          "soldOutProducts",
+          "moreItems"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceProducts": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "stockProducts": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "soldOutProducts": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FirstSendItemView"
+            }
+          },
+          "moreItems": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

@@ -15,7 +15,7 @@ public sealed class SchedulerLeadershipLoopListTests
 
     private static readonly string[] LeaderLoops =
     [
-        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunTenantReopeningAsync", "RunTenantDeletionAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
+        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunTenantReopeningAsync", "RunConnectionOpeningsAsync", "RunTenantDeletionAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
         "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunPushNotificationsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
     ];
 
@@ -23,7 +23,7 @@ public sealed class SchedulerLeadershipLoopListTests
         QuotaAwareWorkTests.NewWorker(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(item => item.Key, item => (string?)item.Value)).Build());
 
     [Fact]
-    public void TheLeaderRunsEveryOneOfTheFifteenLoops()
+    public void TheLeaderRunsEveryOneOfItsLoops()
     {
         var names = NewWorker().SchedulerLoops().Select(loop => loop.Name).ToArray();
         Assert.Equal(LeaderLoops, names);

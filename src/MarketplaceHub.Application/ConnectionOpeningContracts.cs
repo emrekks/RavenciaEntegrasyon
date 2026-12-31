@@ -62,10 +62,8 @@ public static class ConnectionCheckFields
         if (errorCode.EndsWith("_STORE_MISMATCH", StringComparison.Ordinal)) return [Store];
         if (errorCode.Contains("_CREDENTIAL_FORMAT", StringComparison.Ordinal)) return [Keys];
         if (errorClass != nameof(AdapterErrorClass.Authentication) || errorCode.Contains("_SCOPE", StringComparison.Ordinal) || errorCode.Contains("_CAPABILITY", StringComparison.Ordinal)) return [];
-        return SignsInWithStoreNumber.Contains(platformCode) ? [Store, Keys] : [Keys];
+        return PlatformProfile.TryOf(platformCode)?.StoreIdSignsIn == true ? [Store, Keys] : [Keys];
     }
-
-    private static readonly HashSet<string> SignsInWithStoreNumber = new(StringComparer.Ordinal) { PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.Shopify };
 }
 
 // What the first automatic send changes at the marketplace. Counted in products; an item is one variant. A value the panel has not read from the

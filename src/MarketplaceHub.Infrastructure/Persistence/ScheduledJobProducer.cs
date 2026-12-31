@@ -779,18 +779,12 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         foreach (var draft in drafts)
         {
             using var part = db.ServeTenant(draft.TenantId);
-            if (draft.LastTestedAt is null ? !ConnectionRetestPolicy.WasNeverTested(draft.CredentialSavedAt, now)
-                : !ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
+            if (!ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
             var jobType = ActiveIntegrationScope.ConnectionTestJob(draft.PlatformCode);
             var dedupPrefix = $"scheduled:connection-retest:{draft.Id:N}:";
-            var pending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id
-                && x.JobDedupKey.StartsWith(dedupPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
+            var pending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id && x.JobDedupKey.StartsWith(dedupPrefix)
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled || draft.LastTestedAt == null && x.CreatedAt > now - ConnectionRetestPolicy.Interval), cancellationToken);
             if (pending) continue;
-            if (draft.LastTestedAt is null)
-            {
-                var since = now - ConnectionRetestPolicy.Interval;
-                if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id && x.JobDedupKey.StartsWith(dedupPrefix) && x.CreatedAt > since, cancellationToken)) continue;
-            }
             db.IntegrationJobs.Add(NewJob(draft.TenantId, draft.Id, jobType, $"{dedupPrefix}{now.ToUnixTimeSeconds()}",
                 JsonSerializer.Serialize(new { connectionId = draft.Id, trigger = ConnectionRetestPolicy.PayloadTrigger }), now, $"scheduler-retest-{Guid.NewGuid():N}"));
             added++;

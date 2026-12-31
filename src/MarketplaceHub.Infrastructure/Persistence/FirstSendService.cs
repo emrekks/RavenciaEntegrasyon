@@ -105,14 +105,18 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Starting, null);
     }
 
-    // The product read that ended last succeeded and none of the store's is open. Every product read counts, whichever button started it.
+    // The store's last read of its product list succeeded and none is open, whichever button started it. A product fetched by its code alone
+    // (and its later tries) is not the list, and a mapping preview writes nothing.
     private async Task<bool> ProductsReadAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
-        var jobs = db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id);
-        if (await jobs.AnyAsync(job => Imports.Contains(job.JobType) && Open.Contains(job.Status), cancellationToken)) return false;
-        return await jobs.Where(job => ProductReads.Contains(job.JobType) && job.Status != JobStatus.Cancelled).OrderByDescending(job => job.CreatedAt).ThenByDescending(job => job.Id)
-            .Select(job => (JobStatus?)job.Status).FirstOrDefaultAsync(cancellationToken) == JobStatus.Succeeded;
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && Imports.Contains(job.JobType) && job.Status != JobStatus.Cancelled)
+            .OrderByDescending(job => job.CreatedAt).ThenByDescending(job => job.Id).Select(job => new { job.JobType, job.Status, job.PayloadJson }).ToListAsync(cancellationToken);
+        if (jobs.Any(job => Open.Contains(job.Status) && ReadsList(job.PayloadJson))) return false;
+        return jobs.FirstOrDefault(job => ProductReads.Contains(job.JobType) && ReadsList(job.PayloadJson))?.Status == JobStatus.Succeeded;
     }
+
+    private static bool ReadsList(string payload) => ManualReadWait.Text(payload, "productLookup") is null && !ManualReadWait.Flag(payload, ProductImportScanPolicy.MappingPreviewFlag);
 
     private async Task SwitchOnAsync(PlatformConnection connection, Guid? actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -135,8 +139,11 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         // Another check runs already: it was started after the switches came on or it is over soon, and this one follows it.
         if (result.Error?.Code == FullStockReconcilePolicy.AlreadyRunningCode) return;
         if (result.Error is { } error) logger.LogInformation("First send of connection {ConnectionId}: no stock and price check was started ({Code})", connectionId, error.Code);
-        await db.PlatformConnections.Where(x => x.TenantId == tenantId && x.Id == connectionId && x.FirstSendState == FirstSendStates.Starting)
-            .ExecuteUpdateAsync(row => row.SetProperty(x => x.FirstSendState, (string?)null).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+        db.ChangeTracker.Clear();
+        if (await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.FirstSendState == FirstSendStates.Starting, cancellationToken) is not { } connection) return;
+        connection.FirstSendState = null;
+        connection.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // Planned: the variants the send carries. Products and the three counts: distinct products.
@@ -206,7 +213,8 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         var at = TimeZoneInfo.ConvertTime(connection.FirstSendAt!.Value, Istanbul).ToString("HH:mm", CultureInfo.InvariantCulture);
         await ServerNotices.WriteAsync(db, new ServerNotices.Notice(connection.TenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}first-send:{connection.Id:N}:{now.UtcTicks}", PanelNotificationSeverities.Warning, "CONNECTION",
             $"{connection.DisplayName}: ilk gönderim başlıyor ({at})",
-            $"Siparişler ve ürünler okundu. {changes.Price} ürünün fiyatı, {changes.Stock} ürünün stoğu panele göre değişecek{(changes.SoldOut > 0 ? $"; {changes.SoldOut} üründe tükenen beden olacak" : "")}. Listeye bakıp hemen başlatabilir ya da kapatabilirsiniz.",
+            $"Siparişler ve ürünler okundu. {changes.Price} ürünün fiyatı, {changes.Stock} ürünün stoğu panele göre değişecek"
+                + $"{(changes.SoldOut > 0 ? $"; {changes.SoldOut} üründe tükenen beden olacak" : "")}. Listeye bakıp hemen başlatabilir ya da kapatabilirsiniz.",
             $"/integrations?baglanti={connection.Id}", "Listeye Bak", connection.PlatformCode, connection.DisplayName, At: now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 

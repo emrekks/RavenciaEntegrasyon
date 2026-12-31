@@ -1,0 +1,424 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Typing a store's keys is the whole job (owner, 31 Dec 2026): the save tests them and opens the store (ConnectionOpeningService), its writes come
+// on with it (NewStoreWrites), and its first automatic price and stock send waits for its first reads and its owner's look (FirstSendService).
+// Through the real API pipeline on PostgreSQL against a scripted marketplace. Invented keys only.
+[Collection("postgres-integration")]
+public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
+{
+    private const string Key = "acilis-anahtar-1";
+    private const string Secret = "acilis-sifre-1";
+    private static readonly string[] Automatic = [MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock];
+
+    // The marketplace's answer to the connection test: null passes.
+    private sealed class Answer { public AdapterError? Error; }
+
+    private static readonly AdapterError Refused = new(AdapterErrorClass.Authentication, "N11_CREDENTIALS_REJECTED", "N11 bilgileri kabul etmedi.", null, null, null);
+    private static readonly AdapterError Down = new(AdapterErrorClass.TransientNetwork, "N11_TIMEOUT", "N11 yanıt vermedi.", null, null, null);
+
+    private WebApplicationFactory<SessionAuthMiddleware> Host(Answer answer) => fixture.Host!.WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("FeatureFlags:ExternalWrites", "true");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IConnectionPort>();
+            services.AddScoped<IConnectionPort>(provider => new ScriptedMarketplace(answer, provider.GetRequiredService<AppDbContext>()));
+        });
+    });
+
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+
+    private sealed class Panel(HttpClient client, string csrf) : IDisposable
+    {
+        public async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync(HttpMethod method, string path, object? body = null, long? version = null)
+        {
+            var request = method == HttpMethod.Get ? new HttpRequestMessage(method, $"/api/v1{path}") : ApiTestHost.Json(method, $"/api/v1{path}", csrf, body ?? new { });
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            if (version is { } v) request.Headers.TryAddWithoutValidation("If-Match", $"\"v{v}\"");
+            using var response = await client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+
+        public void Dispose() => client.Dispose();
+    }
+
+    private async Task<Panel> SignInAsync(WebApplicationFactory<SessionAuthMiddleware> host)
+    {
+        var client = host.CreateClient();
+        var csrf = await fixture.Host!.CsrfAsync(client);
+        using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email = fixture.Email(MembershipRole.Administrator), password = ApiEndToEndFixture.Password }));
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        return new(client, csrf);
+    }
+
+    private static object NewStore(string storeId) => new { displayName = "Açılış testi", environment = "PRODUCTION", externalStoreId = storeId, apiVersion = "V1", platformCode = "N11", n11AppKey = Key, n11AppSecret = Secret };
+
+    private async Task<Guid> ConnectAsync(Panel panel)
+    {
+        var (status, body) = await panel.SendAsync(HttpMethod.Post, "/connections", NewStore(NewStoreId()));
+        Assert.Equal(HttpStatusCode.Created, status);
+        Assert.Equal("ACTIVE", body.GetProperty("status").GetString());
+        return body.GetProperty("id").GetGuid();
+    }
+
+    private static string NewStoreId() => $"ac{Guid.NewGuid():N}"[..14];
+
+    private async Task AdvanceAsync(WebApplicationFactory<SessionAuthMiddleware> host, Guid connectionId)
+    {
+        await using var scope = host.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+        await scope.ServiceProvider.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(fixture.TenantId, connectionId, CancellationToken.None);
+    }
+
+    private static async Task<bool> DueAsync(Guid connectionId)
+    {
+        await using var db = NewContext();
+        return (await ConnectionOpeningService.DueAsync(db, CancellationToken.None)).Any(store => store.ConnectionId == connectionId);
+    }
+
+    private static async Task<PlatformConnection> StoreAsync(Guid id)
+    {
+        await using var db = NewContext();
+        return await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == id);
+    }
+
+    private static async Task<Dictionary<string, bool>> SwitchesAsync(Guid id)
+    {
+        await using var db = NewContext();
+        return await db.ConnectionSyncPolicies.AsNoTracking().Where(x => x.ConnectionId == id && x.ResourceType.EndsWith("_WRITE")).ToDictionaryAsync(x => x.ResourceType, x => x.Enabled);
+    }
+
+    private static async Task ExecuteAsync(FormattableString sql)
+    {
+        await using var db = NewContext();
+        await db.Database.ExecuteSqlInterpolatedAsync(sql);
+    }
+
+    private static Task EndOrdersAsync(Guid id) =>
+        ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'SUCCEEDED', \"CompletedAt\" = now() WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'activation-bootstrap:%:orders'");
+
+    private async Task ReadProductsAsync(Guid id, JobStatus status = JobStatus.Succeeded, string payload = "{\"full\":true,\"productLookup\":null}")
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var db = NewContext();
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(fixture.TenantId, id, MarketplaceJobTypes.ForPlatform("N11", MarketplaceJobTypes.ProductSync), payload, $"open:{Guid.NewGuid():N}", "opening-test", now));
+        (job.Status, job.StartedAt, job.CompletedAt) = (status, now.AddMinutes(-1), status == JobStatus.Succeeded ? now.AddMinutes(1) : null);
+        db.IntegrationJobs.Add(job);
+        await db.SaveChangesAsync();
+    }
+
+    // Three products linked to the store: one at another price and stock there, one the same, one that is sold out in the panel only.
+    private async Task SeedProductsAsync(Guid connectionId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var db = NewContext();
+        foreach (var (name, panel, there, priceThere) in new[] { ("Kazak", 3m, 5m, 450m), ("Bluz", 4m, 4m, 500m), ("Etek", 0m, 2m, 500m) })
+        {
+            var code = $"8{Random.Shared.NextInt64(100_000_000_000, 999_999_999_999)}";
+            var product = new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = name, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = product.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = code, OptionSignature = "Beden=S", CreatedAt = now, UpdatedAt = now, Version = 1 };
+            db.Products.Add(product);
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = panel, Available = panel, ProjectionVersion = 1, ObservedRemoteQuantity = there, ObservedRemoteAt = now });
+            db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connectionId, VariantId = variant.Id, ListPrice = 600m, SalePrice = 500m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_UP", Status = "ACTIVE", LastSentSalePrice = priceThere });
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = code, ExternalBarcode = code, ExternalSku = code, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private async Task CleanupAsync()
+    {
+        await using var db = NewContext();
+        var tenant = fixture.TenantId;
+        await db.FullStockReconcileLines.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.FullStockReconcileRuns.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.FullStockReconcileSchedules.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.JobAttempts.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.IntegrationJobs.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.PanelNotifications.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.OperationalIssues.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.ChannelPriceHistory.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.ChannelOffers.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.InventoryItems.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.ProductVariants.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.Products.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.ConnectionSyncPolicies.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.PlatformCapabilities.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.SyncCursors.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.PlatformCredentials.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"ConnectionId\" IN (SELECT \"Id\" FROM integration.platform_connections WHERE \"TenantId\" = {tenant})");
+        await db.StoreClaims.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        await db.PlatformConnections.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task Right_keys_open_a_new_store_with_its_writes_on_and_its_invoices_off()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var (status, body) = await panel.SendAsync(HttpMethod.Post, "/connections", NewStore(NewStoreId()));
+
+            Assert.Equal(HttpStatusCode.Created, status);
+            Assert.Equal("ACTIVE", body.GetProperty("status").GetString());
+            Assert.True(body.GetProperty("check").GetProperty("passed").GetBoolean());
+            Assert.Equal(FirstSendStates.Orders, body.GetProperty("firstSendState").GetString());
+            var id = body.GetProperty("id").GetGuid();
+            var store = await StoreAsync(id);
+            Assert.True(ConnectionSettings.ExternalWritesEnabled(store.SettingsJson));
+            Assert.False(MarketplaceInvoiceCreationPolicy.IsEnabled(store.PlatformCode, store.SettingsJson));
+            Assert.Null(store.OpeningState);
+            // The two automatic sends rest until the first reads are done; the rest is on.
+            var switches = await SwitchesAsync(id);
+            Assert.All(switches, write => Assert.Equal(!Automatic.Contains(write.Key), write.Value));
+            Assert.True(switches.ContainsKey(MarketplaceExternalWritePolicies.Price) && switches.ContainsKey(MarketplaceExternalWritePolicies.Shipment));
+            await using var db = NewContext();
+            Assert.True(await db.IntegrationJobs.AnyAsync(x => x.ConnectionId == id && x.JobDedupKey.EndsWith(":orders")));
+            var audits = await db.AuditLogs.AsNoTracking().Where(x => x.TargetId == id.ToString("D")).Select(x => x.Action).ToListAsync();
+            Assert.Contains(ConnectionAuditTrail.Activated, audits);
+            Assert.Contains(ConnectionSyncPolicies.WriteSwitchedAuditAction, audits);
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    [PostgreSqlFact]
+    public async Task Refused_keys_are_kept_with_the_box_to_correct_and_the_next_save_opens_the_store()
+    {
+        var answer = new Answer { Error = Refused };
+        try
+        {
+            using var host = Host(answer);
+            using var panel = await SignInAsync(host);
+            var (status, body) = await panel.SendAsync(HttpMethod.Post, "/connections", NewStore(NewStoreId()));
+
+            Assert.Equal(HttpStatusCode.Created, status);
+            Assert.Equal("DRAFT", body.GetProperty("status").GetString());
+            var check = body.GetProperty("check");
+            Assert.False(check.GetProperty("passed").GetBoolean());
+            Assert.Equal([ConnectionCheckFields.Keys], check.GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
+            Assert.True(check.GetProperty("retriesItself").GetBoolean());
+            Assert.Contains("kabul etmedi", check.GetProperty("message").GetString(), StringComparison.Ordinal);
+            var id = body.GetProperty("id").GetGuid();
+            Assert.False(ConnectionSettings.ExternalWritesEnabled((await StoreAsync(id)).SettingsJson));
+
+            answer.Error = null;
+            var (saved, corrected) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/credential", new { apiKey = $"{Key}-dogru", apiSecret = Secret }, (await StoreAsync(id)).Version);
+            Assert.Equal(HttpStatusCode.OK, saved);
+            Assert.Equal("ACTIVE", corrected.GetProperty("status").GetString());
+            var store = await StoreAsync(id);
+            Assert.Equal(("ACTIVE", FirstSendStates.Orders, true), (store.Status, store.FirstSendState, ConnectionSettings.ExternalWritesEnabled(store.SettingsJson)));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // The marketplace was down, or granted the panel its access only later: the retest that passes opens the store, and the bell says so.
+    [PostgreSqlFact]
+    public async Task A_store_whose_test_passes_later_is_opened_without_its_owner()
+    {
+        var answer = new Answer { Error = Down };
+        try
+        {
+            using var host = Host(answer);
+            using var panel = await SignInAsync(host);
+            var (_, body) = await panel.SendAsync(HttpMethod.Post, "/connections", NewStore(NewStoreId()));
+            var id = body.GetProperty("id").GetGuid();
+            Assert.Empty(body.GetProperty("check").GetProperty("fields").EnumerateArray());
+            Assert.True(body.GetProperty("check").GetProperty("retriesItself").GetBoolean());
+            Assert.False(await DueAsync(id));
+
+            answer.Error = null;
+            await using (var scope = host.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId))
+                Assert.True((await scope.ServiceProvider.GetRequiredService<IConnectionTestInlineRunner>().RunAsync(fixture.TenantId, id, ActiveIntegrationScope.ConnectionTestJob("N11"), true, "retest", CancellationToken.None)).Succeeded);
+            Assert.Equal("VERIFIED", (await StoreAsync(id)).Status);
+            Assert.True(await DueAsync(id));
+            await AdvanceAsync(host, id);
+
+            Assert.Equal("ACTIVE", (await StoreAsync(id)).Status);
+            await using var db = NewContext();
+            Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == fixture.TenantId && x.Title == "Açılış testi bağlandı"));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    [PostgreSqlFact]
+    public async Task A_store_its_owner_switched_off_is_not_opened_and_one_connected_before_keeps_its_switches()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            var (off, _) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/active", new { active = false }, (await StoreAsync(id)).Version);
+            Assert.Equal(HttpStatusCode.OK, off);
+            Assert.False(await DueAsync(id));
+            await AdvanceAsync(host, id);
+            Assert.Equal("DISABLED", (await StoreAsync(id)).Status);
+
+            // As every store connected before 31 Dec 2026: no opening state, writes switched off by its owner. Aktifleştir runs the test itself.
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"ConnectedAt\" = NULL, \"OpeningState\" = NULL, \"FirstSendState\" = NULL, \"SettingsJson\" = jsonb_set(\"SettingsJson\"::jsonb, ARRAY['ExternalWritesEnabled'], 'false') WHERE \"Id\" = {id}");
+            await ExecuteAsync($"UPDATE integration.connection_sync_policies SET \"Enabled\" = false WHERE \"ConnectionId\" = {id} AND \"ResourceType\" LIKE '%_WRITE'");
+            await ExecuteAsync($"UPDATE integration.jobs SET \"CreatedAt\" = now() - interval '2 days' WHERE \"ConnectionId\" = {id}");
+            var (on, body) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/active", new { active = true }, (await StoreAsync(id)).Version);
+            Assert.True(on == HttpStatusCode.OK, body.ToString());
+            var store = await StoreAsync(id);
+            Assert.Equal(("ACTIVE", (string?)null, false), (store.Status, store.FirstSendState, ConnectionSettings.ExternalWritesEnabled(store.SettingsJson)));
+            Assert.All(await SwitchesAsync(id), write => Assert.False(write.Value));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    [PostgreSqlFact]
+    public async Task The_first_send_waits_for_the_reads_and_the_owners_hour_and_then_starts_once()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await SeedProductsAsync(id);
+            async Task<string?> StateAsync() { await AdvanceAsync(host, id); return (await StoreAsync(id)).FirstSendState; }
+
+            // No product read makes up for the orders: what was sold is not in the panel's stock yet.
+            await ReadProductsAsync(id);
+            Assert.Equal(FirstSendStates.Orders, await StateAsync());
+            await ExecuteAsync($"DELETE FROM integration.jobs WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'open:%'");
+            await EndOrdersAsync(id);
+            Assert.Equal(FirstSendStates.Products, await StateAsync());
+            // One product by its code is not the list, and a list being read is not read.
+            await ReadProductsAsync(id, payload: "{\"productLookup\":\"KZK-1\"}");
+            Assert.Equal(FirstSendStates.Products, await StateAsync());
+            await ReadProductsAsync(id, JobStatus.Leased);
+            Assert.Equal(FirstSendStates.Products, await StateAsync());
+            var resting = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.False(resting[write]));
+
+            await ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'SUCCEEDED', \"CompletedAt\" = now() + interval '1 minute' WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'open:%'");
+            Assert.Equal(FirstSendStates.Scheduled, await StateAsync());
+            var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
+            Assert.Equal((2, 1, 2, 1), (preview.GetProperty("products").GetInt32(), preview.GetProperty("priceProducts").GetInt32(), preview.GetProperty("stockProducts").GetInt32(), preview.GetProperty("soldOutProducts").GetInt32()));
+            var first = preview.GetProperty("items").EnumerateArray().First();
+            Assert.Equal(("Kazak", 450m, 500m, 5m, 3m), (first.GetProperty("productName").GetString(), first.GetProperty("priceBefore").GetDecimal(), first.GetProperty("price").GetDecimal(), first.GetProperty("stockBefore").GetDecimal(), first.GetProperty("stock").GetDecimal()));
+
+            // Not before its time, and not by the switch: it is on already.
+            Assert.Equal(FirstSendStates.Scheduled, await StateAsync());
+            var (refused, why) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/sync-policies/PRICE_WRITE", new { intervalSeconds = 300, overlapSeconds = 0, jitterSeconds = 0, enabled = true });
+            Assert.Equal((HttpStatusCode.Conflict, FirstSendPolicy.WaitsCode), (refused, why.GetProperty("code").GetString()));
+            await using (var db = NewContext())
+            {
+                Assert.Equal(0, await db.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
+                Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == fixture.TenantId && x.Title.StartsWith("Açılış testi: ilk gönderim")));
+            }
+
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"FirstSendAt\" = now() - interval '1 minute' WHERE \"Id\" = {id}");
+            Assert.Null(await StateAsync());
+            Assert.False(await DueAsync(id));
+            var switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.True(switches[write]));
+            await using var read = NewContext();
+            Assert.Equal(1, await read.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_owner_starts_the_first_send_at_once_or_calls_it_off(bool start)
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await SeedProductsAsync(id);
+            var (early, _) = await panel.SendAsync(HttpMethod.Post, $"/connections/{id:D}/first-send");
+            Assert.Equal(HttpStatusCode.Conflict, early);
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal(FirstSendStates.Scheduled, (await StoreAsync(id)).FirstSendState);
+
+            if (start)
+            {
+                var (status, _) = await panel.SendAsync(HttpMethod.Post, $"/connections/{id:D}/first-send");
+                Assert.Equal(HttpStatusCode.OK, status);
+            }
+            else
+            {
+                await using var policies = NewContext();
+                var row = await policies.ConnectionSyncPolicies.AsNoTracking().SingleAsync(x => x.ConnectionId == id && x.ResourceType == MarketplaceExternalWritePolicies.Price);
+                var (status, body) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/sync-policies/PRICE_WRITE", new { intervalSeconds = row.IntervalSeconds, overlapSeconds = row.OverlapSeconds, jitterSeconds = row.JitterSeconds, enabled = false }, row.Version);
+                Assert.True(status == HttpStatusCode.OK, body.ToString());
+                await ExecuteAsync($"UPDATE integration.platform_connections SET \"FirstSendAt\" = now() - interval '1 minute' WHERE \"Id\" = {id}");
+                await AdvanceAsync(host, id);
+            }
+            Assert.Null((await StoreAsync(id)).FirstSendState);
+            var switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.Equal(start, switches[write]));
+            await using var db = NewContext();
+            Assert.Equal(start ? 1 : 0, await db.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // A wrong store number is corrected in place while nothing was read with it; afterwards the store stays the one it is.
+    [PostgreSqlFact]
+    public async Task The_store_number_can_be_corrected_until_the_first_passed_test()
+    {
+        var answer = new Answer { Error = new(AdapterErrorClass.Validation, "N11_STORE_MISMATCH", "Mağaza numarası bu anahtarın mağazası değil.", null, null, null) };
+        try
+        {
+            using var host = Host(answer);
+            using var panel = await SignInAsync(host);
+            var (_, body) = await panel.SendAsync(HttpMethod.Post, "/connections", NewStore(NewStoreId()));
+            Assert.Equal([ConnectionCheckFields.Store], body.GetProperty("check").GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
+            Assert.True(body.GetProperty("storeIdEditable").GetBoolean());
+            var (id, right) = (body.GetProperty("id").GetGuid(), NewStoreId());
+
+            var (corrected, view) = await panel.SendAsync(HttpMethod.Patch, $"/connections/{id:D}", new { displayName = "Açılış testi", externalStoreId = right }, (await StoreAsync(id)).Version);
+            Assert.True(corrected == HttpStatusCode.OK, view.ToString());
+            Assert.Equal(right, (await StoreAsync(id)).ExternalStoreId);
+
+            answer.Error = null;
+            var (saved, _) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/credential", new { apiKey = Key, apiSecret = Secret }, (await StoreAsync(id)).Version);
+            Assert.Equal(HttpStatusCode.OK, saved);
+            var (late, _) = await panel.SendAsync(HttpMethod.Patch, $"/connections/{id:D}", new { displayName = "Açılış testi", externalStoreId = NewStoreId() }, (await StoreAsync(id)).Version);
+            Assert.NotEqual(HttpStatusCode.OK, late);
+            Assert.Equal((right, "ACTIVE"), ((await StoreAsync(id)).ExternalStoreId, (await StoreAsync(id)).Status));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    private sealed class ScriptedMarketplace(Answer answer, AppDbContext db) : IConnectionPort
+    {
+        public async Task<AdapterResult<ConnectionIdentity>> TestAsync(AdapterContext context, CancellationToken cancellationToken)
+        {
+            if (answer.Error is { } error) return AdapterResult<ConnectionIdentity>.Failure(error);
+            var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId, cancellationToken);
+            return AdapterResult<ConnectionIdentity>.Success(new(connection.PlatformCode, connection.Environment, connection.ExternalStoreId, connection.ApiVersion, "scope"));
+        }
+
+        public async Task<AdapterResult<IReadOnlyList<CapabilityEvidence>>> DiscoverCapabilitiesAsync(AdapterContext context, CancellationToken cancellationToken)
+        {
+            var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId, cancellationToken);
+            return AdapterResult<IReadOnlyList<CapabilityEvidence>>.Success([.. new[] { MarketplaceCapabilities.ConnectionTest, MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }
+                .Select(code => new CapabilityEvidence(code, "SUPPORTED", connection.ApiVersion, connection.Environment, connection.ExternalStoreId, "https://example.test", "test", null, null, "Sahte pazaryeri kanıtı.", null, DateTimeOffset.UtcNow))]);
+        }
+    }
+}

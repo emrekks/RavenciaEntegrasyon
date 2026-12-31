@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // tested with the request that saves them and opened when the test passes. What could not be finished there (the marketplace was down, it had
 // not granted the panel its access yet, the server went down in between) the scheduler leader leads on (AdvanceAsync): the retests of a draft
 // are ScheduledJobProducer.RetestTransientDraftsAsync's, the opening after a passed one is here. One its owner switched off or hid is not opened.
-public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnectionService connections, IConnectionTestInlineRunner tests, FirstSendService firstSends, ConnectionAuditTrail audit, TimeProvider timeProvider, ILogger<ConnectionOpeningService> logger)
+public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnectionService connections, IConnectionTestInlineRunner tests,
+    FirstSendService firstSends, ConnectionAuditTrail audit, TimeProvider timeProvider, ILogger<ConnectionOpeningService> logger)
 {
     // The connections of the open tenants with a step to take; none on a usual day.
     public static async Task<IReadOnlyList<(Guid TenantId, Guid ConnectionId)>> DueAsync(AppDbContext db, CancellationToken cancellationToken) =>
@@ -32,8 +33,10 @@ public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnec
             return;
         }
         var reads = ActiveIntegrationScope.IsMarketplace(view.PlatformCode) ? " Siparişler okunmaya başladı; ürünleri Ürünler sayfasından çekebilirsiniz." : "";
-        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}connected:{connectionId:N}:{view.Version}", PanelNotificationSeverities.Success, "CONNECTION", $"{view.DisplayName} bağlandı",
-            $"Bağlantı bilgileri doğrulandı ve mağaza kendiliğinden açıldı.{reads}", $"/integrations?baglanti={connectionId}", ReactivationCatchUpPolicy.ConnectionActionLabel, view.PlatformCode, view.DisplayName, At: timeProvider.GetUtcNow()), ServerNotices.Repeat.Keep, cancellationToken);
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}connected:{connectionId:N}:{view.Version}",
+            PanelNotificationSeverities.Success, "CONNECTION", $"{view.DisplayName} bağlandı",
+            $"Bağlantı bilgileri doğrulandı ve mağaza kendiliğinden açıldı.{reads}", $"/integrations?baglanti={connectionId}",
+            ReactivationCatchUpPolicy.ConnectionActionLabel, view.PlatformCode, view.DisplayName, At: timeProvider.GetUtcNow()), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     // Opens a connection whose test passed. Null: it is not one that waits to be opened.
@@ -98,9 +101,9 @@ public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnec
         {
             result = await TestAndOpenAsync(tenantId, created.Id, created.PlatformCode, actorUserId, correlationId, cancellationToken);
         }
-        catch (Exception exception) when (exception is OperationCanceledException or DbUpdateException or Npgsql.NpgsqlException or TimeoutException)
+        catch (OperationCanceledException exception)
         {
-            // The store and its keys are saved: the answer must say so, and the test is run again without the person.
+            // The request's time ran out. The store and its keys are saved: the answer must say so, and the test is run again without the person.
             logger.LogWarning(exception, "The test of new connection {ConnectionId} broke off", created.Id);
             db.ChangeTracker.Clear();
         }
@@ -115,6 +118,7 @@ public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnec
         var stored = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => new { x.PlatformCode, x.LastErrorCode, x.LastErrorClass }).SingleAsync(cancellationToken);
         var fields = ConnectionCheckFields.For(stored.PlatformCode, stored.LastErrorCode, stored.LastErrorClass);
         var summary = result?.ErrorSummary?.WithoutRetryPromise();
-        return new(false, result?.ErrorCode ?? stored.LastErrorCode, string.IsNullOrWhiteSpace(summary) ? "Bağlantı şu an denenemedi." : summary, fields, stored.LastErrorCode is null || ConnectionRetestPolicy.RetriesItself(stored.LastErrorCode, stored.LastErrorClass));
+        return new(false, result?.ErrorCode ?? stored.LastErrorCode, string.IsNullOrWhiteSpace(summary) ? "Bağlantı şu an denenemedi." : summary, fields,
+            stored.LastErrorCode is null || ConnectionRetestPolicy.RetriesItself(stored.LastErrorCode, stored.LastErrorClass));
     }
 }

@@ -193,11 +193,12 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             await using (var scope = scopeFactory.CreateAsyncScope())
                 due = await ConnectionOpeningService.DueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
             if (due.Count == 0) return;
-            await Task.WhenAll(due.Select(async store =>
+            // A store whose owner has not read its products yet waits here for days: a few database connections at a time, however many wait.
+            await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, async (store, stop) =>
             {
                 await using var scope = scopeFactory.CreateTenantScope(store.TenantId);
-                await scope.ServiceProvider.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(store.TenantId, store.ConnectionId, token);
-            }));
+                await scope.ServiceProvider.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(store.TenantId, store.ConnectionId, stop);
+            });
             dueRecheck.Pulse();
         }, exception => logger.LogError(exception, "The new stores could not be led on"), stoppingToken, "connection-openings");
 

@@ -292,8 +292,6 @@ public static class ConnectionRetestPolicy
     // The save tests its keys itself, within its own request; this long after it no test is coming any more.
     public static readonly TimeSpan OwnTestGrace = TimeSpan.FromMinutes(2);
 
-    public static bool WasNeverTested(DateTimeOffset? credentialSavedAt, DateTimeOffset now) => credentialSavedAt is { } saved && now - saved >= OwnTestGrace;
-
     public static bool IsTransient(string? errorCode) =>
         errorCode is not null && (errorCode.EndsWith("_GATEWAY_BLOCKED", StringComparison.Ordinal)
             || errorCode.EndsWith("_RATE_LIMITED", StringComparison.Ordinal)
@@ -334,7 +332,8 @@ public static class ConnectionRetestPolicy
 
     public static bool ShouldRetest(string status, DateTimeOffset? lastTestedAt, string? lastErrorCode, string? lastErrorClass, DateTimeOffset now, DateTimeOffset? credentialSavedAt = null)
     {
-        if (status != "DRAFT" || lastTestedAt is not { } tested) return false;
+        if (status != "DRAFT") return false;
+        if (lastTestedAt is not { } tested) return credentialSavedAt is { } unasked && now - unasked >= OwnTestGrace;
         var classKnown = !string.IsNullOrWhiteSpace(lastErrorClass);
         if (classKnown ? IsTransientClass(lastErrorClass) : IsTransient(lastErrorCode)) return now - tested >= Interval;
         return (classKnown ? IsAuthRefusalClass(lastErrorClass) : IsAuthRefusal(lastErrorCode))
