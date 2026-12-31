@@ -31,6 +31,12 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     [InlineData("NO_PRODUCTS", 15 * 24, NewStoreSetupSteps.Products)]
     [InlineData("READ_FAILED", 15 * 24, null)]
     [InlineData("PRODUCTS_AGAIN", 25, null)]
+    // Its day counts from when the store began to wait again.
+    [InlineData("LONG_PRODUCT_READ_OVER", 25, null)]
+    [InlineData("SENDING_ON_AGAIN", 25, null)]
+    [InlineData("SENDING_ON_AGAIN", 49, NewStoreSetupSteps.Products)]
+    [InlineData("OPEN_AGAIN", 25, null)]
+    [InlineData("OPEN_AGAIN", 49, NewStoreSetupSteps.Products)]
     [InlineData("OWNER_LOOKS", 1, null)]
     [InlineData("OWNER_STARTS", 1, NewStoreSetupSteps.Approval)]
     [InlineData("STARTING", 1, null)]
@@ -51,6 +57,9 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         // Queued by the category list after itself, not a first read.
         if (state == "A_CATEGORY_FAILED") AddRead(db, store, "1:categories:attributes:42", JobStatus.Dead, start);
         if (state == "PRODUCTS_AGAIN") AddJob(db, store, MarketplaceJobTypes.ProductSync, "products-again", JobStatus.Leased, start.AddHours(24));
+        if (state == "LONG_PRODUCT_READ_OVER") AddJob(db, store, MarketplaceJobTypes.ProductSync, "products-long", JobStatus.Succeeded, start.AddHours(20), start.AddHours(25));
+        if (state == "OPEN_AGAIN") AddRead(db, store, "2:orders", JobStatus.Succeeded, start.AddHours(24));
+        if (state == "SENDING_ON_AGAIN") db.AuditLogs.Add(new AuditLog { TenantId = store.TenantId, Action = ConnectionSyncPolicies.WriteSwitchedAuditAction, TargetType = "PlatformConnection", TargetId = store.Id.ToString("D"), Reason = "açıldı", CorrelationId = "stall-test", CreatedAt = start.AddHours(24) });
         (store.Status, store.OpeningState) = state switch
         {
             "NOT_OPEN" => (ConnectionStatus.Draft, ConnectionOpeningStates.New),
@@ -60,7 +69,8 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         };
         (store.FirstSendState, store.FirstSendAt) = state switch
         {
-            "NO_PRODUCTS" or "PRODUCTS_AGAIN" => (FirstSendStates.Products, null),
+            "NO_PRODUCTS" or "PRODUCTS_AGAIN" or "LONG_PRODUCT_READ_OVER" or "SENDING_ON_AGAIN" => (FirstSendStates.Products, null),
+            "OPEN_AGAIN" => (FirstSendStates.Orders, null),
             "OWNER_LOOKS" => (FirstSendStates.Scheduled, start.AddHours(1)),
             "OWNER_STARTS" => (FirstSendStates.Scheduled, null),
             "STARTING" => (FirstSendStates.Starting, start),
@@ -160,10 +170,10 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         AddJob(db, store, MarketplaceJobTypes.ForPlatform(store.PlatformCode, key.Contains("orders", StringComparison.Ordinal) ? MarketplaceJobTypes.OrderRecoverySync : MarketplaceJobTypes.ReferenceSync),
             (byHand ? ManualReadWait.InitialSyncPrefix(store.Id) : $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{store.Id:N}:") + key, status, at);
 
-    private static void AddJob(AppDbContext db, PlatformConnection store, string type, string key, JobStatus status, DateTimeOffset at)
+    private static void AddJob(AppDbContext db, PlatformConnection store, string type, string key, JobStatus status, DateTimeOffset at, DateTimeOffset? ended = null)
     {
         var job = IntegrationJobFactory.New(new IntegrationJobRequest(store.TenantId, store.Id, type, "{}", key, "stall-test", at));
-        (job.Status, job.CreatedAt) = (status, at);
+        (job.Status, job.CreatedAt, job.CompletedAt) = (status, at, ended);
         db.IntegrationJobs.Add(job);
     }
 
