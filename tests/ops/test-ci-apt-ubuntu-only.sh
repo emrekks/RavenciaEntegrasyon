@@ -84,7 +84,7 @@ age="$(awk '
 ' "$workflow")"
 assert_eq "yes" "$age" "the Install age step disables the other sources before its apt-get update"
 apt_steps="$(cat "$repository_root"/.github/workflows/*.yml | grep -vE '^ *#' | grep -cE 'apt(-get)? .*(update|install)|playwright install' || true)"
-assert_eq "10" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
+assert_eq "4" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
 # The script is there when it is called: each of these jobs checks the whole repository out (no sparse checkout, no path)
 # before the call, so $GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh exists.
 # shellcheck disable=SC2016
@@ -95,7 +95,7 @@ checkouts_program='
   /uses: actions\/checkout@/ && !checkout { checkout = NR; in_checkout = 1 }
   in_checkout && /^ +(sparse-checkout|path|repository|ref):/ { narrowed = 1 }
   /^ *#/ { next }
-  /ci-apt-ubuntu-only\.sh"/ { calls++; if (!first) first = NR }
+  /ci-(apt-ubuntu-only|chromium)\.sh"/ { calls++; if (!first) first = NR }
   END { close_job(); printf "%d %d", jobs, ok }
 '
 checkouts="$(awk "$checkouts_program" "$workflow")"
@@ -105,28 +105,12 @@ if git -C "$repository_root" ls-files --error-unmatch .claude/scripts/ci-apt-ubu
 else
   fail "the script is tracked by git, so a checkout brings it"
 fi
+# Chromium is installed through .claude/scripts/ci-chromium.sh, which calls the script (test-ci-chromium.sh).
 # shellcheck disable=SC2016
-steps_program='
-  function close_step() {
-    if (install) { count++; if (call && loop && call < loop && loop < install) ok++ }
-    call = 0; loop = 0; install = 0
-  }
-  /^      - name: / { close_step() }
-  /^ *#/ { next }
-  /bash "\$GITHUB_WORKSPACE\/\.claude\/scripts\/ci-apt-ubuntu-only\.sh"/ && !call { call = NR }
-  /for attempt in 1 2 3; do/ && !loop { loop = NR }
-  /npx playwright install/ && !install { install = NR }
-  END { close_step(); printf "%d %d", count, ok }
-'
-steps="$(awk "$steps_program" "$workflow")"
-assert_eq "2 2" "$steps" "both browser jobs (ui-layout, ui-design) disable the other sources before the Playwright install and keep the three attempts"
-uses="$(grep -c 'npx playwright install' "$workflow")"
-assert_eq "4" "$uses" "no other Playwright install was added without this protection (update this test with a new browser job)"
-
-# The weekly cascade oracle (.github/workflows/cascade-oracle.yml, outside Validate) installs Chromium the same way.
+assert_eq "2" "$(grep -c 'run: bash "$GITHUB_WORKSPACE/.claude/scripts/ci-chromium.sh" ' "$workflow")" "both browser jobs (ui-layout, ui-design) install Chromium with ci-chromium.sh"
 oracle="$repository_root/.github/workflows/cascade-oracle.yml"
+# shellcheck disable=SC2016
+assert_eq "1" "$(grep -c 'run: bash "$GITHUB_WORKSPACE/.claude/scripts/ci-chromium.sh" ' "$oracle")" "and so does the weekly cascade oracle"
 assert_eq "1 1" "$(awk "$checkouts_program" "$oracle")" "the cascade oracle checks the whole repository out before it calls the script"
-assert_eq "1 1" "$(awk "$steps_program" "$oracle")" "the cascade oracle disables the other sources before the Playwright install and keeps the three attempts"
-assert_eq "2" "$(grep -c 'npx playwright install' "$oracle")" "the cascade oracle has no other Playwright install"
 
 finish "ci apt ubuntu only"

@@ -50,8 +50,11 @@ assert_contains "$docs_needed" "steps.docs-marker.outputs.cache-hit != 'true'" "
 assert_contains "$docs_needed" "steps.prior-run.outputs.validated != 'true'" "a commit that already passed Validate is not tested again"
 # The backend job still runs them: each of its parts leaves out two categories only, and together the parts run every other test
 # once (tests/ops/test-ci-lanes.sh).
-assert_contains "$backend" 'filter: Category!=PostgreSql&Category!=BackupChain&' "the backend parts run every test without a database, the document tests among them"
-assert_eq "0" "$(grep -E '^ +filter: ' <<<"$backend" | grep -cv '^ *filter: Category!=PostgreSql&Category!=BackupChain&' || true)" "no backend part leaves out anything else"
+assert_contains "$backend" "ci-lanes.mjs --filter backend" "each backend part asks for its filter"
+parts="$(node "$repository_root/.github/scripts/ci-lanes.mjs" --lanes backend | jq -r '.[].filter')"
+assert_eq "4" "$(grep -c '^Category!=PostgreSql&Category!=BackupChain&' <<<"$parts")" "the backend parts run every test without a database, the document tests among them"
+assert_eq "0" "$(grep -cv '^Category!=PostgreSql&Category!=BackupChain&' <<<"$parts" || true)" "no backend part leaves out anything else"
+assert_eq "0" "$(tr '&' '\n' <<<"$parts" | grep '!~' | grep -cv 'QueueReplayTests' || true)" "and the last part leaves out only the methods the other parts name"
 # shellcheck disable=SC2016 # the literal lines of ci.yml
 assert_contains "$gate" 'key: validated-docs-${{ needs.plan.outputs.docs_hash }}' "the gate records a tree that passed"
 assert_contains "$gate" "needs.doc-tests.result == 'success' || needs.backend.result == 'success'" "the docs marker is written only after the tests passed"

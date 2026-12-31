@@ -149,9 +149,12 @@ jobs:
         if: steps.queue.outputs.mode == 'alone'
         env:
           SHA: ${{ steps.merge.outputs.sha }}
+          BRANCH_SHA: ${{ steps.request.outputs.sha }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+          SHIP_CANCEL_TOKEN: ${{ secrets.SHIP_TOKEN }}
         run: |
           set -Eeuo pipefail
-          bash .github/ship/ship-actions.sh validate-release "$SHA" || { echo "not pushed: the release failed Validate"; exit 1; }
+          bash .github/ship/ship-actions.sh validate-release "$SHA" "$BRANCH_SHA" "$BRANCH" || { echo "not pushed: the release failed Validate"; exit 1; }
 
       - name: Push main
         if: steps.request.outputs.dry_run == 'true' || steps.queue.outputs.mode == 'alone'

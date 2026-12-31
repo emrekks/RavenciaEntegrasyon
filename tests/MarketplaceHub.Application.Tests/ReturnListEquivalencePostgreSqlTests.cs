@@ -167,8 +167,16 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
     // backfill half way), and filled rows made stale behind the save hook's back must never change a page or a summary: the
     // staleness check sends the tenant back to the computation from claims and lines, and the repair pass brings the
     // columns back.
+    // Two tests share the broken states, so that Validate can run the halves side by side (.github/scripts/ci-lanes.json).
     [PostgreSqlFact]
-    public async Task Pages_and_summaries_stay_the_same_while_the_card_columns_are_unfilled_or_stale()
+    public Task Unfilled_or_stale_tab_columns_leave_pages_and_summaries_the_same() =>
+        Pages_and_summaries_stay_the_same("unfilled", "a third unfilled", "tab stale");
+
+    [PostgreSqlFact]
+    public Task Stale_split_date_or_line_columns_leave_pages_and_summaries_the_same() =>
+        Pages_and_summaries_stay_the_same("split stale", "split stale the other way", "approval date stale", "lines changed");
+
+    private async Task Pages_and_summaries_stay_the_same(params string[] broken)
     {
         var tenantId = await SeedAsync();
         try
@@ -197,7 +205,9 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
             List<ReturnListQuery> summaries = [.. Tabs.Select(tab => new ReturnListQuery(Status: tab)), new(Search: "a", Status: "APPROVED"), new(Platforms: ["TRENDYOL"], Status: "REJECTED"),
                 new(InvoiceStatus: "FATURA_KONTROLDE"), new(Search: "IŞIL", InvoiceStatus: "FATURA_BILINMIYOR", Status: "APPROVED")];
             var compared = 0;
-            foreach (var (name, breakIt) in states)
+            var chosen = states.Where(state => broken.Contains(state.Name)).ToList();
+            Assert.Equal(broken.Length, chosen.Count);
+            foreach (var (name, breakIt) in chosen)
             {
                 await breakIt();
                 Assert.False((await service.ReturnQueries.ReturnColumnStateAsync(tenantId, CancellationToken.None)).Fresh, name);

@@ -196,8 +196,17 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
     // space: the next variant's code counts) and a code of symbols only (a model of its own). Rows, order, counts and cursors
     // equal the in-memory reference byte for byte (the API's JSON, as an OWNER and as READONLY, cost and profit masked) on
     // every page of every stock × platform-state × sort combination, under status and search narrowings.
+    // Two tests share the stock filters, so that Validate can run the halves side by side (.github/scripts/ci-lanes.json); together
+    // they are every combination, and each half proves the rule's models on its own tenant.
     [PostgreSqlFact]
-    public async Task ATenantWhoseLinksDifferFromTheRule_ListsTheInMemoryReference_OnEveryFilterSortAndRole()
+    public Task AnyOrShortStock_ATenantWhoseLinksDifferFromTheRule_ListsTheInMemoryReference_OnEveryFilterSortAndRole() =>
+        ListsTheInMemoryReferenceAsync([null, "GAP"]);
+
+    [PostgreSqlFact]
+    public Task OutLowOrOkStock_ATenantWhoseLinksDifferFromTheRule_ListsTheInMemoryReference_OnEveryFilterSortAndRole() =>
+        ListsTheInMemoryReferenceAsync(["OUT", "LOW", "OK"]);
+
+    private async Task ListsTheInMemoryReferenceAsync(string?[] stocks)
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
@@ -235,7 +244,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var compared = 0;
         var counts = new HashSet<int>();
         (string? Status, string? Search, int Limit)[] narrowings = [(null, null, 1), (null, null, 2), ("ACTIVE", "Elbise", 50), (null, "ete", 1), (null, "işikli", 50), ("ARCHIVED", null, 50), (null, "Eş Zamanlı", 1)];
-        foreach (var stock in new string?[] { null, "OUT", "LOW", "GAP", "OK" })
+        foreach (var stock in stocks)
             foreach (var platform in new string?[] { null, "TRENDYOL:ACTIVE", "TRENDYOL:PARTIAL", "ALL:NOT_FOUND" })
                 foreach (var sort in new string?[] { null, "price-asc", "price-desc", "stock-asc", "stock-desc" })
                     foreach (var (status, search, limit) in narrowings)

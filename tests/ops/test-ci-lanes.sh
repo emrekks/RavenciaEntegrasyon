@@ -15,12 +15,20 @@ ci="$repository_root/.github/workflows/ci.yml"
 echo "ci lanes"
 
 if out="$(node "$lanes" --check 2>&1)"; then pass "ci.yml holds the lanes the table gives"; else fail "ci.yml lanes are stale: $out"; fi
+for lane in rest main-9 nothing; do
+  status=0; out="$(node "$lanes" --filter postgres "$lane" 2>/dev/null)" || status=$?
+  if [[ "$lane" == nothing ]]; then
+    if [[ "$status" -ne 0 && -z "$out" ]]; then pass "an unknown lane has no filter and fails"; else fail "an unknown lane answered: $out"; fi
+  else
+    assert_contains "$out" "Category=PostgreSql&PostgreSqlLane!=Load&" "the filter of $lane can be asked for"
+  fi
+done
 if out="$(node "$lanes" --verify 2>&1)"; then pass "every test of the sources runs in exactly one lane of its set"; else fail "lane partition: $out"; fi
 
 # The partition rules on made-up tables and tests (the module's own functions, nothing of the repository's table).
 synthetic="$(node --input-type=module - "$lanes" <<'EOF' 2>&1
 const { pathToFileURL } = await import('node:url')
-const { laneFilters, matches, verify, balance, matrixEntries } = await import(pathToFileURL(process.argv[2]).href)
+const { laneFilters, matches, verify, balance, matrixEntries, withEstimates, generate } = await import(pathToFileURL(process.argv[2]).href)
 const test = (className, method, category = 'PostgreSql', lane = null) => ({ className, method, fullName: `Ns.${className}.${method}`, category, lane })
 const postgres = {
   kind: 'postgres', matrixKey: 'lane', prefix: 'Category=PostgreSql&PostgreSqlLane!=Load', strategy: 'lpt',
@@ -53,12 +61,24 @@ const backend = {
 const parts = laneFilters(backend)
 lines.push(`fill=${balance(backend).find(lane => lane.name === 'one').units.join(',')}`)
 lines.push(`method=${where(backend, test('Replay', 'Long', null))}/${where(backend, test('Replay', 'Short', null))}/${where(backend, test('Replay', 'Longer', null))}`)
+const prefixed = { ...backend, strategy: 'lpt', lanes: ['one', 'two', 'three'], complement: 'three', seconds: { 'Replay.Long': 20, 'Replay.LongWithLoss': 19, 'Replay.Short': 18 } }
+lines.push(`prefix=${where(prefixed, test('Replay', 'Long', null))}/${where(prefixed, test('Replay', 'LongWithLoss', null))}/${balance(prefixed)[0].load}`)
 lines.push(`backup=${where(backend, test('Chain', 'One', 'BackupChain'))}`)
 lines.push(`parts=${parts.map(part => part.name).join(',')}`)
 const entries = matrixEntries({ ...postgres, pairs: [['a', 'b']] })
 lines.push(`pairs=${entries.map(entry => entry.name + (entry.pair ? `+${entry.pair.name}` : '')).join(',')}`)
 const refused = pairs => { try { matrixEntries({ ...postgres, pairs }); return 'no' } catch { return 'yes' } }
 lines.push(`badpairs=${refused([['a', 'none']])}/${refused([['a', 'b'], ['b', 'rest']])}/${refused([['a', 'a']])}`)
+// A set with estimateUnlisted: a class without a measured time is listed with an estimate (its methods at the measured average),
+// a Load test, a unit test and a pinned class are not.
+const spread = withEstimates({ ...postgres, estimateUnlisted: true }, [...tests, test('BrandNew', 'Two'), test('BrandNew', 'Three')])
+lines.push(`estimate=${spread.seconds.BrandNew}/${Object.keys(spread.seconds).length}`)
+const stays = (set, name) => balance(set).find(lane => lane.units.includes(name)).name
+lines.push(`stay=${['Big', 'Medium', 'Fragile', 'Small', 'Tiny'].every(name => stays(spread, name) === stays(postgres, name)) ? 'yes' : 'no'}`)
+lines.push(`spread=${where(spread, test('BrandNew', 'One'))}`)
+lines.push(`spreadclean=${verify({ sets: { postgres: { ...postgres, estimateUnlisted: true } } }, tests).length}`)
+const text = generate('# BEGIN ci-lanes postgres: x\n# END ci-lanes postgres', { sets: { postgres: { ...postgres, filterAtRun: true, pairs: [['a', 'b']] } } })
+lines.push(`atrun=${/filter/.test(text) ? 'filters' : 'names'}`)
 console.log(lines.join('\n'))
 EOF
 )" || true
@@ -72,8 +92,14 @@ assert_contains "$synthetic" "duplicate=1" "a test two lanes select is reported"
 assert_contains "$synthetic" "gap=1" "a test no lane selects is reported"
 assert_contains "$synthetic" "fill=Heavy,Replay.Long" "fill: the explicit part takes the heaviest units up to half the time"
 assert_contains "$synthetic" "method=one/two/one" "a split class runs per method (a longer name that contains a listed one goes with it)"
+assert_contains "$synthetic" "prefix=one/one/39" "two listed methods, one name the beginning of the other: one lane runs both, with the time of both"
 assert_contains "$synthetic" "backup=none" "BackupChain tests stay out of the backend parts (their own job)"
 
+assert_contains "$synthetic" "estimate=132.6/7" "a new class gets its methods at the average of the measured ones (221 s over 5 methods), nothing else is added"
+assert_not_contains "$synthetic" "spread=rest" "and goes to a lane by that time, not to the complement by default"
+assert_contains "$synthetic" "stay=yes" "while every measured class keeps its lane, however long the new one is"
+assert_contains "$synthetic" "spreadclean=0" "with estimates nothing is left out or run twice either"
+assert_contains "$synthetic" "atrun=names" "filterAtRun: ci.yml holds the lane names only"
 assert_contains "$synthetic" "pairs=solo,load,a+b,rest" "a pair is one job that runs both lanes, the others stay alone"
 assert_contains "$synthetic" "badpairs=yes/yes/yes" "a pair with an unknown lane or a lane named twice is refused"
 
@@ -92,16 +118,20 @@ postgres="$(job_text backend-postgres)"
 assert_contains "$backend" "# BEGIN ci-lanes backend:" "the backend parts are generated"
 assert_contains "$backend" "fail-fast: false" "a red part does not cancel the other"
 # shellcheck disable=SC2016 # the literal text of ci.yml
-assert_contains "$backend" '--filter "$TEST_FILTER"' "each part runs its own filter"
+assert_contains "$backend" 'part_filter="$(node .github/scripts/ci-lanes.mjs --filter backend "$PART")"' "each part asks for its own filter"
+# shellcheck disable=SC2016
+assert_contains "$backend" '[[ -n "$part_filter" && -n "$pair_filter" ]] ||' "and an empty filter, which would run every test, stops the job"
 assert_contains "$backend" "name: backend-trx-" "each part keeps its TRX for the next rebalance"
 assert_eq "2" "$(grep -c "if: matrix.part == 'unit-1'" <<<"$backend")" "the EF model check and the package audit run once"
-assert_eq "2" "$(grep -cE '^ +- part: ' <<<"$backend")" "two backend parts"
+assert_eq "4" "$(grep -cE '^ +(- part|pair): (unit|\$)' <<<"$backend")" "four backend parts in two jobs"
 assert_contains "$postgres" "# BEGIN ci-lanes postgres:" "the PostgreSQL lanes are generated"
 assert_contains "$postgres" "name: pg-lane-trx-" "each lane keeps its TRX for the next rebalance"
-assert_eq "28" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "twenty-eight PostgreSQL lanes (main-1, load and twenty-six balanced)"
-assert_eq "15" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in fifteen jobs, two lanes to a job but for the two that are one long test each"
+# shellcheck disable=SC2016
+assert_contains "$postgres" '[[ -n "$TEST_FILTER" && ( -z "$PAIR" || -n "$PAIR_FILTER" ) ]] ||' "an empty filter stops the job"
+assert_eq "38" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "thirty-eight PostgreSQL lanes (main-1, load, load-2 and thirty-five balanced)"
+assert_eq "19" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in nineteen jobs, two lanes to a job"
 # The PostgreSQL lanes run one class at a time, so their expected seconds are wall time (the backend parts sum test durations
 # that run four at a time, so their numbers are not).
 budget="$(node "$lanes" | awk '/^[a-z]+:$/ { set = $1 } set == "postgres:" && $2 ~ /^[0-9]+$/ && $3 == "s" && $2 > max { max = $2 } END { print max + 0 }')"
-if ((budget > 0 && budget <= 200)); then pass "no balanced lane expects more than 200 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 200 s, about 5 min a job)"; fi
+if ((budget > 0 && budget <= 160)); then pass "no balanced lane expects more than 160 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 160 s): add a lane or measure again"; fi
 finish "test-ci-lanes"

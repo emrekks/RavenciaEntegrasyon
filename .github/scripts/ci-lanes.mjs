@@ -5,6 +5,11 @@
 //   node .github/scripts/ci-lanes.mjs --write            write the blocks into ci.yml
 //   node .github/scripts/ci-lanes.mjs --check            exit 1 when ci.yml is not what the table gives
 //   node .github/scripts/ci-lanes.mjs --verify           every test method of the test project runs in exactly one lane/part
+//   node .github/scripts/ci-lanes.mjs --filter <postgres|backend> <lane>
+//                                                        the dotnet test filter of one lane; a set with filterAtRun has only
+//                                                        lane names in ci.yml and each job asks for its filter here
+//   node .github/scripts/ci-lanes.mjs --lanes <postgres|backend>
+//                                                        every lane of the set with its filter, as JSON
 //   node .github/scripts/ci-lanes.mjs --measure <postgres|backend> <dir>...
 //                                                        new seconds from the TRX files under <dir> (Validate keeps them as
 //                                                        artifacts pg-lane-trx-<lane> and backend-trx-<part>); the largest
@@ -14,7 +19,9 @@
 //                                                        prints it, so --measure also reads job logs (*.log) with that line
 // Each set is a partition by construction: the explicit lanes name their units (FullyQualifiedName~.<Class>. or, for a class
 // listed in splitClasses, ~.<Class>.<Method>) and one complement lane runs everything the others do not name (the same terms
-// with !~), so a new class lands in the complement and nothing can be left out or run twice. --verify proves it on the
+// with !~), so nothing can be left out or run twice. A PostgreSQL class the table does not know yet gets an estimated time (its
+// methods at the average of the measured ones) and is spread over the lanes like the others (withEstimates): the complement alone
+// took every new class before and grew from 4 to 10 minutes in five days (26-31 Dec 2026). --verify proves it on the
 // sources (tests/ops/test-ci-lanes.sh); PostgreSqlLaneSplitArchitectureTests proves the PostgreSQL lanes again per method
 // with reflection in the backend job.
 // "pairs" (postgres): lanes of one runner job that run side by side, each on its own PostgreSQL. The tests of a lane run one
@@ -39,6 +46,17 @@ const notTerm = unit => `FullyQualifiedName!~.${unit}${unit.includes('.') ? '' :
 const secondsLine = 'ci-lanes seconds '
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
+// A method whose name begins with another listed method's name is selected by that one's term as well (~ is "contains"): both go
+// together, as the shorter name with the time of both.
+function byPrefix(seconds) {
+  const names = Object.keys(seconds), out = { ...seconds }
+  for (const name of names.filter(candidate => candidate.includes('.')).sort((a, b) => b.length - a.length)) {
+    const shorter = names.filter(other => other !== name && other.includes('.') && name.startsWith(other)).sort((a, b) => b.length - a.length)[0]
+    if (shorter) { out[shorter] += out[name]; delete out[name] }
+  }
+  return out
+}
+
 // strategy "lpt" (longest processing time first): heaviest unit first, each to the lane with the least expected time so far;
 // the complement starts with its reserve (room for classes without a measured time). strategy "fill": the explicit lanes take
 // the heaviest units, in turn, up to an equal share of the total; from the first unit that no longer fits the complement
@@ -47,8 +65,11 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 export function balance(set) {
   const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? (set.complementReserveSeconds ?? 0) + (set.unlistedSeconds ?? 0) : 0, units: [] }))
   const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
-  const units = Object.entries(set.seconds).filter(([name]) => !pinned.has(name))
-    .sort((a, b) => b[1] - a[1] || byName(a[0], b[0]))
+  // Classes with an estimate only come last: the measured ones keep their lanes, so a new class never changes which old ones share a
+  // database (a test that counts another class's rows would then fail in a commit that did not touch it).
+  const estimated = new Set(set.estimated ?? [])
+  const units = Object.entries(byPrefix(set.seconds)).filter(([name]) => !pinned.has(name))
+    .sort((a, b) => estimated.has(a[0]) - estimated.has(b[0]) || b[1] - a[1] || byName(a[0], b[0]))
   const overhead = set.perUnitSeconds ?? 0
   if ((set.strategy ?? 'lpt') === 'fill') {
     const share = units.reduce((sum, [, seconds]) => sum + seconds + overhead, 0) / lanes.length
@@ -78,6 +99,30 @@ export function balance(set) {
   }
   for (const lane of lanes) lane.units.sort(byName)
   return lanes
+}
+
+// A set with estimateUnlisted: its classes without a measured time join the table with an estimate, so they are balanced from the
+// first commit that holds them. Everything is read from the checkout, so every job of a run sees the same lanes.
+export function withEstimates(set, tests = scanTests()) {
+  if (!set.estimateUnlisted) return set
+  const split = new Set(set.splitClasses ?? [])
+  const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
+  const methods = new Map()
+  for (const test of tests) {
+    if ((set.kind === 'postgres') !== (test.category === 'PostgreSql') || test.lane || test.category === 'BackupChain') continue
+    if (!split.has(test.className) && !pinned.has(test.className)) methods.set(test.className, (methods.get(test.className) ?? 0) + 1)
+  }
+  let seconds = 0, count = 0
+  for (const [name, own] of methods) if (set.seconds[name] !== undefined) { seconds += set.seconds[name]; count += own }
+  const perMethod = count ? seconds / count : 1
+  const added = [...methods].filter(([name]) => set.seconds[name] === undefined).map(([name, own]) => [name, Math.round(own * perMethod * 10) / 10])
+  return added.length ? { ...set, seconds: { ...set.seconds, ...Object.fromEntries(added) }, estimated: added.map(([name]) => name) } : set
+}
+
+const setOf = (kind, table = readTable()) => {
+  const set = Object.values(table.sets).find(candidate => candidate.kind === kind)
+  if (!set) throw new Error(`no set of kind ${kind}`)
+  return set
 }
 
 // The lane/filter pairs of one set, fixed lanes first, in the order of the table.
@@ -117,8 +162,10 @@ function block(key, set, indent) {
   const pad = ' '.repeat(indent)
   const lines = [`${pad}# BEGIN ci-lanes ${key}: generated by .github/scripts/ci-lanes.mjs from .github/scripts/ci-lanes.json, do not edit`, `${pad}include:`]
   for (const lane of matrixEntries(set)) {
-    lines.push(`${pad}  - ${set.matrixKey}: ${lane.name}`, `${pad}    filter: ${lane.filter}`)
-    if (lane.pair) lines.push(`${pad}    pair: ${lane.pair.name}`, `${pad}    pair_filter: ${lane.pair.filter}`)
+    lines.push(`${pad}  - ${set.matrixKey}: ${lane.name}`)
+    if (!set.filterAtRun) lines.push(`${pad}    filter: ${lane.filter}`)
+    if (lane.pair) lines.push(`${pad}    pair: ${lane.pair.name}`)
+    if (lane.pair && !set.filterAtRun) lines.push(`${pad}    pair_filter: ${lane.pair.filter}`)
   }
   lines.push(`${pad}# END ci-lanes ${key}`)
   return lines
@@ -223,7 +270,7 @@ export function scanTests(dir = testsDir) {
 export function verify(table = readTable(), tests = scanTests()) {
   const problems = []
   for (const [key, set] of Object.entries(table.sets)) {
-    const lanes = laneFilters(set)
+    const lanes = laneFilters(withEstimates(set, tests))
     const own = tests.filter(test => (set.kind === 'postgres') === (test.category === 'PostgreSql') && test.category !== 'BackupChain')
     if (own.length < (set.minimumTests ?? 1)) problems.push(`${key}: only ${own.length} tests found in the sources (is the scan broken?)`)
     const unnamed = own.filter(test => !test.method).length
@@ -292,19 +339,21 @@ function readSeconds(set, dirs) {
 // (classes in parallel): the sum of the class's test durations. A class in splitClasses is measured per method. The largest
 // value over the runs given counts; a unit with no result keeps its old value; units without a test are dropped. With
 // splitMinimumSeconds the quicker methods of a split class are not listed: the complement runs them, and their sum goes to
-// unlistedSeconds, which counts as its load. The TRX of
+// unlistedSeconds, which counts as its load. splitClassesOnly (backend): classes run side by side there, so only a class whose
+// methods run one after another for minutes decides how long a part takes; the table lists nothing else. The TRX of
 // a fixed lane (main-1.trx, load.trx) is left out: fixed lanes are not balanced.
 export function measure(kind, dirs, table = readTable()) {
-  const set = Object.values(table.sets).find(candidate => candidate.kind === kind)
-  if (!set) throw new Error(`no set of kind ${kind}`)
+  const set = setOf(kind, table)
   const { measured, read } = readSeconds(set, dirs)
   if (!read) throw new Error('no .trx file and no log with measured seconds found')
   const split = new Set(set.splitClasses ?? [])
-  const known = new Set(scanTests().flatMap(test => [test.className, `${test.className}.${test.method}`]))
+  // Only the set's own tests: a job log of the other set under the same folder adds nothing.
+  const known = new Set(scanTests().filter(test => (kind === 'postgres') === (test.category === 'PostgreSql') && test.category !== 'BackupChain').flatMap(test => [test.className, `${test.className}.${test.method}`]))
   const next = {}
   for (const unit of [...new Set([...Object.keys(set.seconds), ...measured.keys()])].sort(byName)) {
     if (!known.has(unit) || (split.has(unit.split('.')[0]) !== unit.includes('.'))) continue
     const seconds = measured.get(unit) ?? set.seconds[unit]
+    if (set.splitClassesOnly && !unit.includes('.')) continue
     if (seconds !== undefined) next[unit] = Math.max(0.1, Math.round(seconds * 10) / 10)
   }
   if (set.splitMinimumSeconds) {
@@ -333,19 +382,26 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const problem of problems.slice(0, 40)) console.error(problem)
     if (problems.length) process.exit(1)
     console.log('every test runs in exactly one lane of its set')
+  } else if (mode === '--filter') {
+    const [kind, name] = rest
+    const lane = laneFilters(withEstimates(setOf(kind))).find(candidate => candidate.name === name)
+    if (!lane) throw new Error(`no lane ${name} in the ${kind} set`)
+    console.log(lane.filter)
+  } else if (mode === '--lanes') {
+    console.log(JSON.stringify(laneFilters(withEstimates(setOf(rest[0]))).map(({ name, filter }) => ({ name, filter }))))
   } else if (mode === '--measure') {
     const [kind, ...dirs] = rest
     const table = measure(kind, dirs)
     fs.writeFileSync(tablePath, `${JSON.stringify(table, null, 2)}\n`)
-    console.log(`.github/scripts/ci-lanes.json: ${kind} seconds updated; run --write next`)
+    console.log(`.github/scripts/ci-lanes.json: ${kind} seconds updated (--write only when the lanes themselves change)`)
   } else if (mode === '--seconds') {
     const [kind, ...dirs] = rest
-    const { measured } = readSeconds(Object.values(readTable().sets).find(set => set.kind === kind), dirs)
+    const { measured } = readSeconds(setOf(kind), dirs)
     console.log(secondsLine + JSON.stringify(Object.fromEntries([...measured].map(([unit, seconds]) => [unit, Math.round(seconds * 10) / 10]))))
   } else if (!mode) {
     for (const [key, set] of Object.entries(readTable().sets)) {
       console.log(`${key}:`)
-      for (const lane of laneFilters(set)) console.log(`  ${lane.name.padEnd(8)} ${lane.seconds === null ? 'fixed' : `${lane.seconds} s`}`)
+      for (const lane of laneFilters(withEstimates(set))) console.log(`  ${lane.name.padEnd(8)} ${lane.seconds === null ? 'fixed' : `${lane.seconds} s`}`)
     }
   } else {
     console.error(`unknown mode ${mode}`)
