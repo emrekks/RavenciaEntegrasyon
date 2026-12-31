@@ -42,13 +42,14 @@ shared_files=(
   src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs
 )
 
-# The deployment files C# tests outside doc-tests read. Not backend inputs of release-scope.sh: that list also decides whether a
+# The deployment files, and the live check query, that C# tests outside doc-tests read. Not backend inputs of release-scope.sh: that list also decides whether a
 # release is web-only, and the app image is not built from them (tests/ops/test-ci-validate-scope.sh keeps the list complete).
 backend_test_files=(
   deploy/compose
   deploy/backup/restore-drill.sh
   deploy/scripts/initialize-deployment.sh
   deploy/scripts/install-readonly-db-role.sh
+  .github/live-checks/low-stock.sql
 )
 
 # The second half of the validated-* marker keys at <rev> (HEAD by default): the files a side's tests read outside its inputs in
