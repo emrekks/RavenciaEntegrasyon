@@ -467,7 +467,7 @@ statements 141 sha 65E652A185B8433E
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 144 sha EE7A4C872C0D0B4D
+statements 152 sha D79D8BBF8EF920A6
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

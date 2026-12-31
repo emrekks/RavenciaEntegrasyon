@@ -102,7 +102,7 @@ internal sealed partial class CatalogImportService
         if (conflict is DbUpdateConcurrencyException versionConflict)
             logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} hit a version conflict; retrying it once. Conflicting rows: {ConflictingRows}", modelKey, importJobId, ConcurrencyConflictRows(versionConflict));
         else
-            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} met another save of the model (deadlock); retrying it (attempt {Attempt})", modelKey, importJobId, modelAttempt);
+            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} met another save of the model (a deadlock, or its offer opened meanwhile); retrying it (attempt {Attempt})", modelKey, importJobId, modelAttempt);
         db.ChangeTracker.Clear();
         categoryContexts.Clear();
         sync.ImportedAttributeLibrary.Clear();

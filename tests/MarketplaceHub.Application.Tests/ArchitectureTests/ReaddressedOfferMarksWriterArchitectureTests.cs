@@ -13,12 +13,12 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
 {
     private const string Persistence = "src/MarketplaceHub.Infrastructure/Persistence/";
     private const string Context = Persistence + "AppDbContext.cs";
-    private const string ModelSave = Persistence + "JobProcessing/CatalogImportService.ProductImport.cs";
+    private const string ModelSave = Persistence + "JobProcessing/CatalogImportService.ProductImportMapping.cs";
 
     // Writer → the files whose save settles what it wrote (the save that follows the write in the same unit of work).
     private static readonly Dictionary<string, string[]> Writers = new(StringComparer.Ordinal)
     {
-        // PTT AVM's model mapping (PttAvmProductMapping.ApplyAsync, Refresh) re-keys and removes links: the model's save (SaveImportedModel) settles them.
+        // PTT AVM's model mapping (PttAvmProductMapping.ApplyAsync, Refresh) re-keys and removes links: the model's save (SaveModelLinksAsync) settles them.
         [Persistence + "JobProcessing/PttAvmProductMapping.cs"] = [ModelSave],
         // The variant upsert moves a link to its variant and gives a "listing:" placeholder the read id (no re-address): the model's save.
         [Persistence + "JobProcessing/CatalogImportService.ProductImportVariants.cs"] = [ModelSave],

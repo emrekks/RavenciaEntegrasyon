@@ -90,7 +90,7 @@ statements 130 sha D0BC77CD8B3AD77A
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 109 sha 0942C0FF89409F7D
+statements 121 sha 9CC6D3B5E803085F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

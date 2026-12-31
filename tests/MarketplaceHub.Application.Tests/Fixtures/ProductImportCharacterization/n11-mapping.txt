@@ -2,7 +2,7 @@
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 137 sha 9749531B45634E1A
+statements 139 sha 211A133EA295C7B3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -22,13 +22,13 @@ statements 137 sha 9749531B45634E1A
 "integration"."sync_cursors" rows 1 sha 570D8D2D8FF02285
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
-"ops"."operational_issues" rows 4 sha 2328B93B10DA0D34
+"ops"."operational_issues" rows 4 sha B722D66A669E3A59
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 119 sha 458D3D5E0CD79234
+statements 121 sha 7D5D6CC9E4EC300D
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -48,7 +48,7 @@ statements 119 sha 458D3D5E0CD79234
 "integration"."sync_cursors" rows 1 sha 48830D4F11398589
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
-"ops"."operational_issues" rows 4 sha 73E2338E3F5593D0
+"ops"."operational_issues" rows 4 sha BBA0F3A6B18978E8
 
 ## 03 a linked variant whose code moved
 payload {"mappingOnly":true}
@@ -74,7 +74,7 @@ statements 69 sha C4A9E3EE74B29679
 "integration"."sync_cursors" rows 1 sha 41BF784E2C160F61
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
-"ops"."operational_issues" rows 5 sha D5D09C1376A1BC93
+"ops"."operational_issues" rows 5 sha 9C43004C49964A30
 
 ## 04 a second listing naming a linked variant
 payload {"mappingOnly":true}
@@ -100,5 +100,5 @@ statements 63 sha 81C04F2FA9C9BC69
 "integration"."sync_cursors" rows 1 sha 0D02BCAD0CBE3035
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
-"ops"."operational_issues" rows 6 sha 8ECA5C0987AB8B28
+"ops"."operational_issues" rows 6 sha 8549D3E7DFA3EFF2
 

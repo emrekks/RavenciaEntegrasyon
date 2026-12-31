@@ -554,6 +554,50 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
         Assert.NotNull(issue.ResolvedAt);
     }
 
+    // 31 Dec 2026: N11 and Pazarama keep a model as one group with every colour, the panel one card per colour. The colour cards of one model
+    // are its normal shape: every variant is linked, no product link is made, no warning is written and an older one closes. Cards of
+    // two models still put the group up for review.
+    [PostgreSqlTheory]
+    [InlineData(true, IssueStatus.Resolved)]
+    [InlineData(false, IssueStatus.Open)]
+    public async Task AGroupOnTheColourCardsOfOneModelIsNoDoubt_CardsOfTwoModelsAre(bool oneModel, IssueStatus expected)
+    {
+        Seed seed;
+        ProductVariant red, blue;
+        string key;
+        await using (var setup = fixture.CreateContext())
+        {
+            seed = await SeedAsync(setup);
+            red = AddCard(setup, seed, "CCR").M;
+            blue = AddCard(setup, seed, "CCB").M;
+            red.Sku = red.SkuNormalized = "CC-1";
+            blue.Sku = blue.SkuNormalized = "CC-2";
+            foreach (var variant in setup.ChangeTracker.Entries<ProductVariant>().Select(x => x.Entity).ToList())
+                variant.ModelCode = oneModel || variant.ProductId == red.ProductId ? "CC-MODEL" : "CC-OTHER";
+            key = $"product-mapping-unmatched:{seed.N11.Id}:main:CC";
+            setup.OperationalIssues.Add(Issue(seed, key, "PRODUCT_MAPPING_UNMATCHED"));
+            await setup.SaveChangesAsync();
+        }
+        var snapshot = new RemoteCatalogProduct("main:CC", "CC", "Model", "", null, null, null, null, [],
+            [
+                new RemoteCatalogVariant("CC-1", "CC-1", null, "CC", new Dictionary<string, string>(), false, 500m, null, 10m, 1m, "TRY", "{}"),
+                new RemoteCatalogVariant("CC-2", "CC-2", null, "CC", new Dictionary<string, string>(), false, 500m, null, 10m, 1m, "TRY", "{}")
+            ], "{}");
+        await using (var db = fixture.CreateContext())
+        {
+            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var map = typeof(CatalogImportService).GetMethod("MapExistingCatalogProduct", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Assert.True(await (Task<bool>)map.Invoke(processor.CatalogImport, [seed.Tenant.Id, seed.N11.Id, snapshot, false, CancellationToken.None, true, true, false, null, "N11", false])!);
+            await db.SaveChangesAsync();
+        }
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(expected, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "PRODUCT_MAPPING_UNMATCHED")).Status);
+        var links = await check.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.ConnectionId == seed.N11.Id).ToDictionaryAsync(x => x.ExternalId, x => x.VariantId);
+        Assert.Equal((red.Id, blue.Id), (links["CC-1"], links["CC-2"]));
+        Assert.False(await check.MarketplaceProductLinks.AsNoTracking().AnyAsync(x => x.TenantId == seed.Tenant.Id && x.ConnectionId == seed.N11.Id));
+    }
+
     // An issue the pass resolved by mistake is not stuck: its own writer opens the same record again under the same key,
     // with its own summary, and the next pass leaves it open while the guard holds again.
     [PostgreSqlFact]

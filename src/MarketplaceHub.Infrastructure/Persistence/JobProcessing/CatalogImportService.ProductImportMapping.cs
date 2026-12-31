@@ -172,13 +172,32 @@ internal sealed partial class CatalogImportService
         return resolved;
     }
 
+    // The links a run made, saved: a mapping's together with the offers they still need (MappedVariantOffers).
+    private Task SaveImportedLinksAsync(ProductSync sync, List<RemoteCatalogProduct> snapshotGroups, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, platform) = (sync.TenantId, sync.ConnectionId, sync.Connection.PlatformCode);
+        var onlyAdded = run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock;
+        Task SaveLinks() => SaveModelLinksAsync(tenantId, connectionId, platform, sync.IsPttAvm, snapshotGroups, onlyAdded, cancellationToken);
+        return sync.MappingOnly ? MappedVariantOffers.SaveAsync(db, tenantId, connectionId, platform, run.LinkedNow, SaveLinks, timeProvider, cancellationToken) : SaveLinks();
+    }
+
+    internal async Task SaveModelLinksAsync(Guid tenantId, Guid connectionId, string platform, bool isPttAvm, List<RemoteCatalogProduct> snapshotGroups, bool onlyAdded, CancellationToken cancellationToken)
+    {
+        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: onlyAdded);
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        // Model Kaydı Faz 2: each model's listing on this marketplace from the links just saved (MarketplaceModelLinks.ModelListings).
+        await MarketplaceModelLinks.RecordAsync(db, tenantId, connectionId, MarketplaceModelLinks.ModelListings(platform, snapshotGroups), timeProvider.GetUtcNow(), cancellationToken);
+    }
+
     // The panel product follows the variants the remote ones resolved to, never the first candidate a query
-    // returned. Variants that land on several panel products (a model kept as one card per colour) decide none:
-    // the product link is not made and the product is put up for review.
+    // returned. Variants that land on several panel products decide none: the product link is not made and the product
+    // is put up for review, unless those products are the colour cards of one model.
     // Shopify (preferBarcode) keeps a model as one product with every colour while the panel keeps one card per
     // colour: that is its normal shape, not a doubt. Its variants are paired by barcode or stock code, one panel
     // variant each, so they are linked one by one without a product link and nothing is put up for review
-    // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked).
+    // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked). N11 and Pazarama group
+    // the colours of a model the same way (31 Dec 2026: every variant of a new store's 32 such groups was linked, 32 warnings stayed).
     private async Task<(MappingFlow Flow, Guid? ProductId, bool LinkProduct)> ChooseMappedProductAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, string externalProductId,
         string[] externalVariantIds, MarketplaceProductLink? link, List<ResolvedRemoteVariant> resolved, HashSet<Guid> claimedVariantIds, bool preferBarcode, bool crossMatchCodes,
         CancellationToken cancellationToken)
@@ -186,7 +205,7 @@ internal sealed partial class CatalogImportService
         var linkProduct = true;
         Guid? productId = link?.ProductId;
         // The "several cards" warning below is keyed by the listing. It is raised only while the listing has no product link
-        // and its variants land on more than one panel product; once either no longer holds, this same check resolves it
+        // and its variants land on panel products of more than one model; once either no longer holds, this same check resolves it
         // (Y5 review, 23 Nov 2026). A listing whose id is also one of its variant ids shares the key with a variant warning
         // and is left alone, as is every marketplace but Shopify, N11 and Pazarama: Hepsiburada's import writes its own
         // "not in the panel" warning under the same listing key, judged by another check.
@@ -204,15 +223,16 @@ internal sealed partial class CatalogImportService
             if (resolvedProductIds.Count <= 1 && cardsKeyIsListing) await ResolveOpenListingIssue(tenantId, connectionId, cardsKey, cancellationToken);
             // Only the colour cards of one model (one linked model, or one brand and model code) make that normal shape;
             // cards of different models fall to the conflict handling below (audit 14 Nov 2026).
-            if (resolvedProductIds.Count > 1 && preferBarcode && await ProductModelLinks.OneModelAsync(db, tenantId, resolvedProductIds, cancellationToken))
+            if (resolvedProductIds.Count > 1 && (preferBarcode || crossMatchCodes) && await ProductModelLinks.OneModelAsync(db, tenantId, resolvedProductIds, cancellationToken))
             {
-                await ResolveIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", cancellationToken);
+                if (preferBarcode) await ResolveIssue(tenantId, cardsKey, cancellationToken);
+                else if (cardsKeyIsListing) await ResolveOpenListingIssue(tenantId, connectionId, cardsKey, cancellationToken);
                 linkProduct = false;
             }
             else if (resolvedProductIds.Count > 1)
             {
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin ({snapshot.Title}).", 1000), cancellationToken);
+                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin ({snapshot.Title}).", 1000), cancellationToken);
                 if (!crossMatchCodes) return (MappingFlow.Conflict, productId, linkProduct);
                 linkProduct = false;
             }
@@ -282,6 +302,7 @@ internal sealed partial class CatalogImportService
             claimedVariantIds.Add(candidate.Id);
             matchedVariantCount++;
             run.Match?.Linked.Add(candidate.Id);
+            run.LinkedNow.Add(candidate.Id);
             run.MappedCount++;
             run.InsertedCount++;
             if (seedOffers) await SeedChannelOfferAsync(tenantId, connectionId, candidate.Id, remote, inventoryPolicy, now, cancellationToken, seedSource);
