@@ -68,17 +68,12 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             var there = await db.ChannelOffers.SingleAsync(x => x.TenantId == seed.Tenant.Id);
             (there.LastPriceHash, there.LastStockProjectionVersion) = (PriceInventoryComposer.CurrentPriceHash(platformCode, there), 5);
             foreach (var policy in await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync()) policy.Enabled = writesOn;
+            // Its stock last moved before it was linked.
+            await MoveStockAsync(db, seed, seed.Priced, DateTimeOffset.UtcNow.AddHours(-1));
             await db.SaveChangesAsync();
         }
-        async Task PassAsync()
-        {
-            await using var db = fixture.CreateContext();
-            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOn(), fixture.TimeProvider);
-            var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, MarketplaceJobTypes.StockReconciliation, "{}", "missing-offers", CancellationToken.None);
-            Assert.True(result.Succeeded, result.ErrorSummary);
-        }
-        await PassAsync();
-        await PassAsync();
+        await CatchUpAsync(seed);
+        await CatchUpAsync(seed);
 
         await using var read = fixture.CreateContext();
         var offers = await read.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
@@ -89,6 +84,46 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         if (!writesOn) return;
         var opened = offers.Single(x => x.VariantId == seed.Priced.Id);
         Assert.Equal((true, 200m, PriceInventoryComposer.CurrentPriceHash(platformCode, opened), 5L, null), (opened.FollowsPanelPrice, opened.SalePrice, opened.LastPriceHash, opened.LastStockProjectionVersion, opened.LastSentCode));
+    }
+
+    // A piece sold after the variant was linked and before its offer was there: the marketplace still shows the stock from before the sale.
+    [PostgreSqlFact]
+    public async Task TheCatchUpPass_SendsTheStockThatMovedSinceTheVariantWasLinked()
+    {
+        var seed = await SeedAsync("HEPSIBURADA");
+        await using (var db = fixture.CreateContext())
+        {
+            var there = await db.ChannelOffers.SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            (there.LastPriceHash, there.LastStockProjectionVersion) = (PriceInventoryComposer.CurrentPriceHash("HEPSIBURADA", there), 5);
+            foreach (var policy in await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync()) policy.Enabled = true;
+            await MoveStockAsync(db, seed, seed.Priced, DateTimeOffset.UtcNow.AddMinutes(1));
+            // Hepsiburada is written to by its own code only.
+            (await db.MarketplaceVariantLinks.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.VariantId == seed.Priced.Id)).ExternalId = "HBCV0000ABC123";
+            await db.SaveChangesAsync();
+        }
+        await CatchUpAsync(seed);
+
+        await using var read = fixture.CreateContext();
+        Assert.Null((await read.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.VariantId == seed.Priced.Id)).LastStockProjectionVersion);
+        Assert.Single(await read.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync());
+        var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { Automatic = true }, CancellationToken.None);
+        Assert.True(build.Succeeded, build.Error?.Message);
+        var line = Assert.Single(build.Value!.Lines);
+        Assert.Equal((seed.Priced.Id, 6m, 200m), (line.VariantId, line.Quantity, line.SalePrice));
+    }
+
+    private async Task CatchUpAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOn(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, MarketplaceJobTypes.StockReconciliation, "{}", "missing-offers", CancellationToken.None);
+        Assert.True(result.Succeeded, result.ErrorSummary);
+    }
+
+    private static async Task MoveStockAsync(AppDbContext db, Seed seed, ProductVariant variant, DateTimeOffset at)
+    {
+        var item = await db.InventoryItems.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.VariantId == variant.Id);
+        db.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, InventoryItemId = item.Id, MovementType = "ORDER_RECEIVED", QuantityDelta = -1m, SourceType = "ORDER", SourceId = "order", SourceEventId = "order", IdempotencyKey = $"moved-{Guid.NewGuid():N}", OccurredAt = at, RecordedAt = at, CorrelationId = "moved" });
     }
 
     [PostgreSqlFact]

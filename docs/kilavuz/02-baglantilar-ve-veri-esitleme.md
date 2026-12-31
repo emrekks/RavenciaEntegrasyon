@@ -547,7 +547,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   bağlantının otomatik fiyat/stok yazması açıksa, o çalışmada bağladığı bedenlerin teklifini açar; yazma kapalıysa teklifler açılışta
   açılır (`MappedVariantOffers.cs`). Yazması açık bağlantıda geriye kalan teklifsiz bedeni (kuraldan önce bağlanmış, fiyatı ya da KDV'si sonradan
   girilmiş) bağlantının **Stok ve Fiyat Kontrolü** her turunun başında kendisi tamamlar, kimsenin düğmeye basması gerekmez (sahip kararı, 31 Ara
-  2026; `PanelPriceOffers.cs` › `OpenMissingAsync`); bu teklifler de "gönderilmiş" sayılır. Yazması kapalı bağlantıda tur teklif açmaz. Bağını
+  2026; `PanelPriceOffers.cs` › `OpenMissingAsync`); bu teklifler de "gönderilmiş" sayılır. Tek istisna: beden
+  bağlandıktan sonra panel stoğu değişmişse (satış, sayım) o beden bekliyor açılır ve aynı turda gider, pazaryeri satılmış ürünü satmasın. Yazması kapalı bağlantıda tur teklif açmaz. Bağını
   kopardığın bedene teklif açılmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
