@@ -19,7 +19,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode))
             .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName)
-            .Select(x => new { x.Id, x.PlatformCode, x.DisplayName, x.Status, x.SettingsJson, x.Environment })
+            .Select(x => new { x.Id, x.PlatformCode, x.DisplayName, x.Status, x.SettingsJson, x.Environment, x.FirstSendState })
             .ToListAsync(cancellationToken);
         var ids = connections.Select(x => x.Id).ToArray();
         var policies = await db.ConnectionSyncPolicies.AsNoTracking()
@@ -122,7 +122,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 Math.Max(0, failedTotals.Where(x => x.ConnectionId == connection.Id && !x.Review).Sum(x => x.Count) - failures.Count(x => x.Status != JobStatus.ManualReview)),
                 Math.Max(0, brokenTotals.GetValueOrDefault(connection.Id) - linkHealth.Where(x => x.ConnectionId == connection.Id).Sum(x => x.Count)),
                 Math.Max(0, failedTotals.Where(x => x.ConnectionId == connection.Id && x.Review).Sum(x => x.Count) - failures.Count(x => x.Status == JobStatus.ManualReview)),
-                unlinkedTotals.GetValueOrDefault(connection.Id));
+                unlinkedTotals.GetValueOrDefault(connection.Id),
+                FirstSendWaits: connection.Status == ConnectionStatus.Active && FirstSendStates.Waits(connection.FirstSendState));
         }).ToList();
         return new PriceStockMonitorView(now, rows);
     }

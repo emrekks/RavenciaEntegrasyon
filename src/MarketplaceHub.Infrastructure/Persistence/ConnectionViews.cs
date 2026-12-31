@@ -84,6 +84,8 @@ internal sealed class ConnectionViews(AppDbContext db, CursorCodec cursors, Time
             OpensItself: x.OpeningState is not null && x.Status is (ConnectionStatus.Draft or ConnectionStatus.Verified),
             StoreIdEditable: x.OpeningState == ConnectionOpeningStates.New && x.Status == ConnectionStatus.Draft,
             FirstSendState: FirstSendStates.Waits(x.FirstSendState) && x.Status == ConnectionStatus.Active ? x.FirstSendState : null,
-            FirstSendAt: x.FirstSendState == FirstSendStates.Scheduled && x.Status == ConnectionStatus.Active ? x.FirstSendAt : null);
+            FirstSendAt: x.FirstSendState == FirstSendStates.Scheduled && x.Status == ConnectionStatus.Active ? x.FirstSendAt : null,
+            Check: x is { OpeningState: not null, Status: ConnectionStatus.Draft, LastErrorCode: { } code }
+                ? new(false, code, null, ConnectionCheckFields.For(x.PlatformCode, code, x.LastErrorClass), ConnectionRetestPolicy.RetriesItself(code, x.LastErrorClass)) : null);
     }
 }

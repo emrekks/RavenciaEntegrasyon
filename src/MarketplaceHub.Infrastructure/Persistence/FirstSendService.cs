@@ -215,7 +215,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
             $"{connection.DisplayName}: ilk gönderim başlıyor ({at})",
             $"Siparişler ve ürünler okundu. {changes.Price} ürünün fiyatı, {changes.Stock} ürünün stoğu panele göre değişecek"
                 + $"{(changes.SoldOut > 0 ? $"; {changes.SoldOut} üründe tükenen beden olacak" : "")}. Listeye bakıp hemen başlatabilir ya da kapatabilirsiniz.",
-            $"/integrations?baglanti={connection.Id}", "Listeye Bak", connection.PlatformCode, connection.DisplayName, At: now), ServerNotices.Repeat.Keep, cancellationToken);
+            $"/integrations?baglanti={connection.Id}&sekme=yaz", "Listeye Bak", connection.PlatformCode, connection.DisplayName, At: now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     private static ServiceResult<FirstSendView> NotFound() => ServiceResult<FirstSendView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);

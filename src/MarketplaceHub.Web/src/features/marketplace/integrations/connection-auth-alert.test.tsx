@@ -1,9 +1,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { activationErrorMessage, ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthProblem, connectionProblem, reactivationNeedsTest } from './connection-auth-alert'
+import { ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthProblem, connectionProblem } from './connection-auth-alert'
 
-const base = { status: 'ACTIVE', lastErrorCode: null as string | null, lastErrorAt: null as string | null, lastTestedAt: '2026-10-19T08:00:00Z', lastSuccessAt: '2026-10-19T08:00:00Z', disabledAt: null as string | null }
+const base = { lastErrorCode: null as string | null, lastErrorAt: null as string | null, lastTestedAt: '2026-10-19T08:00:00Z' }
 
 describe('connectionAuthProblem', () => {
   it('sorts the refused-credential, access and gateway codes', () => {
@@ -32,21 +32,6 @@ describe('connectionAuthProblem', () => {
   })
 })
 
-describe('reactivationNeedsTest', () => {
-  it('asks for a test newer than the disable', () => {
-    expect(reactivationNeedsTest({ ...base, status: 'DISABLED', disabledAt: '2026-10-19T09:00:00Z' })).toBe(true)
-    expect(reactivationNeedsTest({ ...base, status: 'DISABLED', disabledAt: '2026-10-19T07:00:00Z' })).toBe(false)
-    expect(reactivationNeedsTest({ ...base, status: 'DISABLED', lastSuccessAt: null })).toBe(true)
-    expect(reactivationNeedsTest({ ...base, disabledAt: '2026-10-19T09:00:00Z' })).toBe(false)
-  })
-
-  it('turns the API refusal into plain advice', () => {
-    expect(activationErrorMessage(Object.assign(new Error('Devre dışı bırakılan bağlantıyı yeniden etkinleştirmeden önce yeni bir bağlantı testi gerekir.'), { code: 'CONNECTION_TEST_REQUIRED', status: 422 }))).toContain('Bağlantıyı Test Et’e basın')
-    expect(activationErrorMessage(new Error('Başka bir hata.'))).toBe('Başka bir hata.')
-    expect(activationErrorMessage('x')).toBe('Bağlantı etkinleştirilemedi.')
-  })
-})
-
 describe('ConnectionAuthAlert', () => {
   let container: HTMLDivElement
   let root: Root
@@ -69,7 +54,7 @@ describe('ConnectionAuthAlert', () => {
 
     const alert = container.querySelector('[role="alert"]')!
     expect(alert.textContent).toContain('Kimlik bilgileri reddedildi')
-    expect(alert.textContent).toContain('Bağlantıyı Test Et’e basın')
+    expect(alert.textContent).toContain('panel kaydederken yeniden dener')
     expect(alert.textContent).toContain('Pazarama Client Id ve Client Secret çiftini kabul etmedi.')
     expect(alert.textContent).toContain('Son görülme: 20.10.2026')
     expect(alert.textContent).toContain('PAZARAMA_CREDENTIALS_REJECTED')
@@ -108,11 +93,16 @@ describe('ConnectionAuthAlert', () => {
     expect(container.querySelector('.connection-auth-alert.is-warning')!.textContent).toContain('geçici olarak engelliyor')
   })
 
-  it('tells a disabled connection that it needs a fresh test before it is turned on again', () => {
-    act(() => root.render(<ConnectionAuthAlert item={{ ...base, status: 'DISABLED', disabledAt: '2026-10-19T09:00:00Z' }} onTest={() => undefined} />))
-    const note = container.querySelector('[role="status"]')!
-    expect(note.textContent).toContain('Yeniden açmak için yeni test gerekli')
-    expect(note.querySelector('button')!.textContent).toBe('Bağlantıyı Test Et')
+  it('tells a store that opens by itself what to correct, and that the panel goes on trying', () => {
+    const check = (fields: string[], retriesItself: boolean) => ({ passed: false, code: null, message: null, fields, retriesItself })
+    const text = (lastErrorCode: string, answer: ReturnType<typeof check>) => {
+      act(() => root.render(<ConnectionAuthAlert item={{ ...base, lastErrorCode, check: answer }} />))
+      return container.textContent
+    }
+    expect(text('HEPSIBURADA_CREDENTIALS_REJECTED', check(['externalStoreId', 'credential'], true))).toContain('doğruysa mağaza kendiliğinden açılır. Panel ilk 24 saat kendisi de yeniden dener.')
+    expect(text('REMOTE_TIMEOUT', check([], true))).toContain('Panel 15 dakikada bir kendisi yeniden dener')
+    expect(text('N11_STORE_MISMATCH', check(['externalStoreId'], false))).toContain('Bilgileri kontrol edip yeniden kaydedin')
+    expect(text('N11_REQUIRED_READ_CAPABILITY', check([], false))).toContain('Bağlantıyı Test Et’e basın')
   })
 
   it('renders nothing for a healthy connection', () => {

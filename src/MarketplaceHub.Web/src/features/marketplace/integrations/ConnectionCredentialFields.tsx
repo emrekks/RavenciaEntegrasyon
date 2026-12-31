@@ -6,7 +6,7 @@ import { FieldLabel } from '../../../shared/components'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { hepsiburadaIntegratorUsername } from './connection-credential-help'
 
-type FieldsProps = { idPrefix: string; hasCredential?: boolean }
+type FieldsProps = { idPrefix: string; hasCredential?: boolean; /** The marketplace refused these keys. */ invalid?: boolean }
 const savedMask = '••••••••••••'
 
 function Field({ label, helpId, help, ...input }: { label: string; helpId: string; help: string } & InputHTMLAttributes<HTMLInputElement>) {
@@ -28,18 +28,18 @@ export function TrendyolIdentityField({ sellerId }: { sellerId: string }) {
     help="Mağaza kimliğinden kendiliğinden oluşur. Trendyol istekleri bu kimlikle sayar; Ravencia yazılımın adıdır." />
 }
 
-export function HepsiburadaCredentialFields({ idPrefix, hasCredential = false }: FieldsProps) {
+export function HepsiburadaCredentialFields({ idPrefix, hasCredential = false, invalid }: FieldsProps) {
   return <>
     <Field label="Hepsiburada Entegratör Kullanıcı Adı" helpId={`${idPrefix}-hb-user`} readOnly value={hepsiburadaIntegratorUsername}
       help="Panelin Hepsiburada’daki entegratör kullanıcısıdır, her mağazada aynıdır ve değiştirilmez." />
-    <Field label="Hepsiburada Servis Anahtarı" helpId={`${idPrefix}-hb-key`} name="hepsiburadaServiceKey" type="password" autoComplete="new-password" required
+    <Field label="Hepsiburada Servis Anahtarı" helpId={`${idPrefix}-hb-key`} name="hepsiburadaServiceKey" aria-invalid={invalid || undefined} type="password" autoComplete="new-password" required
       placeholder={hasCredential ? savedMask : undefined}
       help="Hepsiburada bu anahtarı entegratörü eklediğinizde üretir. Şifreli saklanır, tekrar gösterilmez." />
     <ConnectionSteps title="Hepsiburada Satıcı Panelinde" steps={[
       'Hesabım › Bilgilerim › Entegrasyon › Entegratör Bilgileri ekranını açın.',
       <>Entegratör Ekle’ye basıp <b>{hepsiburadaIntegratorUsername}</b> kullanıcısını yetkilendirin.</>,
       'Mağaza ID’yi ve bu entegratör için üretilen servis anahtarını buraya yazın.'
-    ]} note="Yetkinin işlemesi 2 saat kadar sürebilir. Bağlantı testi ilk denemede geçersiz derse 2 saat sonra yeniden deneyin." />
+    ]} note="Yetkinin işlemesi 2 saat kadar sürebilir. Hepsiburada o arada bilgileri kabul etmezse bir şey yapmanız gerekmez; panel kendisi yeniden dener." />
   </>
 }
 
@@ -52,20 +52,20 @@ const shopifyScopes = 'read_products, read_inventory, read_orders, read_customer
   + 'fatura linki için write_orders, '
   + 'read/write_publications, read/write_returns ve fulfillment izinleri. Mağaza kullanıcısında fulfill_and_ship_orders yetkisi de olmalı.'
 
-export function ShopifyCredentialFields({ idPrefix, hasCredential = false }: FieldsProps) {
+export function ShopifyCredentialFields({ idPrefix, hasCredential = false, invalid }: FieldsProps) {
   // Shopify gives no lasting token to a new app; a connection already saved here may still run on one, so its form opens on it.
   const [way, setWay] = useState<ShopifyWay>(hasCredential ? 'token' : 'client')
   const wayId = `${idPrefix}-shopify-way`
   return <>
     <label htmlFor={wayId}>Bağlantı Yolu<PanelSelect id={wayId} ariaLabel="Bağlantı Yolu" value={way} onChange={setWay} options={shopifyWays} /></label>
     {way === 'token'
-      ? <Field key="token" label="Shopify Uygulama Tokenı" helpId={`${idPrefix}-shopify-token`} name="shopifyAccessToken" type="password" autoComplete="off" required
+      ? <Field key="token" label="Shopify Uygulama Tokenı" helpId={`${idPrefix}-shopify-token`} name="shopifyAccessToken" aria-invalid={invalid || undefined} type="password" autoComplete="off" required
         placeholder={hasCredential ? savedMask : 'shpat_…'}
         help={`Gerekli izinler: ${shopifyScopes} İzin ekledikten sonra mağazayı yeniden yetkilendirip yeni tokenı kaydedin. Şifreli saklanır, tekrar gösterilmez.`} />
       : <>
-        <Field key="id" label="Shopify Client ID" helpId={`${idPrefix}-shopify-id`} name="shopifyClientId" autoComplete="off" spellCheck={false} required
+        <Field key="id" label="Shopify Client ID" helpId={`${idPrefix}-shopify-id`} name="shopifyClientId" aria-invalid={invalid || undefined} autoComplete="off" spellCheck={false} required
           help="Dev Dashboard’da uygulamanın Settings ekranında yazar. Şifreli saklanır." />
-        <Field key="secret" label="Shopify Client Secret" helpId={`${idPrefix}-shopify-secret`} name="shopifyClientSecret" type="password" autoComplete="off" required
+        <Field key="secret" label="Shopify Client Secret" helpId={`${idPrefix}-shopify-secret`} name="shopifyClientSecret" aria-invalid={invalid || undefined} type="password" autoComplete="off" required
           help="Client ID ile aynı ekrandadır. Şifreli saklanır, tekrar gösterilmez." />
         <ConnectionSteps title="Shopify Dev Dashboard’da" steps={[
           'Uygulamayı mağazanızla aynı Shopify organizasyonunda açın; başka organizasyondaki uygulamaya Shopify izin vermez.',

@@ -780,6 +780,14 @@ export type ConnectionAttributeDefaultView = {
   sourceField?: null | string
 }
 
+export type ConnectionCheckView = {
+  passed: boolean
+  code?: null | string
+  message?: null | string
+  fields: string[]
+  retriesItself: boolean
+}
+
 export type ConnectionFullResetJobView = {
   jobId: string
   status: string
@@ -823,6 +831,11 @@ export type ConnectionView = {
   webhookNotice?: null | string
   webhookNoticeCode?: null | string
   invoiceTrackingEnabled: boolean
+  opensItself: boolean
+  storeIdEditable: boolean
+  firstSendState?: null | string
+  firstSendAt?: null | string
+  check?: null | ConnectionCheckView
 }
 
 export type ContactRequest = {
@@ -1098,6 +1111,28 @@ export type DeletionRequest = {
 export type ExternalWriteGroupPolicy = {
   resourceType: string
   version: number | string
+}
+
+export type FirstSendItemView = {
+  productId: string
+  variantId: string
+  productName: string
+  sku: string
+  priceBefore?: null | number
+  price?: null | number
+  stockBefore?: null | number
+  stock: number
+}
+
+export type FirstSendView = {
+  state: string
+  startsAt?: null | string
+  products: number
+  priceProducts: number
+  stockProducts: number
+  soldOutProducts: number
+  items?: null | FirstSendItemView[]
+  moreItems: number
 }
 
 export type FlashOfferView = {
@@ -3887,6 +3922,7 @@ export type PriceStockConnectionMonitorView = {
   seenLinks: number
   seenManualReviewPushes: number
   unlinkedLinks: number
+  firstSendWaits: boolean
 }
 
 export type PriceStockEmergencyStopView = {
@@ -7808,6 +7844,19 @@ export interface ApiOperations {
     response: StoreCostFiguresView
     errorStatus: 400 | 401 | 404 | 429 | 500
   }
+  getConnectionsByIdFirstSend: {
+    method: "GET"
+    path: "/api/v1/connections/{id}/first-send"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: FirstSendView
+    errorStatus: 400 | 401 | 404 | 429 | 500
+  }
   getConnectionsByIdFullReset: {
     method: "GET"
     path: "/api/v1/connections/{id}/full-reset"
@@ -11181,6 +11230,24 @@ export interface ApiOperations {
     status: 200
     response: OperationalDataResetView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  postConnectionsByIdFirstSend: {
+    method: "POST"
+    path: "/api/v1/connections/{id}/first-send"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: never
+    status: 200
+    response: FirstSendView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postConnectionsByIdFullReset: {
     method: "POST"

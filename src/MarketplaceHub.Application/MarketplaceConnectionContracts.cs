@@ -6,7 +6,7 @@ namespace MarketplaceHub.Application;
 public sealed record ConnectionView(Guid Id, Guid PublicId, string PlatformCode, string Environment, string DisplayName, string ExternalStoreId, string Status, string ApiVersion, DateTimeOffset? LastTestedAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode, bool HasCredential, bool ExternalWritesEnabled, long Version, bool InvoiceCreationEnabled = true, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, DateTimeOffset? DisabledAt = null, DateTimeOffset? LastErrorAt = null, string? WebhookNotice = null, string? WebhookNoticeCode = null, bool InvoiceTrackingEnabled = true,
     // OpensItself: the next passed test opens it (ConnectionOpeningStates). StoreIdEditable: it never passed a test, so its store number may still be
     // corrected. FirstSendState: what the first automatic price and stock send waits for (FirstSendStates); null: nothing waits. Check: what the
-    // test of its keys said, only with the answer that created it.
+    // last test of a store that waits to be opened said (its Message only with the answer that created it), and what a creation's test said.
     bool OpensItself = false, bool StoreIdEditable = false, string? FirstSendState = null, DateTimeOffset? FirstSendAt = null, ConnectionCheckView? Check = null);
 // What WebhookNotice says of the webhook after Pasife Al or activation: it did not open or close with the connection (and is
 // tried again hourly), or Hepsiburada's, registered by hand, stays as it is.
@@ -280,7 +280,9 @@ public sealed record PriceStockConnectionMonitorView(
     int SeenLinks = 0,
     int SeenManualReviewPushes = 0,
     // Links the owner removed ("Eşleştirmeyi Kaldır", UNLINKED): no problem, never counted; listed for "Eşleştirmeyi Geri Al".
-    int UnlinkedLinks = 0);
+    int UnlinkedLinks = 0,
+    // Its automatic writes are on for its owner and wait for the first read (FirstSendStates).
+    bool FirstSendWaits = false);
 // One panel product whose linked variant codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED):
 // its title, how many of its variants, their stock codes in order and when the first of them broke.
 public sealed record PriceStockLostListingView(Guid ProductId, string Title, string HealthStatus, int Variants, IReadOnlyList<string> Skus, DateTimeOffset? Since);

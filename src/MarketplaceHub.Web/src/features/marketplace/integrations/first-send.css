@@ -1,0 +1,16 @@
+/* The first automatic price and stock send of a new store: what it changes, before it goes. */
+@layer features {
+  .cs-workspace .first-send-counts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+  .cs-workspace .first-send-counts div { display: flex; align-items: baseline; gap: 8px; }
+  .cs-workspace .first-send-counts dt { color: var(--rv-color-muted); font-size: 13px; }
+  .cs-workspace .first-send-counts dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cs-workspace .first-send-list { max-height: 360px; overflow: auto; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .cs-workspace .first-send-list table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cs-workspace .first-send-list th { position: sticky; top: 0; background: var(--rv-color-surface-soft); color: var(--rv-color-muted); font-size: 12px; font-weight: 500; }
+  .cs-workspace .first-send-list :is(th, td) { padding: 8px 12px; text-align: left; white-space: nowrap; }
+  .cs-workspace .first-send-list td { border-top: 1px solid var(--rv-color-border); font-variant-numeric: tabular-nums; }
+  .cs-workspace .first-send-list td:first-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  .cs-workspace .first-send-list small { display: block; color: var(--rv-color-muted); font-size: 12px; }
+  .cs-workspace .first-send-list del { margin-right: 8px; color: var(--rv-color-muted); }
+  .cs-workspace .first-send-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+}

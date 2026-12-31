@@ -50640,7 +50640,8 @@
           "seenFailedPushes",
           "seenLinks",
           "seenManualReviewPushes",
-          "unlinkedLinks"
+          "unlinkedLinks",
+          "firstSendWaits"
         ],
         "type": "object",
         "properties": {
@@ -50762,6 +50763,10 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "firstSendWaits": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
