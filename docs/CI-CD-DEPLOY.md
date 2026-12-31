@@ -35,7 +35,7 @@ saatini yazar (sunucu kopyasındaki, git’e girmeyen `release-notes/.times.json
 Kayıt yoksa (ilk çalışma, yeni sunucu) eldeki notlar saatsiz kaydedilir. Betik deploy’u hiçbir koşulda durdurmaz.
 
 Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`,
-`.github/workflows/ios.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
+`.github/workflows/ios.yml`, `.github/live-checks/`, `.github/workflows/live-check.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
 yeniden oluşturur (`--no-deps caddy`). api ve worker yeniden başlamaz; taze yedek, `install-backup-timer.sh`, migration
 provası ve migrate atlanır. Çalışan app imajı ek olarak `manual-<yeni sha>` etiketini alır, böylece app+edge yine tek
 `manual-<rev>` çifti olur: `rollback.sh` ve otomatik geri alma aynı kurallarla çalışır. Çalışan sürüm,
