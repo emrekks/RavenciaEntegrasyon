@@ -23,12 +23,12 @@
 =5  Runs[test-again].Calls[0]
 ~        "connection.Test key=connection-test",
 +        "connection.Discover key=connection-test"
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
-=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+=5  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "RateLimit",
 ~          "LastErrorCode": "RATE_LIMITED",
-=2  Tables[PlatformConnection].Rows[0].PlatformCode
+=3  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =21  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "RATE_LIMITED",

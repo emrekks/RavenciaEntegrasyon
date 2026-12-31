@@ -455,15 +455,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "HEPSIBURADA",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "HEPSIBURADA",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -506,7 +510,7 @@
 +          "UpdatedAt": "T+00:01:00",
 +          "Version": 2
 +        },
-@ 1017-1046 "D"→"HB-A-P"  Tables[ShipmentPackage].Rows[1]
+@ 1021-1050 "D"→"HB-A-P"  Tables[ShipmentPackage].Rows[1]
 =2
 ~          "CargoProviderExternalId": "HepsiJet",
 =4
@@ -524,7 +528,7 @@
 =2
 ~          "UpdatedAt": "T+00:00:35",
 =2
-@ 1017-1046 "D"→"HB-B-P"  Tables[ShipmentPackage].Rows[2]
+@ 1021-1050 "D"→"HB-B-P"  Tables[ShipmentPackage].Rows[2]
 =2
 ~          "CargoProviderExternalId": "HepsiJet",
 =4
@@ -542,7 +546,7 @@
 =2
 ~          "UpdatedAt": "T+00:00:43",
 =2
-@ 1017-1046  Tables[ShipmentPackage].Rows[3]
+@ 1021-1050  Tables[ShipmentPackage].Rows[3]
 =1
 ~          "CargoBarcode": "BC-HB-C-P",
 ~          "CargoProviderExternalId": "HepsiJet",
@@ -556,7 +560,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:51",
 =2
-@ 1107-1136 "C"→"J"  Tables[ShipmentPackage].Rows[4]
+@ 1111-1140 "C"→"J"  Tables[ShipmentPackage].Rows[4]
 =1
 ~          "CargoBarcode": "BC-HB-J-P",
 ~          "CargoProviderExternalId": "HepsiJet",
@@ -570,7 +574,7 @@
 ~          "UnreadableLineCount": 0,
 ~          "UpdatedAt": "T+00:02:59",
 =2
-@ 1077-1106 "\"BC-HB-B-P\""→"null"  Tables[ShipmentPackage].Rows[5]
+@ 1081-1110 "\"BC-HB-B-P\""→"null"  Tables[ShipmentPackage].Rows[5]
 =2
 ~          "CargoProviderExternalId": null,
 ~          "CargoTrackingNumber": null,
@@ -586,7 +590,7 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1167-1196 "E"→"F"  Tables[ShipmentPackage].Rows[6]
+@ 1171-1200 "E"→"F"  Tables[ShipmentPackage].Rows[6]
 =2
 ~          "CargoProviderExternalId": null,
 =5
@@ -598,42 +602,42 @@
 ~          "Status": "New",
 ~          "StatusOccurredAt": "T-10:00:00",
 =5
-@ 1197-1226 "F"→"G"  Tables[ShipmentPackage].Rows[7]
+@ 1201-1230 "F"→"G"  Tables[ShipmentPackage].Rows[7]
 =21
 ~          "RawStatus": "Picking",
 =1
 ~          "Status": "Processing",
 ~          "StatusOccurredAt": "T-11:00:00",
 =5
-@ 1197-1226 "F"→"H"  Tables[ShipmentPackage].Rows[8]
+@ 1201-1230 "F"→"H"  Tables[ShipmentPackage].Rows[8]
 =21
 ~          "RawStatus": "Shipped",
 =1
 ~          "Status": "Shipped",
 ~          "StatusOccurredAt": "T-12:00:00",
 =5
-@ 1197-1226 "F"→"I"  Tables[ShipmentPackage].Rows[9]
+@ 1201-1230 "F"→"I"  Tables[ShipmentPackage].Rows[9]
 =21
 ~          "RawStatus": "Shipped",
 =1
 ~          "Status": "Shipped",
 ~          "StatusOccurredAt": "T-13:00:00",
 =5
-@ 1197-1226 "F"→"K"  Tables[ShipmentPackage].Rows[10]
+@ 1201-1230 "F"→"K"  Tables[ShipmentPackage].Rows[10]
 =21
 ~          "RawStatus": "Delivered",
 =1
 ~          "Status": "Delivered",
 ~          "StatusOccurredAt": "T-60.00:00:00",
 =5
-@ 1317-1346 "K"→"M"  Tables[ShipmentPackage].Rows[11]
+@ 1321-1350 "K"→"M"  Tables[ShipmentPackage].Rows[11]
 =21
 ~          "RawStatus": "Shipped",
 =1
 ~          "Status": "Shipped",
 ~          "StatusOccurredAt": "T-14:00:00",
 =5
-@ 1197-1226 "HB-F-P"→"order:HB-L:remainder"  Tables[ShipmentPackage].Rows[12]
+@ 1201-1230 "HB-F-P"→"order:HB-L:remainder"  Tables[ShipmentPackage].Rows[12]
 =19
 ~          "OrderId": "order-HB-L",
 =4
@@ -701,7 +705,7 @@
 +          "TenantId": "tenant",
 +          "Version": 3
 +        },
-@ 1440-1467 "id38"→"id39"  Tables[SyncCursor].Rows[2]
+@ 1444-1471 "id38"→"id39"  Tables[SyncCursor].Rows[2]
 =8
 ~          "LastCursorAdvancedAt": null,
 =14
@@ -710,7 +714,7 @@
 =1
 ~          "Version": 1
 =1
-@ 1468-1495 "id39"→"id40"  Tables[SyncCursor].Rows[3]
+@ 1472-1499 "id39"→"id40"  Tables[SyncCursor].Rows[3]
 =24
 ~          "ResourceType": "ORDER_CANCELLATIONS_WIDE",
 =2

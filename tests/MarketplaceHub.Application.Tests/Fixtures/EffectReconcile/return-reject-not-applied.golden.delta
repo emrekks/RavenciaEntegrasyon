@@ -62,7 +62,7 @@
 +      ]
 +    },
 +    {
-=41  Tables[ReturnClaim].Rows[0].RawStatus
+=45  Tables[ReturnClaim].Rows[0].RawStatus
 ~          "RawStatus": "WaitingInAction",
 =13  Tables[ReturnClaim].Rows[0].Status
 ~          "Status": "ActionRequired",

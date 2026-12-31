@@ -5942,6 +5942,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("DisabledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -5960,6 +5963,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<DateTimeOffset?>("FirstSendAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FirstSendState")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("LastErrorClass")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -5972,6 +5982,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("LastTestedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OpeningState")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<string>("PlatformCode")
                         .IsRequired()

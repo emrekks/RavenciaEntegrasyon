@@ -5,10 +5,10 @@
 ~      "JobType": "SHOPIFY_CONNECTION_TEST",
 =63  Tables[PlatformConnection].Rows[0].ApiVersion
 ~          "ApiVersion": "2026-01",
-=1  Tables[PlatformConnection].Rows[0].DisplayName
+=2  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-from-marketplace",
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
+=8  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =51

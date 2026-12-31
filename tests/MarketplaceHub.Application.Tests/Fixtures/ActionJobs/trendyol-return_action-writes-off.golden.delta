@@ -11,7 +11,7 @@
 ~        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#1>",
 =4  Runs[same-job-again].Result.Succeeded
 ~        "Succeeded": false,
-=272  Tables[PlatformConnection].Rows[0].SettingsJson
+=276  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

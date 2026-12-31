@@ -475,15 +475,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -524,7 +528,7 @@
 +        }
 +      ]
 +    },
-@ 1117-1145 "Product"→"ProductModel"  Tables[ProductModel]
+@ 1121-1149 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -566,7 +570,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1175-1197 "8690000000011"→"8690000000020"  Tables[ProductVariant].Rows[1]
+@ 1179-1201 "8690000000011"→"8690000000020"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-TP-B",
 =2
@@ -576,7 +580,7 @@
 ~          "SkuNormalized": "TP-B",
 ~          "SortOrder": 2,
 =7
-@ 1198-1220 "8690000000020"→"8690000000030"  Tables[ProductVariant].Rows[2]
+@ 1202-1224 "8690000000020"→"8690000000030"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-TP-C",
 =2
@@ -586,7 +590,7 @@
 ~          "SkuNormalized": "TP-C",
 ~          "SortOrder": 3,
 =7
-@ 1221-1243 "8690000000030"→"8690000000040"  Tables[ProductVariant].Rows[3]
+@ 1225-1247 "8690000000030"→"8690000000040"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-TP-D",
 =2
@@ -596,7 +600,7 @@
 ~          "SkuNormalized": "TP-D",
 ~          "SortOrder": 4,
 =7
-@ 1244-1266 "8690000000040"→"8690000000050"  Tables[ProductVariant].Rows[4]
+@ 1248-1270 "8690000000040"→"8690000000050"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-TP-E",
 =2
@@ -606,7 +610,7 @@
 ~          "SkuNormalized": "TP-E",
 ~          "SortOrder": 5,
 =7
-@ 1267-1289 "8690000000050"→"8690000000060"  Tables[ProductVariant].Rows[5]
+@ 1271-1293 "8690000000050"→"8690000000060"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-TP-F",
 =2
@@ -616,7 +620,7 @@
 ~          "SkuNormalized": "TP-F",
 ~          "SortOrder": 6,
 =7
-@ 1290-1312 "8690000000060"→"8690000000070"  Tables[ProductVariant].Rows[6]
+@ 1294-1316 "8690000000060"→"8690000000070"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-TP-G",
 =2
@@ -626,7 +630,7 @@
 ~          "SkuNormalized": "TP-G",
 ~          "SortOrder": 7,
 =7
-@ 1313-1335 "8690000000070"→"8690000000080"  Tables[ProductVariant].Rows[7]
+@ 1317-1339 "8690000000070"→"8690000000080"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-TP-H",
 =2

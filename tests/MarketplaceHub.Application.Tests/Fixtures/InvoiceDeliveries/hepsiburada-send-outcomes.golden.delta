@@ -678,9 +678,9 @@
 ~          "PlatformCode": "HEPSIBURADA",
 =2  Tables[PanelNotification].Rows[1].StoreName
 ~          "StoreName": "HEPSIBURADA",
-=31  Tables[PlatformConnection].Rows[1].DisplayName
+=36  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =53  Tables[ShipmentPackage].Rows[1].MarketplaceInvoiceNumber
 ~          "MarketplaceInvoiceNumber": null,
@@ -716,7 +716,7 @@
 ~          "UpdatedAt": "T+00:00:59",
 =1  Tables[ShipmentPackage].Rows[5]
 +        },
-@ 1682-1711 "s4"→"s7"  Tables[ShipmentPackage].Rows[6]
+@ 1690-1719 "s4"→"s7"  Tables[ShipmentPackage].Rows[6]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000007",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:15",

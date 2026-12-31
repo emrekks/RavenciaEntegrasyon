@@ -67,6 +67,15 @@ export const shell = [
   ['GET /orders/summary', ({ url }) => ({ ...orderSummary.forPlatform(url.searchParams.get('platform')), ...(url.searchParams.get('cards') === 'true' ? { cards: { resent: orderSummary.resent, resentByConnection: {}, resentExchangeByConnection: {}, microExport: 0, microExportCountries: {} } } : {}) })],
   questionSummaryEntry,
   ['GET /connections', { items: connections, nextCursor: null, hasMore: false, totalCount: connections.length }],
+  // Pazaryerine Yazma of a store whose first price and stock send waits for its hour (31 Dec 2026).
+  ['^/connections/([^/]+)/first-send$', {
+    state: 'SCHEDULED', startsAt: ist('2026-10-20 10:15'), products: 214, priceProducts: 38, farOffProducts: 0, stockProducts: 197, soldOutProducts: 4, moreItems: 612,
+    items: [
+      { productId: 'p1', variantId: 'v1', productName: 'Kemerli Oversize Keten Gömlek', sku: 'KG-0147-EKRU-S', priceBefore: 499.9, price: 549.9, stockBefore: 3, stock: 12 },
+      { productId: 'p1', variantId: 'v2', productName: 'Kemerli Oversize Keten Gömlek', sku: 'KG-0147-EKRU-M', priceBefore: 499.9, price: 549.9, stockBefore: 6, stock: 0 },
+      { productId: 'p2', variantId: 'v3', productName: 'Yüksek Bel Palazzo Pantolon', sku: 'PP-0220-SIYAH-38', priceBefore: 729, price: 729, stockBefore: null, stock: 5 }
+    ]
+  }],
   ['^/connections/([^/]+)/full-reset$', { items: [{ scope: 'orders', count: 240 }, { scope: 'products', count: 86 }, { scope: 'offers', count: 312 }], keptProducts: 0, job: null }],
   ['^/connections/(?!full-stock-reconcile$)([^/]+)$', ({ match }) => connections.find(item => item.id === decodeURIComponent(match[1])) ?? connections[0]],
 ]

@@ -80,9 +80,9 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,

@@ -23,13 +23,13 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "7797cd47acd31bb1"
++      "State": "07de6227d8462562"
 =3  Runs[1].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 3,
@@ -37,7 +37,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 4,
@@ -52,7 +52,7 @@
 =9  Runs[1].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "7797cd47acd31bb1"
+~      "State": "07de6227d8462562"
 =2  Runs[2].Step
 ~      "Step": 3,
 =10  Runs[2].Value.ModelCodesUpdated
@@ -60,7 +60,7 @@
 =1  Runs[2].Value.PanelPricesUpdated
 ~        "PanelPricesUpdated": 1,
 =10  Runs[2].State
-~      "State": "c4a3e69d2d196995"
+~      "State": "fe00939d88a2a615"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
@@ -225,7 +225,7 @@
 +      ]
 +    },
 +    {
-=257  Tables[Product].Rows[0].Version
+=265  Tables[Product].Rows[0].Version
 ~          "Version": 2,
 =47  Tables[Product].Rows[2].Version
 ~          "Version": 2,
@@ -280,7 +280,7 @@
 =2  Tables[ProductChangeEntry].Rows[2].VariantId
 ~          "VariantId": "variant:E-1"
 +        },
-@ 1099-1120 "id12"→"id13"  Tables[ProductChangeEntry].Rows[3]
+@ 1107-1128 "id12"→"id13"  Tables[ProductChangeEntry].Rows[3]
 =7
 ~          "NewListPrice": 700.0000,
 ~          "NewSalePrice": 500.0000,

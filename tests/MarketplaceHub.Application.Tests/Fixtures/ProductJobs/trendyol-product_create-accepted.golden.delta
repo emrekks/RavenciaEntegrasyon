@@ -387,19 +387,19 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant-MZ300-0L",
 +          "Version": 1
-=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=23  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id52",
-=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id53",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id54",
-=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id55",
-=29  Tables[Product].Rows[0].FamilyId
+=32  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id56",
 =23  Tables[Product].Rows[1].FamilyId
 ~          "FamilyId": "id56",

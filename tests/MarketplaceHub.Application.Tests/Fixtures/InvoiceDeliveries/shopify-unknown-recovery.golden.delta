@@ -403,13 +403,13 @@
 +      ]
 +    },
 +    {
-=23  Tables[PlatformConnection].Rows[1].DisplayName
+=28  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =100  Tables[ShipmentPackage].Rows[2]
 +        },
-@ 912-941 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 920-949 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =30
 +        {
 +          "CargoBarcode": null,

@@ -47,13 +47,26 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
         return openings.Count == FullReadsAnHour ? openings[^1] - since : null;
     }
 
-    // Verified and opened for the first time: it has read what is new since its test, never what was there before.
+    // Verified and opened for the first time: it has read what is new since its test, never what was there before. In the installation's own
+    // workspace only a store connected from 31 Dec 2026 on (ConnectedAt): the ones before were read as they were opened then.
     public async Task<bool> IsFirstOpeningAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
-        if (connection.Status != ConnectionStatus.Verified || await HostWorkspace.IsHostAsync(db, connection.TenantId, cancellationToken)) return false;
+        if (connection.Status != ConnectionStatus.Verified || connection.ConnectedAt is null && await HostWorkspace.IsHostAsync(db, connection.TenantId, cancellationToken)) return false;
         var byHand = ManualReadWait.InitialSyncPrefix(connection.Id);
         return !await db.SyncCursors.AsNoTracking().AnyAsync(row => row.TenantId == connection.TenantId && row.ConnectionId == connection.Id && row.ResourceType == ReactivationCatchUpPolicy.PauseResource, cancellationToken)
             && !await db.IntegrationJobs.AsNoTracking().AnyAsync(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(byHand), cancellationToken);
+    }
+
+    // The first order read of the store as it is active now has succeeded: the activation's own, or a later Verileri Çek. One folded into
+    // another read (CoalescedCode) read nothing.
+    public static async Task<bool> OrdersReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var (activation, byHand) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connectionId:N}:", ManualReadWait.InitialSyncPrefix(connectionId));
+        var reads = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && job.ConnectionId == connectionId && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders"))
+            .Select(job => new { job.JobDedupKey, job.CreatedAt, job.Status, job.LastErrorCode }).ToListAsync(cancellationToken);
+        var latestActivation = reads.Where(read => read.JobDedupKey.StartsWith(activation, StringComparison.Ordinal)).Select(read => (DateTimeOffset?)read.CreatedAt).Max();
+        return latestActivation is { } since && reads.Any(read => read.CreatedAt >= since && read.Status == JobStatus.Succeeded && read.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode);
     }
 
     // The reads of an earlier opening that still wait: this opening queues every one of them again.

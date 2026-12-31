@@ -142,9 +142,9 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PAZARAMA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =11  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
@@ -174,7 +174,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 452-476 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 456-480 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =7
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_REJECTED#2>",
 =1

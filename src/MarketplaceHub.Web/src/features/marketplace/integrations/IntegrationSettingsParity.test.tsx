@@ -6,11 +6,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
-const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, invoiceTrackingStored: true, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, invoiceTrackingStored: true, externalWritesEnabled: true, firstSendState: null as string | null, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, invoiceTrackingEnabled: apiState.invoiceTrackingStored || apiState.invoiceCreationEnabled, version: 3 })
+  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, firstSendState: apiState.firstSendState, invoiceCreationEnabled: apiState.invoiceCreationEnabled, invoiceTrackingEnabled: apiState.invoiceTrackingStored || apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
   const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_MEDIUM', true), policy('ORDER_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true), ...apiState.extraPolicies].map(item => ({ ...(item as Record<string, unknown>), ...apiState.overrides[(item as { resourceType: string }).resourceType] }))
   const respond = async (path: string, init?: RequestInit) => {
@@ -50,7 +50,7 @@ const settle = () => settleWhileBusy(client, 1, 20)
 // (which waits for requests, not for imports), and the first test that opened them found nothing. Loading both before
 // the tests makes every test see them at once, so a "stays closed" check is not passing only because the chunk is late.
 beforeAll(async () => {
-  await Promise.all([import('./FullStockFlowRow'), import('./FullStockReconcilePanel')])
+  await Promise.all([import('./FullStockFlowRow'), import('./FullStockReconcilePanel'), import('./InstantNotificationsPanel')])
 })
 const fullStockWindow = () => document.querySelector('.rr-modal.fsr-window')
 
@@ -60,6 +60,7 @@ beforeEach(() => {
   apiState.invoiceCreationEnabled = false
   apiState.invoiceTrackingStored = true
   apiState.externalWritesEnabled = true
+  apiState.firstSendState = null
   apiState.groupConflict = false
   apiState.fullRun = null
   apiState.extraPolicies = []
@@ -257,6 +258,20 @@ describe('integration settings parity', () => {
     const saves = apiState.calls.filter(call => call.method === 'PUT')
     expect(saves.map(call => call.path)).toEqual(['/connections/c1/external-write-group'])
     expect(JSON.parse(saves[0].body!)).toEqual({ enabled: true, policies: [{ resourceType: 'PRICE_WRITE', version: 1 }, { resourceType: 'STOCK_WRITE', version: 1 }] })
+  })
+
+  // The sends of a new store switched off before its first one: on again nothing goes at once, and the question says what happens instead.
+  it('says that a first send still waits for the reads when it is switched on again', async () => {
+    apiState.firstSendState = 'OFF'
+    await renderFor('TRENDYOL')
+    openSection('Pazaryerine Yazma')
+    const toggle = container.querySelector<HTMLInputElement>('[data-external-write-group="automatic-external-writes"] input[type="checkbox"]')!
+    await act(async () => { toggle.click() })
+    await settle()
+    expect(document.body.textContent).toContain('Bu mağazada ilk gönderim henüz yapılmadı')
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Aç')!.click() })
+    await settle()
+    expect(apiState.calls.filter(call => call.method === 'PUT').map(call => call.path)).toEqual(['/connections/c1/external-write-group'])
   })
 
   it('a double click on a write switch sends one request', async () => {

@@ -30,7 +30,7 @@
 ~          "Kind": "PRODUCT",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:13"
-=27  Tables[ProductImportSession].Table
+=31  Tables[ProductImportSession].Table
 +      "Table": "ProductImportSession",
 +      "Rows": [
 +        {

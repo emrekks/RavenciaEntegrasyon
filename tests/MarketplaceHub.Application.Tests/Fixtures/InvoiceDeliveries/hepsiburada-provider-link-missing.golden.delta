@@ -192,7 +192,7 @@
 +          "Title": "Fatura İletilemedi",
 +          "UpdatedAt": "<now>",
 +          "UserId": null
-=55  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=63  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-l1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-l1",

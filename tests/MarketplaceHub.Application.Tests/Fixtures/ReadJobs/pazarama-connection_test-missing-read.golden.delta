@@ -19,13 +19,13 @@
 ~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
 =6  Tables[PlatformCapability].Rows[0].SupportLevel
 ~          "SupportLevel": "Unknown",
-=30  Tables[PlatformConnection].Rows[0].DisplayName
+=31  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PAZARAMA",
-=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+=5  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "PAZARAMA_REQUIRED_READ_CAPABILITY",
 ~          "LastSuccessAt": null,
-=1  Tables[PlatformConnection].Rows[0].PlatformCode
+=2  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =2  Tables[PlatformConnection].Rows[0].Status
 ~          "Status": "DRAFT",

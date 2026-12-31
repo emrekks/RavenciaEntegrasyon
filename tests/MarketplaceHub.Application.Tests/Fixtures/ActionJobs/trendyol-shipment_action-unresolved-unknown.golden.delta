@@ -42,7 +42,7 @@
 ~          "Id": "id2",
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id3",
-=58  Tables[ShipmentPackage].Rows[0].RawStatus
+=62  Tables[ShipmentPackage].Rows[0].RawStatus
 ~          "RawStatus": "Created",
 =1  Tables[ShipmentPackage].Rows[0].Status
 ~          "Status": "New",

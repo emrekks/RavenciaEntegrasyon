@@ -33,9 +33,9 @@
 ~          "ResourceType": "connections",
 =4  Tables[IntegrationJob].Rows[1].TriggerType
 ~          "TriggerType": "scheduled",
-=11  Tables[PlatformConnection].Rows[0].DisplayName
+=12  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "N11",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "N11",
 =9  Tables[SyncCursor].Table
 +      "Table": "SyncCursor",

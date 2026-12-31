@@ -359,15 +359,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -375,11 +379,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 756-773 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 756-777 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "other-connection-public",
 =4
@@ -419,9 +424,9 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 797-826 "c1"→"c2"  Tables[ShipmentPackage].Rows[1]
+@ 805-834 "c1"→"c2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 827-856 "c2"→"c3"  Tables[ShipmentPackage].Rows[2]
+@ 835-864 "c2"→"c3"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:03",
@@ -432,22 +437,22 @@
 ~          "UpdatedAt": "T+00:00:03",
 ~          "Version": 2
 =1
-@ 827-856 "c2"→"c4"  Tables[ShipmentPackage].Rows[3]
+@ 835-864 "c2"→"c4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 857-886 "c3"→"c5"  Tables[ShipmentPackage].Rows[4]
+@ 865-894 "c3"→"c5"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000005",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:09",
 =13
 ~          "UpdatedAt": "T+00:00:09",
 =2
-@ 887-916 "c4"→"i1"  Tables[ShipmentPackage].Rows[5]
+@ 895-924 "c4"→"i1"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 947-976 "i1"→"i2"  Tables[ShipmentPackage].Rows[6]
+@ 955-984 "i1"→"i2"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 977-1006 "i2"→"v1"  Tables[ShipmentPackage].Rows[7]
+@ 985-1014 "i2"→"v1"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1007-1036 "v1"→"v2"  Tables[ShipmentPackage].Rows[8]
+@ 1015-1044 "v1"→"v2"  Tables[ShipmentPackage].Rows[8]
 =29
 ~        }
 +      ]

@@ -7,7 +7,7 @@
 +      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "385855f70144b7b5"
++      "State": "6813ed88aa0047d9"
 +    },
 +    {
 +      "Step": 2,
@@ -15,7 +15,7 @@
 +      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "385855f70144b7b5"
++      "State": "6813ed88aa0047d9"
 +    },
 @ 11-18 "2"→"3"  Runs[2]
 =3
@@ -46,7 +46,7 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "086390c4bbf0de90"
++      "State": "8400491f0b0f17ae"
 +    },
 @ 27-53 "4"→"5"  Runs[4]
 =5
@@ -55,7 +55,7 @@
 ~        "ModelCodesUpdated": 1,
 ~        "ModelCodesCleared": 0,
 =11
-~      "State": "6f9f3b9d4faf1793"
+~      "State": "7c443cde45ce9601"
 ~    }
 +  ],
 +  "Tables": [
@@ -336,15 +336,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "N11 mağaza",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-N11",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection:N11",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "N11",
 +          "PublicId": "connection-public:N11",
 +          "SettingsJson": {
@@ -354,8 +358,8 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 612-631 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
-=19
+@ 612-635 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
+=23
 ~        }
 +      ]
 +    },
@@ -386,7 +390,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 657-680 "25"→"36"  Tables[Product].Rows[1]
+@ 665-688 "25"→"36"  Tables[Product].Rows[1]
 =5
 ~          "DefaultListPrice": 900.0000,
 ~          "DefaultSalePrice": 630.0000,
@@ -398,13 +402,13 @@
 =3
 ~          "Title": "Kadın Siyah Etek",
 =8
-@ 681-704 "Lavian"→"Ravencia"  Tables[Product].Rows[2]
+@ 689-712 "Lavian"→"Ravencia"  Tables[Product].Rows[2]
 =4
 ~          "CreatedAt": "T+00:14:00",
 =6
 ~          "Id": "card:A",
 =12
-@ 705-728 "14"→"19"  Tables[Product].Rows[3]
+@ 713-736 "14"→"19"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card:B",
 =3
@@ -434,7 +438,7 @@
 +          "Version": 3,
 +          "WarrantyMonths": 0
 +        },
-@ 729-752 "19"→"33"  Tables[Product].Rows[5]
+@ 737-760 "19"→"33"  Tables[Product].Rows[5]
 =5
 ~          "DefaultListPrice": 500.0000,
 ~          "DefaultSalePrice": 350.0000,
@@ -474,7 +478,7 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:D-1"
 +        },
-@ 806-827 "COST"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[1]
+@ 814-835 "COST"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[1]
 =5
 ~          "Id": "id2",
 =4
@@ -482,7 +486,7 @@
 =5
 ~          "PreviousValue": null,
 =5
-@ 828-849 "id2"→"id3"  Tables[ProductChangeEntry].Rows[2]
+@ 836-857 "id2"→"id3"  Tables[ProductChangeEntry].Rows[2]
 =10
 ~          "NewValue": null,
 =5
@@ -515,7 +519,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 0
 +        },
-@ 877-897 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
+@ 885-905 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -525,9 +529,9 @@
 =2
 ~          "TitleColor": "Siyah",
 =6
-@ 898-918 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
+@ 906-926 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
 =21
-@ 919-939 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
+@ 927-947 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
 =7
 ~          "Desi": 1.5000,
 =1
@@ -537,7 +541,7 @@
 =2
 ~          "TitleColor": null,
 =6
-@ 940-960 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
+@ 948-968 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -574,7 +578,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 987-1009 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
+@ 995-1017 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant:A-L",
 =2
@@ -584,7 +588,7 @@
 ~          "SkuNormalized": "SKU-A-L",
 ~          "SortOrder": 1,
 =7
-@ 987-1009 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
+@ 995-1017 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant:B-M",
 =2
@@ -593,7 +597,7 @@
 ~          "Sku": "SKU-B-M",
 ~          "SkuNormalized": "SKU-B-M",
 =8
-@ 1010-1032 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
+@ 1018-1040 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
 =3
 ~          "CostPrice": null,
 =4
@@ -604,7 +608,7 @@
 ~          "Sku": "SKU-B-L",
 ~          "SkuNormalized": "SKU-B-L",
 =8
-@ 1033-1055 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
+@ 1041-1063 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
 =3
 ~          "CostPrice": 200.0000,
 =1
@@ -619,7 +623,7 @@
 ~          "Sku": "SKU-C-M",
 ~          "SkuNormalized": "SKU-C-M",
 =8
-@ 1079-1101 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
+@ 1087-1109 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant:C-L",
 =2
@@ -652,7 +656,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1079-1101 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
+@ 1087-1109 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
 =3
 ~          "CostPrice": 150.0000,
 =1
@@ -667,7 +671,7 @@
 ~          "Sku": "SKU-E-1",
 ~          "SkuNormalized": "SKU-E-1",
 =8
-@ 987-1009 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
+@ 995-1017 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant:F-1",
 =3

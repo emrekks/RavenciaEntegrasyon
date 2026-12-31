@@ -400,13 +400,13 @@
 +      ]
 +    },
 +    {
-=7  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=8  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id1",
-=7  Tables[PlatformConnection].Rows[0].SettingsJson
+=10  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
-=91  Tables[PlatformConnection].Rows[5].SettingsJson
+=111  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

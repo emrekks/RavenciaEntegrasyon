@@ -10,7 +10,7 @@
 ~          "Version": 2
 =49  Tables[OrderLine].Rows[2].Version
 ~          "Version": 2
-=205  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+=209  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
 ~          "MarketplaceInvoiceNumber": "GLD-1",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:06",
 ~          "MarketplaceInvoiceRawStatus": "Invoiced",

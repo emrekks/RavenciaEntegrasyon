@@ -4,10 +4,11 @@ import { connectionScreenFacts } from './connection-screen-facts'
 // The panel's integrator user at Hepsiburada, the same for every store; the server writes it (IntegratorIdentity.HepsiburadaUsername).
 export const hepsiburadaIntegratorUsername = 'ravencia_dev'
 /** What follows Bağlantıyı Oluştur, in its order: two programs that write to one store overwrite each other. */
-export const connectionOrderHelp = 'Bağlantıyı oluşturduktan sonra sırasıyla: bağlantı testini yapın, siparişlerin gelmesini bekleyin, ürünleri çekin '
-  + '(kendiliğinden başlamaz), sayıları pazaryerinin paneliyle karşılaştırın. Aynı mağazaya yazan eski bir program varsa onu kapatın, '
-  + 'Dış Yazma’yı en son açın. Yeni bağlantıda dış yazma ve fatura oluşturma kapalı başlar.'
-const integratorDelayHelp = ' Entegratörü yeni eklediyseniz yetkinin işlemesi 2 saat kadar sürebilir; 2 saat sonra yeniden deneyin.'
+export const connectionOrderHelp = 'Kaydettiğinizde panel bilgileri dener ve mağazayı kendisi açar; siparişler hemen okunmaya başlar. Ürünleri siz çekersiniz '
+  + '(Ürünler → Platformdan Ürün Aktar). Dış yazma ve otomatik fiyat-stok gönderimi açık gelir; ilk gönderim siparişlerin ve ürünlerin okunması '
+  + 'bitince başlar, nelerin değişeceğini önce görür, isterseniz kapatırsınız. Aynı mağazaya yazan eski bir program varsa o zamana kadar onu kapatın. '
+  + 'Fatura oluşturma kapalı başlar.'
+const integratorDelayHelp = ' Entegratörü yeni eklediyseniz yetkinin işlemesi 2 saat kadar sürebilir; panel kendisi yeniden dener.'
 export function credentialLabel(item: Connection) { return item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_CONFIGURATION_UNAVAILABLE' ? 'Yenileme gerekli' : item.hasCredential ? 'Şifreli kayıtlı' : 'Bekleniyor' }
 function hepsiburadaCredentialHelp(item: Connection) {
   if (item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Bu ortamda HTTP Basic Auth etkin değil; dış istek gönderilmedi.'
@@ -67,7 +68,7 @@ export function connectionTestHelp(item: Connection) {
   if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_ACCESS_FORBIDDEN') return 'Hepsiburada HTTP 403 verdi. Mağaza ID’sini ve entegratörün bu mağazaya/API uçlarına erişim yetkisini kontrol edin.'
   if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Kimlik doğrulama yapılandırması etkin olmadığı için istek gönderilmedi.'
   if (item.platformCode === 'HEPSIBURADA') return item.lastErrorCode ?? 'Bağlantı testi en fazla bir sipariş kaydı okur; pazaryerine yazma yapmaz.'
-  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_CREDENTIALS_REJECTED') return 'N11 anahtarı reddetti. Satıcı panelinde Hesabım → API Hesapları ekranındaki güncel App Key ve App Secret’ı kaydedip yeniden test edin.'
+  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_CREDENTIALS_REJECTED') return 'N11 anahtarı reddetti. Satıcı panelinde Hesabım → API Hesapları ekranındaki güncel App Key ve App Secret’ı kaydedin.'
   if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_CREDENTIAL_FORMAT_INVALID') return 'Kayıtlı App Key veya App Secret içinde geçersiz karakter var. Değerleri N11 satıcı panelinden yeniden kopyalayıp kaydedin.'
   if (
     item.platformCode === 'N11' && item.lastErrorCode === 'N11_REST_ACCESS_DENIED'
@@ -76,7 +77,7 @@ export function connectionTestHelp(item: Connection) {
   if (item.platformCode === 'N11') return item.lastErrorCode ?? 'Bağlantı testi ürün ve sipariş listesinden en fazla birer kayıt okur; N11’e yazma yapmaz.'
   if (
     item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_CREDENTIALS_REJECTED'
-  ) return 'Pazarama Client Id ve Client Secret çiftini kabul etmedi. Satıcı panelinde Hesabım → Entegrasyon Bilgileri’ndeki güncel değerleri kaydedip yeniden test edin; orada yeni anahtar üretildiyse eskisi geçersiz olur.'
+  ) return 'Pazarama Client Id ve Client Secret çiftini kabul etmedi. Satıcı panelinde Hesabım → Entegrasyon Bilgileri’ndeki güncel değerleri kaydedin; orada yeni anahtar üretildiyse eskisi geçersiz olur.'
   if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_CREDENTIAL_FORMAT_INVALID') return 'Kayıtlı Client Id veya Client Secret değerinde geçersiz karakter var. Değerleri Pazarama satıcı panelinden yeniden kopyalayıp kaydedin.'
   if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_SCOPE_DENIED') return 'Pazarama bu API hesabına entegrasyon yetkisi vermiyor. Pazarama destekle API erişimini açtırın.'
   if (
@@ -88,7 +89,7 @@ export function connectionTestHelp(item: Connection) {
   if (item.platformCode === 'PAZARAMA') return item.lastErrorCode ?? 'Bağlantı testi ürün, sipariş ve marka listesinden en fazla birer kayıt okur; Pazarama’ya yazma yapmaz.'
   if (
     item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_CREDENTIALS_REJECTED'
-  ) return 'PttAVM API kullanıcı adı ve şifresini kabul etmedi. Satıcı panelinde Hesap Yönetimi → Entegrasyon Bilgileri ekranındaki API Kullanıcı Adı ve API Şifresi’ni olduğu gibi kopyalayıp kaydedin, ardından yeniden test edin; şifre değiştirildiyse eskisi geçersiz olur.'
+  ) return 'PttAVM API kullanıcı adı ve şifresini kabul etmedi. Satıcı panelinde Hesap Yönetimi → Entegrasyon Bilgileri ekranındaki API Kullanıcı Adı ve API Şifresi’ni olduğu gibi kopyalayıp kaydedin; şifre değiştirildiyse eskisi geçersiz olur.'
   if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_STORE_MISMATCH') return 'Bu API kullanıcısı başka bir PttAVM mağazasına ait. Entegrasyon Bilgileri ekranındaki Mağaza ID’yi girin ya da o mağazanın API kullanıcısını kullanın.'
   if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_STORE_ID_INVALID') return 'Mağaza ID yalnız rakamlardan oluşmalıdır. Değeri Entegrasyon Bilgileri ekranından kopyalayın.'
   if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_GATEWAY_BLOCKED') return 'PttAVM’nin güvenlik geçidi istekleri engelliyor (servis yerine HTML sayfa dönüyor). Geçici olabilir; okumalar 15 dakika sonra yeniden denenir.'

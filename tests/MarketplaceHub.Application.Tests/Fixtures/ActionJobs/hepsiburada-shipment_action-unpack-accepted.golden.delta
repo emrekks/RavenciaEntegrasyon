@@ -30,9 +30,9 @@
 +          "Id": "id4",
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id5",
-=15  Tables[PlatformConnection].Rows[0].DisplayName
+=16  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =34  Tables[ShipmentPackage].Rows[0].RawStatus
 ~          "RawStatus": "UNPACKED_BY_PANEL",

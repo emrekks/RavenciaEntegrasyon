@@ -215,9 +215,9 @@
 +          "ShippedQuantity": 0.0000,
 +          "SourceEventId": "P71:1893477600000",
 +          "TenantId": "tenant"
-=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id10",
-=27  Tables[Product].Rows[0].FamilyId
+=30  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id11",
 =23  Tables[Product].Rows[1].FamilyId
 ~          "FamilyId": "id12",
@@ -305,7 +305,7 @@
 ~          "SourceId": "line:TY20/L1",
 =2  Tables[StockLedgerEntry].Rows[4]
 +        },
-@ 697-711 "id16"→"id19"  Tables[StockLedgerEntry].Rows[5]
+@ 701-715 "id16"→"id19"  Tables[StockLedgerEntry].Rows[5]
 =4
 ~          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:TY20/L1:1893477600000:committed:2:4",
 =2

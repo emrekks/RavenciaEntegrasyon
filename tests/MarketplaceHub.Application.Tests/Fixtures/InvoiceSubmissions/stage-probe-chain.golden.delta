@@ -631,15 +631,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "1.0.0",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "E-Faturam",
 +          "Environment": "STAGE",
 +          "ExternalStoreId": "Ravencia - Ravencia",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "provider-connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL_EFATURAM",
 +          "PublicId": "provider-public",
 +          "SettingsJson": {},
@@ -647,13 +651,14 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1017-1034 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
-=3
+@ 1017-1038 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=4
 ~          "DisplayName": "TRENDYOL",
 =1
 ~          "ExternalStoreId": "store-golden",
+=2
 ~          "Id": "connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "connection-public",
 =4
@@ -693,7 +698,7 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 1058-1087 "\"YKMP\""→"null"  Tables[ShipmentPackage].Rows[1]
+@ 1066-1095 "\"YKMP\""→"null"  Tables[ShipmentPackage].Rows[1]
 =8
 ~          "ExternalPackageId": "PKG-y2",
 ~          "GrossAmount": 100.0000,
@@ -710,9 +715,9 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1088-1117 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
+@ 1096-1125 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1118-1147 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
+@ 1126-1155 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
 =29
 ~        }
 +      ]

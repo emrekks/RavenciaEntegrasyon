@@ -46,9 +46,9 @@
 ~          "Kind": "ORDER",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03"
-=9  Tables[PlatformConnection].Rows[0].DisplayName
+=10  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =13  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,

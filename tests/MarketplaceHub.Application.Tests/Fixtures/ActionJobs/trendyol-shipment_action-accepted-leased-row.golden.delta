@@ -27,7 +27,7 @@
 ~          "EffectIdempotencyKey": "golden-accepted:job",
 =2  Tables[IntegrationJob].Rows[0].JobDedupKey
 ~          "JobDedupKey": "golden-accepted:job",
-=212  Tables[SyncCursor].Rows[0].LastAttemptAt
+=216  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:00:01",
 ~          "LastChangedCount": 1,
 =8  Tables[SyncCursor].Rows[0].LastReceivedCount

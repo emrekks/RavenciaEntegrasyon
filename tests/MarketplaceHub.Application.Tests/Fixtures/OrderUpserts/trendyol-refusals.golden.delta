@@ -486,15 +486,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-id26",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -531,13 +535,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 875-898 "id27"→"id28"  Tables[Product].Rows[1]
+@ 879-902 "id27"→"id28"  Tables[Product].Rows[1]
 =11
 ~          "Id": "product:SKU-B",
 =3
 ~          "Title": "SKU-B",
 =8
-@ 899-922 "id28"→"id29"  Tables[Product].Rows[2]
+@ 903-926 "id28"→"id29"  Tables[Product].Rows[2]
 =11
 ~          "Id": "product:SKU-C",
 =3
@@ -546,7 +550,7 @@
 ~        }
 +      ]
 +    },
-@ 872-948 "Product"→"ProductModel"  Tables[ProductModel]
+@ 876-952 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -616,7 +620,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1020-1042 "A"→"B"  Tables[ProductVariant].Rows[1]
+@ 1024-1046 "A"→"B"  Tables[ProductVariant].Rows[1]
 =4
 ~          "CreatedAt": "T+00:00:00",
 =11
@@ -624,7 +628,7 @@
 =1
 ~          "UpdatedAt": "T+00:00:00",
 =4
-@ 1043-1065 "B"→"C"  Tables[ProductVariant].Rows[2]
+@ 1047-1069 "B"→"C"  Tables[ProductVariant].Rows[2]
 =1
 ~          "Barcode": "BC-SKU-C",
 ~          "BarcodeNormalized": "BC-SKU-C",
@@ -665,7 +669,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1094-1123 "P63"→"P64"  Tables[ShipmentPackage].Rows[1]
+@ 1098-1127 "P63"→"P64"  Tables[ShipmentPackage].Rows[1]
 =9
 ~          "GrossAmount": 300.0000,
 ~          "Id": "package:TY14/P64",
@@ -680,7 +684,7 @@
 =3
 ~          "Version": 2
 =1
-@ 1094-1123 "P63"→"P65"  Tables[ShipmentPackage].Rows[2]
+@ 1098-1127 "P63"→"P65"  Tables[ShipmentPackage].Rows[2]
 =9
 ~          "GrossAmount": 200.0000,
 ~          "Id": "package:TY14/P65",
@@ -711,7 +715,7 @@
 +          "SourceType": "ORDER_LINE",
 +          "TenantId": "tenant"
 +        },
-@ 1189-1203 "id30"→"id31"  Tables[StockLedgerEntry].Rows[1]
+@ 1193-1207 "id30"→"id31"  Tables[StockLedgerEntry].Rows[1]
 =4
 ~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:TY13/L2",
 ~          "InventoryItemId": "inventory:SKU-B",
@@ -749,15 +753,15 @@
 +          "SourceType": "ORDER_LINE",
 +          "TenantId": "tenant"
 +        },
-@ 1189-1203 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[4]
+@ 1193-1207 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[4]
 =3
 ~          "Id": "id34",
 =11
-@ 1204-1218 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[5]
+@ 1208-1222 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[5]
 =3
 ~          "Id": "id35",
 =11
-@ 1219-1233 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[6]
+@ 1223-1237 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[6]
 =3
 ~          "Id": "id36",
 ~          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:TY14/L1:1893452400000:committed:0:2",
@@ -766,7 +770,7 @@
 =1
 ~          "SourceEventId": "line:TY14/L1:1893452400000:committed:0:2",
 =4
-@ 1279-1293 "id36"→"id37"  Tables[StockLedgerEntry].Rows[7]
+@ 1283-1297 "id36"→"id37"  Tables[StockLedgerEntry].Rows[7]
 =4
 ~          "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:TY14/L1:1893459600000:committed:2:4",
 =2
@@ -774,7 +778,7 @@
 =2
 ~          "SourceEventId": "line:TY14/L1:1893459600000:committed:2:4",
 =4
-@ 1234-1248 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[8]
+@ 1238-1252 "TY13"→"TY14"  Tables[StockLedgerEntry].Rows[8]
 =3
 ~          "Id": "id38",
 =10

@@ -47,6 +47,7 @@ const connection: Connection = {
   webhookNotice: null,
   webhookNoticeCode: null,
   invoiceTrackingEnabled: true,
+  opensItself: false, storeIdEditable: false, firstSendState: null, firstSendAt: null, check: null,
   version: 7
 }
 

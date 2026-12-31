@@ -340,7 +340,7 @@
 ~          "Id": "order-b3",
 =4  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "b3",
-=62  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=70  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-b1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-b1",

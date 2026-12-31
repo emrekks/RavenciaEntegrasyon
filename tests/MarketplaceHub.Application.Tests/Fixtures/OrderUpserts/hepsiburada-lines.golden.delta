@@ -385,11 +385,11 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id16",
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
+=8  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =21  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id17",
@@ -440,7 +440,7 @@
 +          "SourceType": "ORDER_LINE",
 +          "TenantId": "tenant"
 +        },
-@ 913-927 "id20"→"id21"  Tables[StockLedgerEntry].Rows[1]
+@ 917-931 "id20"→"id21"  Tables[StockLedgerEntry].Rows[1]
 =4
 ~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:HB10/H11",
 ~          "InventoryItemId": "inventory:SKU-B",
@@ -448,7 +448,7 @@
 ~          "SourceEventId": "baseline:line:HB10/H11",
 ~          "SourceId": "line:HB10/H11",
 =3
-@ 928-942 "id21"→"id22"  Tables[StockLedgerEntry].Rows[2]
+@ 932-946 "id21"→"id22"  Tables[StockLedgerEntry].Rows[2]
 =4
 ~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:HB10/H12",
 ~          "InventoryItemId": "inventory:SKU-C",
@@ -486,7 +486,7 @@
 +          "SourceType": "ORDER_LINE",
 +          "TenantId": "tenant"
 +        },
-@ 973-987 "id24"→"id25"  Tables[StockLedgerEntry].Rows[5]
+@ 977-991 "id24"→"id25"  Tables[StockLedgerEntry].Rows[5]
 =4
 ~          "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:HB10/H12:1893445200000:committed:0:1",
 ~          "InventoryItemId": "inventory:SKU-C",

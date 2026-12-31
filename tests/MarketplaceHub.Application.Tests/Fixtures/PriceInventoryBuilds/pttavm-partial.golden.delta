@@ -541,15 +541,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "PTTAVM",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "PTTAVM",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -588,25 +592,25 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 2256-2279 "id1"→"id2"  Tables[Product].Rows[1]
+@ 2260-2283 "id1"→"id2"  Tables[Product].Rows[1]
 =11
 ~          "Id": "card-Q2",
 =3
 ~          "Title": "Kart Q2",
 =8
-@ 2280-2303 "id2"→"id3"  Tables[Product].Rows[2]
+@ 2284-2307 "id2"→"id3"  Tables[Product].Rows[2]
 =11
 ~          "Id": "card-Q3",
 =3
 ~          "Title": "Kart Q3",
 =8
-@ 2304-2327 "id3"→"id4"  Tables[Product].Rows[3]
+@ 2308-2331 "id3"→"id4"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card-Q4",
 =3
 ~          "Title": "Kart Q4",
 =8
-@ 2328-2351 "id4"→"id5"  Tables[Product].Rows[4]
+@ 2332-2355 "id4"→"id5"  Tables[Product].Rows[4]
 =11
 ~          "Id": "card-Q5",
 =3
@@ -617,7 +621,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 2255-2376 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 2259-2380 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -711,7 +715,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2491-2513 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
+@ 2495-2517 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PP-1M",
 =2
@@ -721,7 +725,7 @@
 ~          "SkuNormalized": "PP-1M",
 ~          "SortOrder": 2,
 =7
-@ 2514-2536 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
+@ 2518-2540 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PP-1S",
 =2
@@ -731,7 +735,7 @@
 ~          "SkuNormalized": "PP-1S",
 ~          "SortOrder": 1,
 =7
-@ 2537-2559 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
+@ 2541-2563 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-PP-2M",
 =1
@@ -742,7 +746,7 @@
 ~          "SkuNormalized": "PP-2M",
 ~          "SortOrder": 5,
 =7
-@ 2560-2582 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
+@ 2564-2586 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-PP-2S",
 =2
@@ -752,7 +756,7 @@
 ~          "SkuNormalized": "PP-2S",
 ~          "SortOrder": 4,
 =7
-@ 2583-2605 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
+@ 2587-2609 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-PP-3M",
 =1
@@ -763,7 +767,7 @@
 ~          "SkuNormalized": "PP-3M",
 ~          "SortOrder": 7,
 =7
-@ 2606-2628 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
+@ 2610-2632 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-PP-3S",
 =2
@@ -773,7 +777,7 @@
 ~          "SkuNormalized": "PP-3S",
 ~          "SortOrder": 6,
 =7
-@ 2629-2651 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
+@ 2633-2655 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-PP-4M",
 =1
@@ -784,7 +788,7 @@
 ~          "SkuNormalized": "PP-4M",
 ~          "SortOrder": 9,
 =7
-@ 2652-2674 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
+@ 2656-2678 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant-PP-4S",
 =2
@@ -794,7 +798,7 @@
 ~          "SkuNormalized": "PP-4S",
 ~          "SortOrder": 8,
 =7
-@ 2675-2697 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
+@ 2679-2701 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
 =8
 ~          "Id": "variant-PP-5M",
 =1
@@ -805,7 +809,7 @@
 ~          "SkuNormalized": "PP-5M",
 ~          "SortOrder": 11,
 =7
-@ 2698-2720 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
+@ 2702-2724 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
 =8
 ~          "Id": "variant-PP-5S",
 =2

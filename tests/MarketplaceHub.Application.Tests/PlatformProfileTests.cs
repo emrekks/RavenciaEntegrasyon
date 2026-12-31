@@ -51,6 +51,11 @@ public sealed class PlatformProfileTests
         }
     }
 
+    // A new store's webhook opens with it only at Trendyol: Hepsiburada's is set up by hand, Shopify's takes the app's client secret.
+    [Fact]
+    public void Only_a_new_Trendyol_store_opens_with_its_webhook() =>
+        Assert.Equal(["TRENDYOL"], PlatformProfile.All.Where(profile => profile.OpensWebhookWithStore).Select(profile => profile.Code));
+
     // A comparison's read records the sale state only where the list names each variant's own (19 Dec 2026): not PTT AVM's model
     // state; Shopify since its read asks the Online Store publication (ShopifyCatalogSaleState); an unknown code records nothing.
     [Theory]

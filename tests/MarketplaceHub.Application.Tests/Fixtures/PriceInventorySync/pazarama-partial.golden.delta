@@ -105,9 +105,9 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PAZARAMA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =15  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:40",

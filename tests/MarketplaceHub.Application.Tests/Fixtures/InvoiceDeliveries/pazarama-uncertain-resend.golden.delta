@@ -439,9 +439,9 @@
 ~          "StoreName": "PAZARAMA",
 =1  Tables[PanelNotification].Rows[0].Title
 ~          "Title": "Fatura İletilemedi",
-=29  Tables[PlatformConnection].Rows[1].DisplayName
+=34  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "PAZARAMA",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-u1",

@@ -36,6 +36,8 @@ export type PriceStockConnectionMonitor = {
   priceWriteEnabled: boolean
   stockWriteEnabled: boolean
   automaticWritesOpen: boolean
+  /** The automatic writes of a new store wait for its first read (absent from an older API). */
+  firstSendWaits?: boolean
   lastSuccessfulPushAt: string | null
   queuedJobs: number
   waitingForOrderRead: number
@@ -133,9 +135,10 @@ export function relativeAgeText(value: string | null | undefined, now = Date.now
 }
 
 /** The automatic write state of a connection in words: open, held (one policy on) or off, and why. */
-export function priceStockWriteState(row: Pick<PriceStockConnectionMonitor, 'masterSwitchOn' | 'priceWriteEnabled' | 'stockWriteEnabled' | 'automaticWritesOpen'>): { label: string; tone: 'on' | 'partial' | 'off' } {
+export function priceStockWriteState(row: Pick<PriceStockConnectionMonitor, 'masterSwitchOn' | 'priceWriteEnabled' | 'stockWriteEnabled' | 'automaticWritesOpen' | 'firstSendWaits'>): { label: string; tone: 'on' | 'partial' | 'off' } {
   if (row.automaticWritesOpen) return { label: 'Açık', tone: 'on' }
   if (!row.masterSwitchOn) return { label: 'Kapalı (Ana Anahtar)', tone: 'off' }
+  if (row.firstSendWaits) return { label: 'Bekletiliyor (İlk Gönderim)', tone: 'partial' }
   if (row.priceWriteEnabled !== row.stockWriteEnabled) return { label: row.stockWriteEnabled ? 'Bekletiliyor (Fiyat Kapalı)' : 'Bekletiliyor (Stok Kapalı)', tone: 'partial' }
   return { label: 'Kapalı', tone: 'off' }
 }
@@ -199,13 +202,13 @@ export function writeIntegrationListState(current: URLSearchParams, patch: Parti
  * The notice of a connection test in the seller's words: which store was reached and that nothing was changed there (a
  * test only reads). A failure keeps the marketplace's own reason in the sentence and its code for the Ayrıntı rows.
  */
-export function connectionTestFeedback(platformName: string, result: { succeeded?: boolean; errorCode?: string | null; errorSummary?: string | null }) {
+export function connectionTestFeedback(platformName: string, result: { succeeded?: boolean; errorCode?: string | null; errorSummary?: string | null }, opensItself = false) {
   const context = { operation: 'Bağlantı testi', record: true, code: result.errorCode || undefined }
   if (result.succeeded === true) {
     return {
       kind: 'success' as const,
       title: 'Bağlantı Testi Başarılı',
-      message: `${platformName} mağazasına erişim doğrulandı. Mağazada hiçbir ürün, stok, fiyat veya sipariş değiştirilmedi.`,
+      message: opensItself ? `${platformName} mağazasına erişim doğrulandı; bağlantı kendiliğinden açılıyor.` : `${platformName} mağazasına erişim doğrulandı. Mağazada hiçbir ürün, stok, fiyat veya sipariş değiştirilmedi.`,
       details: [{ label: 'Kontrol', value: 'Bağlantının yapabildiği işlemler yeniden doğrulandı' }],
       context
     }
@@ -221,9 +224,9 @@ export function connectionTestFeedback(platformName: string, result: { succeeded
 /**
  * Kaydet in Mağaza ve Kimlik is one step (owner, 5 Dec 2026): the server checks the new keys with the connection test
  * and keeps the connection's state, so the notice follows the state it returns. An active store says it is active; no
- * "Aktifleştir" step is left on that path.
+ * "Aktifleştir" step is left on that path; a new store opens with it.
  */
-export function credentialSaveFeedback(platformName: string, status: string | null | undefined) {
+export function credentialSaveFeedback(platformName: string, status: string | null | undefined, opensItself = false) {
   const state = status?.trim().toUpperCase()
   const message = state === 'ACTIVE'
     ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi ve bağlantı aktif.`
@@ -231,7 +234,7 @@ export function credentialSaveFeedback(platformName: string, status: string | nu
       ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Bağlantı siz açana kadar pasif kalır.`
       : state === 'HIDDEN'
         ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Bağlantının verileri gizli kalır.`
-        : `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Veri çekimini başlatmak için Bağlantıyı Aktifleştir’e basın.`
+        : `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. ${opensItself ? 'Mağaza birazdan kendiliğinden açılır.' : 'Veri çekimini başlatmak için Bağlantıyı Aktifleştir’e basın.'}`
   return { kind: 'success' as const, title: state === 'ACTIVE' ? 'Kaydedildi, Bağlantı Aktif' : 'Kimlik Bilgisi Kaydedildi', message: `${message} Değerler tekrar gösterilmez.` }
 }
 

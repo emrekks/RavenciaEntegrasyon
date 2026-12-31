@@ -2,11 +2,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, credentialFailure: null as null | { code: string; message: string } }))
+// Lazy chunks: loaded before the tests, since settle() waits for requests and not for imports.
+beforeAll(async () => { await Promise.all([import('./FirstSendPanel'), import('./InstantNotificationsPanel')]) })
+
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, farOff: 0, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -34,7 +37,9 @@ vi.mock('../../../shared/api', async importOriginal => {
       lastErrorAt: null,
       webhookNotice: null,
       webhookNoticeCode: null,
-      invoiceTrackingEnabled: true
+      invoiceTrackingEnabled: true,
+      opensItself: false, storeIdEditable: false, firstSendState: null, firstSendAt: null, check: null,
+      ...apiState.opening
     }
   )
   const at = '2026-12-01T09:00:00Z'
@@ -47,6 +52,10 @@ vi.mock('../../../shared/api', async importOriginal => {
     followingWithoutPanelPrice: 0, customPrice: 0, differences: [], priceChangesOnFirstStockSend: 0
   }
   const syncPolicies: ApiAnswer<'getConnectionsByIdSyncPolicies'> = []
+  const firstSend: ApiAnswer<'getConnectionsByIdFirstSend'> = {
+    state: 'SCHEDULED', startsAt: '2026-12-31T12:40:00Z', products: 1240, priceProducts: 38, stockProducts: 1210, soldOutProducts: 4, moreItems: 1239, farOffProducts: 0,
+    items: [{ productId: 'p1', variantId: 'v1', productName: 'Keten Gömlek', sku: 'KG-01-M', priceBefore: 499.9, price: 549.9, stockBefore: null, stock: 0 }]
+  }
   const capabilities: ApiAnswer<'getConnectionsByIdCapabilities'> = []
   const writePermission: ApiAnswer<'getConnectionsByIdWritePermission'> = { connectionId: 'c1', platformCode: 'TRENDYOL', evaluatedAt: at, lines: [], note: '' }
   const monitor: ApiAnswer<'getPriceStockMonitor'> = { generatedAt: at, connections: [] }
@@ -57,13 +66,16 @@ vi.mock('../../../shared/api', async importOriginal => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
     if (path === '/connections/c1/credential' && method === 'PUT') {
-      if (apiState.credentialFailure) throw new original.ApiRequestError(apiState.credentialFailure.message, 422, apiState.credentialFailure.code)
+      if (apiState.credentialFailure) throw new original.ApiRequestError(apiState.credentialFailure.message, 422, apiState.credentialFailure.code, apiState.credentialFailure.fields)
       apiState.version += 1
       return connection()
     }
     if (path === '/connections/c1' && (method === 'GET' || method === 'PATCH')) return connection()
+    if (path === '/connections/c1/first-send' && method === 'POST') return { ...firstSend, state: 'STARTING' }
+    if (path === '/connections/c1/test-jobs' && method === 'POST') return { succeeded: true }
     if (path === '/connections' && method === 'POST') { apiState.keysSaved = !(JSON.parse(String(init?.body)) as { platformCode: string }).platformCode.startsWith('TRENDYOL'); return connection() }
     if (method === 'GET') {
+      if (path === '/connections/c1/first-send') return { ...firstSend, farOffProducts: apiState.farOff }
       if (path === '/connections/c1/sync-policies') return syncPolicies
       if (path === '/connections/c1/capabilities') return capabilities
       if (path === '/connections/c1/instant-notifications') return notifications
@@ -103,6 +115,8 @@ beforeEach(() => {
   apiState.version = 4
   apiState.writes = false
   apiState.keysSaved = true
+  apiState.opening = {}
+  apiState.farOff = 0
   apiState.credentialFailure = null
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
@@ -135,6 +149,87 @@ function credentialForm() {
   openSection('Mağaza ve Kimlik')
   return container.querySelector<HTMLInputElement>('input[name="apiKey"]')!.form!
 }
+
+describe('IntegrationDetailPage of a store that opens by itself (31 Dec 2026)', () => {
+  it('says the store is connected once its first keys passed, with no Test Et or Aktifleştir step', async () => {
+    apiState.opening = { opensItself: true, status: 'DRAFT' }
+    await renderPage()
+    apiState.opening = { opensItself: false, status: 'ACTIVE' }
+    const form = credentialForm()
+    act(() => {
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiKey"]')!, 'key')
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiSecret"]')!, 'secret')
+    })
+    await act(async () => { form.requestSubmit() })
+    await settle()
+    expect(container.textContent).toContain('Mağaza Bağlandı')
+    expect(container.textContent).toContain('Siparişler okunmaya başladı')
+    expect(container.textContent).not.toContain('Aktifleştir')
+  })
+
+  it('marks the boxes a refused save names', async () => {
+    apiState.credentialFailure = { code: 'CREDENTIAL_CHECK_REFUSED', message: 'Kabul edilmedi.', fields: { credential: ['x'] } }
+    await renderPage()
+    const form = credentialForm()
+    expect(form.querySelector('[aria-invalid]')).toBeNull()
+    act(() => {
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiKey"]')!, 'key')
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiSecret"]')!, 'secret')
+    })
+    await act(async () => { form.requestSubmit() })
+    await settle()
+    expect(form.querySelectorAll('[aria-invalid="true"]')).toHaveLength(2)
+  })
+
+  it('lists what the first send changes and starts it when its owner says so', async () => {
+    apiState.opening = { firstSendState: 'SCHEDULED', firstSendAt: '2026-12-31T12:40:00Z' }
+    await renderPage()
+    expect(container.querySelector('.cs-pane')!.textContent).toContain('Saat 15:40 başlar')
+    openSection('Pazaryerine Yazma')
+    await settle()
+    const panel = container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')!
+    expect(panel.textContent).toContain('Gönderim saat 15:40 kendiliğinden başlar.')
+    expect(Array.from(panel.querySelectorAll('dl > div')).map(fact => fact.textContent)).toEqual(['Değişecek Ürün1.240', 'Fiyatı Değişecek38', 'Stoğu Değişecek1.210', 'Bedeni Tükenecek4'])
+    expect(panel.querySelector('tbody tr')!.textContent).toBe('Keten GömlekKG-01-M₺499,90₺549,900')
+    expect(panel.textContent).toContain('1.239 beden daha değişecek')
+    await act(async () => { Array.from(panel.querySelectorAll('button')).find(button => button.textContent === 'Hemen Başlat')!.click() })
+    await settle()
+    expect(apiState.calls.some(call => call.path === '/connections/c1/first-send' && call.method === 'POST')).toBe(true)
+  })
+
+  it('says which prices keep the first send from starting by itself', async () => {
+    apiState.opening = { firstSendState: 'SCHEDULED', firstSendAt: null }
+    apiState.farOff = 2
+    await renderPage()
+    expect(container.querySelector('.cs-pane')!.textContent).toContain('Onayınızı bekliyor')
+    openSection('Pazaryerine Yazma')
+    await settle()
+    const panel = container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')!
+    expect(panel.textContent).toContain('Gönderim siz başlatınca başlar.')
+    expect(panel.textContent).toContain('2 ürünün fiyatı yarıdan aza düşüyor ya da iki katını aşıyor')
+  })
+
+  it('says what the first send waits for while the store is being read, without asking for numbers', async () => {
+    apiState.opening = { firstSendState: 'ORDERS' }
+    await renderPage()
+    openSection('Pazaryerine Yazma')
+    await settle()
+    const panel = container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')!
+    expect(panel.textContent).toContain('siparişleri ilk kez okunuyor')
+    expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Otomatik Gönderimi Kapat'])
+    expect(apiState.calls.some(call => call.path === '/connections/c1/first-send')).toBe(false)
+  })
+
+  it('shows a sending switched off before the first send as off, with nothing waiting', async () => {
+    apiState.opening = { firstSendState: 'OFF' }
+    await renderPage()
+    expect(container.querySelector('.cs-pane')!.textContent).not.toContain('İlk Fiyat ve Stok Gönderimi')
+    openSection('Pazaryerine Yazma')
+    await settle()
+    expect(container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')).toBeNull()
+    expect(container.textContent).not.toContain('İlk okuma bitince başlar')
+  })
+})
 
 describe('IntegrationDetailPage credentials (W10)', () => {
   it('saves with its own pending state, re-reads the card list and the connection and clears the secret fields', async () => {
@@ -369,11 +464,31 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(container.querySelector('.integration-settings-modal input[name="apiKey"]')).toBeNull()
   })
 
+  it('keeps the store a marketplace refused in front of its owner: the reason, the boxes to correct and an editable store number', async () => {
+    apiState.opening = {
+      status: 'DRAFT', opensItself: true, storeIdEditable: true, lastErrorCode: 'HEPSIBURADA_CREDENTIALS_REJECTED',
+      check: { passed: false, code: 'HEPSIBURADA_CREDENTIALS_REJECTED', message: 'Hepsiburada bilgileri kabul etmedi.', fields: ['externalStoreId', 'credential'], retriesItself: true }
+    }
+    const form = await openCreateForm('Hepsiburada')
+    form.fill({ displayName: 'Hepsiburada', externalStoreId: 'magaza-1', hepsiburadaServiceKey: 'anahtar' })
+    await form.submit()
+    await settle()
+    expect(container.textContent).toContain('Kaydedildi, Mağaza Açılmadı')
+    expect(container.textContent).toContain('Hepsiburada bilgileri kabul etmedi. İşaretli kutuları kontrol edin; yanlışsa düzeltip kaydedin. Panel ilk 24 saat kendisi de yeniden dener.')
+    const wrong = Array.from(container.querySelectorAll<HTMLInputElement>('.integration-settings-modal input[aria-invalid="true"]'))
+    expect(wrong.map(input => input.value || input.name)).toEqual(['9999', 'apiKey', 'apiSecret'])
+    act(() => setValue(wrong[0], '8888'))
+    await act(async () => { wrong[0].form!.requestSubmit() })
+    await settle()
+    const patch = apiState.calls.find(call => call.path === '/connections/c1' && call.method === 'PATCH')!
+    expect(JSON.parse(patch.body!)).toEqual({ displayName: 'Trendyol Test', externalStoreId: '8888' })
+  })
+
   it('shows the Hepsiburada integrator user with the steps that authorise it, and sends only the service key', async () => {
     const form = await openCreateForm('Hepsiburada')
     expect(form.readOnlyValues()).toEqual(['ravencia_dev'])
     expect(container.querySelector('.connection-steps')!.textContent).toContain('Entegratör Ekle')
-    expect(container.querySelector('.connection-steps')!.textContent).toContain('2 saat sonra yeniden deneyin')
+    expect(container.querySelector('.connection-steps')!.textContent).toContain('panel kendisi yeniden dener')
     form.fill({ displayName: 'Hepsiburada', externalStoreId: 'magaza-1', hepsiburadaServiceKey: 'anahtar' })
     const body = await form.submit()
     expect(body).toMatchObject({ hepsiburadaServiceKey: 'anahtar' })

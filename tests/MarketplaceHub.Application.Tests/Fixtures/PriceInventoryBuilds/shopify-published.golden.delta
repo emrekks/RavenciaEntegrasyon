@@ -292,15 +292,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "SHOPIFY",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "SHOPIFY",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -341,7 +345,7 @@
 +        }
 +      ]
 +    },
-@ 477-505 "Product"→"ProductModel"  Tables[ProductModel]
+@ 481-509 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -383,7 +387,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 535-557 "8690000000310"→"8690000000320"  Tables[ProductVariant].Rows[1]
+@ 539-561 "8690000000310"→"8690000000320"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-SP-B",
 =2
@@ -393,7 +397,7 @@
 ~          "SkuNormalized": "SP-B",
 ~          "SortOrder": 2,
 =7
-@ 558-580 "8690000000320"→"8690000000330"  Tables[ProductVariant].Rows[2]
+@ 562-584 "8690000000320"→"8690000000330"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-SP-C",
 =2

@@ -31,9 +31,9 @@
 ~          "Kind": "ORDER",
 =14  Tables[JobReadSummary].Rows[1].Kind
 ~          "Kind": "ORDER",
-=17  Tables[PlatformConnection].Rows[0].DisplayName
+=18  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =19  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
 ~          "LastCursorAdvancedAt": "T+00:00:00",

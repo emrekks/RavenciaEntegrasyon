@@ -399,7 +399,9 @@ internal sealed partial class OrderIngestionService
             .Where(x => x.MovementType == OrderInventoryStockPolicy.ShortfallMovementType)
             .GroupBy(x => x.SourceId)
             .ToDictionary(group => group.Key, group => group.Sum(x => x.QuantityDelta), StringComparer.Ordinal);
-        var openedWith = await OrdersInOpeningStock(tenantId, lines.Where(line => !stockBaselines.ContainsKey(line.Id.ToString("D"))).ToList(), itemsByVariant, cancellationToken);
+        var firstProjected = lines.Where(line => !stockBaselines.ContainsKey(line.Id.ToString("D"))).ToList();
+        var openedWith = await OrdersInOpeningStock(tenantId, firstProjected, itemsByVariant, cancellationToken);
+        openedWith.UnionWith(await OrdersBeforeConnection(tenantId, connectionId, firstProjected, itemsByVariant, cancellationToken));
         var now = timeProvider.GetUtcNow();
         var outbox = new List<StockProjectionChange>();
         string? platformCode = null;
@@ -436,7 +438,8 @@ internal sealed partial class OrderIngestionService
                 // included (owner decision, 30 Oct 2026). Only units a shipment of the time before order-time deduction
                 // already took (ORDER_SHIPPED rows) are its opening baseline; a line of a reset or a late match brings its
                 // own baseline (AdoptResetOrderLineStock, AdoptLateMatchedLineStock), and an order placed before an import
-                // opened the card with the marketplace's number is already missing from that number (OpeningStockOrderPolicy).
+                // opened the card with the marketplace's number is already missing from that number (OpeningStockOrderPolicy), as is
+                // one placed before its store was connected and already gone from the shelf (NewStoreOrderPolicy).
                 baselineQuantity = openedWith.Contains(line.Id)
                     ? OrderInventoryStockPolicy.TargetCommittedQuantity(line.OrderedQuantity, line.CancelledQuantity, targetShipped)
                     : OrderInventoryStockPolicy.InitialBaselineQuantity(legacyShippedLedger.GetValueOrDefault(sourceId));
@@ -522,6 +525,18 @@ internal sealed partial class OrderIngestionService
             .Where(line => openedAt.TryGetValue(itemsByVariant[line.VariantId!.Value].Id, out var readAt)
                 && orderedAt.TryGetValue(line.OrderId, out var placedAt) && OpeningStockOrderPolicy.AlreadyInOpening(placedAt, readAt))
             .Select(line => line.Id)];
+    }
+
+    // The lines projected for the first time whose order was settled before the panel knew its store (NewStoreOrderPolicy).
+    private async Task<HashSet<Guid>> OrdersBeforeConnection(Guid tenantId, Guid connectionId, IReadOnlyCollection<OrderLine> lines, Dictionary<Guid, InventoryItem> itemsByVariant, CancellationToken cancellationToken)
+    {
+        var orderIds = lines.Where(line => itemsByVariant.ContainsKey(line.VariantId!.Value)).Select(line => line.OrderId).ToHashSet();
+        var settled = db.Orders.Local.Where(order => order.TenantId == tenantId && orderIds.Contains(order.Id) && OrderLineLateMatchStockPolicy.OrderHasSettled(order.DerivedStatus)).ToList();
+        if (settled.Count == 0) return [];
+        if (!run.ConnectedAtByConnection.TryGetValue(connectionId, out var connectedAt))
+            run.ConnectedAtByConnection[connectionId] = connectedAt = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ConnectedAt).SingleOrDefaultAsync(cancellationToken);
+        var before = settled.Where(order => NewStoreOrderPolicy.TakesNothing(order.OrderedAt, connectedAt, order.DerivedStatus)).Select(order => order.Id).ToHashSet();
+        return [.. lines.Where(line => before.Contains(line.OrderId)).Select(line => line.Id)];
     }
 
     // The units of an order line that stock could not give (positive) or that are no longer owed (negative). A marker, not

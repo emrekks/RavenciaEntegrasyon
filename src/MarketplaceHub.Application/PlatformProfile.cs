@@ -94,6 +94,21 @@ public sealed record PlatformProfile
     /// </summary>
     public bool TestAnswersStoreNumber { get; init; }
 
+    /// <summary>
+    /// Whether every request signs in with the store id beside the keys, so its refusal may mean either (ConnectionCheckFields). False: the keys
+    /// alone sign in, and the store id is checked after them.
+    /// </summary>
+    public bool StoreIdSignsIn { get; init; }
+
+    /// <summary>What the connection test must have proven before the store's writes may be on (NewStoreWrites); empty: a passed test is enough.</summary>
+    public IReadOnlyList<string> WriteEvidence { get; init; } = [];
+
+    /// <summary>
+    /// Whether a new store's order webhook opens with the store (NewStoreWebhook; owner's project, 31 Dec 2026). Trendyol: registered by one
+    /// call. Hepsiburada's is set up by hand; Shopify's is left to Webhook'u Aç, which takes the app's client secret.
+    /// </summary>
+    public bool OpensWebhookWithStore { get; init; }
+
     /// <summary>Whether its order address carries the country as a name (Shopify's "Germany"), not only as a code.</summary>
     public bool AddressNamesCountry { get; init; }
 
@@ -225,7 +240,7 @@ public sealed record PlatformProfile
     [
         new()
         {
-            Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
+            Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", StoreIdSignsIn = true, OpensWebhookWithStore = true, ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
@@ -240,7 +255,9 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
+            Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", StoreIdSignsIn = true,
+            WriteEvidence = [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ShipmentWrite, MarketplaceCapabilities.ReturnWrite],
+            ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
             ReturnApprovalChoosesRefundOrExchange = true, PaidReturnApprovedOnUndecidedDay = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
@@ -289,7 +306,13 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.Shopify, DisplayName = "Shopify", AddressNamesCountry = true, ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
+            Code = PlatformCodes.Shopify, DisplayName = "Shopify", StoreIdSignsIn = true,
+            WriteEvidence =
+            [
+                MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ProductWrite,
+                MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite
+            ],
+            AddressNamesCountry = true, ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
             LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true, ShopEntersOrderCosts = true,

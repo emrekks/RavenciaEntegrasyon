@@ -113,15 +113,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -164,7 +168,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 188-217 "\"ARAS\""→"null"  Tables[ShipmentPackage].Rows[1]
+@ 192-221 "\"ARAS\""→"null"  Tables[ShipmentPackage].Rows[1]
 =8
 ~          "ExternalPackageId": "9001",
 =1
@@ -172,7 +176,7 @@
 =8
 ~          "OrderId": "order-69001",
 =10
-@ 218-247 "9001"→"9002"  Tables[ShipmentPackage].Rows[2]
+@ 222-251 "9001"→"9002"  Tables[ShipmentPackage].Rows[2]
 =29
 ~        }
 +      ]

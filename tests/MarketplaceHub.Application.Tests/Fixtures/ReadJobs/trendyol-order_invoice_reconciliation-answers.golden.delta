@@ -68,7 +68,7 @@
 ~          "StoreFrontCode": "AZ",
 =1  Tables[Order].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:26",
-=32  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+=36  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
 ~          "CargoProviderExternalId": null,
 =5  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "8001",

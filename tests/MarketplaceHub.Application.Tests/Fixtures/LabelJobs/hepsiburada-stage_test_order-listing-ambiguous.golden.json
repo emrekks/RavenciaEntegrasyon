@@ -23,15 +23,19 @@
       "Rows": [
         {
           "ApiVersion": "V1",
+          "ConnectedAt": null,
           "DisabledAt": null,
           "DisplayName": "HEPSIBURADA",
           "Environment": "STAGE",
           "ExternalStoreId": "2738",
+          "FirstSendAt": null,
+          "FirstSendState": null,
           "Id": "connection",
           "LastErrorClass": null,
           "LastErrorCode": null,
           "LastSuccessAt": null,
           "LastTestedAt": null,
+          "OpeningState": null,
           "PlatformCode": "HEPSIBURADA",
           "PublicId": "connection-public",
           "SettingsJson": {

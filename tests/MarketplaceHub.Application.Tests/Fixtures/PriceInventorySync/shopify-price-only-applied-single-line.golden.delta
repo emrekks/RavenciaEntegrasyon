@@ -122,9 +122,9 @@
 ~          "Subject": "offer-PS-1",
 +          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#4>",
 +          "TenantId": "tenant"
-=9  Tables[PlatformConnection].Rows[0].DisplayName
+=10  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =19  Tables[PriceStockSendLog].Rows[0].ErrorCode
 ~          "ErrorCode": "SHOPIFY_PRICE_ONLY_APPLIED",

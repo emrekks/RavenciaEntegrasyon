@@ -682,15 +682,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -809,7 +813,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1379-1402  Tables[Product].Rows[1]
+@ 1383-1406  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -866,7 +870,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1458-1480 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 1462-1484 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -875,7 +879,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 1481-1503 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 1485-1507 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2
@@ -918,7 +922,7 @@
 +          "TenantId": "tenant",
 +          "Version": 13
 +        },
-@ 1532-1559 "id15"→"id16"  Tables[SyncCursor].Rows[1]
+@ 1536-1563 "id15"→"id16"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+03:07:31",
 ~          "LastChangedCount": 0,

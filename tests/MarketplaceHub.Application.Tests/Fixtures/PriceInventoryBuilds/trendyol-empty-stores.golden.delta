@@ -111,9 +111,9 @@
 ~          "Id": "link-TE-B",
 =9  Tables[MarketplaceVariantLink].Rows[1].VariantId
 ~          "VariantId": "variant-TE-B",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "TRENDYOL",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "TRENDYOL",
 =24  Tables[Product].Rows[0].Id
 ~          "Id": "card-E1",

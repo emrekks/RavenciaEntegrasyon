@@ -2,7 +2,7 @@
 =7  Runs[approve].Result.Error.Code
 ~          "Code": "TRENDYOL_EXCHANGE_APPROVE_IN_SELLER_PANEL",
 ~          "Message": "Değişim talebi Trendyol satıcı panelinden “Değişim Yap” ile işlenir; panelden iade onayı gönderilmez.",
-=325  Tables[ReturnClaim].Rows[0].CustomerRequest
+=329  Tables[ReturnClaim].Rows[0].CustomerRequest
 ~          "CustomerRequest": "CHANGE",
 =39  Tables[ReturnLine].Rows[0].RawStatus
 ~          "RawStatus": "WaitingInAction",

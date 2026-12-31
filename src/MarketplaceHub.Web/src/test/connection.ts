@@ -25,6 +25,11 @@ export function testConnection(overrides: Partial<Connection> & Pick<Connection,
     webhookNotice: null,
     webhookNoticeCode: null,
     invoiceTrackingEnabled: true,
+    opensItself: false,
+    storeIdEditable: false,
+    firstSendState: null,
+    firstSendAt: null,
+    check: null,
     ...overrides
   }
 }

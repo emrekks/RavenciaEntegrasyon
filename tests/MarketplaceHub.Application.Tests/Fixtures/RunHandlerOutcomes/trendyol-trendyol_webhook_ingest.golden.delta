@@ -25,7 +25,7 @@
 ~          "ResourceType": "orders",
 =4  Tables[IntegrationJob].Rows[1].TriggerType
 ~          "TriggerType": "scheduled",
-=29  Tables[SyncCursor].Table
+=33  Tables[SyncCursor].Table
 +      "Table": "SyncCursor",
 +      "Rows": [
 +        {

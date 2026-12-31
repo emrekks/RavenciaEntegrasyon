@@ -140,7 +140,7 @@
 ~          "Version": 2
 =12  Tables[Order].Rows[0].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id3",
-=116  Tables[Product].Rows[0].FamilyId
+=120  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id4",
 =27  Tables[ProductModel].Rows[0].Id
 ~          "Id": "id4",

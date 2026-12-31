@@ -27,7 +27,7 @@
 ~          "UpdatedAt": "T+00:05:06"
 =14  Tables[JobReadSummary].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03"
-=31  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+=35  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,
 =3  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:05:04",
@@ -44,7 +44,7 @@
 ~          "ResourceType": "RETURN_LIFECYCLE",
 =2  Tables[SyncCursor].Rows[0]
 +        },
-@ 185-212 "id3"→"id4"  Tables[SyncCursor].Rows[1]
+@ 189-216 "id3"→"id4"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": null,
 =2

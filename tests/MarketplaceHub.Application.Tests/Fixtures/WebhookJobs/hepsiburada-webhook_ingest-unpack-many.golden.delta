@@ -71,7 +71,7 @@
 +      ]
 +    },
 +    {
-=30  Tables[SyncCursor].Rows[0].Id
+=34  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id3",
 ~          "LastAttemptAt": "T+00:01:05",
 =3  Tables[SyncCursor].Rows[0].LastError

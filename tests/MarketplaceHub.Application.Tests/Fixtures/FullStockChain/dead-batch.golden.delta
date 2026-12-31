@@ -177,7 +177,7 @@
 ~          "Payload": "{\"id\":\"job-alert:fullstock:run-1:paused:0\",\"message\":\"TRENDYOL: Parti pazaryerine g\\u00F6nderilemedi: Pazaryeri iste\\u011Fi reddetti.. Devam Et ayn\\u0131 partiyi yeniden g\\u00F6nderir.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:01:05+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC Duraklat\\u0131ld\\u0131\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:paused:0\",\"recorded\":true,\"source\":\"Otomatik\"}",
 =5  Tables[PanelNotification].Rows[0].Title
 ~          "Title": "Stok ve Fiyat Kontrolü Duraklatıldı",
-=191  Tables[SyncCursor].Rows[0].Id
+=195  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id6",
 ~          "LastAttemptAt": "T+00:01:37",
 =14  Tables[SyncCursor].Rows[0].LastSuccessAt

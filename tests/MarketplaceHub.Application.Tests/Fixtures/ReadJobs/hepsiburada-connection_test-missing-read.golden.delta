@@ -15,11 +15,11 @@
 ~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
 =6  Tables[PlatformCapability].Rows[0].SupportLevel
 ~          "SupportLevel": "Unknown",
-=34  Tables[PlatformConnection].Rows[0].LastErrorClass
+=37  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
 ~          "LastSuccessAt": null,
-=4  Tables[PlatformConnection].Rows[0].Status
+=5  Tables[PlatformConnection].Rows[0].Status
 ~          "Status": "DRAFT",
 =10  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 2,

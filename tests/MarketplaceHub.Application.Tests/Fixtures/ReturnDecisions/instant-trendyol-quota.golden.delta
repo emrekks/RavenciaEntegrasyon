@@ -7,7 +7,7 @@
 ~      "Calls": [
 +        "returns.Execute key=golden-quota {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}"
 +      ]
-=342  Tables[ReturnClaim].Rows[0].UpdatedAt
+=346  Tables[ReturnClaim].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:01",
 ~          "Version": 2
 =4  Tables[ReturnDecision].Table

@@ -250,9 +250,9 @@
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
-=27  Tables[PlatformConnection].Rows[1].DisplayName
+=32  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-h1",

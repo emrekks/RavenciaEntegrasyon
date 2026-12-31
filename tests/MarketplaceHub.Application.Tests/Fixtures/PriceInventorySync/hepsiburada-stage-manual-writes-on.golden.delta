@@ -83,10 +83,10 @@
 ~          "ExternalId": "HBV00001GOLDEN",
 =22  Tables[MarketplaceVariantLink].Rows[1].ExternalId
 ~          "ExternalId": "HBV00002GOLDEN",
-=27  Tables[PlatformConnection].Rows[0].DisplayName
+=28  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 ~          "Environment": "STAGE",
-=6  Tables[PlatformConnection].Rows[0].PlatformCode
+=9  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =28  Tables[PriceStockSendLog].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",

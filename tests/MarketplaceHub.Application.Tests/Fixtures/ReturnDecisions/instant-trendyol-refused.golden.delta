@@ -27,7 +27,7 @@
 +      "Calls": [
 +        "returns.Execute key=golden-refused-2 {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}"
 +      ]
-=342  Tables[ReturnClaim].Rows[0].UpdatedAt
+=346  Tables[ReturnClaim].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:02:04",
 ~          "Version": 3
 =4  Tables[ReturnDecision].Table

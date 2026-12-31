@@ -51,7 +51,7 @@ export function usePriceStockMonitor() {
   const counts = useProblemCounts().data
   const rows = monitor.data?.connections
   const extras = useMemo(() => rows ? Object.fromEntries(rows.map(row => [row.connectionId, statusExtras(row, connectionProblems(counts, row.connectionId))])) : undefined, [rows, counts])
-  return { rows, extras, anyOpen: rows?.some(row => row.priceWriteEnabled || row.stockWriteEnabled) ?? false }
+  return { rows, extras, anyOpen: rows?.some(row => row.priceWriteEnabled || row.stockWriteEnabled || row.firstSendWaits) ?? false }
 }
 // The emergency stop: closes every automatic write at once, after a confirmation. It never opens one.
 export function EmergencyStopButton({ anyOpen, onFeedback }: { anyOpen: boolean; onFeedback: (feedback: IntegrationFeedback) => void }) {

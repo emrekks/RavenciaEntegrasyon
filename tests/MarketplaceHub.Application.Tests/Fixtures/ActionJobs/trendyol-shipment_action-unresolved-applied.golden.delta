@@ -19,7 +19,7 @@
 ~          "Id": "id2",
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id3",
-=64  Tables[ShipmentPackage].Rows[0].UpdatedAt
+=68  Tables[ShipmentPackage].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
 =12  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id4",

@@ -33,13 +33,18 @@ public static partial class MarketplaceEndpoints
         api.MapGet("/connections", async (HttpContext http, IMarketplaceConnectionService service, int? limit, string? after) => Tenant(http) is { } tenant
             ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http))
             .Produces<PageResult<ConnectionView>>();
-        api.MapPost("/connections", async (CreateConnectionCommand command, HttpContext http, IMarketplaceConnectionService service) =>
+        // The keys sent with a new connection are tested with it, and one that passes is open at once (ConnectionOpeningService).
+        api.MapPost("/connections", async (CreateConnectionCommand command, HttpContext http, IMarketplaceConnectionService service, ConnectionOpeningService opening) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             var result = await service.CreateAsync(tenant.TenantId, command, http.RequestAborted);
-            if (result is { Succeeded: true, Value: { } created }) await AuditAsync(http, tenant, "CONNECTION_CREATED", created.Id, $"{created.PlatformCode}:{created.Environment}");
+            if (result is { Succeeded: true, Value: { } created })
+            {
+                await AuditAsync(http, tenant, "CONNECTION_CREATED", created.Id, $"{created.PlatformCode}:{created.Environment}");
+                result = ServiceResult<ConnectionView>.Ok(await opening.CheckCreatedAsync(tenant.TenantId, created, tenant.UserId, http.TraceIdentifier, http.RequestAborted));
+            }
             return Created(result, "/api/v1/connections");
-        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>(StatusCodes.Status201Created);
+        }).WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>(StatusCodes.Status201Created);
         api.MapGet("/connections/{id:guid}", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version)
             : Unauthorized(http))
             .Produces<ConnectionView>();
@@ -48,15 +53,21 @@ public static partial class MarketplaceEndpoints
             .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
         // The test is a job of the connection (queued, leased for this request, closed with its outcome): ConnectionTestInlineRunner.
-        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, IConnectionTestInlineRunner runner) =>
+        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, ConnectionOpeningService opening) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, id, http.RequestAborted);
             if (platform is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404));
 
-            var (marketplace, jobType) = MarketplaceConnectionTestDispatchPolicy.Resolve(platform);
-            return Results.Ok(await runner.RunAsync(tenant.TenantId, id, jobType, marketplace, http.TraceIdentifier, http.RequestAborted));
+            return Results.Ok(await opening.TestAndOpenAsync(tenant.TenantId, id, platform, tenant.UserId, http.TraceIdentifier, http.RequestAborted));
         }).WithServerBudget().RequireIdempotencyKey().Produces<JobExecutionResult>();
+        // The first automatic price and stock send of a new store: what it changes, and its start before its hour (FirstSendService). It is called
+        // off by switching the automatic price and stock sending off.
+        api.MapGet("/connections/{id:guid}/first-send", async (Guid id, HttpContext http, IFirstSendService firstSend) =>
+            Tenant(http) is { } tenant ? Result(await firstSend.GetAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<FirstSendView>();
+        api.MapPost("/connections/{id:guid}/first-send", async (Guid id, HttpContext http, IFirstSendService firstSend) =>
+            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await firstSend.StartAsync(tenant.TenantId, id, tenant.UserId, http.RequestAborted), Results.Ok) : MissingContext(http))
+            .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<FirstSendView>();
     }
 
     private static void MapConnectionMaintenanceEndpoints(RouteGroupBuilder api)

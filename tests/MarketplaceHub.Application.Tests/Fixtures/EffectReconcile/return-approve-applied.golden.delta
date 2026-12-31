@@ -5,7 +5,7 @@
 ~          "Action": "RETURN_APPROVE",
 =6  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "golden-effect:return_approve",
-=289  Tables[ReturnClaim].Rows[0].ApprovedAt
+=293  Tables[ReturnClaim].Rows[0].ApprovedAt
 ~          "ApprovedAt": "T-00:01:00",
 =10  Tables[ReturnClaim].Rows[0].LastRemoteModifiedAt
 ~          "LastRemoteModifiedAt": "T-00:01:00",

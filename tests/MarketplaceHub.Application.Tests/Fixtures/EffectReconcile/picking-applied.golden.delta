@@ -16,7 +16,7 @@
 ~          "RawStatus": "Picking",
 =10  Tables[OrderLine].Rows[0].Version
 ~          "Version": 2
-=83  Tables[ShipmentPackage].Rows[0].RawStatus
+=87  Tables[ShipmentPackage].Rows[0].RawStatus
 ~          "RawStatus": "Picking",
 =1  Tables[ShipmentPackage].Rows[0].Status
 ~          "Status": "Processing",

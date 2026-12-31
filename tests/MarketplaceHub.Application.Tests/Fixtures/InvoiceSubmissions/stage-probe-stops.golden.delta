@@ -888,15 +888,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "1.0.0",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "E-Faturam",
 +          "Environment": "stage",
 +          "ExternalStoreId": "Ravencia - Ravencia",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "provider-connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL_EFATURAM",
 +          "PublicId": "provider-public",
 +          "SettingsJson": {},
@@ -904,13 +908,14 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 2083-2100 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
-=3
+@ 2083-2104 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=4
 ~          "DisplayName": "TRENDYOL",
 ~          "Environment": "STAGE",
 ~          "ExternalStoreId": "store-golden",
+=2
 ~          "Id": "connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "connection-public",
 =4
@@ -950,11 +955,11 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 2124-2153 "z1"→"z2"  Tables[ShipmentPackage].Rows[1]
+@ 2132-2161 "z1"→"z2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 2154-2183 "z2"→"z3"  Tables[ShipmentPackage].Rows[2]
+@ 2162-2191 "z2"→"z3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 2184-2213 "z3"→"z4"  Tables[ShipmentPackage].Rows[3]
+@ 2192-2221 "z3"→"z4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:02",
 ~          "MarketplaceInvoiceRawStatus": "NotInvoiced",
@@ -964,13 +969,13 @@
 ~          "UpdatedAt": "T+00:00:02",
 ~          "Version": 2
 =1
-@ 2214-2243 "z4"→"z5"  Tables[ShipmentPackage].Rows[4]
+@ 2222-2251 "z4"→"z5"  Tables[ShipmentPackage].Rows[4]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:10",
 =13
 ~          "UpdatedAt": "T+00:00:10",
 =2
-@ 2244-2273 "z5"→"z6"  Tables[ShipmentPackage].Rows[5]
+@ 2252-2281 "z5"→"z6"  Tables[ShipmentPackage].Rows[5]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:18",
 ~          "MarketplaceInvoiceRawStatus": "Invoiced",
@@ -979,21 +984,21 @@
 =10
 ~          "UpdatedAt": "T+00:00:18",
 =2
-@ 2244-2273 "z5"→"z7"  Tables[ShipmentPackage].Rows[6]
+@ 2252-2281 "z5"→"z7"  Tables[ShipmentPackage].Rows[6]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:21",
 =13
 ~          "UpdatedAt": "T+00:00:21",
 =2
-@ 2304-2333 "z7"→"z8"  Tables[ShipmentPackage].Rows[7]
+@ 2312-2341 "z7"→"z8"  Tables[ShipmentPackage].Rows[7]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:33",
 =13
 ~          "UpdatedAt": "T+00:00:33",
 =2
-@ 2184-2213 "z3"→"z9"  Tables[ShipmentPackage].Rows[8]
+@ 2192-2221 "z3"→"z9"  Tables[ShipmentPackage].Rows[8]
 =30
-@ 2364-2393 "\"YKMP\""→"null"  Tables[ShipmentPackage].Rows[9]
+@ 2372-2401 "\"YKMP\""→"null"  Tables[ShipmentPackage].Rows[9]
 =8
 ~          "ExternalPackageId": "PKG-z10",
 ~          "GrossAmount": 100.0000,
@@ -1002,9 +1007,9 @@
 ~          "NetAmount": 100.0000,
 ~          "OrderId": "order-z10",
 =10
-@ 2394-2423 "z10"→"z11"  Tables[ShipmentPackage].Rows[10]
+@ 2402-2431 "z10"→"z11"  Tables[ShipmentPackage].Rows[10]
 =30
-@ 2424-2453 "z11"→"z12"  Tables[ShipmentPackage].Rows[11]
+@ 2432-2461 "z11"→"z12"  Tables[ShipmentPackage].Rows[11]
 =29
 ~        }
 +      ]

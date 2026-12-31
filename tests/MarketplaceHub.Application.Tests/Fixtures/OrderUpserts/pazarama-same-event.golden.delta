@@ -170,11 +170,11 @@
 =1  Tables[PackageLineAllocation].Rows[1].ShippedQuantity
 ~          "ShippedQuantity": 2.0000,
 ~          "SourceEventId": "ZP1:1893463200000",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PAZARAMA",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id7",
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
+=8  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =21  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id8",

@@ -2,7 +2,7 @@
 =7  Runs[create].Result.ErrorCode
 ~        "ErrorCode": "EXTERNAL_WRITES_DISABLED",
 ~        "ErrorSummary": "<message:EXTERNAL_WRITES_DISABLED#2>",
-=27  Tables[PlatformConnection].Rows[0].SettingsJson
+=31  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

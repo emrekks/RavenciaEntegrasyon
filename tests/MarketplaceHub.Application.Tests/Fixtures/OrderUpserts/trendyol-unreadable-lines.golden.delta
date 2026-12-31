@@ -168,9 +168,9 @@
 ~          "PackageId": "package:TY30/P80",
 =2  Tables[PackageLineAllocation].Rows[1].SourceEventId
 ~          "SourceEventId": "P80:1893452400000",
-=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=13  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id9",
-=27  Tables[Product].Rows[0].FamilyId
+=30  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id10",
 =23  Tables[Product].Rows[1].FamilyId
 ~          "FamilyId": "id11",

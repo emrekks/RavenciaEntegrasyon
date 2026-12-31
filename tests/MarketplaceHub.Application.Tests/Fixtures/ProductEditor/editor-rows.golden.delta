@@ -306,15 +306,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-editor",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "id3",
 +          "SettingsJson": {},
@@ -399,7 +403,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 0
 +        },
-@ 563-586  Tables[Product].Rows[3]
+@ 567-590  Tables[Product].Rows[3]
 =4
 ~          "CreatedAt": "T+00:01:00",
 ~          "DefaultListPrice": 130.0000,
@@ -411,13 +415,13 @@
 =5
 ~          "Version": 2,
 =2
-@ 611-634 "01"→"02"  Tables[Product].Rows[4]
+@ 615-638 "01"→"02"  Tables[Product].Rows[4]
 =11
 ~          "Id": "card:Bluz Kırmızı",
 =3
 ~          "Title": "Bluz Kırmızı",
 =8
-@ 539-562 "\"brand:Ravencia\""→"null"  Tables[Product].Rows[5]
+@ 543-566 "\"brand:Ravencia\""→"null"  Tables[Product].Rows[5]
 =10
 ~          "FamilyId": "model:DRF",
 =2
@@ -448,15 +452,15 @@
 +          "VariantId": null,
 +          "Version": 1
 +        },
-@ 688-700 "Beyaz"→"Kırmızı"  Tables[ProductAttributeAssignment].Rows[1]
+@ 692-704 "Beyaz"→"Kırmızı"  Tables[ProductAttributeAssignment].Rows[1]
 =9
 ~          "ValueId": "value:Pamuk",
 =3
-@ 688-700 "Beyaz"→"Siyah"  Tables[ProductAttributeAssignment].Rows[2]
+@ 692-704 "Beyaz"→"Siyah"  Tables[ProductAttributeAssignment].Rows[2]
 =13
-@ 714-726 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductAttributeAssignment].Rows[3]
+@ 718-730 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductAttributeAssignment].Rows[3]
 =13
-@ 688-700 "Kumas"→"Renk"  Tables[ProductAttributeAssignment].Rows[4]
+@ 692-704 "Kumas"→"Renk"  Tables[ProductAttributeAssignment].Rows[4]
 =3
 ~          "Id": "assignment:card:Bluz Beyaz/card/attribute:Renk/value:Renk-Beyaz",
 =2
@@ -464,13 +468,13 @@
 =2
 ~          "ValueId": "value:Renk-Beyaz",
 =3
-@ 740-752 "Beyaz/card/attribute:Renk/value:Renk-Beyaz"→"Kırmızı/card/attribute:Renk/value:Renk-Kırmızı"  Tables[ProductAttributeAssignment].Rows[5]
+@ 744-756 "Beyaz/card/attribute:Renk/value:Renk-Beyaz"→"Kırmızı/card/attribute:Renk/value:Renk-Kırmızı"  Tables[ProductAttributeAssignment].Rows[5]
 =5
 ~          "ProductId": "card:Bluz Kırmızı",
 =3
 ~          "ValueId": "value:Renk-Kırmızı",
 =3
-@ 753-765 "Kırmızı/card/attribute:Renk/value:Renk-Kırmızı"→"Siyah/card/attribute:Renk/value:Renk-Siyah"  Tables[ProductAttributeAssignment].Rows[6]
+@ 757-769 "Kırmızı/card/attribute:Renk/value:Renk-Kırmızı"→"Siyah/card/attribute:Renk/value:Renk-Siyah"  Tables[ProductAttributeAssignment].Rows[6]
 =5
 ~          "ProductId": "card:Bluz Siyah",
 =3
@@ -504,7 +508,7 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:SNG-1"
 +        },
-@ 784-805 "50"→"51"  Tables[ProductChangeEntry].Rows[1]
+@ 788-809 "50"→"51"  Tables[ProductChangeEntry].Rows[1]
 =5
 ~          "Id": "id5",
 =1
@@ -540,15 +544,15 @@
 +          "TenantId": "tenant",
 +          "VariantId": null
 +        },
-@ 828-849 "id6"→"id7"  Tables[ProductChangeEntry].Rows[3]
+@ 832-853 "id6"→"id7"  Tables[ProductChangeEntry].Rows[3]
 =17
 ~          "ProductId": "card:Bluz Kırmızı",
 =4
-@ 850-871 "id7"→"id8"  Tables[ProductChangeEntry].Rows[4]
+@ 854-875 "id7"→"id8"  Tables[ProductChangeEntry].Rows[4]
 =17
 ~          "ProductId": "card:Bluz Siyah",
 =4
-@ 828-849 "DELIVERY_DAYS"→"DESCRIPTION"  Tables[ProductChangeEntry].Rows[5]
+@ 832-853 "DELIVERY_DAYS"→"DESCRIPTION"  Tables[ProductChangeEntry].Rows[5]
 =5
 ~          "Id": "id9",
 =4
@@ -556,15 +560,15 @@
 =5
 ~          "PreviousValue": "Açıklama",
 =5
-@ 894-915 "id9"→"id10"  Tables[ProductChangeEntry].Rows[6]
+@ 898-919 "id9"→"id10"  Tables[ProductChangeEntry].Rows[6]
 =17
 ~          "ProductId": "card:Bluz Kırmızı",
 =4
-@ 916-937 "id10"→"id11"  Tables[ProductChangeEntry].Rows[7]
+@ 920-941 "id10"→"id11"  Tables[ProductChangeEntry].Rows[7]
 =17
 ~          "ProductId": "card:Bluz Siyah",
 =4
-@ 894-915 "DESCRIPTION"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[8]
+@ 898-919 "DESCRIPTION"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[8]
 =5
 ~          "Id": "id12",
 =4
@@ -572,15 +576,15 @@
 =5
 ~          "PreviousValue": "%10",
 =5
-@ 960-981 "id12"→"id13"  Tables[ProductChangeEntry].Rows[9]
+@ 964-985 "id12"→"id13"  Tables[ProductChangeEntry].Rows[9]
 =17
 ~          "ProductId": "card:Bluz Kırmızı",
 =4
-@ 982-1003 "id13"→"id14"  Tables[ProductChangeEntry].Rows[10]
+@ 986-1007 "id13"→"id14"  Tables[ProductChangeEntry].Rows[10]
 =17
 ~          "ProductId": "card:Bluz Siyah",
 =4
-@ 960-981 "VAT_RATE"→"WARRANTY"  Tables[ProductChangeEntry].Rows[11]
+@ 964-985 "VAT_RATE"→"WARRANTY"  Tables[ProductChangeEntry].Rows[11]
 =5
 ~          "Id": "id15",
 =4
@@ -588,11 +592,11 @@
 =5
 ~          "PreviousValue": "12 Ay",
 =5
-@ 1026-1047 "id15"→"id16"  Tables[ProductChangeEntry].Rows[12]
+@ 1030-1051 "id15"→"id16"  Tables[ProductChangeEntry].Rows[12]
 =17
 ~          "ProductId": "card:Bluz Kırmızı",
 =4
-@ 1048-1069 "id16"→"id17"  Tables[ProductChangeEntry].Rows[13]
+@ 1052-1073 "id16"→"id17"  Tables[ProductChangeEntry].Rows[13]
 =17
 ~          "ProductId": "card:Bluz Siyah",
 =3
@@ -626,30 +630,30 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:BLZ-BY-M"
 +        },
-@ 1097-1108 "beyaz"→"kirmizi"  Tables[ProductMedia].Rows[2]
+@ 1101-1112 "beyaz"→"kirmizi"  Tables[ProductMedia].Rows[2]
 =5
 ~          "MediaRole": "ORDERED_GALLERY",
 ~          "ProductId": "card:Bluz Kırmızı",
 ~          "SortOrder": 92,
 =4
-@ 1121-1132 "1"→"2"  Tables[ProductMedia].Rows[3]
+@ 1125-1136 "1"→"2"  Tables[ProductMedia].Rows[3]
 =5
 ~          "MediaRole": "ORDERED_PRIMARY",
 =1
 ~          "SortOrder": 0,
 =4
-@ 1133-1144 "kirmizi-2"→"siyah-1"  Tables[ProductMedia].Rows[4]
+@ 1137-1148 "kirmizi-2"→"siyah-1"  Tables[ProductMedia].Rows[4]
 =5
 ~          "MediaRole": "PRIMARY",
 ~          "ProductId": "card:Bluz Siyah",
 =5
-@ 1145-1156 "1"→"2"  Tables[ProductMedia].Rows[5]
+@ 1149-1160 "1"→"2"  Tables[ProductMedia].Rows[5]
 =5
 ~          "MediaRole": "GALLERY",
 =1
 ~          "SortOrder": 1,
 =4
-@ 1157-1168 "2"→"beden-tablosu"  Tables[ProductMedia].Rows[6]
+@ 1161-1172 "2"→"beden-tablosu"  Tables[ProductMedia].Rows[6]
 =7
 ~          "SortOrder": 2,
 =4
@@ -733,7 +737,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 12
 +        },
-@ 1240-1260 "\"brand:Ravencia\""→"null"  Tables[ProductModel].Rows[3]
+@ 1244-1264 "\"brand:Ravencia\""→"null"  Tables[ProductModel].Rows[3]
 =7
 ~          "Desi": null,
 =1
@@ -762,7 +766,7 @@
 +          "TextValue": null,
 +          "ValueId": "value:Keten"
 +        },
-@ 1287-1297 "id18"→"id19"  Tables[ProductModelAttribute].Rows[1]
+@ 1291-1301 "id18"→"id19"  Tables[ProductModelAttribute].Rows[1]
 =4
 ~          "ModelId": "model:NEW",
 =5
@@ -801,13 +805,13 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 1327-1334 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOption].Rows[2]
+@ 1331-1338 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOption].Rows[2]
 =8
-@ 1343-1350  Tables[ProductOption].Rows[3]
+@ 1347-1354  Tables[ProductOption].Rows[3]
 =8
-@ 1335-1342 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOption].Rows[4]
+@ 1339-1346 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOption].Rows[4]
 =8
-@ 1359-1366  Tables[ProductOption].Rows[5]
+@ 1363-1370  Tables[ProductOption].Rows[5]
 =7
 ~        }
 +      ]
@@ -839,11 +843,11 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 1380-1387 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOptionValue].Rows[3]
+@ 1384-1391 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOptionValue].Rows[3]
 =8
-@ 1388-1395 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOptionValue].Rows[4]
+@ 1392-1399 "Bluz Siyah"→"Yeni Gömlek Mavi"  Tables[ProductOptionValue].Rows[4]
 =8
-@ 1412-1419  Tables[ProductOptionValue].Rows[5]
+@ 1416-1423  Tables[ProductOptionValue].Rows[5]
 =8
 +        {
 +          "Id": "option-value:option:card:Yeni Gömlek Mavi/RENK/MAVI",
@@ -853,7 +857,7 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 1428-1435  Tables[ProductOptionValue].Rows[7]
+@ 1432-1439  Tables[ProductOptionValue].Rows[7]
 =7
 ~        }
 +      ]
@@ -899,7 +903,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1464-1486  Tables[ProductVariant].Rows[1]
+@ 1468-1490  Tables[ProductVariant].Rows[1]
 =1
 ~          "Barcode": "BC-BLZ-BY-M",
 ~          "BarcodeNormalized": "BC-BLZ-BY-M",
@@ -914,17 +918,17 @@
 ~          "SkuNormalized": "BLZ-BY-M",
 ~          "SortOrder": 0,
 =7
-@ 1464-1486 "BY"→"KR"  Tables[ProductVariant].Rows[2]
+@ 1468-1490 "BY"→"KR"  Tables[ProductVariant].Rows[2]
 =11
 ~          "OptionSignature": "Renk: Kırmızı | Beden: L",
 ~          "ProductId": "card:Bluz Kırmızı",
 =10
-@ 1487-1509 "BY"→"KR"  Tables[ProductVariant].Rows[3]
+@ 1491-1513 "BY"→"KR"  Tables[ProductVariant].Rows[3]
 =11
 ~          "OptionSignature": "Renk: Kırmızı | Beden: M",
 ~          "ProductId": "card:Bluz Kırmızı",
 =10
-@ 1510-1532 "KR"→"SY"  Tables[ProductVariant].Rows[4]
+@ 1514-1536 "KR"→"SY"  Tables[ProductVariant].Rows[4]
 =5
 ~          "DefaultListPrice": 140.0000,
 ~          "DefaultSalePrice": 115.0000,
@@ -934,7 +938,7 @@
 =6
 ~          "Version": 2,
 =3
-@ 1533-1555 "KR"→"SY"  Tables[ProductVariant].Rows[5]
+@ 1537-1559 "KR"→"SY"  Tables[ProductVariant].Rows[5]
 =5
 ~          "DefaultListPrice": 120.0000,
 ~          "DefaultSalePrice": 100.0000,
@@ -942,7 +946,7 @@
 ~          "OptionSignature": "Renk: Siyah | Beden: M",
 ~          "ProductId": "card:Bluz Siyah",
 =10
-@ 1579-1601 "BLZ-SY"→"DRF"  Tables[ProductVariant].Rows[6]
+@ 1583-1605 "BLZ-SY"→"DRF"  Tables[ProductVariant].Rows[6]
 =3
 ~          "CostPrice": 10.0000,
 =1
@@ -955,7 +959,7 @@
 =3
 ~          "Status": "Draft",
 =6
-@ 1579-1601 "BLZ-SY-M"→"NEW-L"  Tables[ProductVariant].Rows[7]
+@ 1583-1605 "BLZ-SY-M"→"NEW-L"  Tables[ProductVariant].Rows[7]
 =3
 ~          "CostPrice": 10.0000,
 =6
@@ -965,14 +969,14 @@
 =2
 ~          "SortOrder": 1,
 =7
-@ 1602-1624 "DRF"→"NEW"  Tables[ProductVariant].Rows[8]
+@ 1606-1628 "DRF"→"NEW"  Tables[ProductVariant].Rows[8]
 =5
 ~          "DefaultListPrice": 120.0000,
 ~          "DefaultSalePrice": 100.0000,
 =9
 ~          "Status": "Active",
 =6
-@ 1648-1670 "NEW-M"→"SNG-1"  Tables[ProductVariant].Rows[9]
+@ 1652-1674 "NEW-M"→"SNG-1"  Tables[ProductVariant].Rows[9]
 =3
 ~          "CostPrice": 20.0000,
 =1
@@ -1006,7 +1010,7 @@
 +          "SourceType": "PRODUCT_EDITOR",
 +          "TenantId": "tenant"
 +        },
-@ 1699-1713 "41"→"42"  Tables[StockLedgerEntry].Rows[1]
+@ 1703-1717 "41"→"42"  Tables[StockLedgerEntry].Rows[1]
 =3
 ~          "Id": "id22",
 ~          "IdempotencyKey": "editor-opening:variant:NEW-L",
@@ -1014,7 +1018,7 @@
 =4
 ~          "SourceEventId": "editor-opening:variant:NEW-L",
 =4
-@ 1714-1728 "id22"→"id23"  Tables[StockLedgerEntry].Rows[2]
+@ 1718-1732 "id22"→"id23"  Tables[StockLedgerEntry].Rows[2]
 =4
 ~          "IdempotencyKey": "editor-opening:variant:NEW-M",
 ~          "InventoryItemId": "inventory:variant:NEW-M",
@@ -1036,7 +1040,7 @@
 +          "SourceType": "PRODUCT_EDITOR",
 +          "TenantId": "tenant"
 +        },
-@ 1744-1758 "id24"→"id25"  Tables[StockLedgerEntry].Rows[4]
+@ 1748-1762 "id24"→"id25"  Tables[StockLedgerEntry].Rows[4]
 =4
 ~          "IdempotencyKey": "editor-opening:variant:BLZ-SY-M",
 ~          "InventoryItemId": "inventory:variant:BLZ-SY-M",
@@ -1112,11 +1116,11 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:NEW-L"
 +        },
-@ 1829-1835 "DRF-M"→"NEW-L"  Tables[VariantOptionValue].Rows[7]
+@ 1833-1839 "DRF-M"→"NEW-L"  Tables[VariantOptionValue].Rows[7]
 =7
-@ 1836-1842 "L"→"M"  Tables[VariantOptionValue].Rows[8]
+@ 1840-1846 "L"→"M"  Tables[VariantOptionValue].Rows[8]
 =7
-@ 1843-1849 "L"→"M"  Tables[VariantOptionValue].Rows[9]
+@ 1847-1853 "L"→"M"  Tables[VariantOptionValue].Rows[9]
 =6
 ~        }
 +      ]

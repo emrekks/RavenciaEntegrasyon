@@ -19,15 +19,15 @@
 ~          "EvidenceNote": "golden ORDER_READ UNSUPPORTED",
 =6  Tables[PlatformCapability].Rows[0].SupportLevel
 ~          "SupportLevel": "Unknown",
-=30  Tables[PlatformConnection].Rows[0].DisplayName
+=31  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-from-marketplace",
-=1  Tables[PlatformConnection].Rows[0].LastErrorClass
+=3  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "PTTAVM_REQUIRED_READ_CAPABILITY",
 ~          "LastSuccessAt": null,
-=1  Tables[PlatformConnection].Rows[0].PlatformCode
+=2  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =2  Tables[PlatformConnection].Rows[0].Status
 ~          "Status": "DRAFT",

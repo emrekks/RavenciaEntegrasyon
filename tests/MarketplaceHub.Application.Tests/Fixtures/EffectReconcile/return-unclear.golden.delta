@@ -40,7 +40,7 @@
 ~          "Outcome": null,
 =3  Tables[ExternalEffectRecord].Rows[0].UnclearChecks
 ~          "UnclearChecks": 7,
-=322  Tables[ReturnDecision].Rows[0].Action
+=326  Tables[ReturnDecision].Rows[0].Action
 ~          "Action": "APPROVE",
 =8  Tables[ReturnDecision].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "golden-effect:return_approve",

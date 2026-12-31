@@ -360,6 +360,11 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
     private async Task ProjectAsync(Seed seed, OrderLine line, DateTimeOffset modifiedAt)
     {
         await using var db = fixture.CreateContext();
+        await ProjectAsync(db, seed, line, modifiedAt);
+    }
+
+    private async Task ProjectAsync(AppDbContext db, Seed seed, OrderLine line, DateTimeOffset modifiedAt)
+    {
         var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
         var project = typeof(MarketplaceJobProcessor).GetMethod("ProjectOrderReservations", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         await (Task)project.Invoke(processor, [seed.TenantId, seed.ConnectionId, new List<(OrderLine, DateTimeOffset)> { (line, modifiedAt) }, CancellationToken.None])!;
@@ -375,6 +380,36 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
         processor.CatalogImport.Run.CatalogStockReadAt = readAt;
         await (Task)upsert.Invoke(processor.CatalogImport, [seed.TenantId, seed.ConnectionId, variant, remote, null, DateTimeOffset.UtcNow, CancellationToken.None, false, observeOnly, true, !observeOnly, false])!;
         await db.SaveChangesAsync();
+    }
+
+    // NewStoreOrderPolicy (31 Dec 2026): what a new store had sold and shipped before it was connected takes nothing from the panel's stock; an
+    // order still to be packed does, and so does every order of a store connected before (no ConnectedAt).
+    [PostgreSqlTheory]
+    [InlineData(true, "DELIVERED", 5)]
+    [InlineData(false, "DELIVERED", 3)]
+    public async Task OldOrdersOfANewStore_TakeNothing(bool newStore, string status, int onHand)
+    {
+        var seed = await SeedAsync("sm-new-store");
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                if (newStore) await db.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(row => row.SetProperty(x => x.ConnectedAt, DateTimeOffset.UtcNow));
+                await db.Orders.Where(x => x.Id == seed.OrderId).ExecuteUpdateAsync(row => row.SetProperty(x => x.DerivedStatus, status));
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Orders.SingleAsync(x => x.Id == seed.OrderId);
+                var line = await db.OrderLines.SingleAsync(x => x.Id == seed.OrderLineId);
+                await ProjectAsync(db, seed, line, DateTimeOffset.UtcNow.AddDays(-4));
+            }
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(onHand, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId)).OnHand);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
     }
 
     // The opening is dated when the store was read, not when the row is written (OpeningStockOrderPolicy compares orders with it),

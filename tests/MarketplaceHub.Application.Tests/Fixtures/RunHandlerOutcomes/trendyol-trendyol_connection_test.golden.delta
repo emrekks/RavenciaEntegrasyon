@@ -60,12 +60,12 @@
 ~          "VerifiedAt": "T-00:01:00",
 ~          "Version": 1
 -          "UpdatedAt": "T+00:00:05"
-=13  Tables[PlatformConnection].Rows[0].LastErrorClass
+=16  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "GOLDEN_UNSCRIPTED",
 ~          "LastSuccessAt": "T+00:00:02",
 ~          "LastTestedAt": "T+00:05:06",
-=5  Tables[PlatformConnection].Rows[0].Version
+=6  Tables[PlatformConnection].Rows[0].Version
 ~          "Version": 3
 =12  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:05:05",

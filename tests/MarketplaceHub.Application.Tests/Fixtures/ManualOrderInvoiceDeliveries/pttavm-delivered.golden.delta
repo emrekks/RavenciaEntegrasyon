@@ -361,15 +361,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "PTTAVM",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "PTTAVM",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -377,11 +381,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 754-771 "PTTAVM"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 754-775 "PTTAVM"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "PTTAVM",
 ~          "PublicId": "other-connection-public",
 =4
@@ -421,21 +426,21 @@
 +          "UpdatedAt": "T+00:00:05",
 +          "Version": 2
 +        },
-@ 795-824 "p1"→"p2"  Tables[ShipmentPackage].Rows[1]
+@ 803-832 "p1"→"p2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
 =13
 ~          "UpdatedAt": "T+00:00:07",
 =2
-@ 825-854 "p2"→"p3"  Tables[ShipmentPackage].Rows[2]
+@ 833-862 "p2"→"p3"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:09",
 =13
 ~          "UpdatedAt": "T+00:00:09",
 =2
-@ 855-884 "p3"→"p4"  Tables[ShipmentPackage].Rows[3]
+@ 863-892 "p3"→"p4"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -446,9 +451,9 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 885-914 "p4"→"p5"  Tables[ShipmentPackage].Rows[4]
+@ 893-922 "p4"→"p5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 915-944 "p5"→"p6"  Tables[ShipmentPackage].Rows[5]
+@ 923-952 "p5"→"p6"  Tables[ShipmentPackage].Rows[5]
 =29
 ~        }
 +      ]

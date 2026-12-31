@@ -2,9 +2,9 @@
 =7  Runs[create].Result.ErrorCode
 ~        "ErrorCode": "EXTERNAL_WRITES_DISABLED",
 ~        "ErrorSummary": "<message:EXTERNAL_WRITES_DISABLED#2>",
-=17  Tables[PlatformConnection].Rows[0].DisplayName
+=18  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "TRENDYOL",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "TRENDYOL",
 =1  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},

@@ -24,7 +24,7 @@
 ~          "SentAt": "T+00:01:09",
 =97  Tables[Order].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:01:11",
-=122  Tables[ShipmentPackage].Rows[0].UpdatedAt
+=126  Tables[ShipmentPackage].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:01:11",
 =13  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:01:06",

@@ -23,12 +23,23 @@ kendiliğinden açılır: formda kimlik bilgisi alınmayan bağlantıda (Trendyo
 
 - Hepsiburada formu, satıcının kendi panelinde yapacağı adımları yazar: Hesabım › Bilgilerim › Entegrasyon › Entegratör
   Bilgileri › Entegratör Ekle ile `ravencia_dev` yetkilendirilir, Mağaza ID ve o entegratör için üretilen servis anahtarı girilir.
-  Yetkinin işlemesi 2 saat kadar sürebilir (`ConnectionCredentialFields.tsx` › `HepsiburadaCredentialFields`).
+  Yetkinin işlemesi 2 saat kadar sürebilir; panel o süre boyunca kendisi yeniden dener (`ConnectionCredentialFields.tsx` › `HepsiburadaCredentialFields`).
 - Shopify'da Client ID yolu, uygulama ile mağaza aynı Shopify organizasyonundayken çalışır; değilse test
   `SHOPIFY_SHOP_NOT_PERMITTED` ile bunu yazar. Panel 24 saatlik belirteci kendisi alır ve yeniler (`ShopifyAuthenticationHandler.cs`).
-- Yeni bağlantıda dış yazma ve fatura oluşturma **kapalı** başlar (`ConnectionCredentialWrites.cs` › `CreateAsync`). Başlığın
-  yanındaki işaret sırayı yazar: bağlantı testi, siparişlerin gelmesi, ürünleri çekme, sayıları karşılaştırma, eski programı
-  kapatma, en son dış yazma (`connection-credential-help.ts` › `connectionOrderHelp`).
+- **Kaydetmek yeter** (sahip kararı, 31 Aralık 2026): API bilgileri kaydedilince panel aynı istekte bağlantı testini yapar, geçerse mağazayı kendisi
+  etkinleştirir ve ilk okumaları başlatır; Bağlantıyı Test Et ya da Aktifleştir'e basılmaz (`ConnectionOpeningService.cs` › `TestAndOpenAsync`,
+  `CheckCreatedAsync`). Geçmezse bağlantı saklanır, açılmaz: ekran nedeni yazar, düzeltilecek kutuları kırmızı çerçeveyle işaretler
+  (`ConnectionOpeningContracts.cs` › `ConnectionCheckFields`) ve yeniden kaydetmek yeniden dener. Mağaza numarasıyla giriş yapılan
+  pazaryerinde ret hem mağaza kutusunu hem anahtarları işaretler, çünkü pazaryeri hangisinin yanlış olduğunu söylemez. Trendyol ve E-Faturam'da anahtarlar ikinci
+  adımda girildiği için test o kayıtla yapılır.
+- **Yarım kalan açılışı panel sürdürür**: kimlik reddinde (Hepsiburada henüz işlenmemiş yetkiye de aynı cevabı verir) 1, 2, 4, 8 ve 16 saat arayla, anahtarın
+  kaydedildiği andan sonraki 24 saat boyunca; ağ, sunucu ya da istek sınırı hatasında 15 dakikada bir yeniden dener
+  (`TrendyolAndConnectionPolicies.cs` › `ConnectionRetestPolicy`). Geçen test mağazayı açar ve zilde "… bağlandı" yazar (`ConnectionOpeningService.cs` › `AdvanceAsync`; worker'da
+  30 saniyede bir, `SchedulerLeaderLoops.cs` › `RunConnectionOpeningsAsync`). Sahibinin pasife aldığı ya da gizlediği mağaza kendiliğinden açılmaz.
+- **Yeni mağazada yazmalar açık gelir** (sahip kararı, 31 Aralık 2026; yalnız o günden sonra bağlanan canlı pazaryeri mağazasında): açılışta **Dış Yazma Ana
+  Anahtarı**, kargo ve iade yazmaları açılır, otomatik fiyat ve stok gönderimi ilk okumayı bekler (2.5). Fatura oluşturma **kapalı** başlar; test ortamı ve
+  E-Faturam'da dış yazma da kapalı başlar (`NewStoreWrites.cs` › `OpenAsync`). Önceden bağlı mağazaların ayarları değişmez (`ConnectedAt` boştur). Başlığın yanındaki
+  işaret bunu ve aynı mağazaya yazan eski programın kapatılması gerektiğini yazar (`connection-credential-help.ts` › `connectionOrderHelp`).
 - Kimlik bilgileri bağlantıya bağlı şifrelemeyle saklanır, bir daha gösterilmez (`MarketplaceConnectionService.cs` › `BoundSecret.ProtectForConnection`).
   Kartta "Kimlik Bilgileri: Şifreli kayıtlı / Bekleniyor" yazar (`IntegrationPages.tsx` › `credentialLabel`).
 - **Kimlik yenilenince eski anahtar hemen silinir** (sahip, 12 Kas 2026: eski anahtarı hiçbir şey okumaz). Eskiden
@@ -37,7 +48,8 @@ kendiliğinden açılır: formda kimlik bilgisi alınmayan bağlantıda (Trendyo
 - Aynı platform + ortam + mağaza kimliği ikinci kez açılamaz (`CONNECTION_ALREADY_EXISTS`,
   `MarketplaceConnectionService.cs` › `CreateAsync`).
 - Ortam ve mağaza bağlantı eklenirken belirlenir, **sonradan değiştirilemez**; başka mağaza ya da ortam = yeni bağlantı
-  (`MarketplaceConnectionService.cs` › `ScopeImmutable`).
+  (`MarketplaceConnectionService.cs` › `ScopeImmutable`). Tek istisna yanlış yazılmış mağaza numarasıdır: testi hiç geçmemiş yeni mağazada Mağaza ve Kimlik'te
+  düzeltilir, kaydedince yeniden denenir (`ConnectionView.StoreIdEditable`).
 - Test ortamı yalnız Trendyol, Hepsiburada ve E-Faturam'da var; N11, Pazarama, PttAVM'nin test ortamı yok, Shopify'da
   kurulmuyor (`MarketplaceConnectionService.cs` › `CreateAsync`). Test bağlantısı en sık 10 dakikada bir okunur
   (`ScheduledOrderPollingCadencePolicy.cs` › `StageMinimumIntervalSeconds`).
@@ -68,9 +80,9 @@ kendiliğinden açılır: formda kimlik bilgisi alınmayan bağlantıda (Trendyo
 
 | İç durum | Kartta | Anlamı ve geçiş |
 |---|---|---|
-| `DRAFT` | **Test Edilmedi** | Yeni oluşturuldu ya da kimlik değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `RotateCredentialAsync`). Okuma yapmaz. |
-| `VERIFIED` | **Bağlı, Aktifleştirilmedi** | Bağlantı testi geçti. Okur, ama canlı ortamda pazaryerine yazmaz; canlı ortamda menüde **Bağlantıyı Aktifleştir** çıkar (`IntegrationPages.tsx` › `ReferenceConnectionCard`). |
-| `ACTIVE` | **Bağlı ve Aktif** | Etkinleştirildi. Şart: başarılı test **ve** pasife alındıktan sonra yeni bir test (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
+| `DRAFT` | **API Bilgisi Bekleniyor** / **Deneniyor** / **Henüz Açılmadı** (kendiliğinden açılacak mağaza: anahtar yok / test sürüyor / test geçmedi), diğerlerinde **Test Edilmedi** | Yeni oluşturuldu ya da kimlik değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `RotateCredentialAsync`; adlar `connection-opening.ts` › `connectionStateLabel`). Okuma yapmaz. |
+| `VERIFIED` | **Açılıyor** (kendiliğinden açılacak mağaza) / **Bağlı, Aktifleştirilmedi** | Bağlantı testi geçti. Okur, ama canlı ortamda pazaryerine yazmaz. Kendiliğinden açılacak mağaza en geç birkaç dakikada etkinleşir; diğerinde canlı ortamda menüde **Bağlantıyı Aktifleştir** çıkar (`IntegrationPages.tsx` › `ReferenceConnectionCard`). |
+| `ACTIVE` | **Bağlı ve Aktif** | Etkinleştirildi. Şart: başarılı test **ve** pasife alındıktan sonra yeni bir test (`MarketplaceConnectionService.cs` › `SetActiveAsync`); **Bağlantıyı Aktifleştir** eksik testi kendisi yapar, geçmezse pazaryerinin cevabını yazar (`ConnectionOpeningService.cs` › `ActivateAsync`). |
 | `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa dış yazma açıkken yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
 | `HIDDEN` | Veriler Gizli | Ayarlar'daki veri görünürlüğü; doğrudan etkinleştirilemez (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
 | `DELETED` | listede yok | **Bağlantıyı Sil** sonrası; ayarları ve satırı hemen ardından kaldırılır (2.7). |
@@ -101,7 +113,7 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
 Önceki etkinleştirmenin hâlâ bekleyen okumaları iptal edilir, yenileri aynı işi yapar (`ActivationBootstrap.cs` › `CancelSupersededAsync`).
 
 Kurulumun kendi çalışma alanı dışında iki kural daha vardır (`ActivationBootstrap.cs`): yalnız test edilmiş mağaza (`VERIFIED`) ilk kez
-etkinleştirilince de plan kuyruğa girer, Verileri Çek daha önce basılmadıysa (`IsFirstOpeningAsync`); bir mağaza saatte en çok 3 kez baştan okunur,
+etkinleştirilince de plan kuyruğa girer, Verileri Çek daha önce basılmadıysa (`IsFirstOpeningAsync`; 31 Aralık 2026'dan sonra bağlanan mağazada kurulumun kendi alanında da böyledir); bir mağaza saatte en çok 3 kez baştan okunur,
 dördüncü etkinleştirme 409 `READ_TOO_SOON` ile ne kadar bekleneceğini yazar ve mağaza pasif kalır (`WaitAsync`). Kapanan çalışma alanının yeniden açılması
 beklemez.
 
@@ -179,7 +191,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Liste kartı** (`IntegrationPages.tsx` › `ReferenceConnectionCard`): mağaza kimliği, Kimlik Bilgileri, Ortam (Canlı / Test Ortamı),
 **Dış Yazma** (Açık / Salt-okunur), alt köşede **Bağlantıyı Test Et** ve **Yönet**. Üç nokta menüsü (`IntegrationPages.tsx` › `ReferenceConnectionCard`; öğeler alfabetik sıralıdır):
-Bağlantı Ayarlarını Aç · Bağlantıyı Aktifleştir / Bağlantıyı Pasife Al · Bağlantıyı Sil · **Bağlantıyı Test Et** ·
+Bağlantı Ayarlarını Aç · Bağlantıyı Aktifleştir / Bağlantıyı Pasife Al (kendiliğinden açılacak mağazada görünmez) · Bağlantıyı Sil · **Bağlantıyı Test Et** ·
 Verileri Çek (pazaryerleri) · Verileri Sıfırla (E-Faturam hariç). Test düğmesi her yerde (menü, kart,
 Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 
@@ -282,7 +294,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   yazar), `GET /connections/cost-figures` (tutar girilmiş mağazalar ve o pazaryerinde tek mağaza olup olmadığı). Shopify bağlantısında bu uçlar 404 döner.
 - **Mağaza ve Kimlik**: mağaza bilgileri (yalnız Kayıt Adı / Hepsiburada'da Mağaza Adı değişir) ve kimlik yenileme formu
   ("API Bilgileri" / "Hepsiburada Servis Kimlik Bilgileri" / "Shopify Uygulama Yetkisi") + **Bağlantıyı Test Et**. Kimlik
-  yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).
+  kaydedilince panel yeni bilgileri aynı istekte dener: çalışan bağlantıda pazaryerinin kabul etmediği anahtar kaydedilmez, mağaza eski anahtarla çalışmaya devam eder;
+  geçerse aktif kalır, açılmamış mağaza açılır (`ConnectionCredentialSave.cs`; pasif ya da verisi gizli bağlantı öyle kalır).
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
   N11/Pazarama/PttAVM fiyat-stok gönderim paneli (**Değişen Tüm Ürünleri Gönder**; bağlantı etkin ve dış yazma ana anahtarı açık değilken,
@@ -523,6 +536,28 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
 4. Canlı bağlantı **Bağlı ve Aktif** olmalı; **Bağlı, Aktifleştirilmedi** bağlantı pazaryerine yazmaz
    (`ExternalWriteGate.cs` › `AllowsProductionWrite`).
+
+**Yeni mağazanın ilk fiyat ve stok gönderimi** (sahip kararı, 31 Aralık 2026; `FirstSendService.cs`, bağlantıda `FirstSendState`). Otomatik gönderim açık görünür
+ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kadar kapalı tutulur, bu yüzden otomatik hiçbir yol göndermez:
+
+| Aşama | Ekranda | Ne bekler |
+|---|---|---|
+| `ORDERS` | İlk okuma bitince başlar | Mağazanın ilk sipariş okuması başarıyla bitsin (`ActivationBootstrap.cs` › `OrdersReadAsync`) |
+| `PRODUCTS` | İlk okuma bitince başlar | Sahibi Ürünler › **Platformdan Ürün Aktar** ile ürün listesini çeksin, çekim başarıyla bitsin ve en az bir ürün eşleşsin. Tek ürünü koduyla ya da yalnız seçenekleri çekmek sayılmaz |
+| `SCHEDULED` | Saat 15:40 başlar ya da Onayınızı bekliyor | 1 saat (`ConnectionOpeningContracts.cs` › `FirstSendPolicy`); fiyatı çok uzağa giden ürün varsa sahibinin başlatmasını. Zil sayıları yazar; **Pazaryerine Yazma** sekmesindeki **İlk Fiyat ve Stok Gönderimi** kartı değişecek ürünleri eski ve yeni fiyat, stok ile listeler |
+| `STARTING` | Açık | İki satır açılır ve ilk gönderim olan Stok ve Fiyat Kontrolü kuyruğa girer |
+| `OFF` | Kapalı | İlk gönderimden önce kapatıldı; açılana kadar hiçbir şey kendiliğinden başlamaz |
+
+- Kartta **Hemen Başlat** bir saati beklemez, **Otomatik Gönderimi Kapat** hiçbir şey göndermeden `OFF` yapar. Mağazanın dış yazma anahtarını kapatmak ve
+  İşlem Takibi'ndeki **Tüm Otomatik Yazmaları Durdur** da aynısını yapar. Yeniden açılınca hemen gönderilmez, aşama `ORDERS`'tan yürür; "kapalıyken değişen gönderilmez" kuralı ilk gönderimden
+  sonra başlar. Sahibinin elle başlattığı gönderim ve ürün yayını beklemez. Beklerken yeni bir ürün çekimi başlarsa aşama `PRODUCTS`'a döner. Başarısız okuma beklemeyi uzatır, süreyle bitmez.
+- Listede pazaryerindeki değeri bilinmeyen beden de değişecek sayılır; eski değeri boş yazar (`FirstSendService.cs` › `ChangesAsync`). Eşleşen üründe panelin fiyatı ve stoğu gider.
+- **Fiyatı çok uzağa giden ürün**: pazaryerinde görülen fiyatın yarısından aza ya da iki katından çoğa gidecek bir ürün varsa (`FirstSendPolicy` › `FarOff`) gönderim
+  kendiliğinden başlamaz; kart bunları listenin başında gösterir, zil onay ister, yalnız **Hemen Başlat** başlatır. Bir saat dolunca fiyatlara yeniden bakılır.
+- **Öteki firmaların önceden bağlanmış mağazaları** (sahip kararı, 31 Aralık 2026; `ConnectedStoreCatchUp.cs`, saatte bir): yazma anahtarlarına kimsenin
+  dokunmadığı etkin mağazada yazmalar yeni mağazadaki gibi açılır ve ilk gönderim `ORDERS`'tan yürür. Sahibinin açtığı ya da kapattığı bir yazma ya da firmada **Tüm Otomatik
+  Yazmaları Durdur** varsa hiçbir şey değişmez; siparişleri henüz okunmamış mağaza okununca ele alınır. Kurulumun kendi mağazaları bunun dışındadır.
+- Değişecek bir şey yoksa bir saat beklenmez, gönderim açılır. Pazaryeri panele yazma yetkisi vermediyse yazmalar eskisi gibi kapalı kalır (`NewStoreWrites.cs` › `GrantedAsync`).
 
 **Fiyat/stok — otomatik gönderim bütün bağlantılarda açık** (sahip, 30 Kas 2026; öncesinde 30 Eki'den beri kapalıydı).
 
@@ -834,6 +869,11 @@ _Son doğrulama: 9 Aralık 2026._
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
   webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`). Webhook Trendyol'un listesinde hiç yoksa panel
   kendiliğinden yenisini açmaz; bağlantının sorunlarına "bulunamadı, kapatıp yeniden açın" yazar (`WebhookPendingNotes.cs` › `ListedAsync`).
+- **Yeni Trendyol mağazası** webhook'uyla birlikte açılır: mağaza etkinleşirken dış yazması açıksa ve hiç webhook'u olmadıysa panel **Webhook'u Aç**'ın
+  çağrısını kendisi yapar (`NewStoreWebhook.cs`). Trendyol kabul etmezse mağaza yine açılır, siparişler düzenli okunur; nedeni Webhook bölümünde ve bağlantının
+  sorunlarında yazar, panel saatte bir yeniden dener, **Webhook'u Aç** düğmesi durur. Sahibinin kapattığı webhook yeniden açılmaz. Öteki firmaların
+  31 Aralık 2026'dan önce bağlanmış, yazması açık ve hiç webhook'u olmamış Trendyol mağazasında da panel açar (`ConnectedStoreCatchUp.cs`). Hepsiburada ve Shopify'da,
+  test ortamında ve kurulumun kendi mağazalarında webhook'u sahibi açar (`NewStoreWebhook.cs` › `AskAsync`, `WaitsAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u

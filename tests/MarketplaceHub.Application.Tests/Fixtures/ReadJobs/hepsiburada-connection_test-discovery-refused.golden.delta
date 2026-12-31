@@ -19,10 +19,10 @@
 =5  Runs[test-again].Calls[0]
 ~        "connection.Test key=connection-test",
 +        "connection.Discover key=connection-test"
-=14  Tables[PlatformConnection].Rows[0].LastErrorClass
+=17  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "RateLimit",
 ~          "LastErrorCode": "RATE_LIMITED",
-=24  Tables[SyncCursor].Rows[0].LastError
+=25  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "RATE_LIMITED",
 =1  Tables[SyncCursor].Rows[0].LastFailedCount
 ~          "LastFailedCount": 1,

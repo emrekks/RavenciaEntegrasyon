@@ -52,9 +52,9 @@
 ~          "CustomerSearchStamp": "id2",
 =27  Tables[Order].Rows[2].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id3",
-=29  Tables[PlatformConnection].Rows[0].DisplayName
+=30  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =111  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id4",

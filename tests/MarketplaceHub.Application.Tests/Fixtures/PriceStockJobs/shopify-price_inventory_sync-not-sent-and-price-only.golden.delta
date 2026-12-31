@@ -119,9 +119,9 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =11  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
@@ -151,7 +151,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 428-452 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 432-456 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "SHOPIFY_PRICE_ONLY_APPLIED",
 ~          "ErrorMessage": "<message:SHOPIFY_PRICE_ONLY_APPLIED>",

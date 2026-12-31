@@ -13,9 +13,9 @@
 ~          "ExternalMessageId": "sh-msg-4",
 =4  Tables[InboxMessage].Rows[0].Source
 ~          "Source": "SHOPIFY_WEBHOOK",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =21  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "WEBHOOK_ORDER_NUMBER_MISSING",

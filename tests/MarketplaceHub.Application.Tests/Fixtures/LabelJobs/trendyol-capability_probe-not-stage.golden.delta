@@ -78,9 +78,9 @@
 +      ]
 +    },
 +    {
-=7  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=8  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "2738",
-=17  Tables[ShipmentPackage].Table
+=20  Tables[ShipmentPackage].Table
 -      "Table": "ShipmentDocumentAttempt",
 -      "Rows": [
 -        {
