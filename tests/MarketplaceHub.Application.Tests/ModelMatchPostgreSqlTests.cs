@@ -269,7 +269,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             else await db.ProductVariants.Where(x => x.Id == store.Id("M")).ExecuteUpdateAsync(set => set.SetProperty(x => x.DefaultSalePrice, (decimal?)null));
         }
         var answer = await TryAsync(store, new Market(platform, Listed(store, "M")));
-        Assert.EndsWith($" 1 varyantın teklifi açılamadı, stok ve fiyat gitmez: {reason}. Düzeltip Entegrasyonlar'da Otomatik Dış Yazmalar altındaki Eksik Teklifleri Aç'a bas.", answer, StringComparison.Ordinal);
+        Assert.EndsWith($" 1 varyantın teklifi açılamadı, stok ve fiyat gitmez: {reason}. Düzeltince, otomatik gönderim açıkken panel teklifi kendisi açar.", answer, StringComparison.Ordinal);
         Assert.Contains(store.Id("M"), (await LinksAsync(store)).Keys);
         await using var check = fixture.CreateContext();
         Assert.Equal(0, await check.ChannelOffers.CountAsync(x => x.TenantId == store.TenantId));

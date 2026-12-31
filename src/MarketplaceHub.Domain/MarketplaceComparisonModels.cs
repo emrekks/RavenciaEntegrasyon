@@ -51,7 +51,8 @@ public sealed class MarketplaceComparisonRun : IConcurrencyVersioned
     // When the retention removed this run's detailed rows (MarketplaceComparisonRetention); its summary figures stay.
     public DateTimeOffset? RowsPurgedAt { get; set; }
     // Why the run was made (MarketplaceComparisonPurposes): null for one the owner started; NIGHTLY_READ or NIGHTLY_VERIFY
-    // for the read and the proof of a nightly reconciliation run (ReconcileRunId). Each purpose keeps its own history.
+    // for the read and the proof of a nightly reconciliation run (ReconcileRunId), OFFER_PRICES
+    // for the price read before many late offers open (LateOfferPrices). Each purpose keeps its own history.
     public string? Purpose { get; set; }
     public Guid? ReconcileRunId { get; set; }
     public long Version { get; set; } = 1;
