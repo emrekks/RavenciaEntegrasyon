@@ -93,7 +93,7 @@ FROM (
       WHERE i."TenantId" = l."TenantId" AND i."VariantId" = l."VariantId" AND e."RecordedAt" > to_timestamp(CAST(CAST('x' || left(replace(CAST(l."Id" AS text), '-', ''), 12) AS bit(48)) AS bigint) / 1000.0))
   ) k
   WHERE c."Status" IN ('ACTIVE', 'VERIFIED') AND c."SettingsJson" LIKE '%"ExternalWritesEnabled":true%' AND l."ExternalId" <> '' AND (l."HealthStatus" IS NULL OR l."HealthStatus" <> 'UNLINKED')
-    AND v."Status" = 'ACTIVE' AND p."Status" = 'ACTIVE' AND p."ArchivedAt" IS NULL
+    AND v."Status" = 'Active' AND p."Status" = 'Active' AND p."ArchivedAt" IS NULL
     AND (SELECT count(*) FROM integration.connection_sync_policies w WHERE w."TenantId" = c."TenantId" AND w."ConnectionId" = c."Id" AND w."Enabled" AND w."ResourceType" IN ('PRICE_WRITE', 'STOCK_WRITE')) = 2
     AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers f WHERE f."TenantId" = l."TenantId" AND f."ConnectionId" = l."ConnectionId" AND f."VariantId" = l."VariantId")
   UNION ALL
