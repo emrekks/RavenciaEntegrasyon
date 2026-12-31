@@ -1,5 +1,6 @@
 -- Live check (live-check.yml preset sql): did a release disturb the installation's own shop. Read before and after a release and compared:
 -- stores, switches and typed figures must stay as they were; late reads, stuck or dead jobs and refused sends must not grow.
+-- orders_read_on_time is the number of stores whose new orders were read in the last 15 minutes: it falls when the check itself stops seeing them.
 -- price_stock_sent_3h and card_web_color_written_3h are 1 (something was) or 0. other_...: every other workspace together.
 SELECT
   count(*) FILTER (WHERE kind = 'stores') AS stores,
@@ -10,6 +11,7 @@ SELECT
   count(*) FILTER (WHERE kind = 'invoice_auto_submit') AS invoice_auto_submit,
   count(*) FILTER (WHERE kind = 'typed_cost_figures') AS typed_cost_figures,
   count(*) FILTER (WHERE kind = 'orders_read_late') AS orders_read_late,
+  count(*) FILTER (WHERE kind = 'orders_read_on_time') AS orders_read_on_time,
   count(*) FILTER (WHERE kind = 'returns_read_late') AS returns_read_late,
   count(*) FILTER (WHERE kind = 'questions_read_late') AS questions_read_late,
   count(*) FILTER (WHERE kind = 'reads_failing') AS reads_failing,
@@ -41,11 +43,13 @@ FROM (
   UNION ALL
   SELECT 'typed_cost_figures' AS kind FROM integration.store_cost_figures f WHERE f."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner')
   UNION ALL
-  SELECT 'orders_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = p."ResourceType" WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'ORDERS' AND r."LastSuccessAt" < now() - interval '15 minutes'
+  SELECT 'orders_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = CASE p."ResourceType" WHEN 'ORDERS' THEN 'ORDERS_HOT' WHEN 'ORDER_RECOVERY' THEN 'ORDERS_RECOVERY' WHEN 'STOCK_RECONCILE_SHORT' THEN 'STOCK_RECONCILIATION' ELSE p."ResourceType" END WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'ORDERS' AND r."LastSuccessAt" < now() - interval '15 minutes'
   UNION ALL
-  SELECT 'returns_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = p."ResourceType" WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'RETURNS' AND r."LastSuccessAt" < now() - interval '60 minutes'
+  SELECT 'orders_read_on_time' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = CASE p."ResourceType" WHEN 'ORDERS' THEN 'ORDERS_HOT' WHEN 'ORDER_RECOVERY' THEN 'ORDERS_RECOVERY' WHEN 'STOCK_RECONCILE_SHORT' THEN 'STOCK_RECONCILIATION' ELSE p."ResourceType" END WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'ORDERS' AND r."LastSuccessAt" >= now() - interval '15 minutes'
   UNION ALL
-  SELECT 'questions_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = p."ResourceType" WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'QUESTIONS' AND r."LastSuccessAt" < now() - interval '30 minutes'
+  SELECT 'returns_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = CASE p."ResourceType" WHEN 'ORDERS' THEN 'ORDERS_HOT' WHEN 'ORDER_RECOVERY' THEN 'ORDERS_RECOVERY' WHEN 'STOCK_RECONCILE_SHORT' THEN 'STOCK_RECONCILIATION' ELSE p."ResourceType" END WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'RETURNS' AND r."LastSuccessAt" < now() - interval '60 minutes'
+  UNION ALL
+  SELECT 'questions_read_late' AS kind FROM integration.platform_connections c JOIN integration.connection_sync_policies p ON p."TenantId" = c."TenantId" AND p."ConnectionId" = c."Id" JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" AND r."ResourceType" = CASE p."ResourceType" WHEN 'ORDERS' THEN 'ORDERS_HOT' WHEN 'ORDER_RECOVERY' THEN 'ORDERS_RECOVERY' WHEN 'STOCK_RECONCILE_SHORT' THEN 'STOCK_RECONCILIATION' ELSE p."ResourceType" END WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND p."Enabled" AND p."ResourceType" = 'QUESTIONS' AND r."LastSuccessAt" < now() - interval '30 minutes'
   UNION ALL
   SELECT 'reads_failing' AS kind FROM integration.platform_connections c JOIN integration.sync_cursors r ON r."TenantId" = c."TenantId" AND r."ConnectionId" = c."Id" WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND r."ConsecutiveFailureCount" >= 3
   UNION ALL
