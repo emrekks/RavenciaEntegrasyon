@@ -194,11 +194,7 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
                 due = await ConnectionOpeningService.DueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
             if (due.Count == 0) return;
             // A store whose owner has not read its products yet waits here for days: a few database connections at a time, however many wait.
-            await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, async (store, stop) =>
-            {
-                await using var scope = scopeFactory.CreateTenantScope(store.TenantId);
-                await scope.ServiceProvider.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(store.TenantId, store.ConnectionId, stop);
-            });
+            await EachStoreAsync(due, (services, store) => services.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(store.TenantId, store.ConnectionId, token), token);
             dueRecheck.Pulse();
         }, exception => logger.LogError(exception, "The new stores could not be led on"), stoppingToken, "connection-openings");
 
@@ -209,12 +205,25 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             IReadOnlyList<(Guid TenantId, Guid ConnectionId)> due;
             await using (var scope = scopeFactory.CreateAsyncScope())
                 due = await ConnectedStoreCatchUp.DueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
-            foreach (var (tenantId, connectionId) in due)
-            {
-                await using var scope = scopeFactory.CreateTenantScope(tenantId);
-                await scope.ServiceProvider.GetRequiredService<ConnectedStoreCatchUp>().AdvanceAsync(tenantId, connectionId, token);
-            }
+            await EachStoreAsync(due, (services, store) => services.GetRequiredService<ConnectedStoreCatchUp>().AdvanceAsync(store.TenantId, store.ConnectionId, token), token);
         }, exception => logger.LogError(exception, "The stores connected before could not be led on"), stoppingToken, "connected-stores");
+
+    // Each store in a scope of its tenant, four at a time. Every one is tried: one that fails is told when the others are done
+    // (Parallel.ForEachAsync would cancel them).
+    private async Task EachStoreAsync(IReadOnlyList<(Guid TenantId, Guid ConnectionId)> stores, Func<IServiceProvider, (Guid TenantId, Guid ConnectionId), Task> advance, CancellationToken token)
+    {
+        using var places = new SemaphoreSlim(4);
+        await Task.WhenAll(stores.Select(async store =>
+        {
+            await places.WaitAsync(token);
+            try
+            {
+                await using var scope = scopeFactory.CreateTenantScope(store.TenantId);
+                await advance(scope.ServiceProvider, store);
+            }
+            finally { places.Release(); }
+        }));
+    }
 
     // The closed tenants that are to be deleted for good (TenantDeletionService); on a usual day there is none.
     internal Task RunTenantDeletionAsync(CancellationToken stoppingToken) =>
