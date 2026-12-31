@@ -582,6 +582,29 @@ public static class AuthEndpoints
         return null;
     }
 
+    // The re-check that asks for the authenticator alone, for "Paneline Gir" (SupportSessionEndpoints; the owner's decision of 31 Dec 2026): a code or
+    // a recovery code, spent once and counted like the ones above. An account without an enabled authenticator is refused, so it never
+    // passes without a code. The counters of wrong passwords stay as they are: only a step that also asked for the password clears them.
+    // Null when it passed; otherwise the refusal to return.
+    internal static async Task<IResult?> ReauthenticateByCodeAsync(string? code, string? recoveryCode, HttpContext context, UserManager<ApplicationUser> users,
+        IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    {
+        var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
+        var db = context.RequestServices.GetRequiredService<AppDbContext>();
+        var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null) return Forbidden(context);
+        if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true))
+            return Problem("RATE_LIMITED", "Çok fazla yanlış deneme yapıldı. Bir süre sonra yeniden deneyin.", 429);
+        var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
+        if (security.TotpState != TotpState.Enabled) return Problem("MFA_ENROLLMENT_REQUIRED", ElevatedRoleMfaMiddleware.PlatformMessage, 403);
+        var request = new ReauthenticateRequest(string.Empty, code, recoveryCode);
+        if (!await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
+            return await SecondFactorFailedAsync(session, user, users, db, context, time, SecondFactorMethod(request), Problem("SECOND_FACTOR_FAILED", "Doğrulama kodu kabul edilmedi.", 401));
+        if (session.MfaFailedAttempts == 0) return null;
+        MfaAttemptPolicy.RegisterSuccess(session);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return null;
+    }
+
     // The re-check before a reset that empties data (Paneli Tamamen Sıfırla, a connection's Tam Sıfırlama, Bağlantıyı
     // Sil). One passed re-check covers this session's resets for RecentReauthentication.Window, so Ayarlar › Veri can run
     // several marketplaces' resets and the category cleanup in a row with one password and one authenticator code (the

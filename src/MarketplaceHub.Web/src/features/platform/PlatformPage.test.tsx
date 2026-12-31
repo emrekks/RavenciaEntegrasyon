@@ -468,7 +468,7 @@ it('writes the contact everybody sees, the first time without a version and late
   expect(server.sent[0]).toEqual({ path: '/platform/contact', version: '"v4"', body: { text: '' } })
 })
 
-it('opens a firm\'s panel with the password and the code, never his own or a closed one', async () => {
+it('opens a firm\'s panel with the code alone, never his own or a closed one', async () => {
   let host = open()
   await manage(host, 'Biz')
   await waitFor(() => button('Adını Değiştir'))
@@ -495,16 +495,18 @@ it('opens a firm\'s panel with the password and the code, never his own or a clo
   expect([...document.querySelectorAll('.tw-head button')].map(item => item.textContent)).toEqual(['Paneline Gir', 'Adını Değiştir'])
   click(await waitFor(() => button('Paneline Gir')))
   expect(document.querySelector('#pt-step')?.textContent).toContain('hiçbir şeyi değiştiremezsiniz')
-  expect(document.querySelector('#pt-step')?.textContent).not.toMatch(/Neden|bildirim/)
-  type(field('Parolanız'), 'gizli'); type(field('Doğrulama Kodu'), '123456')
-  server.answer = new ApiRequestError('Parola hatalı.', 401, 'REAUTHENTICATION_FAILED')
+  expect(document.querySelector('#pt-step')?.textContent).not.toMatch(/Neden|bildirim|Parola/)
+  // The code alone: no password is asked or sent.
+  expect(document.querySelectorAll('#pt-step input')).toHaveLength(1)
+  type(field('Doğrulama Kodu'), '123456')
+  server.answer = new ApiRequestError('Doğrulama kodu kabul edilmedi.', 401, 'SECOND_FACTOR_FAILED')
   send('#pt-step')
-  await waitFor(() => document.querySelector('#pt-step')?.textContent?.includes('Parola hatalı.'))
+  await waitFor(() => document.querySelector('#pt-step')?.textContent?.includes('Doğrulama kodu kabul edilmedi.'))
   expect(openFirmPanel).not.toHaveBeenCalled()
   server.answer = null
   type(field('Doğrulama Kodu'), '654321')
   send('#pt-step')
   await waitFor(() => vi.mocked(openFirmPanel).mock.calls.length > 0)
   expect(server.sent.at(-1)?.path).toBe('/platform/tenants/t1/support-session')
-  expect(server.sent.at(-1)?.body).toEqual({ password: 'gizli', code: '654321' })
+  expect(server.sent.at(-1)?.body).toEqual({ code: '654321' })
 })

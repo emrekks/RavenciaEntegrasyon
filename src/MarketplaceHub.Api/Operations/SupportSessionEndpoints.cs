@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Identity;
 namespace MarketplaceHub.Api.Operations;
 
 // "Paneline Gir" of the Admin Paneli's firm window (SupportSessionService): POST /api/v1/platform/tenants/{id}/support-session asks for
-// the password and the code, and answers with the cookie of a support session in place of the administrator's own. POST /auth/support/end gives
+// the authenticator's code (no password, the owner's decision of 31 Dec 2026), and answers with the cookie of a support session in place of the administrator's own. POST /auth/support/end gives
 // his own back (AuthEndpoints); what he may ask in between is SupportSessionMiddleware's.
 public static class SupportSessionEndpoints
 {
@@ -21,11 +21,14 @@ public static class SupportSessionEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> EnterAsync(Guid id, PlatformTenantEndpoints.ChangeRequest request, SupportSessionService support, HttpContext http, UserManager<ApplicationUser> users,
+    // Code: the authenticator's; or a recovery code.
+    public sealed record EnterRequest(string? Code = null, string? RecoveryCode = null);
+
+    private static async Task<IResult> EnterAsync(Guid id, EnterRequest request, SupportSessionService support, HttpContext http, UserManager<ApplicationUser> users,
         IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
-        if (await AuthEndpoints.ReauthenticateAsync(new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await AuthEndpoints.ReauthenticateByCodeAsync(request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var (outcome, token) = await support.EnterAsync(id, session.UserId, session.Id, session.SessionVersion, SessionLifetime.SupportIdle, http.TraceIdentifier, http.RequestAborted);
         switch (outcome)
         {

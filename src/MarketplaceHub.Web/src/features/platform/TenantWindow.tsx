@@ -6,11 +6,12 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { LoadingState } from '../../shared/components'
 import { notPersonalField } from '../../shared/not-personal-field'
 import { UiIcon } from '../../shared/components/UiIcon'
+import { codeBody } from '../../shared/reauth'
 import { openFirmPanel } from '../../shared/support-leave'
 import { RrModal } from '../../shared/ui/rr-modal'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
-import { formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
+import { CodeField, formatSettingsDate, ReauthFields, SettingsCallout, SettingsError, SettingsGlyph, SettingsIcon } from '../settings/settings-ui'
 import { reauthBody } from '../settings/user-management'
 import { NewTenantWindow } from './NewTenantWindow'
 import { PackagePart, TenantPackageWindow } from './TenantPackage'
@@ -105,10 +106,10 @@ export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPass
     event.preventDefault()
     if (!step) return
     setBusy(true); setError('')
-    const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : step.kind === 'rename' ? { displayName: name.trim() } : {}), ...(step.kind === 'enter' ? {} : { reason: reason.trim() }), ...reauthBody(password, factor) })
+    const body = JSON.stringify({ ...(step.kind === 'delete' ? { name: name.trim() } : step.kind === 'rename' ? { displayName: name.trim() } : {}), reason: reason.trim(), ...reauthBody(password, factor) })
     try {
       if (step.kind === 'enter') {
-        await hubApi(`/platform/tenants/${row.id}/support-session`, { method: 'POST', body })
+        await hubApi(`/platform/tenants/${row.id}/support-session`, { method: 'POST', body: JSON.stringify(codeBody(factor)) })
         openFirmPanel()
         return
       }
@@ -170,8 +171,8 @@ export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPass
         <input {...notPersonalField} className="ss-in" required value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
       {step.kind === 'rename' && <label className="ss-fld"><small>Yeni Ad</small>
         <input {...notPersonalField} className="ss-in" required maxLength={160} value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
-      {step.kind === 'tell' ? <NoticePreview problem={step.problem} /> : <>{step.kind !== 'enter' && <label className="ss-fld"><small>Neden</small>
-        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={(step.kind !== 'delete' && step.kind !== 'rename') || undefined} /></label>}
+      {step.kind === 'tell' ? <NoticePreview problem={step.problem} /> : step.kind === 'enter' ? <CodeField factor={factor} onFactor={setFactor} autoFocus /> : <><label className="ss-fld"><small>Neden</small>
+        <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={(step.kind !== 'delete' && step.kind !== 'rename') || undefined} /></label>
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa /></>}
       <SettingsError>{error}</SettingsError>
     </form> : <>

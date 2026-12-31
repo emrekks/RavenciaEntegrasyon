@@ -225,13 +225,16 @@ export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { 
   return <div className={mfa ? 'ss-pair' : 'ss-stack'}>
     <PasswordOwnerField />
     <label className="ss-fld"><small>Parolanız</small><input className="ss-in" type="password" autoComplete="current-password" required value={password} onChange={event => onPassword(event.target.value)} placeholder="••••••••" /></label>
-    {
-      mfa && <label className="ss-fld">
-        <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
-        <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" />
-      </label>
-    }
+    {mfa && <CodeField factor={factor} onFactor={onFactor} />}
   </div>
+}
+
+/** The authenticator's code by itself, for the step that asks for no password (Paneline Gir). */
+export function CodeField({ factor, onFactor, autoFocus }: { factor: string; onFactor: (value: string) => void; autoFocus?: boolean }) {
+  return <label className="ss-fld">
+    <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
+    <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" data-autofocus={autoFocus || undefined} />
+  </label>
 }
 
 /** A form's error line; nothing without a message. */

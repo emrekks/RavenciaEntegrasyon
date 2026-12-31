@@ -20690,7 +20690,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChangeRequest"
+                "$ref": "#/components/schemas/EnterRequest"
               }
             }
           },
@@ -37233,6 +37233,23 @@
               "string"
             ]
           },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EnterRequest": {
+        "type": "object",
+        "properties": {
           "code": {
             "type": [
               "null",
