@@ -61,6 +61,8 @@ const backend = {
 const parts = laneFilters(backend)
 lines.push(`fill=${balance(backend).find(lane => lane.name === 'one').units.join(',')}`)
 lines.push(`method=${where(backend, test('Replay', 'Long', null))}/${where(backend, test('Replay', 'Short', null))}/${where(backend, test('Replay', 'Longer', null))}`)
+const prefixed = { ...backend, strategy: 'lpt', lanes: ['one', 'two', 'three'], complement: 'three', seconds: { 'Replay.Long': 20, 'Replay.LongWithLoss': 19, 'Replay.Short': 18 } }
+lines.push(`prefix=${where(prefixed, test('Replay', 'Long', null))}/${where(prefixed, test('Replay', 'LongWithLoss', null))}/${balance(prefixed)[0].load}`)
 lines.push(`backup=${where(backend, test('Chain', 'One', 'BackupChain'))}`)
 lines.push(`parts=${parts.map(part => part.name).join(',')}`)
 const entries = matrixEntries({ ...postgres, pairs: [['a', 'b']] })
@@ -90,6 +92,7 @@ assert_contains "$synthetic" "duplicate=1" "a test two lanes select is reported"
 assert_contains "$synthetic" "gap=1" "a test no lane selects is reported"
 assert_contains "$synthetic" "fill=Heavy,Replay.Long" "fill: the explicit part takes the heaviest units up to half the time"
 assert_contains "$synthetic" "method=one/two/one" "a split class runs per method (a longer name that contains a listed one goes with it)"
+assert_contains "$synthetic" "prefix=one/one/39" "two listed methods, one name the beginning of the other: one lane runs both, with the time of both"
 assert_contains "$synthetic" "backup=none" "BackupChain tests stay out of the backend parts (their own job)"
 
 assert_contains "$synthetic" "estimate=132.6/7" "a new class gets its methods at the average of the measured ones (221 s over 5 methods), nothing else is added"

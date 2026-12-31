@@ -46,6 +46,17 @@ const notTerm = unit => `FullyQualifiedName!~.${unit}${unit.includes('.') ? '' :
 const secondsLine = 'ci-lanes seconds '
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
+// A method whose name begins with another listed method's name is selected by that one's term as well (~ is "contains"): both go
+// together, as the shorter name with the time of both.
+function byPrefix(seconds) {
+  const names = Object.keys(seconds), out = { ...seconds }
+  for (const name of names.filter(candidate => candidate.includes('.')).sort((a, b) => b.length - a.length)) {
+    const shorter = names.filter(other => other !== name && other.includes('.') && name.startsWith(other)).sort((a, b) => b.length - a.length)[0]
+    if (shorter) { out[shorter] += out[name]; delete out[name] }
+  }
+  return out
+}
+
 // strategy "lpt" (longest processing time first): heaviest unit first, each to the lane with the least expected time so far;
 // the complement starts with its reserve (room for classes without a measured time). strategy "fill": the explicit lanes take
 // the heaviest units, in turn, up to an equal share of the total; from the first unit that no longer fits the complement
@@ -57,7 +68,7 @@ export function balance(set) {
   // Classes with an estimate only come last: the measured ones keep their lanes, so a new class never changes which old ones share a
   // database (a test that counts another class's rows would then fail in a commit that did not touch it).
   const estimated = new Set(set.estimated ?? [])
-  const units = Object.entries(set.seconds).filter(([name]) => !pinned.has(name))
+  const units = Object.entries(byPrefix(set.seconds)).filter(([name]) => !pinned.has(name))
     .sort((a, b) => estimated.has(a[0]) - estimated.has(b[0]) || b[1] - a[1] || byName(a[0], b[0]))
   const overhead = set.perUnitSeconds ?? 0
   if ((set.strategy ?? 'lpt') === 'fill') {
