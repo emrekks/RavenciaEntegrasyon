@@ -3,7 +3,7 @@
 -- a VAT rate, and how many had a stock movement since they were linked. Then what the first n11 send of another workspace would change: prices,
 -- the largest drop and rise in percent (counted one by one, at most 1000), prices under half or over double, variants the panel has no stock of.
 -- Last, whether the nightly Hepsiburada check of such a workspace is on and sends everything or the differences only, and how the panel price stands
--- against the price of a variant's newest Hepsiburada sale in 30 days (the store's own Hepsiburada price is kept nowhere).
+-- against the price of a variant's newest Hepsiburada sale in 30 days before its discounts (the store's own Hepsiburada price is kept nowhere).
 SELECT
   count(*) FILTER (WHERE kind = 'own_trendyol_missing') AS own_trendyol_missing,
   count(*) FILTER (WHERE kind = 'own_trendyol_openable') AS own_trendyol_openable,
@@ -166,7 +166,7 @@ FROM (
   UNION ALL
   SELECT 'hepsiburada_sold_' || k.what AS kind
   FROM (
-    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, o."UnitPrice" AS there
+    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, h.there
     FROM catalog.marketplace_variant_links l
     JOIN integration.platform_connections c ON c."TenantId" = l."TenantId" AND c."Id" = l."ConnectionId"
     JOIN catalog.product_variants v ON v."TenantId" = l."TenantId" AND v."Id" = l."VariantId"
@@ -174,6 +174,7 @@ FROM (
     JOIN sales.order_lines o ON o."TenantId" = l."TenantId" AND o."VariantId" = l."VariantId"
     JOIN sales.orders d ON d."TenantId" = o."TenantId" AND d."Id" = o."OrderId" AND d."ConnectionId" = l."ConnectionId"
     CROSS JOIN LATERAL (SELECT CASE WHEN v."DefaultSalePrice" > 0 THEN v."DefaultSalePrice" ELSE p."DefaultSalePrice" END AS goes) a
+    CROSS JOIN LATERAL (SELECT o."UnitPrice" + coalesce(CAST(CAST(o."SourceSnapshotJson" AS jsonb) #>> '{hbDiscount,unitPrice,amount}' AS numeric), 0) + coalesce(CAST(CAST(o."SourceSnapshotJson" AS jsonb) #>> '{merchantDiscount,unitPrice,amount}' AS numeric), 0) AS there) h
     WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'HEPSIBURADA' AND c."Status" <> 'DELETED' AND o."UnitPrice" > 0 AND a.goes > 0 AND d."OrderedAt" > now() - interval '30 days'
     ORDER BY l."ConnectionId", l."VariantId", d."OrderedAt" DESC
   ) x
@@ -195,7 +196,7 @@ FROM (
   FROM (
     SELECT sign(x.goes - x.there) AS way, least(1000, CAST(max(abs(x.goes - x.there) / x.there * 100) AS integer)) AS most
     FROM (
-    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, o."UnitPrice" AS there
+    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, h.there
     FROM catalog.marketplace_variant_links l
     JOIN integration.platform_connections c ON c."TenantId" = l."TenantId" AND c."Id" = l."ConnectionId"
     JOIN catalog.product_variants v ON v."TenantId" = l."TenantId" AND v."Id" = l."VariantId"
@@ -203,6 +204,7 @@ FROM (
     JOIN sales.order_lines o ON o."TenantId" = l."TenantId" AND o."VariantId" = l."VariantId"
     JOIN sales.orders d ON d."TenantId" = o."TenantId" AND d."Id" = o."OrderId" AND d."ConnectionId" = l."ConnectionId"
     CROSS JOIN LATERAL (SELECT CASE WHEN v."DefaultSalePrice" > 0 THEN v."DefaultSalePrice" ELSE p."DefaultSalePrice" END AS goes) a
+    CROSS JOIN LATERAL (SELECT o."UnitPrice" + coalesce(CAST(CAST(o."SourceSnapshotJson" AS jsonb) #>> '{hbDiscount,unitPrice,amount}' AS numeric), 0) + coalesce(CAST(CAST(o."SourceSnapshotJson" AS jsonb) #>> '{merchantDiscount,unitPrice,amount}' AS numeric), 0) AS there) h
     WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'HEPSIBURADA' AND c."Status" <> 'DELETED' AND o."UnitPrice" > 0 AND a.goes > 0 AND d."OrderedAt" > now() - interval '30 days'
     ORDER BY l."ConnectionId", l."VariantId", d."OrderedAt" DESC
     ) x
