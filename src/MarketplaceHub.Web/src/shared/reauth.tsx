@@ -13,9 +13,13 @@ export function useSecondFactorEnabled() {
 }
 
 export function reauthBody(password: string, secondFactor: string) {
-  const factor = secondFactor.trim()
-  if (!factor) return { password }
-  return /^\d{6}$/.test(factor.replace(/\s/g, '')) ? { password, code: factor.replace(/\s/g, '') } : { password, recoveryCode: factor }
+  return secondFactor.trim() ? { password, ...codeBody(secondFactor) } : { password }
+}
+
+/** What was typed into the code field alone: the authenticator's six digits, else a recovery code. */
+export function codeBody(secondFactor: string) {
+  const digits = secondFactor.replace(/\s/g, '')
+  return /^\d{6}$/.test(digits) ? { code: digits } : { recoveryCode: secondFactor.trim() }
 }
 
 // Ready to send: a password, and with an authenticator on, a code too.

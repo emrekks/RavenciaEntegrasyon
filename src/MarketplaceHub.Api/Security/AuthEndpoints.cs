@@ -359,7 +359,7 @@ public static class AuthEndpoints
         var accepted = false;
         if (request.RecoveryCode is { Length: > 0 })
         {
-            accepted = await ConsumeRecoveryCodeAsync(request.RecoveryCode, session.UserId, security, db, hasher, time, context.RequestAborted);
+            accepted = await ConsumeRecoveryCodeAsync(db.RecoveryCodes, request.RecoveryCode, session.UserId, security, hasher, time, context.RequestAborted);
         }
         // On without a stored secret: no code can be right, so that is said and no wrong code is counted.
         else if (security is { TotpState: TotpState.Enabled, ProtectedTotpSecret: null })
@@ -582,6 +582,34 @@ public static class AuthEndpoints
         return null;
     }
 
+    // The re-check that asks for the authenticator alone, for "Paneline Gir" (SupportSessionEndpoints; the owner's decision of 31 Dec 2026): a code or
+    // a recovery code, spent once and counted like the ones above. An account without an enabled authenticator is refused, so it never
+    // passes without a code. The counters of wrong passwords stay as they are: only a step that also asked for the password clears them.
+    // Null when it passed; otherwise the refusal to return.
+    internal static async Task<IResult?> ReauthenticateByCodeAsync(string? code, string? recoveryCode, HttpContext context, UserManager<ApplicationUser> users,
+        IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    {
+        var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
+        var db = context.RequestServices.GetRequiredService<AppDbContext>();
+        var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null) return Forbidden(context);
+        var request = new ReauthenticateRequest(string.Empty, code, recoveryCode);
+        // The network's own block after wrong tries: nothing is checked, and the try is still written down.
+        if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true))
+        {
+            AuthAudit.Record(db, context, AuthAudit.MfaFailed, session.UserId, session.TenantId, $"{SecondFactorMethod(request)}; network-blocked", time.GetUtcNow(), session.Id);
+            await db.SaveChangesAsync(CancellationToken.None);
+            return Problem("RATE_LIMITED", "Çok fazla yanlış deneme yapıldı. Bir süre sonra yeniden deneyin.", 429);
+        }
+        var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
+        if (security.TotpState != TotpState.Enabled) return Problem("MFA_ENROLLMENT_REQUIRED", ElevatedRoleMfaMiddleware.PlatformMessage, 403);
+        if (!await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
+            return await SecondFactorFailedAsync(session, user, users, db, context, time, SecondFactorMethod(request), Problem("SECOND_FACTOR_FAILED", "Doğrulama kodu kabul edilmedi.", 401));
+        if (session.MfaFailedAttempts == 0) return null;
+        MfaAttemptPolicy.RegisterSuccess(session);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return null;
+    }
+
     // The re-check before a reset that empties data (Paneli Tamamen Sıfırla, a connection's Tam Sıfırlama, Bağlantıyı
     // Sil). One passed re-check covers this session's resets for RecentReauthentication.Window, so Ayarlar › Veri can run
     // several marketplaces' resets and the category cleanup in a row with one password and one authenticator code (the
@@ -604,7 +632,7 @@ public static class AuthEndpoints
         AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (!string.IsNullOrWhiteSpace(request.RecoveryCode))
-            return await ConsumeRecoveryCodeAsync(request.RecoveryCode, userId, security, db, hasher, time, context.RequestAborted);
+            return await ConsumeRecoveryCodeAsync(db.RecoveryCodes, request.RecoveryCode, userId, security, hasher, time, context.RequestAborted);
         if (string.IsNullOrWhiteSpace(request.Code) || security.ProtectedTotpSecret is null) return false;
         var secret = UnprotectTotp(protection, userId, security.ProtectedTotpSecret);
         if (!totp.TryValidate(secret, request.Code, security.LastAcceptedTimeStep, out var step)) return false;
@@ -627,11 +655,11 @@ public static class AuthEndpoints
 
     // Only a code of the current set counts: a code of an earlier set (before the authenticator was
     // replaced or the codes regenerated) is refused even if its row was somehow not invalidated.
-    private static async Task<bool> ConsumeRecoveryCodeAsync(string code, Guid userId, UserSecurity security, AppDbContext db, TokenHasher hasher, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<bool> ConsumeRecoveryCodeAsync(IQueryable<RecoveryCode> rows, string code, Guid userId, UserSecurity security, TokenHasher hasher, TimeProvider time, CancellationToken cancellationToken)
     {
         if (security.RecoveryBatchId is not Guid batch) return false;
         var digests = RecoveryCodes.Digests(hasher, code);
-        var consumed = await db.RecoveryCodes.Where(x => x.UserId == userId && x.BatchId == batch && digests.Contains(x.CodeDigest) && x.UsedAt == null && x.InvalidatedAt == null)
+        var consumed = await rows.Where(x => x.UserId == userId && x.BatchId == batch && digests.Contains(x.CodeDigest) && x.UsedAt == null && x.InvalidatedAt == null)
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.UsedAt, time.GetUtcNow()), cancellationToken);
         return consumed == 1;
     }
