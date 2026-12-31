@@ -401,8 +401,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             await before.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
             await before.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
             await before.MarketplaceProductLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
-            await before.InventoryItems.Where(row => row.TenantId == seed.TenantId)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.OnHand, 1m).SetProperty(row => row.Available, 1m).SetProperty(row => row.ObservedRemoteQuantity, (decimal?)null).SetProperty(row => row.ObservedRemoteAt, (DateTimeOffset?)null));
+            await before.InventoryItems.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.OnHand, 1m).SetProperty(row => row.Available, 1m));
             await before.ProductVariants.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.DefaultSalePrice, 450m).SetProperty(row => row.DefaultListPrice, 500m));
             await before.PlatformConnections.Where(row => row.Id == seed.ConnectionId)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.PlatformCode, platform).SetProperty(row => row.FirstSendState, firstSend).SetProperty(row => row.SettingsJson, "{\"ExternalWritesEnabled\":true}"));
@@ -417,13 +416,18 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         var offers = await after.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync();
         if (firstSend is null)
         {
-            Assert.All(stock, item => Assert.Null(item.ObservedRemoteQuantity));
             Assert.Empty(offers);
             return;
         }
-        Assert.Equal((Sizes.Length, Sizes.Length), (stock.Count(item => item.ObservedRemoteQuantity == 8m), stock.Count(item => item.ObservedRemoteQuantity == 0m)));
-        Assert.Equal(Sizes.Length * 2, offers.Count);
+        Assert.Equal((Sizes.Length, Sizes.Length), (offers.Count(offer => offer.LastSentQuantity == 8m), offers.Count(offer => offer.LastSentQuantity == 0m)));
         Assert.All(offers, offer => Assert.Equal((450m, 1000m, null), (offer.SalePrice, offer.LastSentSalePrice, offer.LastSentCode)));
+        // "Yeni Ürünleri Aktar" leaves the linked products as they are, and still notes what the store holds of them now.
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki") with { Stock = 6, SalePrice = 1000m }, Spec("Bordo") with { Stock = 0, SalePrice = 1000m }])), "{\"newOnly\":true}");
+        Assert.Equal(Sizes.Length, await after.ChannelOffers.CountAsync(row => row.TenantId == seed.TenantId && row.LastSentQuantity == 6m && row.SalePrice == 450m && row.LastSentCode == null));
+        // The owner keeps the first send off for a while: what the store shows then is what it starts from when they open it.
+        await after.PlatformConnections.Where(row => row.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(row => row.FirstSendState, FirstSendStates.Off));
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki") with { Stock = 3, SalePrice = 900m }, Spec("Bordo") with { Stock = 3, SalePrice = 900m }])), "{\"mappingOnly\":true}");
+        Assert.Equal(Sizes.Length * 2, await after.ChannelOffers.CountAsync(row => row.TenantId == seed.TenantId && row.LastSentQuantity == 3m && row.LastSentSalePrice == 900m && row.SalePrice == 450m && row.LastSentCode == null));
         Assert.Equal(0, await after.IntegrationJobs.CountAsync(row => row.TenantId == seed.TenantId));
     }
 

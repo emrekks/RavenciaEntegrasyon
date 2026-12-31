@@ -67,6 +67,22 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.True(result.Kind == JobCompletionKind.Succeeded, $"{result.Kind} {result.ErrorCode} {result.ErrorSummary}");
     }
 
+    // PTT AVM's rows go by its own ids, not by the link's: while the first send waits, each offer still notes the stock of its own row.
+    [PostgreSqlFact]
+    public async Task A_mapping_while_the_first_send_waits_notes_each_rows_own_stock()
+    {
+        var store = await SeedAsync("first-send");
+        await using (var db = fixture.CreateContext())
+            await db.PlatformConnections.Where(x => x.Id == store.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.FirstSendState, FirstSendStates.Products));
+
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U29", "Lacivert / XL", 7m) with { ExternalVariantId = "MZ015U/29", Sku = "PTT-29" }, Row("MZ015U19", "Hardal / XL", 2m) with { ExternalVariantId = "MZ015U/19", Sku = "PTT-19" }));
+
+        await using var after = fixture.CreateContext();
+        var offers = await after.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.Tenant.Id).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal((7m, 2m), (offers[store.Indigo.Id].LastSentQuantity, offers[store.Mustard.Id].LastSentQuantity));
+        Assert.All(new[] { store.Indigo, store.Mustard }, variant => Assert.Null(offers[variant.Id].LastSentCode));
+    }
+
     private async Task<Dictionary<Guid, MarketplaceVariantLink>> LinksAsync(Store store)
     {
         await using var db = fixture.CreateContext();

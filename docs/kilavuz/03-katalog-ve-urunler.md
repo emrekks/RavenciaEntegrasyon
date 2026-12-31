@@ -861,7 +861,8 @@ Shopify, N11 ve Pazarama bir modelin renklerini tek üründe toplar, panel her r
   kutuları hiç göstermez, karışık seçimde "Yalnız Trendyol ve Shopify'da uygulanır." notunu yazar; gözlem kipindeki platform
   için "panelde var olan ürünün bilgisi, fiyatı ve stoğu yazılmaz" notu çıkar (`product-import-options.ts` › `productImportOptionVisibility`).
 - Trendyol'da Mevcut Ürünleri Güncelle modunda hiçbir kutu işaretli değilse **Çekimi Başlat** pasif olur.
-- Bir bağlantıda aynı anda tek ürün çekimi çalışır; ikincisi reddedilir (`PRODUCT_SYNC_ALREADY_RUNNING`). Mağazada süren başka
+- Bir bağlantıda aynı anda tek ürün çekimi çalışır; ikincisi reddedilir (`PRODUCT_SYNC_ALREADY_RUNNING`), yeni mağazanın kendiliğinden başlayan
+  ilk Ürün Eşlemesi (`FirstSendPolicy` › `MatchKey`) sürüyorsa sıraya girer. Mağazada süren başka
   bir ürün işi (ürün gönderme, onay kontrolü, Yayın Kontrolü, Pazaryeri Karşılaştırması) varsa çekim sıraya girer ve o bitince
   başlar (`SalesJobService.Jobs.cs` › `Enqueue`); bildirim "Ürün Çekimi Kuyruğa Alındı" der ve bunu söyler.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;

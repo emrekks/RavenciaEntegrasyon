@@ -207,6 +207,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
             {
                 offer.VariantId,
                 offer.LastSentSalePrice,
+                offer.LastSentQuantity,
                 Opened = db.ChannelPriceHistory.Any(entry => entry.TenantId == tenantId && entry.OfferId == offer.Id && entry.Reason == PanelPriceOffers.Reason)
             }).ToDictionaryAsync(offer => offer.VariantId, cancellationToken);
         var stock = await ReadStockAsync(connection, variantIds, cancellationToken);
@@ -217,7 +218,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
             if (!variants.TryGetValue(line.VariantId, out var variant)) continue;
             var offer = prices.GetValueOrDefault(line.VariantId);
             var priceBefore = offer?.LastSentSalePrice ?? (offer is { Opened: false } ? line.SalePrice : null);
-            decimal? stockBefore = stock.TryGetValue(line.VariantId, out var read) ? read : null;
+            var stockBefore = offer?.LastSentQuantity ?? (stock.TryGetValue(line.VariantId, out var read) ? read : null);
             var item = new FirstSendItemView(variant.ProductId, variant.Id, variant.Title, line.Sku, priceBefore, line.SalePrice, stockBefore, line.Quantity);
             if (ChangesPrice(item) || ChangesStock(item)) items.Add(item);
             if (stockBefore == 0) continue;
@@ -240,7 +241,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
     private static bool ChangesStock(FirstSendItemView item) => item.StockBefore != item.Stock;
     private static bool SellsOut(FirstSendItemView item) => ChangesStock(item) && item.Stock == 0;
 
-    // The stock the store's own last product read saw. The stock card keeps one number for all stores, so a number read while, or after,
+    // For an offer that knows none (FirstSendObservations): the stock the store's own last product read saw. The stock card keeps one number for all stores, so a number read while, or after,
     // another store's products were read is not this store's.
     private async Task<Dictionary<Guid, decimal>> ReadStockAsync(PlatformConnection connection, Guid[] variantIds, CancellationToken cancellationToken)
     {

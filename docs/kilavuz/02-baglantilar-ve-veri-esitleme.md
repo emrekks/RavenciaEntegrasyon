@@ -557,8 +557,8 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 - **Mağazanın çoğu tükenecekse**: mağazada satılan bedenlerin yarısından fazlası, en az 5 beden, gönderimle 0 stoğa inecekse (`FirstSendPolicy` › `Empties`) gönderim yine
   sahibini bekler; kart ve zil kaç bedenin tükeneceğini yazar. Pazaryerinin stoğunu bildirmediği beden satılıyor sayılır.
 - **Panelde ürün varken bağlanan mağaza**: siparişler okununca, mağazanın ürün listesi hiç okunmadıysa ve firmada aktif ürün varsa panel **Ürün Eşleme**'yi kendisi başlatır
-  (`FirstSendService.cs` › `MatchAsync`); yalnız bağlantı ve teklif açar, paneldeki ürüne, fiyata ve stoğa dokunmaz. İlk gönderimi bekleyen mağazada Ürün Eşleme, mağazadaki fiyatı ve stoğu
-  da not eder (`FirstSendObservations.cs`); yukarıdaki iki kontrol ve kartın eski değerleri buna bakar. Firmanın herhangi bir mağazasında ürün okuması sürerken beklenir;
+  (`FirstSendService.cs` › `MatchAsync`); yalnız bağlantı ve teklif açar, paneldeki ürüne, fiyata ve stoğa dokunmaz. İlk gönderimi bekleyen ya da ondan önce kapatılmış mağazada her ürün okuması ve eşleme, mağazadaki stoğu
+  ve fiyatı o mağazanın teklifine not eder (`FirstSendObservations.cs`); yukarıdaki iki kontrol ve kartın eski değerleri buna bakar. Firmanın herhangi bir mağazasında ürün okuması sürerken beklenir;
   okuma başarısız olursa bir gün sonra yeniden denenir (`FirstSendPolicy` › `MatchAgain`), iptal edilirse bir daha başlamaz. Bu iş sürerken istenen ürün çekimi
   reddedilmez, arkasında sıraya girer. Eşleşen bir şey çıkmazsa liste okunmuş sayılır: sonradan panelden yayınlanan ürünle ilk gönderim başlar.
 - **Öteki firmaların önceden bağlanmış mağazaları** (sahip kararı, 31 Aralık 2026; `ConnectedStoreCatchUp.cs`, saatte bir): yazma anahtarlarına kimsenin
