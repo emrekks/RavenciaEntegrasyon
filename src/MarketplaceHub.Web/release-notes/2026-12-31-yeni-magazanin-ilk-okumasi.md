@@ -2,7 +2,7 @@ Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: Düzeltme
 Başlık: Yeni Bağlanan Mağazanın Siparişleri Hemen Gelir
 
-Yeni bağlanan mağazanın siparişleri ve kargo bilgisi artık kategori ve marka listelerinin okunmasını beklemez.
+Yeni bağlanan mağazanın siparişleri artık marka ve kategori listelerini beklemez.
 
 Ayrıntı:
 Bir firmanın aynı anda çalışan uzun iş sayısı paketiyle sınırlı. Uzun süren bir marka listesi okuması bu tek yeri tutunca ilk sipariş okuması, iadeler ve ürün çekimi onun arkasında kalıyordu.
