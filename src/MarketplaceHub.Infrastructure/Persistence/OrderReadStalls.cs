@@ -6,8 +6,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The active marketplace connections with their order read on, judged by OrderReadStallPolicy (audit OPS-010). Read only:
 // the API's /health/order-reads (the healthwatch alarm) and the worker's issue sync (the in-panel problem) both ask it.
-// A connection whose activation import (activation-bootstrap jobs) is still open is not judged: its new-order reads wait
-// for it (INITIAL_SYNC_PENDING). The stall is counted from the later of the last completed read, the newest activation
+// A connection whose first order read (its activation import's orders job) is still open is not judged: its new-order reads wait
+// for it (INITIAL_SYNC_PENDING, FirstReads). The stall is counted from the later of the last completed read, the newest activation
 // import's creation (Aktifleştir) and the order flow's switch-on (ConnectionSyncPolicy.EnabledAt).
 public static class OrderReadStalls
 {
@@ -57,7 +57,7 @@ public static class OrderReadStalls
 
     private readonly record struct Import(DateTimeOffset NewestCreatedAt, bool Open, DateTimeOffset EndedAt);
 
-    // The activation import jobs (key prefix) of the given connections in one read, not one read of the jobs table per
+    // The activation imports' order reads (key prefix and end) of the given connections in one read, not one read of the jobs table per
     // connection: per connection the newest creation, whether one is still open (pending, leased or waiting to retry) and when the
     // last one ended (its creation when it stopped without an end time: blocked or waiting for review). The
     // job types (ActivationBootstrapJobTypes) let the jobs index (TenantId, JobType, JobDedupKey) answer it.
@@ -69,7 +69,7 @@ public static class OrderReadStalls
         var tenantIds = connections.Select(x => x.TenantId).Distinct().ToArray();
         var connectionIds = connections.Select(x => (Guid?)x.ConnectionId).ToArray();
         var rows = await db.IntegrationJobs.AcrossTenants("IntegrationJob@OrderReadStalls.ActivationImportsAsync").AsNoTracking()
-            .Where(job => tenantIds.Contains(job.TenantId) && types.Contains(job.JobType) && connectionIds.Contains(job.ConnectionId) && job.JobDedupKey.StartsWith(prefix))
+            .Where(job => tenantIds.Contains(job.TenantId) && types.Contains(job.JobType) && connectionIds.Contains(job.ConnectionId) && job.JobDedupKey.StartsWith(prefix) && job.JobDedupKey.EndsWith(":orders"))
             .GroupBy(job => new { job.TenantId, job.ConnectionId })
             .Select(group => new
             {

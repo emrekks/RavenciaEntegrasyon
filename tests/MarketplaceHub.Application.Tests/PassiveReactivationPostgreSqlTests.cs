@@ -358,6 +358,9 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
     {
         var (tenant, connection) = await SeedAsync("PTTAVM");
         await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:3:questions", JobStatus.RetryScheduled, DateTimeOffset.UtcNow);
+        // Nor do the lists and the returns of its first import (FirstReads).
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmReferenceSync, $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:3:categories", JobStatus.Pending, DateTimeOffset.UtcNow);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:3:returns", JobStatus.Pending, DateTimeOffset.UtcNow);
         var order = Remote("PTT-PSV0001-291126", "PSV-NOTICE", DateTimeOffset.UtcNow.AddMinutes(-4), "Created", (1m, 0m, 0m, 0m, 0m));
         var payload = JsonSerializer.Serialize(new { connectionId = connection.Id, externalOrderId = order.ExternalOrderId });
         await using (var db = fixture.CreateContext())
