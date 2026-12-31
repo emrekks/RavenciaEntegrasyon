@@ -71,6 +71,11 @@
           "PostgreSqlEffectiveCatalogTests"
         ]
       ],
+      "moved": {
+        "ExternalEffectUnresolvedPostgreSqlTests": "main-4",
+        "FullStockReconcilePostgreSqlTests.ARunTheOwnerStarted_PausedByItself_IsNotEnded_ButIsAProblem": "main-6",
+        "OperationalIssueLifecyclePostgreSqlTests.The_sync_keeps_an_owner_mark_saved_meanwhile_and_closes_a_paused_failing_read_stale": "main-26"
+      },
       "minimumTests": 2000,
       "pairs": [
         [

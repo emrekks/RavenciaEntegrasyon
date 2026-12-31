@@ -1771,7 +1771,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Bir şerit makinenin 4 çekirdeğinin ~1,5'ini kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`): her birinin
   kendi PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `splitClasses`'taki uzun sınıflar yöntem yöntem dağıtılır;
   2 saniyeden kısa yöntemleri tabloda yer almaz, `rest`'te koşar. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
-  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`; bölünen sınıfın her yöntemi için de geçerlidir). PostgreSQL'siz
+  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`; bölünen sınıfın her yöntemi için de geçerlidir); `moved` ise dengelemeden sonra tek bir
+  birimi adı verilen şeride taşır, ötekilerin yeri değişmez. PostgreSQL'siz
   testler dört parçadır, iki işte ikişer ikişer koşar: süreyi yöntemlerini sırayla koşan `QueueReplayTests` belirler, yöntemleri parçalara
   dağıtılır; geri kalan bütün testler `unit-4`'tedir. Her iş TRX'ini `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<ilk parça>` adıyla 7 gün saklar ve
   sınıf sürelerini loguna yazar (`ci-lanes seconds …`). Yeniden ölçmek: yeşil koşuların bu artefaktlarını ya da iş loglarını (`.log`) indir,

@@ -74,6 +74,8 @@ lines.push(`badpairs=${refused([['a', 'none']])}/${refused([['a', 'b'], ['b', 'r
 const spread = withEstimates({ ...postgres, estimateUnlisted: true }, [...tests, test('BrandNew', 'Two'), test('BrandNew', 'Three')])
 lines.push(`estimate=${spread.seconds.BrandNew}/${Object.keys(spread.seconds).length}`)
 const stays = (set, name) => balance(set).find(lane => lane.units.includes(name)).name
+const moved = balance({ ...postgres, moved: { Tiny: 'a' } })
+lines.push(`moved=${moved.find(lane => lane.units.includes('Tiny')).name}/${['Big', 'Medium', 'Fragile', 'Small'].every(name => moved.find(lane => lane.units.includes(name)).name === stays(postgres, name)) ? 'others stay' : 'others moved'}/${verify({ sets: { postgres: { ...postgres, moved: { Tiny: 'a' } } } }, tests).length}`)
 lines.push(`stay=${['Big', 'Medium', 'Fragile', 'Small', 'Tiny'].every(name => stays(spread, name) === stays(postgres, name)) ? 'yes' : 'no'}`)
 lines.push(`spread=${where(spread, test('BrandNew', 'One'))}`)
 lines.push(`spreadclean=${verify({ sets: { postgres: { ...postgres, estimateUnlisted: true } } }, tests).length}`)
@@ -98,6 +100,7 @@ assert_contains "$synthetic" "backup=none" "BackupChain tests stay out of the ba
 assert_contains "$synthetic" "estimate=132.6/7" "a new class gets its methods at the average of the measured ones (221 s over 5 methods), nothing else is added"
 assert_not_contains "$synthetic" "spread=rest" "and goes to a lane by that time, not to the complement by default"
 assert_contains "$synthetic" "stay=yes" "while every measured class keeps its lane, however long the new one is"
+assert_contains "$synthetic" "moved=a/others stay/0" "a moved unit goes to its lane and no other one changes"
 assert_contains "$synthetic" "spreadclean=0" "with estimates nothing is left out or run twice either"
 assert_contains "$synthetic" "atrun=names" "filterAtRun: ci.yml holds the lane names only"
 assert_contains "$synthetic" "pairs=solo,load,a+b,rest" "a pair is one job that runs both lanes, the others stay alone"
