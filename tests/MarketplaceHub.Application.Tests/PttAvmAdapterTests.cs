@@ -788,8 +788,8 @@ public sealed class PttAvmAdapterTests
         Assert.Equal((120, 30), ScheduledOrderPollingCadencePolicy.ForPlatform("PTTAVM", "ORDERS", 60, 30));
         Assert.Equal((900, 30), ScheduledOrderPollingCadencePolicy.ForPlatform("PTTAVM", "ORDER_LIFECYCLE", 120, 60));
         var plan = MarketplaceConnectionService.CreateInitialDataSyncPlan("PTTAVM", Guid.NewGuid(), false);
-        Assert.Equal([MarketplaceJobTypes.PttAvmReferenceSync, MarketplaceJobTypes.PttAvmOrderRecoverySync, MarketplaceJobTypes.ReturnSync], plan.Select(x => x.JobType));
-        Assert.Contains("\"resourceType\":\"CATEGORIES\"", plan[0].PayloadJson);
+        Assert.Equal([MarketplaceJobTypes.PttAvmOrderRecoverySync, MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.PttAvmReferenceSync], plan.Select(x => x.JobType));
+        Assert.Contains("\"resourceType\":\"CATEGORIES\"", plan[2].PayloadJson);
     }
 
     // GetCategoryTree as published (one branch), with a second root and a repeated id.

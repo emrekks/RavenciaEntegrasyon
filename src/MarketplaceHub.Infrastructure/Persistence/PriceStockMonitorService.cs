@@ -465,10 +465,15 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
     {
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        // A new store whose first send still waits has its two rows off: it is stopped too, or it would start by itself later. Its row is locked
-        // first, as FirstSendService does, so a start going on at this moment is over before the rows are read.
+        // A new store whose first send still waits has its two rows off: it is stopped too, or it would start by itself later (one that never
+        // opened has nothing to stop yet). Its row is locked first, as FirstSendService does, so a start going on at this moment is over before
+        // the rows are read.
         var waiting = await db.PlatformConnections
-            .FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} AND \"FirstSendState\" <> {FirstSendStates.Off} ORDER BY \"Id\" FOR NO KEY UPDATE")
+            .FromSql($"""
+                SELECT * FROM integration.platform_connections
+                WHERE "TenantId" = {tenantId} AND "FirstSendState" <> {FirstSendStates.Off} AND "OpeningState" IS DISTINCT FROM {ConnectionOpeningStates.New}
+                ORDER BY "Id" FOR NO KEY UPDATE
+                """)
             .ToListAsync(cancellationToken);
         foreach (var connection in waiting)
         {

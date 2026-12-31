@@ -2262,7 +2262,7 @@ public sealed class HepsiburadaAdapterTests
 
         var trendyol = MarketplaceConnectionService.CreateInitialDataSyncPlan("TRENDYOL", connectionId, includeHepsiburadaCatalog: true);
         Assert.Equal(
-            [MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.OrderRecoverySync, MarketplaceJobTypes.ReturnSync],
+            [MarketplaceJobTypes.OrderRecoverySync, MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.ReferenceSync],
             trendyol.Select(item => item.JobType));
         using (var trendyolOrders = JsonDocument.Parse(trendyol.Single(item => item.KeySuffix == "orders").PayloadJson))
             Assert.True(trendyolOrders.RootElement.GetProperty("full").GetBoolean());
@@ -2270,7 +2270,7 @@ public sealed class HepsiburadaAdapterTests
             Assert.True(trendyolReturns.RootElement.GetProperty("forceFull").GetBoolean());
 
         var shopify = MarketplaceConnectionService.CreateInitialDataSyncPlan("SHOPIFY", connectionId, includeHepsiburadaCatalog: true);
-        Assert.Equal([MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.ReturnSync], shopify.Select(item => item.JobType));
+        Assert.Equal([MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.ReferenceSync], shopify.Select(item => item.JobType));
         using (var shopifyReturns = JsonDocument.Parse(shopify.Single(item => item.KeySuffix == "returns").PayloadJson))
             Assert.True(shopifyReturns.RootElement.GetProperty("forceFull").GetBoolean());
         using (var shopifyCategories = JsonDocument.Parse(shopify.Single(item => item.KeySuffix == "categories").PayloadJson))
@@ -2281,7 +2281,7 @@ public sealed class HepsiburadaAdapterTests
         var hepsiburada = MarketplaceConnectionService.CreateInitialDataSyncPlan("HEPSIBURADA", connectionId, includeHepsiburadaCatalog: true);
         // No product import: products come in from the product import page only.
         Assert.Equal(
-            [MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.HepsiburadaReferenceSync, MarketplaceJobTypes.HepsiburadaReturnSync],
+            [MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.HepsiburadaReturnSync, MarketplaceJobTypes.HepsiburadaReferenceSync],
             hepsiburada.Select(item => item.JobType));
         using (var hepsiburadaOrders = JsonDocument.Parse(hepsiburada.Single(item => item.KeySuffix == "orders").PayloadJson))
             Assert.True(hepsiburadaOrders.RootElement.GetProperty("full").GetBoolean());

@@ -269,11 +269,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && currentExternalWrites && !requestedExternalWrites)
             await syncPolicies.DisableExternalWriteAutomationAsync(tenantId, id, cancellationToken);
-        // B: switching the master on never sends what changed while it was off.
-        if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify) && requestedExternalWrites && !currentExternalWrites)
+        // B: switching the master on never sends what changed while it was off; before a store's first send that one brings everything.
+        if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify)
+            && requestedExternalWrites && !currentExternalWrites && connection.FirstSendState is null)
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, tenantId, id, connection.PlatformCode, cancellationToken);
         // Switched off by hand: the first send of a new store does not come by itself, and switching the writes on again starts none.
-        if (currentExternalWrites && !requestedExternalWrites && connection.FirstSendState is not null) (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
+        if (currentExternalWrites && !requestedExternalWrites && connection.FirstSendState is not null) await syncPolicies.CallFirstSendOffAsync(connection, cancellationToken);
 
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -343,8 +344,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (plan.Count == 0) return ServiceResult<Guid>.Fail("INITIAL_SYNC_UNSUPPORTED", "Bu platform için ilk veri çekimi tanımlı değil.", 422);
 
         var runCorrelationId = $"{correlationId}:manual-initial-sync:{id:N}:{idempotencyKey}";
-        foreach (var item in plan)
-            activation.AddBootstrapJob(tenantId, id, item.JobType, $"{runPrefix}{item.KeySuffix}", item.PayloadJson, runCorrelationId);
+        activation.AddPlan(tenantId, id, plan, runPrefix, runCorrelationId, await HostWorkspace.IsAnotherAsync(db, tenantId, cancellationToken));
         await db.SaveChangesAsync(cancellationToken);
         var firstJob = db.IntegrationJobs.Local.First(x => x.TenantId == tenantId && x.ConnectionId == id && x.JobDedupKey.StartsWith(runPrefix));
         return ServiceResult<Guid>.Ok(firstJob.Id);
@@ -627,22 +627,20 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // tree everywhere (Shopify: the store's own product types; PTT AVM: a tree only), the brand list on Trendyol and
         // Pazarama (product create needs the brand mapping). The tree read then queues the field and value lists of the
         // categories already mapped on this connection, so a re-activated connection has them again too.
-        // Hepsiburada's catalog comes after its orders, as before.
+        // They come after the orders: the store's own reads of new orders wait for its first one (FirstReads), and a list may take minutes.
         var referenceType = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.ReferenceSync);
         var references = ConnectionReferencePlan.RootResources(platform, includeHepsiburadaCatalog)
             .Select(resource => new InitialDataSyncJobPlanItem(referenceType, resource.ToLowerInvariant(),
                 ConnectionReferencePlan.RootPayload(connectionId, resource, resource == "CATEGORIES" && ConnectionReferencePlan.SupportsCategoryAttributes(platform))))
             .ToList();
-        if (platform != PlatformCodes.Hepsiburada) jobs.AddRange(references);
         var orderType = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.OrderRecoverySync);
-        jobs.Add(new(orderType, "orders", JsonSerializer.Serialize(new { connectionId, externalOrderId = (string?)null, full = true })));
+        jobs.Add(new(orderType, FirstReads.Orders, JsonSerializer.Serialize(new { connectionId, externalOrderId = (string?)null, full = true })));
 
         // A product import is never part of this plan: Verileri Çek and an activation started a full Hepsiburada catalog
         // scan nobody asked for (26 Oct 2026). Products come in from the product import page, with its own options.
-        if (platform == PlatformCodes.Hepsiburada) jobs.AddRange(references);
-
         if (CreateReturnActivationBootstrap(platform, connectionId) is { } initialReturns)
-            jobs.Add(new(initialReturns.JobType, "returns", initialReturns.PayloadJson));
+            jobs.Add(new(initialReturns.JobType, FirstReads.Returns, initialReturns.PayloadJson));
+        jobs.AddRange(references);
         return jobs;
     }
 

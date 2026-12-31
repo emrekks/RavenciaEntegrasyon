@@ -86,7 +86,7 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                     && OrderReadStallPolicy.MarketplacePlatforms.Contains(connection.PlatformCode)
                     && policy.ResourceType == "ORDERS" && policy.Enabled
                     && !db.IntegrationJobs.Any(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id
-                        && job.JobDedupKey.StartsWith(bootstrapPrefix)
+                        && job.JobDedupKey.StartsWith(bootstrapPrefix) && job.JobDedupKey.EndsWith(":orders")
                         && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled))
                 select new
                 {
@@ -98,10 +98,10 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                     policy.IdleIntervalSeconds,
                     policy.EnabledAt,
                     ActivatedAt = db.IntegrationJobs
-                        .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix))
+                        .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix) && job.JobDedupKey.EndsWith(":orders"))
                         .Max(job => (DateTimeOffset?)job.CreatedAt),
                     EndedAt = db.IntegrationJobs
-                        .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix))
+                        .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix) && job.JobDedupKey.EndsWith(":orders"))
                         .Max(job => job.CompletedAt ?? (DateTimeOffset?)job.CreatedAt),
                     cursor.LastSuccessAt
                 })
@@ -134,7 +134,7 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                 PayloadJson = "{}",
                 PayloadVersion = 1,
                 PayloadHash = "h",
-                JobDedupKey = $"{key}:{++counter}",
+                JobDedupKey = key.EndsWith(":orders", StringComparison.Ordinal) ? $"{key[..^":orders".Length]}:{++counter}:orders" : $"{key}:{++counter}",
                 EffectIdempotencyKey = $"equivalence:{id:N}",
                 Status = status,
                 AvailableAt = createdAt,
@@ -163,8 +163,10 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                 for (var i = random.Next(1, 4); i > 0; i--)
                 {
                     var status = scenario == 1 ? new[] { JobStatus.Succeeded, JobStatus.Dead, JobStatus.Cancelled }[random.Next(3)] : Statuses[random.Next(Statuses.Length)];
-                    Add(connection, planTypes[random.Next(planTypes.Length)], $"{prefix}:{random.Next(1, 9)}:{i}", status, Moment());
+                    Add(connection, planTypes[random.Next(planTypes.Length)], $"{prefix}:{random.Next(1, 9)}:{i}:orders", status, Moment());
                 }
+            // A list of the import, still open: its orders job alone decides.
+            Add(connection, planTypes[^1], $"{prefix}:3:categories", JobStatus.Pending, Moment());
             // Look-alikes that are no import job: another prefix, the prefix not at the start, no colon, another connection's key.
             Add(connection, planTypes[0], $"reactivation-reads:{connection.Id:N}", JobStatus.Pending, Moment());
             Add(connection, planTypes[0], $"x-{prefix}", JobStatus.Leased, Moment());
@@ -174,7 +176,7 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
             foreach (var type in MarketplaceJobTypes.ProcessorJobTypes.Where(x => random.Next(5) == 0))
                 Add(connection, type, $"scheduled:{type}:{connection.Id:N}", Statuses[random.Next(Statuses.Length)], Moment());
             // A neighbour's import job (same platform) belongs to the neighbour, not to this connection.
-            Add(neighbour, planTypes[random.Next(planTypes.Length)], $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{neighbour.Id:N}:{random.Next(1, 9)}", Statuses[random.Next(Statuses.Length)], Moment());
+            Add(neighbour, planTypes[random.Next(planTypes.Length)], $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{neighbour.Id:N}:{random.Next(1, 9)}:orders", Statuses[random.Next(Statuses.Length)], Moment());
         }
         return jobs;
     }

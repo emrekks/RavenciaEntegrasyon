@@ -344,15 +344,29 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind) { Switched = switched });
     }
 
-    // The price and the stock switch share the one first send: the second of a pair finds it done. The caller saves.
+    // The price and the stock switch share the one first send: the second of a pair finds it done, and a wait the scheduler moved on meanwhile
+    // is still the wait its owner calls off. The caller saves.
     private async Task SwitchFirstSendAsync(PlatformConnection read, string state, Guid? actorUserId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleAsync(x => x.TenantId == read.TenantId && x.Id == read.Id, cancellationToken);
-        if (connection.FirstSendState != read.FirstSendState) return;
+        if (state == FirstSendStates.Off ? !FirstSendStates.Waits(connection.FirstSendState) : connection.FirstSendState != FirstSendStates.Off) return;
         (connection.FirstSendState, connection.FirstSendAt) = (state, null);
         connection.BumpVersion();
         NewStoreWrites.Audit(db, connection, state == FirstSendStates.Off ? "otomatik fiyat ve stok gönderimi ilk gönderimden önce kapatıldı" : "otomatik fiyat ve stok gönderimi açıldı (ilk okuma bitince başlar)",
             timeProvider.GetUtcNow(), actorUserId);
+    }
+
+    // With the store's own write switch: a send that is starting at this moment has its two rows on, at a shop that keeps its rows (Shopify) too.
+    internal async Task CallFirstSendOffAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        if (connection.FirstSendState == FirstSendStates.Starting)
+            foreach (var row in await db.ConnectionSyncPolicies.Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id
+                && (x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock)).ToListAsync(cancellationToken))
+            {
+                row.Enabled = false;
+                row.BumpVersion();
+            }
+        (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
     }
 
     public const string CadenceLockedCode = "SYNC_CADENCE_LOCKED";

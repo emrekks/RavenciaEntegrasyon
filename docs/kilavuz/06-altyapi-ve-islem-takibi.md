@@ -737,7 +737,7 @@ _Son doğrulama: 9 Aralık 2026._
     okuması** (`*_ORDER_SYNC`, öncelik 0-2: kota bekletmesinin hiç tutmadığı aralık; vadesi gelmiş, geri çekilmede değil,
     mağaza sınırında değil) varken durum taraması ve arka plan işi (örneğin `ORDER_RECONCILIATION`) kiralanmaz; önce siparişler
     okunur. Kurtarma okuması (`*_ORDER_RECOVERY_SYNC`, öncelik 6, 15 dk'ya kadar kota bekletmesinde kalabilir) ve ilk çekimin
-    sipariş okuması (öncelik -1) erteletmez. Kira ve sayım aynı koşulu aynı parametrelerle uygular (`JobDeferral`). Sipariş
+    sipariş okuması (`*_ORDER_RECOVERY_SYNC`, önceliği ne olursa olsun) erteletmez. Kira ve sayım aynı koşulu aynı parametrelerle uygular (`JobDeferral`). Sipariş
     okuması geldiğinde zaten çalışan bir uzlaştırmayı bekler.
   - **İşi nereden öğrenir**: NOTIFY yükü `job:<tip>:<öncelik>` o şeridi hazır yapar; vadesi gelen iş (due-time wake) ve kota
     bekletmesinin bitişi de öyle. Kira boş dönerse tek bir "sayım" sorgusu her koşulabilir işi mağazasıyla ve onu tutan

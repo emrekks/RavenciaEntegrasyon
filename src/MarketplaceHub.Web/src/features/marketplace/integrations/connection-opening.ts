@@ -51,9 +51,6 @@ type FirstSend = Pick<ConnectionView, 'firstSendState' | 'firstSendAt'>
 /** Whether a new store's first price and stock send still waits; OFF: its owner switched it off before that. */
 export const firstSendWaits = (item: Pick<ConnectionView, 'firstSendState'>) => Boolean(item.firstSendState) && item.firstSendState !== 'OFF'
 
-/** What switching the sends of such a store on again does: nothing at once, the first read is waited for as before. */
-export const firstSendAgainMessage = 'Açıldığı anda hiçbir şey gönderilmez. Bu mağazada ilk gönderim henüz yapılmadı: sipariş ve ürün okuması bitince değişecek ürünler bu sayfada görünür, gönderim ondan 1 saat sonra kendiliğinden başlar.'
-
 export const firstSendTime = (at: string) => formatIstanbul(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** What the automatic price and stock sends of a new store wait for, as their switch says it; null: nothing waits. */

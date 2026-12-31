@@ -416,6 +416,17 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.True(status == HttpStatusCode.OK, body.ToString());
             if (emergency) Assert.Equal((1, 0), (body.GetProperty("connectionsStopped").GetInt32(), body.GetProperty("policiesDisabled").GetInt32()));
             await StaysOffAsync(host, id);
+
+            // The store's writes on again start nothing; the automatic sends on again wait, and the first send still knows every change.
+            if (!emergency) Assert.Equal(HttpStatusCode.OK, (await panel.SendAsync(HttpMethod.Patch, $"/connections/{id:D}", new { displayName = "Açılış testi", externalWritesEnabled = true }, (await StoreAsync(id)).Version)).Status);
+            await StaysOffAsync(host, id);
+            await using var policies = NewContext();
+            var rows = await policies.ConnectionSyncPolicies.AsNoTracking().Where(x => x.ConnectionId == id && Automatic.Contains(x.ResourceType)).Select(x => new { resourceType = x.ResourceType, version = x.Version }).ToListAsync();
+            var (on, answer) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/external-write-group", new { enabled = true, policies = rows });
+            Assert.True(on == HttpStatusCode.OK, answer.ToString());
+            await AdvanceAsync(host, id);
+            var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
+            Assert.Equal((FirstSendStates.Scheduled, 1, 2), (preview.GetProperty("state").GetString(), preview.GetProperty("priceProducts").GetInt32(), preview.GetProperty("stockProducts").GetInt32()));
         }
         finally { await CleanupAsync(); }
     }

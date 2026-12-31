@@ -40,7 +40,7 @@ import { viewTabLabel } from '../../../shared/view-tabs'
 import { formatDateTime } from '../../../shared/format-date'
 import { Badge, Connection, DateText, Empty, IntegrationFeedback, MappingStateGlyph } from '../shared'
 import { ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
-import { connectionCreatedFeedback, connectionStateLabel, firstSendAgainMessage, firstSendLabel, firstSendWaits, waitingWriteState } from './connection-opening'
+import { connectionCreatedFeedback, connectionStateLabel, firstSendLabel, firstSendWaits, waitingWriteState } from './connection-opening'
 import { useCredentialSave } from './use-credential-save'
 import { ConnectionReadProbeButton } from './connection-read-probe'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
@@ -426,7 +426,8 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
     externalWriteGroupBusy.current = true
     try {
       if (enabled && groupKey === 'automatic-external-writes' && connection.data?.firstSendState === 'OFF') {
-        if (!await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: firstSendAgainMessage, confirmLabel: 'Aç' })) return
+        // A new store's sends switched off before the first one: on again nothing goes at once, the first read is waited for as before.
+        if (!await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: 'Açıldığı anda hiçbir şey gönderilmez. Bu mağazada ilk gönderim henüz yapılmadı: sipariş ve ürün okuması bitince değişecek ürünler bu sayfada görünür, gönderim ondan 1 saat sonra kendiliğinden başlar.', confirmLabel: 'Aç' })) return
       } else if (enabled && groupKey === 'automatic-external-writes') {
         // Owner rule of 18 Nov 2026: the missing offers open at the panel price with the switch, sent nothing; the counts are the server's.
         const preview = await client.fetchQuery({ queryKey: panelPriceOffersQueryKey(id), queryFn: ({ signal }) => hubApi<PanelPriceOfferPreview>(panelPriceOffersPath(id), { signal }), staleTime: 0 }).catch(() => null)
