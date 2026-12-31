@@ -242,15 +242,17 @@ public static class MarketplaceComparisonStatuses
 }
 
 // Why a comparison run was made (MarketplaceComparisonRun.Purpose): null is one the owner started by hand; the nightly
-// reconciliation's read and proof keep their own history (MarketplaceComparisonRetention).
+// reconciliation's read and proof, and the price read before many late offers are opened (LateOfferPrices), keep their own
+// history (MarketplaceComparisonRetention).
 public static class MarketplaceComparisonPurposes
 {
     public const string Manual = "MANUAL";
     public const string NightlyRead = "NIGHTLY_READ";
     public const string NightlyVerify = "NIGHTLY_VERIFY";
+    public const string OfferPrices = "OFFER_PRICES";
 
     // The retention group of a stored purpose: null and anything unknown count as the owner's own.
-    public static string Group(string? purpose) => purpose is NightlyRead or NightlyVerify ? purpose : Manual;
+    public static string Group(string? purpose) => purpose is NightlyRead or NightlyVerify or OfferPrices ? purpose : Manual;
 }
 
 public static class MarketplaceComparisonOutcomes

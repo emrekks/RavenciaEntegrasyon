@@ -626,7 +626,7 @@ _Son doğrulama: 9 Aralık 2026._
   bir gitmemiş değerleri gönderen işte "Bekleyen stok ve fiyat gönderimi" yazar (`JobDetailReader.cs` › `ScanAsync`).
 - **Pazaryeri Karşılaştırması** her pazaryeri için bir kart gösterir: en yeni sonuç kartta, öncekiler Geçmiş'te, sayfa başına 25 sonuç. Geçmiş'te sizin
   başlattığınız sonuçların saklananları (son 5, en çok 30 günlük; `MarketplaceComparisonRetention.cs` › `Settings`) ve Stok ve Fiyat
-  Kontrolü'nün son 7 gündeki okumaları vardır: gece okuması, kanıt okuması ve saatlik okumalar (`MarketplaceComparisonService.cs` › `HistoryAsync`).
+  Kontrolü'nün son 7 gündeki okumaları vardır: gece okuması, kanıt okuması ve saatlik okumalar; bir de eksik teklifler açılmadan önceki fiyat okuması (`MarketplaceComparisonService.cs` › `HistoryAsync`).
 - **İşler kategori sekmeleri** (`job-categories.ts` › `jobCategoryTabs`): Tüm İşlemler; Sipariş/Kargo (sipariş, paket, kargo, etiket,
   webhook; fatura işleri hariç); Fiyat/Stok; Ürün/Yayın (ürün, katalog, içe aktarma, yayın; görsel arşivi de burada);
   Katalog Listeleri (kategori, marka ve özellik listeleri); Müşteri Soruları; Faturalar (fatura, E-Faturam; paket fatura kontrolü ve

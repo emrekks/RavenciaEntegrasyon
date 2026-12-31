@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -8,12 +9,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and the panel stock; an offer whose "Özel Fiyat" is on (FollowsPanelPrice false) keeps its own price. The missing offer
 // is opened as a real record that follows the panel price (FollowsPanelPrice true), so the send, the send marks, the send
 // log, the price history and the editor's price matrix all take their usual path.
-// An offer is opened only when the owner acts: when the automatic price/stock writes of a connection are switched on
-// (AutomaticPriceStockWrites.SaveWithBaselineAsync), when the owner opens them for a connection from Entegrasyonlar, and for the
-// variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or "Ürün Eşleme" (MappedVariantOffers.cs, only while those writes are on)
-// links on Trendyol, Hepsiburada and Shopify, in the worker.
-// A deploy, a scheduled job, a scan or a migration never opens one. Every opened offer counts as sent at its values (decision
-// B), so opening it sends nothing; only a later change of its stock or panel price goes.
+// An offer is opened when the automatic price/stock writes of a connection are switched on (AutomaticPriceStockWrites.SaveWithBaselineAsync),
+// when the owner opens them for a connection from Entegrasyonlar, for the variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or
+// "Ürün Eşleme" (MappedVariantOffers.cs) links on Trendyol, Hepsiburada and Shopify, and, while a connection's automatic writes are on, by its
+// catch-up pass (OpenMissingAsync), so a linked variant never stays without one. A connection whose writes are off gets none by itself.
+// Every opened offer counts as sent at its values (decision B), so opening it queues nothing: it goes with a later change of its stock or
+// panel price, or with the connection's next full stock and price check, which sends every offer (FullStockReconcileRuns.PlanAsync).
+// One exception: the catch-up pass leaves a variant whose panel stock moved after it was linked waiting (MarkMovedStockAsync).
 // Unknown stays unknown: a variant without a panel sale price above zero, with a list price below it, or without a VAT
 // rate gets no offer and is counted for the owner.
 internal static class PanelPriceOffers
@@ -144,6 +146,75 @@ internal static class PanelPriceOffers
         });
         return counts with { Openable = opened };
     }
+
+    // The catch-up pass of a connection whose automatic writes are on (PriceStockService.ReconcileStock) opens what is missing before it looks
+    // for what to send (owner, 31 Dec 2026: nobody should have to press "Eksik Teklifleri Aç"): a link made before this rule, a price or a
+    // VAT rate saved after the link. The offers count as sent like every other one opened here, except where the stock moved since the link.
+    // Many at once wait for a read of the store's own prices first (LateOfferPrices).
+    public static async Task OpenMissingAsync(AppDbContext db, Guid tenantId, Guid connectionId, IConfiguration configuration, string correlationId, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+        var platformCode = connection.PlatformCode;
+        if (!PanelPriceOfferPolicy.OpensOffers(platformCode)) return;
+        var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
+        var openable = candidates.Where(x => Count(platformCode, [x]).Openable > 0).ToList();
+        if (openable.Count == 0) return;
+        var now = timeProvider.GetUtcNow();
+        var many = openable.Count > LateOfferPrices.ReadFirstAbove;
+        if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. openable.Select(x => x.VariantId)], many, correlationId, now, cancellationToken) is not { } store) return;
+        var farOff = openable.Count(x => FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
+            PanelPriceOfferPolicy.PanelPrices(platformCode, x.VariantSalePrice, x.ProductSalePrice, x.VariantListPrice, x.ProductListPrice)?.SalePrice));
+        if (farOff > 0)
+        {
+            await LateOfferPrices.FarOffNoticeAsync(db, connection, farOff, openable.Count, now, cancellationToken);
+            return;
+        }
+        if (many)
+        {
+            var notShown = openable.Where(x => !store.ContainsKey(x.VariantId)).Select(x => x.VariantId).ToHashSet();
+            if (notShown.Count > LateOfferPrices.ReadFirstAbove) await LateOfferPrices.NotShownNoticeAsync(db, connection, notShown.Count, now, cancellationToken);
+            if (notShown.Count == openable.Count) return;
+            candidates.RemoveAll(x => notShown.Contains(x.VariantId));
+        }
+        try
+        {
+            await OpenAsync(db, tenantId, connectionId, platformCode, null, now, cancellationToken, [.. candidates.Select(x => x.VariantId)]);
+            var opened = db.ChannelOffers.Local.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && db.Entry(offer).State == EntityState.Added).ToDictionary(offer => offer.VariantId);
+            foreach (var (variantId, offer) in opened)
+                if (store.TryGetValue(variantId, out var there)) (offer.LastSentSalePrice, offer.LastSentListPrice) = (there.Sale, there.List);
+            await MarkMovedStockAsync(db, tenantId, connectionId, opened, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException conflict) when (IsOfferUniqueViolation(conflict))
+        {
+            // Somebody opened some of them meanwhile: the next pass opens those still missing.
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    // A sale or a count that moved the panel stock after the variant was linked had no offer to go with, so the marketplace still shows the
+    // stock from before it and could sell a piece that is gone: such an offer is opened as waiting, and the pass that opened it sends it.
+    // The link's id is a UUIDv7, so it says when the link was made; a link with another kind of id says nothing and its offer counts as sent.
+    // Only movements of the stock on hand count: a baseline, a shipment's progress or a marketplace read tells nothing about a stale store.
+    private static async Task MarkMovedStockAsync(AppDbContext db, Guid tenantId, Guid connectionId, Dictionary<Guid, ChannelOffer> opened, CancellationToken cancellationToken)
+    {
+        var variantIds = opened.Keys.ToArray();
+        var movements = MarketplaceStockImportPolicy.OnHandMovementTypes;
+        var rows = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                          join item in db.InventoryItems.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { item.TenantId, item.VariantId }
+                          where link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId) && item.LocationCode == "MAIN"
+                          select new
+                          {
+                              link.VariantId,
+                              LinkId = link.Id,
+                              MovedAt = db.StockLedgerEntries.Where(entry => entry.TenantId == tenantId && entry.InventoryItemId == item.Id && movements.Contains(entry.MovementType)).Max(entry => (DateTimeOffset?)entry.RecordedAt)
+                          }).ToListAsync(cancellationToken);
+        foreach (var row in rows)
+            if (row.LinkId.Version == 7 && row.MovedAt?.ToUnixTimeMilliseconds() > LinkedAtMilliseconds(row.LinkId))
+                opened[row.VariantId].LastStockProjectionVersion = null;
+    }
+
+    private static long LinkedAtMilliseconds(Guid linkId) => (long)(System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(linkId.ToByteArray(bigEndian: true)) >> 16);
 
     // A variant's panel price as a change left it, and whether it had one saved before (PanelPriceOfferPolicy.FollowsOnPanelChange).
     public sealed record PanelPriceChange(decimal? VariantSalePrice, decimal? ProductSalePrice, decimal? VariantListPrice, decimal? ProductListPrice, bool SavedBefore);
