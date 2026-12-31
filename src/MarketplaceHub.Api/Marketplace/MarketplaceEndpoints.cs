@@ -250,6 +250,8 @@ public static partial class MarketplaceEndpoints
         }).Produces<OperationalProblemsView>();
         api.MapGet("/operational-issues/counts", async (HttpContext http, IOperationalProblemService service) =>
             Tenant(http) is { } tenant ? Results.Ok(await service.CountsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<OperationalProblemCountsView>();
+        api.MapGet("/operational-issues/elsewhere", async (HttpContext http, IOperationalProblemService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.ElsewhereAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<IReadOnlyList<ProblemElsewhereView>>();
         api.MapPost("/operational-issues/{issueId:guid}/acknowledge", async (Guid issueId, HttpContext http, IOperationalIssueService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

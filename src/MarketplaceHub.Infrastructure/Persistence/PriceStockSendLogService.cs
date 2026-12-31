@@ -79,6 +79,12 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
             if (ids.Length == 0) return null;
             query = query.Where(x => ids.Contains(x.JobId));
         }
+        if (request.Standing)
+        {
+            var standing = await PlatformTenantFacts.StandingRefusalsAsync(db, tenantId, TimeProvider.System.GetUtcNow(), cancellationToken);
+            if (standing.Length == 0) return null;
+            query = query.Where(x => standing.Contains(x.Id));
+        }
         var platforms = Codes(request.Platforms, null);
         if (platforms is not null) query = query.Where(x => platforms.Contains(x.PlatformCode));
         if (includeResults)

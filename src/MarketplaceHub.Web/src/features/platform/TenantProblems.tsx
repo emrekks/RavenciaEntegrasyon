@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react'
+import { Link } from 'react-router'
 import { UiIcon } from '../../shared/components/UiIcon'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { sinceLine } from './tenant-problem-text'
-import { problemIcon, problemKey, problemText, solverLabel, type TenantProblem, type TenantStore } from './tenant-problems'
+import { ownTodo, problemIcon, problemKey, problemText, solverLabel, type TenantProblem, type TenantStore } from './tenant-problems'
 import './tenant-window.css'
 
 export type ProblemStep = { kind: 'unlock'; owner: { userId: string; displayName: string } } | { kind: 'tell'; problem: TenantProblem }
@@ -34,12 +35,13 @@ function ProblemDetail({ problem, stores, onStep }: { problem: TenantProblem; st
     <h4>{text.title}</h4>
     <dl>
       <div><dt>Ne Oldu</dt><dd>{text.why}</dd></div>
-      <div><dt>Ne Yapılacak</dt><dd>{text.todo}</dd></div>
+      <div><dt>Ne Yapılacak</dt><dd>{(problem.href && ownTodo(problem.href)) || text.todo}</dd></div>
       {problem.since && <div><dt>Ne Zamandır</dt><dd>{sinceLine(problem.since)}</dd></div>}
       {notice?.sentAt && <div><dt>Firmaya Bildirildi</dt><dd>{sinceLine(notice.sentAt).replace(/’\S+ beri$/, '')}. 12 saat geçince yeniden bildirebilirsin.</dd></div>}
     </dl>
-    {(canUnlock || (notice && !notice.sentAt)) && <span className="tw-acts">
+    {(canUnlock || problem.href || (notice && !notice.sentAt)) && <span className="tw-acts">
       {canUnlock && <button type="button" className="ss-btn is-xs is-primary" onClick={() => onStep({ kind: 'unlock', owner: { userId: ownerUserId, displayName: problem.ownerName ?? 'Sahip' } })}>Kilidi Aç</button>}
+      {problem.href && <Link className="ss-btn is-xs is-primary" to={problem.href}>Panelimde Aç</Link>}
       {notice && !notice.sentAt && <button type="button" className="ss-btn is-xs is-primary" onClick={() => onStep({ kind: 'tell', problem })}>Firmaya Bildir</button>}
     </span>}
   </div>

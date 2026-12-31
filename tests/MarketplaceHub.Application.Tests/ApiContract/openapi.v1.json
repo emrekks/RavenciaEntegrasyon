@@ -17084,6 +17084,41 @@
         }
       }
     },
+    "/api/v1/operational-issues/elsewhere": {
+      "get": {
+        "tags": [
+          "operational-issues"
+        ],
+        "operationId": "getOperationalIssuesElsewhere",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemElsewhereView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/operational-issues/{issueId}/acknowledge": {
       "post": {
         "tags": [
@@ -21746,6 +21781,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "standing",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -21854,6 +21896,13 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "standing",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -49821,6 +49870,12 @@
                 "$ref": "#/components/schemas/PlatformTenantProblemNotice"
               }
             ]
+          },
+          "href": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -51186,6 +51241,46 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProblemElsewhereView": {
+        "required": [
+          "kind",
+          "connectionId",
+          "platformCode",
+          "title",
+          "count",
+          "href"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "href": {
+            "type": "string"
           }
         }
       },

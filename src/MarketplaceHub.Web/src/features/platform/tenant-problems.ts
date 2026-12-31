@@ -43,10 +43,25 @@ const areas: Record<string, [title: string, what: string]> = {
 
 // PlatformProblemCodes.Told: a sort of failure, a code the panel knows, or OTHER, which says nothing.
 function reason(code: string | null | undefined, store: string) {
-  if (!code || code === 'OTHER') return ''
+  if (!code || code === 'OTHER' || code === 'INVOICES_TO_CORRECT') return ''
   if (/(^|_)(CREDENTIALS?_(REJECTED|INVALID)|REJECTED_CREDENTIALS|AUTHENTICATION_FAILED)$/.test(code)) return ` ${store} o sırada anahtarı kabul etmiyordu.`
   return code === 'NO_ANSWER' ? ` ${store} yanıt vermedi.` : code === 'RATE_LIMITED' ? ` ${store} istek sınırına takıldı.` : code === 'REQUEST_REFUSED' ? ` ${store} isteği kabul etmedi.` : ` Hata kodu: ${code}.`
 }
+
+/** In his own workspace he is the firm: what a firm solves is his to solve (PlatformTenantProblem.Href says where). */
+export const asOwn = (problems: readonly TenantProblem[]): TenantProblem[] => problems.map(problem => problem.solver === 'FIRM' ? { ...problem, solver: 'ADMIN' } : problem)
+
+const ownPages: ReadonlyArray<[path: string, todo: string]> = [
+  ['/jobs?sekme=sorunlar', 'Nedeni İşlem Takibi’nde, Sorunlar sekmesinde yazıyor.'],
+  ['/jobs?sekme=loglar', 'Hangi ürünler olduğu İşlem Takibi’nde yazıyor: Loglar sekmesi, Pazaryeri Gönderimleri.'],
+  ['/jobs?sekme=pazaryeri-karsilastirma', 'Farkı İşlem Takibi’nde görüp gönderirsin: Pazaryeri Karşılaştırması sekmesi.'],
+  ['/invoices', 'Faturalar’da, İncelenecekler sekmesinde bekliyor. Bitince orada çözüldü olarak işaretle.'],
+  ['/orders/unreadable', 'Okunamayan Siparişler sayfasında bekliyor.'],
+  ['/returns/unreadable', 'Okunamayan İadeler sayfasında bekliyor.'],
+  ['/integrations', 'Entegrasyonlar’da bilgilerini kontrol edip yeniden test et.']
+]
+/** Where his own panel shows the problem; undefined for one it has no page for. */
+export const ownTodo = (href: string) => ownPages.find(([path]) => href.startsWith(path))?.[1]
 
 export type ProblemText = { title: string; why: string; todo: string }
 
@@ -100,7 +115,9 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
     case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi tamamlanamadı.${why}`, todo: inProblems }
     case 'STOCK_DIFFERENCE': return { title: `${n} Bedende Stok Farkı`, why: `${store} mağazasındaki stok paneldekinden farklı.`, todo: 'Farkı mağaza sahibi kendi panelinden gönderir.' }
     case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadı.${why}`, todo: inProblems }
-    case 'INVOICE_PROBLEM': return { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
+    case 'INVOICE_PROBLEM': return problem.code === 'INVOICES_TO_CORRECT'
+      ? { title: `${n} Fatura Düzeltme Bekliyor`, why: `${store} siparişlerinde ${n} fatura kesildikten sonra sipariş iptal ya da iade edildi.`, todo: 'Mağaza sahibi faturayı iptal eder ya da iade faturası keser, sonra Faturalar’da çözüldü olarak işaretler.' }
+      : { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
     case 'ORDERS_UNREADABLE': return { title: `${n} Sipariş İçeri Alınamadı`, why: `${store} siparişi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan Siparişler’den çözer.' }
     case 'RETURNS_UNREADABLE': return { title: `${n} İade İçeri Alınamadı`, why: `${store} iadesi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan İadeler’den çözer.' }
     case 'LISTING_MISSING': return { title: `${n} İlan Bulunamadı`, why: `${store} mağazasında bu ürünlerin ilanı yok. Stok ve fiyatı gitmiyor.`, todo: inProblems }
@@ -119,7 +136,7 @@ export const retryingText = (problem: TenantProblem, stores: readonly TenantStor
 /** The columns of Mağazalar, in its order. */
 export const flows: ReadonlyArray<[key: keyof StoreCells, label: string]> = [['orders', 'Sipariş'], ['returns', 'İade'], ['questions', 'Soru'], ['products', 'Ürün'], ['stock', 'Stok'], ['price', 'Fiyat'], ['invoices', 'Fatura']]
 
-const cellWords: Record<string, (n: string) => string> = { STOPPED: () => 'Durdu', REJECTED: n => `${n} Ret`, DIFFERENT: n => `${n} Fark`, UNREADABLE: n => `${n} Alınamadı`, FAILED: n => `${n} Hata` }
+const cellWords: Record<string, (n: string) => string> = { STOPPED: () => 'Durdu', REJECTED: n => `${n} Ret`, DIFFERENT: n => `${n} Fark`, UNREADABLE: n => `${n} Alınamadı`, FAILED: n => `${n} Hata`, TO_CORRECT: n => `${n} Düzeltme` }
 /** The time of the last transfer, or in a word what is wrong with it; "—" when that is not known. */
 export function cellText(cell: StoreCell, now = new Date()): { text: string; bad: boolean } {
   if (cell.state === 'UNKNOWN') return { text: '—', bad: false }

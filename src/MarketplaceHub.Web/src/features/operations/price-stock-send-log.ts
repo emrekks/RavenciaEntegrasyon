@@ -132,6 +132,8 @@ export type SendLogFilters = {
   /** Istanbul calendar days, YYYY-MM-DD, or '' for no bound. */
   from: string
   to: string
+  /** Only the refusals that still stand (PriceStockRefusals): the ones the owner's problems count. */
+  standing?: boolean
 }
 
 // The log keeps 90 days, so Tüm Zamanlar is its whole history: the view opens on it, as it did before it had a range.
@@ -201,6 +203,7 @@ function sendLogCommonParams(params: URLSearchParams, filters: SendLogFilters) {
   const search = filters.search.trim().slice(0, 100)
   if (search) params.set('search', search)
   if (filters.platforms.length) params.set('platforms', [...new Set(filters.platforms.map(code => code.toUpperCase()))].join(','))
+  if (filters.standing) params.set('standing', 'true')
 }
 
 /** The summary's request: the list's filters without the result filter (?search=…&platforms=…&triggers=…&dateFrom=…&dateTo=…). */

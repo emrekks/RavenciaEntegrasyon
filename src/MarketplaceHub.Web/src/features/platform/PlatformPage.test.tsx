@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, MemoryRouter, RouterProvider, type InitialEntry } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], problems: [] as unknown[], stores: [] as unknown[], day: null as unknown, read: [] as string[], answer: null as unknown }))
+const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], problems: [] as unknown[], ownProblems: [] as unknown[], stores: [] as unknown[], day: null as unknown, read: [] as string[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
   const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, problems: 3, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
@@ -26,7 +26,7 @@ vi.mock('../../shared/api/client', async importOriginal => {
     return {
       package: path.endsWith('t0') ? null : { packageId: 'p1', packageName: 'Küçük', own: { ...none, users: 3 }, limits: { ...limits, users: 3 }, used: { stores: 2, products: 40, users: 1, storageBytes: 3 * 1024 ** 3 / 2 }, version: 7 },
       tenant: { ...items.find(item => path.endsWith(item.id)) }, owners: [{ userId: 'u1', displayName: 'Ece Kara', email: 'ece@example.invalid', lockedOut: false, passwordChangePending: false, mfaEnabled: server.ownerMfa, lastLoginAt: null }], invitedOwners: [{ displayName: 'Ali Kara', email: 'ali@example.invalid', invitedAt: '2026-12-28T09:00:00Z', expiresAt: '2027-01-11T09:00:00Z', code: 'K7MP-3XQA' }],
-      ...(path.endsWith('t0') ? { problems: [], stores: [] } : { problems: server.problems, stores: server.stores }), history: []
+      ...(path.endsWith('t0') ? { problems: server.ownProblems, stores: server.stores } : { problems: server.problems, stores: server.stores }), history: []
     }
   }
   return { ...actual, hubApi, hubPoll: hubApi }
@@ -70,7 +70,7 @@ const stores = [
 ]
 const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
 
-beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], problems, stores, day, read: [], answer: null }) })
+beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], problems, ownProblems: [], stores, day, read: [], answer: null }) })
 afterEach(cleanup)
 
 const picks = () => [...document.querySelectorAll('.tw-pick')].map(item => [item.querySelector('.pt-name')!.textContent, item.querySelector('.pt-sub')!.textContent])
@@ -302,6 +302,19 @@ it('offers neither closing nor a password reset for the workspace of the adminis
   await manage(host, 'Biz')
   await waitFor(() => document.querySelector('.pt-parts'))
   expect([button('Çalışma Alanını Kapat'), button('Parolasını Sıfırla'), button('İki Adımlı Doğrulamayı Sıfırla')]).toEqual([undefined, undefined, undefined])
+})
+
+it('says of his own workspace that he solves it and opens the page of his own panel', async () => {
+  server.ownProblems = [problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, href: '/jobs?sekme=loglar&kayit=gonderimler&ret=HEPSIBURADA' }), problem('INVOICE_PROBLEM', 'FIRM', { ...n11, count: 2, code: 'INVOICES_TO_CORRECT', href: '/invoices?tab=REVIEW&platforms=N11' })]
+  await manage(open(), 'Biz')
+  const detail = await waitFor(() => document.querySelector('.tw-detail'))
+  expect(document.querySelector('.tw-head')?.textContent).toContain('Sen çözersin.')
+  expect([...document.querySelectorAll('.tw-pick .pt-sub')].map(item => item.textContent)).toEqual(['Sen Çözersin', 'Sen Çözersin'])
+  expect(detail.textContent).toContain('Loglar sekmesi, Pazaryeri Gönderimleri')
+  expect(detail.querySelector('a')?.getAttribute('href')).toBe('/jobs?sekme=loglar&kayit=gonderimler&ret=HEPSIBURADA')
+  click(document.querySelectorAll<HTMLElement>('.tw-pick')[1])
+  expect(document.querySelector('.tw-detail a')?.getAttribute('href')).toBe('/invoices?tab=REVIEW&platforms=N11')
+  expect(document.querySelector('.tw-detail')?.textContent).toContain('2 Fatura Düzeltme Bekliyor')
 })
 
 it('corrects the name of a workspace with a reason, the password and a code, and only to another name', async () => {

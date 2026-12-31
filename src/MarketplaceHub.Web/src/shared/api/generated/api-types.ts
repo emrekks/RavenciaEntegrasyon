@@ -3764,6 +3764,7 @@ export type PlatformTenantProblem = {
   ownerName?: null | string
   until?: null | string
   notice?: null | PlatformTenantProblemNotice
+  href?: null | string
 }
 
 export type PlatformTenantProblemNotice = {
@@ -4057,6 +4058,16 @@ export type PriceStockSendLogView = {
   errorMessage?: null | string
   externalRequestId?: null | string
   optionText?: null | string
+}
+
+export type ProblemElsewhereView = {
+  kind: string
+  connectionId: string
+  platformCode: string
+  title: string
+  count: number
+  since?: null | string
+  href: string
 }
 
 export type ProductActivityCount = {
@@ -8839,6 +8850,17 @@ export interface ApiOperations {
     response: OperationalProblemCountsView
     errorStatus: 400 | 401 | 429 | 500
   }
+  getOperationalIssuesElsewhere: {
+    method: "GET"
+    path: "/api/v1/operational-issues/elsewhere"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: ProblemElsewhereView[]
+    errorStatus: 400 | 401 | 429 | 500
+  }
   getOrderQuarantine: {
     method: "GET"
     path: "/api/v1/order-quarantine"
@@ -9262,6 +9284,7 @@ export interface ApiOperations {
       results?: string
       triggers?: string
       order?: string
+      standing?: boolean
     }
     headers: Record<string, never>
     body: never
@@ -9287,6 +9310,7 @@ export interface ApiOperations {
       dateTo?: string
       search?: string
       triggers?: string
+      standing?: boolean
     }
     headers: Record<string, never>
     body: never

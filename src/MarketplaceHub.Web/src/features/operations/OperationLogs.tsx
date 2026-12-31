@@ -3,7 +3,7 @@ import { lazyPage } from '../../shared/lazy-page'
 import { useSearchParams } from 'react-router'
 import { Busy } from '../../shared/components/AsyncState'
 import { TabSlidePanel } from '../../shared/tab-slide'
-import { jobsLogView, withJobsLogView, type JobsLogView } from './jobs-url-state'
+import { jobsLogView, standingRefusals, withJobsLogView, withoutStandingRefusals, type JobsLogView } from './jobs-url-state'
 import ProductActivityLog, { type KeptActivityView } from './ProductActivityLog'
 import type { KeptSendLogView } from './PriceStockSendLog'
 
@@ -21,7 +21,7 @@ const viewOrder = views.map(item => item.value)
 // Each view has its own filter card (filter-fields.tsx) above its list.
 export function OperationLogs({ platformOptions, onOpenJob }: { platformOptions: string[]; onOpenJob: (jobId: string) => void }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const view = jobsLogView(searchParams)
+  const view = jobsLogView(searchParams), standing = standingRefusals(searchParams)
   // The filters of each view survive a switch to the other one.
   const keptActivity = useRef<KeptActivityView | null>(null)
   const keptSends = useRef<KeptSendLogView | null>(null)
@@ -41,7 +41,7 @@ export function OperationLogs({ platformOptions, onOpenJob }: { platformOptions:
       </button>)}
     </div>
     <TabSlidePanel active={view} order={viewOrder} className="rv-tab-slide-grid" role="tabpanel">{view === 'sends'
-      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}><PriceStockSendLog key="sends" kept={keptSends} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
+      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}><PriceStockSendLog key={`sends${standing}`} kept={standing ? undefined : keptSends} standing={standing} onShowAll={() => setSearchParams(withoutStandingRefusals, { replace: true })} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
       : <ProductActivityLog key="activity" kept={keptActivity} platformOptions={platformOptions} />}</TabSlidePanel>
   </>
 }

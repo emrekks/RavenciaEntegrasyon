@@ -1,6 +1,9 @@
 /* İşlem Takibi › Loglar: the price/stock send log as a dense API-log table (44px rows) under its filter card
    (filter-fields.tsx) and the job list's toolbar card, cards on phones like the job list. */
 .app-shell.stitch-shell main .jobs-reference-page .psl { display: grid; gap: 12px; min-width: 0; }
+/* The line above the log while it holds only the refusals that still stand (?ret=). */
+.app-shell.stitch-shell main .jobs-reference-page .psl-standing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 10px 14px;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
 /* The count chips and the page controls flow as one row: with Doğrulanmadı the five chips and the controls fit one line at 1280 px, and where they
    do not, the controls stand at the right end of the last chip line instead of on a line of their own. Phones keep their slider. */
 @media (min-width: 761px) {

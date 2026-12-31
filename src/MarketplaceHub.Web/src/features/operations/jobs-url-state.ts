@@ -102,7 +102,7 @@ export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URL
   const params = new URLSearchParams(current)
   if (tab === 'jobs') params.delete(logsTabParam)
   else params.set(logsTabParam, mainTabSlugs[tab])
-  if (tab !== 'logs') params.delete(logViewParam)
+  if (tab !== 'logs') { params.delete(logViewParam); params.delete(standingParam) }
   return params
 }
 
@@ -110,6 +110,8 @@ export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URL
 // Gönderimleri (the price/stock send log, ?kayit=gonderimler).
 const logViewParam = 'kayit'
 const sendsLogSlug = 'gonderimler'
+// ?ret=TRENDYOL: the send log holds only that marketplace's refusals that still stand, the ones the owner's problems count.
+const standingParam = 'ret'
 export type JobsLogView = 'activity' | 'sends'
 
 export function jobsLogView(params: URLSearchParams): JobsLogView {
@@ -119,6 +121,15 @@ export function jobsLogView(params: URLSearchParams): JobsLogView {
 export function withJobsLogView(current: URLSearchParams, view: JobsLogView): URLSearchParams {
   const params = new URLSearchParams(current)
   if (view === 'sends') params.set(logViewParam, sendsLogSlug)
-  else params.delete(logViewParam)
+  else { params.delete(logViewParam); params.delete(standingParam) }
+  return params
+}
+
+/** The marketplace whose standing refusals the send log shows; '' for the whole log. */
+export const standingRefusals = (params: URLSearchParams) => params.get(standingParam)?.trim().toUpperCase().slice(0, 40) ?? ''
+
+export function withoutStandingRefusals(current: URLSearchParams): URLSearchParams {
+  const params = new URLSearchParams(current)
+  params.delete(standingParam)
   return params
 }

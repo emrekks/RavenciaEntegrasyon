@@ -77,6 +77,28 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         }
     }
 
+    // His own workspace is not told by himself: each line leads to the page of his own panel that shows the same thing.
+    [PostgreSqlFact]
+    public async Task InTheAdministratorsOwnWorkspaceALineLeadsToItsPage_AndAnotherFirmsLineDoesNot()
+    {
+        var other = await SeedFirmAsync();
+        var store = Store(fixture.TenantId, "N11", ConnectionStatus.Active);
+        var own = new Firm(fixture.TenantId, store.Id, Guid.Empty);
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope()) await HostMarker.SetAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId);
+        await InFirm(own, db => db.PlatformConnections.Add(store));
+        foreach (var firm in new[] { own, other })
+            await InFirm(firm, db =>
+            {
+                Reads(db, firm, DateTimeOffset.UtcNow.AddMinutes(-5));
+                Sent(db, firm, Variant(db, firm.Tenant, $"H{firm.Store:N}"[..12]), DateTimeOffset.UtcNow.AddHours(-3), PriceStockSendResults.Rejected, price: (100, 90));
+            });
+        var mine = Assert.Single((await JudgeAsync(own)).Problems, line => line.ConnectionId == store.Id);
+        Assert.Equal((PlatformProblemKinds.PriceRejected, "/jobs?sekme=loglar&kayit=gonderimler&ret=N11", null), (mine.Kind, mine.Href, mine.Notice));
+        var theirs = Assert.Single((await JudgeAsync(other)).Problems);
+        Assert.Null(theirs.Href);
+        Assert.NotNull(theirs.Notice);
+    }
+
     // The key is refused: the reads and sends that stopped of it are not told a second time, and the cells give way to the store's state.
     [PostgreSqlFact]
     public async Task ARefusedKeyIsTheOneLineOfItsStore_UntilAReadPassesAgain()
@@ -225,7 +247,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             foreach (var person in new[] { firm.Owner, administrator })
             {
                 var told = Assert.Single(await BellAsync(firm.Tenant, person));
-                Assert.Equal((Text(preview, "title"), Text(preview, "message"), "/jobs?sekme=loglar", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
+                Assert.Equal((Text(preview, "title"), Text(preview, "message"), "/jobs?sekme=loglar&kayit=gonderimler&ret=TRENDYOL", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
                 Assert.True(PanelNotificationPolicy.IsServerKey(told.ClientKey));
             }
             Assert.Empty(await BellAsync(firm.Tenant, viewer));
@@ -385,7 +407,10 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         return variant.Id;
     }
 
-    private static void Sent(AppDbContext db, Firm firm, Guid variant, DateTimeOffset at, string result, (decimal From, decimal To)? stock = null, (decimal From, decimal To)? price = null, Guid? job = null, string code = Secret) =>
+    private static void Sent(AppDbContext db, Firm firm, Guid variant, DateTimeOffset at, string result, (decimal From, decimal To)? stock = null, (decimal From, decimal To)? price = null, Guid? job = null, string code = Secret)
+    {
+        // Trendyol sends only to a confirmed link.
+        if (result == PriceStockSendResults.Rejected && db.MarketplaceVariantLinks.Local.All(link => link.VariantId != variant)) db.MarketplaceVariantLinks.Add(Link(firm, variant));
         db.PriceStockSendLogs.Add(new PriceStockSendLog
         {
             Id = Guid.CreateVersion7(),
@@ -407,6 +432,10 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             ErrorMessage = result == PriceStockSendResults.Rejected ? Secret : null,
             CreatedAt = at
         });
+    }
+
+    private static MarketplaceVariantLink Link(Firm firm, Guid variant) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, ConnectionId = firm.Store, VariantId = variant, ExternalId = $"{variant:N}", ExternalBarcode = "B" };
 
     private static Guid Comparison(AppDbContext db, Firm firm, DateTimeOffset at, int different = 9, DateTimeOffset? purged = null)
     {

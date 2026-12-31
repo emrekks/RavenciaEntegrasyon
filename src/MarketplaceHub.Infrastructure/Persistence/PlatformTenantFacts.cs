@@ -19,12 +19,14 @@ internal sealed class PlatformTenantFacts
     // RefusedJobId: the job, when its code says that the marketplace refused its lines (one row each); else null.
     internal sealed record FailureRow(Guid? ConnectionId, string JobType, string? Code, bool Wall, Guid? RefusedJobId, int Count, DateTimeOffset First, DateTimeOffset Last);
     internal sealed record RefusedRows(IReadOnlyList<RejectionRow> Rows, IReadOnlySet<Guid> ToldJobs);
-    internal sealed record RejectionRow(Guid ConnectionId, Guid VariantId, DateTimeOffset At, string? Code, bool Stock, bool Price);
+    internal sealed record RejectionRow(Guid Id, Guid ConnectionId, string PlatformCode, Guid VariantId, DateTimeOffset At, string? Code, bool Stock, bool Price);
     // Variants: null when the read found differences and its rows are gone: which sizes and how many is not known any more.
     internal sealed record DifferenceRow(Guid ConnectionId, DateTimeOffset ReadAt, IReadOnlyList<Guid>? Variants);
     internal sealed record SentRow(Guid ConnectionId, DateTimeOffset? Stock, DateTimeOffset? Price);
     internal sealed record IssueRow(Guid? ConnectionId, string Kind, int Count, DateTimeOffset First);
     internal sealed record CountRow(Guid ConnectionId, int Count, DateTimeOffset First);
+    // ToCorrect: each of them was issued and its order cancelled or returned since.
+    internal sealed record InvoiceRow(Guid ConnectionId, int Count, DateTimeOffset First, bool ToCorrect);
     internal sealed record OwnerRow(Guid UserId, string Name, DateTimeOffset? LockoutEnd);
 
     public required DateTimeOffset Now { get; init; }
@@ -46,7 +48,7 @@ internal sealed class PlatformTenantFacts
     public required IReadOnlyList<IssueRow> Issues { get; init; }
     public required IReadOnlyList<CountRow> UnreadOrders { get; init; }
     public required IReadOnlyList<CountRow> UnreadReturns { get; init; }
-    public required IReadOnlyList<CountRow> Invoices { get; init; }
+    public required IReadOnlyList<InvoiceRow> Invoices { get; init; }
     public required IReadOnlyDictionary<Guid, DateTimeOffset?> Delivered { get; init; }
     public required IReadOnlyList<OwnerRow> Owners { get; init; }
     public required bool OwnerInvited { get; init; }
@@ -133,8 +135,17 @@ internal sealed class PlatformTenantFacts
             .ToDictionary(row => (row.ConnectionId!.Value, row.JobType), row => row.At!.Value);
     }
 
+    // The refused lines the window counts, by their ids: the send log lists the same ones.
+    internal static async Task<Guid[]> StandingRefusalsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stores = (await db.PlatformConnections.AsNoTracking().Where(row => row.TenantId == tenantId).Select(row => new { row.Id, row.PlatformCode, row.Status }).ToListAsync(cancellationToken))
+            .Where(row => OrderReadStallPolicy.MarketplacePlatforms.Contains(row.PlatformCode) && ConnectionStatus.IsOperational(row.Status)).Select(row => row.Id).ToArray();
+        return [.. (await RejectionsAsync(db, tenantId, stores, now, cancellationToken)).Rows.Select(row => row.Id).Distinct()];
+    }
+
     // The sizes of PriceStockRefusals, less the lines of a send the workspace marked as seen in İşlem Takibi (the mark that takes the send itself off its
-    // counters). A size the panel has no longer, or whose listing is already an open record of the Sorunlar list, seen or not, is left out.
+    // counters). A size the panel has no longer, or whose listing is already an open record of the Sorunlar list, seen or not, is left out, and so is one the
+    // refusal says nothing of any more (PriceStockRefusals.StandingAsync).
     private static async Task<RefusedRows> RejectionsAsync(AppDbContext db, Guid tenantId, Guid[] stores, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (stores.Length == 0) return new([], new HashSet<Guid>());
@@ -142,8 +153,10 @@ internal sealed class PlatformTenantFacts
         var seen = db.IntegrationJobs.AsNoTracking().Where(SeenMarks.Expand((IntegrationJob job) => SeenMarks.JobSeen(db, job)));
         var lines = db.PriceStockSendLogs.AsNoTracking().Where(line => line.TenantId == tenantId && stores.Contains(line.ConnectionId) && line.CreatedAt >= since
             && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == line.VariantId) && !seen.Any(job => job.TenantId == tenantId && job.Id == line.JobId));
-        var stock = await PriceStockRefusals.OfStock(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, true, false) }).ToListAsync(cancellationToken);
-        var price = await PriceStockRefusals.OfPrice(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.ConnectionId, line.VariantId, line.CreatedAt, line.ErrorCode, false, true) }).ToListAsync(cancellationToken);
+        var stock = await PriceStockRefusals.OfStock(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.Id, line.ConnectionId, line.PlatformCode, line.VariantId, line.CreatedAt, line.ErrorCode, true, false) })
+            .ToListAsync(cancellationToken);
+        var price = await PriceStockRefusals.OfPrice(db, lines).Select(line => new { line.Id, line.JobId, Row = new RejectionRow(line.Id, line.ConnectionId, line.PlatformCode, line.VariantId, line.CreatedAt, line.ErrorCode, false, true) })
+            .ToListAsync(cancellationToken);
         var rows = stock.Concat(price).ToList();
         if (rows.Count == 0) return new([], new HashSet<Guid>());
         // A line of the same send that these rows do not tell keeps the send's own failure: one that failed without a refusal, one whose answer never came,
@@ -160,7 +173,7 @@ internal sealed class PlatformTenantFacts
         var listed = (await OperationalProblems.Records(db, tenantId).Where(issue => issue.Status != IssueStatus.Resolved && perVariant.Contains(issue.Kind) && issue.ConnectionId != null && issue.Subject != null)
                 .Select(issue => new { issue.ConnectionId, issue.Subject }).ToListAsync(cancellationToken))
             .Where(issue => Guid.TryParse(issue.Subject, out _)).Select(issue => (issue.ConnectionId!.Value, Guid.Parse(issue.Subject!))).ToHashSet();
-        return new([.. rows.Select(row => row.Row).Where(row => !listed.Contains((row.ConnectionId, row.VariantId)))], jobs);
+        return new(await PriceStockRefusals.StandingAsync(db, tenantId, [.. rows.Select(row => row.Row).Where(row => !listed.Contains((row.ConnectionId, row.VariantId)))], cancellationToken), jobs);
     }
 
     // The sizes whose stock differed when the whole store was last read, less those sent since or on their way now. Of a read whose rows are gone
@@ -225,7 +238,7 @@ internal sealed class PlatformTenantFacts
 
     // The invoices the workspace's Faturalar calls a problem and nobody marked as settled there, by its own reader: which orders need no invoice, what a mark
     // holds for and which packages are listed is one rule (InvoiceWorkspaceReader.OpenProblemsAsync). The statuses only spare it the invoices without one.
-    private static async Task<IReadOnlyList<CountRow>> InvoicesAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<InvoiceRow>> InvoicesAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         InvoiceStatus[] doubtful = [InvoiceStatus.ValidationFailed, InvoiceStatus.Submitting, InvoiceStatus.UnknownResult, InvoiceStatus.Accepted, InvoiceStatus.Rejected, InvoiceStatus.MarketplacePending,
             InvoiceStatus.MarketplaceFailed, InvoiceStatus.AdjustmentRequired, InvoiceStatus.ManualReview];
@@ -242,7 +255,7 @@ internal sealed class PlatformTenantFacts
         var listed = await db.ShipmentPackages.AsNoTracking().Where(package => package.TenantId == tenantId && (packages.Contains(package.Id) || orders.Contains(package.OrderId))).Select(package => package.Id).ToListAsync(cancellationToken);
         return [.. (await new InvoiceWorkspaceReader(db, TimeProvider.System).OpenProblemsAsync(tenantId, listed, now, cancellationToken))
             .Where(row => problems.ContainsKey(row.Invoice!.Id)).DistinctBy(row => row.Invoice!.Id).GroupBy(row => row.Package.ConnectionId)
-            .Select(group => new CountRow(group.Key, group.Count(), group.Min(row => problems[row.Invoice!.Id].UpdatedAt)))];
+            .Select(group => new InvoiceRow(group.Key, group.Count(), group.Min(row => problems[row.Invoice!.Id].UpdatedAt), group.All(row => row.Invoice!.Status == InvoiceStatus.AdjustmentRequired)))];
     }
 
     // The panel's own invoices and the ones added by hand, together; like the sends, as far back as Window.

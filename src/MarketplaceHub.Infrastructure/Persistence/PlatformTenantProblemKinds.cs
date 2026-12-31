@@ -116,6 +116,8 @@ public enum PlatformRefusal { None, Credentials, Access, Elsewhere, Passing, Oth
 public static class PlatformProblemCodes
 {
     public const string Other = "OTHER";
+    // Of invoices alone, no stored code: each was issued and its order cancelled or returned since, so it waits for a cancellation or a return invoice.
+    public const string ToCorrect = "INVOICES_TO_CORRECT";
     // The marketplace gave no answer, refused by its quota, or refused the request: told by the code's ending on every marketplace.
     public const string NoAnswer = "NO_ANSWER", RateLimited = "RATE_LIMITED", Refused = "REQUEST_REFUSED";
     private static readonly string[] CredentialEndings = ["_REJECTED_CREDENTIALS", "_CREDENTIALS_REJECTED", "_CREDENTIAL_REJECTED", "_CREDENTIALS_INVALID", "_CREDENTIAL_INVALID", "_CREDENTIALS_FORMAT_INVALID",
@@ -128,7 +130,7 @@ public static class PlatformProblemCodes
     {
         if (string.IsNullOrWhiteSpace(stored)) return null;
         var code = stored.Trim();
-        return JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
+        return code == ToCorrect || JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
             : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Other;
     }
 
@@ -146,8 +148,9 @@ public static class PlatformProblemCodes
 // Count: how many sizes, products, orders or jobs it is about; 1 for a store or an owner. Code: PlatformProblemCodes.Told. Area: PlatformReadAreas, or for a
 // full package the limit reached (PRODUCTS, STORAGE). Until: when a locked owner may try again by himself. Notice: what "Firmaya Bildir" writes; null: the
 // workspace is not told of it.
+// Href: of the installation's own workspace alone, the page of its panel that shows the same thing.
 public sealed record PlatformTenantProblem(string Kind, string Solver, Guid? ConnectionId, string? PlatformCode, string? StoreName, DateTimeOffset? Since, int Count, string? Code, string? Area,
-    Guid? OwnerUserId, string? OwnerName, DateTimeOffset? Until, PlatformTenantProblemNotice? Notice);
+    Guid? OwnerUserId, string? OwnerName, DateTimeOffset? Until, PlatformTenantProblemNotice? Notice, string? Href);
 
 // SentAt: the last time within the pause (PlatformTenantNotices.Pause); it is not sent again before that is over.
 public sealed record PlatformTenantProblemNotice(string Title, string Message, DateTimeOffset? SentAt);
@@ -155,7 +158,7 @@ public sealed record PlatformTenantProblemNotice(string Title, string Message, D
 // State: PlatformStoreStates. Cells: null while the store as a whole does not work.
 public sealed record PlatformTenantStore(Guid Id, string PlatformCode, string DisplayName, string State, DateTimeOffset? Since, PlatformStoreCells? Cells);
 public sealed record PlatformStoreCells(PlatformStoreCell Orders, PlatformStoreCell Returns, PlatformStoreCell Questions, PlatformStoreCell Products, PlatformStoreCell Stock, PlatformStoreCell Price, PlatformStoreCell Invoices);
-// At: the last successful transfer known (of a send or an invoice, in the last 14 days); null: none is. State: PlatformCellStates. Count: how many a REJECTED, DIFFERENT, UNREADABLE or FAILED one is about.
+// At: the last successful transfer known (of a send or an invoice, in the last 14 days); null: none is. State: PlatformCellStates. Count: how many a REJECTED, DIFFERENT, UNREADABLE, TO_CORRECT or FAILED one is about.
 public sealed record PlatformStoreCell(DateTimeOffset? At, string State, int Count);
 
 public static class PlatformStoreStates
@@ -182,6 +185,8 @@ public static class PlatformCellStates
     public const string Different = "DIFFERENT";
     public const string Unreadable = "UNREADABLE";
     public const string Failed = "FAILED";
+    // Issued invoices that wait for a correction (PlatformProblemCodes.ToCorrect): nothing failed.
+    public const string ToCorrect = "TO_CORRECT";
     // The last whole comparison found differences and its rows are gone: whether they stand is not known.
     public const string Unknown = "UNKNOWN";
 }

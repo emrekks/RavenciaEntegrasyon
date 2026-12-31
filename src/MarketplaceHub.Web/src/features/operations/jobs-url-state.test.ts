@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState } from './jobs-url-state'
+import { jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, jobsLogView, standingRefusals, withJobsLogView, withoutStandingRefusals } from './jobs-url-state'
 
 describe('İşlem Takibi address state (W16)', () => {
   it('reads the defaults from an empty address', () => {
@@ -72,4 +72,13 @@ describe('job direction in the address', () => {
     expect(readJobsViewState(new URLSearchParams('yon=bilinmeyen')).direction).toBe('')
     expect(writeJobsViewState(params, { direction: '' }).get('yon')).toBeNull()
   })
+})
+
+// ?ret=: the send log holding only the refusals a problem line counts; it goes with the view.
+it('keeps the standing refusals of a marketplace only while its send log is open', () => {
+  const opened = new URLSearchParams('sekme=loglar&kayit=gonderimler&ret=trendyol')
+  expect([jobsLogView(opened), standingRefusals(opened)]).toEqual(['sends', 'TRENDYOL'])
+  expect(withoutStandingRefusals(opened).toString()).toBe('sekme=loglar&kayit=gonderimler')
+  expect(withJobsLogView(opened, 'activity').toString()).toBe('sekme=loglar')
+  expect(withJobsMainTab(opened, 'jobs').toString()).toBe('')
 })

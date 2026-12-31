@@ -39,6 +39,7 @@ const destructiveJobTypes: ReadonlySet<string> = new Set(['PANEL_FACTORY_RESET',
 
 const OperationLogs = lazyPage(() => import('./OperationLogs'))
 const ProblemsView = lazyPage(() => import('./ProblemsView'))
+const ProblemsElsewhere = lazyPage(() => import('./ProblemsElsewhere'))
 const ApiHealthView = lazyPage(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
 const NotificationCenter = lazyPage(() => import('./NotificationCenter'))
 const MarketplaceComparison = lazyPage(() => import('./MarketplaceComparison'))
@@ -629,7 +630,7 @@ function JobsView({ me }: { me: Me }) {
     <div key={mainSlide.key} className={`jobs-reference-canvas${mainSlide.className ? ` ${mainSlide.className}` : ''}`}>
       {!listHidden && <JobCategorySegment value={category} onChange={setCategory} items={jobCategoryTabs.filter(tab => tab.key === 'ALL' || tab.key === category || categoryCounts.get(tab.key) !== 0).map(tab => ({ value: tab.key, label: tab.label, title: tab.title, count: list.isLoading ? undefined : categoryCounts.get(tab.key) ?? 0 }))} />}
       {mainTab === 'logs' ? <Suspense fallback={<Busy text="Loglar yükleniyor…" />}><OperationLogs platformOptions={platformOptions} onOpenJob={setSelectedId} /></Suspense>
-        : mainTab === 'problems' ? <Suspense fallback={<Busy text="Sorunlar yükleniyor…" />}><ProblemsView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
+        : mainTab === 'problems' ? <Suspense fallback={<Busy text="Sorunlar yükleniyor…" />}><ProblemsElsewhere /><ProblemsView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'health' ? <Suspense fallback={<Busy text="API sağlığı yükleniyor…" />}><ApiHealthView onFeedback={showPanelFeedback} onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison headSlot={headSlot} /></Suspense>
         : mainTab === 'notifications' ? <Suspense fallback={<Busy text="Bildirimler yükleniyor…" />}><NotificationCenter /></Suspense> : <>

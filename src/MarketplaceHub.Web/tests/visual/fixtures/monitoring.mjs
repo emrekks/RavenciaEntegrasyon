@@ -234,6 +234,10 @@ export const monitoring = [
   // Ürünler › a mark's Eşleştirmeyi Dene / Bağlantıyı Kopar: the product's lost links (none here).
   ['^/price-stock-monitor/([^/]+)/lost-links$', { items: [], page: 1, pageSize: 200, totalCount: 0, unseenCount: 0 }],
   ['GET /operational-issues/counts', problemCounts],
+  ['GET /operational-issues/elsewhere', [
+    { kind: 'PRICE_STOCK_REJECTED', connectionId: 'fx-ty', platformCode: 'TRENDYOL', title: 'Trendyol: 2 Fiyat ve Stok Reddedildi', count: 2, since: '2026-12-10T06:24:00Z', href: '/jobs?sekme=loglar&kayit=gonderimler&ret=TRENDYOL' },
+    { kind: 'INVOICE_PROBLEM', connectionId: 'fx-hb', platformCode: 'HEPSIBURADA', title: 'Hepsiburada: 5 Fatura Düzeltme Bekliyor', count: 5, since: '2026-12-02T10:12:00Z', href: '/invoices?tab=REVIEW&platforms=HEPSIBURADA' }
+  ]],
   ['GET /operational-issues', problemsPage],
   ['GET /order-quarantine/count', { openCount: 2, unseenCount: 1 }],
   ['GET /price-stock-send-log/counts', []],

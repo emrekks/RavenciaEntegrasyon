@@ -34,8 +34,85 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             billing.Sale("marked-old-known", InvoiceStatus.Rejected, mark: refused + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix, oldFound: true);
         });
         var line = Assert.Single((await JudgeAsync(firm)).Problems);
-        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 3), (line.Kind, line.Count));
+        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 3, null), (line.Kind, line.Count, line.Code));
     }
+
+    // Invoices that were issued and only wait for a cancellation or a return invoice are not told as failed ones.
+    [PostgreSqlFact]
+    public async Task InvoicesThatOnlyWaitForACorrectionAreToldAsThat()
+    {
+        var firm = await SeedFirmAsync();
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, DateTimeOffset.UtcNow);
+            new Billing(db, firm).Sale("returned-issued", InvoiceStatus.AdjustmentRequired, issued: true, returned: true);
+        });
+        var judged = await JudgeAsync(firm);
+        var line = Assert.Single(judged.Problems);
+        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 1, PlatformProblemCodes.ToCorrect), (line.Kind, line.Count, line.Code));
+        Assert.Contains("Düzeltme Bekliyor", line.Notice!.Title, StringComparison.Ordinal);
+        Assert.Equal((PlatformCellStates.ToCorrect, 1), (judged.Stores[0].Cells!.Invoices.State, judged.Stores[0].Cells!.Invoices.Count));
+    }
+
+    // A refusal is over when the panel sends that listing nothing any more or wants what the marketplace holds. The workspace's own Sorunlar tab and its
+    // send log tell the same ones as the window.
+    [PostgreSqlFact]
+    public async Task ARefusalThatSaysNothingOfTodayIsNotCounted_AndTheFirmsOwnScreensShowTheSameOnes()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        Guid[] sizes = [];
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            sizes = [.. Enumerable.Range(0, 9).Select(index => Variant(db, firm.Tenant, $"S{index}"))];
+            foreach (var (size, index) in sizes.Select((size, index) => (size, index)))
+            {
+                var link = Link(firm, size);
+                // Archived on Trendyol, cut by the owner, not found any more; closed only for its stock of 0, which still goes.
+                (link.SaleState, link.SaleStateReason) = index switch { 1 => (ListingSaleState.OffSale, ListingSaleState.Archived), 4 => (ListingSaleState.OffSale, ListingSaleState.StockZero), _ => (null, null) };
+                link.HealthStatus = index switch { 2 => MarketplaceVariantLinkHealth.Unlinked, 3 => MarketplaceVariantLinkHealth.NotFound, _ => null };
+                db.MarketplaceVariantLinks.Add(link);
+                var offer = Offer(db, firm, size, index == 5 ? "PASSIVE" : "ACTIVE");
+                // Its stock is back at what Trendyol holds; so it is, but by a state from before the refusal; it still wants another one.
+                if (index >= 6) State(db, firm, size, offer, desired: index == 8 ? 4 : 5, confirmed: 5, index == 7 ? now.AddHours(-9) : now.AddHours(-1));
+                Sent(db, firm, size, now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4));
+            }
+        });
+        Guid[] standing = [sizes[0], sizes[4], sizes[7], sizes[8]];
+        var line = Assert.Single((await JudgeAsync(firm)).Problems);
+        Assert.Equal((PlatformProblemKinds.StockRejected, standing.Length), (line.Kind, line.Count));
+
+        await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm.Tenant);
+        var elsewhere = Assert.Single(await scope.ServiceProvider.GetRequiredService<IOperationalProblemService>().ElsewhereAsync(firm.Tenant, CancellationToken.None));
+        Assert.Equal((line.Kind, line.Count, "Trendyol: 4 Stok Reddedildi", "/jobs?sekme=loglar&kayit=gonderimler&ret=TRENDYOL"), (elsewhere.Kind, elsewhere.Count, elsewhere.Title, elsewhere.Href));
+        var log = scope.ServiceProvider.GetRequiredService<IPriceStockSendLogService>();
+        Assert.Equal(standing.Order(), (await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(Standing: true), CancellationToken.None)).Value!.Items.Select(row => row.VariantId).Order());
+        Assert.Equal(standing.Length, Assert.Single((await log.CountsAsync(firm.Tenant, new PriceStockSendLogQuery(Standing: true), CancellationToken.None)).Value!).Count);
+        Assert.Equal(sizes.Length, (await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(), CancellationToken.None)).Value!.Items.Count);
+    }
+
+    private static Guid Offer(AppDbContext db, Firm firm, Guid variant, string status)
+    {
+        var id = Guid.CreateVersion7();
+        db.ChannelOffers.Add(new ChannelOffer { Id = id, TenantId = firm.Tenant, ConnectionId = firm.Store, VariantId = variant, ListPrice = 100, SalePrice = 100, Currency = "TRY", VatInclusion = "INCLUDED", RoundingMode = "NONE", Status = status });
+        return id;
+    }
+
+    private static void State(AppDbContext db, Firm firm, Guid variant, Guid offer, decimal desired, decimal confirmed, DateTimeOffset at) => db.OfferWriteStates.Add(new OfferWriteState
+    {
+        OfferId = offer,
+        TenantId = firm.Tenant,
+        ConnectionId = firm.Store,
+        VariantId = variant,
+        StockMode = OfferLaneModes.Send,
+        StockDesired = desired,
+        StockConfirmed = confirmed,
+        StockConfirmedState = OfferConfirmedStates.Confirmed,
+        PriceConfirmedState = OfferConfirmedStates.None,
+        CreatedAt = at,
+        UpdatedAt = at
+    });
 
     // A refused size takes only the failure of its own send with it, and the workspace's "Görüldü" takes both.
     [PostgreSqlFact]

@@ -34,6 +34,33 @@ internal static class PriceStockRefusals
                 && taken.Contains(later.Result) && later.NewSalePrice != null));
     }
 
+    // Less the lines that say nothing of today: the panel sends that listing nothing any more (its offer is off, the link was cut or lost, or the marketplace
+    // keeps it closed: ListingSendHold, as every send asks), or it wants the very value the marketplace is known to hold, so nothing is left to send.
+    internal static async Task<IReadOnlyList<PlatformTenantFacts.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PlatformTenantFacts.RejectionRow> rows, CancellationToken cancellationToken)
+    {
+        if (rows.Count == 0) return rows;
+        var (stores, variants) = (rows.Select(row => row.ConnectionId).Distinct().ToArray(), rows.Select(row => row.VariantId).Distinct().ToArray());
+        var links = (await db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && stores.Contains(link.ConnectionId) && variants.Contains(link.VariantId)).ToListAsync(cancellationToken))
+            .ToDictionary(link => (link.ConnectionId, link.VariantId));
+        var off = (await db.ChannelOffers.AsNoTracking().Where(offer => offer.TenantId == tenantId && stores.Contains(offer.ConnectionId) && variants.Contains(offer.VariantId) && offer.Status != "ACTIVE")
+            .Select(offer => new { offer.ConnectionId, offer.VariantId }).ToListAsync(cancellationToken)).Select(offer => (offer.ConnectionId, offer.VariantId)).ToHashSet();
+        var states = (await db.OfferWriteStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && variants.Contains(state.VariantId)).ToListAsync(cancellationToken))
+            .ToDictionary(state => (state.ConnectionId, state.VariantId));
+        bool Stands(PlatformTenantFacts.RejectionRow row)
+        {
+            var key = (row.ConnectionId, row.VariantId);
+            var link = links.GetValueOrDefault(key);
+            if (off.Contains(key) || ListingSendHold.Reason(row.PlatformCode, link) is not null || MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: true)) return false;
+            // A state older than the refusal does not know of it.
+            if (!states.TryGetValue(key, out var state) || state.UpdatedAt < row.At) return true;
+            return row.Stock
+                ? state.StockInFlightJobId is not null || state.StockDesired is null || state.StockDesired != state.StockConfirmed || !OfferConfirmedStates.Trusted(state.StockConfirmedState)
+                : state.PriceInFlightJobId is not null || state.PriceDesiredSale is null || state.PriceDesiredSale != state.PriceConfirmedSale || state.PriceDesiredList != state.PriceConfirmedList
+                    || !OfferConfirmedStates.Trusted(state.PriceConfirmedState);
+        }
+        return [.. rows.Where(Stands)];
+    }
+
     // The answered lines whose stock was really judged: Trendyol neither wrote nor refused the stock of a line it refused for its price.
     internal static IQueryable<PriceStockSendLog> StockAnswered(IQueryable<PriceStockSendLog> lines)
     {

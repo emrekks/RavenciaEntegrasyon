@@ -56,12 +56,12 @@ internal static class PlatformTenantProblems
 
         public void Add(string kind, StoreRow? store, DateTimeOffset? since, int count = 1, string? code = null, string? area = null, OwnerRow? owner = null, DateTimeOffset? until = null)
         {
-            // The installation's own workspace is not told by its own administrator.
-            var text = facts.IsHost ? null : PlatformTenantNotices.Of(kind, store?.Id, store?.PlatformCode, count);
-            var notice = text is null ? null : new PlatformTenantProblemNotice(text.Title, text.Message, sent.TryGetValue(PlatformTenantNotices.KeyOf(kind, store?.Id), out var at) ? at : null);
+            // The installation's own workspace is not told by its own administrator: he opens the page of his own panel that shows it.
+            var text = PlatformTenantNotices.Of(kind, store?.Id, store?.PlatformCode, count, code);
+            var notice = text is null || facts.IsHost ? null : new PlatformTenantProblemNotice(text.Title, text.Message, sent.TryGetValue(PlatformTenantNotices.KeyOf(kind, store?.Id), out var at) ? at : null);
             // Of a try that waits, only whether the marketplace was silent matters.
             var told = kind == PlatformProblemKinds.Retrying && ApiHealthSignalPolicy.IsRemoteSide(code) ? PlatformProblemCodes.NoAnswer : PlatformProblemCodes.Told(code);
-            Lines.Add(new(kind, PlatformProblemKinds.SolverOf(kind), store?.Id, store?.PlatformCode, store?.DisplayName, since, count, told, area, owner?.UserId, owner?.Name, until, notice));
+            Lines.Add(new(kind, PlatformProblemKinds.SolverOf(kind), store?.Id, store?.PlatformCode, store?.DisplayName, since, count, told, area, owner?.UserId, owner?.Name, until, notice, facts.IsHost ? text?.Href : null));
         }
     }
 
@@ -192,7 +192,7 @@ internal static class PlatformTenantProblems
         foreach (var issue in facts.Issues.Where(issue => issue.ConnectionId == store.Id)) found.Add(issue.Kind, store, issue.First, issue.Count);
         if (facts.UnreadOrders.FirstOrDefault(row => row.ConnectionId == store.Id) is { } orders) found.Add(PlatformProblemKinds.OrdersUnreadable, store, orders.First, orders.Count);
         if (facts.UnreadReturns.FirstOrDefault(row => row.ConnectionId == store.Id) is { } returns) found.Add(PlatformProblemKinds.ReturnsUnreadable, store, returns.First, returns.Count);
-        if (facts.Invoices.FirstOrDefault(row => row.ConnectionId == store.Id) is { } invoices) found.Add(PlatformProblemKinds.InvoiceProblem, store, invoices.First, invoices.Count);
+        if (facts.Invoices.FirstOrDefault(row => row.ConnectionId == store.Id) is { } invoices) found.Add(PlatformProblemKinds.InvoiceProblem, store, invoices.First, invoices.Count, invoices.ToCorrect ? PlatformProblemCodes.ToCorrect : null);
     }
 
     // Not a read, a send, or an invoice's work: an invoice is counted by what became of it.
@@ -246,7 +246,7 @@ internal static class PlatformTenantProblems
             Cell(cells?["products"].LastSuccessAt, (Stopped(PlatformReadAreas.Products), PlatformCellStates.Stopped), (Is(PlatformProblemKinds.ProductSendFailed), PlatformCellStates.Failed)),
             StockCell(Cell(sent?.Stock, (Is(PlatformProblemKinds.StockRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), (Is(PlatformProblemKinds.StockDifference), PlatformCellStates.Different), failed)),
             Cell(sent?.Price, (Is(PlatformProblemKinds.PriceRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), failed),
-            Cell(facts.Delivered.GetValueOrDefault(store.Id), (Is(PlatformProblemKinds.InvoiceProblem), PlatformCellStates.Failed))));
+            Cell(facts.Delivered.GetValueOrDefault(store.Id), (problem => problem.Code == PlatformProblemCodes.ToCorrect, PlatformCellStates.ToCorrect), (Is(PlatformProblemKinds.InvoiceProblem), PlatformCellStates.Failed))));
     }
 
     private static string? Newest(IEnumerable<FailureRow> rows) => rows.OrderByDescending(row => row.Last).First().Code;

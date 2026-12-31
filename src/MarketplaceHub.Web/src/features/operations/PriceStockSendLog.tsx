@@ -130,8 +130,11 @@ function SendLogFilterCard({
 export type KeptSendLogView = { filters: SendLogFilters; searchText: string; oldestFirst: boolean }
 
 // kept holds the filters while another log view is shown, so switching views and back keeps them.
-export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platformOptions: string[]; onOpenJob: (jobId: string) => void; kept?: { current: KeptSendLogView | null } }) {
-  const [filters, setFilters] = useState<SendLogFilters>(() => kept?.current?.filters ?? emptySendLogFilters)
+// standing names the marketplace whose still standing refusals are shown alone, the ones a problem line counts.
+export function PriceStockSendLog({ platformOptions, onOpenJob, kept, standing = '', onShowAll }: {
+  platformOptions: string[]; onOpenJob: (jobId: string) => void; kept?: { current: KeptSendLogView | null }; standing?: string; onShowAll?: () => void
+}) {
+  const [filters, setFilters] = useState<SendLogFilters>(() => kept?.current?.filters ?? (standing ? { ...emptySendLogFilters, platforms: [standing], standing: true } : emptySendLogFilters))
   const [searchText, setSearchText] = useState(() => kept?.current?.searchText ?? '')
   const [pageSize, setPageSize] = useState(() => storedPageSize('price-stock-send-log', logPageSizes, logDefaultPageSize))
   // Zaman is the one order the server pages by: newest first, or oldest first.
@@ -143,7 +146,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
     return () => window.clearTimeout(timeout)
   }, [searchText])
   const update = (patch: Partial<SendLogFilters>) => setFilters(current => ({ ...current, ...patch }))
-  const clear = () => { setSearchText(''); setFilters(emptySendLogFilters) }
+  const clear = () => { setSearchText(''); setFilters({ ...emptySendLogFilters, standing: filters.standing }) }
   // Filtrele (and Enter in the search) sends the typed search at once instead of after the typing pause.
   const apply = () => setFilters(current => current.search === searchText ? current : { ...current, search: searchText })
 
@@ -192,6 +195,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
 
   return <div className="psl">
     <SendLogFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} resultCounts={counts.data} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
+    {standing && <p className="psl-standing" role="note"><span>Yalnız hâlâ geçerli retler gösteriliyor. Sonradan düzelenler ve satışta olmayan ilanlar burada yok.</span><Button variant="secondary" onClick={onShowAll}>Tümünü Göster</Button></p>}
     <div className="jobs-reference-toolbar psl-toolbar">
       <div className="jobs-reference-status-summary" aria-label="Gönderim sonuç özeti">
         {shownSendLogSummary(summary, filters.results).map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(value => sendLogResultLabel(value)).join(', ')}>
@@ -249,7 +253,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
               <td className="psl-job"><button type="button" className="psl-job-link" onClick={() => onOpenJob(entry.jobId)} aria-label={`${entry.barcode} gönderiminin işini aç`}>İşi Aç<UiIcon name="arrowRight" size={14} /></button></td>
             </tr>
           })}
-          {rows.length === 0 && <tr><td className="psl-empty" colSpan={8}>{filtered
+          {rows.length === 0 && <tr><td className="psl-empty" colSpan={8}>{standing && filterCount <= 1 ? <EmptyState title="Geçerli Ret Kalmadı">Bu ürünlerin yeni stok ve fiyatı pazaryerine gitti ya da ilanı artık satışta değil.</EmptyState> : filtered
             ? <EmptyState title="Kayıt Bulunamadı">Seçili filtrelerle eşleşen gönderim kaydı bulunamadı.</EmptyState>
             : <EmptyState title="Henüz Gönderim Yok">Pazaryerine fiyat veya stok gönderildiğinde her satır burada görünür; panelden yapılan ve otomatik gönderimler burada listelenir. Otomatik yazmanın her bağlantıda açık olup olmadığını API Sağlık gösterir.</EmptyState>
             }

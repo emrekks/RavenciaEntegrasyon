@@ -648,6 +648,8 @@ _Son doğrulama: 9 Aralık 2026._
   (varyantı kaydın anahtarından bulunur, `OtherIssueVariants.cs` › `ReadAsync`); **Bedenleri Göster** her bedeni kendi düğmeleriyle açar; göz düğmesi satırdaki bütün bedenleri Görüldü yapar (Diğer'de göz düğmesi yoktur).
   Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları bu satırları sayar: metni ya da durumu (Açık, Yeniden Açıldı) ayrı olan bedenler listede de sayıda da ayrıdır (`OperationalProblemService.cs` › `CountsAsync`), Açık ve Görülenler'de sayfa da 50 satırdır, bir ürünün bedenleri iki sayfaya bölünmez (`OperationalProblemService.cs` › `PageAsync`). Geçmiş ve Diğer kayıtları sayar ve sayfalar; orada 50 kayıtlık sayfa sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
+- **Başka Ekranda Bekleyenler** (`ProblemsElsewhere.tsx`; `GET /api/v1/operational-issues/elsewhere`): Sorunlar listesinin üstünde, başka ekranda çözülen işler: reddedilen fiyat ve stok, stok farkı, faturada sorun. Mağaza ve tür başına bir satırdır,
+  **Aç** o listeye götürür. Admin Paneli'ndeki **Dikkat İsteyenler** ile aynı okumadır (7.5), ikisi aynı sayıyı yazar. Bunlar sorun kaydı değildir: Sorunlar'ın sayısına ve zile girmez; bekleyen yoksa bölüm görünmez.
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
 - **Yeniden Gönderilemeyen Fatura** (Sorunlar türü): değişimle kapanan Hepsiburada iadesinde mevcut fatura linki yeniden gönderilemedi: Hepsiburada
@@ -681,7 +683,8 @@ _Son doğrulama: 9 Aralık 2026._
     `JobOperationsService.cs` › `FilteredJobs`), seçim adreste `?gorulen=gizle` olarak kalır; varsayılan kapalıdır, her şey listelenir.
     Hata sayısı değişmez, sayfa altındaki toplam görülenleri saymaz. Model satırı, görülmemiş bir işi oldukça bütün kartlarıyla kalır.
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
-  gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
+  gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`). Adreste `ret=TRENDYOL` varsa kayıt yalnız o pazaryerinin hâlâ geçerli retlerini gösterir
+  (`PriceStockRefusals.cs` › `StandingAsync`); **Tümünü Göster** bütün kaydı açar.
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
 - **Pazaryeri Karşılaştırması**'nın Farklı Alanlar sütunu fiyat, adet, KDV ve desiyi sayı biçiminde, barkod, stok kodu ve adı yazıldığı gibi
   gösterir (`marketplace-comparison.ts` › `cellText`). Durdur isteği hata alırsa düğme yeniden açılır ve yeni bir istek gönderir.

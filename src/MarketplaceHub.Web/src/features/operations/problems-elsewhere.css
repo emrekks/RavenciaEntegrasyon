@@ -1,0 +1,12 @@
+@layer features {
+  .pe-box { padding: 16px; }
+  .pe-box h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .pe-box ul { margin: 0; padding: 0; list-style: none; }
+  .pe-box li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .pe-box li + li { border-top: 1px solid var(--rr-line); }
+  .pe-box li:last-child { padding-bottom: 0; }
+  .pe-box li .rr-logo { width: 24px; height: 24px; flex: none; }
+  .pe-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .pe-text b { font-size: 13px; font-weight: 600; }
+  .pe-since { color: var(--rr-muted); font-size: 12px; }
+}
