@@ -265,23 +265,23 @@
 =2  Tables[MarketplaceListingState].Rows[5].VariantId
 ~          "VariantId": "variant-MZ300-0L",
 ~          "Version": 2
-=292  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=293  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id49",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=23  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
-=7  Tables[PlatformConnection].Rows[2].SettingsJson
+=10  Tables[PlatformConnection].Rows[2].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
-=9  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=10  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id52",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id53",
-=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id54",
-=7  Tables[PlatformConnection].Rows[5].SettingsJson
+=10  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

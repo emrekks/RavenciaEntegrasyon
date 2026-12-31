@@ -163,11 +163,11 @@
 =1  Tables[Order].Rows[3].OrderNumber
 ~          "OrderNumber": "z1",
 ~          "OrderedAt": "T-3.00:00:00",
-=15  Tables[PlatformConnection].Rows[0].DisplayName
+=16  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PAZARAMA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
-=17  Tables[PlatformConnection].Rows[1].PlatformCode
+=21  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "PAZARAMA",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-z1",

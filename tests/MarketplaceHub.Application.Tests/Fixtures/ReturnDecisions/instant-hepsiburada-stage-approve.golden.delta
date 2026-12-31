@@ -174,10 +174,10 @@
 ~          "Version": 2
 =12  Tables[Order].Rows[0].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id3",
-=84  Tables[PlatformConnection].Rows[0].DisplayName
+=85  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 ~          "Environment": "STAGE",
-=6  Tables[PlatformConnection].Rows[0].PlatformCode
+=9  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =23  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id4",

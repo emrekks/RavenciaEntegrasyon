@@ -94,7 +94,7 @@
 +      ]
 +    },
 +    {
-=25  Tables[PriceStockSendLog].Table
+=29  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
 +      "Rows": [
 +        {
@@ -122,7 +122,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 419-443 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 423-447 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "PRICE_INVENTORY_LINE_UNCONFIRMED",
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_UNCONFIRMED>",

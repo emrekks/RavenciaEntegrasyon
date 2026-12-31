@@ -130,15 +130,19 @@
 +        "Rows": [
 +          {
 +            "ApiVersion": "V1",
++            "ConnectedAt": null,
 +            "DisabledAt": null,
 +            "DisplayName": "HEPSIBURADA",
 +            "Environment": "PRODUCTION",
 +            "ExternalStoreId": "store-HEPSIBURADA",
++            "FirstSendAt": null,
++            "FirstSendState": null,
 +            "Id": "connection-HEPSIBURADA",
 +            "LastErrorClass": null,
 +            "LastErrorCode": null,
 +            "LastSuccessAt": null,
 +            "LastTestedAt": null,
++            "OpeningState": null,
 +            "PlatformCode": "HEPSIBURADA",
 +            "PublicId": "connection-public-HEPSIBURADA",
 +            "SettingsJson": {},
@@ -146,10 +150,10 @@
 +            "TenantId": "tenant",
 +            "Version": 1
 +          },
-@ 208-225 "HEPSIBURADA"→"N11"  [order-missing].Tables[PlatformConnection].Rows[1]
-=18
-@ 226-243 "N11"→"TRENDYOL"  [order-missing].Tables[PlatformConnection].Rows[2]
-=17
+@ 208-229 "HEPSIBURADA"→"N11"  [order-missing].Tables[PlatformConnection].Rows[1]
+=22
+@ 230-251 "N11"→"TRENDYOL"  [order-missing].Tables[PlatformConnection].Rows[2]
+=21
 ~          }
 +        ]
 +      },
@@ -162,7 +166,7 @@
 +      }
 +    ]
 +  },
-@ 2-272 "order-missing"→"first-read"  [first-read]
+@ 2-284 "order-missing"→"first-read"  [first-read]
 =3
 ~      "InsertedCount": 1,
 =4
@@ -243,7 +247,7 @@
 +            "AcknowledgedByUserId": null,
 +            "AcknowledgedStateAt": null,
 +            "AcknowledgedStateCode": null,
-=243
+=255
 +        "Table": "ReturnClaim",
 +        "Rows": [
 +          {
@@ -333,7 +337,7 @@
 ~          "orders Order created x2",
 +          "returns ReturnClaim created x1"
 =4
-@ 273-704 "first"→"equal-re"  [equal-re-read]
+@ 285-728 "first"→"equal-re"  [equal-re-read]
 =3
 ~      "InsertedCount": 0,
 =23
@@ -348,11 +352,11 @@
 ~            "LastSeenAt": "T+00:02:00",
 =1
 ~            "OccurrenceCount": 2,
-=352
-@ 705-1136 "equal-re-read"→"older-snapshot"  [older-snapshot]
+=364
+@ 729-1172 "equal-re-read"→"older-snapshot"  [older-snapshot]
 =4
 ~      "UpdatedCount": 1,
-=342
+=354
 ~            "CargoTrackingNumber": "TRK-2",
 =25
 ~            "UpdatedAt": "T+00:03:00",
@@ -361,8 +365,8 @@
 ~          "returns ReturnClaim created x1",
 +          "returns ReturnClaim updated x1"
 =4
-@ 1137-1569 "older-snapshot"→"partial-decision"  [partial-decision]
-=344
+@ 1173-1617 "older-snapshot"→"partial-decision"  [partial-decision]
+=356
 ~            "CardSplit": true,
 =2
 ~            "CargoTrackingNumber": "TRK-1",
@@ -381,7 +385,7 @@
 =37
 ~          "returns ReturnClaim updated x2"
 =4
-@ 1570-2002 "partial-decision"→"unknown-word"  [unknown-word]
+@ 1618-2062 "partial-decision"→"unknown-word"  [unknown-word]
 =113
 +          },
 +          {
@@ -408,7 +412,7 @@
 +            "Subject": null,
 +            "Summary": "TY-CLAIM numaralı iade için pazaryeri tanınmayan bir durum bildirdi (SomethingNew); iade \"Bilinmiyor\" olarak bırakıldı ve panelden işlem açılmadı. Kararı pazaryeri panelinden kontrol edin.",
 +            "TenantId": "tenant"
-=231
+=243
 ~            "CardSplit": false,
 =9
 ~            "LastRemoteModifiedAt": "T+00:20:00",
@@ -427,12 +431,12 @@
 =24
 ~          "returns ReturnClaim updated x3"
 =4
-@ 2003-2460 "unknown-word"→"known-word-settles-decision"  [known-word-settles-decision]
+@ 2063-2532 "unknown-word"→"known-word-settles-decision"  [known-word-settles-decision]
 =132
 ~            "ResolutionKind": "AUTO",
 ~            "ResolvedAt": "T+00:30:00",
 ~            "Status": "Resolved",
-=233
+=245
 ~            "ApprovedAt": "T+00:30:00",
 ~            "CardSplit": true,
 =6
@@ -479,7 +483,7 @@
 =24
 ~          "returns ReturnClaim updated x4"
 =4
-@ 2461-2942 "known-word-settles-decision"→"refused-transition"  [refused-transition]
+@ 2533-3026 "known-word-settles-decision"→"refused-transition"  [refused-transition]
 =120
 +            "Code": "RETURN_STATUS_TRANSITION_REFUSED",
 +            "ConnectionId": null,
@@ -506,7 +510,7 @@
 +            "AcknowledgedByUserId": null,
 +            "AcknowledgedStateAt": null,
 +            "AcknowledgedStateCode": null,
-=259
+=271
 ~            "LastRemoteModifiedAt": "T+00:40:00",
 =1
 ~            "RawStatus": "Created",
@@ -516,8 +520,8 @@
 =77
 ~          "returns ReturnClaim updated x5"
 =4
-@ 2943-3449 "refused-transition"→"seller-receipt-not-caught-up"  [seller-receipt-not-caught-up]
-=393
+@ 3027-3545 "refused-transition"→"seller-receipt-not-caught-up"  [seller-receipt-not-caught-up]
+=405
 ~            "ApprovedAt": null,
 =7
 ~            "DecidedAt": null,
@@ -534,11 +538,11 @@
 =77
 ~          "returns ReturnClaim updated x6"
 =4
-@ 3450-3956 "seller-receipt-not-caught-up"→"hepsiburada-refund"  [hepsiburada-refund]
+@ 3546-4064 "seller-receipt-not-caught-up"→"hepsiburada-refund"  [hepsiburada-refund]
 =3
 ~      "InsertedCount": 1,
 ~      "UpdatedCount": 0,
-=420
+=432
 +          },
 +          {
 +            "ActionDueAt": null,
@@ -592,11 +596,11 @@
 =43
 ~          "returns ReturnClaim created x2",
 =5
-@ 3957-4512 "refund"→"refund-without-amount"  [hepsiburada-refund-without-amount]
+@ 4065-4632 "refund"→"refund-without-amount"  [hepsiburada-refund-without-amount]
 =3
 ~      "InsertedCount": 0,
 ~      "UpdatedCount": 1,
-=424
+=436
 ~            "ApprovedAt": "T+00:06:00",
 =10
 ~            "LastRemoteModifiedAt": "T+00:06:00",
@@ -606,7 +610,7 @@
 =90
 ~          "returns ReturnClaim updated x7"
 =4
-@ 4513-5068 "refund-without-amount"→"reopened"  [hepsiburada-reopened]
+@ 4633-5200 "refund-without-amount"→"reopened"  [hepsiburada-reopened]
 =122
 +            "DedupeKey": "return-transition:id14:APPROVED",
 +            "FirstSeenAt": "T+00:57:00",
@@ -633,7 +637,7 @@
 +            "AcknowledgedStateCode": null,
 +            "Code": "RETURN_STATUS_TRANSITION_REFUSED",
 +            "ConnectionId": null,
-=307
+=319
 ~            "ApprovedAt": "T+00:07:00",
 =10
 ~            "LastRemoteModifiedAt": "T+00:07:00",
@@ -647,7 +651,7 @@
 =90
 ~          "returns ReturnClaim updated x8"
 =4
-@ 5069-5649 "hepsiburada-reopened"→"cancelled"  [cancelled]
+@ 5201-5793 "hepsiburada-reopened"→"cancelled"  [cancelled]
 =4
 ~      "UpdatedCount": 0,
 =2
@@ -678,7 +682,7 @@
 +            "AcknowledgedByUserId": null,
 +            "AcknowledgedStateAt": null,
 +            "AcknowledgedStateCode": null,
-=409
+=421
 ~            "LastRemoteModifiedAt": "T+01:00:00",
 =1
 ~            "RawStatus": "Cancelled",

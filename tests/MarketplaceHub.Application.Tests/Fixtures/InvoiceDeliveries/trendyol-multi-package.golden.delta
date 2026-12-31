@@ -635,15 +635,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "1.0.0",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "E-Faturam",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "efaturam-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "provider-connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL_EFATURAM",
 +          "PublicId": "provider-public",
 +          "SettingsJson": {},
@@ -651,13 +655,14 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1072-1089 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
-=3
+@ 1072-1093 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=4
 ~          "DisplayName": "TRENDYOL",
 =1
 ~          "ExternalStoreId": "store-golden",
+=2
 ~          "Id": "connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "connection-public",
 =4
@@ -697,7 +702,7 @@
 +          "UpdatedAt": "T+00:00:19",
 +          "Version": 3
 +        },
-@ 1113-1142  Tables[ShipmentPackage].Rows[1]
+@ 1121-1150  Tables[ShipmentPackage].Rows[1]
 =8
 ~          "ExternalPackageId": "PKG-m1-2",
 =1
@@ -707,28 +712,28 @@
 =13
 ~          "UpdatedAt": "T+00:00:08",
 =2
-@ 1113-1142 "m1"→"m2"  Tables[ShipmentPackage].Rows[2]
+@ 1121-1150 "m1"→"m2"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:30",
 =13
 ~          "UpdatedAt": "T+00:00:30",
 =2
-@ 1143-1172 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
+@ 1151-1180 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:40",
 =13
 ~          "UpdatedAt": "T+00:00:40",
 =2
-@ 1173-1202 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
+@ 1181-1210 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:51",
 =13
 ~          "UpdatedAt": "T+00:00:51",
 =2
-@ 1203-1232 "m2"→"m3"  Tables[ShipmentPackage].Rows[5]
+@ 1211-1240 "m2"→"m3"  Tables[ShipmentPackage].Rows[5]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -740,14 +745,14 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1233-1262 "m3"→"m4"  Tables[ShipmentPackage].Rows[6]
+@ 1241-1270 "m3"→"m4"  Tables[ShipmentPackage].Rows[6]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000004",
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:02",
 =13
 ~          "UpdatedAt": "T+00:01:02",
 =2
-@ 1263-1292 "m3"→"m4"  Tables[ShipmentPackage].Rows[7]
+@ 1271-1300 "m3"→"m4"  Tables[ShipmentPackage].Rows[7]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:06",
 ~          "MarketplaceInvoiceRawStatus": "NotInvoiced",

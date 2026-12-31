@@ -11,7 +11,7 @@
 ~          "JobType": "RETURN_SYNC",
 =40  Tables[IntegrationJob].Rows[1].JobType
 ~          "JobType": "RETURN_SYNC",
-=99  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
+=103  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
 ~          "LastCursorAdvancedAt": "T+00:00:00",
 =5  Tables[SyncCursor].Rows[0].LastModifiedWatermark
 ~          "LastModifiedWatermark": "T+00:00:02",

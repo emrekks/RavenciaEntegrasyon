@@ -523,23 +523,23 @@
 ~          "LastRejectionCode": null,
 =3  Tables[MarketplaceListingState].Rows[1].Version
 ~          "Version": 4
-=292  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=293  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id43",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id44",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=23  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id45",
-=7  Tables[PlatformConnection].Rows[2].SettingsJson
+=10  Tables[PlatformConnection].Rows[2].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
-=9  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=10  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id46",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id47",
-=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id48",
-=7  Tables[PlatformConnection].Rows[5].SettingsJson
+=10  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

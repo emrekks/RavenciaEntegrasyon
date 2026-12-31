@@ -63,9 +63,9 @@
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id5",
 ~          "OrderLineId": "id3",
-=14  Tables[PlatformConnection].Rows[0].DisplayName
+=15  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =11  Tables[ShipmentDocument].Table
 +      "Table": "ShipmentDocument",

@@ -216,6 +216,8 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.Contains("kabul etmedi", check.GetProperty("message").GetString(), StringComparison.Ordinal);
             var id = body.GetProperty("id").GetGuid();
             Assert.False(ConnectionSettings.ExternalWritesEnabled((await StoreAsync(id)).SettingsJson));
+            var (_, read) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}");
+            Assert.Equal([ConnectionCheckFields.Keys], read.GetProperty("check").GetProperty("fields").EnumerateArray().Select(x => x.GetString()));
 
             answer.Error = null;
             var (saved, corrected) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/credential", new { apiKey = $"{Key}-dogru", apiSecret = Secret }, (await StoreAsync(id)).Version);
@@ -293,6 +295,9 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             var id = await ConnectAsync(panel);
             await SeedProductsAsync(id);
             async Task<string?> StateAsync() { await AdvanceAsync(host, id); return (await StoreAsync(id)).FirstSendState; }
+
+            var (_, monitor) = await panel.SendAsync(HttpMethod.Get, "/price-stock-monitor");
+            Assert.True(Assert.Single(monitor.GetProperty("connections").EnumerateArray(), x => x.GetProperty("connectionId").GetGuid() == id).GetProperty("firstSendWaits").GetBoolean());
 
             // No product read makes up for the orders: what was sold is not in the panel's stock yet.
             await ReadProductsAsync(id);

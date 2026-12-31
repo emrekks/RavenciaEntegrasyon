@@ -587,22 +587,22 @@
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-2L",
 -          "Version": 1
-=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
-=8  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
+=11  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
 ~            "N11ShipmentTemplate": "Standart",
 +            "ExternalWritesEnabled": true
-=10  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=11  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id52",
-=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id53",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id54",
-=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id55",
-=7  Tables[PlatformConnection].Rows[5].SettingsJson
+=10  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

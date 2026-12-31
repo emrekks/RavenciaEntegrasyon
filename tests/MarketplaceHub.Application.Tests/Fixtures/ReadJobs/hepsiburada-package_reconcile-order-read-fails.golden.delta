@@ -199,7 +199,7 @@
 -          "RecordedAt": "T+00:00:43",
 -          "SourceEventId": "HB-B-P:1893484800000",
 -          "TenantId": "tenant"
-=56  Tables[ShipmentPackage].Rows[0].UpdatedAt
+=60  Tables[ShipmentPackage].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:53",
 =33  Tables[ShipmentPackage].Rows[2].CargoBarcode
 ~          "CargoBarcode": "BC-HB-C-P",

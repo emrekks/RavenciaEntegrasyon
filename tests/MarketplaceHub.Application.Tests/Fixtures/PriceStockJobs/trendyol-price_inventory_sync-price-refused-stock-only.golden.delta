@@ -261,7 +261,14 @@
 +      ]
 +    },
 +    {
-=25  Tables[PriceStockSendLog].Table
+=4  Tables[PlatformConnection].Rows[0].DisabledAt
+-          "ConnectedAt": null,
+=4  Tables[PlatformConnection].Rows[0].Id
+-          "FirstSendAt": null,
+-          "FirstSendState": null,
+=5  Tables[PlatformConnection].Rows[0].PlatformCode
+-          "OpeningState": null,
+=12  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
 +      "Rows": [
 +        {

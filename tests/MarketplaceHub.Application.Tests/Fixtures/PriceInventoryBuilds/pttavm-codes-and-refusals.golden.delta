@@ -654,15 +654,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "PTTAVM",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "PTTAVM",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -701,51 +705,51 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1965-1988 "id1"→"id2"  Tables[Product].Rows[1]
+@ 1969-1992 "id1"→"id2"  Tables[Product].Rows[1]
 =11
 ~          "Id": "card-P10",
 =3
 ~          "Title": "Kart P10",
 =8
-@ 1989-2012 "id2"→"id3"  Tables[Product].Rows[2]
+@ 1993-2016 "id2"→"id3"  Tables[Product].Rows[2]
 =11
 ~          "Id": "card-P11",
 =3
 ~          "Title": "Kart P11",
 =8
-@ 1965-1988 "P1"→"P3"  Tables[Product].Rows[3]
+@ 1969-1992 "P1"→"P3"  Tables[Product].Rows[3]
 =24
-@ 2037-2060 "id1"→"id4"  Tables[Product].Rows[4]
+@ 2041-2064 "id1"→"id4"  Tables[Product].Rows[4]
 =11
 ~          "Id": "card-P4",
 =3
 ~          "Title": "Kart P4",
 =8
-@ 2061-2084 "id4"→"id5"  Tables[Product].Rows[5]
+@ 2065-2088 "id4"→"id5"  Tables[Product].Rows[5]
 =11
 ~          "Id": "card-P5",
 =3
 ~          "Title": "Kart P5",
 =8
-@ 2085-2108 "id5"→"id6"  Tables[Product].Rows[6]
+@ 2089-2112 "id5"→"id6"  Tables[Product].Rows[6]
 =11
 ~          "Id": "card-P6",
 =3
 ~          "Title": "Kart P6",
 =8
-@ 2109-2132 "id6"→"id7"  Tables[Product].Rows[7]
+@ 2113-2136 "id6"→"id7"  Tables[Product].Rows[7]
 =11
 ~          "Id": "card-P7",
 =3
 ~          "Title": "Kart P7",
 =8
-@ 2133-2156 "id7"→"id8"  Tables[Product].Rows[8]
+@ 2137-2160 "id7"→"id8"  Tables[Product].Rows[8]
 =11
 ~          "Id": "card-P8",
 =3
 ~          "Title": "Kart P8",
 =8
-@ 2157-2180 "id8"→"id9"  Tables[Product].Rows[9]
+@ 2161-2184 "id8"→"id9"  Tables[Product].Rows[9]
 =11
 ~          "Id": "card-P9",
 =3
@@ -778,56 +782,56 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 2210-2230 "id2"→"id4"  Tables[ProductModel].Rows[1]
+@ 2214-2234 "id2"→"id4"  Tables[ProductModel].Rows[1]
 =10
 ~          "ModelCode": "PC-4-MODEL",
 ~          "ModelCodeKey": "PC-4-MODEL",
 =1
 ~          "Title": "Kart P4",
 =7
-@ 2231-2251 "id4"→"id5"  Tables[ProductModel].Rows[2]
+@ 2235-2255 "id4"→"id5"  Tables[ProductModel].Rows[2]
 =10
 ~          "ModelCode": "PC-5-MODEL",
 ~          "ModelCodeKey": "PC-5-MODEL",
 =1
 ~          "Title": "Kart P5",
 =7
-@ 2252-2272 "id5"→"id6"  Tables[ProductModel].Rows[3]
+@ 2256-2276 "id5"→"id6"  Tables[ProductModel].Rows[3]
 =10
 ~          "ModelCode": "PT-ATTR",
 ~          "ModelCodeKey": "PT-ATTR",
 =1
 ~          "Title": "Kart P6",
 =7
-@ 2273-2293 "id6"→"id8"  Tables[ProductModel].Rows[4]
+@ 2277-2297 "id6"→"id8"  Tables[ProductModel].Rows[4]
 =10
 ~          "ModelCode": "PT-CHEAP",
 ~          "ModelCodeKey": "PT-CHEAP",
 =1
 ~          "Title": "Kart P8",
 =7
-@ 2294-2314 "id8"→"id9"  Tables[ProductModel].Rows[5]
+@ 2298-2318 "id8"→"id9"  Tables[ProductModel].Rows[5]
 =10
 ~          "ModelCode": "PT-LONG",
 ~          "ModelCodeKey": "PT-LONG",
 =1
 ~          "Title": "Kart P9",
 =7
-@ 2315-2335 "id9"→"id7"  Tables[ProductModel].Rows[6]
+@ 2319-2339 "id9"→"id7"  Tables[ProductModel].Rows[6]
 =10
 ~          "ModelCode": "PT-MANY",
 ~          "ModelCodeKey": "PT-MANY",
 =1
 ~          "Title": "Kart P7",
 =7
-@ 2336-2356 "id7"→"id3"  Tables[ProductModel].Rows[7]
+@ 2340-2360 "id7"→"id3"  Tables[ProductModel].Rows[7]
 =10
 ~          "ModelCode": "PT-NOATTR",
 ~          "ModelCodeKey": "PT-NOATTR",
 =1
 ~          "Title": "Kart P11",
 =7
-@ 2357-2377 "id3"→"id1"  Tables[ProductModel].Rows[8]
+@ 2361-2381 "id3"→"id1"  Tables[ProductModel].Rows[8]
 =10
 ~          "ModelCode": "PT-ONE",
 ~          "ModelCodeKey": "PT-ONE",
@@ -863,7 +867,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2404-2426 "PC10"→"PC11A"  Tables[ProductVariant].Rows[1]
+@ 2408-2430 "PC10"→"PC11A"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PC-11A",
 =1
@@ -874,7 +878,7 @@
 ~          "SkuNormalized": "PC-11A",
 ~          "SortOrder": 10,
 =7
-@ 2427-2449 "PC11A"→"PC11B"  Tables[ProductVariant].Rows[2]
+@ 2431-2453 "PC11A"→"PC11B"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PC-11B",
 =2
@@ -884,7 +888,7 @@
 ~          "SkuNormalized": "PC-11B",
 ~          "SortOrder": 11,
 =7
-@ 2450-2472 "PC11B"→"PC1M"  Tables[ProductVariant].Rows[3]
+@ 2454-2476 "PC11B"→"PC1M"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-PC-1M",
 =1
@@ -895,7 +899,7 @@
 ~          "SkuNormalized": "PC-1M",
 ~          "SortOrder": 2,
 =7
-@ 2473-2495 "PC1M"→"PC1S"  Tables[ProductVariant].Rows[4]
+@ 2477-2499 "PC1M"→"PC1S"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-PC-1S",
 =2
@@ -905,7 +909,7 @@
 ~          "SkuNormalized": "PC-1S",
 ~          "SortOrder": 1,
 =7
-@ 2496-2518 "PC1S"→"PC3S"  Tables[ProductVariant].Rows[5]
+@ 2500-2522 "PC1S"→"PC3S"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-PC-3S",
 =2
@@ -915,7 +919,7 @@
 ~          "SkuNormalized": "PC-3S",
 ~          "SortOrder": 3,
 =7
-@ 2519-2541 "PC3S"→"PC4"  Tables[ProductVariant].Rows[6]
+@ 2523-2545 "PC3S"→"PC4"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-PC-4",
 =1
@@ -926,7 +930,7 @@
 ~          "SkuNormalized": "PC-4",
 ~          "SortOrder": 4,
 =7
-@ 2542-2564 "PC4"→"PC5M"  Tables[ProductVariant].Rows[7]
+@ 2546-2568 "PC4"→"PC5M"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-PC-5M",
 =1
@@ -937,7 +941,7 @@
 ~          "SkuNormalized": "PC-5M",
 ~          "SortOrder": 7,
 =7
-@ 2565-2587 "PC5M"→"PC5S"  Tables[ProductVariant].Rows[8]
+@ 2569-2591 "PC5M"→"PC5S"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant-PC-5S",
 =2
@@ -947,7 +951,7 @@
 ~          "SkuNormalized": "PC-5S",
 ~          "SortOrder": 6,
 =7
-@ 2588-2610 "PC5S"→"PC6S"  Tables[ProductVariant].Rows[9]
+@ 2592-2614 "PC5S"→"PC6S"  Tables[ProductVariant].Rows[9]
 =8
 ~          "Id": "variant-PC-6S",
 =1
@@ -958,7 +962,7 @@
 ~          "SkuNormalized": "PC-6S",
 ~          "SortOrder": 8,
 =7
-@ 2611-2633 "PC6S"→"PC6X"  Tables[ProductVariant].Rows[10]
+@ 2615-2637 "PC6S"→"PC6X"  Tables[ProductVariant].Rows[10]
 =8
 ~          "Id": "variant-PC-6X",
 =2
@@ -968,7 +972,7 @@
 ~          "SkuNormalized": "PC-6X",
 ~          "SortOrder": 9,
 =7
-@ 2634-2656 "PC6X"→"PC7M"  Tables[ProductVariant].Rows[11]
+@ 2638-2660 "PC6X"→"PC7M"  Tables[ProductVariant].Rows[11]
 =8
 ~          "Id": "variant-PC-7M",
 =1
@@ -979,7 +983,7 @@
 ~          "SkuNormalized": "PC-7M",
 ~          "SortOrder": 13,
 =7
-@ 2657-2679 "PC7M"→"PC7S"  Tables[ProductVariant].Rows[12]
+@ 2661-2683 "PC7M"→"PC7S"  Tables[ProductVariant].Rows[12]
 =8
 ~          "Id": "variant-PC-7S",
 =2
@@ -989,7 +993,7 @@
 ~          "SkuNormalized": "PC-7S",
 ~          "SortOrder": 12,
 =7
-@ 2680-2702 "PC7S"→"PC8M"  Tables[ProductVariant].Rows[13]
+@ 2684-2706 "PC7S"→"PC8M"  Tables[ProductVariant].Rows[13]
 =8
 ~          "Id": "variant-PC-8M",
 =1
@@ -1000,7 +1004,7 @@
 ~          "SkuNormalized": "PC-8M",
 ~          "SortOrder": 15,
 =7
-@ 2703-2725 "PC8M"→"PC8S"  Tables[ProductVariant].Rows[14]
+@ 2707-2729 "PC8M"→"PC8S"  Tables[ProductVariant].Rows[14]
 =8
 ~          "Id": "variant-PC-8S",
 =2
@@ -1010,7 +1014,7 @@
 ~          "SkuNormalized": "PC-8S",
 ~          "SortOrder": 14,
 =7
-@ 2726-2748 "PC8S"→"PC9M"  Tables[ProductVariant].Rows[15]
+@ 2730-2752 "PC8S"→"PC9M"  Tables[ProductVariant].Rows[15]
 =8
 ~          "Id": "variant-PC-9M",
 =1
@@ -1021,7 +1025,7 @@
 ~          "SkuNormalized": "PC-9M",
 ~          "SortOrder": 17,
 =7
-@ 2749-2771 "PC9M"→"PC9S"  Tables[ProductVariant].Rows[16]
+@ 2753-2775 "PC9M"→"PC9S"  Tables[ProductVariant].Rows[16]
 =8
 ~          "Id": "variant-PC-9S",
 =2

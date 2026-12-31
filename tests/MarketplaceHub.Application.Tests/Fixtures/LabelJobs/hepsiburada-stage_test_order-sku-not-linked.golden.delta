@@ -2,6 +2,6 @@
 =7  Runs[create].Result.ErrorCode
 ~        "ErrorCode": "HEPSIBURADA_STAGE_SKU_NOT_LINKED",
 ~        "ErrorSummary": "<message:HEPSIBURADA_STAGE_SKU_NOT_LINKED>",
-=49  Tables[SyncCursor].Rows[0].LastError
+=53  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "HEPSIBURADA_STAGE_SKU_NOT_LINKED",
 =28

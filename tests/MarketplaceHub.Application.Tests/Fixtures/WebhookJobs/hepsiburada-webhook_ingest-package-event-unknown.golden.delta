@@ -15,7 +15,7 @@
 +      ]
 =7  Tables[InboxMessage].Rows[0].ExternalMessageId
 ~          "ExternalMessageId": "golden-connection:order_event:packages/PKG-UNKNOWN/deliver:h2",
-=41  Tables[SyncCursor].Rows[0].LastAttemptAt
+=45  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:01:04",
 =3  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "REMOTE_PACKAGE_NOT_FOUND",

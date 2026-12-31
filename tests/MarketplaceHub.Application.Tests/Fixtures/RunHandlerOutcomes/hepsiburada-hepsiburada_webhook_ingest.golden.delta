@@ -13,9 +13,9 @@
 ~          "JobType": "HEPSIBURADA_WEBHOOK_INGEST",
 =40  Tables[IntegrationJob].Rows[1].JobType
 ~          "JobType": "HEPSIBURADA_WEBHOOK_INGEST",
-=36  Tables[PlatformConnection].Rows[0].DisplayName
+=37  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =9  Tables[SyncCursor].Table
 +      "Table": "SyncCursor",

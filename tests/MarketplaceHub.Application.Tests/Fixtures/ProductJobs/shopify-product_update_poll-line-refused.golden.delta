@@ -465,23 +465,23 @@
 +      ]
 +    },
 +    {
-=7  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=8  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id52",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=23  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id53",
-=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id54",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=7  Tables[PlatformConnection].Rows[4].SettingsJson
+=10  Tables[PlatformConnection].Rows[4].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
-=9  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=10  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id55",
-=7  Tables[PlatformConnection].Rows[5].SettingsJson
+=10  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

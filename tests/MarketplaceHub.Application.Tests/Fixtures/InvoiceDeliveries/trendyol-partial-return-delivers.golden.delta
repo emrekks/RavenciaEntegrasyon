@@ -290,7 +290,7 @@
 ~          "Id": "order-q3",
 =4  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "q3",
-=62  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=70  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-q1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-q1",

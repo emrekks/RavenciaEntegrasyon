@@ -238,9 +238,9 @@
 +      ]
 +    },
 +    {
-=56  Tables[PlatformConnection].Rows[0].DisplayName
+=57  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =15  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:15",

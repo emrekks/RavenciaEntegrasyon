@@ -236,10 +236,10 @@
 +      ]
 +    },
 +    {
-=6  Tables[PlatformConnection].Rows[0].Environment
+=7  Tables[PlatformConnection].Rows[0].Environment
 ~          "Environment": "STAGE",
 ~          "ExternalStoreId": "Ravencia - Ravencia",
-=43  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=50  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-k1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-k1",

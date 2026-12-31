@@ -39,7 +39,7 @@
 ~          "FirstSeenAt": "T+00:03:25",
 =3  Tables[OperationalIssue].Rows[0].LastSeenAt
 ~          "LastSeenAt": "T+00:03:28",
-=264  Tables[SyncCursor].Rows[0].LastAttemptAt
+=268  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:02:11",
 =9  Tables[SyncCursor].Rows[0].LastReceivedCount
 ~          "LastReceivedCount": 1,

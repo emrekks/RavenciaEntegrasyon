@@ -85,13 +85,13 @@
 +      ]
 +    },
 +    {
-=6  Tables[PlatformConnection].Rows[0].Environment
+=7  Tables[PlatformConnection].Rows[0].Environment
 ~          "Environment": "STAGE",
 ~          "ExternalStoreId": "2738",
-=1  Tables[PlatformConnection].Rows[0].LastErrorClass
+=3  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "Authentication",
 ~          "LastErrorCode": "AUTH_REJECTED",
-=14  Tables[ShipmentPackage].Table
+=15  Tables[ShipmentPackage].Table
 -      "Table": "ShipmentDocumentAttempt",
 -      "Rows": [
 -        {

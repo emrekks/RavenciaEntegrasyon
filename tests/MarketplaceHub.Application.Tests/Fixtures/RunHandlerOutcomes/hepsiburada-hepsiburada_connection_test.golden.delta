@@ -60,13 +60,14 @@
 ~          "VerifiedAt": "T-00:01:00",
 ~          "Version": 1
 -          "UpdatedAt": "T+00:00:05"
-=9  Tables[PlatformConnection].Rows[0].DisplayName
+=10  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+=5  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "GOLDEN_UNSCRIPTED",
 ~          "LastSuccessAt": "T+00:00:02",
 ~          "LastTestedAt": "T+00:05:06",
+=1  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =4  Tables[PlatformConnection].Rows[0].Version
 ~          "Version": 3

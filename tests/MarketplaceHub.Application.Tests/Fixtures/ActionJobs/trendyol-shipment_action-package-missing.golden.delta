@@ -50,7 +50,7 @@
 ~          "RawStatus": "Created",
 =10  Tables[OrderLine].Rows[0].Version
 ~          "Version": 1
-=85  Tables[ShipmentPackage].Rows[0].RawStatus
+=89  Tables[ShipmentPackage].Rows[0].RawStatus
 ~          "RawStatus": "Created",
 =1  Tables[ShipmentPackage].Rows[0].Status
 ~          "Status": "New",

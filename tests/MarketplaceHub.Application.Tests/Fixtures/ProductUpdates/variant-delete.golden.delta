@@ -531,15 +531,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "HEPSIBURADA",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-return",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection-return",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "HEPSIBURADA",
 +          "PublicId": "id8",
 +          "SettingsJson": {},
@@ -547,11 +551,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1022-1039 "HEPSIBURADA"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
-=5
+@ 1022-1043 "HEPSIBURADA"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-golden",
+=2
 ~          "Id": "connection",
-=5
+=6
 ~          "PublicId": "id9",
 =4
 ~        }
@@ -584,7 +589,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 12
 +        },
-@ 1063-1086  Tables[Product].Rows[1]
+@ 1071-1094  Tables[Product].Rows[1]
 =1
 ~          "ArchivedAt": null,
 =2
@@ -599,7 +604,7 @@
 =5
 ~          "Version": 6,
 =2
-@ 1087-1110  Tables[Product].Rows[2]
+@ 1095-1118  Tables[Product].Rows[2]
 =4
 ~          "CreatedAt": "T+00:01:00",
 =6
@@ -663,7 +668,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 12
 +        },
-@ 1167-1187  Tables[ProductModel].Rows[1]
+@ 1175-1195  Tables[ProductModel].Rows[1]
 =8
 ~          "FieldsSavedAt": null,
 ~          "Id": "model-of:card:C",
@@ -718,11 +723,11 @@
 +          "SortOrder": 1,
 +          "TenantId": "tenant"
 +        },
-@ 1243-1250 "M"→"S"  Tables[ProductOptionValue].Rows[2]
+@ 1251-1258 "M"→"S"  Tables[ProductOptionValue].Rows[2]
 =5
 ~          "SortOrder": 0,
 =2
-@ 1251-1258 "S"→"XL"  Tables[ProductOptionValue].Rows[3]
+@ 1259-1266 "S"→"XL"  Tables[ProductOptionValue].Rows[3]
 =5
 ~          "SortOrder": 3,
 =2
@@ -762,7 +767,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1280-1302 "BR"→"SY"  Tables[ProductVariant].Rows[1]
+@ 1288-1310 "BR"→"SY"  Tables[ProductVariant].Rows[1]
 =11
 ~          "OptionSignature": "Renk: Siyah | Beden: L",
 ~          "ProductId": "card:A",
@@ -771,7 +776,7 @@
 =3
 ~          "Version": 2,
 =3
-@ 1280-1302 "BR-L"→"SY-M"  Tables[ProductVariant].Rows[2]
+@ 1288-1310 "BR-L"→"SY-M"  Tables[ProductVariant].Rows[2]
 =11
 ~          "OptionSignature": "Renk: Siyah | Beden: M",
 ~          "ProductId": "card:A",
@@ -878,7 +883,7 @@
 +          "SourceType": "PRODUCT_EDITOR",
 +          "TenantId": "tenant"
 +        },
-@ 1431-1445 "id14"→"id15"  Tables[StockLedgerEntry].Rows[1]
+@ 1439-1453 "id14"→"id15"  Tables[StockLedgerEntry].Rows[1]
 =4
 ~          "IdempotencyKey": "editor-opening:variant:BLZ-SY-M",
 ~          "InventoryItemId": "inventory:variant:BLZ-SY-M",

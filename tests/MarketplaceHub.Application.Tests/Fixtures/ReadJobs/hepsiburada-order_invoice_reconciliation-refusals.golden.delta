@@ -103,7 +103,7 @@
 ~          "Id": "id16",
 =7  Tables[OrderLine].Rows[2].SourceSnapshotJson
 ~          "SourceSnapshotJson": "<raw 325 chars sha256:57d33c1ecf12>",
-=48  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
+=52  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
 ~          "MarketplaceInvoiceRawStatus": null,

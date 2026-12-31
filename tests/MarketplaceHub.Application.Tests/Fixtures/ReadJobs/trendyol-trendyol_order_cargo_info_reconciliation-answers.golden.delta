@@ -39,7 +39,7 @@
 ~          "CustomerSearchStamp": "id2",
 =27  Tables[Order].Rows[2].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id3",
-=51  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+=55  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
 ~          "CargoProviderExternalId": "YURTICI",
 ~          "CargoTrackingNumber": "TRK9001",
 =4  Tables[ShipmentPackage].Rows[0].ExternalPackageId

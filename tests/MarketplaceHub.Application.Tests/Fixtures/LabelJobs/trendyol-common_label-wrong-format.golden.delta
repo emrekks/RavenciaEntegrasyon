@@ -66,7 +66,7 @@
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id5",
 ~          "OrderLineId": "id3",
-=37  Tables[ShipmentDocumentAttempt].Rows[0].CompletedAt
+=41  Tables[ShipmentDocumentAttempt].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:40",
 =2  Tables[ShipmentDocumentAttempt].Rows[0].ErrorCode
 ~          "ErrorCode": "COMMON_LABEL_CONTRACT_INVALID",

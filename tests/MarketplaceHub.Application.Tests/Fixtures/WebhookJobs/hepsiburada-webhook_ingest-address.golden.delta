@@ -52,7 +52,7 @@
 +      ]
 +    },
 +    {
-=23  Tables[ShipmentPackage].Table
+=27  Tables[ShipmentPackage].Table
 +      "Table": "ShipmentPackage",
 +      "Rows": [
 +        {

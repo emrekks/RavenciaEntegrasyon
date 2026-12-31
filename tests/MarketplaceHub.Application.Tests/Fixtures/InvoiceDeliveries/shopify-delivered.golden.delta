@@ -284,9 +284,9 @@
 ~          "Id": "order-s3",
 =4  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "s3",
-=34  Tables[PlatformConnection].Rows[1].DisplayName
+=39  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-s1",

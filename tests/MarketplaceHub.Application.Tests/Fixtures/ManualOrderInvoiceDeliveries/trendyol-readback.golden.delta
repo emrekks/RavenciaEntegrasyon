@@ -336,15 +336,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -352,11 +356,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 606-623 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 606-627 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "other-connection-public",
 =4
@@ -396,7 +401,7 @@
 +          "UpdatedAt": "T+00:00:05",
 +          "Version": 2
 +        },
-@ 647-676 "b1"→"b2"  Tables[ShipmentPackage].Rows[1]
+@ 655-684 "b1"→"b2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -407,13 +412,13 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 677-706 "b2"→"b3"  Tables[ShipmentPackage].Rows[2]
+@ 685-714 "b2"→"b3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 707-736 "b3"→"b4"  Tables[ShipmentPackage].Rows[3]
+@ 715-744 "b3"→"b4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 737-766 "b4"→"b5"  Tables[ShipmentPackage].Rows[4]
+@ 745-774 "b4"→"b5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 767-796 "b5"→"b6"  Tables[ShipmentPackage].Rows[5]
+@ 775-804 "b5"→"b6"  Tables[ShipmentPackage].Rows[5]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000006",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:29",

@@ -163,11 +163,11 @@
 +          },
 +          "DerivedStatus": "DELIVERED",
 +          "DiscountAmount": 0.0000,
-=24  Tables[PlatformConnection].Rows[0].DisplayName
+=25  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "N11",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "N11",
-=17  Tables[PlatformConnection].Rows[1].PlatformCode
+=21  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "N11",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-n1",

@@ -70,9 +70,9 @@
 ~          "Id": "id1",
 =11  Tables[OperationalIssue].Rows[0].Summary
 ~          "Summary": "<message:LISTING_NOT_FOUND#1>",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =21  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id2",

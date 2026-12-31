@@ -312,15 +312,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -328,11 +332,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 900-917 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 900-921 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "other-connection-public",
 =4
@@ -372,25 +377,25 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 941-970 "d1"→"d2"  Tables[ShipmentPackage].Rows[1]
+@ 949-978 "d1"→"d2"  Tables[ShipmentPackage].Rows[1]
 =23
 ~          "Status": "Cancelled",
 =6
-@ 941-970 "d1"→"d3"  Tables[ShipmentPackage].Rows[2]
+@ 949-978 "d1"→"d3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1001-1030 "d3"→"d4"  Tables[ShipmentPackage].Rows[3]
+@ 1009-1038 "d3"→"d4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1031-1060 "d4"→"d6"  Tables[ShipmentPackage].Rows[4]
+@ 1039-1068 "d4"→"d6"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1061-1090 "d6"→"d7"  Tables[ShipmentPackage].Rows[5]
+@ 1069-1098 "d6"→"d7"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1091-1120 "d7"→"d8"  Tables[ShipmentPackage].Rows[6]
+@ 1099-1128 "d7"→"d8"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1121-1150 "d8"→"d9"  Tables[ShipmentPackage].Rows[7]
+@ 1129-1158 "d8"→"d9"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1151-1180 "d9"→"ok"  Tables[ShipmentPackage].Rows[8]
+@ 1159-1188 "d9"→"ok"  Tables[ShipmentPackage].Rows[8]
 =30
-@ 1181-1210 "connection"→"other-connection"  Tables[ShipmentPackage].Rows[9]
+@ 1189-1218 "connection"→"other-connection"  Tables[ShipmentPackage].Rows[9]
 =8
 ~          "ExternalPackageId": "PKG-d5",
 =1

@@ -252,15 +252,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "SHOPIFY",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "SHOPIFY",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -268,11 +272,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 464-481 "SHOPIFY"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 464-485 "SHOPIFY"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "SHOPIFY",
 ~          "PublicId": "other-connection-public",
 =4
@@ -312,21 +317,21 @@
 +          "UpdatedAt": "T+00:00:05",
 +          "Version": 2
 +        },
-@ 505-534 "s1"→"s2"  Tables[ShipmentPackage].Rows[1]
+@ 513-542 "s1"→"s2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:10",
 =13
 ~          "UpdatedAt": "T+00:00:10",
 =2
-@ 535-564 "s2"→"s3"  Tables[ShipmentPackage].Rows[2]
+@ 543-572 "s2"→"s3"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:15",
 =13
 ~          "UpdatedAt": "T+00:00:15",
 =2
-@ 565-594 "s3"→"s4"  Tables[ShipmentPackage].Rows[3]
+@ 573-602 "s3"→"s4"  Tables[ShipmentPackage].Rows[3]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -337,7 +342,7 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 595-624 "s4"→"s5"  Tables[ShipmentPackage].Rows[4]
+@ 603-632 "s4"→"s5"  Tables[ShipmentPackage].Rows[4]
 =29
 ~        }
 +      ]

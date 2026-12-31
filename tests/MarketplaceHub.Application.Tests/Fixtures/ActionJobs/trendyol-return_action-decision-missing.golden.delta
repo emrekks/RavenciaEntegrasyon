@@ -11,7 +11,7 @@
 ~        "ErrorSummary": "<message:RETURN_DECISION_NOT_FOUND>",
 =4  Runs[same-job-again].Result.Succeeded
 ~        "Succeeded": false,
-=338  Tables[ReturnDecision].Rows[0].Status
+=342  Tables[ReturnDecision].Rows[0].Status
 ~          "Status": "PENDING",
 =78  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 2,

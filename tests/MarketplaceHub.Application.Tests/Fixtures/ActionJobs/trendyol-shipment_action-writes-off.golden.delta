@@ -54,7 +54,7 @@
 ~          "Id": "id2",
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id3",
-=25  Tables[PlatformConnection].Rows[0].SettingsJson
+=29  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

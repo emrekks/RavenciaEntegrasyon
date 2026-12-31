@@ -3,8 +3,8 @@
 ~      "JobType": "N11_CONNECTION_TEST",
 =18  Runs[test-again].JobType
 ~      "JobType": "N11_CONNECTION_TEST",
-=65  Tables[PlatformConnection].Rows[0].DisplayName
+=66  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "N11",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "N11",
 =51

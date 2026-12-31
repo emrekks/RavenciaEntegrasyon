@@ -142,15 +142,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "PTTAVM",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "PTTAVM",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -191,7 +195,7 @@
 +        }
 +      ]
 +    },
-@ 235-263 "Product"→"ProductModel"  Tables[ProductModel]
+@ 239-267 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -233,7 +237,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 293-315 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
+@ 297-319 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PZ-1S",
 =2

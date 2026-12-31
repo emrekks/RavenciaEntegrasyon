@@ -195,9 +195,9 @@
 +          "Title": "Fatura İletilemedi",
 +          "UpdatedAt": "<now>",
 +          "UserId": null
-=27  Tables[PlatformConnection].Rows[1].DisplayName
+=32  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-l1",

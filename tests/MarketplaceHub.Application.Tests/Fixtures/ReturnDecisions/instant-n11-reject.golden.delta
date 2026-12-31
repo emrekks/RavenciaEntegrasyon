@@ -127,9 +127,9 @@
 +    {
 =71  Tables[Order].Rows[0].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id3",
-=84  Tables[PlatformConnection].Rows[0].DisplayName
+=85  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "N11",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "N11",
 =23  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id4",

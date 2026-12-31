@@ -428,15 +428,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "1.0.0",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "E-Faturam",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "efaturam-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "provider-connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL_EFATURAM",
 +          "PublicId": "provider-public",
 +          "SettingsJson": {},
@@ -444,13 +448,14 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1042-1059 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
-=3
+@ 1042-1063 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+=4
 ~          "DisplayName": "HEPSIBURADA",
 =1
 ~          "ExternalStoreId": "store-golden",
+=2
 ~          "Id": "connection",
-=4
+=5
 ~          "PlatformCode": "HEPSIBURADA",
 ~          "PublicId": "connection-public",
 =4
@@ -496,31 +501,31 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 1083-1118 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
+@ 1091-1126 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
 =15
 ~          "OrderId": "order-y1",
 =12
 ~          "ResolvedWith": "REFUND",
 =7
-@ 1119-1154 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
+@ 1127-1162 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
 =28
 ~          "ResolvedWith": null,
 =7
-@ 1155-1190 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
+@ 1163-1198 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
 =28
 ~          "ResolvedWith": "CHANGE",
 =7
-@ 1191-1226 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
+@ 1199-1234 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
 =36
-@ 1227-1262 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
+@ 1235-1270 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
 =36
-@ 1263-1298 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
+@ 1271-1306 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
 =36
-@ 1299-1334 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
+@ 1307-1342 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
 =36
-@ 1335-1370 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
+@ 1343-1378 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
 =36
-@ 1371-1406 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
+@ 1379-1414 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
 =35
 ~        }
 +      ]
@@ -558,19 +563,19 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1448-1477 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
+@ 1456-1485 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
 =16
 ~          "MarketplaceInvoiceStatus": "Unknown",
 =13
-@ 1478-1507 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
+@ 1486-1515 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1508-1537 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
+@ 1516-1545 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1538-1567 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
+@ 1546-1575 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1568-1597 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
+@ 1576-1605 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1448-1477 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
+@ 1456-1485 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
 =29
 ~        }
 +      ]

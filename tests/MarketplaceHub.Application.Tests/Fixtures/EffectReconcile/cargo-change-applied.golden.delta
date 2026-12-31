@@ -16,7 +16,7 @@
 ~          "Version": 2
 =29  Tables[OrderLine].Rows[0].Version
 ~          "Version": 2
-=64  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+=68  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
 ~          "CargoProviderExternalId": "YURTICI",
 =24  Tables[ShipmentPackage].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",

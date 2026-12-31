@@ -115,7 +115,7 @@
 =1  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "7003",
 ~          "OrderedAt": "T-3.00:00:00",
-=37  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+=41  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
 ~          "CargoProviderExternalId": null,
 =5  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "8001",

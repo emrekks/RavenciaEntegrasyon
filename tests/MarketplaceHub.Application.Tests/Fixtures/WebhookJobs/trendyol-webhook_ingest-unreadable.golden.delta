@@ -7,8 +7,8 @@
 ~          "ExternalMessageId": "ty-msg-2",
 =4  Tables[InboxMessage].Rows[0].Source
 ~          "Source": "TRENDYOL_WEBHOOK",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "TRENDYOL",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "TRENDYOL",
 =50

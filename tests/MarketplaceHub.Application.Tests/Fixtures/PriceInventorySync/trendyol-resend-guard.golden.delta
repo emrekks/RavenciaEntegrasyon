@@ -46,7 +46,7 @@
 +            "GuardHeldVariantIds": [
 +              "variant-PS-2"
 +            ]
-=136  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=140  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:15",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:06",

@@ -378,11 +378,11 @@
 +      ]
 +    },
 +    {
-=5  Tables[PlatformConnection].Rows[0].DisplayName
+=6  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id17",
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
+=8  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =21  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id18",

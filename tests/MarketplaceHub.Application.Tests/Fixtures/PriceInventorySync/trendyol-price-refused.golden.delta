@@ -339,7 +339,7 @@
 +      ]
 +    },
 +    {
-=29  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=33  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:40",
 =3  Tables[PriceStockSendLog].Rows[0].ErrorCode
 ~          "ErrorCode": "TRENDYOL_PRICE_REFUSED",

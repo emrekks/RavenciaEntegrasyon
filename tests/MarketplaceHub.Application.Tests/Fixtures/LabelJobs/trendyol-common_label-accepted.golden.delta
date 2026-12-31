@@ -86,7 +86,7 @@
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id6",
 ~          "OrderLineId": "id4",
-=34  Tables[ShipmentDocument].Table
+=38  Tables[ShipmentDocument].Table
 +      "Table": "ShipmentDocument",
 +      "Rows": [
 +        {

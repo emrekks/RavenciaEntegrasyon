@@ -6,9 +6,9 @@
 ~      "Calls": [
 +        "orders.CreateStageTestOrder key=stage-test-order:job stageProbe \"8690000000001\""
 +      ]
-=9  Tables[PlatformConnection].Rows[0].DisplayName
+=10  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "TRENDYOL",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "TRENDYOL",
 =23  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "STAGE_BARCODE_UNKNOWN",

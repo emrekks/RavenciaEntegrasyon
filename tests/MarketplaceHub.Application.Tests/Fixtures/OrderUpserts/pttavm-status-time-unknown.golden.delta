@@ -172,11 +172,11 @@
 =1  Tables[PackageLineAllocation].Rows[1].ShippedQuantity
 ~          "ShippedQuantity": 2.0000,
 ~          "SourceEventId": "TP1:1893452400000",
-=10  Tables[PlatformConnection].Rows[0].DisplayName
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
 =1  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id5",
-=5  Tables[PlatformConnection].Rows[0].PlatformCode
+=8  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =21  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id6",

@@ -102,7 +102,7 @@
 ~          "LastSeenAt": "T+00:02:42",
 =97  Tables[Order].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:04:27",
-=825  Tables[ShipmentPackage].Rows[4].UpdatedAt
+=829  Tables[ShipmentPackage].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:04:27",
 =253  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+01:08:57",

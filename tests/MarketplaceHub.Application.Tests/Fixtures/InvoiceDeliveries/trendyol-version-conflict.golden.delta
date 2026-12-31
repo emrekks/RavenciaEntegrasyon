@@ -190,7 +190,7 @@
 ~          "Id": "order-w3",
 =4  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "w3",
-=62  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=70  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-w1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-w1",

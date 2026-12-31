@@ -385,15 +385,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -436,7 +440,7 @@
 +          "UpdatedAt": "T+00:00:08",
 +          "Version": 1
 +        },
-@ 1200-1229 "8100"→"8101"  Tables[ShipmentPackage].Rows[1]
+@ 1204-1233 "8100"→"8101"  Tables[ShipmentPackage].Rows[1]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:14",
 =5
@@ -444,7 +448,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:15",
 =2
-@ 1230-1259 "8101"→"8102"  Tables[ShipmentPackage].Rows[2]
+@ 1234-1263 "8101"→"8102"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:21",
 =5
@@ -452,7 +456,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:22",
 =2
-@ 1260-1289 "8102"→"8103"  Tables[ShipmentPackage].Rows[3]
+@ 1264-1293 "8102"→"8103"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:28",
 =5
@@ -460,7 +464,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:29",
 =2
-@ 1290-1319 "8103"→"8104"  Tables[ShipmentPackage].Rows[4]
+@ 1294-1323 "8103"→"8104"  Tables[ShipmentPackage].Rows[4]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:35",
 =5
@@ -468,7 +472,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:36",
 =2
-@ 1320-1349 "8104"→"8105"  Tables[ShipmentPackage].Rows[5]
+@ 1324-1353 "8104"→"8105"  Tables[ShipmentPackage].Rows[5]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:56",
 =5
@@ -476,7 +480,7 @@
 =7
 ~          "UpdatedAt": "T+00:00:57",
 =2
-@ 1350-1379 "8105"→"8106"  Tables[ShipmentPackage].Rows[6]
+@ 1354-1383 "8105"→"8106"  Tables[ShipmentPackage].Rows[6]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:03",
 =5
@@ -484,7 +488,7 @@
 =7
 ~          "UpdatedAt": "T+00:01:04",
 =2
-@ 1380-1409 "8106"→"8107"  Tables[ShipmentPackage].Rows[7]
+@ 1384-1413 "8106"→"8107"  Tables[ShipmentPackage].Rows[7]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:10",
 =5
@@ -492,7 +496,7 @@
 =7
 ~          "UpdatedAt": "T+00:01:11",
 =2
-@ 1410-1439 "8107"→"8108"  Tables[ShipmentPackage].Rows[8]
+@ 1414-1443 "8107"→"8108"  Tables[ShipmentPackage].Rows[8]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:17",
 =5
@@ -500,7 +504,7 @@
 =7
 ~          "UpdatedAt": "T+00:01:18",
 =2
-@ 1440-1469 "8108"→"8109"  Tables[ShipmentPackage].Rows[9]
+@ 1444-1473 "8108"→"8109"  Tables[ShipmentPackage].Rows[9]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:01:24",
 =5
@@ -508,7 +512,7 @@
 =7
 ~          "UpdatedAt": "T+00:01:25",
 =2
-@ 1470-1499 "8109"→"8110"  Tables[ShipmentPackage].Rows[10]
+@ 1474-1503 "8109"→"8110"  Tables[ShipmentPackage].Rows[10]
 =13
 ~          "MarketplaceInvoiceObservedAt": null,
 ~          "MarketplaceInvoiceRawStatus": null,
@@ -519,119 +523,119 @@
 =7
 ~          "UpdatedAt": "T+00:00:00",
 =2
-@ 1500-1529 "8110"→"8111"  Tables[ShipmentPackage].Rows[11]
+@ 1504-1533 "8110"→"8111"  Tables[ShipmentPackage].Rows[11]
 =19
 ~          "OrderId": "order-7111",
 =10
-@ 1530-1559 "8111"→"8112"  Tables[ShipmentPackage].Rows[12]
+@ 1534-1563 "8111"→"8112"  Tables[ShipmentPackage].Rows[12]
 =19
 ~          "OrderId": "order-7112",
 =10
-@ 1560-1589 "8112"→"8113"  Tables[ShipmentPackage].Rows[13]
+@ 1564-1593 "8112"→"8113"  Tables[ShipmentPackage].Rows[13]
 =19
 ~          "OrderId": "order-7113",
 =10
-@ 1590-1619 "8113"→"8114"  Tables[ShipmentPackage].Rows[14]
+@ 1594-1623 "8113"→"8114"  Tables[ShipmentPackage].Rows[14]
 =19
 ~          "OrderId": "order-7114",
 =10
-@ 1620-1649 "8114"→"8115"  Tables[ShipmentPackage].Rows[15]
+@ 1624-1653 "8114"→"8115"  Tables[ShipmentPackage].Rows[15]
 =19
 ~          "OrderId": "order-7115",
 =10
-@ 1650-1679 "8115"→"8116"  Tables[ShipmentPackage].Rows[16]
+@ 1654-1683 "8115"→"8116"  Tables[ShipmentPackage].Rows[16]
 =19
 ~          "OrderId": "order-7116",
 =10
-@ 1680-1709 "8116"→"8117"  Tables[ShipmentPackage].Rows[17]
+@ 1684-1713 "8116"→"8117"  Tables[ShipmentPackage].Rows[17]
 =19
 ~          "OrderId": "order-7117",
 =10
-@ 1710-1739 "8117"→"8118"  Tables[ShipmentPackage].Rows[18]
+@ 1714-1743 "8117"→"8118"  Tables[ShipmentPackage].Rows[18]
 =19
 ~          "OrderId": "order-7118",
 =10
-@ 1740-1769 "8118"→"8119"  Tables[ShipmentPackage].Rows[19]
+@ 1744-1773 "8118"→"8119"  Tables[ShipmentPackage].Rows[19]
 =19
 ~          "OrderId": "order-7119",
 =10
-@ 1770-1799 "8119"→"8120"  Tables[ShipmentPackage].Rows[20]
+@ 1774-1803 "8119"→"8120"  Tables[ShipmentPackage].Rows[20]
 =19
 ~          "OrderId": "order-7120",
 =10
-@ 1800-1829 "8120"→"8121"  Tables[ShipmentPackage].Rows[21]
+@ 1804-1833 "8120"→"8121"  Tables[ShipmentPackage].Rows[21]
 =19
 ~          "OrderId": "order-7121",
 =10
-@ 1830-1859 "8121"→"8122"  Tables[ShipmentPackage].Rows[22]
+@ 1834-1863 "8121"→"8122"  Tables[ShipmentPackage].Rows[22]
 =19
 ~          "OrderId": "order-7122",
 =10
-@ 1860-1889 "8122"→"8123"  Tables[ShipmentPackage].Rows[23]
+@ 1864-1893 "8122"→"8123"  Tables[ShipmentPackage].Rows[23]
 =19
 ~          "OrderId": "order-7123",
 =10
-@ 1890-1919 "8123"→"8124"  Tables[ShipmentPackage].Rows[24]
+@ 1894-1923 "8123"→"8124"  Tables[ShipmentPackage].Rows[24]
 =19
 ~          "OrderId": "order-7124",
 =10
-@ 1920-1949 "8124"→"8125"  Tables[ShipmentPackage].Rows[25]
+@ 1924-1953 "8124"→"8125"  Tables[ShipmentPackage].Rows[25]
 =19
 ~          "OrderId": "order-7125",
 =10
-@ 1950-1979 "8125"→"8126"  Tables[ShipmentPackage].Rows[26]
+@ 1954-1983 "8125"→"8126"  Tables[ShipmentPackage].Rows[26]
 =19
 ~          "OrderId": "order-7126",
 =10
-@ 1980-2009 "8126"→"8127"  Tables[ShipmentPackage].Rows[27]
+@ 1984-2013 "8126"→"8127"  Tables[ShipmentPackage].Rows[27]
 =19
 ~          "OrderId": "order-7127",
 =10
-@ 2010-2039 "8127"→"8128"  Tables[ShipmentPackage].Rows[28]
+@ 2014-2043 "8127"→"8128"  Tables[ShipmentPackage].Rows[28]
 =19
 ~          "OrderId": "order-7128",
 =10
-@ 2040-2069 "8128"→"8129"  Tables[ShipmentPackage].Rows[29]
+@ 2044-2073 "8128"→"8129"  Tables[ShipmentPackage].Rows[29]
 =19
 ~          "OrderId": "order-7129",
 =10
-@ 2070-2099 "8129"→"8130"  Tables[ShipmentPackage].Rows[30]
+@ 2074-2103 "8129"→"8130"  Tables[ShipmentPackage].Rows[30]
 =19
 ~          "OrderId": "order-7130",
 =10
-@ 2100-2129 "8130"→"8131"  Tables[ShipmentPackage].Rows[31]
+@ 2104-2133 "8130"→"8131"  Tables[ShipmentPackage].Rows[31]
 =19
 ~          "OrderId": "order-7131",
 =10
-@ 2130-2159 "8131"→"8132"  Tables[ShipmentPackage].Rows[32]
+@ 2134-2163 "8131"→"8132"  Tables[ShipmentPackage].Rows[32]
 =19
 ~          "OrderId": "order-7132",
 =10
-@ 2160-2189 "8132"→"8133"  Tables[ShipmentPackage].Rows[33]
+@ 2164-2193 "8132"→"8133"  Tables[ShipmentPackage].Rows[33]
 =19
 ~          "OrderId": "order-7133",
 =10
-@ 2190-2219 "8133"→"8134"  Tables[ShipmentPackage].Rows[34]
+@ 2194-2223 "8133"→"8134"  Tables[ShipmentPackage].Rows[34]
 =19
 ~          "OrderId": "order-7134",
 =10
-@ 2220-2249 "8134"→"8135"  Tables[ShipmentPackage].Rows[35]
+@ 2224-2253 "8134"→"8135"  Tables[ShipmentPackage].Rows[35]
 =19
 ~          "OrderId": "order-7135",
 =10
-@ 2250-2279 "8135"→"8136"  Tables[ShipmentPackage].Rows[36]
+@ 2254-2283 "8135"→"8136"  Tables[ShipmentPackage].Rows[36]
 =19
 ~          "OrderId": "order-7136",
 =10
-@ 2280-2309 "8136"→"8137"  Tables[ShipmentPackage].Rows[37]
+@ 2284-2313 "8136"→"8137"  Tables[ShipmentPackage].Rows[37]
 =19
 ~          "OrderId": "order-7137",
 =10
-@ 2310-2339 "8137"→"8138"  Tables[ShipmentPackage].Rows[38]
+@ 2314-2343 "8137"→"8138"  Tables[ShipmentPackage].Rows[38]
 =19
 ~          "OrderId": "order-7138",
 =10
-@ 2340-2369 "8138"→"8139"  Tables[ShipmentPackage].Rows[39]
+@ 2344-2373 "8138"→"8139"  Tables[ShipmentPackage].Rows[39]
 =19
 ~          "OrderId": "order-7139",
 =9
@@ -669,7 +673,7 @@
 +          "TenantId": "tenant",
 +          "Version": 5
 +        },
-@ 2405-2432 "id41"→"id42"  Tables[SyncCursor].Rows[1]
+@ 2409-2436 "id41"→"id42"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": null,
 ~          "LastChangedCount": 0,

@@ -355,9 +355,9 @@
 ~          "Id": "order-m3",
 =4  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "m3",
-=34  Tables[PlatformConnection].Rows[1].DisplayName
+=39  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "N11",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "N11",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-m1",
@@ -379,9 +379,9 @@
 ~          "OrderId": "order-m2",
 =9  Tables[ShipmentPackage].Rows[2]
 +        },
-@ 734-763 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
+@ 742-771 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 764-793 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
+@ 772-801 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:19",

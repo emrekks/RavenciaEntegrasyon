@@ -3,7 +3,7 @@
 ~          "Code": "EXTERNAL_WRITES_DISABLED",
 ~          "Message": "<message:EXTERNAL_WRITES_DISABLED#4>",
 ~          "Status": 422,
-=196  Tables[PlatformConnection].Rows[0].SettingsJson
+=200  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

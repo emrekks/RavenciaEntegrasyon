@@ -473,15 +473,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -489,11 +493,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 946-963 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 946-967 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "other-connection-public",
 =4
@@ -533,7 +538,7 @@
 +          "UpdatedAt": "T+00:00:08",
 +          "Version": 2
 +        },
-@ 987-1016 "o1"→"o10"  Tables[ShipmentPackage].Rows[1]
+@ 995-1024 "o1"→"o10"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -544,21 +549,21 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1017-1046 "o10"→"o2"  Tables[ShipmentPackage].Rows[2]
+@ 1025-1054 "o10"→"o2"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1047-1076 "o2"→"o3"  Tables[ShipmentPackage].Rows[3]
+@ 1055-1084 "o2"→"o3"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1077-1106 "o3"→"o4"  Tables[ShipmentPackage].Rows[4]
+@ 1085-1114 "o3"→"o4"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1107-1136 "o4"→"o5"  Tables[ShipmentPackage].Rows[5]
+@ 1115-1144 "o4"→"o5"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1137-1166 "o5"→"o6"  Tables[ShipmentPackage].Rows[6]
+@ 1145-1174 "o5"→"o6"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1167-1196 "o6"→"o7"  Tables[ShipmentPackage].Rows[7]
+@ 1175-1204 "o6"→"o7"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1197-1226 "o7"→"o8"  Tables[ShipmentPackage].Rows[8]
+@ 1205-1234 "o7"→"o8"  Tables[ShipmentPackage].Rows[8]
 =30
-@ 1227-1256 "o8"→"o9"  Tables[ShipmentPackage].Rows[9]
+@ 1235-1264 "o8"→"o9"  Tables[ShipmentPackage].Rows[9]
 =29
 ~        }
 +      ]

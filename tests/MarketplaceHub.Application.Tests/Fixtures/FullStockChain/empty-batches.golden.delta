@@ -364,9 +364,9 @@
 =2  Tables[PanelNotification].Rows[0].Title
 ~          "Title": "Stok ve Fiyat Kontrolü Tamamlandı",
 ~          "UpdatedAt": "T+01:01:10",
-=179  Tables[ProductVariant].Rows[2]
+=183  Tables[ProductVariant].Rows[2]
 +        },
-@ 1003-1025 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
+@ 1007-1029 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-FSR001-BL",
 =2
@@ -375,7 +375,7 @@
 ~          "Sku": "FSR001-BL",
 ~          "SkuNormalized": "FSR001-BL",
 =8
-@ 1026-1048 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
+@ 1030-1052 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-FSR001-BM",
 =2

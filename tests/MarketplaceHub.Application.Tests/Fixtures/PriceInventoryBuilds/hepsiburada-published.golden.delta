@@ -396,15 +396,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "HEPSIBURADA",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "HEPSIBURADA",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -445,7 +449,7 @@
 +        }
 +      ]
 +    },
-@ 792-820 "Product"→"ProductModel"  Tables[ProductModel]
+@ 796-824 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -487,7 +491,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 850-872 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
+@ 854-876 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-HP-B",
 =2
@@ -497,7 +501,7 @@
 ~          "SkuNormalized": "HP-B",
 ~          "SortOrder": 2,
 =7
-@ 873-895 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
+@ 877-899 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-HP-C",
 =2
@@ -507,7 +511,7 @@
 ~          "SkuNormalized": "HP-C",
 ~          "SortOrder": 3,
 =7
-@ 896-918 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
+@ 900-922 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-HP-D",
 =2
@@ -517,7 +521,7 @@
 ~          "SkuNormalized": "HP-D",
 ~          "SortOrder": 4,
 =7
-@ 919-941 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
+@ 923-945 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-HP-E",
 =2
@@ -527,7 +531,7 @@
 ~          "SkuNormalized": "HP-E",
 ~          "SortOrder": 5,
 =7
-@ 942-964 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
+@ 946-968 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-HP-F",
 =2

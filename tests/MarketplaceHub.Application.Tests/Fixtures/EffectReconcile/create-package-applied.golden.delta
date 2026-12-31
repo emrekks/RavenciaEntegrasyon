@@ -49,7 +49,7 @@
 +        {
 =3  Tables[PackageLineAllocation].Rows[1].Id
 ~          "Id": "id6",
-=64  Tables[ShipmentPackage].Rows[0]
+=68  Tables[ShipmentPackage].Rows[0]
 +        },
 +        {
 +          "CargoBarcode": null,

@@ -46,7 +46,7 @@
 ~          "Kind": "FINANCE",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03"
-=31  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+=35  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 2,
 =3  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:05:04",

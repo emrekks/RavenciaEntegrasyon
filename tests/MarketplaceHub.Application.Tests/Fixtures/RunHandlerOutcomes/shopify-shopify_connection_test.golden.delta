@@ -62,13 +62,14 @@
 -          "UpdatedAt": "T+00:00:05"
 =7  Tables[PlatformConnection].Rows[0].ApiVersion
 ~          "ApiVersion": "2026-01",
-=1  Tables[PlatformConnection].Rows[0].DisplayName
+=2  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "SHOPIFY",
-=3  Tables[PlatformConnection].Rows[0].LastErrorClass
+=5  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "NotSupported",
 ~          "LastErrorCode": "GOLDEN_UNSCRIPTED",
 ~          "LastSuccessAt": "T+00:00:02",
 ~          "LastTestedAt": "T+00:05:06",
+=1  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "SHOPIFY",
 =4  Tables[PlatformConnection].Rows[0].Version
 ~          "Version": 3

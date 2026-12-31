@@ -247,15 +247,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -292,13 +296,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 308-331 "id5"→"id6"  Tables[Product].Rows[1]
+@ 312-335 "id5"→"id6"  Tables[Product].Rows[1]
 =11
 ~          "Id": "product-LV-MISSED",
 =3
 ~          "Title": "Ürün LV-MISSED",
 =8
-@ 332-355 "id6"→"id7"  Tables[Product].Rows[2]
+@ 336-359 "id6"→"id7"  Tables[Product].Rows[2]
 =11
 ~          "Id": "product-LV-SEEN",
 =3
@@ -307,7 +311,7 @@
 ~        }
 +      ]
 +    },
-@ 305-381 "Product"→"ProductModel"  Tables[ProductModel]
+@ 309-385 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -379,7 +383,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 453-475 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
+@ 457-479 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-LV-MISSED",
 =2
@@ -388,7 +392,7 @@
 ~          "Sku": "LV-MISSED",
 ~          "SkuNormalized": "LV-MISSED",
 =8
-@ 476-498 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
+@ 480-502 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-LV-BROKEN",
 =2
@@ -431,7 +435,7 @@
 +          "TenantId": "tenant",
 +          "Version": 3
 +        },
-@ 527-554 "id8"→"id9"  Tables[SyncCursor].Rows[1]
+@ 531-558 "id8"→"id9"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+00:01:22",
 =9
@@ -446,7 +450,7 @@
 =1
 ~          "Version": 5
 =1
-@ 555-582 "id9"→"id10"  Tables[SyncCursor].Rows[2]
+@ 559-586 "id9"→"id10"  Tables[SyncCursor].Rows[2]
 =6
 ~          "LastAttemptAt": null,
 =1

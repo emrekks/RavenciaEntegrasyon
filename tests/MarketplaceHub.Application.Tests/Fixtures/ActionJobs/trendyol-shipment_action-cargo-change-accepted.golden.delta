@@ -18,7 +18,7 @@
 ~          "DerivedStatus": "NEW",
 =38  Tables[OrderLine].Rows[0].RawStatus
 ~          "RawStatus": "Created",
-=77  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
+=81  Tables[ShipmentPackage].Rows[0].CargoProviderExternalId
 ~          "CargoProviderExternalId": "YURTICI",
 =18  Tables[ShipmentPackage].Rows[0].RawStatus
 ~          "RawStatus": "Created",

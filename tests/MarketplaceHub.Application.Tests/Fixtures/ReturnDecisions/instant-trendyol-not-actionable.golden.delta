@@ -1,7 +1,7 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: instant-trendyol-lines-settled.golden.json
 =8  Runs[approve].Result.Error.Message
 ~          "Message": "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.",
-=331  Tables[ReturnClaim].Rows[0].RawStatus
+=335  Tables[ReturnClaim].Rows[0].RawStatus
 ~          "RawStatus": "Created",
 =13  Tables[ReturnClaim].Rows[0].Status
 ~          "Status": "InTransit",

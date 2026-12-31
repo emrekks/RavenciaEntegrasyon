@@ -523,7 +523,7 @@
 ~          "Severity": "WARNING",
 =2  Tables[PanelNotification].Rows[3].Title
 ~          "Title": "Fatura İnceleme Gerekiyor",
-=57  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=65  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-q1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-q1",

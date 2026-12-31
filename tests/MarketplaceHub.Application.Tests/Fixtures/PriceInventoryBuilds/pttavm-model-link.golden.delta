@@ -235,15 +235,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "PTTAVM",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "PTTAVM",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -282,7 +286,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 431-454  Tables[Product].Rows[1]
+@ 435-458  Tables[Product].Rows[1]
 =7
 ~          "DeliveryDays": null,
 =2
@@ -297,7 +301,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 430-479 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 434-483 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -352,7 +356,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 531-553 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
+@ 535-557 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PM-1S",
 =2
@@ -362,7 +366,7 @@
 ~          "SkuNormalized": "PM-1S",
 ~          "SortOrder": 1,
 =7
-@ 554-576 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
+@ 558-580 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PM-2S",
 =1

@@ -86,19 +86,19 @@
 ~          "Id": "id44",
 =10  Tables[MarketplaceListingState].Rows[5].Id
 ~          "Id": "id45",
-=297  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=298  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id46",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id47",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+=23  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id48",
-=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[3].ExternalStoreId
 ~          "ExternalStoreId": "store-id49",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[4].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=17  Tables[PlatformConnection].Rows[5].ExternalStoreId
+=21  Tables[PlatformConnection].Rows[5].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
-=29  Tables[Product].Rows[0].FamilyId
+=32  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id52",
 =23  Tables[Product].Rows[1].FamilyId
 ~          "FamilyId": "id52",

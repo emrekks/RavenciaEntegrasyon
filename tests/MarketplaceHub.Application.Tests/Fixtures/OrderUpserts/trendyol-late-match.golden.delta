@@ -318,9 +318,9 @@
 +          "ShippedQuantity": 0.0000,
 +          "SourceEventId": "P93:1893459600000",
 +          "TenantId": "tenant"
-=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=12  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id18",
-=27  Tables[Product].Rows[0].FamilyId
+=30  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id19",
 +          "Id": "id20",
 +          "SourcePolicyVersion": 1,
@@ -417,7 +417,7 @@
 ~          "OrderId": "order:TY41",
 =9  Tables[ShipmentPackage].Rows[1]
 +        },
-@ 906-935 "P91"→"P92"  Tables[ShipmentPackage].Rows[2]
+@ 910-939 "P91"→"P92"  Tables[ShipmentPackage].Rows[2]
 =10
 ~          "Id": "package:TY42/P92",
 =8
@@ -514,15 +514,15 @@
 ~          "SourceId": "line:TY41/L1",
 =2  Tables[StockLedgerEntry].Rows[5]
 +        },
-@ 1061-1075 "TY41"→"TY42"  Tables[StockLedgerEntry].Rows[6]
+@ 1065-1079 "TY41"→"TY42"  Tables[StockLedgerEntry].Rows[6]
 =3
 ~          "Id": "id30",
 =11
-@ 1076-1090 "TY41"→"TY42"  Tables[StockLedgerEntry].Rows[7]
+@ 1080-1094 "TY41"→"TY42"  Tables[StockLedgerEntry].Rows[7]
 =3
 ~          "Id": "id31",
 =11
-@ 1091-1105 "TY42"→"TY43"  Tables[StockLedgerEntry].Rows[8]
+@ 1095-1109 "TY42"→"TY43"  Tables[StockLedgerEntry].Rows[8]
 =3
 ~          "Id": "id32",
 ~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:TY43/K1b",

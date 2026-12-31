@@ -3,9 +3,9 @@
 ~          "Code": "CAPABILITY_EVIDENCE_REQUIRED",
 ~          "Message": "Hepsiburada iade talebine yanıt bu mağaza için henüz doğrulanmadı; yanıt gönderilmedi.",
 ~          "Status": 422,
-=186  Tables[PlatformConnection].Rows[0].DisplayName
+=187  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "HEPSIBURADA",
 =135  Tables[ReturnClaim].Rows[0].RawStatus
 ~          "RawStatus": "Open",

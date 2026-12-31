@@ -375,7 +375,7 @@
 ~          "OrderId": "order-u5",
 =5  Tables[OrderLine].Rows[4].Sku
 ~          "Sku": "SKU-u5",
-=63  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=71  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-u1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-u1",

@@ -312,9 +312,9 @@
 +      ]
 +    },
 +    {
-=23  Tables[PlatformConnection].Rows[1].DisplayName
+=28  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "PTTAVM",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-k1",

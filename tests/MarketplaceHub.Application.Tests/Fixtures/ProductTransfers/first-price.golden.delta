@@ -4,7 +4,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 2,
@@ -12,7 +12,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 3,
@@ -20,7 +20,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 4,
@@ -32,14 +32,14 @@
 =5  Runs[0].Value.OwnPricesKept
 ~        "OwnPricesKept": 1
 =4  Runs[0].State
-~      "State": "b3ac317247d45548"
+~      "State": "9ce79f917e59b8bd"
 =2  Runs[1].Step
 ~      "Step": 2,
 +      "Value": null,
 +      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %40. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "b3ac317247d45548"
++      "State": "9ce79f917e59b8bd"
 +    },
 +    {
 +      "Step": 3,
@@ -48,7 +48,7 @@
 =1  Runs[2].Value.PanelPricesUpdated
 ~        "PanelPricesUpdated": 1,
 =10  Runs[2].State
-~      "State": "c22b45c3a129ee3f"
+~      "State": "a127911379a87927"
 +    },
 +    {
 +      "Step": 4,
@@ -56,7 +56,7 @@
 +      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %94. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "c22b45c3a129ee3f"
++      "State": "a127911379a87927"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 2; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
@@ -174,7 +174,7 @@
 +      ]
 +    },
 +    {
-=337  Tables[Product].Rows[4].DefaultListPrice
+=345  Tables[Product].Rows[4].DefaultListPrice
 ~          "DefaultListPrice": 9500.0000,
 ~          "DefaultSalePrice": 7000.0000,
 =3  Tables[Product].Rows[4].FamilyId

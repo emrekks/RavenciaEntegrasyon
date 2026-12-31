@@ -314,15 +314,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "N11",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "N11",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -330,11 +334,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 633-650 "N11"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 633-654 "N11"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "N11",
 ~          "PublicId": "other-connection-public",
 =4
@@ -374,21 +379,21 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 674-703 "l1"→"l2"  Tables[ShipmentPackage].Rows[1]
+@ 682-711 "l1"→"l2"  Tables[ShipmentPackage].Rows[1]
 =16
 ~          "MarketplaceInvoiceStatus": "Received",
 =13
-@ 704-733 "l2"→"l3"  Tables[ShipmentPackage].Rows[2]
+@ 712-741 "l2"→"l3"  Tables[ShipmentPackage].Rows[2]
 =11
 ~          "ManualInvoiceStatus": "UPLOADED",
 =4
 ~          "MarketplaceInvoiceStatus": "Unknown",
 =13
-@ 734-763 "l3"→"l4"  Tables[ShipmentPackage].Rows[3]
+@ 742-771 "l3"→"l4"  Tables[ShipmentPackage].Rows[3]
 =11
 ~          "ManualInvoiceStatus": null,
 =18
-@ 674-703 "l1"→"l5"  Tables[ShipmentPackage].Rows[4]
+@ 682-711 "l1"→"l5"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000005",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:12",
@@ -398,7 +403,7 @@
 ~          "UpdatedAt": "T+00:00:12",
 ~          "Version": 2
 =1
-@ 794-823 "l5"→"l6"  Tables[ShipmentPackage].Rows[5]
+@ 802-831 "l5"→"l6"  Tables[ShipmentPackage].Rows[5]
 =11
 ~          "ManualInvoiceStatus": "NOT_UPLOADED",
 ~          "MarketplaceInvoiceNumber": "MAN2030000000006",
@@ -406,7 +411,7 @@
 =13
 ~          "UpdatedAt": "T+00:00:17",
 =2
-@ 764-793 "l4"→"l7"  Tables[ShipmentPackage].Rows[6]
+@ 772-801 "l4"→"l7"  Tables[ShipmentPackage].Rows[6]
 =29
 ~        }
 +      ]

@@ -163,15 +163,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "HEPSIBURADA",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "HEPSIBURADA",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -179,11 +183,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 226-243 "HEPSIBURADA"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 226-247 "HEPSIBURADA"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "HEPSIBURADA",
 ~          "PublicId": "other-connection-public",
 =4
@@ -223,7 +228,7 @@
 +          "UpdatedAt": "T+00:00:05",
 +          "Version": 2
 +        },
-@ 267-296 "h1"→"h2"  Tables[ShipmentPackage].Rows[1]
+@ 275-304 "h1"→"h2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000002",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:09",

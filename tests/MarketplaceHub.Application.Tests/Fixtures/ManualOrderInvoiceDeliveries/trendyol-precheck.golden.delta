@@ -684,15 +684,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -700,11 +704,12 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1755-1772 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
-=5
+@ 1755-1776 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+=6
 ~          "ExternalStoreId": "store-other",
+=2
 ~          "Id": "other-connection",
-=4
+=5
 ~          "PlatformCode": "TRENDYOL",
 ~          "PublicId": "other-connection-public",
 =4
@@ -744,7 +749,7 @@
 +          "UpdatedAt": "T+00:00:30",
 +          "Version": 2
 +        },
-@ 1796-1825 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
+@ 1804-1833 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -755,31 +760,31 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1826-1855 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
+@ 1834-1863 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1856-1885 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 1864-1893 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1796-1825 "a1"→"a5"  Tables[ShipmentPackage].Rows[4]
+@ 1804-1833 "a1"→"a5"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000018",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:34",
 =13
 ~          "UpdatedAt": "T+00:00:34",
 =2
-@ 1916-1945 "a5"→"a6"  Tables[ShipmentPackage].Rows[5]
+@ 1924-1953 "a5"→"a6"  Tables[ShipmentPackage].Rows[5]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000019",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:38",
 =13
 ~          "UpdatedAt": "T+00:00:38",
 =2
-@ 1886-1915 "a4"→"f1"  Tables[ShipmentPackage].Rows[6]
+@ 1894-1923 "a4"→"f1"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1976-2005 "f1"→"f2"  Tables[ShipmentPackage].Rows[7]
+@ 1984-2013 "f1"→"f2"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 2006-2035 "f2"→"f3"  Tables[ShipmentPackage].Rows[8]
+@ 2014-2043 "f2"→"f3"  Tables[ShipmentPackage].Rows[8]
 =30
-@ 1946-1975 "a6"→"f4"  Tables[ShipmentPackage].Rows[9]
+@ 1954-1983 "a6"→"f4"  Tables[ShipmentPackage].Rows[9]
 =12
 ~          "MarketplaceInvoiceNumber": " MAN2030000000006 ",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:09",
@@ -788,7 +793,7 @@
 =9
 ~          "UpdatedAt": "T+00:00:09",
 =2
-@ 2066-2095 "f4"→"f5"  Tables[ShipmentPackage].Rows[10]
+@ 2074-2103 "f4"→"f5"  Tables[ShipmentPackage].Rows[10]
 =12
 ~          "MarketplaceInvoiceNumber": "REMOTE-NUMBER",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:11",
@@ -797,30 +802,30 @@
 =9
 ~          "UpdatedAt": "T+00:00:11",
 =2
-@ 2036-2065 "f3"→"f6"  Tables[ShipmentPackage].Rows[11]
+@ 2044-2073 "f3"→"f6"  Tables[ShipmentPackage].Rows[11]
 =30
-@ 2126-2155 "f6"→"f7"  Tables[ShipmentPackage].Rows[12]
+@ 2134-2163 "f6"→"f7"  Tables[ShipmentPackage].Rows[12]
 =30
-@ 2156-2185 "f7"→"f8"  Tables[ShipmentPackage].Rows[13]
+@ 2164-2193 "f7"→"f8"  Tables[ShipmentPackage].Rows[13]
 =30
-@ 2186-2215 "f8"→"q1"  Tables[ShipmentPackage].Rows[14]
+@ 2194-2223 "f8"→"q1"  Tables[ShipmentPackage].Rows[14]
 =30
-@ 2216-2245 "q1"→"q2"  Tables[ShipmentPackage].Rows[15]
+@ 2224-2253 "q1"→"q2"  Tables[ShipmentPackage].Rows[15]
 =30
-@ 2246-2275 "q2"→"q3"  Tables[ShipmentPackage].Rows[16]
+@ 2254-2283 "q2"→"q3"  Tables[ShipmentPackage].Rows[16]
 =30
-@ 2276-2305 "q3"→"r1"  Tables[ShipmentPackage].Rows[17]
+@ 2284-2313 "q3"→"r1"  Tables[ShipmentPackage].Rows[17]
 =30
-@ 2306-2335 "r1"→"r2"  Tables[ShipmentPackage].Rows[18]
+@ 2314-2343 "r1"→"r2"  Tables[ShipmentPackage].Rows[18]
 =30
-@ 1946-1975 "a6"→"r3"  Tables[ShipmentPackage].Rows[19]
+@ 1954-1983 "a6"→"r3"  Tables[ShipmentPackage].Rows[19]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000020",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:44",
 =13
 ~          "UpdatedAt": "T+00:00:44",
 =2
-@ 2336-2365 "r2"→"r4"  Tables[ShipmentPackage].Rows[20]
+@ 2344-2373 "r2"→"r4"  Tables[ShipmentPackage].Rows[20]
 =29
 ~        }
 +      ]

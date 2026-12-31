@@ -564,15 +564,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -612,7 +616,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 1636-1660 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
+@ 1640-1664 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -626,7 +630,7 @@
 =1
 ~          "Result": "UNKNOWN",
 =5
-@ 1661-1685 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
+@ 1665-1689 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -638,7 +642,7 @@
 =8
 ~          "Result": "REJECTED",
 =5
-@ 1661-1685 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[3]
+@ 1665-1689 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:43",
 =1
@@ -648,7 +652,7 @@
 ~          "Id": "id13",
 ~          "JobId": "job-4",
 =14
-@ 1636-1660 "01:14"→"03:59"  Tables[PriceStockSendLog].Rows[4]
+@ 1640-1664 "01:14"→"03:59"  Tables[PriceStockSendLog].Rows[4]
 =4
 ~          "CreatedAt": "T+00:03:24",
 =4
@@ -657,7 +661,7 @@
 =6
 ~          "PreviousQuantity": 5.0000,
 =7
-@ 1711-1735 "03:18"→"04:42"  Tables[PriceStockSendLog].Rows[5]
+@ 1715-1739 "03:18"→"04:42"  Tables[PriceStockSendLog].Rows[5]
 =4
 ~          "CreatedAt": "T+00:04:07",
 =1
@@ -667,7 +671,7 @@
 ~          "Id": "id15",
 ~          "JobId": "job-6",
 =14
-@ 1761-1785 "04:42"→"05:23"  Tables[PriceStockSendLog].Rows[6]
+@ 1765-1789 "04:42"→"05:23"  Tables[PriceStockSendLog].Rows[6]
 =4
 ~          "CreatedAt": "T+00:04:48",
 =1
@@ -677,7 +681,7 @@
 ~          "Id": "id16",
 ~          "JobId": "job-7",
 =14
-@ 1786-1810 "05:23"→"06:04"  Tables[PriceStockSendLog].Rows[7]
+@ 1790-1814 "05:23"→"06:04"  Tables[PriceStockSendLog].Rows[7]
 =4
 ~          "CreatedAt": "T+00:05:29",
 =2
@@ -686,7 +690,7 @@
 ~          "Id": "id17",
 ~          "JobId": "job-8",
 =14
-@ 1636-1660 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[8]
+@ 1640-1664 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[8]
 =9
 ~          "Id": "id18",
 =4
@@ -700,7 +704,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1661-1685 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[9]
+@ 1665-1689 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[9]
 =9
 ~          "Id": "id19",
 =4
@@ -710,7 +714,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1686-1710 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[10]
+@ 1690-1714 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[10]
 =9
 ~          "Id": "id20",
 =4
@@ -720,7 +724,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1861-1885 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[11]
+@ 1865-1889 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[11]
 =4
 ~          "CreatedAt": "T+00:02:43",
 =1
@@ -730,7 +734,7 @@
 ~          "Id": "id21",
 ~          "JobId": "job-4",
 =14
-@ 1911-1935 "18"→"59"  Tables[PriceStockSendLog].Rows[12]
+@ 1915-1939 "18"→"59"  Tables[PriceStockSendLog].Rows[12]
 =4
 ~          "CreatedAt": "T+00:03:24",
 =1
@@ -740,7 +744,7 @@
 ~          "Id": "id22",
 ~          "JobId": "job-5",
 =14
-@ 1936-1960 "03:59"→"04:42"  Tables[PriceStockSendLog].Rows[13]
+@ 1940-1964 "03:59"→"04:42"  Tables[PriceStockSendLog].Rows[13]
 =4
 ~          "CreatedAt": "T+00:04:07",
 =1
@@ -750,7 +754,7 @@
 ~          "Id": "id23",
 ~          "JobId": "job-6",
 =14
-@ 1786-1810 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[14]
+@ 1790-1814 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[14]
 =9
 ~          "Id": "id24",
 =4
@@ -791,7 +795,7 @@
 +        }
 +      ]
 +    },
-@ 2013-2041 "Product"→"ProductModel"  Tables[ProductModel]
+@ 2017-2045 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -833,7 +837,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2071-2093 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
+@ 2075-2097 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PS-2",
 =2

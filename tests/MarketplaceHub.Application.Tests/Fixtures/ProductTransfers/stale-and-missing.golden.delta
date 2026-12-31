@@ -11,20 +11,16 @@
 +      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı stok ya da fiyat kayıtları artık yok; dosyayı yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "9665203c67142bcf"
++      "State": "5cafba08a820de51"
 +    },
 @ 27-34  Runs[4]
 =1
 ~      "Step": 6,
 =6
-+    {
-+      "Step": 7,
-+      "Value": null,
-+      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
-+      "Saves": 0,
-+      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "9665203c67142bcf"
-+    },
+@ 35-42 "6"→"7"  Runs[5]
+=3
+~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
+=4
 +    {
 +      "Step": 8,
 =1  Runs[6].Value.Variants
@@ -38,19 +34,17 @@
 =9  Runs[6].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "9665203c67142bcf"
+~      "State": "5cafba08a820de51"
 =2  Runs[7].Step
 ~      "Step": 9,
 +      "Value": null,
 +      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "9665203c67142bcf"
++      "State": "5cafba08a820de51"
 +    },
-@ 78-85  Runs[8]
-=1
-~      "Step": 10,
-=6
+@ 43-50 "7"→"10"  Runs[8]
+=8
 @ 86-93 "10"→"11"  Runs[9]
 =8
 +    {
@@ -64,7 +58,7 @@
 =10  Runs[10].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "9665203c67142bcf"
+~      "State": "5cafba08a820de51"
 +    },
 @ 94-101 "11"→"13"  Runs[11]
 =3
@@ -80,7 +74,7 @@
 +      "Refusal": "409 PRODUCT_TRANSFER_BRAND_SWITCHED_OFF: «Kapali» markası panelde kapalı; hiçbir değişiklik kaydedilmedi. Markayı açın ya da dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "9665203c67142bcf"
++      "State": "5cafba08a820de51"
 =4  Tables[Brand].Table
 -      "Table": "AuditLog",
 -      "Rows": [
@@ -124,7 +118,7 @@
 -        },
 -        {
 -          "Available": 10.0000,
-=296  Tables[Product].Rows[4].FamilyId
+=304  Tables[Product].Rows[4].FamilyId
 ~          "FamilyId": "model:DR1:Ravencia",
 =10  Tables[Product].Rows[4].Version
 ~          "Version": 1,

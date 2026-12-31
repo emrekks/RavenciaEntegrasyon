@@ -113,11 +113,11 @@
 =1  Tables[Order].Rows[2].OrderNumber
 ~          "OrderNumber": "u2",
 ~          "OrderedAt": "T-3.00:00:00",
-=15  Tables[PlatformConnection].Rows[0].DisplayName
+=16  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "CICEKSEPETI",
-=7  Tables[PlatformConnection].Rows[0].PlatformCode
+=10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "CICEKSEPETI",
-=17  Tables[PlatformConnection].Rows[1].PlatformCode
+=21  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "CICEKSEPETI",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-u1",

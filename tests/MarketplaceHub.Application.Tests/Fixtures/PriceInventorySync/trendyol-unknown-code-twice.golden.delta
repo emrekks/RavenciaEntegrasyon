@@ -251,7 +251,7 @@
 +      ]
 +    },
 +    {
-=29  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=33  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:40",
 =6  Tables[PriceStockSendLog].Rows[0].Id
 ~          "Id": "id6",

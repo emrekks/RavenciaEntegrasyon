@@ -157,7 +157,7 @@
 +      ]
 +    },
 +    {
-=51  Tables[ShipmentPackage].Rows[0].ExternalPackageId
+=59  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-x1",
 =1  Tables[ShipmentPackage].Rows[0].Id
 ~          "Id": "package-x1",

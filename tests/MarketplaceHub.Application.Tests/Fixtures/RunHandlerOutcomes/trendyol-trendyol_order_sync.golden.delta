@@ -44,7 +44,7 @@
 ~          "Kind": "ORDER",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:30"
-=31  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+=35  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,
 =3  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:00:27",
@@ -68,7 +68,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 210-237 "id3"→"id4"  Tables[SyncCursor].Rows[1]
+@ 214-241 "id3"→"id4"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": null,
 =1

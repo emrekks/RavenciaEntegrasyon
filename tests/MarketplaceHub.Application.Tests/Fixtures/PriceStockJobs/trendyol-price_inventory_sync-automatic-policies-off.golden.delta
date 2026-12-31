@@ -9,7 +9,7 @@
 =172  Tables[IntegrationJob].Rows[0].PayloadJson.Manual
 ~            "Manual": false,
 ~            "Automatic": true,
-=253  Tables[SyncCursor].Rows[0].LastError
+=257  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "EXTERNAL_WRITE_POLICY_DISABLED",
 ~          "LastErrorAt": "T+00:00:02",
 ~          "LastFailedCount": 1,

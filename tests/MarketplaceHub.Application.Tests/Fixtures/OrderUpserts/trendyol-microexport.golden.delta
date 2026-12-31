@@ -247,15 +247,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-id8",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {},
@@ -292,13 +296,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 318-341 "id9"→"id10"  Tables[Product].Rows[1]
+@ 322-345 "id9"→"id10"  Tables[Product].Rows[1]
 =11
 ~          "Id": "product:SKU-B",
 =3
 ~          "Title": "SKU-B",
 =8
-@ 342-365 "id10"→"id11"  Tables[Product].Rows[2]
+@ 346-369 "id10"→"id11"  Tables[Product].Rows[2]
 =11
 ~          "Id": "product:SKU-C",
 =3
@@ -307,7 +311,7 @@
 ~        }
 +      ]
 +    },
-@ 315-391 "Product"→"ProductModel"  Tables[ProductModel]
+@ 319-395 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -377,7 +381,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 463-485 "A"→"B"  Tables[ProductVariant].Rows[1]
+@ 467-489 "A"→"B"  Tables[ProductVariant].Rows[1]
 =4
 ~          "CreatedAt": "T+00:00:00",
 =11
@@ -385,7 +389,7 @@
 =1
 ~          "UpdatedAt": "T+00:00:00",
 =4
-@ 486-508 "B"→"C"  Tables[ProductVariant].Rows[2]
+@ 490-512 "B"→"C"  Tables[ProductVariant].Rows[2]
 =1
 ~          "Barcode": "BC-SKU-C",
 ~          "BarcodeNormalized": "BC-SKU-C",
@@ -426,7 +430,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 2
 +        },
-@ 537-566 "P40"→"P41"  Tables[ShipmentPackage].Rows[1]
+@ 541-570 "P40"→"P41"  Tables[ShipmentPackage].Rows[1]
 =10
 ~          "Id": "package:TY7/P41",
 =8
@@ -473,7 +477,7 @@
 +          "SourceType": "ORDER_LINE",
 +          "TenantId": "tenant"
 +        },
-@ 602-616 "TY6"→"TY7"  Tables[StockLedgerEntry].Rows[2]
+@ 606-620 "TY6"→"TY7"  Tables[StockLedgerEntry].Rows[2]
 =3
 ~          "Id": "id14",
 ~          "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:TY7/L1",

@@ -277,9 +277,9 @@
 ~          "PlatformCode": "TRENDYOL",
 =2  Tables[PanelNotification].Rows[0].StoreName
 ~          "StoreName": "TRENDYOL",
-=31  Tables[PlatformConnection].Rows[1].DisplayName
+=36  Tables[PlatformConnection].Rows[1].DisplayName
 ~          "DisplayName": "TRENDYOL",
-=7  Tables[PlatformConnection].Rows[1].PlatformCode
+=10  Tables[PlatformConnection].Rows[1].PlatformCode
 ~          "PlatformCode": "TRENDYOL",
 =19  Tables[ShipmentPackage].Rows[0].ExternalPackageId
 ~          "ExternalPackageId": "PKG-h1",

@@ -110,10 +110,10 @@
 +      ]
 +    },
 +    {
-=6  Tables[PlatformConnection].Rows[0].Environment
+=7  Tables[PlatformConnection].Rows[0].Environment
 ~          "Environment": "STAGE",
 ~          "ExternalStoreId": "2738",
-=17  Tables[ShipmentPackage].Table
+=20  Tables[ShipmentPackage].Table
 -      "Table": "ShipmentDocumentAttempt",
 -      "Rows": [
 -        {

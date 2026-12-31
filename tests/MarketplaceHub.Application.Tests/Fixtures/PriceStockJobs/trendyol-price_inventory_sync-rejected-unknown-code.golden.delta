@@ -153,7 +153,7 @@
 +      ]
 +    },
 +    {
-=25  Tables[PriceStockSendLog].Table
+=29  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
 +      "Rows": [
 +        {
@@ -181,7 +181,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 473-497 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 477-501 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "TRENDYOL_BARCODE_NOT_FOUND",
 ~          "ErrorMessage": "<message:TRENDYOL_BARCODE_NOT_FOUND#2>",

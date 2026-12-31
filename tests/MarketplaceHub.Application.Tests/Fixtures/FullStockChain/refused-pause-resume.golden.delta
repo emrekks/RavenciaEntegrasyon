@@ -707,15 +707,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "TRENDYOL",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "TRENDYOL",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -755,7 +759,7 @@
 +          "Trigger": "FULL_RECONCILE",
 +          "VariantId": "variant-FSR001-AS"
 +        },
-@ 1254-1278 "869700000001"→"869700000002"  Tables[PriceStockSendLog].Rows[1]
+@ 1258-1282 "869700000001"→"869700000002"  Tables[PriceStockSendLog].Rows[1]
 =9
 ~          "Id": "id14",
 =2
@@ -767,7 +771,7 @@
 =2
 ~          "VariantId": "variant-FSR001-AM"
 =1
-@ 1279-1303 "869700000002"→"869700000003"  Tables[PriceStockSendLog].Rows[2]
+@ 1283-1307 "869700000002"→"869700000003"  Tables[PriceStockSendLog].Rows[2]
 =9
 ~          "Id": "id15",
 =2
@@ -779,7 +783,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BS"
 =1
-@ 1304-1328 "869700000003"→"869799916"  Tables[PriceStockSendLog].Rows[3]
+@ 1308-1332 "869700000003"→"869799916"  Tables[PriceStockSendLog].Rows[3]
 =9
 ~          "Id": "id16",
 =2
@@ -791,7 +795,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BL"
 =1
-@ 1329-1353 "869799916"→"869799917"  Tables[PriceStockSendLog].Rows[4]
+@ 1333-1357 "869799916"→"869799917"  Tables[PriceStockSendLog].Rows[4]
 =9
 ~          "Id": "id17",
 =4
@@ -801,7 +805,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BM"
 =1
-@ 1354-1378 "869799917"→"869799928"  Tables[PriceStockSendLog].Rows[5]
+@ 1358-1382 "869799917"→"869799928"  Tables[PriceStockSendLog].Rows[5]
 =9
 ~          "Id": "id18",
 =4
@@ -840,7 +844,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1409-1432  Tables[Product].Rows[1]
+@ 1413-1436  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -897,7 +901,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1488-1510 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 1492-1514 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -906,7 +910,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 1511-1533 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 1515-1537 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2
@@ -915,7 +919,7 @@
 ~          "Sku": "FSR001-BS",
 ~          "SkuNormalized": "FSR001-BS",
 =8
-@ 1534-1556 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
+@ 1538-1560 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-FSR001-BL",
 =2
@@ -924,7 +928,7 @@
 ~          "Sku": "FSR001-BL",
 ~          "SkuNormalized": "FSR001-BL",
 =8
-@ 1557-1579 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
+@ 1561-1583 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-FSR001-BM",
 =2
@@ -933,7 +937,7 @@
 ~          "Sku": "FSR001-BM",
 ~          "SkuNormalized": "FSR001-BM",
 =8
-@ 1580-1602 "869799917"→"869799928"  Tables[ProductVariant].Rows[5]
+@ 1584-1606 "869799917"→"869799928"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-FSR001-BXL",
 =2

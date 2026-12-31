@@ -473,15 +473,19 @@
 +      "Rows": [
 +        {
 +          "ApiVersion": "V1",
++          "ConnectedAt": null,
 +          "DisabledAt": null,
 +          "DisplayName": "HEPSIBURADA",
 +          "Environment": "PRODUCTION",
 +          "ExternalStoreId": "store-golden",
++          "FirstSendAt": null,
++          "FirstSendState": null,
 +          "Id": "connection",
 +          "LastErrorClass": null,
 +          "LastErrorCode": null,
 +          "LastSuccessAt": null,
 +          "LastTestedAt": null,
++          "OpeningState": null,
 +          "PlatformCode": "HEPSIBURADA",
 +          "PublicId": "connection-public",
 +          "SettingsJson": {
@@ -521,7 +525,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 1062-1086 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
+@ 1066-1090 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -533,7 +537,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1087-1111 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
+@ 1091-1115 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -545,14 +549,14 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1062-1086 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
+@ 1066-1090 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:45",
 =4
 ~          "Id": "id11",
 ~          "JobId": "job-4",
 =14
-@ 1062-1086 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
+@ 1066-1090 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
 =6
 ~          "ErrorCode": "HEPSIBURADA_LISTING_REFUSED",
 ~          "ErrorMessage": "Fiyat sınırı aşıldı",
@@ -568,7 +572,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1162-1186 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
+@ 1166-1190 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -580,7 +584,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1187-1211 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
+@ 1191-1215 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -592,7 +596,7 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1137-1161 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
+@ 1141-1165 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
 =9
 ~          "Id": "id15",
 =2
@@ -635,7 +639,7 @@
 +        }
 +      ]
 +    },
-@ 1264-1292 "Product"→"ProductModel"  Tables[ProductModel]
+@ 1268-1296 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -677,7 +681,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1322-1344 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
+@ 1326-1348 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PS-2",
 =2

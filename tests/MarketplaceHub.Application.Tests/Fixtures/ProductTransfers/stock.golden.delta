@@ -23,17 +23,17 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "73d99d71325e3d18"
++      "State": "eda3e4e052e9830c"
 =4  Runs[1].Refusal
 ~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
 =2  Runs[1].State
-~      "State": "73d99d71325e3d18"
+~      "State": "eda3e4e052e9830c"
 =3  Runs[2].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "385855f70144b7b5"
+-      "State": "6813ed88aa0047d9"
 -    },
 -    {
 -      "Step": 4,
@@ -48,7 +48,7 @@
 =9  Runs[2].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "73d99d71325e3d18"
+~      "State": "eda3e4e052e9830c"
 =2  Runs[3].Step
 ~      "Step": 4,
 =2  Runs[3].Value.CostsUpdated
@@ -58,7 +58,7 @@
 =4  Runs[3].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 0,
 =12  Runs[3].State
-~      "State": "ca4e59549cac3bff"
+~      "State": "7c6206b8e568d683"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 1 güncellendi, 0 silindi; desi 0; stok 1; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
@@ -175,7 +175,7 @@
 ~          "ProjectionVersion": 2,
 =4  Tables[InventoryItem].Rows[8].Version
 ~          "Version": 2
-=215  Tables[Product].Rows[4].FamilyId
+=223  Tables[Product].Rows[4].FamilyId
 ~          "FamilyId": "model:DR1:Ravencia",
 =10  Tables[Product].Rows[4].Version
 ~          "Version": 1,
@@ -264,7 +264,7 @@
 +          "SourceType": "MANUAL",
 +          "TenantId": "tenant"
 +        },
-@ 1303-1317 "id7"→"id8"  Tables[StockLedgerEntry].Rows[1]
+@ 1311-1325 "id7"→"id8"  Tables[StockLedgerEntry].Rows[1]
 =4
 ~          "IdempotencyKey": "product-transfer:id4:variant:A-M",
 =3
@@ -272,7 +272,7 @@
 =1
 ~          "SourceEventId": "product-transfer:id4:variant:A-M",
 =4
-@ 1318-1332 "id8"→"id9"  Tables[StockLedgerEntry].Rows[2]
+@ 1326-1340 "id8"→"id9"  Tables[StockLedgerEntry].Rows[2]
 =4
 ~          "IdempotencyKey": "product-transfer:id2:variant:B-M",
 ~          "InventoryItemId": "inventory:B-M",

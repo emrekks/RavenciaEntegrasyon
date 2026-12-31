@@ -171,7 +171,7 @@
 +      ]
 +    },
 +    {
-=37  Tables[Product].Rows[0].FamilyId
+=41  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id2",
 =27  Tables[ProductModel].Rows[0].Id
 ~          "Id": "id2",
