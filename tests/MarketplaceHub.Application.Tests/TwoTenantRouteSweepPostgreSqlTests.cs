@@ -218,6 +218,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
         ["Needs a row in a state the filler does not have"] =
         [
             "DELETE /api/v1/connections/{connectionId:guid}/attribute-defaults/{externalAttributeId}", "DELETE /api/v1/connections/{connectionId:guid}/promotion-offers/{kind}",
+            "GET /api/v1/connections/{id:guid}/first-send",
             "GET /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/missing-preview", "GET /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/resume-preview",
             "GET /api/v1/connections/{connectionId:guid}/promotion-offers/{kind}", "GET /api/v1/invoice-workspace/orders/{orderId:guid}/old-invoice", "GET /api/v1/jobs/{id:guid}/read-records",
             "GET /api/v1/jobs/{id:guid}/read-records/export.xlsx", "POST /api/v1/connections/full-stock-reconcile/runs", "POST /api/v1/invoice-workspace/orders/{orderId:guid}/confirm-marketplace-delivered",
