@@ -97,6 +97,17 @@ export function balance(set) {
       lightest.units.push(name)
     }
   }
+  // "moved": units taken to a named lane after the balance. Everything else keeps its lane, so a unit that slows down behind the rows
+  // its neighbours leave gets other neighbours without a new split.
+  for (const [name, target] of Object.entries(set.moved ?? {})) {
+    const from = lanes.find(lane => lane.units.includes(name)), to = lanes.find(lane => lane.name === target)
+    if (!to) throw new Error(`moved names ${target}, which is no balanced lane`)
+    if (!from || from === to) continue
+    from.units = from.units.filter(unit => unit !== name)
+    from.load -= set.seconds[name] + overhead
+    to.units.push(name)
+    to.load += set.seconds[name] + overhead
+  }
   for (const lane of lanes) lane.units.sort(byName)
   return lanes
 }

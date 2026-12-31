@@ -330,6 +330,10 @@ assert_contains "$out" "validate=0 (success)" "and the release passes on its own
 answer POST "actions/runs/890/cancel" 1 "!HTTP 500"
 out="$(spare)"
 assert_contains "$out" "validate=0 (success)" "a cancel GitHub refuses stops nothing"
+answer POST "actions/runs/890/cancel" 1 '{}'
+before="$(spared)"
+out="$(SHIP_SPARE_WAIT_SECONDS=0 SHIP_CANCEL_TOKEN=owner GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature" "$(printf 'b%.0s' {1..40})" codex/topic)"
+assert_eq "$((before + 1))" "$(spared)" "after a merge with main the branch's Validate of the merged commit ends as well"
 
 # --- a release that is red early ---------------------------------------------------------------------------------------------
 # The ship's own Validate run is not waited for to its end once a job failed that makes it red. A commit that holds the real ci.yml:

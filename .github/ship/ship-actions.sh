@@ -156,7 +156,11 @@ validate_release() {
     return 1
   fi
   say "validate: every check on $ref"
-  [[ -z "${2:-}" ]] || spare_branch_run "$2" "${3:-}"
+  if [[ -n "${2:-}" ]]; then
+    spare_branch_run "$2" "${3:-}"
+    # A merge with a moved main went to the branch a moment ago and started a Validate of its own there.
+    [[ "$sha" == "$2" ]] || { sleep "${SHIP_SPARE_WAIT_SECONDS:-10}"; spare_branch_run "$sha" "${3:-}"; }
+  fi
   validate "$sha" "$ref" early
 }
 
