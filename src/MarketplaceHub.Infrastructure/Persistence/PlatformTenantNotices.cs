@@ -37,7 +37,7 @@ public static class PlatformTenantNotices
             };
         // The two lists open on what the line counts: the refusals that stand, the invoices that wait to be looked at.
         const string problems = "/jobs?sekme=sorunlar";
-        string sends = $"/jobs?sekme=loglar&kayit=gonderimler&ret={platformCode}", invoices = $"/invoices?tab=REVIEW&platforms={platformCode}";
+        string sends = $"/jobs?sekme=loglar&kayit=gonderimler&ret={kind}&magaza={connectionId:D}", invoices = $"/invoices?tab=REVIEW&platforms={platformCode}";
         return kind switch
         {
             PlatformProblemKinds.KeyRejected => new($"{store} Anahtarı Yenilenmeli",

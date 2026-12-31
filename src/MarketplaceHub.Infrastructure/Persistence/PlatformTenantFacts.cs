@@ -135,12 +135,15 @@ internal sealed class PlatformTenantFacts
             .ToDictionary(row => (row.ConnectionId!.Value, row.JobType), row => row.At!.Value);
     }
 
-    // The refused lines the window counts, by their ids: the send log lists the same ones.
-    internal static async Task<Guid[]> StandingRefusalsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    // What one line of the window counts, by the ids of the send log's lines: the newest refusal of each size. kind: PlatformProblemKinds.StockRejected or
+    // PriceRejected for that value alone, anything else for both.
+    internal static async Task<Guid[]> StandingRefusalsAsync(AppDbContext db, Guid tenantId, string kind, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var stores = (await db.PlatformConnections.AsNoTracking().Where(row => row.TenantId == tenantId).Select(row => new { row.Id, row.PlatformCode, row.Status }).ToListAsync(cancellationToken))
             .Where(row => OrderReadStallPolicy.MarketplacePlatforms.Contains(row.PlatformCode) && ConnectionStatus.IsOperational(row.Status)).Select(row => row.Id).ToArray();
-        return [.. (await RejectionsAsync(db, tenantId, stores, now, cancellationToken)).Rows.Select(row => row.Id).Distinct()];
+        return [.. (await RejectionsAsync(db, tenantId, stores, now, cancellationToken)).Rows
+            .Where(row => kind switch { PlatformProblemKinds.StockRejected => row.Stock, PlatformProblemKinds.PriceRejected => row.Price, _ => true })
+            .GroupBy(row => (row.ConnectionId, row.VariantId)).Select(size => size.OrderByDescending(row => row.At).ThenByDescending(row => row.Id).First().Id)];
     }
 
     // The sizes of PriceStockRefusals, less the lines of a send the workspace marked as seen in İşlem Takibi (the mark that takes the send itself off its

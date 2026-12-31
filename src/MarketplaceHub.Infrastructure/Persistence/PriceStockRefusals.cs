@@ -35,7 +35,8 @@ internal static class PriceStockRefusals
     }
 
     // Less the lines that say nothing of today: the panel sends that listing nothing any more (its offer is off, the link was cut or lost, or the marketplace
-    // keeps it closed: ListingSendHold, as every send asks), or it wants the very value the marketplace is known to hold, so nothing is left to send.
+    // archived or barred it: ListingSendHold, as every send asks), or it wants the very value the marketplace is known to hold, so nothing is left to send. A
+    // read since that saw another value there says it does not hold it.
     internal static async Task<IReadOnlyList<PlatformTenantFacts.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PlatformTenantFacts.RejectionRow> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0) return rows;
@@ -55,8 +56,10 @@ internal static class PriceStockRefusals
             if (!states.TryGetValue(key, out var state) || state.UpdatedAt < row.At) return true;
             return row.Stock
                 ? state.StockInFlightJobId is not null || state.StockDesired is null || state.StockDesired != state.StockConfirmed || !OfferConfirmedStates.Trusted(state.StockConfirmedState)
+                    || !(state.ObservedAt <= state.StockConfirmedAt) && state.ObservedStock is { } stock && stock != state.StockDesired
                 : state.PriceInFlightJobId is not null || state.PriceDesiredSale is null || state.PriceDesiredSale != state.PriceConfirmedSale || state.PriceDesiredList != state.PriceConfirmedList
-                    || !OfferConfirmedStates.Trusted(state.PriceConfirmedState);
+                    || !OfferConfirmedStates.Trusted(state.PriceConfirmedState)
+                    || !(state.ObservedAt <= state.PriceConfirmedAt) && (state.ObservedSale is { } sale && sale != state.PriceDesiredSale || state.ObservedList is { } list && list != state.PriceDesiredList);
         }
         return [.. rows.Where(Stands)];
     }

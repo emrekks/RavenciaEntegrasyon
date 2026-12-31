@@ -102,7 +102,7 @@ export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URL
   const params = new URLSearchParams(current)
   if (tab === 'jobs') params.delete(logsTabParam)
   else params.set(logsTabParam, mainTabSlugs[tab])
-  if (tab !== 'logs') { params.delete(logViewParam); params.delete(standingParam) }
+  if (tab !== 'logs') { params.delete(logViewParam); dropStanding(params) }
   return params
 }
 
@@ -110,8 +110,8 @@ export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URL
 // Gönderimleri (the price/stock send log, ?kayit=gonderimler).
 const logViewParam = 'kayit'
 const sendsLogSlug = 'gonderimler'
-// ?ret=TRENDYOL: the send log holds only that marketplace's refusals that still stand, the ones the owner's problems count.
-const standingParam = 'ret'
+// ?ret=STOCK_REJECTED&magaza=<connection>: the send log holds only the refusals one problem line counts, those of that store that still stand.
+const standingParam = 'ret', standingStoreParam = 'magaza'
 export type JobsLogView = 'activity' | 'sends'
 
 export function jobsLogView(params: URLSearchParams): JobsLogView {
@@ -121,15 +121,20 @@ export function jobsLogView(params: URLSearchParams): JobsLogView {
 export function withJobsLogView(current: URLSearchParams, view: JobsLogView): URLSearchParams {
   const params = new URLSearchParams(current)
   if (view === 'sends') params.set(logViewParam, sendsLogSlug)
-  else { params.delete(logViewParam); params.delete(standingParam) }
+  else { params.delete(logViewParam); dropStanding(params) }
   return params
 }
 
-/** The marketplace whose standing refusals the send log shows; '' for the whole log. */
-export const standingRefusals = (params: URLSearchParams) => params.get(standingParam)?.trim().toUpperCase().slice(0, 40) ?? ''
+const dropStanding = (params: URLSearchParams) => { params.delete(standingParam); params.delete(standingStoreParam) }
+
+/** Which refusals the send log shows, a problem's kind and its store; null for the whole log. */
+export function standingRefusals(params: URLSearchParams): { kind: string; connectionId: string } | null {
+  const kind = params.get(standingParam) ?? '', connectionId = params.get(standingStoreParam) ?? ''
+  return ['PRICE_REJECTED', 'STOCK_REJECTED', 'PRICE_STOCK_REJECTED'].includes(kind) && /^[0-9a-f-]{36}$/i.test(connectionId) ? { kind, connectionId } : null
+}
 
 export function withoutStandingRefusals(current: URLSearchParams): URLSearchParams {
   const params = new URLSearchParams(current)
-  params.delete(standingParam)
+  dropStanding(params)
   return params
 }

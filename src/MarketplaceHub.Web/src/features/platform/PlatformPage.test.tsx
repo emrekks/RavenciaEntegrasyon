@@ -305,13 +305,13 @@ it('offers neither closing nor a password reset for the workspace of the adminis
 })
 
 it('says of his own workspace that he solves it and opens the page of his own panel', async () => {
-  server.ownProblems = [problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, href: '/jobs?sekme=loglar&kayit=gonderimler&ret=HEPSIBURADA' }), problem('INVOICE_PROBLEM', 'FIRM', { ...n11, count: 2, code: 'INVOICES_TO_CORRECT', href: '/invoices?tab=REVIEW&platforms=N11' })]
+  server.ownProblems = [problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, href: '/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza=c2' }), problem('INVOICE_PROBLEM', 'FIRM', { ...n11, count: 2, code: 'INVOICES_TO_CORRECT', href: '/invoices?tab=REVIEW&platforms=N11' })]
   await manage(open(), 'Biz')
   const detail = await waitFor(() => document.querySelector('.tw-detail'))
   expect(document.querySelector('.tw-head')?.textContent).toContain('Sen çözersin.')
   expect([...document.querySelectorAll('.tw-pick .pt-sub')].map(item => item.textContent)).toEqual(['Sen Çözersin', 'Sen Çözersin'])
   expect(detail.textContent).toContain('Loglar sekmesi, Pazaryeri Gönderimleri')
-  expect(detail.querySelector('a')?.getAttribute('href')).toBe('/jobs?sekme=loglar&kayit=gonderimler&ret=HEPSIBURADA')
+  expect(detail.querySelector('a')?.getAttribute('href')).toBe('/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza=c2')
   click(document.querySelectorAll<HTMLElement>('.tw-pick')[1])
   expect(document.querySelector('.tw-detail a')?.getAttribute('href')).toBe('/invoices?tab=REVIEW&platforms=N11')
   expect(document.querySelector('.tw-detail')?.textContent).toContain('2 Fatura Düzeltme Bekliyor')

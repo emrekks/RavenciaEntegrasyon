@@ -9284,7 +9284,7 @@ export interface ApiOperations {
       results?: string
       triggers?: string
       order?: string
-      standing?: boolean
+      standing?: string
     }
     headers: Record<string, never>
     body: never
@@ -9310,7 +9310,7 @@ export interface ApiOperations {
       dateTo?: string
       search?: string
       triggers?: string
-      standing?: boolean
+      standing?: string
     }
     headers: Record<string, never>
     body: never

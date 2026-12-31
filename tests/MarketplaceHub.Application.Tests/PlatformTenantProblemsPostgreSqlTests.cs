@@ -93,7 +93,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
                 Sent(db, firm, Variant(db, firm.Tenant, $"H{firm.Store:N}"[..12]), DateTimeOffset.UtcNow.AddHours(-3), PriceStockSendResults.Rejected, price: (100, 90));
             });
         var mine = Assert.Single((await JudgeAsync(own)).Problems, line => line.ConnectionId == store.Id);
-        Assert.Equal((PlatformProblemKinds.PriceRejected, "/jobs?sekme=loglar&kayit=gonderimler&ret=N11", null), (mine.Kind, mine.Href, mine.Notice));
+        Assert.Equal((PlatformProblemKinds.PriceRejected, $"/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza={store.Id:D}", null), (mine.Kind, mine.Href, mine.Notice));
         var theirs = Assert.Single((await JudgeAsync(other)).Problems);
         Assert.Null(theirs.Href);
         Assert.NotNull(theirs.Notice);
@@ -247,7 +247,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             foreach (var person in new[] { firm.Owner, administrator })
             {
                 var told = Assert.Single(await BellAsync(firm.Tenant, person));
-                Assert.Equal((Text(preview, "title"), Text(preview, "message"), "/jobs?sekme=loglar&kayit=gonderimler&ret=TRENDYOL", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
+                Assert.Equal((Text(preview, "title"), Text(preview, "message"), $"/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza={firm.Store:D}", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
                 Assert.True(PanelNotificationPolicy.IsServerKey(told.ClientKey));
             }
             Assert.Empty(await BellAsync(firm.Tenant, viewer));

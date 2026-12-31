@@ -21786,7 +21786,7 @@
             "name": "standing",
             "in": "query",
             "schema": {
-              "type": "boolean"
+              "type": "string"
             }
           }
         ],
@@ -21902,7 +21902,7 @@
             "name": "standing",
             "in": "query",
             "schema": {
-              "type": "boolean"
+              "type": "string"
             }
           }
         ],

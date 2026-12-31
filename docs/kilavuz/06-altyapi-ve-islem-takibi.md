@@ -683,7 +683,7 @@ _Son doğrulama: 9 Aralık 2026._
     `JobOperationsService.cs` › `FilteredJobs`), seçim adreste `?gorulen=gizle` olarak kalır; varsayılan kapalıdır, her şey listelenir.
     Hata sayısı değişmez, sayfa altındaki toplam görülenleri saymaz. Model satırı, görülmemiş bir işi oldukça bütün kartlarıyla kalır.
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
-  gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`). Adreste `ret=TRENDYOL` varsa kayıt yalnız o pazaryerinin hâlâ geçerli retlerini gösterir
+  gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`). Sorun satırındaki **Aç** (adreste `ret` ve `magaza`) kaydın yalnız o mağazanın hâlâ geçerli retlerini, beden başına bir satır gösterir
   (`PriceStockRefusals.cs` › `StandingAsync`); **Tümünü Göster** bütün kaydı açar.
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
 - **Pazaryeri Karşılaştırması**'nın Farklı Alanlar sütunu fiyat, adet, KDV ve desiyi sayı biçiminde, barkod, stok kodu ve adı yazıldığı gibi

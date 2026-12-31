@@ -75,9 +75,10 @@ describe('job direction in the address', () => {
 })
 
 // ?ret=: the send log holding only the refusals a problem line counts; it goes with the view.
-it('keeps the standing refusals of a marketplace only while its send log is open', () => {
-  const opened = new URLSearchParams('sekme=loglar&kayit=gonderimler&ret=trendyol')
-  expect([jobsLogView(opened), standingRefusals(opened)]).toEqual(['sends', 'TRENDYOL'])
+it('keeps the refusals of a problem line only while its send log is open', () => {
+  const store = '0192f0aa-1111-7000-8000-000000000001', opened = new URLSearchParams(`sekme=loglar&kayit=gonderimler&ret=STOCK_REJECTED&magaza=${store}`)
+  expect([jobsLogView(opened), standingRefusals(opened)]).toEqual(['sends', { kind: 'STOCK_REJECTED', connectionId: store }])
+  expect(standingRefusals(new URLSearchParams('ret=STOCK_REJECTED'))).toBeNull()
   expect(withoutStandingRefusals(opened).toString()).toBe('sekme=loglar&kayit=gonderimler')
   expect(withJobsLogView(opened, 'activity').toString()).toBe('sekme=loglar')
   expect(withJobsMainTab(opened, 'jobs').toString()).toBe('')

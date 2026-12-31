@@ -41,7 +41,7 @@ export function OperationLogs({ platformOptions, onOpenJob }: { platformOptions:
       </button>)}
     </div>
     <TabSlidePanel active={view} order={viewOrder} className="rv-tab-slide-grid" role="tabpanel">{view === 'sends'
-      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}><PriceStockSendLog key={`sends${standing}`} kept={standing ? undefined : keptSends} standing={standing} onShowAll={() => setSearchParams(withoutStandingRefusals, { replace: true })} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
+      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}><PriceStockSendLog key={`sends${standing?.kind}${standing?.connectionId}`} kept={standing ? undefined : keptSends} standing={standing} onShowAll={() => setSearchParams(withoutStandingRefusals, { replace: true })} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
       : <ProductActivityLog key="activity" kept={keptActivity} platformOptions={platformOptions} />}</TabSlidePanel>
   </>
 }

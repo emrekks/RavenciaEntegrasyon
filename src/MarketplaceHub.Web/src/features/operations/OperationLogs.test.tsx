@@ -16,13 +16,13 @@ const says = (text: string) => waitFor(() => document.body.textContent?.includes
 
 // The lines a problem of the owner's counts, opened from Admin Paneli or Sorunlar; Tümünü Göster leads to the whole log.
 it('shows only the refusals that still stand when a problem line opened the log, and all of it on request', async () => {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/jobs?sekme=loglar&kayit=gonderimler&ret=TRENDYOL']}><OperationLogs platformOptions={['TRENDYOL']} onOpenJob={() => {}} /></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza=0192f0aa-1111-7000-8000-000000000001']}><OperationLogs platformOptions={['TRENDYOL']} onOpenJob={() => {}} /></MemoryRouter></QueryClientProvider>)
   await says('Geçerli Ret Kalmadı')
-  expect(document.body.textContent).toContain('Yalnız hâlâ geçerli retler gösteriliyor.')
+  expect(document.body.textContent).toContain('Yalnız hâlâ geçerli retler gösteriliyor')
   expect(read.length).toBeGreaterThan(1)
-  expect(read.every(path => path.includes('platforms=TRENDYOL') && path.includes('standing=true'))).toBe(true)
+  expect(read.every(path => path.includes('standing=PRICE_REJECTED') && path.includes('connectionId=0192f0aa-1111-7000-8000-000000000001'))).toBe(true)
   read.length = 0
   click(button('Tümünü Göster'))
   await says('Henüz Gönderim Yok')
-  expect(read.some(path => path.includes('standing') || path.includes('platforms'))).toBe(false)
+  expect(read.some(path => path.includes('standing') || path.includes('connectionId'))).toBe(false)
 })
