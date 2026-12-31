@@ -13,6 +13,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Bağlantı** | Bir platform + ortam + mağaza kaydı | "entegrasyon" (sayfanın adı), "hesap", tek başına "mağaza" |
 | Pazaryeri | Trendyol, Hepsiburada, N11, Pazarama, PttAVM, Shopify | E-Faturam'a "pazaryeri" demek (o fatura sağlayıcısı) |
 | **Canlı / Test Ortamı** | Gerçek mağaza / pazaryerinin deneme ortamı (Trendyol Stage, Hepsiburada SIT) | "prod", "sandbox" |
+| **API Bilgisi Bekleniyor** / **Deneniyor** / **Henüz Açılmadı** / **Açılıyor** | Yeni ya da anahtarı değişmiş mağaza; panel kendisi dener ve açar | "Test Gerekli", "Doğrulama bekliyor" |
 | **Bağlı ve Aktif** / **Bağlı, Aktifleştirilmedi** / **Pasif** / **Test Edilmedi** | Okur ve yazar / okur ama yazmaz / kapatılmış, hiçbir şey yapmaz / hiç test edilmemiş ya da kimliği değişmiş, okumaz | "Devre Dışı" demek (eski ad kalktı) |
 | **Bağlantıyı Test Et** | Yazmayan okuma denemesi (menü, kart ve sekmede aynı ad) | "Bağlantıyı Kontrol Et", "Test Et" |
 | **Verileri Çek** | Elle ilk çekim planı: referans listeleri + sipariş geçmişi + iadeler (ürün yok) | "ürünleri çek", "senkronize et" |

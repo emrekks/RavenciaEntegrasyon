@@ -800,6 +800,9 @@ _Son doğrulama: 9 Aralık 2026._
   sayıda zaten yoktur; durumu ne olursa olsun, hangi mağazadan gelirse gelsin (`InventoryImportPolicies.cs` ›
   `OpeningStockOrderPolicy`). Sonradan iptal edilirse adedi stoğa döner. Stoğu 0 açılan kart için
   (pazaryeri 0 dediyse ya da o mağazanın sayısı yalnız izleniyorsa) aynı anı görünmeyen bir kayıt tutar (`IMPORT_OPENING_EMPTY`). İlk stoğu panelde elle yazılan kartta kural değişmez.
+- **Yeni bağlanan mağazanın eski siparişi stoktan düşmez**: 31 Aralık 2026'dan sonra bağlanan mağazada, mağaza bağlanmadan önce verilmiş ve panel ilk okuduğunda
+  çoktan kargolanmış, teslim edilmiş, iade ya da iptal edilmiş sipariş hiç düşmez; o adetler paneldeki sayıda zaten yoktur. Hâlâ gönderilmeyi bekleyen sipariş düşer
+  (`ConnectionOpeningContracts.cs` › `NewStoreOrderPolicy`).
 - Stoğun karşılayamadığı adet **eksik adet** (`ORDER_STOCK_SHORTFALL`) olarak kaydedilir; yalnız bilgi amaçlıdır ve
   **sonradan da düşülmez**. İptalde önce eksik adet geri alınır, sonra düşülmüş adetler stoğa döner.
 - `STOCK_ORDER_CONSUMPTION_BLOCKED` sorunu satır stoktan tam düşülemediğinde açılır: "Sipariş stoğu kısmen düşürüldü: … N

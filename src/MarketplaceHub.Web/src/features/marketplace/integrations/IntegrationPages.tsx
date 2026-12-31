@@ -4,8 +4,8 @@ import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useLayoutEffect, u
 import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownPlatformName, connectionTitle, isMarketplaceCode, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiRequestError, hubApi, hubPoll } from '../../../shared/api'
-import { automaticWritesBaselineMessage, closedPriceStockFlow, connectionActiveFeedback, disconnectDialogDescription, cadenceShortText, connectionEnvironmentLabel, connectionTestFeedback, credentialRequestBody, credentialSaveFailureTitle, credentialSaveFeedback, credentialSavedUnverifiedCode, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
+import { hubApi, hubPoll } from '../../../shared/api'
+import { automaticWritesBaselineMessage, closedPriceStockFlow, connectionActiveFeedback, disconnectDialogDescription, cadenceShortText, connectionEnvironmentLabel, connectionTestFeedback, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
 import { Busy, ErrorBox, Tabs, TitleHint, UiIcon, useConfirmDialog, DialogSurface, FieldLabel, useBackTarget, useDockHost } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { ReauthInputs, reauthBody, reauthReady, useSecondFactorEnabled } from '../../../shared/reauth'
@@ -40,6 +40,7 @@ import { Badge, Connection, DateText, Empty, IntegrationFeedback, MappingStateGl
 import { ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
 import { connectionCreatedFeedback, connectionStateLabel, firstSendLabel, waitingWriteState } from './connection-opening'
 import { FirstSendPanel } from './FirstSendPanel'
+import { useCredentialSave } from './use-credential-save'
 import { ConnectionReadProbeButton } from './connection-read-probe'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { viewportBottomEdge } from '../../../shared/viewport-clamp'
@@ -174,7 +175,7 @@ function ReferenceConnectionCard({ item, onSaved, onFeedback: emitFeedback }: { 
     updateMenuPlacement(event.currentTarget)
     setMenuOpen(true)
   }
-  const privateDataHidden = hidden || !connected
+  const privateDataHidden = hidden || !connected && !item.opensItself
   // The card also warns when a flow is late past its window or partly failing (the same reading as Akış Sağlığı).
   const flowPolicies = useQuery({ queryKey: queryKeys.syncPolicies(item.id), queryFn: ({ signal }) => hubPoll<SyncPolicy[]>(`/connections/${item.id}/sync-policies`, { signal }), enabled: connected && !hidden && supportsSyncPolicyManagement(item.platformCode), staleTime: 60_000, refetchInterval: 300_000, refetchIntervalInBackground: false })
   // The stock and price control counts as on the connection's Genel Bakış (same query, shared cache).
@@ -305,37 +306,8 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
    })
    const saveFlowGroup = useMutation({ mutationFn: saveFlowGroupRequest, onSuccess: async notice => { setFeedback(notice); await refreshFlows() } })
    const saveExternalWriteGroup = useMutation({ mutationFn: (request: { policies: SyncPolicy[]; enabled: boolean }) => saveExternalWriteGroupRequest(id, request.policies, request.enabled), onSuccess: async (_, request) => { setFeedback({ kind: 'success', message: `${connection.data?.displayName ?? 'Entegrasyon'} için dış yazma grubu ${request.enabled ? 'açıldı' : 'kapatıldı'}.`, details: [{ label: 'Entegrasyon', value: `${connection.data?.platformCode ?? ''}, ${connection.data?.displayName ?? id}` }, { label: 'Grup', value: request.policies.map(policy => policy.resourceType).join(', ') }], target: { href: `/integrations/${id}`, label: 'Entegrasyona Git' } }); await refreshFlows() }, onError: async reason => { setFeedback(failureNotice(reason, 'Dış yazma grubu güncellenemedi.')); await refreshFlows() } })
-  // Saving credentials has its own pending state (the test and other actions keep theirs). The save bumps the
-  // connection's version, so both the card list and this connection are re-read; otherwise the next change on the card
-  // would send the old version and get 412 (W10). The secret fields are cleared once the server took them.
-  // The server checks the new keys with the connection test in the same request: an active store stays active, a new one is
-  // opened (owner, 31 Dec 2026), so no Test Et or Aktifleştir step after it. Keys the marketplace refused or could not check are not
-  // saved over working ones; the marketplace's answer is shown. When nothing worked before they are kept, not active.
-  const reloadConnection = () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.connection(id) }), client.invalidateQueries({ queryKey: queryKeys.connections() }), client.invalidateQueries({ queryKey: queryKeys.capabilities(id) }), client.invalidateQueries({ queryKey: queryKeys.writePermission(id) })])
-  // The boxes the refused save points at, over those of the connection's last test (ConnectionView.check).
-  const [refusedFields, setRefusedFields] = useState<string[] | null>(null)
-  const saveCredential = useMutation({
-    mutationFn: (request: { form: HTMLFormElement; platformCode: string; version: number; opensItself: boolean }) => hubApi<ApiAnswer<'putConnectionsByIdCredential'>>(`/connections/${id}/credential`, { method: 'PUT', headers: { 'Idempotency-Key': newIdempotencyKey(), 'If-Match': `"v${request.version}"` }, body: JSON.stringify(credentialRequestBody(request.platformCode, new FormData(request.form))) }),
-    onSuccess: async (saved, request) => {
-      request.form.reset()
-      setRefusedFields(null)
-      setFeedback(request.opensItself && saved.status === 'ACTIVE' ? connectionCreatedFeedback(platformDisplayName(request.platformCode), { ...saved, check: { passed: true, fields: [], retriesItself: false } }) : credentialSaveFeedback(notificationPlatformName(request.platformCode) ?? 'Pazaryeri', saved?.status, saved?.opensItself))
-      await reloadConnection()
-    },
-    onError: async (reason, request) => {
-      const failure = notificationError(reason, 'Kimlik bilgisi kaydedilemedi.')
-      setRefusedFields(reason instanceof ApiRequestError && reason.fieldErrors ? Object.keys(reason.fieldErrors) : null)
-      if (failure.code === credentialSavedUnverifiedCode) request.form.reset()
-      const notice = failureNotice(reason, 'Kimlik bilgisi kaydedilemedi.')
-      setFeedback({ ...notice, title: credentialSaveFailureTitle(failure.code) ?? notice.title })
-      if (failure.code === credentialSavedUnverifiedCode) await reloadConnection()
-    }
-  })
-  function credential(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!connection.data || saveCredential.isPending) return
-    saveCredential.mutate({ form: event.currentTarget, platformCode: connection.data.platformCode, version: connection.data.version, opensItself: connection.data.opensItself })
-  }
+  const reloadConnection = () => Promise.all([queryKeys.connection(id), queryKeys.connections(), queryKeys.capabilities(id), queryKeys.writePermission(id)].map(queryKey => client.invalidateQueries({ queryKey })))
+  const { saveCredential, refusedFields, submitCredential: credential } = useCredentialSave(id, connection.data, reloadConnection, setFeedback)
   const rootClass = inline ? 'integration-inline-workspace' : 'content f3'
   // Both start from the connection when it is already read, and take it before paint when it arrives (no empty name or
   // "Kapalı" switch shown first).

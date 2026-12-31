@@ -20,7 +20,7 @@ kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Work
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
-alarmı, dış etki süpürmesi, iş hata alarmı, telefon bildirimleri, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, açılış
+alarmı, dış etki süpürmesi, iş hata alarmı, telefon bildirimleri, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, yeni mağazaların açılması ve ilk gönderimi, açılış
 toparlaması) yalnız bir worker çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`,
 `LockKey`) tutan lider. Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
 bekçisi her worker'da kalır; zamanlayıcısı kapalı bir worker, `Worker:EnableScheduler=false`, kiraları eskisi gibi kendisi toplar) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep

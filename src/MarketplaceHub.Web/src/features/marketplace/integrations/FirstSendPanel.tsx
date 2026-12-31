@@ -62,7 +62,7 @@ export function FirstSendPanel({ item, storeTo, onFeedback, onSwitchOff, switchi
   const busy = start.isPending || switchingOff
   return <section className="panel" aria-label="İlk fiyat ve stok gönderimi">
     <h2>İlk Fiyat ve Stok Gönderimi</h2>
-    {state === 'ORDERS' && <p>Mağazanın siparişleri ilk kez okunuyor. Sipariş ve ürün okuması bitmeden {storeTo} fiyat ve stok gitmez.</p>}
+    {state === 'ORDERS' && <p>{item.opensItself ? 'Mağaza açılınca siparişleri okunmaya başlar.' : 'Mağazanın siparişleri ilk kez okunuyor.'} Sipariş ve ürün okuması bitmeden {storeTo} fiyat ve stok gitmez.</p>}
     {state === 'PRODUCTS' && <p>Siparişler okundu, sıra ürünlerde. <Link to="/products">Ürünler</Link> sayfasından mağazanın ürünlerini çekip eşleyin; ne değişeceği burada görünür. O zamana kadar {storeTo} fiyat ve stok gitmez.</p>}
     {ready && <p>İlk okuma bitti. {item.firstSendAt ? `Gönderim saat ${firstSendTime(item.firstSendAt)} kendiliğinden başlar.` : 'Gönderim kendiliğinden başlar.'} Eşleşen üründe paneldeki fiyat ve stok gider; istemiyorsanız kapatın.</p>}
     {ready && preview.isError && <ErrorBox error={preview.error} onRetry={() => void preview.refetch()} />}

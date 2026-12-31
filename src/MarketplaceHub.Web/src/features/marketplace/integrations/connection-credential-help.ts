@@ -4,9 +4,10 @@ import { connectionScreenFacts } from './connection-screen-facts'
 // The panel's integrator user at Hepsiburada, the same for every store; the server writes it (IntegratorIdentity.HepsiburadaUsername).
 export const hepsiburadaIntegratorUsername = 'ravencia_dev'
 /** What follows Bağlantıyı Oluştur, in its order: two programs that write to one store overwrite each other. */
-export const connectionOrderHelp = 'Bağlantıyı oluşturduktan sonra sırasıyla: bağlantı testini yapın, siparişlerin gelmesini bekleyin, ürünleri çekin '
-  + '(kendiliğinden başlamaz), sayıları pazaryerinin paneliyle karşılaştırın. Aynı mağazaya yazan eski bir program varsa onu kapatın, '
-  + 'Dış Yazma’yı en son açın. Yeni bağlantıda dış yazma ve fatura oluşturma kapalı başlar.'
+export const connectionOrderHelp = 'Kaydettiğinizde panel bilgileri dener ve mağazayı kendisi açar; siparişler hemen okunmaya başlar. Ürünleri siz çekersiniz '
+  + '(Ürünler → Platformdan Ürün Aktar). Dış yazma ve otomatik fiyat-stok gönderimi açık gelir; ilk gönderim siparişlerin ve ürünlerin okunması '
+  + 'bitince başlar, nelerin değişeceğini önce görür, isterseniz kapatırsınız. Aynı mağazaya yazan eski bir program varsa o zamana kadar onu kapatın. '
+  + 'Fatura oluşturma kapalı başlar.'
 const integratorDelayHelp = ' Entegratörü yeni eklediyseniz yetkinin işlemesi 2 saat kadar sürebilir; panel kendisi yeniden dener.'
 export function credentialLabel(item: Connection) { return item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_CONFIGURATION_UNAVAILABLE' ? 'Yenileme gerekli' : item.hasCredential ? 'Şifreli kayıtlı' : 'Bekleniyor' }
 function hepsiburadaCredentialHelp(item: Connection) {
