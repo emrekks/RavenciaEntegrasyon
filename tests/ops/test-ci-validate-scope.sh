@@ -99,6 +99,7 @@ expect_keys true false deploy/compose/compose.production.yaml
 expect_keys true false deploy/backup/restore-drill.sh
 expect_keys true false deploy/scripts/initialize-deployment.sh
 expect_keys true false deploy/scripts/install-readonly-db-role.sh
+expect_keys true false .github/live-checks/low-stock.sql
 expect_keys false true "$web"
 expect_keys true false "$cs"
 expect_keys false false docs/ISLEYIS-KILAVUZU.md
@@ -108,6 +109,8 @@ expect_keys false false deploy/scripts/lib.sh
 deploy_readers="$(cd "$repository_root" && grep -rlE '"deploy[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
 assert_eq "BackupChainEndToEndTests.cs FileBackedSecretsTests.cs GuideBehaviourTests.cs HistoryRetentionPostgreSqlTests.cs ProductionLogLevelsShadowArchitectureTests.cs QueuePhase4ResilienceTests.cs ReadOnlyRoleSecretColumnsTests.cs RunbookReferenceTests.cs TenantTablesFilePostgreSqlTests.cs " \
   "$deploy_readers" "the C# tests that read deploy/ are the known ones"
+query_readers="$(cd "$repository_root" && grep -rlE 'live-checks' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
+assert_eq "LowStockListViewsPostgreSqlTests.cs " "$query_readers" "the C# test that reads a live check query is the known one"
 docs_job="$(awk '/^  doc-tests:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/doc-tests/ { exit } inside { print }' "$ci")"
 for class in GuideStructureTests GuideBehaviourTests DocReferenceTests RunbookReferenceTests; do
   assert_contains "$docs_job" "FullyQualifiedName~.$class." "doc-tests runs $class (it reads the whole tree)"

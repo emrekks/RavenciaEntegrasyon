@@ -55,11 +55,15 @@ scope_is web-only "$rev_base" "$caddy_rev" "web, root *.md, docs and edge files 
 api_rev="$(change src/MarketplaceHub.Api/Program.cs 1)"
 scope_is full "$caddy_rev" "$api_rev" "an API change is not web-only"
 scope_is full "$rev_base" "$api_rev" "a range with one API change is not web-only"
+mkdir -p -- "$repo/.github/live-checks"
 change mobile/ios/App.swift x >/dev/null
 ios_rev="$(change .github/workflows/ios.yml x)"
 scope_is web-only "$api_rev" "$ios_rev" "the iOS app and its workflow are web-only"
+change .github/live-checks/open-orders.sql x >/dev/null
+query_rev="$(change .github/workflows/live-check.yml x)"
+scope_is web-only "$ios_rev" "$query_rev" "a live check query and its workflow are web-only: nothing restarts for one"
 ci_rev="$(change .github/workflows/other.yml x)"
-scope_is full "$ios_rev" "$ci_rev" "another workflow is not web-only"
+scope_is full "$query_rev" "$ci_rev" "another workflow is not web-only"
 script_rev="$(change deploy/scripts/lib.sh '# x')"
 scope_is full "$ci_rev" "$script_rev" "a deploy script change is not web-only"
 nested_md_rev="$(change src/MarketplaceHub.Api/README.md x)"
@@ -87,7 +91,7 @@ assert_eq true "$([[ "$(frontend_inputs_hash "$skills_rev")" != "$(frontend_inpu
 for input in "${backend_input_paths[@]}"; do
   assert_eq true "$(backend_input_file "$input" && echo true || echo false)" "$input is a backend input"
   case "$input" in
-    src/MarketplaceHub.Web|src/MarketplaceHub.Web/*|deploy/caddy|deploy/caddy/*|.claude|.claude/*|docs|docs/*|mobile|mobile/*|.github/workflows/ios.yml) fail "$input is also a web-only path" ;;
+    src/MarketplaceHub.Web|src/MarketplaceHub.Web/*|deploy/caddy|deploy/caddy/*|.claude|.claude/*|docs|docs/*|mobile|mobile/*|.github/workflows/ios.yml|.github/live-checks|.github/live-checks/*|.github/workflows/live-check.yml) fail "$input is also a web-only path" ;;
     */*) ;;
     *.md) fail "$input is also a web-only path" ;;
   esac
