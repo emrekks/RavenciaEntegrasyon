@@ -25,6 +25,7 @@ export function OperationLogs({ platformOptions, onOpenJob }: { platformOptions:
   // The filters of each view survive a switch to the other one.
   const keptActivity = useRef<KeptActivityView | null>(null)
   const keptSends = useRef<KeptSendLogView | null>(null)
+  const showAll = () => setSearchParams(withoutStandingRefusals, { replace: true })
   const select = (next: JobsLogView) => setSearchParams(current => withJobsLogView(current, next), { replace: true })
   return <>
     <div className="jobs-category-segment pal-view-segment" role="tablist" aria-label="Log görünümü">
@@ -41,7 +42,8 @@ export function OperationLogs({ platformOptions, onOpenJob }: { platformOptions:
       </button>)}
     </div>
     <TabSlidePanel active={view} order={viewOrder} className="rv-tab-slide-grid" role="tabpanel">{view === 'sends'
-      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}><PriceStockSendLog key={`sends${standing?.kind}${standing?.connectionId}`} kept={standing ? undefined : keptSends} standing={standing} onShowAll={() => setSearchParams(withoutStandingRefusals, { replace: true })} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
+      ? <Suspense fallback={<Busy text="Gönderim kayıtları yükleniyor…" />}>
+        <PriceStockSendLog key={`sends${standing?.kind}${standing?.connectionId}`} kept={standing ? undefined : keptSends} standing={standing} onShowAll={showAll} platformOptions={platformOptions} onOpenJob={onOpenJob} /></Suspense>
       : <ProductActivityLog key="activity" kept={keptActivity} platformOptions={platformOptions} />}</TabSlidePanel>
   </>
 }

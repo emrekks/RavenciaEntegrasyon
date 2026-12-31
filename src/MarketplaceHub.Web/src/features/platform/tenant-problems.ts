@@ -116,7 +116,8 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
     case 'STOCK_DIFFERENCE': return { title: `${n} Bedende Stok Farkı`, why: `${store} mağazasındaki stok paneldekinden farklı.`, todo: 'Farkı mağaza sahibi kendi panelinden gönderir.' }
     case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadı.${why}`, todo: inProblems }
     case 'INVOICE_PROBLEM': return problem.code === 'INVOICES_TO_CORRECT'
-      ? { title: `${n} Fatura Düzeltme Bekliyor`, why: `${store} siparişlerinde ${n} fatura kesildikten sonra sipariş iptal ya da iade edildi.`, todo: 'Mağaza sahibi faturayı iptal eder ya da iade faturası keser, sonra Faturalar’da çözüldü olarak işaretler.' }
+      ? { title: `${n} Fatura Düzeltme Bekliyor`, why: `${store} siparişlerinde ${n} fatura kesildikten sonra sipariş iptal ya da iade edildi.`,
+        todo: 'Mağaza sahibi faturayı iptal eder ya da iade faturası keser, sonra Faturalar’da çözüldü olarak işaretler.' }
       : { title: `${n} Faturada Sorun`, why: `${store} siparişlerinin ${n} faturası kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor.`, todo: 'Mağaza sahibi kendi panelinde Faturalar’dan çözer.' }
     case 'ORDERS_UNREADABLE': return { title: `${n} Sipariş İçeri Alınamadı`, why: `${store} siparişi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan Siparişler’den çözer.' }
     case 'RETURNS_UNREADABLE': return { title: `${n} İade İçeri Alınamadı`, why: `${store} iadesi geldi ama panele alınamadı.`, todo: 'Mağaza sahibi kendi panelinde Okunamayan İadeler’den çözer.' }

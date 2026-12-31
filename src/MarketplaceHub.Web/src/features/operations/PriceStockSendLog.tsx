@@ -195,7 +195,10 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept, standing =
 
   return <div className="psl">
     <SendLogFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} resultCounts={counts.data} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
-    {standing && <p className="psl-standing" role="note"><span>Yalnız hâlâ geçerli retler gösteriliyor, her beden bir satır. Sonradan düzelenler ve arşivdeki ilanlar burada yok.</span><Button variant="secondary" onClick={onShowAll}>Tümünü Göster</Button></p>}
+    {standing && <p className="psl-standing" role="note">
+      <span>Yalnız hâlâ geçerli retler gösteriliyor, her beden bir satır. Sonradan düzelenler ve arşivdeki ilanlar burada yok.</span>
+      <Button variant="secondary" onClick={onShowAll}>Tümünü Göster</Button>
+    </p>}
     <div className="jobs-reference-toolbar psl-toolbar">
       <div className="jobs-reference-status-summary" aria-label="Gönderim sonuç özeti">
         {shownSendLogSummary(summary, filters.results).map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(value => sendLogResultLabel(value)).join(', ')}>
@@ -253,7 +256,9 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept, standing =
               <td className="psl-job"><button type="button" className="psl-job-link" onClick={() => onOpenJob(entry.jobId)} aria-label={`${entry.barcode} gönderiminin işini aç`}>İşi Aç<UiIcon name="arrowRight" size={14} /></button></td>
             </tr>
           })}
-          {rows.length === 0 && <tr><td className="psl-empty" colSpan={8}>{standing && !filterCount ? <EmptyState title="Geçerli Ret Kalmadı">Bu ürünlerin yeni değeri pazaryerine gitti ya da panel ilanına artık gönderim yapmıyor.</EmptyState> : filtered
+          {rows.length === 0 && <tr><td className="psl-empty" colSpan={8}>{standing && !filterCount
+            ? <EmptyState title="Geçerli Ret Kalmadı">Bu ürünlerin yeni değeri pazaryerine gitti ya da panel ilanına artık gönderim yapmıyor.</EmptyState>
+            : filtered
             ? <EmptyState title="Kayıt Bulunamadı">Seçili filtrelerle eşleşen gönderim kaydı bulunamadı.</EmptyState>
             : <EmptyState title="Henüz Gönderim Yok">Pazaryerine fiyat veya stok gönderildiğinde her satır burada görünür; panelden yapılan ve otomatik gönderimler burada listelenir. Otomatik yazmanın her bağlantıda açık olup olmadığını API Sağlık gösterir.</EmptyState>
             }
