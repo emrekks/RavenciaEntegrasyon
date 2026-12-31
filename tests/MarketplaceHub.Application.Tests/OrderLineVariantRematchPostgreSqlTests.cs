@@ -222,6 +222,35 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal(IssueStatus.Resolved, issue.Status);
     }
 
+    // A new store's orders come before its products: until those are read no code can match, and that is no problem to tell. One whose products
+    // stay unread for days, one that is set up and one connected long ago are told as before.
+    [PostgreSqlTheory]
+    [InlineData(FirstSendStates.Orders, 1, 0)]
+    [InlineData(FirstSendStates.Products, 1, 0)]
+    [InlineData(FirstSendStates.Products, 4, 1)]
+    [InlineData(FirstSendStates.Scheduled, 1, 1)]
+    [InlineData(null, 1, 1)]
+    [InlineData(FirstSendStates.Products, null, 1)]
+    public async Task Rematch_RaisesNoNoticeWhileANewStoresProductsAreNotRead(string? firstSend, int? daysConnected, int notices)
+    {
+        var tenant = NewTenant("order-line-rematch-new");
+        var store = NewConnection(tenant, "N11");
+        (store.FirstSendState, store.ConnectedAt) = (firstSend, daysConnected is { } days ? fixture.Now.AddDays(-days) : null);
+        var order = NewOrder(tenant, store, "N-1", "NEW");
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(store);
+            seed.Orders.Add(order);
+            seed.OrderLines.Add(NewLine(tenant, order, "YENI-1", "YENI-1", "{}"));
+            await seed.SaveChangesAsync();
+        }
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(new OrderIngestionService.OrderLineRematchOutcome(1, 0, 1), await Processor(db).RematchUnmatchedOrderLines(tenant.Id, store.Id, CancellationToken.None));
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(notices, await verify.OperationalIssues.CountAsync(x => x.TenantId == tenant.Id));
+    }
+
     // SIPARIS-STOK-2: more unmatched lines than one batch are read in turns after the cursor's last line, so a line
     // beyond the first batch is matched too; the notice of a code no line has any more is resolved only when the whole
     // pass was read, and the notices the pass still saw stay open. Fully cancelled lines do not fill the batch.

@@ -96,8 +96,8 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
     }
 
     // What the Admin Paneli's bell says (AdminNoticePolicy), in the installation's own workspace: the Google Drive copy that stands still (so it
-    // is told while no panel is open), and, once there is another open workspace, no room for a new one, orders that are not read, a package
-    // that is full and an owner's first sign-in. Returns how many notices were written; one that is there already is not written again.
+    // is told while no panel is open), and, once there is another open workspace, no room for a new one, orders that are not read, a new store
+    // that is not set up to its end (NewStoreStalls), a package that is full and an owner's first sign-in. Returns how many notices were written; one that is there already is not written again.
     public async Task<int> TellHostAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -147,6 +147,9 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
                 notices.Add(Notice(host, tenant, InstallationRoomPolicy.FullClientKey(tenant.Id, "STORAGE", limits.StorageGb), PanelNotificationSeverities.Warning, InstallationRoomPolicy.StorageFullTitle,
                     InstallationRoomPolicy.StorageFullMessage(tenant.DisplayName, limits.StorageGb), now));
         }
+        foreach (var stall in await NewStoreStalls.FindAsync(db, tenant.Id, now, cancellationToken))
+            notices.Add(Notice(host, tenant, InstallationRoomPolicy.SetupClientKey(stall.Store.Id, stall.Step, now), PanelNotificationSeverities.Warning, InstallationRoomPolicy.SetupTitle,
+                InstallationRoomPolicy.SetupMessage(tenant.DisplayName, MarketplaceDisplayNames.Of(stall.Store.PlatformCode, stall.Store.PlatformCode), stall.Step, stall.Count), now));
         // The first session of any of its owners in this workspace. The person who manages the installation is no news.
         var owners = db.TenantMemberships.Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active
             && !db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId)).Select(member => member.UserId);

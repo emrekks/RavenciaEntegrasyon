@@ -214,6 +214,9 @@ internal static class PanelPriceOffers
                 opened[row.VariantId].LastStockProjectionVersion = null;
     }
 
+    // Whether a link or an offer was made before that time, by its own id; one with another kind of id is an old one.
+    internal static bool MadeBefore(Guid id, DateTimeOffset at) => id.Version != 7 || LinkedAtMilliseconds(id) < at.ToUnixTimeMilliseconds();
+
     private static long LinkedAtMilliseconds(Guid linkId) => (long)(System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(linkId.ToByteArray(bigEndian: true)) >> 16);
 
     // A variant's panel price as a change left it, and whether it had one saved before (PanelPriceOfferPolicy.FollowsOnPanelChange).

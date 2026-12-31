@@ -128,7 +128,7 @@ public static class MarketplaceStockImportPolicy
     public const string MovementType = "MARKETPLACE_STOCK_IMPORT";
     public const string SourceType = "MARKETPLACE_CATALOG";
 
-    // An import that opens a stock card with 0 (the marketplace's number, or a store whose number is only looked at) writes this
+    // An import that opens a stock card with 0 (the marketplace's number; until 31 Dec 2026 also one that was only looked at) writes this
     // row instead of an opening one: a marker of when the store was read, for OpeningStockOrderPolicy; no movement, so Ürün Hareketleri does not list it.
     public const string EmptyOpeningMovementType = "IMPORT_OPENING_EMPTY";
 

@@ -799,7 +799,8 @@ _Son doğrulama: 9 Aralık 2026._
   Bir istisna vardır: stok kartını ürün çekme açtıysa, pazaryerinin sayısı okunmadan **önce** verilmiş sipariş stoktan düşmez, çünkü o
   sayıda zaten yoktur; durumu ne olursa olsun, hangi mağazadan gelirse gelsin (`InventoryImportPolicies.cs` ›
   `OpeningStockOrderPolicy`). Sonradan iptal edilirse adedi stoğa döner. Stoğu 0 açılan kart için
-  (pazaryeri 0 dediyse ya da o mağazanın sayısı yalnız izleniyorsa) aynı anı görünmeyen bir kayıt tutar (`IMPORT_OPENING_EMPTY`). İlk stoğu panelde elle yazılan kartta kural değişmez.
+  (pazaryeri 0 dediyse) aynı anı görünmeyen bir kayıt tutar (`IMPORT_OPENING_EMPTY`).
+  Ürün çekmenin açtığı stok kartı, ürünü getiren pazaryerinin sayısıyla başlar; hangi pazaryeri olduğu fark etmez. İlk stoğu panelde elle yazılan kartta kural değişmez.
 - **Yeni bağlanan mağazanın eski siparişi stoktan düşmez**: 31 Aralık 2026'dan sonra bağlanan mağazada, mağaza panelde ilk açılmadan önce verilmiş ve panel ilk okuduğunda
   çoktan kargolanmış, teslim edilmiş, iade ya da iptal edilmiş sipariş hiç düşmez; o adetler paneldeki sayıda zaten yoktur. Hâlâ gönderilmeyi bekleyen sipariş düşer
   (`ConnectionOpeningContracts.cs` › `NewStoreOrderPolicy`).
@@ -819,7 +820,8 @@ _Son doğrulama: 9 Aralık 2026._
   Sorunlar'da bir kayıt durur; siparişleri, kodu ve ne yapılacağını yazar (bu kodla varyant oluştur ya da ürünü bir varyanta eşle). Sayılır, Görüldü
   yapılabilir; işaretten sonra aynı kodla yeni bir sipariş gelirse yeniden sayılır. Zil yalnız kayıt açılınca ya da kapandıktan sonra yeniden açılınca
   çalar. Kod eşleşince, satır iptal edilince ya da mağaza silinince kapanır, yaşlandığı için kapanmaz (`UnmatchedOrderLineNotices.cs` › `RecordAsync`;
-  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`).
+  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`). Yeni bağlanan mağazada siparişler ürünlerden önce okunur: ürünler okunana
+  kadar (en çok 3 gün) bu kayıt açılmaz, sonra yalnız gerçekten eşleşmeyenler yazılır (`WaitForProductsAsync`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
 stoğa ekleme; yalnız iz bırakanlar — eksik adet, sipariş baz çizgisi, kargo ilerlemesi, rezervasyon bırakma, iade
