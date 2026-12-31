@@ -1634,7 +1634,7 @@ denetler.
   Günlüğü `journal`'dan okur, yani pencere içindeki eski sürümlerin konteynerleri de sayılır. Her sayaç ve mağaza dizini çakışması
   (`StoreClashes`) için yalnız `none` ya da `seen`, kaç tane olduğu değil; bir de ilk ve son satırın saati (UTC) ve sayılan yolların adı yazılır. Süreç sayaçları kendi açılışından sayar; saatte bir ve
   kapanışta satır yazar, bu yüzden yeni açılmış bir sürümün satırı henüz olmayabilir.
-- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `missing-offers`, `new-store-first-reads`, `new-store-first-sends`, `new-store-match-reasons`, `new-store-product-match`, `new-store-read-progress`, `new-store-waiting-orders`, `new-store-waits`, `open-issues`, `own-refusals`, `own-shop-health`, `panel-use`, `platform-administrators`, `read-paces`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`, `trendyol-order-flow`, `trendyol-order-states`); keyfi SQL çalışmaz, cevaptaki her
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`hepsiburada-update-count`, `jobs-by-status`, `low-stock`, `missing-offers`, `new-store-first-reads`, `new-store-first-sends`, `new-store-match-reasons`, `new-store-order-cargo`, `new-store-product-match`, `new-store-read-progress`, `new-store-send-result`, `new-store-waiting-orders`, `new-store-waits`, `open-issues`, `own-refusals`, `own-shop-health`, `panel-use`, `platform-administrators`, `read-paces`, `shopify-payments`, `store-claims`, `tenant-links`, `tenant-names`, `trendyol-order-flow`, `trendyol-order-states`); keyfi SQL çalışmaz, cevaptaki her
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
@@ -1775,7 +1775,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   testler dört parçadır, iki işte ikişer ikişer koşar: süreyi yöntemlerini sırayla koşan `QueueReplayTests` belirler, yöntemleri parçalara
   dağıtılır; geri kalan bütün testler `unit-4`'tedir. Her iş TRX'ini `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<ilk parça>` adıyla 7 gün saklar ve
   sınıf sürelerini loguna yazar (`ci-lanes seconds …`). Yeniden ölçmek: yeşil koşuların bu artefaktlarını ya da iş loglarını (`.log`) indir,
-  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`; `--write` yalnız şerit eklenip çıkarılınca gerekir. Test adımı 8 dakikayı geçen
+  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`; `--write` yalnız şerit eklenip çıkarılınca gerekir. Yeni ölçüm sınıfların
+  şeridini, yani hangi sınıfların aynı veritabanını paylaştığını değiştirir: başka bir sınıfın satırlarına takılan bir test ilk kez o zaman
+  kırılabilir (`ScheduledJobProducerLatestRowPostgreSqlTests` gibi). Bu yüzden ölçüm kendi başına bir yayın olarak gider ve kırılan test düzeltilir. Test adımı 8 dakikayı geçen
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
   PostgreSQL için yansımayla yöntem yöntem yineler.
