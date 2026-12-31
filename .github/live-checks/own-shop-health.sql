@@ -24,7 +24,8 @@ SELECT
   count(*) FILTER (WHERE kind = 'card_web_color_written_3h') AS card_web_color_written_3h,
   count(*) FILTER (WHERE kind = 'write_switch_changed_3h') AS write_switch_changed_3h,
   count(*) FILTER (WHERE kind = 'web_color_warnings_open') AS web_color_warnings_open,
-  count(*) FILTER (WHERE kind = 'other_web_color_warnings_open') AS other_web_color_warnings_open
+  count(*) FILTER (WHERE kind = 'other_web_color_warnings_open') AS other_web_color_warnings_open,
+  count(*) FILTER (WHERE kind = 'unmatched_listings_open') AS unmatched_listings_open
 FROM (
   SELECT 'stores' AS kind FROM integration.platform_connections c WHERE c."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED'
   UNION ALL
@@ -71,4 +72,6 @@ FROM (
   SELECT 'web_color_warnings_open' AS kind FROM ops.operational_issues o WHERE o."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND o."Status" <> 'Resolved' AND o."Code" LIKE 'PRODUCT_WEBCOLOR_%'
   UNION ALL
   SELECT 'other_web_color_warnings_open' AS kind FROM ops.operational_issues o WHERE o."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND o."Status" <> 'Resolved' AND o."Code" LIKE 'PRODUCT_WEBCOLOR_%'
+  UNION ALL
+  SELECT 'unmatched_listings_open' AS kind FROM ops.operational_issues o WHERE o."TenantId" = (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND o."Status" <> 'Resolved' AND o."Code" = 'PRODUCT_MAPPING_UNMATCHED'
 ) AS seen;

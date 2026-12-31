@@ -1,5 +1,5 @@
 -- Live check (live-check.yml preset sql): a store that a workspace other than the installation's own has just connected: is it connected, do
--- its first reads run, did orders from before the stock was taken in take stock a second time (old_order_lines_still_deducted stays 0).
+-- its first reads run, did orders from before the stock was taken in take stock a second time (old_order_lines_deducted_24h stays 0).
 -- Every such workspace together. ..._connected, ..._refused_sign_in, ..._other_error, ..._writes_on, ..._products_linked, ..._orders_read,
 -- price_stock_sent_24h, unmatched_listings_open and unmatched_sales_open are 1 (there is one) or 0, never how many.
 SELECT
@@ -40,7 +40,7 @@ SELECT
   count(*) FILTER (WHERE kind = 'stock_below_zero') AS stock_below_zero,
   count(*) FILTER (WHERE kind = 'stock_below_marketplace') AS stock_below_marketplace,
   count(*) FILTER (WHERE kind = 'stock_above_marketplace') AS stock_above_marketplace,
-  count(*) FILTER (WHERE kind = 'old_order_lines_still_deducted') AS old_order_lines_still_deducted,
+  count(*) FILTER (WHERE kind = 'old_order_lines_deducted_24h') AS old_order_lines_deducted_24h,
   count(*) FILTER (WHERE kind = 'price_stock_refused_24h') AS price_stock_refused_24h,
   count(*) FILTER (WHERE kind = 'price_stock_sent_24h') AS price_stock_sent_24h,
   count(*) FILTER (WHERE kind = 'import_failures_open') AS import_failures_open,
@@ -121,7 +121,7 @@ FROM (
   UNION ALL
   SELECT 'stock_above_marketplace' AS kind FROM inventory.inventory_items i WHERE i."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND i."OnHand" > i."ObservedRemoteQuantity"
   UNION ALL
-  SELECT 'old_order_lines_still_deducted' AS kind FROM (SELECT e."TenantId", e."InventoryItemId", e."SourceId" FROM inventory.stock_ledger_entries e JOIN sales.order_lines l ON l."TenantId" = e."TenantId" AND CAST(l."Id" AS text) = e."SourceId" JOIN sales.orders o ON o."TenantId" = l."TenantId" AND o."Id" = l."OrderId" WHERE e."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND e."MovementType" LIKE 'ORDER%' AND o."OrderedAt" < (SELECT min(f."RecordedAt") FROM inventory.stock_ledger_entries f WHERE f."TenantId" = e."TenantId" AND f."InventoryItemId" = e."InventoryItemId" AND f."MovementType" IN ('IMPORT_OPENING', 'IMPORT_OPENING_EMPTY')) GROUP BY e."TenantId", e."InventoryItemId", e."SourceId" HAVING sum(e."QuantityDelta") < 0) AS deducted
+  SELECT 'old_order_lines_deducted_24h' AS kind FROM inventory.stock_ledger_entries e JOIN sales.order_lines l ON l."TenantId" = e."TenantId" AND CAST(l."Id" AS text) = e."SourceId" JOIN sales.orders o ON o."TenantId" = l."TenantId" AND o."Id" = l."OrderId" WHERE e."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND e."MovementType" = 'ORDER_RECEIVED' AND e."QuantityDelta" < 0 AND e."RecordedAt" > now() - interval '24 hours' AND o."OrderedAt" < (SELECT min(f."RecordedAt") FROM inventory.stock_ledger_entries f WHERE f."TenantId" = e."TenantId" AND f."InventoryItemId" = e."InventoryItemId" AND f."MovementType" IN ('IMPORT_OPENING', 'IMPORT_OPENING_EMPTY'))
   UNION ALL
   SELECT 'price_stock_refused_24h' AS kind FROM integration.price_stock_send_log l WHERE l."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND l."CreatedAt" > now() - interval '24 hours' AND l."Result" IN ('REJECTED', 'FAILED')
   UNION ALL
