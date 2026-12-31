@@ -95,13 +95,12 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var timing = SchedulerTimingSettings.From(configuration);
         added += await PrepareQueuePassAsync(now, cancellationToken);
         var policies = await SchedulablePoliciesAsync(cancellationToken);
-        var bootstrapConnections = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking()
+        var firstReads = await FirstReads.MoveAheadAsync(db, await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.EnqueueDueAsync").AsNoTracking()
             .Where(x => x.ConnectionId != null
                 && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-            .Select(x => x.ConnectionId!.Value)
-            .Distinct()
-            .ToListAsync(cancellationToken)).ToHashSet();
+            .Select(x => new FirstReads.Open(x.Id, x.TenantId, x.ConnectionId!.Value, x.JobType, x.JobDedupKey, x.Priority))
+            .ToListAsync(cancellationToken), cancellationToken);
         // Decision A: a stock reconcile pass is queued only for a connection whose automatic price/stock writes are open.
         var openPriceStockConnections = new HashSet<Guid>();
         foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
@@ -120,7 +119,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         //      keys it would queue (its decision does not depend on what the other policies queue);
         //   3. in policy order, the lane reservations of this pass and the taken keys decide what is queued.
         // Each policy is still scheduled on its own: one that throws is logged and skipped (ScheduledPolicyIsolation).
-        var (duePolicies, failedPolicies) = await DuePoliciesAsync(policies, bootstrapConnections, openPriceStockConnections, timing, now, cancellationToken);
+        var (duePolicies, failedPolicies) = await DuePoliciesAsync(policies, firstReads, openPriceStockConnections, timing, now, cancellationToken);
         var (plannedPolicies, failedPlans) = await PlannedPoliciesAsync(duePolicies, timing, now, cancellationToken);
         failedPolicies += failedPlans;
         added += await QueuePlannedAsync(plannedPolicies, scheduledPolicyIds, atStartup, timing, now, cancellationToken);
@@ -239,7 +238,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         log.LogError(exception, "Scheduled policy {PolicyId} ({ResourceType}) of connection {ConnectionId} failed; it is skipped this pass and the other connections are scheduled",
         policy.Id, policy.ResourceType, connection.Id);
 
-    private async Task<(List<DuePolicy> Due, int Failed)> DuePoliciesAsync(List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)> policies, HashSet<Guid> bootstrapConnections,
+    private async Task<(List<DuePolicy> Due, int Failed)> DuePoliciesAsync(List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)> policies, ILookup<Guid, string> firstReads,
         HashSet<Guid> openPriceStockConnections, SchedulerTimingSettings timing, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var failedPolicies = 0;
@@ -248,7 +247,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         {
             var (checkedRow, due) = await ScheduledPolicyIsolation.TryAsync(db, () =>
             {
-                if (bootstrapConnections.Contains(row.Connection.Id)) return Task.FromResult<DuePolicy?>(null);
+                if (firstReads[row.Connection.Id].Any(key => FirstReads.Holds(key, row.Policy.ResourceType))) return Task.FromResult<DuePolicy?>(null);
                 if (IsStockReconcilePolicy(row.Policy.ResourceType) && !openPriceStockConnections.Contains(row.Connection.Id)) return Task.FromResult<DuePolicy?>(null);
                 // A test store has no real money movements to read.
                 if (row.Policy.ResourceType == "FINANCE" && !string.Equals(row.Connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase)) return Task.FromResult<DuePolicy?>(null);
