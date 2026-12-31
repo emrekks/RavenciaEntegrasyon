@@ -35,7 +35,7 @@ public static class FirstSendPolicy
     // A price below half or above twice what the store asks now is more likely a mistake than a price: such a send waits for its owner.
     public static bool FarOff(decimal? before, decimal? price) => before is > 0 and { } was && price is { } now && (now * 2 < was || now > was * 2);
     public const string WaitsCode = "FIRST_SEND_WAITS";
-    public const string WaitsMessage = "Otomatik fiyat ve stok gönderimi bu mağazada açık; ilk okuma bitince kendiliğinden başlar.";
+    public const string WaitsMessage = "Otomatik fiyat ve stok gönderimi bu mağazada açık; ilk gönderimin ne beklediği Pazaryerine Yazma sekmesinde yazar.";
     public const string NotReadyCode = "FIRST_SEND_NOT_READY";
 }
 

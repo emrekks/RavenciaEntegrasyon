@@ -138,7 +138,7 @@ export function relativeAgeText(value: string | null | undefined, now = Date.now
 export function priceStockWriteState(row: Pick<PriceStockConnectionMonitor, 'masterSwitchOn' | 'priceWriteEnabled' | 'stockWriteEnabled' | 'automaticWritesOpen' | 'firstSendWaits'>): { label: string; tone: 'on' | 'partial' | 'off' } {
   if (row.automaticWritesOpen) return { label: 'Açık', tone: 'on' }
   if (!row.masterSwitchOn) return { label: 'Kapalı (Ana Anahtar)', tone: 'off' }
-  if (row.firstSendWaits) return { label: 'Bekletiliyor (İlk Okuma)', tone: 'partial' }
+  if (row.firstSendWaits) return { label: 'Bekletiliyor (İlk Gönderim)', tone: 'partial' }
   if (row.priceWriteEnabled !== row.stockWriteEnabled) return { label: row.stockWriteEnabled ? 'Bekletiliyor (Fiyat Kapalı)' : 'Bekletiliyor (Stok Kapalı)', tone: 'partial' }
   return { label: 'Kapalı', tone: 'off' }
 }

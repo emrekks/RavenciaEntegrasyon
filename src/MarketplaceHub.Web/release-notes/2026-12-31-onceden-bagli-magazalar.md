@@ -6,7 +6,7 @@ Başlık: Önceden Bağlanan Firma Mağazaları da Kendiliğinden Tamamlanıyor
 İlk gönderimde fiyatı çok uzağa giden ürün varsa gönderim onay bekler.
 
 Ayrıntı:
-Bir firmanın bu düzenden önce bağladığı mağazada sahibinin artık bir şeye basması gerekmiyor.
+Bir firmanın bu düzenden önce bağladığı mağazada eksik adımlar için sahibinin artık bir şeye basması gerekmiyor.
 
 - Trendyol mağazasında webhook hiç açılmadıysa panel kendisi açar, yeni siparişler beklemeden düşer. Sahibinin kapattığı webhook kapalı kalır.
 - Yazma anahtarlarına kimsenin dokunmadığı mağazada yazmalar açılır ve ilk gönderim yeni mağazadaki adımlarla yürür: önce okumalar, sonra değişecek ürünlerin listesi, bir saat sonra gönderim.

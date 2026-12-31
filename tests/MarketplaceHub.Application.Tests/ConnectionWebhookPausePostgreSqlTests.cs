@@ -864,13 +864,14 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             {
                 await using var db = fixture.CreateContext();
                 var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
-                await new ConnectedStoreCatchUp(db, configuration, TimeProvider.System, NullLogger<ConnectedStoreCatchUp>.Instance).AdvanceAsync(context.TenantId, context.ConnectionId, CancellationToken.None);
+                var catchUp = new ConnectedStoreCatchUp(db, configuration, TimeProvider.System, NullLogger<ConnectedStoreCatchUp>.Instance);
+                foreach (var store in new[] { context, host }) await catchUp.AdvanceAsync(store.TenantId, store.ConnectionId, CancellationToken.None);
                 await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
             }
             await using (var db = fixture.CreateContext())
             {
-                await db.PlatformConnections.Where(x => x.Id == context.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "ACTIVE").SetProperty(x => x.Environment, "PRODUCTION"));
-                await db.PlatformCapabilities.Where(x => x.ConnectionId == context.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Environment, "PRODUCTION"));
+                await db.PlatformConnections.Where(x => x.Id == context.ConnectionId || x.Id == host.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "ACTIVE").SetProperty(x => x.Environment, "PRODUCTION"));
+                await db.PlatformCapabilities.Where(x => x.ConnectionId == context.ConnectionId || x.ConnectionId == host.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Environment, "PRODUCTION"));
                 db.AuditLogs.Add(new AuditLog { TenantId = context.TenantId, Action = ConnectionSyncPolicies.WriteSwitchedAuditAction, TargetType = "PlatformConnection", TargetId = context.ConnectionId.ToString("D"), Reason = "TRENDYOL: STOCK_WRITE açıldı.", CorrelationId = "test", CreatedAt = DateTimeOffset.UtcNow });
                 await db.SaveChangesAsync();
             }
@@ -878,9 +879,10 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             await CatchUpAsync();
             Assert.Equal(0, context.Port.Created);
             await SetConnectionWritesAsync(context, open: true);
+            await SetConnectionWritesAsync(host, open: true);
             await CatchUpAsync();
             await CatchUpAsync();
-            Assert.Equal(1, context.Port.Created);
+            Assert.Equal((1, 0), (context.Port.Created, host.Port.Created));
             await using (var db = fixture.CreateContext())
             {
                 Assert.Null((await context.Notifications(db).DisableAsync(context.TenantId, context.ConnectionId, "close", CancellationToken.None)).Error);

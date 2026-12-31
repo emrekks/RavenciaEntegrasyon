@@ -30,10 +30,14 @@ public sealed class ConnectedStoreCatchUp(AppDbContext db, IConfiguration config
         // Under the connection's lock: a switch its owner turns at the same moment wins.
         var connection = (await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} AND \"Id\" = {connectionId} FOR NO KEY UPDATE").ToListAsync(cancellationToken)).SingleOrDefault();
         if (connection is not { Status: ConnectionStatus.Active, Environment: "PRODUCTION", ConnectedAt: null, FirstSendState: null, ReopenState: null } || !ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)) return;
-        if (!ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson) && await NeverSwitchedAsync(connection, cancellationToken))
+        // One whose orders were never read by an opening has nothing its first send could follow: it stays as it is until they are.
+        if (!ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson) && await NeverSwitchedAsync(connection, cancellationToken)
+            && await ActivationBootstrap.OrdersReadAsync(db, tenantId, connectionId, cancellationToken))
         {
             connection.FirstSendState = FirstSendStates.Orders;
             await NewStoreWrites.OpenAsync(db, new ConnectionSyncPolicies(db, timeProvider, configuration), configuration, connection, now, cancellationToken);
+            // Not granted yet: asked again with the next pass, not remembered as its owner's no.
+            if (connection.FirstSendState == FirstSendStates.Off) connection.FirstSendState = null;
             logger.LogInformation("Connection {ConnectionId} had its writes never switched: first send {State}", connectionId, connection.FirstSendState);
         }
         await NewStoreWebhook.AskAsync(db, connection, now, cancellationToken);
@@ -43,12 +47,13 @@ public sealed class ConnectedStoreCatchUp(AppDbContext db, IConfiguration config
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // No write switch of it was turned on or off, the store's own or a flow's: each such change left its line in the audit log.
+    // No write switch of it was turned on or off, the store's own or a flow's, and its firm never stopped all automatic writes at once: each such
+    // change left its line in the audit log.
     private async Task<bool> NeverSwitchedAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
         var target = connection.Id.ToString("D");
-        return !await db.AuditLogs.AnyAsync(entry => entry.TenantId == connection.TenantId && entry.TargetId == target
-                && (entry.Action == ConnectionSyncPolicies.WriteSwitchedAuditAction || entry.Action == ConnectionAuditTrail.SettingsChanged && entry.Reason!.Contains(ConnectionAuditTrail.ExternalWrites)), cancellationToken)
+        return !await db.AuditLogs.AnyAsync(entry => entry.TenantId == connection.TenantId && (entry.Action == PriceStockMonitorService.StoppedAuditAction || entry.TargetId == target
+                && (entry.Action == ConnectionSyncPolicies.WriteSwitchedAuditAction || entry.Action == ConnectionAuditTrail.SettingsChanged && entry.Reason!.Contains(ConnectionAuditTrail.ExternalWrites))), cancellationToken)
             && !await db.ConnectionSyncPolicies.AnyAsync(row => row.TenantId == connection.TenantId && row.ConnectionId == connection.Id && row.Enabled
                 && (row.ResourceType == MarketplaceExternalWritePolicies.Price || row.ResourceType == MarketplaceExternalWritePolicies.Stock), cancellationToken);
     }

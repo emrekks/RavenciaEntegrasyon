@@ -388,6 +388,8 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
     [InlineData("untouched")]
     [InlineData("a flow was switched")]
     [InlineData("the store's switch was switched")]
+    [InlineData("all writes were stopped")]
+    [InlineData("its orders were never read")]
     [InlineData("the installation's own")]
     public async Task A_store_connected_before_gets_what_a_new_one_gets_unless_its_owner_chose(string what)
     {
@@ -422,6 +424,11 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
                 await scope.ServiceProvider.GetRequiredService<ConnectedStoreCatchUp>().AdvanceAsync(fixture.TenantId, id, CancellationToken.None);
                 return due;
             }
+            if (what == "all writes were stopped") Assert.Equal(HttpStatusCode.OK, (await panel.SendAsync(HttpMethod.Post, "/price-stock-monitor/emergency-stop")).Status);
+            // As on live: its orders were read as it was opened, its products by the matching run.
+            await SeedProductsAsync(id);
+            if (what != "its orders were never read") await EndOrdersAsync(id);
+            await ReadProductsAsync(id, payload: "{\"full\":true,\"mappingOnly\":true,\"productLookup\":null}");
             var before = await StoreAsync(id);
             Assert.Equal(what != "the installation's own", await CaughtUpAsync());
             var store = await StoreAsync(id);
@@ -438,10 +445,7 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             Assert.False(await CaughtUpAsync());
             Assert.True(await DueAsync(id));
 
-            // Its orders and products were read long ago: the next step is the owner's look at what changes.
-            await SeedProductsAsync(id);
-            await EndOrdersAsync(id);
-            await ReadProductsAsync(id);
+            // Its orders and products were read before: the next step is the owner's look at what changes.
             await AdvanceAsync(host, id);
             Assert.Equal(FirstSendStates.Scheduled, (await StoreAsync(id)).FirstSendState);
         }

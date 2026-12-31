@@ -555,8 +555,8 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 - **Fiyatı çok uzağa giden ürün**: pazaryerinde görülen fiyatın yarısından aza ya da iki katından çoğa gidecek bir ürün varsa (`FirstSendPolicy` › `FarOff`) gönderim
   kendiliğinden başlamaz; kart bunları listenin başında gösterir, zil onay ister, yalnız **Hemen Başlat** başlatır. Bir saat dolunca fiyatlara yeniden bakılır.
 - **Öteki firmaların önceden bağlanmış mağazaları** (sahip kararı, 31 Aralık 2026; `ConnectedStoreCatchUp.cs`, saatte bir): yazma anahtarlarına kimsenin
-  dokunmadığı etkin mağazada yazmalar yeni mağazadaki gibi açılır ve ilk gönderim `ORDERS`'tan yürür. Sahibinin açtığı ya da kapattığı bir yazma varsa hiçbir şey
-  değişmez. Kurulumun kendi mağazaları bunun dışındadır.
+  dokunmadığı etkin mağazada yazmalar yeni mağazadaki gibi açılır ve ilk gönderim `ORDERS`'tan yürür. Sahibinin açtığı ya da kapattığı bir yazma ya da firmada **Tüm Otomatik
+  Yazmaları Durdur** varsa hiçbir şey değişmez; siparişleri henüz okunmamış mağaza okununca ele alınır. Kurulumun kendi mağazaları bunun dışındadır.
 - Değişecek bir şey yoksa bir saat beklenmez, gönderim açılır. Pazaryeri panele yazma yetkisi vermediyse yazmalar eskisi gibi kapalı kalır (`NewStoreWrites.cs` › `GrantedAsync`).
 
 **Fiyat/stok — otomatik gönderim bütün bağlantılarda açık** (sahip, 30 Kas 2026; öncesinde 30 Eki'den beri kapalıydı).

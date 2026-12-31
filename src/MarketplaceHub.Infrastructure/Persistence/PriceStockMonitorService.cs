@@ -461,6 +461,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         .Take(LostListingProductLimit)
         .ToList();
 
+    internal const string StoppedAuditAction = "AUTOMATIC_PRICE_STOCK_WRITES_STOPPED";
+
     public async Task<PriceStockEmergencyStopView> StopAllAutomaticWritesAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -505,7 +507,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         {
             TenantId = tenantId,
             ActorUserId = actorUserId,
-            Action = "AUTOMATIC_PRICE_STOCK_WRITES_STOPPED",
+            Action = StoppedAuditAction,
             TargetType = "PlatformConnection",
             TargetId = null,
             Reason = $"Tüm otomatik fiyat-stok yazmaları durduruldu: {connectionsStopped} bağlantı, {policies.Count} akış kapatıldı, {jobs.Count} bekleyen iş iptal edildi.",
