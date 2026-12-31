@@ -337,6 +337,53 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // 2d. Ürün Eşleme opens the offers of the variants it links while the automatic writes are on (MappedVariantOffers), at the panel price and
+    // counted as sent: a store whose writes were on before its first mapping had 739 links and no offer, so its stock never went there. With
+    // the writes off nothing opens (switching them on does), and a link the store already had stays without one ("Eksik Teklifleri Aç").
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol, true)]
+    [InlineData(PlatformCodes.Hepsiburada, true)]
+    [InlineData(PlatformCodes.Shopify, true)]
+    [InlineData(PlatformCodes.Hepsiburada, false)]
+    public async Task Mapping_OpensTheOffersOfTheVariantsItLinks_WhileTheAutomaticWritesAreOn(string platform, bool writesOn)
+    {
+        var seed = await SeedAsync();
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki"), Spec("Bordo")])), "{\"full\":true}");
+        List<Guid> haki, bordo;
+        await using (var db = fixture.CreateContext())
+        {
+            async Task<List<Guid>> VariantsOf(string colour) => await db.ProductVariants.Where(row => row.TenantId == seed.TenantId && row.Barcode != null
+                && Sizes.Select((_, size) => Barcode(ColourIndex(colour), size)).Contains(row.Barcode)).Select(row => row.Id).ToListAsync();
+            (haki, bordo) = (await VariantsOf("Haki"), await VariantsOf("Bordo"));
+            // Haki is linked before the run, Bordo is not; neither has an offer.
+            await db.ChannelPriceHistory.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await db.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId && bordo.Contains(row.VariantId)).ExecuteDeleteAsync();
+            await db.MarketplaceProductLinks.Where(row => row.TenantId == seed.TenantId && row.ExternalId == ContentId("Bordo")).ExecuteDeleteAsync();
+            await db.ProductVariants.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.DefaultSalePrice, 450m).SetProperty(row => row.DefaultListPrice, 500m));
+            await db.PlatformConnections.Where(row => row.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(row => row.PlatformCode, platform).SetProperty(row => row.SettingsJson, "{\"ExternalWritesEnabled\":true}"));
+            foreach (var policy in new[] { MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock })
+                db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, ResourceType = policy, Enabled = writesOn, IntervalSeconds = 60, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal((Sizes.Length, Sizes.Length), (haki.Count, bordo.Count));
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Haki"), Spec("Bordo")])), "{\"mappingOnly\":true}");
+
+        await using var after = fixture.CreateContext();
+        Assert.Equal(Sizes.Length, await after.MarketplaceVariantLinks.CountAsync(row => row.TenantId == seed.TenantId && bordo.Contains(row.VariantId)));
+        var offers = await after.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync();
+        Assert.Equal(writesOn ? bordo.ToHashSet() : [], offers.Select(row => row.VariantId).ToHashSet());
+        Assert.All(offers, offer => Assert.Equal(("ACTIVE", true, 450m, PriceInventoryComposer.CurrentPriceHash(platform, offer), null),
+            (offer.Status, offer.FollowsPanelPrice, offer.SalePrice, offer.LastPriceHash, offer.LastSentCode)));
+        Assert.Equal(offers.Count, await after.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId));
+        Assert.Equal(0, await after.IntegrationJobs.CountAsync(row => row.TenantId == seed.TenantId));
+        if (!writesOn) return;
+        // Counted as sent: a stock and price build finds nothing to send.
+        var build = await new PriceInventoryComposer(after).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
+        Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
+    }
+
     // 3. Trendyol adds a size to an existing colour and a new colour later.
     [PostgreSqlFact]
     public async Task VariantsAddedOnTrendyolLater_LandOnTheirColoursCard()
