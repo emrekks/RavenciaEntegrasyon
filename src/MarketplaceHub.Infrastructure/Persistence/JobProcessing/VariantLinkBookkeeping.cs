@@ -119,7 +119,7 @@ internal sealed class VariantLinkBookkeeping(
     }
 
     // The links whose code (their id, or the marketplace stock code or barcode beside it) is on the page; null when the page names none.
-    private static IQueryable<MarketplaceVariantLink>? LinksNamedOn(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page)
+    internal static IQueryable<MarketplaceVariantLink>? LinksNamedOn(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page)
     {
         var codes = page.SelectMany(product => product.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Sku, variant.Barcode }))
             .Where(code => !string.IsNullOrWhiteSpace(code))

@@ -204,7 +204,8 @@ internal static class FullStockReconcileRuns
             var confirmed = model.TryGetValue(line.OfferId, out var row) ? OfferConfirmed.Model(row)
                 : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
-                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice,
+                // A stock known without a code was read there, never sent (FirstSendObservations).
+                line.Quantity, confirmed.StockCode is null ? null : confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice,
                 OfferConfirmed.ConfirmedPriceAt(row, offer.LastSentCode, offer.LastSentSalePrice, null, line.Barcode).Sale);
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units

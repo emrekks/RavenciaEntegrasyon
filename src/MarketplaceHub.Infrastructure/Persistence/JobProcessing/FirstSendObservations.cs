@@ -4,52 +4,56 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// What a mapping saw a new store ask and hold for the variants it links, kept for the store's first send (FirstSendService). A mapping
-// changes nothing of the panel's, so it left the store's prices and stock unknown: the first send could then neither say what it changes nor
-// see that it would empty the store or move a price far off (review of 31 Dec 2026).
+// What a product read saw a new store hold and ask for the variants linked there, kept on the store's own offers for its first send
+// (FirstSendService). The stock card keeps one number for all stores and a mapping noted neither, so the first send could not say what it
+// changes, nor see that it would empty the store or move a price far off (reviews of 31 Dec 2026).
 internal static class FirstSendObservations
 {
-    // Only while the first send waits: nothing is written for a store that sends already.
-    public static bool Wanted(PlatformConnection connection) => connection.FirstSendState is FirstSendStates.Orders or FirstSendStates.Products or FirstSendStates.Scheduled;
+    // Only before the first send, also while its owner keeps it off (it starts from these notes when they open it again): nothing is written for
+    // a store that sends already.
+    public static bool Wanted(PlatformConnection connection) => connection.FirstSendState is FirstSendStates.Off || Waits(connection);
 
-    // The stock goes beside the panel's own, as a product pull notes it, and moves nothing. The price is kept as known without a code: read
-    // there, never confirmed, so the first send still carries every line (OfferConfirmed.ConfirmedPriceAt).
-    public static async Task RecordAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset now, CancellationToken cancellationToken)
+    private static bool Waits(PlatformConnection connection) => connection.FirstSendState is FirstSendStates.Orders or FirstSendStates.Products or FirstSendStates.Scheduled;
+
+    // Kept as known without a code: read there, never confirmed, so the first send still carries every line (OfferWriteStateMachine.NeedsSend).
+    // exact: the row a mapping linked each variant by, where the codes alone do not tell a product's variants apart (PTT AVM).
+    public static async Task RecordAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<RemoteCatalogProduct> page, IReadOnlyDictionary<Guid, RemoteCatalogVariant> exact, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         var (tenantId, connectionId) = (connection.TenantId, connection.Id);
-        var remotes = page.SelectMany(product => product.Variants).DistinctBy(Id, StringComparer.Ordinal).ToDictionary(Id, StringComparer.Ordinal);
-        var ids = remotes.Keys.ToArray();
-        var links = await db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && ids.Contains(link.ExternalId))
-            .Select(link => new { link.VariantId, link.ExternalId }).ToListAsync(cancellationToken);
-        if (links.Count == 0) return;
-        var seen = links.DistinctBy(link => link.VariantId).ToDictionary(link => link.VariantId, link => remotes[link.ExternalId]);
+        if (VariantLinkBookkeeping.LinksNamedOn(db, tenantId, connectionId, page) is not { } named) return;
+        var variants = page.SelectMany(product => product.Variants).ToList();
+        var seen = new Dictionary<Guid, IReadOnlyList<RemoteCatalogVariant>>();
+        foreach (var link in await named.AsNoTracking().Select(link => new { link.VariantId, link.ExternalId, link.ExternalBarcode, link.ExternalSku }).ToListAsync(cancellationToken))
+            seen[link.VariantId] = ListingSaleStateReads.Matching(link.ExternalId, link.ExternalBarcode, link.ExternalSku, variants);
+        foreach (var (variantId, row) in exact) seen[variantId] = [row];
+        if (seen.Count == 0) return;
 
-        foreach (var group in seen.Where(item => item.Value.StockQuantity is not null).GroupBy(item => decimal.Round(Math.Max(0m, item.Value.StockQuantity!.Value), 4, MidpointRounding.ToEven), item => item.Key))
-        {
-            var variants = group.ToArray();
-            await db.InventoryItems.Where(item => item.TenantId == tenantId && item.LocationCode == "MAIN" && variants.Contains(item.VariantId))
-                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ObservedRemoteQuantity, group.Key).SetProperty(item => item.ObservedRemoteAt, now), cancellationToken);
-        }
-
-        // N11, Pazarama and PTT AVM: the mapping opens the offers itself, with the price it read (SeedChannelOfferAsync).
-        if (PlatformProfile.Of(connection.PlatformCode).FlatCatalog) return;
         var linked = seen.Keys.ToArray();
-        await PanelPriceOffers.OpenAsync(db, tenantId, connectionId, connection.PlatformCode, null, now, cancellationToken, linked, audited: false);
-        await db.SaveChangesAsync(cancellationToken);
-        // An offer without a price mark is one whose product is still being created there (CreatedOfferPrices).
-        foreach (var offer in await db.ChannelOffers.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && linked.Contains(offer.VariantId) && offer.LastSentCode == null && offer.LastPriceHash != null)
-            .ToListAsync(cancellationToken))
+        // N11, Pazarama and PTT AVM: the mapping opens the offers itself, with the price it read (SeedChannelOfferAsync).
+        var opensOwn = PlatformProfile.Of(connection.PlatformCode).FlatCatalog;
+        if (!opensOwn && Waits(connection))
         {
-            var remote = seen[offer.VariantId];
-            if ((remote.SalePrice ?? remote.ListPrice) is not { } asked || asked <= 0 || CatalogImportService.NormalizeCurrency(remote.Currency) != offer.Currency) continue;
-            var sale = decimal.Round(asked, 4, MidpointRounding.ToEven);
-            var list = decimal.Round(Math.Max(sale, remote.ListPrice ?? sale), 4, MidpointRounding.ToEven);
-            if (offer.LastSentSalePrice == sale && offer.LastSentListPrice == list) continue;
-            (offer.LastSentSalePrice, offer.LastSentListPrice) = (sale, list);
-            offer.BumpVersion();
+            await PanelPriceOffers.OpenAsync(db, tenantId, connectionId, connection.PlatformCode, null, now, cancellationToken, linked, audited: false);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        foreach (var offer in await db.ChannelOffers.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && linked.Contains(offer.VariantId) && offer.LastSentCode == null).ToListAsync(cancellationToken))
+        {
+            // An offer without a price mark is one whose product is still being created there (CreatedOfferPrices).
+            if (!opensOwn && offer.LastPriceHash is null) continue;
+            var rows = seen[offer.VariantId];
+            var before = (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastSentListPrice);
+            if (One(rows, row => row.StockQuantity) is { } stock) offer.LastSentQuantity = decimal.Round(Math.Max(0m, stock), 4, MidpointRounding.ToEven);
+            if ((offer.LastPriceHash ?? (object?)offer.LastSentSalePrice) is not null && One(rows, row => row.SalePrice ?? row.ListPrice) is > 0 and { } asked && rows.All(row => CatalogImportService.NormalizeCurrency(row.Currency) == offer.Currency))
+            {
+                offer.LastSentSalePrice = decimal.Round(asked, 4, MidpointRounding.ToEven);
+                offer.LastSentListPrice = decimal.Round(Math.Max(asked, rows[0].ListPrice ?? asked), 4, MidpointRounding.ToEven);
+            }
+            if (before != (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastSentListPrice)) offer.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private static string Id(RemoteCatalogVariant remote) => CatalogImportService.Short(remote.ExternalVariantId, 256);
+    // Rows that disagree say nothing.
+    private static decimal? One(IReadOnlyList<RemoteCatalogVariant> rows, Func<RemoteCatalogVariant, decimal?> value) => rows.Select(value).Distinct().ToList() is [var only] ? only : null;
 }

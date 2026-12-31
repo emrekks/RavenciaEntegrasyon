@@ -338,7 +338,11 @@ internal sealed partial class CatalogImportService
         new PttAvmProductMapping(db, timeProvider, run,
             (key, code, summary, token) => RecordIssue(tenantId, key, code, summary, token),
             (key, token) => ResolveOpenListingIssue(tenantId, connectionId, key, token),
-            (variantId, row, newLink, token) => seedOffers ? SeedChannelOfferAsync(tenantId, connectionId, variantId, row, inventoryPolicy, timeProvider.GetUtcNow(), token, PlatformCodes.PttAvm, newLink) : Task.CompletedTask,
+            (variantId, row, newLink, token) =>
+            {
+                run.MappedRows[variantId] = row;
+                return seedOffers ? SeedChannelOfferAsync(tenantId, connectionId, variantId, row, inventoryPolicy, timeProvider.GetUtcNow(), token, PlatformCodes.PttAvm, newLink) : Task.CompletedTask;
+            },
             (outcome, reason) => RecordProductRead(snapshot, outcome, reason))
             .MapAsync(tenantId, connectionId, snapshot, reportUnmatched, cancellationToken);
 

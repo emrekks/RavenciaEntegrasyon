@@ -410,6 +410,30 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
         finally { await CleanupAsync(); }
     }
 
+    // Two thirds of the store is sold out there as in the panel: nothing is emptied. What the store itself showed counts, also after another
+    // store of the firm was read (the stock card keeps the last read of any store).
+    [PostgreSqlFact]
+    public async Task A_first_send_of_a_store_sold_out_there_too_starts_by_itself()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            for (var round = 0; round < 3; round++) await SeedProductsAsync(id);
+            await ExecuteAsync($"UPDATE inventory.channel_offers o SET \"LastSentQuantity\" = CASE WHEN i.\"ObservedRemoteQuantity\" = 4 THEN 4 ELSE 0 END FROM inventory.inventory_items i WHERE i.\"TenantId\" = {fixture.TenantId} AND o.\"TenantId\" = i.\"TenantId\" AND o.\"VariantId\" = i.\"VariantId\"");
+            await ExecuteAsync($"UPDATE inventory.inventory_items SET \"OnHand\" = 0, \"Available\" = 0 WHERE \"TenantId\" = {fixture.TenantId} AND \"ObservedRemoteQuantity\" = 5");
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await ExecuteAsync($"UPDATE inventory.inventory_items SET \"ObservedRemoteAt\" = now() + interval '5 minutes' WHERE \"TenantId\" = {fixture.TenantId}");
+            await AdvanceAsync(host, id);
+            Assert.Equal((FirstSendStates.Scheduled, true), ((await StoreAsync(id)).FirstSendState, (await StoreAsync(id)).FirstSendAt is not null));
+            var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
+            Assert.Equal((JsonValueKind.Null, 0), (preview.GetProperty("hold").ValueKind, preview.GetProperty("stockProducts").GetInt32()));
+        }
+        finally { await CleanupAsync(); }
+    }
+
     // A store connected where the panel has products: no list has to be pulled, so the panel matches it once by itself, after the orders and
     // never beside another read of the firm's products. A list with nothing of the panel's on it counts as read: what is published later goes.
     [PostgreSqlFact]

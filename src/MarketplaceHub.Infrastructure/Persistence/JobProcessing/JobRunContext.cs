@@ -1,3 +1,5 @@
+using MarketplaceHub.Application;
+
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // ISLEYICI-9 stage 2 (16 Nov 2026): the state of one run of a job (its counters, the product import's summary, the orders
@@ -70,6 +72,8 @@ internal sealed class JobRunContext
     public int MappedCount;
     // The variants the model under way was linked to by this attempt (MappedVariantOffers).
     public readonly HashSet<Guid> LinkedNow = [];
+    // The row PTT AVM's mapping found each variant of the model by, in this attempt (FirstSendObservations).
+    public readonly Dictionary<Guid, RemoteCatalogVariant> MappedRows = [];
     public int AlreadyMappedCount;
     public int NoCounterpartCount;
     public int MappingConflictCount;
