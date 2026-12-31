@@ -10,8 +10,9 @@ public sealed class OperationsSessionCheck(AppDbContext db)
 {
     public sealed record ValidSession(Guid SessionId, Guid TenantId);
 
-    public Task<List<ValidSession>> ValidAsync(Guid[] sessionIds, DateTimeOffset now, CancellationToken cancellationToken) =>
-        ValidSessions(db, sessionIds, now).ToListAsync(cancellationToken);
+    // async, so that it stays a frame of its own in a release build: the tenant shadow knows this read by the method's name.
+    public async Task<List<ValidSession>> ValidAsync(Guid[] sessionIds, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await ValidSessions(db, sessionIds, now).ToListAsync(cancellationToken);
 
     // The same conditions SessionAuthMiddleware applies to a request that carries a tenant; a support session (SupportSessionService) has no membership.
     public static IQueryable<ValidSession> ValidSessions(AppDbContext db, Guid[] sessionIds, DateTimeOffset now)

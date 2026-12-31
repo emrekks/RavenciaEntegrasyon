@@ -25,5 +25,5 @@ FROM (
   UNION ALL
   SELECT 'looks_ended_24h' AS kind FROM ops.audit_logs a WHERE a."Action" = 'TENANT_SUPPORT_LEFT' AND a."CreatedAt" > now() - interval '24 hours'
   UNION ALL
-  SELECT 'look_writes_24h' AS kind FROM ops.audit_logs a WHERE a."CreatedAt" > now() - interval '24 hours' AND a."Action" NOT LIKE 'TENANT%' AND EXISTS (SELECT 1 FROM ops.audit_logs e WHERE e."Action" = 'TENANT_SUPPORT_ENTERED' AND e."TenantId" = a."TenantId" AND e."ActorUserId" = a."ActorUserId" AND e."CreatedAt" < a."CreatedAt" AND e."CreatedAt" > a."CreatedAt" - interval '1 hour')
+  SELECT 'look_writes_24h' AS kind FROM ops.audit_logs a WHERE a."CreatedAt" > now() - interval '24 hours' AND a."Action" NOT LIKE 'TENANT%' AND a."Action" NOT LIKE 'AUTH%' AND EXISTS (SELECT 1 FROM ops.audit_logs e WHERE e."Action" = 'TENANT_SUPPORT_ENTERED' AND e."TenantId" = a."TenantId" AND e."ActorUserId" = a."ActorUserId" AND e."CreatedAt" < a."CreatedAt" AND e."CreatedAt" > a."CreatedAt" - interval '1 hour')
 ) own;
