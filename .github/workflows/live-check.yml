@@ -22,7 +22,7 @@ on:
       query:
         description: "sql: which checked-in query (.github/live-checks)"
         type: choice
-        options: [hepsiburada-update-count, jobs-by-status, low-stock, new-store-first-reads, new-store-product-match, new-store-read-progress, new-store-waiting-orders, new-store-waits, open-issues, own-refusals, own-shop-health, panel-use, platform-administrators, read-paces, shopify-payments, store-claims, tenant-links, tenant-names, trendyol-order-flow, trendyol-order-states]
+        options: [hepsiburada-update-count, jobs-by-status, low-stock, new-store-first-reads, new-store-first-sends, new-store-match-reasons, new-store-product-match, new-store-read-progress, new-store-waiting-orders, new-store-waits, open-issues, own-refusals, own-shop-health, panel-use, platform-administrators, read-paces, shopify-payments, store-claims, tenant-links, tenant-names, trendyol-order-flow, trendyol-order-states]
         default: jobs-by-status
 
 permissions:

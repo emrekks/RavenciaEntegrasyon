@@ -148,7 +148,7 @@ FROM (
   UNION ALL
   SELECT 'lane_first_reads_running' AS kind FROM integration.jobs j JOIN integration.job_attempts a ON a."JobId" = j."Id" AND a."AttemptNumber" = j."AttemptCount" WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."Status" = 'LEASED' AND a."Lane" = 'ilk-cekim'
   UNION ALL
-  SELECT 'longest_running_minutes' AS kind FROM (SELECT max(CAST(extract(epoch FROM now() - j."StartedAt") / 60 AS integer)) AS minutes FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."Status" = 'LEASED') AS longest CROSS JOIN LATERAL generate_series(1, least(3000, longest.minutes)) AS one(n)
+  SELECT 'longest_running_minutes' AS kind FROM (SELECT max(CAST(extract(epoch FROM now() - j."StartedAt") / 60 AS integer)) AS minutes FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."Status" = 'LEASED') AS longest CROSS JOIN LATERAL generate_series(1, least(3000, coalesce(longest.minutes, 0))) AS one(n)
   UNION ALL
   SELECT 'first_orders_waiting' AS kind FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."JobDedupKey" LIKE 'activation-bootstrap:%:orders' AND j."Status" IN ('PENDING', 'RETRY_SCHEDULED')
   UNION ALL
@@ -160,7 +160,7 @@ FROM (
   UNION ALL
   SELECT 'first_orders_no_error' AS kind FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."JobDedupKey" LIKE 'activation-bootstrap:%:orders' AND j."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND j."LastErrorCode" IS NULL
   UNION ALL
-  SELECT 'first_orders_minutes_due' AS kind FROM (SELECT max(CAST(extract(epoch FROM now() - j."AvailableAt") / 60 AS integer)) AS minutes FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."JobDedupKey" LIKE 'activation-bootstrap:%:orders' AND j."Status" IN ('PENDING', 'RETRY_SCHEDULED')) AS due CROSS JOIN LATERAL generate_series(1, least(3000, due.minutes)) AS one(n)
+  SELECT 'first_orders_minutes_due' AS kind FROM (SELECT max(CAST(extract(epoch FROM now() - j."AvailableAt") / 60 AS integer)) AS minutes FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."JobDedupKey" LIKE 'activation-bootstrap:%:orders' AND j."Status" IN ('PENDING', 'RETRY_SCHEDULED')) AS due CROSS JOIN LATERAL generate_series(1, least(3000, coalesce(due.minutes, 0))) AS one(n)
   UNION ALL
   SELECT 'first_orders_parked' AS kind FROM integration.jobs j WHERE j."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND j."JobDedupKey" LIKE 'activation-bootstrap:%:orders' AND EXISTS (SELECT 1 FROM integration.job_quota_parks q WHERE q."JobId" = j."Id" AND q."ParkedUntil" > now())
   UNION ALL
