@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace MarketplaceHub.Api.Operations;
 
-// "Paneline Gir" of the Admin Paneli's firm window (SupportSessionService): POST /api/v1/platform/tenants/{id}/support-session asks for the reason,
+// "Paneline Gir" of the Admin Paneli's firm window (SupportSessionService): POST /api/v1/platform/tenants/{id}/support-session asks for
 // the password and the code, and answers with the cookie of a support session in place of the administrator's own. POST /auth/support/end gives
 // his own back (AuthEndpoints); what he may ask in between is SupportSessionMiddleware's.
 public static class SupportSessionEndpoints
@@ -25,10 +25,8 @@ public static class SupportSessionEndpoints
         IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (http.Items["UserSession"] is not UserSession session) return ApiProblems.Unauthenticated(http);
-        var reason = request.Reason?.Trim() ?? string.Empty;
-        if (reason.Length is 0 or > PlatformTenantEndpoints.ReasonLength) return ApiProblems.Of(null, "INVALID_REQUEST", $"Nedeni yazın (en çok {PlatformTenantEndpoints.ReasonLength} karakter).", 400);
         if (await AuthEndpoints.ReauthenticateAsync(new(request.Password ?? string.Empty, request.Code, request.RecoveryCode), http, users, protection, totp, hasher, time) is { } refusal) return refusal;
-        var (outcome, token) = await support.EnterAsync(id, session.UserId, session.Id, session.SessionVersion, SessionLifetime.SupportIdle, reason, http.TraceIdentifier, http.RequestAborted);
+        var (outcome, token) = await support.EnterAsync(id, session.UserId, session.Id, session.SessionVersion, SessionLifetime.SupportIdle, http.TraceIdentifier, http.RequestAborted);
         switch (outcome)
         {
             case PlatformSupportEntry.Done:

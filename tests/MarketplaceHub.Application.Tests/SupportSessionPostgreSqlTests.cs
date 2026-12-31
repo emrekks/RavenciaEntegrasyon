@@ -23,11 +23,10 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
     [PostgreSqlFact]
     public async Task HeLooksAtTheFirm_ChangesNothing_AndGetsHisOwnSessionBack()
     {
-        var (firm, owner) = await SeedFirmAsync();
+        var (firm, _) = await SeedFirmAsync();
         var (client, csrf, codes) = await StartAsync();
         using (client)
         {
-            Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await EnterAsync(client, csrf, firm, codes[0], reason: " "));
             // The password alone is not enough.
             Assert.Equal(HttpStatusCode.Unauthorized, (await EnterAsync(client, csrf, firm, null)).Status);
             Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_IS_OWN"), await EnterAsync(client, csrf, fixture.TenantId, codes[1]));
@@ -49,13 +48,11 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
                      })
                 Assert.Equal((HttpStatusCode.Forbidden, SupportSessionMiddleware.RefusedCode), await SendAsync(client, method, path, csrf));
 
-            // The firm hears of it, and he is no member of it.
+            // The firm is told nothing (only the Admin Paneli's history has it), and he is no member of it.
             await using (var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm))
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(row => row.TenantId == firm && row.UserId == owner);
-                Assert.Equal(SupportSessionService.NoticeTitle, notice.Title);
-                Assert.Contains("Sipariş gelmiyor dedi", notice.Message, StringComparison.Ordinal);
+                Assert.False(await db.PanelNotifications.AnyAsync(row => row.TenantId == firm));
                 Assert.Equal(1, await db.TenantMemberships.CountAsync(row => row.TenantId == firm));
             }
 
@@ -73,7 +70,7 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             await using (var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm))
             {
                 var history = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.AsNoTracking().Where(row => row.TenantId == firm).OrderBy(row => row.CreatedAt).Select(row => new { row.Action, row.Reason }).ToListAsync();
-                Assert.Equal([(TenantLifecycleService.SupportEnteredAction, "Sipariş gelmiyor dedi"), (TenantLifecycleService.SupportLeftAction, "Yalnız baktı, 1 dakika kaldı.")], history.Select(row => (row.Action, row.Reason!)));
+                Assert.Equal([(TenantLifecycleService.SupportEnteredAction, SupportSessionService.EnteredText), (TenantLifecycleService.SupportLeftAction, "Yalnız baktı, 1 dakika kaldı.")], history.Select(row => (row.Action, row.Reason!)));
             }
             var detail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/platform/tenants/{firm}");
             Assert.Equal([TenantLifecycleService.SupportLeftAction, TenantLifecycleService.SupportEnteredAction], detail.GetProperty("history").EnumerateArray().Select(row => row.GetProperty("action").GetString()));
@@ -187,7 +184,7 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
                 var look = await Looks(db).AsNoTracking().FirstAsync();
                 foreach (var next in new[] { again, first })
                 {
-                    Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(next, look.UserId, look.SupportOfSessionId!.Value, 0, TimeSpan.FromMinutes(15), "Bakılıyor", "x", CancellationToken.None)).Outcome);
+                    Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(next, look.UserId, look.SupportOfSessionId!.Value, 0, TimeSpan.FromMinutes(15), "x", CancellationToken.None)).Outcome);
                     await Looks(db).Where(row => row.TenantId == again).ExecuteUpdateAsync(set => set.SetProperty(row => row.State, SessionState.Revoked).SetProperty(row => row.RevokedAt, DateTimeOffset.UtcNow));
                 }
             });
@@ -209,7 +206,7 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             var (user, own) = (Guid.Empty, Guid.Empty);
             await InDb(async db => { var look = await Looks(db).AsNoTracking().SingleAsync(row => row.State == SessionState.Active); (user, own) = (look.UserId, look.SupportOfSessionId!.Value); });
             var support = fixture.Host!.Services.GetRequiredService<SupportSessionService>();
-            Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(second, user, own, 0, TimeSpan.FromMinutes(15), "Yeniden bakılıyor", "x", CancellationToken.None)).Outcome);
+            Assert.Equal(PlatformSupportEntry.Done, (await support.EnterAsync(second, user, own, 0, TimeSpan.FromMinutes(15), "x", CancellationToken.None)).Outcome);
             Assert.Equal(once, await HistoryAsync(first));
             Assert.Equal((HttpStatusCode.Unauthorized, Ended), await SendAsync(client, HttpMethod.Get, Orders));
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, End, await fixture.Host!.CsrfAsync(client))).Status);
@@ -328,8 +325,8 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
 
     private static Task<JsonElement> MeAsync(HttpClient client) => client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
 
-    private Task<(HttpStatusCode Status, string? Code)> EnterAsync(HttpClient client, string csrf, Guid firm, string? recoveryCode, string reason = "Sipariş gelmiyor dedi") =>
-        SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session", csrf, new { reason, password = ApiEndToEndFixture.Password, recoveryCode }));
+    private Task<(HttpStatusCode Status, string? Code)> EnterAsync(HttpClient client, string csrf, Guid firm, string? recoveryCode) =>
+        SendAsync(client, ApiTestHost.Json(HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode }));
 
     private Task<(HttpStatusCode Status, string? Code)> SendAsync(HttpClient client, HttpMethod method, string path, string? csrf = null, string? screen = null)
     {

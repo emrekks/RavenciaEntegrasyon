@@ -1,5 +1,3 @@
-using System.Globalization;
-using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // "Paneline Gir": the platform administrator opens a firm's panel and looks at it (SupportView: nothing is changed there). It is a session of
 // its own (UserSession.SupportOfSessionId): his account, the firm's workspace, an hour at most. It makes him no member of the firm, asks for no
-// password of its owner, and is recorded in the firm's history and told in its bell. The browser's one cookie carries it in place of his own
+// password of its owner, and is recorded in the firm's history, which only the Admin Paneli shows; the firm is told nothing. The browser's one cookie carries it in place of his own
 // session, which waits (ScreenAccount keeps his other tabs out of the firm's panel) and is given back at the end.
 public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvider timeProvider, IConfiguration configuration, TokenHasher hasher)
 {
@@ -18,13 +16,12 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
     public static readonly TimeSpan Length = TimeSpan.FromHours(1);
     // How far back an entry looks for an earlier look whose end nobody recorded.
     private static readonly TimeSpan RecordedWithin = TimeSpan.FromDays(30);
-    public const string NoticeTitle = "Yazılımın Yöneticisi Panelinize Girdi";
-    private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
+    public const string EnteredText = "Yalnız bakmak için girildi.";
 
     public static bool IsOn(IConfiguration configuration) => configuration.GetValue(EnabledKey, false);
 
     // idle: how long it may go unused (SessionLifetime.SupportIdle). ownSession: the session he asks from; the new one ends with it.
-    public async Task<(PlatformSupportEntry Outcome, string? Token)> EnterAsync(Guid tenantId, Guid userId, Guid ownSession, long sessionVersion, TimeSpan idle, string reason, string correlationId, CancellationToken cancellationToken)
+    public async Task<(PlatformSupportEntry Outcome, string? Token)> EnterAsync(Guid tenantId, Guid userId, Guid ownSession, long sessionVersion, TimeSpan idle, string correlationId, CancellationToken cancellationToken)
     {
         if (!IsOn(configuration)) return (PlatformSupportEntry.IsOff, null);
         await using var scope = scopes.CreateTenantScope(tenantId);
@@ -59,9 +56,8 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
             AbsoluteExpiresAt = now + Length,
             SupportOfSessionId = ownSession
         });
-        TenantLifecycleService.Audit(db, tenantId, userId, TenantLifecycleService.SupportEnteredAction, reason, correlationId, now);
+        TenantLifecycleService.Audit(db, tenantId, userId, TenantLifecycleService.SupportEnteredAction, EnteredText, correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        await TellAsync(scope.ServiceProvider, db, tenantId, userId, reason, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (PlatformSupportEntry.Done, token);
     }
@@ -167,20 +163,6 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         where session.Id == id && session.UserId == userId && session.State == SessionState.Active && session.SupportOfSessionId == null && session.ExpiresAt > now && session.AbsoluteExpiresAt > now
             && session.SessionVersion == user.SessionVersion && user.Status == "ACTIVE"
         select session;
-
-    // Every owner and administrator of the firm finds it in the bell, with who, when and why.
-    private static async Task TellAsync(IServiceProvider services, AppDbContext db, Guid tenantId, Guid userId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var who = await db.Users.AsNoTracking().Where(user => user.Id == userId).Select(user => user.DisplayName).SingleAsync(cancellationToken);
-        var at = TimeZoneInfo.ConvertTime(now, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"));
-        var notice = CatalogText.Truncate($"{(string.IsNullOrWhiteSpace(who) ? "Yazılımın yöneticisi" : who)}, {at} (TSİ). En çok 1 saat bakar, hiçbir şeyi değiştiremez. Neden: {reason}", 1000);
-        var told = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active && (member.Role == MembershipRole.Owner || member.Role == MembershipRole.Administrator))
-            .Select(member => member.UserId).ToListAsync(cancellationToken);
-        var bell = services.GetRequiredService<IPanelNotificationService>();
-        foreach (var member in told)
-            await bell.SaveAsync(tenantId, member, [new PanelNotificationInput($"{PanelNotificationPolicy.SecurityKeyPrefix}support-entry:{now.ToUnixTimeSeconds()}:{member:N}", PanelNotificationSeverities.Warning, "ACCOUNT", NoticeTitle, notice)],
-                cancellationToken);
-    }
 }
 
 public enum PlatformSupportEntry { Done, NotFound, Own, Closed, IsOff }

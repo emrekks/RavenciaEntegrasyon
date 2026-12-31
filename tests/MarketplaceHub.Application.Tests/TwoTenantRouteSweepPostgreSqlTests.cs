@@ -465,7 +465,7 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests(TwoTenantRouteSwe
             await db.SaveChangesAsync();
             Host.Services.GetRequiredService<IConfiguration>()[SupportSessionService.EnabledKey] = "true";
             var asked = await db.UserSessions.AcrossTenants("UserSession@TwoTenantRouteSweepPostgreSqlTests.LookAtAsync").Where(row => row.UserId == own && row.SupportOfSessionId == null).OrderByDescending(row => row.IssuedAt).FirstAsync();
-            var (outcome, token) = await scope.ServiceProvider.GetRequiredService<SupportSessionService>().EnterAsync(firm, own, asked.Id, asked.SessionVersion, TimeSpan.FromMinutes(15), "sweep", "sweep", default);
+            var (outcome, token) = await scope.ServiceProvider.GetRequiredService<SupportSessionService>().EnterAsync(firm, own, asked.Id, asked.SessionVersion, TimeSpan.FromMinutes(15), "sweep", default);
             Assert.Equal(PlatformSupportEntry.Done, outcome);
             var kept = session.Client.DefaultRequestHeaders.GetValues("Cookie").Single().Split("; ").Where(cookie => !cookie.StartsWith($"{MarketplaceHub.Api.Security.SessionAuthMiddleware.PilotLocalCookieName}=", StringComparison.Ordinal));
             session.Client.DefaultRequestHeaders.Remove("Cookie");
