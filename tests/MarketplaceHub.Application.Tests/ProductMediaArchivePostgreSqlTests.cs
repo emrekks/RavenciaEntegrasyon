@@ -954,6 +954,11 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}"[..30], DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
         var assets = Enumerable.Range(1, count).Select(index => Asset(tenant.Id, $"https://cdn.example.com/{code}/{Guid.NewGuid():N}/{index}_org_zoom.jpg")).ToList();
         await using var db = fixture.CreateContext();
+        // The archive makes way for a catalogue job of any tenant: one another test class of the same database left waiting would stop
+        // the runs here.
+        await db.IntegrationJobs.Where(x => (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)
+                && x.JobType != ProductMediaJobTypes.Archive && x.JobType != ProductMediaJobTypes.Verify)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
         db.Tenants.Add(tenant);
         db.FileAssets.AddRange(assets);
         await db.SaveChangesAsync();
