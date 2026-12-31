@@ -544,9 +544,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
   KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Trendyol, Hepsiburada ve Shopify'da
   Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Aynı üçünde Ürün Eşleme de,
-  bağlantının otomatik fiyat/stok yazması açıksa, o çalışmada bağladığı bedenlerin teklifini açar; yazma kapalıysa teklifler açılışta,
-  daha önceden bağlı bedenler için **Eksik Teklifleri Aç** ile açılır (`MappedVariantOffers.cs`). Bağını kopardığın bedene teklif açılmaz. Deploy, tarama ve
-  migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
+  bağlantının otomatik fiyat/stok yazması açıksa, o çalışmada bağladığı bedenlerin teklifini açar; yazma kapalıysa teklifler açılışta
+  açılır (`MappedVariantOffers.cs`). Yazması açık bağlantıda geriye kalan teklifsiz bedeni (kuraldan önce bağlanmış, fiyatı ya da KDV'si sonradan
+  girilmiş) bağlantının **Stok ve Fiyat Kontrolü** her turunun başında kendisi tamamlar, kimsenin düğmeye basması gerekmez (sahip kararı, 31 Ara
+  2026; `PanelPriceOffers.cs` › `OpenMissingAsync`); bu teklifler de "gönderilmiş" sayılır. Yazması kapalı bağlantıda tur teklif açmaz. Bağını
+  kopardığın bedene teklif açılmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
   teklif yazma modeli, panelden gönderim ve Stok ve Fiyatı Yeniden Gönder) aynı kuralı sorar (`StandardPriceInventoryBuild.cs`). Bütün

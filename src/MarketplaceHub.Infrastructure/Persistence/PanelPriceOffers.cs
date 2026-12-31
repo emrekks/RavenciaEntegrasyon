@@ -8,12 +8,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and the panel stock; an offer whose "Özel Fiyat" is on (FollowsPanelPrice false) keeps its own price. The missing offer
 // is opened as a real record that follows the panel price (FollowsPanelPrice true), so the send, the send marks, the send
 // log, the price history and the editor's price matrix all take their usual path.
-// An offer is opened only when the owner acts: when the automatic price/stock writes of a connection are switched on
-// (AutomaticPriceStockWrites.SaveWithBaselineAsync), when the owner opens them for a connection from Entegrasyonlar, and for the
-// variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or "Ürün Eşleme" (MappedVariantOffers.cs, only while those writes are on)
-// links on Trendyol, Hepsiburada and Shopify, in the worker.
-// A deploy, a scheduled job, a scan or a migration never opens one. Every opened offer counts as sent at its values (decision
-// B), so opening it sends nothing; only a later change of its stock or panel price goes.
+// An offer is opened when the automatic price/stock writes of a connection are switched on (AutomaticPriceStockWrites.SaveWithBaselineAsync),
+// when the owner opens them for a connection from Entegrasyonlar, for the variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or
+// "Ürün Eşleme" (MappedVariantOffers.cs) links on Trendyol, Hepsiburada and Shopify, and, while a connection's automatic writes are on, by its
+// catch-up pass (OpenMissingAsync), so a linked variant never stays without one. A connection whose writes are off gets none by itself.
+// Every opened offer counts as sent at its values (decision B), so opening it sends nothing; only a later change of its stock or panel
+// price goes.
 // Unknown stays unknown: a variant without a panel sale price above zero, with a list price below it, or without a VAT
 // rate gets no offer and is counted for the owner.
 internal static class PanelPriceOffers
@@ -143,6 +143,25 @@ internal static class PanelPriceOffers
             CreatedAt = now
         });
         return counts with { Openable = opened };
+    }
+
+    // The catch-up pass of a connection whose automatic writes are on (PriceStockService.ReconcileStock) opens what is missing before it looks
+    // for what to send (owner, 31 Dec 2026: nobody should have to press "Eksik Teklifleri Aç"): a link made before this rule, a price or a
+    // VAT rate saved after the link. The offers count as sent like every other one opened here, so the pass itself sends nothing for them.
+    public static async Task OpenMissingAsync(AppDbContext db, Guid tenantId, Guid connectionId, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
+        if (!PanelPriceOfferPolicy.OpensOffers(platformCode) || Count(platformCode, await CandidatesAsync(db, tenantId, connectionId, cancellationToken)).Openable == 0) return;
+        try
+        {
+            await OpenAsync(db, tenantId, connectionId, platformCode, null, timeProvider.GetUtcNow(), cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException conflict) when (IsOfferUniqueViolation(conflict))
+        {
+            // Somebody opened some of them meanwhile: the next pass opens those still missing.
+            db.ChangeTracker.Clear();
+        }
     }
 
     // A variant's panel price as a change left it, and whether it had one saved before (PanelPriceOfferPolicy.FollowsOnPanelChange).

@@ -52,6 +52,45 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
     }
 
+    // Owner, 31 Dec 2026: nobody has to press "Eksik Teklifleri Aç". The catch-up pass of a store whose writes are on opens what is missing,
+    // counted as sent, so the pass queues nothing; the next one finds nothing to open. With the writes off it opens nothing.
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA", true)]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("N11", true)]
+    [InlineData("HEPSIBURADA", false)]
+    public async Task TheCatchUpPass_OpensTheMissingOffers_WhileTheWritesAreOn_AndSendsNothing(string platformCode, bool writesOn)
+    {
+        var seed = await SeedAsync(platformCode);
+        await using (var db = fixture.CreateContext())
+        {
+            // The offer that is there has nothing waiting either.
+            var there = await db.ChannelOffers.SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            (there.LastPriceHash, there.LastStockProjectionVersion) = (PriceInventoryComposer.CurrentPriceHash(platformCode, there), 5);
+            foreach (var policy in await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync()) policy.Enabled = writesOn;
+            await db.SaveChangesAsync();
+        }
+        async Task PassAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOn(), fixture.TimeProvider);
+            var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, MarketplaceJobTypes.StockReconciliation, "{}", "missing-offers", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await PassAsync();
+        await PassAsync();
+
+        await using var read = fixture.CreateContext();
+        var offers = await read.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
+        Assert.Equal(writesOn ? new HashSet<Guid> { seed.WithOffer.Id, seed.Priced.Id } : [seed.WithOffer.Id], offers.Select(x => x.VariantId).ToHashSet());
+        Assert.Equal((330m, 300m), offers.Where(x => x.VariantId == seed.WithOffer.Id).Select(x => (x.ListPrice, x.SalePrice)).Single());
+        Assert.Equal(writesOn ? 1 : 0, await read.AuditLogs.CountAsync(x => x.TenantId == seed.Tenant.Id && x.Action == PanelPriceOffers.AuditAction));
+        Assert.Equal(0, await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        if (!writesOn) return;
+        var opened = offers.Single(x => x.VariantId == seed.Priced.Id);
+        Assert.Equal((true, 200m, PriceInventoryComposer.CurrentPriceHash(platformCode, opened), 5L, null), (opened.FollowsPanelPrice, opened.SalePrice, opened.LastPriceHash, opened.LastStockProjectionVersion, opened.LastSentCode));
+    }
+
     [PostgreSqlFact]
     public async Task AfterOpening_AStockChangeSendsThatVariantOnly_PanelStockLessSafetyStock_WithThePriceInForce()
     {
