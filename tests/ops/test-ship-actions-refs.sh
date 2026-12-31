@@ -315,6 +315,21 @@ assert_eq "$feature $release_branch" "$(cat "$work/ticket-77.train")" "which tra
 echo success > "$FAKE_GH_STATE/runs/891.conclusion"
 out="$(GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature")"
 assert_contains "$out" "validate=0 (success)" "a green one passes"
+spare() { SHIP_CANCEL_TOKEN="${token-owner}" GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=2 SHIP_TICKET_FILE="$work/ticket-77" step validate-release "$feature" "$feature" codex/topic; }
+spared() { grep -c '^POST .*actions/runs/890/cancel' "$FAKE_GH_STATE/calls.log" || true; }
+out="$(spare)"
+assert_eq "0" "$(spared)" "the branch's own Validate that ended is left alone"
+echo "in_progress 99 Validate" > "$FAKE_GH_STATE/runs/890"
+out="$(token='' spare)"
+assert_eq "0" "$(spared)" "without the token that may cancel nothing is asked"
+answer POST "actions/runs/890/cancel" 1 '{}'
+out="$(spare)"
+assert_eq "1" "$(spared)" "one that still runs is cancelled: the release runs its checks too, and the runners are free for it"
+assert_contains "$out" "run 890 of codex/topic cancelled" "which the log says"
+assert_contains "$out" "validate=0 (success)" "and the release passes on its own run"
+answer POST "actions/runs/890/cancel" 1 "!HTTP 500"
+out="$(spare)"
+assert_contains "$out" "validate=0 (success)" "a cancel GitHub refuses stops nothing"
 
 # --- a release that is red early ---------------------------------------------------------------------------------------------
 # The ship's own Validate run is not waited for to its end once a job failed that makes it red. A commit that holds the real ci.yml:
@@ -668,7 +683,7 @@ for name in "Merge a moved main" "Push main"; do
 done
 assert_contains "$(step_block "Validate the release")" "if: steps.queue.outputs.mode == 'alone'" "a ship alone is validated in full"
 # shellcheck disable=SC2016 # the literal script text of the step
-assert_contains "$(step_block "Validate the release")" 'validate-release "$SHA"' "on a release branch"
+assert_contains "$(step_block "Validate the release")" 'validate-release "$SHA" "$BRANCH_SHA" "$BRANCH"' "on a release branch, and the branch's own Validate ends"
 assert_contains "$(step_block "Validate the release")" "SHA: \${{ steps.merge.outputs.sha }}" "the very commit that Push main pushes"
 assert_contains "$(step_block "Leave the queue")" "if: always()" "a red ship gives its place back"
 assert_contains "$(step_block "Leave the queue")" "SHIP_CANCEL_TOKEN: \${{ secrets.SHIP_TOKEN }}" "with the token that may cancel its run"

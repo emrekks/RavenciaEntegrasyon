@@ -54,8 +54,11 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 export function balance(set) {
   const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? (set.complementReserveSeconds ?? 0) + (set.unlistedSeconds ?? 0) : 0, units: [] }))
   const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
+  // Classes with an estimate only come last: the measured ones keep their lanes, so a new class never changes which old ones share a
+  // database (a test that counts another class's rows would then fail in a commit that did not touch it).
+  const estimated = new Set(set.estimated ?? [])
   const units = Object.entries(set.seconds).filter(([name]) => !pinned.has(name))
-    .sort((a, b) => b[1] - a[1] || byName(a[0], b[0]))
+    .sort((a, b) => estimated.has(a[0]) - estimated.has(b[0]) || b[1] - a[1] || byName(a[0], b[0]))
   const overhead = set.perUnitSeconds ?? 0
   if ((set.strategy ?? 'lpt') === 'fill') {
     const share = units.reduce((sum, [, seconds]) => sum + seconds + overhead, 0) / lanes.length
@@ -102,7 +105,7 @@ export function withEstimates(set, tests = scanTests()) {
   for (const [name, own] of methods) if (set.seconds[name] !== undefined) { seconds += set.seconds[name]; count += own }
   const perMethod = count ? seconds / count : 1
   const added = [...methods].filter(([name]) => set.seconds[name] === undefined).map(([name, own]) => [name, Math.round(own * perMethod * 10) / 10])
-  return added.length ? { ...set, seconds: { ...set.seconds, ...Object.fromEntries(added) } } : set
+  return added.length ? { ...set, seconds: { ...set.seconds, ...Object.fromEntries(added) }, estimated: added.map(([name]) => name) } : set
 }
 
 const setOf = (kind, table = readTable()) => {

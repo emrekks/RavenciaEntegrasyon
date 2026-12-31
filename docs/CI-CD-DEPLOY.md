@@ -1557,6 +1557,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    ship token may not push; merge main into codex/<konu> by hand and ship again`). GitHub'ın itmeyi gerçekten reddetmesi (korumalı
    dal, kural, yetki, 403, geçersiz anahtar, bulunamayan depo) `not pushed: GitHub refused the push to codex/<konu>; its answer is in the log` ile durur; bağlantı hatası, zaman
    aşımı, 5xx, hız sınırı, kilitli dal ve tanınmayan her cevap `not pushed: the push to codex/<konu> failed; its answer is in the log; ship again` ile.
+   **Tek Validate.** Tek başına giden yayında bütün denetimler başlayınca, konu dalının hâlâ süren kendi Validate'i iptal edilir
+   (`spare_branch_run`): aynı denetimleri aynı commit'te koşar ve hesaptaki 40 işlik sınırı doldurup asıl koşuyu bekletir.
    **Erken kırmızı.** Yayın kendi başlattığı Validate'i (tek başına gidenin `codex/train-alone-*`, trenin `codex/train-*` koşusu) sonuna kadar
    beklemez: koşuyu kırmızı yapan ilk iş kesin düşünce ve logu okunabilince durur (`ship-actions.sh` › `validate_look`; üç bakışta gelmeyen
    log beklenmez, sıradaki düşen işe, o da yoksa koşunun sonuna bakılır): `validate=1 (failure)`,
@@ -1764,7 +1766,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (`# BEGIN ci-lanes …` / `# END ci-lanes …`, `.github/scripts/ci-lanes.mjs --write` yazar). Bir şeridin hangi testleri koşacağını işin kendisi
   hesaplar (`--filter <küme> <şerit>`): `.github/scripts/ci-lanes.json`'daki ölçülen sınıf süreleri ve o commit'in kaynaklarındaki test
   sınıfları; en ağırdan başlayarak her sınıf o an en hafif şeride gider. Tabloda olmayan yeni sınıf, yöntem sayısı kadar ortalama süreyle
-  hesaba katılır ve ötekiler gibi dağılır; `rest` ötekilerin adını vermediği her şeyi koşar, yani hiçbir test dışarıda kalmaz ya da iki kez koşmaz.
+  hesaba katılır ve en sona, en hafif şeritlere dağılır (ölçülmüş sınıfların şeridi değişmez: hangi testlerin aynı veritabanını paylaştığı yeni bir sınıfla oynamaz); `rest` ötekilerin adını vermediği her şeyi koşar, yani hiçbir test dışarıda kalmaz ya da iki kez koşmaz.
   Boş dönen bir filtre bütün testleri koşturacağı için işi durdurur. `main-1` (pano eşdeğerlik sınıfı), `load` ve `load-2` (birer yük testi) sabittir.
   Bir şerit makinenin 4 çekirdeğinin ~1,5'ini kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`): her birinin
   kendi PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `splitClasses`'taki uzun sınıflar yöntem yöntem dağıtılır;

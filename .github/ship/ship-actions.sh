@@ -130,7 +130,21 @@ validate() {
   return 1
 }
 
-# validate_release <sha>: the full Validate of a ship that goes alone. The branch is recorded as a train's is (train.sh, train_file), so
+# spare_branch_run <sha> <branch>: the full Validate of a ship that goes alone runs every check of the branch's own Validate on the same
+# commit (or its merge with main), so the branch's one, still running a minute after the push, only takes the runners the full one waits
+# for (40 at a time in the account: jobs waited up to 90 s, 31 Dec 2026). It is cancelled as the owner (SHIP_CANCEL_TOKEN; the job's own
+# token only reads Actions). The run is the one of that sha: a later push to the branch keeps its own. Never fails: nothing depends on it.
+spare_branch_run() {
+  local id conclusion
+  [[ -n "${SHIP_CANCEL_TOKEN:-}" ]] && valid_sha "$1" && valid_topic "${2#codex/}" || return 0
+  id="$(validate_run_id "$1" "$2")" && conclusion="$(run_conclusion "$id")" && [[ -z "$conclusion" ]] || return 0
+  GH_TOKEN="$SHIP_CANCEL_TOKEN" ship_api -X POST "repos/$(ship_repo)/actions/runs/$id/cancel" >/dev/null 2>&1 \
+    && echo "validate: run $id of $2 cancelled, the release runs its checks too"
+  return 0
+}
+
+# validate_release <sha> [<branch sha> <branch>]: the full Validate of a ship that goes alone; the branch's own one ends
+# (spare_branch_run). The release branch is recorded as a train's is (train.sh, train_file), so
 # `train.sh drop` in the step "Leave the queue" removes it and cancels a run that still goes on (after the lock was given back), also
 # what is left of a run that was red early.
 validate_release() {
@@ -142,6 +156,7 @@ validate_release() {
     return 1
   fi
   say "validate: every check on $ref"
+  [[ -z "${2:-}" ]] || spare_branch_run "$2" "${3:-}"
   validate "$sha" "$ref" early
 }
 
@@ -416,10 +431,10 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     forward) forward ;;
     request) request ;;
     validate) validate "${2:?sha}" "${3:?branch}" ;;
-    validate-release) validate_release "${2:?sha}" ;;
+    validate-release) validate_release "${2:?sha}" "${3:-}" "${4:-}" ;;
     merge) merge "${2:?sha}" "${3:?branch}" ;;
     push-main) push_main "${2:?sha}" ;;
     deploy-wait) deploy_wait "${2:?sha}" ;;
-    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | validate-release <sha> | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
+    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | validate-release <sha> [<branch sha> <branch>] | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
   esac
 fi

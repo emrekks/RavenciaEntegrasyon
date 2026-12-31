@@ -212,6 +212,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var gone = NewAsset(tenant.Id, "PRODUCT_MEDIA", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, marked);
         var reused = NewAsset(tenant.Id, "PRODUCT_MEDIA", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, marked);
         var archivedRow = NewAsset(tenant.Id, "PRODUCT_MEDIA", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, marked);
+        await SettleWaitingFilesAsync();
         await SeedAsync(tenant, db =>
         {
             db.Products.Add(product);
@@ -258,6 +259,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var outside = Marked("INVOICE_DOCUMENT", 6);
         var soundDrop = Marked("INVOICE_DOCUMENT", 5, PanelFactoryResetService.FileDropStatus);
         var brokenLast = Marked("INVOICE_DOCUMENT", 4, PanelFactoryResetService.FileDropStatus);
+        await SettleWaitingFilesAsync();
         await SeedAsync(tenant, db => db.FileAssets.AddRange(denied, soundPhoto, broken, outside, soundDrop, brokenLast));
         try
         {
@@ -347,6 +349,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var first = NewAsset(tenant.Id, "INVOICE_DOCUMENT", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, fixture.Now.AddHours(-3));
         var second = NewAsset(tenant.Id, "INVOICE_DOCUMENT", fixture.Now.AddDays(-2), PanelFactoryResetService.FileDropStatus, fixture.Now.AddHours(-2));
         var fault = NewAsset(tenant.Id, "INVOICE_DOCUMENT", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, fixture.Now.AddHours(-1));
+        await SettleWaitingFilesAsync();
         await SeedAsync(tenant, db => db.FileAssets.AddRange(first, second, fault));
         try
         {
@@ -372,6 +375,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         var tenant = NewTenant("lo-thumb");
         var photo = NewAsset(tenant.Id, "PRODUCT_MEDIA", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, fixture.Now.AddHours(-2));
+        await SettleWaitingFilesAsync();
         await SeedAsync(tenant, db => db.FileAssets.Add(photo));
         var root = Directory.CreateTempSubdirectory("purge-thumb-").FullName;
         var renditions = Directory.CreateDirectory(Path.Combine(root, tenant.Id.ToString("N"), "renditions")).FullName;
@@ -552,6 +556,14 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         CreatedAt = createdAt,
         ArchivedAt = archivedAt
     };
+
+    // The purge goes over every tenant: a file another test class of the same database left waiting would count in the totals here.
+    private async Task SettleWaitingFilesAsync()
+    {
+        await using var db = fixture.CreateContext();
+        await db.FileAssets.Where(row => row.Status == OperationalDataMaintenanceService.PurgePendingStatus || row.Status == PanelFactoryResetService.FileDropStatus)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "ACTIVE"));
+    }
 
     private async Task SeedAsync(Tenant tenant, Action<AppDbContext> extra)
     {
