@@ -104,7 +104,8 @@ it('says in one line that nothing is wrong, and has no list then', async () => {
 it('writes the last transfer of each kind, what is wrong instead, and reads a store\'s day only when its row opens', async () => {
   await manage(open(), 'Ada Moda')
   const rows = (await waitFor(() => document.querySelector('.tw-stores')))!.querySelectorAll('.tw-store-row')
-  const year = new Date().getFullYear() === 2026 ? '' : '.2026'
+  // The panel's day is Istanbul's: a runner in UTC is still in the old year for the first three hours of the new one.
+  const year = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }).startsWith('2026') ? '' : '.2026'
   expect([...rows[0].querySelectorAll('td[data-l]')].map(item => item.textContent)).toEqual([`16.10${year}`, 'Durdu', '—', `16.10${year}`, '20 Fark', '4 Ret', `16.10${year}`])
   expect(rows[1].querySelector('.tw-whole')!.textContent).toMatch(/^Anahtar reddedildi, 16 Ekim.* beri aktarım yok$/)
   expect(server.read).toEqual([])
