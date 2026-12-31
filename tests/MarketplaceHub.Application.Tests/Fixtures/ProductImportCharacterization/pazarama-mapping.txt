@@ -22,7 +22,7 @@ statements 103 sha 95C902A767FAF014
 "integration"."sync_cursors" rows 1 sha 9A8E4F5E69E6D8B2
 "inventory"."channel_offers" rows 4 sha 1DDE6CFA85AC31DA
 "inventory"."channel_price_history" rows 4 sha C298EA7304E9546A
-"ops"."operational_issues" rows 2 sha 43526CD09F8D9650
+"ops"."operational_issues" rows 2 sha A78BD8C0F91FE67B
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
@@ -48,5 +48,5 @@ statements 91 sha AA8FA24367528A9B
 "integration"."sync_cursors" rows 1 sha 37DBBBA9243F31C5
 "inventory"."channel_offers" rows 4 sha 1DDE6CFA85AC31DA
 "inventory"."channel_price_history" rows 4 sha C298EA7304E9546A
-"ops"."operational_issues" rows 2 sha E490C3CEC3F4E473
+"ops"."operational_issues" rows 2 sha 7F0C638196B01DB2
 

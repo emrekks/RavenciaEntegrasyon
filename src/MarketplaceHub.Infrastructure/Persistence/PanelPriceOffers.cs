@@ -207,8 +207,6 @@ internal static class PanelPriceOffers
     }
 
     // A unique-index refusal on the offers: another request opened the same offer meanwhile (the retry reads it as there).
-    public static bool IsOfferTakenMeanwhile(Exception exception) => exception is DbUpdateException update && IsOfferUniqueViolation(update);
-
     public static bool IsOfferUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is Npgsql.PostgresException { SqlState: "23505" } postgres
         && (postgres.ConstraintName?.Contains("channel_offers", StringComparison.OrdinalIgnoreCase) == true || postgres.TableName == "channel_offers");

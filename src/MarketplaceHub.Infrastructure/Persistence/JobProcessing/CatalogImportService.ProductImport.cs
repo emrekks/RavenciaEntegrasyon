@@ -670,9 +670,8 @@ internal sealed partial class CatalogImportService
                 throw;
             }
             // KATALOG-14 phase D5b review 3: a deadlock or serialization failure with another save of the same model (Excel,
-            // Toplu Değer Ata) wrote nothing either: the model is read and written again, up to three attempts. An offer somebody opened
-            // meanwhile ("Eksik Teklifleri Aç" beside a mapping) refuses the model's save too: once more, and it is read as there.
-            catch (Exception conflict) when (conflict is DbUpdateConcurrencyException || PanelPriceOffers.IsOfferTakenMeanwhile(conflict) ? modelAttempt == 1 : SerializableWriteRetry.IsLockConflict(conflict) && modelAttempt < SerializableWriteRetry.MaxAttempts)
+            // Toplu Değer Ata) wrote nothing either: the model is read and written again, up to three attempts.
+            catch (Exception conflict) when (conflict is DbUpdateConcurrencyException ? modelAttempt == 1 : MappedVariantOffers.MeetsAnotherSave(conflict) && modelAttempt < SerializableWriteRetry.MaxAttempts)
             {
                 RewindModelAttempt(sync, conflict, modelKey, modelAttempt, attemptCounters, attempt);
                 goto retryModel;
@@ -838,8 +837,7 @@ internal sealed partial class CatalogImportService
         // PTT AVM lists colour and size rows, not variants; its mapping writes the variant codes itself. A new-only or
         // focused price/stock run records the codes of the links it made alone: the links the panel had stay as
         // they were. The links the model's mapping, variants and codes re-addressed unsend their offers right before its save (K-3).
-        if (sync.MappingOnly) await SaveMappedModelLinksAsync(tenantId, connectionId, connection.PlatformCode, isPttAvm, snapshotGroups, cancellationToken);
-        else await SaveModelLinksAsync(tenantId, connectionId, connection.PlatformCode, isPttAvm, snapshotGroups, run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock, cancellationToken);
+        await SaveImportedLinksAsync(sync, snapshotGroups, cancellationToken);
         // The title, description and desi the marketplace gave for each variant these reads link on the connection, for the "Platformlarda
         // Güncelle" summary (MarketplaceKnownListingValueStore): every mode, dated with the read. A full import also records the fields Trendyol's
         // approved list shows on each card (CardAttributeReads); a focused one writes only its own field. Nothing of the panel card is written.
@@ -862,15 +860,6 @@ internal sealed partial class CatalogImportService
                 openImportFailures.ExceptWith(storedKeys);
             }
         }
-    }
-
-    internal async Task SaveModelLinksAsync(Guid tenantId, Guid connectionId, string platform, bool isPttAvm, List<RemoteCatalogProduct> snapshotGroups, bool onlyAdded, CancellationToken cancellationToken)
-    {
-        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: onlyAdded);
-        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        // Model Kaydı Faz 2: each model's listing on this marketplace from the links just saved (MarketplaceModelLinks.ModelListings).
-        await MarketplaceModelLinks.RecordAsync(db, tenantId, connectionId, MarketplaceModelLinks.ModelListings(platform, snapshotGroups), timeProvider.GetUtcNow(), cancellationToken);
     }
 
     private Task CompleteStagedModel(Guid tenantId, Guid importJobId, string modelKey, CancellationToken cancellationToken) =>

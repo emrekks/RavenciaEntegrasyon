@@ -166,5 +166,5 @@ statements 94 sha D7515F617094EE81
 "inventory"."inventory_items" rows 4 sha 48E09CBF570AE558
 "inventory"."stock_ledger_entries" rows 5 sha 4C4EA322B021C3C0
 "ops"."file_assets" rows 3 sha E50722EC0BD332A5
-"ops"."operational_issues" rows 2 sha F50E97F456E7D1F9
+"ops"."operational_issues" rows 2 sha 5E20A6EC187A4C7E
 

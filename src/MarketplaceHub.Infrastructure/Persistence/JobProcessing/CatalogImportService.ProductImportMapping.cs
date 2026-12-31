@@ -172,6 +172,24 @@ internal sealed partial class CatalogImportService
         return resolved;
     }
 
+    // The links a run made, saved: a mapping's together with the offers they still need (MappedVariantOffers).
+    private Task SaveImportedLinksAsync(ProductSync sync, List<RemoteCatalogProduct> snapshotGroups, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, platform) = (sync.TenantId, sync.ConnectionId, sync.Connection.PlatformCode);
+        var onlyAdded = run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock;
+        Task SaveLinks() => SaveModelLinksAsync(tenantId, connectionId, platform, sync.IsPttAvm, snapshotGroups, onlyAdded, cancellationToken);
+        return sync.MappingOnly ? MappedVariantOffers.SaveAsync(db, tenantId, connectionId, platform, run.LinkedNow, SaveLinks, timeProvider, cancellationToken) : SaveLinks();
+    }
+
+    internal async Task SaveModelLinksAsync(Guid tenantId, Guid connectionId, string platform, bool isPttAvm, List<RemoteCatalogProduct> snapshotGroups, bool onlyAdded, CancellationToken cancellationToken)
+    {
+        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: onlyAdded);
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        // Model Kaydı Faz 2: each model's listing on this marketplace from the links just saved (MarketplaceModelLinks.ModelListings).
+        await MarketplaceModelLinks.RecordAsync(db, tenantId, connectionId, MarketplaceModelLinks.ModelListings(platform, snapshotGroups), timeProvider.GetUtcNow(), cancellationToken);
+    }
+
     // The panel product follows the variants the remote ones resolved to, never the first candidate a query
     // returned. Variants that land on several panel products decide none: the product link is not made and the product
     // is put up for review, unless those products are the colour cards of one model.
