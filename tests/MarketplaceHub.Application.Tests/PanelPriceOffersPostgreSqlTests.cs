@@ -115,9 +115,10 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
 
     // A whole store's offers opening at once is its first send: its own prices are read and kept first, and one far off stops them all.
     [PostgreSqlTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TheCatchUpPass_ReadsTheStoresPrices_BeforeItOpensManyOffers(bool farOff)
+    [InlineData("NEAR")]
+    [InlineData("FAR_OFF")]
+    [InlineData("FAILED")]
+    public async Task TheCatchUpPass_ReadsTheStoresPrices_BeforeItOpensManyOffers(string outcome)
     {
         var seed = await SeedAsync("HEPSIBURADA");
         var many = Enumerable.Range(0, LateOfferPrices.ReadFirstAbove).ToList();
@@ -138,7 +139,8 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             var job = Assert.Single(await db.IntegrationJobs.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync());
             Assert.Equal(MarketplaceJobTypes.MarketplaceComparison, job.JobType);
             var run = await db.MarketplaceComparisonRuns.SingleAsync(x => x.TenantId == seed.Tenant.Id);
-            (run.Status, run.CompletedAt, job.Status) = (MarketplaceComparisonStatuses.Completed, DateTimeOffset.UtcNow, JobStatus.Succeeded);
+            Assert.Equal(MarketplaceComparisonPurposes.OfferPrices, run.Purpose);
+            (run.Status, run.CompletedAt, job.Status) = (outcome == "FAILED" ? MarketplaceComparisonStatuses.Failed : MarketplaceComparisonStatuses.Completed, DateTimeOffset.UtcNow, JobStatus.Succeeded);
             foreach (var variant in await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && x.Sku.StartsWith("MANY")).ToListAsync())
                 db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
                 {
@@ -147,20 +149,34 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
                     RunId = run.Id,
                     VariantId = variant.Id,
                     Outcome = MarketplaceComparisonOutcomes.PassiveOffer,
-                    Cells = $$"""[{"field":"SALE_PRICE","outcome":"DIFFERENT","panel":null,"marketplace":"{{(farOff && variant.Sku == "MANY0" ? "450.5" : "179.9")}}","note":null}]"""
+                    Cells = $$"""[{"field":"SALE_PRICE","outcome":"DIFFERENT","panel":null,"marketplace":"{{(outcome == "FAR_OFF" && variant.Sku == "MANY0" ? "450.5" : "179.9")}}","note":null}]"""
                 });
             await db.SaveChangesAsync();
         }
         await CatchUpAsync(seed);
+        // The variant whose price the read did not show is not opened by it.
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(outcome == "NEAR" ? LateOfferPrices.ReadFirstAbove + 1 : 1, await db.ChannelOffers.CountAsync(x => x.TenantId == seed.Tenant.Id));
         await CatchUpAsync(seed);
+        if (outcome == "FAR_OFF")
+        {
+            // Few enough left to open without a read: the price the last one showed far off still stops them.
+            await using (var db = fixture.CreateContext())
+            {
+                foreach (var variant in await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && (x.Sku == "MANY1" || x.Sku == "MANY2")).ToListAsync()) variant.Status = ProductStatus.Archived;
+                await db.SaveChangesAsync();
+            }
+            await CatchUpAsync(seed);
+        }
 
         await using var read = fixture.CreateContext();
         var opened = await read.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.VariantId != seed.WithOffer.Id).ToListAsync();
-        Assert.Equal(farOff ? 0 : LateOfferPrices.ReadFirstAbove + 1, opened.Count);
+        // Few are left after the read's own: the next pass opened that one as it opens a late price.
+        Assert.Equal(outcome == "NEAR" ? LateOfferPrices.ReadFirstAbove + 1 : 0, opened.Count);
         // Nothing but the read was ever queued. What the store asked is kept, as known and not as sent; the variant the read did not show has none.
         Assert.Equal(1, await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
         Assert.All(opened, offer => Assert.Equal((200m, offer.VariantId == seed.Priced.Id ? null : 179.9m, null, 5L), (offer.SalePrice, offer.LastSentSalePrice, offer.LastSentCode, offer.LastStockProjectionVersion)));
-        Assert.Equal(farOff ? 1 : 0, await read.PanelNotifications.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        Assert.Equal(outcome == "NEAR" ? 0 : 1, await read.PanelNotifications.CountAsync(x => x.TenantId == seed.Tenant.Id));
     }
 
     private async Task CatchUpAsync(Seed seed)

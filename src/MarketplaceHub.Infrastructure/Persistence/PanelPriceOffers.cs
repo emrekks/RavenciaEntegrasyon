@@ -157,26 +157,27 @@ internal static class PanelPriceOffers
         var platformCode = connection.PlatformCode;
         if (!PanelPriceOfferPolicy.OpensOffers(platformCode)) return;
         var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
-        var openable = Count(platformCode, candidates).Openable;
-        if (openable == 0) return;
+        candidates.RemoveAll(x => Count(platformCode, [x]).Openable == 0);
+        if (candidates.Count == 0) return;
         var now = timeProvider.GetUtcNow();
-        Dictionary<Guid, LateOfferPrices.Price> store = [];
-        if (openable > LateOfferPrices.ReadFirstAbove)
+        var many = candidates.Count > LateOfferPrices.ReadFirstAbove;
+        if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. candidates.Select(x => x.VariantId)], many, correlationId, now, cancellationToken) is not { } store) return;
+        var farOff = candidates.Count(x => FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
+            PanelPriceOfferPolicy.PanelPrices(platformCode, x.VariantSalePrice, x.ProductSalePrice, x.VariantListPrice, x.ProductListPrice)?.SalePrice));
+        if (farOff > 0)
         {
-            if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. candidates.Select(x => x.VariantId)], correlationId, now, cancellationToken) is not { } read) return;
-            store = read.Prices;
-            var farOff = candidates.Count(x => x.VatRate is not null && FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
-                PanelPriceOfferPolicy.PanelPrices(platformCode, x.VariantSalePrice, x.ProductSalePrice, x.VariantListPrice, x.ProductListPrice)?.SalePrice));
-            if (farOff > 0)
-            {
-                await LateOfferPrices.NoticeAsync(db, connection, read.RunId, farOff, openable, now, cancellationToken);
-                await db.SaveChangesAsync(cancellationToken);
-                return;
-            }
+            await LateOfferPrices.FarOffNoticeAsync(db, connection, farOff, candidates.Count, now, cancellationToken);
+            return;
+        }
+        if (many)
+        {
+            var notShown = candidates.RemoveAll(x => !store.ContainsKey(x.VariantId));
+            if (notShown > LateOfferPrices.ReadFirstAbove) await LateOfferPrices.NotShownNoticeAsync(db, connection, notShown, now, cancellationToken);
+            if (candidates.Count == 0) return;
         }
         try
         {
-            await OpenAsync(db, tenantId, connectionId, platformCode, null, now, cancellationToken);
+            await OpenAsync(db, tenantId, connectionId, platformCode, null, now, cancellationToken, [.. candidates.Select(x => x.VariantId)]);
             var opened = db.ChannelOffers.Local.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && db.Entry(offer).State == EntityState.Added).ToDictionary(offer => offer.VariantId);
             foreach (var (variantId, offer) in opened)
                 if (store.TryGetValue(variantId, out var there)) (offer.LastSentSalePrice, offer.LastSentListPrice) = (there.Sale, there.List);

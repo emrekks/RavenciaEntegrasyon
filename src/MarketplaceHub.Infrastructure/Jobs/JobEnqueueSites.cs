@@ -71,8 +71,9 @@ public static class JobEnqueueSites
         new("InventoryService.EnqueueStockResendAsync", "PRICE_INVENTORY_SYNC", -3, true, false, null, ReuseAnyWithKey),
         new("FullStockReconcileRuns.QueueRoundAsync", "STOCK_RECONCILIATION", 4, false, true, null, CallerChecked,
             "A full stock run's round: every key is new; no round is added while the run already has an open one (other than the calling round)."),
-        new("FullStockReconcileNightly.OpenComparisonAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
-            "A nightly run's read or proof: the key carries the new comparison id (unique by construction); no comparison is opened while the connection already has an open one, and the run stores the id so a round never opens a second."),
+        new("FullStockReconcileNightly.QueueReadAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
+            "A nightly run's read or proof, or the price read before many late offers open: the key carries the new comparison id (unique by construction); no comparison is opened while the connection already has an open one, "
+            + "a nightly run stores the id so a round never opens a second, and late offers wait for theirs (LateOfferPrices)."),
         new("PriceStockService.FullStockRoundAsync", "PRICE_INVENTORY_SYNC", 2, false, true, null, CallerChecked,
             "One batch per run cursor (FullStockReconcilePolicy.BatchDedupKey); the run's row says which batch is current, so a cursor is never batched twice."),
         new("InvoiceJobCommands (order invoice check)", "ORDER_INVOICE_RECONCILIATION", -3, true, false, null, ReuseAnyWithKey),
