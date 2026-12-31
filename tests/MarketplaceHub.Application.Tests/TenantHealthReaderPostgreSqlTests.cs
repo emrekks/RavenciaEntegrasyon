@@ -172,7 +172,7 @@ public sealed class TenantHealthReaderPostgreSqlTests(ApiEndToEndFixture fixture
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"other-{Guid.NewGuid():N}"[..20], DisplayName = "Durgun Firma", CreatedAt = now, UpdatedAt = now };
-        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "Durgun n11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1, ConnectedAt = now.AddHours(-25), FirstSendState = FirstSendStates.Products };
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "Durgun n11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = """{"ExternalWritesEnabled":true}""", Version = 1, ConnectedAt = now.AddHours(-25), FirstSendState = FirstSendStates.Products };
         await InDb(async db =>
         {
             db.Tenants.Add(tenant);

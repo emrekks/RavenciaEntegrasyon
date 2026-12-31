@@ -251,6 +251,37 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal(notices, await verify.OperationalIssues.CountAsync(x => x.TenantId == tenant.Id));
     }
 
+    // While the products wait nothing new is told, but what was told and is still true stays told, also over a pass of several batches.
+    [PostgreSqlFact]
+    public async Task Rematch_KeepsAnOpenNoticeWhileANewStoresProductsAreNotRead()
+    {
+        var tenant = NewTenant("order-line-rematch-new-batches");
+        var store = NewConnection(tenant, "N11");
+        (store.FirstSendState, store.ConnectedAt) = (FirstSendStates.Products, fixture.Now.AddDays(-1));
+        var order = NewOrder(tenant, store, "N-2", "NEW");
+        var lines = Enumerable.Range(1, 5).Select(index => { var line = NewLine(tenant, order, $"BEKLE0{index}", $"BEKLE0{index}", "{}"); line.Id = Guid.CreateVersion7(fixture.Now.AddSeconds(index)); return line; }).ToList();
+        string Key(string code) => $"order-line-variant-unmatched:{store.Id:N}:{code}";
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(store);
+            seed.Orders.Add(order);
+            seed.OrderLines.AddRange(lines);
+            foreach (var code in new[] { "BEKLE01", "GONE01" })
+                seed.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = Key(code), Code = OrderIngestionService.UnmatchedOrderLineIssueCode, Summary = "eski", Status = IssueStatus.Open, FirstSeenAt = fixture.Now.AddDays(-6), LastSeenAt = fixture.Now.AddHours(-2), OccurrenceCount = 1 });
+            await seed.SaveChangesAsync();
+        }
+        for (var batch = 0; batch < 3; batch++)
+        {
+            await using var db = fixture.CreateContext();
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, store.Id, CancellationToken.None, batchSize: 2);
+        }
+        await using var verify = fixture.CreateContext();
+        var issues = await verify.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.DedupeKey, x => x.Status);
+        Assert.Equal(2, issues.Count);
+        Assert.Equal((IssueStatus.Open, IssueStatus.Resolved), (issues[Key("BEKLE01")], issues[Key("GONE01")]));
+    }
+
     // SIPARIS-STOK-2: more unmatched lines than one batch are read in turns after the cursor's last line, so a line
     // beyond the first batch is matched too; the notice of a code no line has any more is resolved only when the whole
     // pass was read, and the notices the pass still saw stay open. Fully cancelled lines do not fill the batch.

@@ -149,7 +149,7 @@ internal sealed partial class OrderIngestionService
         }
 
         var openKeys = new HashSet<string>(StringComparer.Ordinal);
-        var silent = unmatched.Count > 0 && await UnmatchedOrderLineNotices.WaitForProductsAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken);
+        var silent = unmatched.Count > 0 && await UnmatchedOrderLineNotices.WaitForProductsAsync(db, tenantId, connectionId, cursor.LastAttemptAt.Value, cancellationToken);
         // A line cancelled in full takes no stock whether it matches or not: it is not read here (SIPARIS-STOK-2: such
         // lines filled the first batch for good) and raises no notice; the notice it raised before is resolved below
         // (live 5 Nov 2026: Shopify #R1013's two cancelled lines kept two open notices).
@@ -157,12 +157,11 @@ internal sealed partial class OrderIngestionService
         {
             var key = issuePrefix + group.Key;
             openKeys.Add(key);
-            if (silent) continue;
             var lineCodes = codes[group.First().Line.Id];
             var summary = UnmatchedOrderLineSummary(platformCode, lineCodes, group.First().Line.TitleSnapshot,
                 group.Select(x => x.OrderNumber).ToList(), group.Any(x => x.Kind == OrderLineMatchKind.Ambiguous));
             await UnmatchedOrderLineNotices.RecordAsync(db, tenantId, connectionId,
-                new(key, lineCodes.DisplayCode, summary, group.Max(x => x.OrderCreatedAt)), timeProvider.GetUtcNow(), multiBatchPass ? passStartedAt : null, cancellationToken);
+                new(key, lineCodes.DisplayCode, summary, group.Max(x => x.OrderCreatedAt)), timeProvider.GetUtcNow(), multiBatchPass ? passStartedAt : null, cancellationToken, openOnly: silent);
         }
         // Issues of codes that now match (or whose lines are gone) are resolved once a whole pass was read: a pass of one
         // batch resolves every issue it did not see; the last batch of a longer pass those no batch of it saw

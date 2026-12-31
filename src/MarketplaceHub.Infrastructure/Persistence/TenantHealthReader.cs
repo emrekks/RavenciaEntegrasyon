@@ -117,6 +117,7 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
                 notices.Add(new(host, InstallationRoomPolicy.ClientKey(measure.Code, now), PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, InstallationRoomPolicy.Title,
                     InstallationRoomPolicy.Message(measure.Code, value, measure.Limit), InstallationRoomPolicy.ServerHref, InstallationRoomPolicy.ServerActionLabel, At: now));
         var stalled = (await OrderReadStalls.FindAsync(db, null, now, cancellationToken)).ToLookup(store => store.TenantId);
+        var told = await ToldOfUnsentAsync(db, host, now, cancellationToken);
         foreach (var tenant in others)
         {
             if (stalled[tenant.Id].ToList() is { Count: > 0 } stores)
@@ -125,11 +126,32 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
             // What cannot be read of one firm keeps nothing from the others.
             var (_, own) = await SideRead.TryAsync($"Notices about workspace {tenant.Id}", async token => await OfFirmAsync(host, tenant, now, token), logger, cancellationToken);
             notices.AddRange(own ?? []);
+            // Each by itself: a store with much to judge costs the firm no other notice.
+            var (_, stalls) = await SideRead.TryAsync($"Store setup of workspace {tenant.Id}", token => StallsAsync(tenant.Id, db => NewStoreStalls.FindAsync(db, tenant.Id, now, token)), logger, cancellationToken);
+            var (_, unsent) = await SideRead.TryAsync($"Unsent offers of workspace {tenant.Id}", token => StallsAsync(tenant.Id, db => NewStoreStalls.FindUnsentAsync(db, tenant.Id, now, told, token)), logger, cancellationToken);
+            foreach (var stall in (stalls ?? []).Concat(unsent ?? []))
+                notices.Add(Notice(host, tenant, InstallationRoomPolicy.SetupClientKey(stall.Store.Id, stall.Step, now), PanelNotificationSeverities.Warning, InstallationRoomPolicy.SetupTitle,
+                    InstallationRoomPolicy.SetupMessage(tenant.DisplayName, MarketplaceDisplayNames.Of(stall.Store.PlatformCode, stall.Store.PlatformCode), stall.Step, stall.Count), now));
         }
         using var part = db.ServeTenant(host);
         var written = 0;
         foreach (var notice in notices) written += await ServerNotices.WriteAsync(db, notice, ServerNotices.Repeat.Keep, cancellationToken);
         return written;
+    }
+
+    // The stores whose unsent offers were told this week.
+    private static async Task<IReadOnlySet<Guid>> ToldOfUnsentAsync(AppDbContext db, Guid host, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        using var part = db.ServeTenant(host);
+        var keys = await db.PanelNotifications.AsNoTracking().Where(row => row.TenantId == host && row.ClientKey.StartsWith(InstallationRoomPolicy.SetupPrefix)).Select(row => row.ClientKey).ToListAsync(cancellationToken);
+        return keys.Select(key => (Key: key, Store: Guid.TryParse(key.Split(':')[2], out var store) ? store : Guid.Empty))
+            .Where(row => row.Key == InstallationRoomPolicy.SetupClientKey(row.Store, NewStoreSetupSteps.Unsent, now)).Select(row => row.Store).ToHashSet();
+    }
+
+    private async Task<IReadOnlyList<NewStoreStalls.Stall>> StallsAsync(Guid tenant, Func<AppDbContext, Task<IReadOnlyList<NewStoreStalls.Stall>>> find)
+    {
+        await using var scope = scopes.CreateTenantScope(tenant);
+        return await find(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
     private async Task<List<ServerNotices.Notice>> OfFirmAsync(Guid host, Tenant tenant, DateTimeOffset now, CancellationToken cancellationToken)
@@ -147,9 +169,6 @@ public sealed class TenantHealthReader(IServiceScopeFactory scopes, TimeProvider
                 notices.Add(Notice(host, tenant, InstallationRoomPolicy.FullClientKey(tenant.Id, "STORAGE", limits.StorageGb), PanelNotificationSeverities.Warning, InstallationRoomPolicy.StorageFullTitle,
                     InstallationRoomPolicy.StorageFullMessage(tenant.DisplayName, limits.StorageGb), now));
         }
-        foreach (var stall in await NewStoreStalls.FindAsync(db, tenant.Id, now, cancellationToken))
-            notices.Add(Notice(host, tenant, InstallationRoomPolicy.SetupClientKey(stall.Store.Id, stall.Step, now), PanelNotificationSeverities.Warning, InstallationRoomPolicy.SetupTitle,
-                InstallationRoomPolicy.SetupMessage(tenant.DisplayName, MarketplaceDisplayNames.Of(stall.Store.PlatformCode, stall.Store.PlatformCode), stall.Step, stall.Count), now));
         // The first session of any of its owners in this workspace. The person who manages the installation is no news.
         var owners = db.TenantMemberships.Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active
             && !db.PlatformAdministrators.Any(administrator => administrator.UserId == member.UserId)).Select(member => member.UserId);

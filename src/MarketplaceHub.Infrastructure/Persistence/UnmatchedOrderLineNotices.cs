@@ -35,10 +35,12 @@ internal static class UnmatchedOrderLineNotices
     // again (OperationalIssueAlerts), never for another order of an open one.
     // passStartedAt: the start of a rematch pass read in several batches; a record this pass sees is marked seen in it, so the
     // pass's last batch does not resolve it.
-    public static async Task RecordAsync(AppDbContext db, Guid tenantId, Guid connectionId, Sighting seen, DateTimeOffset now, DateTimeOffset? passStartedAt, CancellationToken cancellationToken)
+    // openOnly: a record that is open is kept, none is opened (WaitForProductsAsync).
+    public static async Task RecordAsync(AppDbContext db, Guid tenantId, Guid connectionId, Sighting seen, DateTimeOffset now, DateTimeOffset? passStartedAt, CancellationToken cancellationToken, bool openOnly = false)
     {
         var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == seen.Key)
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == seen.Key, cancellationToken);
+        if (openOnly && issue is null or { Status: IssueStatus.Resolved }) return;
         if (issue is null)
         {
             issue = new OperationalIssue

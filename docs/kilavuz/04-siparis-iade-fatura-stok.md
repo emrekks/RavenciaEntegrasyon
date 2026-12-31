@@ -820,8 +820,8 @@ _Son doğrulama: 9 Aralık 2026._
   Sorunlar'da bir kayıt durur; siparişleri, kodu ve ne yapılacağını yazar (bu kodla varyant oluştur ya da ürünü bir varyanta eşle). Sayılır, Görüldü
   yapılabilir; işaretten sonra aynı kodla yeni bir sipariş gelirse yeniden sayılır. Zil yalnız kayıt açılınca ya da kapandıktan sonra yeniden açılınca
   çalar. Kod eşleşince, satır iptal edilince ya da mağaza silinince kapanır, yaşlandığı için kapanmaz (`UnmatchedOrderLineNotices.cs` › `RecordAsync`;
-  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`). Yeni bağlanan mağazada siparişler ürünlerden önce okunur: ürünler okunana
-  kadar (en çok 3 gün) bu kayıt açılmaz, sonra yalnız gerçekten eşleşmeyenler yazılır (`WaitForProductsAsync`).
+  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`). Yeni bağlanan mağazada siparişler ürünlerden önce okunur: ilk gönderim ürünleri
+  beklerken (en çok 3 gün) bu kayıt açılmaz, sonra yalnız gerçekten eşleşmeyenler yazılır (`WaitForProductsAsync`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
 stoğa ekleme; yalnız iz bırakanlar — eksik adet, sipariş baz çizgisi, kargo ilerlemesi, rezervasyon bırakma, iade
