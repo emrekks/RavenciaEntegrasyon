@@ -90,7 +90,8 @@ başlatır (`IntegrationPages.tsx` › `ReferenceConnectionCard`). Plan (`Market
    Aktar** ile, kendi seçenekleriyle gelir (3.11).
 
 **Kim neyi bekler** (`FirstReads.cs`). Mağazanın yeni sipariş, durum, stok ve ürün çekimi işleri yalnız ilk sipariş okumasını bekler; iade
-okumaları ilk iade okumasını da; Trendyol ve Shopify'ın ürün çekimi kategori ve marka listelerini de. Bekleyen iş 30 saniyede bir yeniden bakar
+okumaları ilk iade okumasını da; Trendyol ve Pazarama'nın ürün çekimi kategori ve marka listelerini de; öteki pazaryerlerinin ürün çekimi (Shopify hariç)
+kategori listesini yalnız o sırada okunuyorsa. Bekleyen iş 30 saniyede bir yeniden bakar
 (`INITIAL_SYNC_PENDING`) ve kendiliğinden başlar; çekim penceresinde "Sırada, mağazanın ilk okuması bitince başlayacak" yazar
 (`ProductImportRuns.tsx`). Kurulumun kendi çalışma alanı dışında ilk sipariş, iade ve soru okuması uzun iş sayılmaz, kendi türünün şeridinde
 çalışır (`PriorityOf`); listeler İlk Çekim şeridinde kalır ve paketin iş sınırından yer almaz (`TenantJobShare.cs`).

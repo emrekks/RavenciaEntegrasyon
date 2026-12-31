@@ -16,7 +16,8 @@ public sealed class FirstReadsTests
     [InlineData(MarketplaceJobTypes.HepsiburadaProductSync, PlatformCodes.Hepsiburada, "orders")]
     [InlineData(MarketplaceJobTypes.ProductSync, PlatformCodes.N11, "orders")]
     [InlineData(MarketplaceJobTypes.ProductSync, PlatformCodes.Trendyol, "orders", "categories", "brands", "categories:attributes:7")]
-    [InlineData(MarketplaceJobTypes.ShopifyProductSync, PlatformCodes.Shopify, "orders", "categories", "brands", "categories:attributes:7")]
+    [InlineData(MarketplaceJobTypes.ProductSync, PlatformCodes.Pazarama, "orders", "categories", "brands", "categories:attributes:7")]
+    [InlineData(MarketplaceJobTypes.ShopifyProductSync, PlatformCodes.Shopify, "orders")]
     [InlineData(MarketplaceJobTypes.ReturnSync, PlatformCodes.N11, "orders", "returns")]
     [InlineData(MarketplaceJobTypes.HepsiburadaReturnSync, PlatformCodes.Hepsiburada, "orders", "returns")]
     public void AJobWaitsOnlyForTheFirstReadsItNeeds(string jobType, string platform, params string[] held)
@@ -24,6 +25,17 @@ public sealed class FirstReadsTests
         var holds = FirstReads.HeldBy(jobType, platform).Compile();
         Assert.Equal(held, new[] { "orders", "returns", "categories", "brands", "categories:attributes:7" }.Where(suffix => holds(Job(suffix)))
             .OrderBy(suffix => Array.IndexOf(held, suffix)));
+    }
+
+    // Both would write the same list: an import waits while it is being read, and reads a missing one itself while it is only queued.
+    [Fact]
+    public void AnImportWaitsForACategoryListBeingRead()
+    {
+        var running = Job("categories");
+        running.Status = JobStatus.Leased;
+        Assert.True(FirstReads.HeldBy(MarketplaceJobTypes.HepsiburadaProductSync, PlatformCodes.Hepsiburada).Compile()(running));
+        Assert.False(FirstReads.HeldBy(MarketplaceJobTypes.ShopifyProductSync, PlatformCodes.Shopify).Compile()(running));
+        Assert.False(FirstReads.HeldBy(MarketplaceJobTypes.HepsiburadaOrderSync, PlatformCodes.Hepsiburada).Compile()(running));
     }
 
     [Fact]

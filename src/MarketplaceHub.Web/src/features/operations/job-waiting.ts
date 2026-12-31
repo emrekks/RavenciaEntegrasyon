@@ -54,7 +54,7 @@ export function queuedWait(job: Pick<JobLike, 'status' | 'lastErrorCode'>): Queu
   if (code === 'INITIAL_SYNC_PENDING') return {
     label: 'Sırada',
     line: 'mağazanın ilk okuması bitince başlayacak',
-    description: 'Mağaza yeni açıldı: önce son siparişleri okunuyor, bitince bu işlem kendiliğinden başlar. Bu bir hata değil.'
+    description: 'Mağaza yeni açıldı: önce ilk okuması yapılıyor, bitince bu işlem kendiliğinden başlar. Bu bir hata değil.'
   }
   if (
     code === 'LOCAL_QUOTA_WAIT' || code.endsWith('_LOCAL_QUOTA_WAIT')

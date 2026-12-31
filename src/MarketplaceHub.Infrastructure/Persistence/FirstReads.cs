@@ -8,20 +8,24 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Which of a store's first reads (ActivationBootstrap) a job of that store waits for, read off the first read's key. Every order, stock and
 // product job waits for the first order read, so that nothing is counted twice while it still brings the orders of a pause; the return reads
-// wait for the first return read too; a product import that files its products under the marketplace's categories and brands (Trendyol,
-// Shopify) for those lists. Nothing waits for more than that: until 31 Dec 2026 everything waited for all of them, a store's new orders for its category list.
+// wait for the first return read too. A product import files its products under the marketplace's categories (not Shopify's, a store's own
+// types): on Trendyol and Pazarama, which have a brand list, it waits for both lists, elsewhere only while the category list is being read,
+// since it reads a list that is missing itself. Nothing waits for more than that: until 31 Dec 2026 everything waited for all of them, a store's new orders for its lists.
 internal static class FirstReads
 {
     public const string Orders = "orders";
     public const string Returns = "returns";
 
     private static readonly HashSet<string> ReturnReads = [MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.HepsiburadaReturnSync, MarketplaceJobTypes.ReturnStatusSync, MarketplaceJobTypes.ReturnReconciliation];
-    private static readonly HashSet<string> ImportsIntoLists = [MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.ShopifyProductSync];
+    private static readonly HashSet<string> ImportsIntoLists = [MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.HepsiburadaProductSync];
 
     public static Expression<Func<IntegrationJob, bool>> HeldBy(string jobType, string? platformCode)
     {
-        var (returns, lists) = (ReturnReads.Contains(jobType), ImportsIntoLists.Contains(jobType) && platformCode is PlatformCodes.Trendyol or PlatformCodes.Shopify);
-        return first => first.JobDedupKey.EndsWith(":orders") || returns && first.JobDedupKey.EndsWith(":returns") || lists && (first.JobDedupKey.Contains(":categories") || first.JobDedupKey.Contains(":brands"));
+        var (returns, imports) = (ReturnReads.Contains(jobType), ImportsIntoLists.Contains(jobType));
+        var brands = imports && platformCode is not null && ConnectionReferencePlan.SupportsBrands(platformCode);
+        return first => first.JobDedupKey.EndsWith(":orders") || returns && first.JobDedupKey.EndsWith(":returns")
+            || imports && first.Status == JobStatus.Leased && first.JobDedupKey.EndsWith(":categories")
+            || brands && (first.JobDedupKey.Contains(":categories") || first.JobDedupKey.Contains(":brands"));
     }
 
     internal sealed record Open(Guid Id, Guid TenantId, Guid ConnectionId, string JobType, string JobDedupKey, int Priority);
