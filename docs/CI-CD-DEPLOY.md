@@ -1775,7 +1775,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   testler dört parçadır, iki işte ikişer ikişer koşar: süreyi yöntemlerini sırayla koşan `QueueReplayTests` belirler, yöntemleri parçalara
   dağıtılır; geri kalan bütün testler `unit-4`'tedir. Her iş TRX'ini `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<ilk parça>` adıyla 7 gün saklar ve
   sınıf sürelerini loguna yazar (`ci-lanes seconds …`). Yeniden ölçmek: yeşil koşuların bu artefaktlarını ya da iş loglarını (`.log`) indir,
-  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`; `--write` yalnız şerit eklenip çıkarılınca gerekir. Test adımı 8 dakikayı geçen
+  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`; `--write` yalnız şerit eklenip çıkarılınca gerekir. Yeni ölçüm sınıfların
+  şeridini, yani hangi sınıfların aynı veritabanını paylaştığını değiştirir: başka bir sınıfın satırlarına takılan bir test ilk kez o zaman
+  kırılabilir (`ScheduledJobProducerLatestRowPostgreSqlTests` gibi). Bu yüzden ölçüm kendi başına bir yayın olarak gider ve kırılan test düzeltilir. Test adımı 8 dakikayı geçen
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
   PostgreSQL için yansımayla yöntem yöntem yineler.
