@@ -116,15 +116,16 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     }
 
     // The history a connection shows beside its newest run (owner, 25 Dec 2026: "Son 7 Gün"): every run of the owner's own the
-    // retention keeps, and the reads of the stock and price check (the night's read and its proof, an hourly cycle's read) of the last
-    // seven days; the retention keeps their summaries for 30. Paged, because hourly checks make some 170 in that time.
+    // retention keeps, and the reads of the stock and price check (the night's read and its proof, an hourly cycle's read) and
+    // of the late offers' prices (LateOfferPrices) of the last seven days; the retention keeps their summaries for 30. Paged, because hourly checks make some 170 in that time.
     public static readonly TimeSpan CheckHistory = TimeSpan.FromDays(7);
 
     private IQueryable<MarketplaceComparisonRun> History(Guid tenantId, Guid connectionId, Guid newestId)
     {
         var since = (timeProvider.GetUtcNow() - CheckHistory).ToUniversalTime();
         return db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id != newestId
-            && (x.CreatedAt >= since || x.Purpose == null || x.Purpose != MarketplaceComparisonPurposes.NightlyRead && x.Purpose != MarketplaceComparisonPurposes.NightlyVerify));
+            && (x.CreatedAt >= since || x.Purpose == null || x.Purpose != MarketplaceComparisonPurposes.NightlyRead && x.Purpose != MarketplaceComparisonPurposes.NightlyVerify
+                && x.Purpose != MarketplaceComparisonPurposes.OfferPrices));
     }
 
     private Task<MarketplaceComparisonRun?> NewestAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>

@@ -140,7 +140,9 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             Assert.Equal(MarketplaceJobTypes.MarketplaceComparison, job.JobType);
             var run = await db.MarketplaceComparisonRuns.SingleAsync(x => x.TenantId == seed.Tenant.Id);
             Assert.Equal(MarketplaceComparisonPurposes.OfferPrices, run.Purpose);
-            (run.Status, run.CompletedAt, job.Status) = (outcome == "FAILED" ? MarketplaceComparisonStatuses.Failed : MarketplaceComparisonStatuses.Completed, DateTimeOffset.UtcNow, JobStatus.Succeeded);
+            // A read that fails leaves its run open behind a dead job.
+            if (outcome == "FAILED") (run.Status, job.Status) = (MarketplaceComparisonStatuses.Running, JobStatus.Dead);
+            else (run.Status, run.CompletedAt, job.Status) = (MarketplaceComparisonStatuses.Completed, DateTimeOffset.UtcNow, JobStatus.Succeeded);
             foreach (var variant in await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && x.Sku.StartsWith("MANY")).ToListAsync())
                 db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
                 {
@@ -160,7 +162,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         await CatchUpAsync(seed);
         if (outcome == "FAR_OFF")
         {
-            // Few enough left to open without a read: the price the last one showed far off still stops them.
+            // Few are left: what the read showed far off still stops them.
             await using (var db = fixture.CreateContext())
             {
                 foreach (var variant in await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && (x.Sku == "MANY1" || x.Sku == "MANY2")).ToListAsync()) variant.Status = ProductStatus.Archived;

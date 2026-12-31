@@ -157,23 +157,24 @@ internal static class PanelPriceOffers
         var platformCode = connection.PlatformCode;
         if (!PanelPriceOfferPolicy.OpensOffers(platformCode)) return;
         var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
-        candidates.RemoveAll(x => Count(platformCode, [x]).Openable == 0);
-        if (candidates.Count == 0) return;
+        var openable = candidates.Where(x => Count(platformCode, [x]).Openable > 0).ToList();
+        if (openable.Count == 0) return;
         var now = timeProvider.GetUtcNow();
-        var many = candidates.Count > LateOfferPrices.ReadFirstAbove;
-        if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. candidates.Select(x => x.VariantId)], many, correlationId, now, cancellationToken) is not { } store) return;
-        var farOff = candidates.Count(x => FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
+        var many = openable.Count > LateOfferPrices.ReadFirstAbove;
+        if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. openable.Select(x => x.VariantId)], many, correlationId, now, cancellationToken) is not { } store) return;
+        var farOff = openable.Count(x => FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
             PanelPriceOfferPolicy.PanelPrices(platformCode, x.VariantSalePrice, x.ProductSalePrice, x.VariantListPrice, x.ProductListPrice)?.SalePrice));
         if (farOff > 0)
         {
-            await LateOfferPrices.FarOffNoticeAsync(db, connection, farOff, candidates.Count, now, cancellationToken);
+            await LateOfferPrices.FarOffNoticeAsync(db, connection, farOff, openable.Count, now, cancellationToken);
             return;
         }
         if (many)
         {
-            var notShown = candidates.RemoveAll(x => !store.ContainsKey(x.VariantId));
-            if (notShown > LateOfferPrices.ReadFirstAbove) await LateOfferPrices.NotShownNoticeAsync(db, connection, notShown, now, cancellationToken);
-            if (candidates.Count == 0) return;
+            var notShown = openable.Where(x => !store.ContainsKey(x.VariantId)).Select(x => x.VariantId).ToHashSet();
+            if (notShown.Count > LateOfferPrices.ReadFirstAbove) await LateOfferPrices.NotShownNoticeAsync(db, connection, notShown.Count, now, cancellationToken);
+            if (notShown.Count == openable.Count) return;
+            candidates.RemoveAll(x => notShown.Contains(x.VariantId));
         }
         try
         {

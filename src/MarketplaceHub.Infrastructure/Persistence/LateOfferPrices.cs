@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // its next full check. So the store is read first (a Pazaryeri Karşılaştırması, which writes nothing there): each offer keeps the price the store
 // asks today as the last known one, which the send log shows as the previous price; a price far off it (FirstSendPolicy.FarOff) stops them all,
 // and a variant whose price the read did not show is not opened by it. A few late ones, as a price typed today, open without a read, as they
-// always did, but never against a price the last read showed far off.
+// always did; a store that was ever read for its late offers is read for them too, at most once a day.
 internal static class LateOfferPrices
 {
     public const int ReadFirstAbove = FullStockReconcilePolicy.DefaultScheduledPriceChangeLimit;
@@ -22,28 +22,28 @@ internal static class LateOfferPrices
 
     public sealed record Price(decimal Sale, decimal? List);
 
-    // The prices the last good read showed; a variant it did not show has none. Null: many offers wait for a read, queued, under way or failed.
+    // The prices the last good read showed; a variant it did not show has none. Null: the offers wait for a read, queued, under way or failed.
     public static async Task<Dictionary<Guid, Price>?> ReadAsync(AppDbContext db, IConfiguration configuration, PlatformConnection connection, IReadOnlyCollection<Guid> variantIds, bool many,
         string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A comparison whose job ended without closing it is a failed read, and would hold the connection's slot for ever.
+        await FullStockReconcileNightly.Comparisons(db, configuration, now).CloseEndedRunsAsync(connection.TenantId, cancellationToken);
         var runs = await db.MarketplaceComparisonRuns.AsNoTracking()
             .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.Purpose == MarketplaceComparisonPurposes.OfferPrices && x.RowsPurgedAt == null)
             .OrderByDescending(x => x.CreatedAt).Take(10).Select(x => new { x.Id, x.Status, x.Error, x.CreatedAt }).ToListAsync(cancellationToken);
         var good = runs.Find(x => x is { Status: MarketplaceComparisonStatuses.Completed, Error: null });
-        if (many && (good is null || good != runs[0] || now - good.CreatedAt >= Fresh))
+        if (!many && runs.Count == 0) return [];
+        if (good is null || good != runs[0] || now - good.CreatedAt >= Fresh)
         {
             var newest = runs.FirstOrDefault();
             var failed = newest is not null && newest != good && !MarketplaceComparisonStatuses.Open(newest.Status);
             if (failed)
                 await NoticeAsync(db, connection, "unread", variantIds.Count, "Mağazanın bugünkü fiyatları okunamadı; panel 6 saatte bir yeniden dener.", now, cancellationToken);
             if (failed && now - newest!.CreatedAt < Retry) return null;
-            // A comparison whose job ended without closing it would hold the connection's slot for ever.
-            await FullStockReconcileNightly.Comparisons(db, configuration, now).CloseEndedRunsAsync(connection.TenantId, cancellationToken);
             await FullStockReconcileNightly.QueueReadAsync(db, connection.TenantId, connection, MarketplaceComparisonPurposes.OfferPrices, null, correlationId, now, cancellationToken);
             return null;
         }
         var prices = new Dictionary<Guid, Price>();
-        if (good is null) return prices;
         var ids = variantIds.ToArray();
         var rows = await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == connection.TenantId && x.RunId == good.Id && x.VariantId != null && ids.Contains(x.VariantId.Value) && x.Outcome != MarketplaceComparisonOutcomes.SecondListing)
