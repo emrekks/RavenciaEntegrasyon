@@ -15,7 +15,7 @@ public sealed class ConnectionOpeningService(AppDbContext db, IMarketplaceConnec
     // The connections of the open tenants with a step to take; none on a usual day.
     public static async Task<IReadOnlyList<(Guid TenantId, Guid ConnectionId)>> DueAsync(AppDbContext db, CancellationToken cancellationToken) =>
         [.. (await db.PlatformConnections.AcrossTenants("PlatformConnection@ConnectionOpeningService.DueAsync").AsNoTracking().OfOpenTenants(db)
-            .Where(x => x.Status == ConnectionStatus.Verified && x.OpeningState != null || x.Status == ConnectionStatus.Active && x.FirstSendState != null)
+            .Where(x => x.Status == ConnectionStatus.Verified && x.OpeningState != null || x.Status == ConnectionStatus.Active && x.FirstSendState != null && x.FirstSendState != FirstSendStates.Off)
             .Select(x => new { x.TenantId, x.Id }).ToListAsync(cancellationToken)).Select(x => (x.TenantId, x.Id))];
 
     // Runs in a scope of the tenant (CreateTenantScope).

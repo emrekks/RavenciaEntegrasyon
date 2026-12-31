@@ -206,6 +206,16 @@ describe('IntegrationDetailPage of a store that opens by itself (31 Dec 2026)', 
     expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toEqual(['Otomatik Gönderimi Kapat'])
     expect(apiState.calls.some(call => call.path === '/connections/c1/first-send')).toBe(false)
   })
+
+  it('shows a sending switched off before the first send as off, with nothing waiting', async () => {
+    apiState.opening = { firstSendState: 'OFF' }
+    await renderPage()
+    expect(container.querySelector('.cs-pane')!.textContent).not.toContain('İlk Fiyat ve Stok Gönderimi')
+    openSection('Pazaryerine Yazma')
+    await settle()
+    expect(container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')).toBeNull()
+    expect(container.textContent).not.toContain('İlk okuma bitince başlar')
+  })
 })
 
 describe('IntegrationDetailPage credentials (W10)', () => {

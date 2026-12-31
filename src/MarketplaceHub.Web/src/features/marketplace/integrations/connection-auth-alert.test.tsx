@@ -1,7 +1,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthProblem, connectionProblem } from './connection-auth-alert'
+import { ConnectionAuthAlert, ConnectionAuthBadge } from './connection-auth-alert'
+import { connectionAuthProblem, connectionProblem } from './connection-problem'
 
 const base = { lastErrorCode: null as string | null, lastErrorAt: null as string | null, lastTestedAt: '2026-10-19T08:00:00Z' }
 

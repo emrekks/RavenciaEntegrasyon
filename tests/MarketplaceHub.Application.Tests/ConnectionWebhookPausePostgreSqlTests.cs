@@ -811,12 +811,14 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         var context = await SeedWebhookPauseAsync("webhook-new-store", PlatformCodes.Trendyol);
         try
         {
-            await MakeNewAsync(context, DateTimeOffset.UtcNow);
+            await MakeNewAsync(context, DateTimeOffset.UtcNow.AddDays(-2));
             context.Port.FailCreate = refused;
             await using (var db = fixture.CreateContext())
             {
                 var opened = (await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), true, CancellationToken.None)).Value!;
                 Assert.Equal("ACTIVE", opened.Status);
+                // Its orders count from the opening, not from the day its keys were typed.
+                Assert.True((await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId)).ConnectedAt > DateTimeOffset.UtcNow.AddHours(-1));
                 Assert.True(await db.IntegrationJobs.AnyAsync(x => x.ConnectionId == context.ConnectionId && x.JobDedupKey.EndsWith(":orders")));
                 var note = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.ResumePendingKey(context.ConnectionId));
                 Assert.Equal((refused ? IssueStatus.Open : IssueStatus.Resolved, refused ? 0 : 1), (note.Status, context.Port.Created));
@@ -840,6 +842,33 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
                 Assert.Null(await notifications.ResumeAfterActivationAsync(context.TenantId, context.ConnectionId, "again", CancellationToken.None));
                 Assert.Null((await notifications.StatusAsync(context.TenantId, context.ConnectionId, "status", CancellationToken.None)).Value!.Message);
             }
+            Assert.Equal(1, context.Port.Created);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // Pasife Al takes the request of a webhook that never opened back; the next activation asks again.
+    [PostgreSqlFact]
+    public async Task ANewTrendyolStoreSwitchedOffBeforeItsWebhookOpened_AsksForItAgain()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-asked-again", PlatformCodes.Trendyol);
+        try
+        {
+            await MakeNewAsync(context, DateTimeOffset.UtcNow);
+            context.Port.FailCreate = true;
+            foreach (var active in new[] { true, false, true })
+            {
+                await using var db = fixture.CreateContext();
+                if (active) await db.PlatformConnections.Where(x => x.Id == context.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSuccessAt, DateTimeOffset.UtcNow.AddSeconds(1)));
+                var switched = await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), active, CancellationToken.None);
+                Assert.Equal(active ? "ACTIVE" : "DISABLED", switched.Value?.Status);
+                Assert.Equal(active, await db.OperationalIssues.AnyAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.ResumePendingKey(context.ConnectionId) && x.Status == IssueStatus.Open));
+            }
+            context.Port.FailCreate = false;
+            await using (var db = fixture.CreateContext()) await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
             Assert.Equal(1, context.Port.Created);
         }
         finally
@@ -879,7 +908,10 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         await using var db = fixture.CreateContext();
         await db.PlatformConnections.Where(x => x.TenantId == context.TenantId && x.Id == context.ConnectionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "VERIFIED").SetProperty(x => x.ConnectedAt, connectedAt)
+                .SetProperty(x => x.Environment, connectedAt != null && firstSend != null ? "PRODUCTION" : "STAGE")
                 .SetProperty(x => x.OpeningState, connectedAt == null ? null : ConnectionOpeningStates.New).SetProperty(x => x.FirstSendState, firstSend));
+        await db.PlatformCapabilities.Where(x => x.TenantId == context.TenantId && x.ConnectionId == context.ConnectionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Environment, connectedAt != null && firstSend != null ? "PRODUCTION" : "STAGE"));
     }
 
     private const string WritesOn = """{"ExternalWritesEnabled":true}""";

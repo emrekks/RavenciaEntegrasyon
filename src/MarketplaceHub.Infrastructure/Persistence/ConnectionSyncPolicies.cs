@@ -146,7 +146,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
     public async Task<ServiceResult<SyncPolicyView>> UpsertSyncPolicyAsync(Guid tenantId, Guid id, string resourceType, long? expectedVersion,
         UpdateSyncPolicyCommand command, CancellationToken cancellationToken, bool elevated = true, Guid? actorUserId = null)
     {
-        var staged = await StageSyncPolicyAsync(tenantId, id, resourceType, expectedVersion, command, cancellationToken, elevated);
+        var staged = await StageSyncPolicyAsync(tenantId, id, resourceType, expectedVersion, command, cancellationToken, elevated, actorUserId);
         if (staged.Error is { } error) return new(null, error);
         var (policy, connection, switchedOn, _) = staged.Value!;
         AuditSwitch(staged.Value!, actorUserId);
@@ -174,12 +174,13 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             var current = await db.ConnectionSyncPolicies.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.ResourceType == resourceType)
                 .Select(x => new { x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds }).SingleOrDefaultAsync(cancellationToken);
             if (current is null) { db.ChangeTracker.Clear(); return NotFound<IReadOnlyList<SyncPolicyView>>(); }
-            var result = await StageSyncPolicyAsync(tenantId, id, resourceType, item.Version, new UpdateSyncPolicyCommand(current.IntervalSeconds, current.OverlapSeconds, current.JitterSeconds, command.Enabled), cancellationToken, elevated);
+            var change = new UpdateSyncPolicyCommand(current.IntervalSeconds, current.OverlapSeconds, current.JitterSeconds, command.Enabled);
+            var result = await StageSyncPolicyAsync(tenantId, id, resourceType, item.Version, change, cancellationToken, elevated, actorUserId);
             if (result.Error is { } error) { db.ChangeTracker.Clear(); return new(null, error); }
             staged.Add(result.Value!);
         }
         var connection = staged[0].Connection;
-        foreach (var change in staged) AuditSwitch(change, actorUserId);
+        foreach (var switched in staged) AuditSwitch(switched, actorUserId);
         await AutomaticPriceStockWrites.SaveWithBaselineAsync(db, tenantId, id, connection.PlatformCode,
             staged.Any(x => x.SwitchedOn && AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.Policy.ResourceType)), cancellationToken, actorUserId,
             timeProvider.GetUtcNow());
@@ -224,7 +225,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
     }
 
     // Checks one policy change and applies it to the tracked entity without saving.
-    private async Task<ServiceResult<StagedSyncPolicy>> StageSyncPolicyAsync(Guid tenantId, Guid id, string resourceType, long? expectedVersion, UpdateSyncPolicyCommand command, CancellationToken cancellationToken, bool elevated)
+    private async Task<ServiceResult<StagedSyncPolicy>> StageSyncPolicyAsync(Guid tenantId, Guid id, string resourceType, long? expectedVersion, UpdateSyncPolicyCommand command, CancellationToken cancellationToken, bool elevated, Guid? actorUserId)
     {
         var normalized = resourceType.Trim().ToUpperInvariant();
         // A write switch (price, stock, shipment, return, PTT AVM manual) is a permission like the master external-write
@@ -256,16 +257,11 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
         // A new store's price and stock switches are on already, but rest until its first reads are done (FirstSendStates): switching one off calls
-        // the first send off, switching one on by hand would send half-read stock.
+        // the first send off, switching one on by hand would send half-read stock. Switched on again (below) it waits for the reads as before.
         if (AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) && FirstSendStates.Waits(connection.FirstSendState))
         {
             if (command.Enabled) return ServiceResult<StagedSyncPolicy>.Fail(FirstSendPolicy.WaitsCode, FirstSendPolicy.WaitsMessage, 409);
-            var waiting = await db.PlatformConnections.SingleAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-            if (waiting.FirstSendState is not null)
-            {
-                (waiting.FirstSendState, waiting.FirstSendAt) = (null, null);
-                waiting.BumpVersion();
-            }
+            await SwitchFirstSendAsync(connection, FirstSendStates.Off, actorUserId, cancellationToken);
         }
         if (command.Enabled && connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
@@ -279,6 +275,11 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             };
             if (requiredCapability is not null && !await HasVerifiedWriteEvidenceAsync(connection, cancellationToken, requiredCapability))
                 return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITE_EVIDENCE_REQUIRED", "Bu pazaryerine yazma açılamadı: bu mağaza için yazmanın pazaryerinin test ortamında doğrulanmış olması gerekir.", 422);
+        }
+        if (command.Enabled && AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) && connection.FirstSendState == FirstSendStates.Off)
+        {
+            await SwitchFirstSendAsync(connection, FirstSendStates.Orders, actorUserId, cancellationToken);
+            command = command with { Enabled = false };
         }
         var defaults = ScheduledJobProducer.DefaultPolicyValues(configuration, connection.PlatformCode, normalized);
         var policy = await db.ConnectionSyncPolicies.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.ResourceType == normalized, cancellationToken);
@@ -341,6 +342,17 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         // The moment the flow was switched on (OrderReadStallPolicy counts a stalled read from it, review B1, 7 Dec 2026).
         if (switchedOn) policy.EnabledAt = timeProvider.GetUtcNow();
         return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind) { Switched = switched });
+    }
+
+    // The price and the stock switch share the one first send: the second of a pair finds it done. The caller saves.
+    private async Task SwitchFirstSendAsync(PlatformConnection read, string state, Guid? actorUserId, CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.SingleAsync(x => x.TenantId == read.TenantId && x.Id == read.Id, cancellationToken);
+        if (connection.FirstSendState != read.FirstSendState) return;
+        (connection.FirstSendState, connection.FirstSendAt) = (state, null);
+        connection.BumpVersion();
+        NewStoreWrites.Audit(db, connection, state == FirstSendStates.Off ? "otomatik fiyat ve stok gönderimi ilk gönderimden önce kapatıldı" : "otomatik fiyat ve stok gönderimi açıldı (ilk okuma bitince başlar)",
+            timeProvider.GetUtcNow(), actorUserId);
     }
 
     public const string CadenceLockedCode = "SYNC_CADENCE_LOCKED";

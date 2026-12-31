@@ -464,6 +464,17 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
     public async Task<PriceStockEmergencyStopView> StopAllAutomaticWritesAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // A new store whose first send still waits has its two rows off: it is stopped too, or it would start by itself later. Its row is locked
+        // first, as FirstSendService does, so a start going on at this moment is over before the rows are read.
+        var waiting = await db.PlatformConnections
+            .FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} AND \"FirstSendState\" <> {FirstSendStates.Off} ORDER BY \"Id\" FOR NO KEY UPDATE")
+            .ToListAsync(cancellationToken);
+        foreach (var connection in waiting)
+        {
+            (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
+            connection.BumpVersion();
+        }
         var policies = await db.ConnectionSyncPolicies
             .Where(x => x.TenantId == tenantId && x.Enabled && (x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock))
             .ToListAsync(cancellationToken);
@@ -484,7 +495,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             Jobs.JobStateMachine.Cancel(db, job, now, "AUTOMATIC_WRITES_STOPPED", "Tüm otomatik yazmalar acil durdurmayla kapatıldı; iş gönderilmeden iptal edildi.", Jobs.JobEvent.None);
         // K2: one "jobs" event for the whole stop (it may close thousands of waiting jobs), not one per job.
         Jobs.JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Cancelled, jobs.Count);
-        var connectionsStopped = policies.Select(x => x.ConnectionId).Distinct().Count();
+        var connectionsStopped = policies.Select(x => x.ConnectionId).Union(waiting.Select(x => x.Id)).Count();
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,
@@ -497,6 +508,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             CreatedAt = now
         });
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new PriceStockEmergencyStopView(connectionsStopped, policies.Count, jobs.Count);
     }
 }

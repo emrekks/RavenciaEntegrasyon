@@ -364,7 +364,7 @@ public sealed class PlatformConnection : IConcurrencyVersioned
     public string? StatusBeforeTenantClose { get; set; }
     // Where the reopening of its tenant stands for this connection (ReopenStates); null once it is over, and for any other connection.
     public string? ReopenState { get; set; }
-    // When the store was connected; null for a store connected before 31 Dec 2026. An order placed before it and already shipped then takes
+    // When the store first opened here (until then: when it was added); null for a store connected before 31 Dec 2026. An order placed before it and already shipped then takes
     // nothing from the panel's stock (NewStoreOrderPolicy).
     public DateTimeOffset? ConnectedAt { get; set; }
     // The connection opens by itself with its next passed test (ConnectionOpeningStates); null: it is open, or only its owner opens it.

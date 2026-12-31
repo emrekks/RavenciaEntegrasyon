@@ -76,7 +76,7 @@ create table iam.tenants ("Id" uuid primary key, "Code" text, "Status" text, "Ve
 create table iam.bootstrap_state ("Key" text primary key, "TenantId" uuid);
 create table iam.users ("Id" uuid primary key, "Email" text);
 create table iam.tenant_memberships ("TenantId" uuid, "UserId" uuid references iam.users, primary key ("TenantId", "UserId"));
-create table integration.platform_connections ("Id" uuid primary key, "TenantId" uuid, "Status" text, "StatusBeforeTenantClose" text, "DisabledAt" timestamptz, "ReopenState" text, "Version" bigint);
+create table integration.platform_connections ("Id" uuid primary key, "TenantId" uuid, "Status" text, "StatusBeforeTenantClose" text, "DisabledAt" timestamptz, "ReopenState" text, "Version" bigint, "FirstSendState" text, "FirstSendAt" timestamptz);
 create table integration.connection_sync_policies ("Id" uuid primary key, "TenantId" uuid, "ConnectionId" uuid, "ResourceType" text, "Enabled" boolean, "Version" bigint);
 create table integration.jobs ("Id" uuid primary key, "TenantId" uuid);
 create table sales.orders ("Id" uuid primary key, "TenantId" uuid, "Name" text, "Data" jsonb, "Upper" text generated always as (upper("Name")) stored);
@@ -87,7 +87,7 @@ insert into iam.tenants values ('$ada', 'ada-moda', 'DISABLED'), ('$own', 'raven
 insert into iam.bootstrap_state values ('initial-owner', '$own');
 insert into iam.users values ('$ada', 'ece@example.invalid'), ('$bora', 'can@example.invalid');
 insert into iam.tenant_memberships values ('$ada', '$ada'), ('$bora', '$bora');
-insert into integration.platform_connections values (gen_random_uuid(), '$ada', 'ACTIVE', null, null, null, 1);
+insert into integration.platform_connections values (gen_random_uuid(), '$ada', 'ACTIVE', null, null, null, 1, 'SCHEDULED', now() - interval '1 day');
 insert into integration.connection_sync_policies select gen_random_uuid(), owner::uuid, owner::uuid, resource, true, 1 from unnest(array['$ada', '$bora']) owner, unnest(array['PRICE_WRITE', 'STOCK_WRITE', 'ORDERS']) resource;
 insert into integration.jobs values (gen_random_uuid(), '$ada');
 insert into sales.orders select md5(n::text)::uuid, case when n <= 5 then '$ada'::uuid else '$bora'::uuid end, E'sipariş\t' || n || E'\\\\ \n', '{"a": 1}' from generate_series(1, 8) n;
@@ -156,6 +156,7 @@ assert_eq "1|bozuk" "$(sql live -c "select (select count(*) from sales.orders wh
 assert_eq "10|99" "$(sql live -c "select (select \"Price\" from sales.order_lines where \"Id\" = md5('l4')::uuid), (select \"Price\" from sales.order_lines where \"Id\" = md5('l7')::uuid)")" "the changed line has the backup's price again, another workspace's is not touched"
 assert_eq "ISSUED,ISSUED" "$(sql live -c "select string_agg(\"Status\", ',') from billing.invoices")" "an invoice that went out is not taken back"
 assert_eq "DISABLED|ACTIVE" "$(sql live -c "select \"Status\", \"StatusBeforeTenantClose\" from integration.platform_connections")" "the store comes back passive, for the reopening to test"
+assert_eq "OFF|" "$(sql live -c "select \"FirstSendState\", \"FirstSendAt\" from integration.platform_connections")" "a first send whose time passed in the backup does not start by itself"
 assert_eq "0" "$(sql live -c "select count(*) from integration.jobs")" "no job came back"
 assert_contains "$output" "sending closed for 1 stores" "the automatic price and stock sending is closed, and told"
 assert_eq "$ada ORDERS,$bora ORDERS,$bora PRICE_WRITE,$bora STOCK_WRITE" "$(sql live -c "select string_agg(\"TenantId\" || ' ' || \"ResourceType\", ',' order by \"TenantId\", \"ResourceType\") from integration.connection_sync_policies where \"Enabled\"")" "only those two switches of that workspace"

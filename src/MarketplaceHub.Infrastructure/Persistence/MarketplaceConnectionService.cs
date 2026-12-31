@@ -153,7 +153,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             return ScopeImmutable("environment");
         // A new store that never passed a test read and sent nothing, so a mistyped number is corrected in place.
         var correctsStoreId = requestedStoreId is not null && !string.Equals(connection.ExternalStoreId, requestedStoreId, StringComparison.Ordinal);
-        if (correctsStoreId && !NeverConnected(connection)) return ScopeImmutable("externalStoreId");
+        if (correctsStoreId && !await NeverConnectedAsync(connection, cancellationToken)) return ScopeImmutable("externalStoreId");
         if (correctsStoreId && connection.PlatformCode == PlatformCodes.Trendyol && !requestedStoreId!.All(char.IsAsciiDigit))
             return Invalid<ConnectionView>("externalStoreId", "Trendyol Satıcı ID yalnız rakamlardan oluşur.");
         if (correctsStoreId && await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.Status != ConnectionStatus.Deleted && x.PlatformCode == connection.PlatformCode
@@ -272,8 +272,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // B: switching the master on never sends what changed while it was off.
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify) && requestedExternalWrites && !currentExternalWrites)
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, tenantId, id, connection.PlatformCode, cancellationToken);
-        // Switched off by hand: the first send of a new store is not waited for any more, and switching the writes on again starts none.
-        if (currentExternalWrites && !requestedExternalWrites) (connection.FirstSendState, connection.FirstSendAt) = (null, null);
+        // Switched off by hand: the first send of a new store does not come by itself, and switching the writes on again starts none.
+        if (currentExternalWrites && !requestedExternalWrites && connection.FirstSendState is not null) (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
 
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -282,9 +282,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
     }
 
-    // A new store no test has passed yet: nothing was read from it or sent to it.
-    private static bool NeverConnected(PlatformConnection connection) =>
-        connection is { OpeningState: ConnectionOpeningStates.New, Status: ConnectionStatus.Draft, LastSuccessAt: null };
+    // A new store no test has passed yet: nothing was read from it or sent to it. New keys clear LastSuccessAt, so a read that succeeded under
+    // the earlier ones is asked for too.
+    private async Task<bool> NeverConnectedAsync(PlatformConnection connection, CancellationToken cancellationToken) =>
+        connection is { OpeningState: ConnectionOpeningStates.New, Status: ConnectionStatus.Draft, LastSuccessAt: null }
+        && !await db.SyncCursors.AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.LastSuccessAt != null, cancellationToken)
+        && !await db.Orders.AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id, cancellationToken);
 
     // The evidence rows carry the store they are for; what the wrong number answered says nothing about this one.
     private async Task CorrectStoreIdAsync(PlatformConnection connection, string storeId, CancellationToken cancellationToken)
@@ -356,7 +359,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (connection is null) return NotFound<ConnectionView>();
         if (!ActiveIntegrationScope.Contains(connection.PlatformCode) && active) return Deferred<ConnectionView>();
         if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
-        var (queueActivationBootstrap, joinsReopening, opensWebhook) = (false, false, false);
+        var (queueActivationBootstrap, joinsReopening) = (false, false);
         if (active)
         {
             // Hidden data is shown again through the data visibility switch, never by activating directly.
@@ -385,12 +388,15 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             if (queueActivationBootstrap && !joinsReopening && await activation.WaitAsync(connection, cancellationToken) is { } wait)
                 return ServiceResult<ConnectionView>.Fail(ManualReadWait.Code, ManualReadWait.OpeningMessage(connection.DisplayName, wait), 409);
             // The first send waits for the reads this opening queues.
-            if (queueActivationBootstrap && connection.FirstSendState is not null) (connection.FirstSendState, connection.FirstSendAt) = (connection.FirstSendState == FirstSendStates.Starting ? null : FirstSendStates.Orders, null);
-            if (connection is { OpeningState: ConnectionOpeningStates.New, FirstSendState: not null })
+            if (queueActivationBootstrap && connection.FirstSendState is { } send && send != FirstSendStates.Off) (connection.FirstSendState, connection.FirstSendAt) = (send == FirstSendStates.Starting ? null : FirstSendStates.Orders, null);
+            var now = timeProvider.GetUtcNow();
+            if (connection.OpeningState == ConnectionOpeningStates.New)
             {
-                await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, timeProvider.GetUtcNow(), cancellationToken);
-                opensWebhook = NewStoreWebhook.OpensWith(connection);
+                // The keys may have been typed days before they were accepted: what left the shelf meanwhile is not in the stock read now either.
+                if (connection.ConnectedAt is not null) connection.ConnectedAt = now;
+                if (FirstSendStates.Waits(connection.FirstSendState)) await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, now, cancellationToken);
             }
+            if (connection.Status != ConnectionStatus.Active) await NewStoreWebhook.AskAsync(db, connection, now, cancellationToken);
             connection.OpeningState = null;
             connection.Status = "ACTIVE";
         }
@@ -417,20 +423,19 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         }
         await db.SaveChangesAsync(cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        var webhookNotice = await ConnectionWebhookAsync(connection, active, opensWebhook, cancellationToken);
+        var webhookNotice = await ConnectionWebhookAsync(connection, active, cancellationToken);
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)) with { WebhookNotice = webhookNotice, WebhookNoticeCode = InstantNotificationTexts.NoticeCode(active, webhookNotice) });
     }
 
     // Pasife Al closes the connection's webhook at the marketplace and activation opens it again (the activation
     // bootstrap above reads what came meanwhile). Either way the connection's own change has been saved: a webhook that
-    // could not follow comes back as a note, and the hourly upkeep tries again. firstWebhook: a new store's webhook opens with it.
-    private async Task<string?> ConnectionWebhookAsync(PlatformConnection connection, bool active, bool firstWebhook, CancellationToken cancellationToken)
+    // could not follow comes back as a note, and the hourly upkeep tries again.
+    private async Task<string?> ConnectionWebhookAsync(PlatformConnection connection, bool active, CancellationToken cancellationToken)
     {
         if (instantNotifications is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.Hepsiburada)) return null;
         var correlationId = $"connection-{(active ? "activate" : "deactivate")}:{connection.Id:N}:{connection.Version}";
         try
         {
-            if (firstWebhook) await NewStoreWebhook.AskAsync(db, timeProvider, connection, cancellationToken);
             return active
                 ? await instantNotifications.ResumeAfterActivationAsync(connection.TenantId, connection.Id, correlationId, cancellationToken)
                 : await instantNotifications.PauseForInactiveConnectionAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);

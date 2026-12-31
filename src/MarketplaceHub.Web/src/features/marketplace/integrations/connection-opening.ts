@@ -1,6 +1,7 @@
 import { formatIstanbul } from '../../../shared/format-date'
 import type { ConnectionCheckView, ConnectionView } from '../../../shared/api/generated/api-types'
 import { isMarketplaceCode } from '../../../shared/platform-names'
+import { connectionAuthProblem } from './connection-problem'
 import { connectionStatusLabel } from './integration-helpers'
 import type { ExternalWriteGroupState } from '../external-write-group-state'
 
@@ -18,8 +19,10 @@ export function connectionStateLabel(item: Opening): string | null {
 }
 
 /** How the panel goes on by itself after a test that did not pass: a refusal for a day after the keys were saved, a fault every quarter hour. */
-export function retryText(check: Pick<ConnectionCheckView, 'fields' | 'retriesItself'>, refused: boolean): string {
+export function retryText(check: Pick<ConnectionCheckView, 'code' | 'fields' | 'retriesItself'>): string {
   if (!check.retriesItself) return ''
+  const problem = connectionAuthProblem(check.code)
+  const refused = check.fields.length > 0 || problem === 'credentials' || problem === 'access'
   return refused ? 'Panel ilk 24 saat kendisi de yeniden dener.' : 'Panel 15 dakikada bir kendisi yeniden dener; mağaza doğrulanınca açılır.'
 }
 
@@ -38,16 +41,24 @@ export function connectionCreatedFeedback(platformName: string, created: Pick<Co
   return {
     kind: 'warning' as const,
     title: 'Kaydedildi, Mağaza Açılmadı',
-    message: [check.message, next, retryText(check, check.fields.length > 0)].filter(Boolean).join(' '),
+    message: [check.message, next, retryText(check)].filter(Boolean).join(' '),
     context: { code: check.code ?? undefined }
   }
 }
 
+type FirstSend = Pick<ConnectionView, 'firstSendState' | 'firstSendAt'>
+
+/** Whether a new store's first price and stock send still waits; OFF: its owner switched it off before that. */
+export const firstSendWaits = (item: Pick<ConnectionView, 'firstSendState'>) => Boolean(item.firstSendState) && item.firstSendState !== 'OFF'
+
+/** What switching the sends of such a store on again does: nothing at once, the first read is waited for as before. */
+export const firstSendAgainMessage = 'Açıldığı anda hiçbir şey gönderilmez. Bu mağazada ilk gönderim henüz yapılmadı: sipariş ve ürün okuması bitince değişecek ürünler bu sayfada görünür, gönderim ondan 1 saat sonra kendiliğinden başlar.'
+
 export const firstSendTime = (at: string) => formatIstanbul(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** What the automatic price and stock sends of a new store wait for, as their switch says it; null: nothing waits. */
-export function firstSendLabel(item: Pick<ConnectionView, 'firstSendState' | 'firstSendAt'>): string | null {
-  if (!item.firstSendState) return null
+export function firstSendLabel(item: FirstSend): string | null {
+  if (!firstSendWaits(item)) return null
   return item.firstSendState === 'SCHEDULED' && item.firstSendAt ? `Saat ${firstSendTime(item.firstSendAt)} başlar` : 'İlk okuma bitince başlar'
 }
 

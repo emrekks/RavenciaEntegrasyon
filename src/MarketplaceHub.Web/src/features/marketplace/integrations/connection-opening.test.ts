@@ -24,12 +24,16 @@ describe('connection opening texts', () => {
     expect(connectionCreatedFeedback('N11', store({ status: 'DRAFT', check: failed(['credential'], true) })))
       .toMatchObject({ kind: 'warning', message: 'N11 anahtarı reddetti. İşaretli kutuları kontrol edin; yanlışsa düzeltip kaydedin. Panel ilk 24 saat kendisi de yeniden dener.' })
     expect(connectionCreatedFeedback('N11', store({ status: 'DRAFT', check: failed([], false) })).message).toBe('N11 anahtarı reddetti.')
+    // A missing permission points at no box; it is retried like any refusal, not every quarter hour.
+    expect(connectionCreatedFeedback('Shopify', store({ status: 'DRAFT', check: { ...failed([], true), code: 'SHOPIFY_REQUIRED_READ_SCOPE' } })).message).toContain('Panel ilk 24 saat kendisi de yeniden dener.')
+    expect(connectionCreatedFeedback('N11', store({ status: 'DRAFT', check: { ...failed([], true), code: 'REMOTE_TIMEOUT' } })).message).toContain('15 dakikada bir')
   })
 
   it('shows the waiting switch as on, with what it waits for', () => {
     const off = { configuredEnabled: false, enabled: false, partiallyEnabled: false, blocked: true, disabled: true, label: 'Kapalı' }
     expect(waitingWriteState(off, firstSendLabel({ firstSendState: 'PRODUCTS', firstSendAt: null }))).toMatchObject({ configuredEnabled: true, enabled: true, blocked: false, disabled: false, label: 'İlk okuma bitince başlar' })
     expect(waitingWriteState(off, firstSendLabel({ firstSendState: null, firstSendAt: null }))).toBe(off)
+    expect(waitingWriteState(off, firstSendLabel({ firstSendState: 'OFF', firstSendAt: null }))).toBe(off)
     expect(firstSendLabel({ firstSendState: 'SCHEDULED', firstSendAt: '2026-12-31T21:05:00Z' })).toBe('Saat 00:05 başlar')
     expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false, firstSendWaits: true })).toEqual({ label: 'Bekletiliyor (İlk Okuma)', tone: 'partial' })
   })

@@ -20,12 +20,13 @@ internal static class NewStoreWrites
     // The caller saves. The price and stock rows are written switched off: what waits for the first reads is held back by them.
     public static async Task OpenAsync(AppDbContext db, ConnectionSyncPolicies policies, IConfiguration configuration, PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // Its owner switched them on before it was opened: they are the owner's from there.
-        if (ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson) || !await GrantedAsync(policies, configuration, connection, cancellationToken))
+        if (!await GrantedAsync(policies, configuration, connection, cancellationToken))
         {
-            (connection.FirstSendState, connection.FirstSendAt) = (null, null);
+            (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
             return;
         }
+        // Its owner switched the writes on before it was opened: which of them are on is the owner's from there. The first send waits all the same.
+        if (ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson)) return;
         var settings = JsonNode.Parse(connection.SettingsJson)!.AsObject();
         settings[ConnectionSettings.ExternalWritesEnabledProperty] = true;
         connection.SettingsJson = settings.ToJsonString();

@@ -21,6 +21,8 @@ public static class FirstSendStates
     public const string Scheduled = "SCHEDULED";
     // The rows are on; the full stock and price check that is the first send is being queued.
     public const string Starting = "STARTING";
+    // Its owner switched the sending off before the first send: nothing goes, and switching it on again waits for the reads as before.
+    public const string Off = "OFF";
 
     public static bool Waits(string? state) => state is Orders or Products or Scheduled;
 }
@@ -35,8 +37,8 @@ public static class FirstSendPolicy
     public const string NotReadyCode = "FIRST_SEND_NOT_READY";
 }
 
-// An order placed before its store was connected that had already left (or never left) the shelf when the panel first read it: the panel's
-// stock never held those units, so it takes nothing (as OrderLineLateMatchStockPolicy for a line matched later). Without it the months of old
+// An order placed before its store opened here for the first time (PlatformConnection.ConnectedAt) that had already left (or never left) the
+// shelf when the panel first read it: the panel's stock never held those units, so it takes nothing (as OrderLineLateMatchStockPolicy for a line matched later). Without it the months of old
 // orders a new store brings would be taken from stock once more, and the wrong stock sent to every store.
 public static class NewStoreOrderPolicy
 {

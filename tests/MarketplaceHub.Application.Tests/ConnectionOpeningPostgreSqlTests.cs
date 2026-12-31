@@ -308,6 +308,8 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             // One product by its code is not the list, and a list being read is not read.
             await ReadProductsAsync(id, payload: "{\"productLookup\":\"KZK-1\"}");
             Assert.Equal(FirstSendStates.Products, await StateAsync());
+            await ReadProductsAsync(id, payload: "{\"productLookup\":null,\"optionsOnly\":true}");
+            Assert.Equal(FirstSendStates.Products, await StateAsync());
             await ReadProductsAsync(id, JobStatus.Leased);
             Assert.Equal(FirstSendStates.Products, await StateAsync());
             var resting = await SwitchesAsync(id);
@@ -370,16 +372,65 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
                 var row = await policies.ConnectionSyncPolicies.AsNoTracking().SingleAsync(x => x.ConnectionId == id && x.ResourceType == MarketplaceExternalWritePolicies.Price);
                 var (status, body) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/sync-policies/PRICE_WRITE", new { intervalSeconds = row.IntervalSeconds, overlapSeconds = row.OverlapSeconds, jitterSeconds = row.JitterSeconds, enabled = false }, row.Version);
                 Assert.True(status == HttpStatusCode.OK, body.ToString());
+                await StaysOffAsync(host, id);
+
+                // On again it waits as before: never the half-read stock, and never what changed while it was off left out.
+                var (on, answer) = await panel.SendAsync(HttpMethod.Put, $"/connections/{id:D}/sync-policies/PRICE_WRITE", new { intervalSeconds = row.IntervalSeconds, overlapSeconds = row.OverlapSeconds, jitterSeconds = row.JitterSeconds, enabled = true }, row.Version + 1);
+                Assert.True(on == HttpStatusCode.OK, answer.ToString());
+                Assert.False(answer.GetProperty("enabled").GetBoolean());
+                Assert.Equal(FirstSendStates.Orders, (await StoreAsync(id)).FirstSendState);
+                await AdvanceAsync(host, id);
+                Assert.Equal(FirstSendStates.Scheduled, (await StoreAsync(id)).FirstSendState);
                 await ExecuteAsync($"UPDATE integration.platform_connections SET \"FirstSendAt\" = now() - interval '1 minute' WHERE \"Id\" = {id}");
                 await AdvanceAsync(host, id);
             }
             Assert.Null((await StoreAsync(id)).FirstSendState);
             var switches = await SwitchesAsync(id);
-            Assert.All(Automatic, write => Assert.Equal(start, switches[write]));
+            Assert.All(Automatic, write => Assert.True(switches[write]));
             await using var db = NewContext();
-            Assert.Equal(start ? 1 : 0, await db.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
+            Assert.Equal(1, await db.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
         }
         finally { await CleanupAsync(); }
+    }
+
+    // Tüm Otomatik Yazmaları Durdur and the store's own write switch stop a first send that still waits: its two rows are off already.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Stopping_all_writes_stops_a_first_send_that_still_waits(bool emergency)
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await SeedProductsAsync(id);
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal(FirstSendStates.Scheduled, (await StoreAsync(id)).FirstSendState);
+
+            var (status, body) = emergency
+                ? await panel.SendAsync(HttpMethod.Post, "/price-stock-monitor/emergency-stop", new { })
+                : await panel.SendAsync(HttpMethod.Patch, $"/connections/{id:D}", new { displayName = "Açılış testi", externalWritesEnabled = false }, (await StoreAsync(id)).Version);
+            Assert.True(status == HttpStatusCode.OK, body.ToString());
+            if (emergency) Assert.Equal((1, 0), (body.GetProperty("connectionsStopped").GetInt32(), body.GetProperty("policiesDisabled").GetInt32()));
+            await StaysOffAsync(host, id);
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // Its hour passes, and the scheduler looks at it: nothing starts.
+    private async Task StaysOffAsync(WebApplicationFactory<SessionAuthMiddleware> host, Guid id)
+    {
+        await ExecuteAsync($"UPDATE integration.platform_connections SET \"FirstSendAt\" = now() - interval '1 minute' WHERE \"Id\" = {id}");
+        Assert.False(await DueAsync(id));
+        await AdvanceAsync(host, id);
+        Assert.Equal(FirstSendStates.Off, (await StoreAsync(id)).FirstSendState);
+        var switches = await SwitchesAsync(id);
+        Assert.All(Automatic, write => Assert.False(switches[write]));
+        await using var db = NewContext();
+        Assert.Equal(0, await db.FullStockReconcileRuns.CountAsync(x => x.ConnectionId == id));
     }
 
     // A wrong store number is corrected in place while nothing was read with it; afterwards the store stays the one it is.

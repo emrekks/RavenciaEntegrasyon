@@ -13,6 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   SCHEDULED everything is read. The owner got a notice with the numbers and has FirstSendPolicy.Notice to switch the sending off, or starts
 //             it at once; a product read started meanwhile goes back to PRODUCTS;
 //   STARTING  the two switches are on and the full stock and price check, which is the first send, is queued.
+//   OFF       its owner switched the sending off before that, by any switch: nothing is led on until it is switched on again (then ORDERS).
 // Until STARTING the two rows are off, so no path sends a price or a stock by itself. A failed read keeps it waiting: it never ends by time.
 public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService stockChecks, TimeProvider timeProvider, ILogger<FirstSendService> logger) : IFirstSendService
 {
@@ -56,10 +57,10 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         // A tenant being reopened reads its orders again first (TenantReopening).
         if (await TenantReopening.Locked(db, tenantId).AsNoTracking().SingleOrDefaultAsync(cancellationToken) is not { Status: not RecordStatus.Disabled, SendHeldSince: null }) return null;
         var connection = (await db.PlatformConnections.FromSql($"SELECT * FROM integration.platform_connections WHERE \"TenantId\" = {tenantId} AND \"Id\" = {connectionId} FOR NO KEY UPDATE").ToListAsync(cancellationToken)).SingleOrDefault();
-        if (connection is not { Status: ConnectionStatus.Active, FirstSendState: { } before }) return null;
+        if (connection is not { Status: ConnectionStatus.Active, FirstSendState: { } before } || before == FirstSendStates.Off) return null;
         if (startNow && before != FirstSendStates.Scheduled) return before == FirstSendStates.Starting ? before : null;
-        // Switched off in between by a way that does not clear it: nothing waits, and nothing is started for its owner.
-        if (!ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson)) (connection.FirstSendState, connection.FirstSendAt) = (null, null);
+        // Switched off in between by a way that does not say so here: nothing is started for its owner.
+        if (!ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson)) (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Off, null);
         else if (before != FirstSendStates.Starting) await JudgeAsync(connection, startNow, actorUserId, now, cancellationToken);
         if (connection.FirstSendState != before || db.ChangeTracker.HasChanges())
         {
@@ -102,11 +103,13 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         }
         if (!startNow && connection.FirstSendAt is { } due && now < due) return;
         await SwitchOnAsync(connection, actorUserId, now, cancellationToken);
-        (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Starting, null);
+        // The time names this start (QueueAsync): one called off and switched on again is another.
+        (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Starting, now);
     }
 
     // The store's last read of its product list succeeded and none is open, whichever button started it. A product fetched by its code alone
-    // (and its later tries) is not the list, and a mapping preview writes nothing.
+    // (and its later tries) is not the list, a mapping preview writes nothing and
+    // a read of the options alone brings no price or stock.
     private async Task<bool> ProductsReadAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
         var jobs = await db.IntegrationJobs.AsNoTracking()
@@ -116,7 +119,8 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         return jobs.FirstOrDefault(job => ProductReads.Contains(job.JobType) && ReadsList(job.PayloadJson))?.Status == JobStatus.Succeeded;
     }
 
-    private static bool ReadsList(string payload) => ManualReadWait.Text(payload, "productLookup") is null && !ManualReadWait.Flag(payload, ProductImportScanPolicy.MappingPreviewFlag);
+    private static bool ReadsList(string payload) =>
+        ManualReadWait.Text(payload, "productLookup") is null && !ManualReadWait.Flag(payload, ProductImportScanPolicy.MappingPreviewFlag) && !ManualReadWait.Flag(payload, "optionsOnly");
 
     private async Task SwitchOnAsync(PlatformConnection connection, Guid? actorUserId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -134,14 +138,16 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
     private async Task QueueAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
-        var key = $"first-send:{connectionId:N}";
+        var starting = db.PlatformConnections.Where(x => x.TenantId == tenantId && x.Id == connectionId && x.FirstSendState == FirstSendStates.Starting);
+        if (await starting.AsNoTracking().Select(x => new { x.FirstSendAt }).SingleOrDefaultAsync(cancellationToken) is not { } start) return;
+        var key = $"first-send:{connectionId:N}:{start.FirstSendAt?.UtcTicks}";
         var result = await stockChecks.StartAsync(tenantId, null, new FullStockReconcileRequest([connectionId]), key, key, cancellationToken);
         // Another check runs already: it was started after the switches came on or it is over soon, and this one follows it.
         if (result.Error?.Code == FullStockReconcilePolicy.AlreadyRunningCode) return;
         if (result.Error is { } error) logger.LogInformation("First send of connection {ConnectionId}: no stock and price check was started ({Code})", connectionId, error.Code);
         db.ChangeTracker.Clear();
-        if (await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.FirstSendState == FirstSendStates.Starting, cancellationToken) is not { } connection) return;
-        connection.FirstSendState = null;
+        if (await starting.SingleOrDefaultAsync(cancellationToken) is not { } connection) return;
+        (connection.FirstSendState, connection.FirstSendAt) = (null, null);
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }

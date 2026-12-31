@@ -30,6 +30,21 @@ internal sealed class WebhookPendingNotes(AppDbContext db, TimeProvider timeProv
             await NoteAsync(tenantId, key, code, summary, cancellationToken);
     }
 
+    // BeginAsync for a caller that saves the note together with its own change.
+    public static async Task StageAsync(AppDbContext db, Guid tenantId, string key, string code, string summary, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stored = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+        if (stored is { Status: not IssueStatus.Resolved }) return;
+        if (stored is null)
+        {
+            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = code, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+            return;
+        }
+        (stored.Status, stored.Code, stored.Summary, stored.LastSeenAt, stored.ReopenedAt, stored.ResolvedAt, stored.ResolutionKind) = (IssueStatus.Open, code, summary, now, now, null, null);
+        stored.OccurrenceCount++;
+        SeenMarks.UndoneByNewFailure(stored);
+    }
+
     // The mark rules are SeenMarks': a note that opens again, or takes another reason, is to be seen again.
     public async Task NoteAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
     {
