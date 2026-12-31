@@ -2,6 +2,8 @@
 -- The owner's own stores (own_) and other workspaces' (new_) by marketplace: how many an offer can be opened for, how many lack a panel price or
 -- a VAT rate, and how many had a stock movement since they were linked. Then what the first n11 send of another workspace would change: prices,
 -- the largest drop and rise in percent (counted one by one, at most 1000), prices under half or over double, variants the panel has no stock of.
+-- Last, whether the nightly Hepsiburada check of such a workspace is on and sends everything or the differences only, and how the panel price stands
+-- against the price of a variant's newest Hepsiburada sale in 30 days (the store's own Hepsiburada price is kept nowhere).
 SELECT
   count(*) FILTER (WHERE kind = 'own_trendyol_missing') AS own_trendyol_missing,
   count(*) FILTER (WHERE kind = 'own_trendyol_openable') AS own_trendyol_openable,
@@ -71,7 +73,19 @@ SELECT
   count(*) FILTER (WHERE kind = 'n11_above_double') AS n11_above_double,
   count(*) FILTER (WHERE kind = 'n11_panel_stock_zero') AS n11_panel_stock_zero,
   count(*) FILTER (WHERE kind = 'n11_biggest_drop_percent') AS n11_biggest_drop_percent,
-  count(*) FILTER (WHERE kind = 'n11_biggest_rise_percent') AS n11_biggest_rise_percent
+  count(*) FILTER (WHERE kind = 'n11_biggest_rise_percent') AS n11_biggest_rise_percent,
+  count(*) FILTER (WHERE kind = 'hepsiburada_night_check_on') AS hepsiburada_night_check_on,
+  count(*) FILTER (WHERE kind = 'hepsiburada_night_check_sends_all') AS hepsiburada_night_check_sends_all,
+  count(*) FILTER (WHERE kind = 'hepsiburada_night_check_sends_differences') AS hepsiburada_night_check_sends_differences,
+  count(*) FILTER (WHERE kind = 'hepsiburada_day_checks_on') AS hepsiburada_day_checks_on,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_30_days') AS hepsiburada_sold_30_days,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_same') AS hepsiburada_sold_price_same,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_panel_lower') AS hepsiburada_sold_price_panel_lower,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_panel_higher') AS hepsiburada_sold_price_panel_higher,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_below_half') AS hepsiburada_sold_price_below_half,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_above_double') AS hepsiburada_sold_price_above_double,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_biggest_drop_percent') AS hepsiburada_sold_price_biggest_drop_percent,
+  count(*) FILTER (WHERE kind = 'hepsiburada_sold_price_biggest_rise_percent') AS hepsiburada_sold_price_biggest_rise_percent
 FROM (
   SELECT s.scope || lower(c."PlatformCode") || k.what AS kind
   FROM catalog.marketplace_variant_links l
@@ -90,7 +104,7 @@ FROM (
     SELECT CASE WHEN a.sale IS NULL OR a.list < a.sale THEN '_no_price' WHEN m."VatRate" IS NULL THEN '_no_vat' ELSE '_openable' END
     UNION ALL
     SELECT '_stock_moved' WHERE EXISTS (SELECT 1 FROM inventory.inventory_items i JOIN inventory.stock_ledger_entries e ON e."TenantId" = i."TenantId" AND e."InventoryItemId" = i."Id"
-      WHERE i."TenantId" = l."TenantId" AND i."VariantId" = l."VariantId" AND e."RecordedAt" > to_timestamp(CAST(CAST('x' || left(replace(CAST(l."Id" AS text), '-', ''), 12) AS bit(48)) AS bigint) / 1000.0))
+      WHERE i."TenantId" = l."TenantId" AND i."VariantId" = l."VariantId" AND e."MovementType" IN ('ORDER_RECEIVED', 'MANUAL_ADJUSTMENT', 'RETURN_PASS') AND e."RecordedAt" > to_timestamp(CAST(CAST('x' || left(replace(CAST(l."Id" AS text), '-', ''), 12) AS bit(48)) AS bigint) / 1000.0))
   ) k
   WHERE c."Status" IN ('ACTIVE', 'VERIFIED') AND c."SettingsJson" LIKE '%"ExternalWritesEnabled":true%' AND l."ExternalId" <> '' AND (l."HealthStatus" IS NULL OR l."HealthStatus" <> 'UNLINKED')
     AND v."Status" = 'Active' AND p."Status" = 'Active' AND p."ArchivedAt" IS NULL
@@ -130,6 +144,67 @@ FROM (
       JOIN catalog.product_variants v ON v."TenantId" = f."TenantId" AND v."Id" = f."VariantId"
       JOIN catalog.products p ON p."TenantId" = v."TenantId" AND p."Id" = v."ProductId"
       WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'N11' AND c."Status" <> 'DELETED' AND f."Status" = 'ACTIVE' AND f."LastSentSalePrice" > 0
+    ) x
+    WHERE x.goes <> x.there
+    GROUP BY 1
+  ) n
+  CROSS JOIN LATERAL generate_series(1, n.most) AS one(percent)
+  UNION ALL
+  SELECT 'hepsiburada_' || k.what AS kind
+  FROM integration.full_stock_reconcile_schedules s
+  JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
+  CROSS JOIN LATERAL (
+    SELECT 'night_check_on' AS what WHERE s."Frequency" <> 'OFF'
+    UNION ALL
+    SELECT 'night_check_sends_all' WHERE s."Mode" = 'FULL'
+    UNION ALL
+    SELECT 'night_check_sends_differences' WHERE s."Mode" = 'DIFF'
+    UNION ALL
+    SELECT 'day_checks_on' WHERE s."CycleMode" IS NOT NULL
+  ) k
+  WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'HEPSIBURADA' AND c."Status" <> 'DELETED'
+  UNION ALL
+  SELECT 'hepsiburada_sold_' || k.what AS kind
+  FROM (
+    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, o."UnitPrice" AS there
+    FROM catalog.marketplace_variant_links l
+    JOIN integration.platform_connections c ON c."TenantId" = l."TenantId" AND c."Id" = l."ConnectionId"
+    JOIN catalog.product_variants v ON v."TenantId" = l."TenantId" AND v."Id" = l."VariantId"
+    JOIN catalog.products p ON p."TenantId" = v."TenantId" AND p."Id" = v."ProductId"
+    JOIN sales.order_lines o ON o."TenantId" = l."TenantId" AND o."VariantId" = l."VariantId"
+    JOIN sales.orders d ON d."TenantId" = o."TenantId" AND d."Id" = o."OrderId" AND d."ConnectionId" = l."ConnectionId"
+    CROSS JOIN LATERAL (SELECT CASE WHEN v."DefaultSalePrice" > 0 THEN v."DefaultSalePrice" ELSE p."DefaultSalePrice" END AS goes) a
+    WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'HEPSIBURADA' AND c."Status" <> 'DELETED' AND o."UnitPrice" > 0 AND a.goes > 0 AND d."OrderedAt" > now() - interval '30 days'
+    ORDER BY l."ConnectionId", l."VariantId", d."OrderedAt" DESC
+  ) x
+  CROSS JOIN LATERAL (
+    SELECT '30_days' AS what
+    UNION ALL
+    SELECT 'price_same' WHERE x.goes = x.there
+    UNION ALL
+    SELECT 'price_panel_lower' WHERE x.goes < x.there
+    UNION ALL
+    SELECT 'price_panel_higher' WHERE x.goes > x.there
+    UNION ALL
+    SELECT 'price_below_half' WHERE x.goes < x.there / 2
+    UNION ALL
+    SELECT 'price_above_double' WHERE x.goes > x.there * 2
+  ) k
+  UNION ALL
+  SELECT CASE WHEN n.way < 0 THEN 'hepsiburada_sold_price_biggest_drop_percent' ELSE 'hepsiburada_sold_price_biggest_rise_percent' END AS kind
+  FROM (
+    SELECT sign(x.goes - x.there) AS way, least(1000, CAST(max(abs(x.goes - x.there) / x.there * 100) AS integer)) AS most
+    FROM (
+    SELECT DISTINCT ON (l."ConnectionId", l."VariantId") a.goes, o."UnitPrice" AS there
+    FROM catalog.marketplace_variant_links l
+    JOIN integration.platform_connections c ON c."TenantId" = l."TenantId" AND c."Id" = l."ConnectionId"
+    JOIN catalog.product_variants v ON v."TenantId" = l."TenantId" AND v."Id" = l."VariantId"
+    JOIN catalog.products p ON p."TenantId" = v."TenantId" AND p."Id" = v."ProductId"
+    JOIN sales.order_lines o ON o."TenantId" = l."TenantId" AND o."VariantId" = l."VariantId"
+    JOIN sales.orders d ON d."TenantId" = o."TenantId" AND d."Id" = o."OrderId" AND d."ConnectionId" = l."ConnectionId"
+    CROSS JOIN LATERAL (SELECT CASE WHEN v."DefaultSalePrice" > 0 THEN v."DefaultSalePrice" ELSE p."DefaultSalePrice" END AS goes) a
+    WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."PlatformCode" = 'HEPSIBURADA' AND c."Status" <> 'DELETED' AND o."UnitPrice" > 0 AND a.goes > 0 AND d."OrderedAt" > now() - interval '30 days'
+    ORDER BY l."ConnectionId", l."VariantId", d."OrderedAt" DESC
     ) x
     WHERE x.goes <> x.there
     GROUP BY 1
