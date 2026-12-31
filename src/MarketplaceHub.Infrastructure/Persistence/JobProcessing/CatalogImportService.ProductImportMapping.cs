@@ -187,7 +187,7 @@ internal sealed partial class CatalogImportService
         var linkProduct = true;
         Guid? productId = link?.ProductId;
         // The "several cards" warning below is keyed by the listing. It is raised only while the listing has no product link
-        // and its variants land on more than one panel product; once either no longer holds, this same check resolves it
+        // and its variants land on panel products of more than one model; once either no longer holds, this same check resolves it
         // (Y5 review, 23 Nov 2026). A listing whose id is also one of its variant ids shares the key with a variant warning
         // and is left alone, as is every marketplace but Shopify, N11 and Pazarama: Hepsiburada's import writes its own
         // "not in the panel" warning under the same listing key, judged by another check.
@@ -214,7 +214,7 @@ internal sealed partial class CatalogImportService
             else if (resolvedProductIds.Count > 1)
             {
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin ({snapshot.Title}).", 1000), cancellationToken);
+                    Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin ({snapshot.Title}).", 1000), cancellationToken);
                 if (!crossMatchCodes) return (MappingFlow.Conflict, productId, linkProduct);
                 linkProduct = false;
             }
@@ -284,6 +284,7 @@ internal sealed partial class CatalogImportService
             claimedVariantIds.Add(candidate.Id);
             matchedVariantCount++;
             run.Match?.Linked.Add(candidate.Id);
+            run.LinkedNow.Add(candidate.Id);
             run.MappedCount++;
             run.InsertedCount++;
             if (seedOffers) await SeedChannelOfferAsync(tenantId, connectionId, candidate.Id, remote, inventoryPolicy, now, cancellationToken, seedSource);

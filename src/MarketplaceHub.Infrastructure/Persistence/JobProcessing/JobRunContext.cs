@@ -66,6 +66,8 @@ internal sealed class JobRunContext
     public int AlreadyInPanelCount;
     public int ProductImportedNewVariantCount;
     public int MappedCount;
+    // The variants the model under way was linked to by this attempt (CatalogImportService.SaveMappedModelLinksAsync).
+    public readonly HashSet<Guid> LinkedNow = [];
     public int AlreadyMappedCount;
     public int NoCounterpartCount;
     public int MappingConflictCount;

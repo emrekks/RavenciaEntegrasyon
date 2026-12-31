@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // log, the price history and the editor's price matrix all take their usual path.
 // An offer is opened only when the owner acts: when the automatic price/stock writes of a connection are switched on
 // (AutomaticPriceStockWrites.SaveWithBaselineAsync), when the owner opens them for a connection from Entegrasyonlar, and for the
-// variants a pressed "Eşleştirmeyi Dene" links on Trendyol, Hepsiburada and Shopify (ModelMatchJob, in the worker).
+// variants a pressed "Eşleştirmeyi Dene" (ModelMatchJob) or "Ürün Eşleme" (MappedVariantOffers.cs, only while those writes are on)
+// links on Trendyol, Hepsiburada and Shopify, in the worker.
 // A deploy, a scheduled job, a scan or a migration never opens one. Every opened offer counts as sent at its values (decision
 // B), so opening it sends nothing; only a later change of its stock or panel price goes.
 // Unknown stays unknown: a variant without a panel sale price above zero, with a list price below it, or without a VAT
@@ -69,7 +70,8 @@ internal static class PanelPriceOffers
     // Adds the missing offers of a connection to the caller's unit of work, each counting as sent at its values (B): its
     // price mark is the one the platform's build computes and its stock mark the variant's current stock version. Nothing
     // is queued. Every marketplace opens them (owner, 18 Nov 2026: the price in force goes with every stock send anyway).
-    public static async Task<Counts> OpenAsync(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, Guid? actorUserId, DateTimeOffset now, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? variantIds = null)
+    public static async Task<Counts> OpenAsync(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, Guid? actorUserId, DateTimeOffset now, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? variantIds = null,
+        bool audited = true)
     {
         if (!PanelPriceOfferPolicy.OpensOffers(platformCode)) return new(0, 0, 0, 0);
         var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken, variantIds);
@@ -129,7 +131,7 @@ internal static class PanelPriceOffers
             });
             opened++;
         }
-        db.AuditLogs.Add(new AuditLog
+        if (audited) db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,
             ActorUserId = actorUserId,
@@ -205,6 +207,8 @@ internal static class PanelPriceOffers
     }
 
     // A unique-index refusal on the offers: another request opened the same offer meanwhile (the retry reads it as there).
+    public static bool IsOfferTakenMeanwhile(Exception exception) => exception is DbUpdateException update && IsOfferUniqueViolation(update);
+
     public static bool IsOfferUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is Npgsql.PostgresException { SqlState: "23505" } postgres
         && (postgres.ConstraintName?.Contains("channel_offers", StringComparison.OrdinalIgnoreCase) == true || postgres.TableName == "channel_offers");
