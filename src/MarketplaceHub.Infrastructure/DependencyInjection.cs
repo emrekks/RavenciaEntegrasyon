@@ -156,6 +156,9 @@ public static class DependencyInjection
         services.AddScoped<WorkspacePackageService>();
         services.AddScoped<PlatformContact>();
         services.AddScoped<TenantReopeningService>();
+        services.AddScoped<FirstSendService>();
+        services.AddScoped<IFirstSendService>(provider => provider.GetRequiredService<FirstSendService>());
+        services.AddScoped<ConnectionOpeningService>();
         services.AddScoped<IOperationalIssueService, OperationalIssueService>();
         services.AddScoped<IOperationalProblemService, OperationalProblemService>();
         services.AddScoped<IJobOperationsService, JobOperationsService>();

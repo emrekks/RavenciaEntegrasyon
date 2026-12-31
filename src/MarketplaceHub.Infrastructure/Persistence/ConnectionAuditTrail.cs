@@ -35,7 +35,8 @@ public sealed class ConnectionAuditTrail(AppDbContext db, TimeProvider timeProvi
         return reason.Length <= MaximumReason ? reason : reason[..MaximumReason];
     }
 
-    public async Task RecordAsync(Guid tenantId, Guid userId, string action, Guid connectionId, string reason, string correlationId, CancellationToken cancellationToken)
+    // userId null: the panel did it by itself.
+    public async Task RecordAsync(Guid tenantId, Guid? userId, string action, Guid connectionId, string reason, string correlationId, CancellationToken cancellationToken)
     {
         db.AuditLogs.Add(new AuditLog
         {

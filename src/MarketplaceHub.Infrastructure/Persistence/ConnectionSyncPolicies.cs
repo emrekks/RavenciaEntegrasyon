@@ -255,6 +255,18 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (normalized == CargoInfo && expectedVersion is null) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
+        // A new store's price and stock switches are on already, but rest until its first reads are done (FirstSendStates): switching one off calls
+        // the first send off, switching one on by hand would send half-read stock.
+        if (AutomaticPriceStockWrites.IsAutomaticWritePolicy(normalized) && FirstSendStates.Waits(connection.FirstSendState))
+        {
+            if (command.Enabled) return ServiceResult<StagedSyncPolicy>.Fail(FirstSendPolicy.WaitsCode, FirstSendPolicy.WaitsMessage, 409);
+            var waiting = await db.PlatformConnections.SingleAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
+            if (waiting.FirstSendState is not null)
+            {
+                (waiting.FirstSendState, waiting.FirstSendAt) = (null, null);
+                waiting.BumpVersion();
+            }
+        }
         if (command.Enabled && connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var requiredCapability = normalized switch

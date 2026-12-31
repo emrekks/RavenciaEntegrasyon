@@ -754,12 +754,13 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     // is tested again every quarter hour, so it verifies itself once the marketplace recovers (E-Faturam included: its
     // test signs in and reads one invoice that does not exist, and writes nothing). One whose credentials
     // were refused is tested again with a doubling pause (1, 2, 4, 8, 16 hours) for a day while its credential stays
-    // unchanged; see ConnectionRetestPolicy.
+    // unchanged; see ConnectionRetestPolicy. One that waits to open by itself and whose keys were never tested (the test found the
+    // connection busy, or the server went down on it) is tested too.
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tested = PlatformProfile.ConnectionCodes;
         var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking().OfOpenTenants(db)
-            .Where(x => x.Status == "DRAFT" && x.LastTestedAt != null && x.LastErrorCode != null
+            .Where(x => x.Status == "DRAFT" && (x.LastTestedAt != null && x.LastErrorCode != null || x.LastTestedAt == null && x.OpeningState != null)
                 && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new
@@ -778,12 +779,18 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         foreach (var draft in drafts)
         {
             using var part = db.ServeTenant(draft.TenantId);
-            if (!ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
+            if (draft.LastTestedAt is null ? !ConnectionRetestPolicy.WasNeverTested(draft.CredentialSavedAt, now)
+                : !ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
             var jobType = ActiveIntegrationScope.ConnectionTestJob(draft.PlatformCode);
             var dedupPrefix = $"scheduled:connection-retest:{draft.Id:N}:";
             var pending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id
                 && x.JobDedupKey.StartsWith(dedupPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
             if (pending) continue;
+            if (draft.LastTestedAt is null)
+            {
+                var since = now - ConnectionRetestPolicy.Interval;
+                if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id && x.JobDedupKey.StartsWith(dedupPrefix) && x.CreatedAt > since, cancellationToken)) continue;
+            }
             db.IntegrationJobs.Add(NewJob(draft.TenantId, draft.Id, jobType, $"{dedupPrefix}{now.ToUnixTimeSeconds()}",
                 JsonSerializer.Serialize(new { connectionId = draft.Id, trigger = ConnectionRetestPolicy.PayloadTrigger }), now, $"scheduler-retest-{Guid.NewGuid():N}"));
             added++;

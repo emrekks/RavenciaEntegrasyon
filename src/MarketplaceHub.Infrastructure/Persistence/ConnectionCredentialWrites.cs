@@ -78,6 +78,10 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
             ApiVersion = platform == PlatformCodes.Trendyol ? "V2" : platform == PlatformCodes.Shopify ? "2026-10" : platform == PlatformCodes.Hepsiburada ? "V1.0" : platform is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm
                 ? "V1" : "1.0.0",
             Status = "DRAFT",
+            ConnectedAt = now,
+            OpeningState = ConnectionOpeningStates.New,
+            // Its writes come on when it opens (NewStoreWrites); the test environment of a marketplace keeps its switches off.
+            FirstSendState = environment == "PRODUCTION" && ActiveIntegrationScope.IsMarketplace(platform) ? FirstSendStates.Orders : null,
             SettingsJson = platform == PlatformCodes.Trendyol ? JsonSerializer.Serialize(new ConnectionSettings(TrendyolUserAgentPolicy.For(externalStoreId!), false, false))
                 : platform == PlatformCodes.Shopify ? JsonSerializer.Serialize(new ShopifyConnectionSettings(false, false)) : platform == PlatformCodes.Hepsiburada
                 ? JsonSerializer.Serialize(new HepsiburadaConnectionSettings(false, false)) : platform == PlatformCodes.N11
@@ -308,7 +312,9 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
         // A connection the owner switched off (or whose data is hidden) stays so: new keys never switch a store on.
-        connection.LastTestedAt = null; connection.LastSuccessAt = null; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status is not ("DISABLED" or "HIDDEN")) connection.Status = "DRAFT"; connection.BumpVersion();
+        connection.LastTestedAt = null; connection.LastSuccessAt = null; connection.LastErrorCode = null; connection.LastErrorClass = null;
+        if (connection.Status is not ("DISABLED" or "HIDDEN")) (connection.Status, connection.OpeningState) = ("DRAFT", connection.OpeningState ?? ConnectionOpeningStates.Waiting);
+        connection.BumpVersion();
         foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id)
             .ToListAsync(cancellationToken))
         {

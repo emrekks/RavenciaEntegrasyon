@@ -80,6 +80,10 @@ internal sealed class ConnectionViews(AppDbContext db, CursorCodec cursors, Time
         return new(x.Id, x.PublicId, x.PlatformCode, x.Environment, x.DisplayName, x.ExternalStoreId, x.Status, x.ApiVersion, x.LastTestedAt,
             x.LastSuccessAt, x.LastErrorCode, hasCredential, externalWritesEnabled, x.Version, invoiceCreationEnabled,
             n11Settings?.N11ShipmentTemplate, n11Settings?.N11PreparingDay, x.DisabledAt,
-            InvoiceTrackingEnabled: MarketplaceInvoiceTrackingPolicy.IsTracked(x.PlatformCode, x.SettingsJson));
+            InvoiceTrackingEnabled: MarketplaceInvoiceTrackingPolicy.IsTracked(x.PlatformCode, x.SettingsJson),
+            OpensItself: x.OpeningState is not null && x.Status is (ConnectionStatus.Draft or ConnectionStatus.Verified),
+            StoreIdEditable: x.OpeningState == ConnectionOpeningStates.New && x.Status == ConnectionStatus.Draft,
+            FirstSendState: FirstSendStates.Waits(x.FirstSendState) && x.Status == ConnectionStatus.Active ? x.FirstSendState : null,
+            FirstSendAt: x.FirstSendState == FirstSendStates.Scheduled && x.Status == ConnectionStatus.Active ? x.FirstSendAt : null);
     }
 }

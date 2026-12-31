@@ -24,7 +24,7 @@ public static partial class MarketplaceEndpoints
     }
 
     private static async Task<IResult> SaveCredentialAsync(Guid id, CredentialCommand command, HttpContext http, ConnectionCredentialSave save,
-        IMarketplaceConnectionService service, ConnectionAuditTrail audit)
+        IMarketplaceConnectionService service, ConnectionOpeningService opening, ConnectionAuditTrail audit)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
@@ -35,15 +35,22 @@ public static partial class MarketplaceEndpoints
         if ((result.Succeeded || unverified) && before.Value is { } old)
             await audit.RecordAsync(tenant.TenantId, tenant.UserId, ConnectionAuditTrail.CredentialChanged, id,
                 $"{old.PlatformCode}: API bilgileri {(old.HasCredential ? "değişti" : "kaydedildi")}{(unverified ? ", doğrulanamadı" : "")}.", http.TraceIdentifier, CancellationToken.None);
+        // The keys passed: a store that is not open yet opens now. One that cannot this minute stays verified and is opened by the panel later.
+        if (result is { Succeeded: true, Value.Status: ConnectionStatus.Verified })
+        {
+            var opened = await opening.OpenAsync(tenant.TenantId, id, tenant.UserId, http.TraceIdentifier, http.RequestAborted);
+            result = opened is { Succeeded: true } ? opened : await service.GetAsync(tenant.TenantId, id, CancellationToken.None);
+        }
         return WithEtag(http, result, x => x.Version);
     }
 
-    private static async Task<IResult> SetConnectionActiveAsync(Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service, ConnectionAuditTrail audit)
+    private static async Task<IResult> SetConnectionActiveAsync(Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service, ConnectionOpeningService opening, ConnectionAuditTrail audit)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
         var before = await service.GetAsync(tenant.TenantId, id, http.RequestAborted);
-        var result = await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted);
+        var result = command.Active ? await opening.ActivateAsync(tenant.TenantId, id, version, http.TraceIdentifier, http.RequestAborted)
+            : await service.SetActiveAsync(tenant.TenantId, id, version, false, http.RequestAborted);
         if (result is { Succeeded: true, Value: { } after } && before.Value is { } old && old.Status != after.Status)
             await audit.RecordAsync(tenant.TenantId, tenant.UserId, command.Active ? ConnectionAuditTrail.Activated : ConnectionAuditTrail.Deactivated, id,
                 $"{after.PlatformCode}: durum {old.Status} → {after.Status}.", http.TraceIdentifier, CancellationToken.None);

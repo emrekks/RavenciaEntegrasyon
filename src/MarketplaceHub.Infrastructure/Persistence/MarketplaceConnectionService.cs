@@ -151,8 +151,14 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // new connection, so the old store's orders, products and invoices never mix with the new one's.
         if (requestedEnvironment is not null && !string.Equals(connection.Environment, requestedEnvironment, StringComparison.OrdinalIgnoreCase))
             return ScopeImmutable("environment");
-        if (requestedStoreId is not null && !string.Equals(connection.ExternalStoreId, requestedStoreId, StringComparison.Ordinal))
-            return ScopeImmutable("externalStoreId");
+        // A new store that never passed a test read and sent nothing, so a mistyped number is corrected in place.
+        var correctsStoreId = requestedStoreId is not null && !string.Equals(connection.ExternalStoreId, requestedStoreId, StringComparison.Ordinal);
+        if (correctsStoreId && !NeverConnected(connection)) return ScopeImmutable("externalStoreId");
+        if (correctsStoreId && connection.PlatformCode == PlatformCodes.Trendyol && !requestedStoreId!.All(char.IsAsciiDigit))
+            return Invalid<ConnectionView>("externalStoreId", "Trendyol Satıcı ID yalnız rakamlardan oluşur.");
+        if (correctsStoreId && await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.Status != "DELETED" && x.PlatformCode == connection.PlatformCode
+                && x.Environment == connection.Environment && x.ExternalStoreId == requestedStoreId, cancellationToken))
+            return ServiceResult<ConnectionView>.Fail("CONNECTION_ALREADY_EXISTS", "Bu mağaza için bağlantı zaten var.", 409);
         var invoiceCreationEnabled = MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson);
         var currentSettings = connection.PlatformCode == PlatformCodes.Trendyol ? ReadSettings(connection) : null;
         var hepsiburadaSettings = connection.PlatformCode == PlatformCodes.Hepsiburada ? ReadHepsiburadaSettings(connection) : null;
@@ -212,9 +218,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                         422);
         }
         connection.DisplayName = command.DisplayName.Trim();
+        if (correctsStoreId) await CorrectStoreIdAsync(connection, requestedStoreId!, cancellationToken);
         if (connection.PlatformCode == PlatformCodes.Trendyol)
         {
             var current = currentSettings ?? new ConnectionSettings("", false, invoiceCreationEnabled);
+            if (correctsStoreId) current = current with { UserAgentIdentity = TrendyolUserAgentPolicy.For(requestedStoreId!) };
             connection.SettingsJson = JsonSerializer.Serialize(new ConnectionSettings(current.UserAgentIdentity, requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled,
                 command.InvoiceTrackingEnabled ?? current.InvoiceTrackingEnabled));
         }
@@ -264,12 +272,30 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // B: switching the master on never sends what changed while it was off.
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify) && requestedExternalWrites && !currentExternalWrites)
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, tenantId, id, connection.PlatformCode, cancellationToken);
+        // Switched off by hand: the first send of a new store is not waited for any more, and switching the writes on again starts none.
+        if (currentExternalWrites && !requestedExternalWrites) (connection.FirstSendState, connection.FirstSendAt) = (null, null);
 
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // The reports count the uninvoiced packages by it, the open periods too.
         if (invoiceTracked != MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson)) reports?.Forget(tenantId);
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
+    }
+
+    // A new store no test has passed yet: nothing was read from it or sent to it.
+    private static bool NeverConnected(PlatformConnection connection) =>
+        connection is { OpeningState: ConnectionOpeningStates.New, Status: ConnectionStatus.Draft, LastSuccessAt: null };
+
+    // The evidence rows carry the store they are for; what the wrong number answered says nothing about this one.
+    private async Task CorrectStoreIdAsync(PlatformConnection connection, string storeId, CancellationToken cancellationToken)
+    {
+        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id).ToListAsync(cancellationToken))
+        {
+            capability.StoreScope = storeId;
+            capability.BumpVersion();
+        }
+        connection.ExternalStoreId = storeId;
+        (connection.LastTestedAt, connection.LastErrorCode, connection.LastErrorClass) = (null, null, null);
     }
 
     public async Task<ServiceResult<Guid>> EnqueueInitialDataSyncAsync(Guid tenantId, Guid id, string idempotencyKey, long expectedVersion, string correlationId, CancellationToken cancellationToken)
@@ -358,10 +384,16 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             joinsReopening = queueActivationBootstrap ? await TenantReopening.ConcernsAsync(db, connection, cancellationToken) : connection.ReopenState == ReopenStates.Reading;
             if (queueActivationBootstrap && !joinsReopening && await activation.WaitAsync(connection, cancellationToken) is { } wait)
                 return ServiceResult<ConnectionView>.Fail(ManualReadWait.Code, ManualReadWait.OpeningMessage(connection.DisplayName, wait), 409);
+            // The first send waits for the reads this opening queues.
+            if (queueActivationBootstrap && connection.FirstSendState is not null) (connection.FirstSendState, connection.FirstSendAt) = (connection.FirstSendState == FirstSendStates.Starting ? null : FirstSendStates.Orders, null);
+            if (connection is { OpeningState: ConnectionOpeningStates.New, FirstSendState: not null }) await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, timeProvider.GetUtcNow(), cancellationToken);
+            connection.OpeningState = null;
             connection.Status = "ACTIVE";
         }
         else
         {
+            // One its owner switches off opens again only by its owner. What it was not given yet (New) it still gets then.
+            if (connection.OpeningState == ConnectionOpeningStates.Waiting) connection.OpeningState = null;
             if (connection.Status != "DISABLED") connection.DisabledAt = timeProvider.GetUtcNow();
             connection.Status = "DISABLED";
         }

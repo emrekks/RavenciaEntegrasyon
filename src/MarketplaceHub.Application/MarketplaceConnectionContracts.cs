@@ -3,7 +3,11 @@ namespace MarketplaceHub.Application;
 // LastErrorCode is the last refused test or sync read (cleared by the next successful test); LastErrorAt is when the
 // last job attempt failed with that code (null when no such attempt is found). DisabledAt is when it was last disabled.
 // InvoiceTrackingEnabled is what counts (MarketplaceInvoiceTrackingPolicy.IsTracked): on whenever InvoiceCreationEnabled is.
-public sealed record ConnectionView(Guid Id, Guid PublicId, string PlatformCode, string Environment, string DisplayName, string ExternalStoreId, string Status, string ApiVersion, DateTimeOffset? LastTestedAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode, bool HasCredential, bool ExternalWritesEnabled, long Version, bool InvoiceCreationEnabled = true, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, DateTimeOffset? DisabledAt = null, DateTimeOffset? LastErrorAt = null, string? WebhookNotice = null, string? WebhookNoticeCode = null, bool InvoiceTrackingEnabled = true);
+public sealed record ConnectionView(Guid Id, Guid PublicId, string PlatformCode, string Environment, string DisplayName, string ExternalStoreId, string Status, string ApiVersion, DateTimeOffset? LastTestedAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode, bool HasCredential, bool ExternalWritesEnabled, long Version, bool InvoiceCreationEnabled = true, string? N11ShipmentTemplate = null, int? N11PreparingDay = null, DateTimeOffset? DisabledAt = null, DateTimeOffset? LastErrorAt = null, string? WebhookNotice = null, string? WebhookNoticeCode = null, bool InvoiceTrackingEnabled = true,
+    // OpensItself: the next passed test opens it (ConnectionOpeningStates). StoreIdEditable: it never passed a test, so its store number may still be
+    // corrected. FirstSendState: what the first automatic price and stock send waits for (FirstSendStates); null: nothing waits. Check: what the
+    // test of its keys said, only with the answer that created it.
+    bool OpensItself = false, bool StoreIdEditable = false, string? FirstSendState = null, DateTimeOffset? FirstSendAt = null, ConnectionCheckView? Check = null);
 // What WebhookNotice says of the webhook after Pasife Al or activation: it did not open or close with the connection (and is
 // tried again hourly), or Hepsiburada's, registered by hand, stays as it is.
 public static class WebhookNoticeCodes

@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Saving a connection's keys is one step (owner, 5 Dec 2026: "Kaydet her şeyi yapmalı"). The new keys are stored and
 // checked with the same connection test Bağlantıyı Test Et runs, in one transaction:
 // - the check passes: the keys stay and the connection keeps its state. One that was active is active again in the
-//   same request (no Aktifleştir click); one the owner switched off or hid stays so; a new one is verified as before.
+//   same request (no Aktifleştir click); one the owner switched off or hid stays so; a new one is verified, and the caller opens it at once
+//   (ConnectionOpeningService).
 // - the check fails on a connection whose current keys work: nothing is saved (the transaction is rolled back), the
 //   store keeps running on its working keys and the marketplace's own answer is returned. A check that could not tell
 //   (timeout, marketplace fault, quota) is not a pass either: unknown stays unknown, so nothing is saved then as well.
@@ -90,11 +91,15 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
                 connection.Status = status;
                 connection.BumpVersion();
             }
+            // Back as it was: it waits for no opening.
+            if (status == ConnectionStatus.Active) connection.OpeningState = null;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return await connections.GetAsync(tenantId, id, cancellationToken);
         }
 
+        // The boxes to correct (ConnectionCheckFields), read before the test's own writes are taken back.
+        var fields = ConnectionCheckFields.For(before.PlatformCode, connection.LastErrorCode, connection.LastErrorClass).ToDictionary(field => field, _ => new[] { check.ErrorSummary?.WithoutRetryPromise() ?? "Bu bilgiyi kontrol edin." });
         var refused = check.Kind is JobCompletionKind.Blocked or JobCompletionKind.Dead;
         // Another job held the connection: the marketplace was not asked at all.
         var busy = check.ErrorCode == "CONNECTION_OPERATION_BUSY";
@@ -103,7 +108,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         if (working)
         {
             await RollbackAsync(transaction);
-            return ServiceResult<ConnectionView>.Fail(refused ? CheckRefusedCode : CheckUnknownCode, Message(before.PlatformCode, refused, saved: false, check.ErrorSummary, busy, usedElsewhere), 422);
+            return ServiceResult<ConnectionView>.Fail(refused ? CheckRefusedCode : CheckUnknownCode, Message(before.PlatformCode, refused, saved: false, check.ErrorSummary, busy, usedElsewhere), 422, fields);
         }
 
         // Nothing worked before: the new keys are kept, the connection is not active.
@@ -115,7 +120,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ServiceResult<ConnectionView>.Fail(SavedUnverifiedCode, Message(before.PlatformCode, refused, saved: true, check.ErrorSummary, busy, usedElsewhere), 422);
+        return ServiceResult<ConnectionView>.Fail(SavedUnverifiedCode, Message(before.PlatformCode, refused, saved: true, check.ErrorSummary, busy, usedElsewhere), 422, fields);
     }
 
     private async Task RollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
@@ -129,7 +134,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         var platform = PlatformName(platformCode);
         if (busy)
             return saved
-                ? $"Kimlik bilgileri kaydedildi ama denenmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı doğrulanana kadar aktif değil. Süren işlem bitince yeniden kaydedin."
+                ? $"Kimlik bilgileri kaydedildi ama denenmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı doğrulanana kadar aktif değil. Panel birazdan kendisi dener."
                 : $"Yeni kimlik bilgileri kaydedilmedi: bu bağlantıda başka bir işlem sürdüğü için {platform} tarafına sorulmadı. Bağlantı mevcut bilgilerle çalışmaya devam ediyor. Süren işlem bitince yeniden kaydedin.";
         if (usedElsewhere)
             return $"{StoreClaims.UsedElsewhereMessage} {(saved ? "Kimlik bilgileri kaydedildi, bağlantı aktif değil." : "Yeni kimlik bilgileri kaydedilmedi, bağlantı mevcut bilgilerle çalışmaya devam ediyor.")}";

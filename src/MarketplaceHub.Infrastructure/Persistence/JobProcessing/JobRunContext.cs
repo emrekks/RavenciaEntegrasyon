@@ -26,6 +26,8 @@ internal sealed class JobRunContext
         db.ReconciliationCatches.Add(MarketplaceHub.Application.ReconciliationCatchPolicy.Create(source.Kind, source.JobType, source.Source, source.JobId, tenantId, connectionId, externalId, recordId, marketplaceCreatedAt, insertedAt));
     }
 
+    // When each store the run reads was connected (NewStoreOrderPolicy), read once.
+    public readonly Dictionary<Guid, DateTimeOffset?> ConnectedAtByConnection = [];
     public int RequestCount;
     public int ReceivedCount;
     public int ChangedCount;

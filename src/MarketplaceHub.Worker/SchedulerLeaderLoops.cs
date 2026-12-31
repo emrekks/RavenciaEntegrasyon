@@ -184,6 +184,23 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             dueRecheck.Pulse();
         }, exception => logger.LogError(exception, "The reopening of a tenant could not be led on"), stoppingToken, "tenant-reopening");
 
+    // Opens the new stores whose test passed and leads their first price and stock send on (ConnectionOpeningService), each in a scope of its
+    // tenant; on a usual day there is none. One that fails keeps no other waiting.
+    internal Task RunConnectionOpeningsAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(30), async token =>
+        {
+            IReadOnlyList<(Guid TenantId, Guid ConnectionId)> due;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+                due = await ConnectionOpeningService.DueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
+            if (due.Count == 0) return;
+            await Task.WhenAll(due.Select(async store =>
+            {
+                await using var scope = scopeFactory.CreateTenantScope(store.TenantId);
+                await scope.ServiceProvider.GetRequiredService<ConnectionOpeningService>().AdvanceAsync(store.TenantId, store.ConnectionId, token);
+            }));
+            dueRecheck.Pulse();
+        }, exception => logger.LogError(exception, "The new stores could not be led on"), stoppingToken, "connection-openings");
+
     // The closed tenants that are to be deleted for good (TenantDeletionService); on a usual day there is none.
     internal Task RunTenantDeletionAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), async token =>

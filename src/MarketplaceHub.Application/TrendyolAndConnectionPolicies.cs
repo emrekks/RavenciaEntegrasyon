@@ -289,6 +289,11 @@ public static class ConnectionRetestPolicy
 
     public static bool IsRetestPayload(string? payloadJson) => ConnectionAutoRecoveryPolicy.HasTrigger(payloadJson, PayloadTrigger);
 
+    // The save tests its keys itself, within its own request; this long after it no test is coming any more.
+    public static readonly TimeSpan OwnTestGrace = TimeSpan.FromMinutes(2);
+
+    public static bool WasNeverTested(DateTimeOffset? credentialSavedAt, DateTimeOffset now) => credentialSavedAt is { } saved && now - saved >= OwnTestGrace;
+
     public static bool IsTransient(string? errorCode) =>
         errorCode is not null && (errorCode.EndsWith("_GATEWAY_BLOCKED", StringComparison.Ordinal)
             || errorCode.EndsWith("_RATE_LIMITED", StringComparison.Ordinal)
@@ -319,6 +324,10 @@ public static class ConnectionRetestPolicy
         errorClass is nameof(AdapterErrorClass.RateLimit) or nameof(AdapterErrorClass.TransientNetwork) or nameof(AdapterErrorClass.Remote5xx);
 
     public static bool IsAuthRefusalClass(string? errorClass) => errorClass is nameof(AdapterErrorClass.Authentication);
+
+    // Whether a draft refused this way is tested again without its owner (how often: ShouldRetest).
+    public static bool RetriesItself(string? lastErrorCode, string? lastErrorClass) =>
+        string.IsNullOrWhiteSpace(lastErrorClass) ? IsTransient(lastErrorCode) || IsAuthRefusal(lastErrorCode) : IsTransientClass(lastErrorClass) || IsAuthRefusalClass(lastErrorClass);
 
     public static bool ShouldRetest(string status, DateTimeOffset? lastTestedAt, string? lastErrorCode, DateTimeOffset now, DateTimeOffset? credentialSavedAt = null) =>
         ShouldRetest(status, lastTestedAt, lastErrorCode, null, now, credentialSavedAt);
