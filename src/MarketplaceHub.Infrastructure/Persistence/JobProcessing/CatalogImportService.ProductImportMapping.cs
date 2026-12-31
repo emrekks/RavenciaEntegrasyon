@@ -173,12 +173,13 @@ internal sealed partial class CatalogImportService
     }
 
     // The panel product follows the variants the remote ones resolved to, never the first candidate a query
-    // returned. Variants that land on several panel products (a model kept as one card per colour) decide none:
-    // the product link is not made and the product is put up for review.
+    // returned. Variants that land on several panel products decide none: the product link is not made and the product
+    // is put up for review, unless those products are the colour cards of one model.
     // Shopify (preferBarcode) keeps a model as one product with every colour while the panel keeps one card per
     // colour: that is its normal shape, not a doubt. Its variants are paired by barcode or stock code, one panel
     // variant each, so they are linked one by one without a product link and nothing is put up for review
-    // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked).
+    // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked). N11 and Pazarama group
+    // the colours of a model the same way (31 Dec 2026: every variant of a new store's 32 such groups was linked, 32 warnings stayed).
     private async Task<(MappingFlow Flow, Guid? ProductId, bool LinkProduct)> ChooseMappedProductAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, string externalProductId,
         string[] externalVariantIds, MarketplaceProductLink? link, List<ResolvedRemoteVariant> resolved, HashSet<Guid> claimedVariantIds, bool preferBarcode, bool crossMatchCodes,
         CancellationToken cancellationToken)
@@ -204,9 +205,10 @@ internal sealed partial class CatalogImportService
             if (resolvedProductIds.Count <= 1 && cardsKeyIsListing) await ResolveOpenListingIssue(tenantId, connectionId, cardsKey, cancellationToken);
             // Only the colour cards of one model (one linked model, or one brand and model code) make that normal shape;
             // cards of different models fall to the conflict handling below (audit 14 Nov 2026).
-            if (resolvedProductIds.Count > 1 && preferBarcode && await ProductModelLinks.OneModelAsync(db, tenantId, resolvedProductIds, cancellationToken))
+            if (resolvedProductIds.Count > 1 && (preferBarcode || crossMatchCodes) && await ProductModelLinks.OneModelAsync(db, tenantId, resolvedProductIds, cancellationToken))
             {
-                await ResolveIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", cancellationToken);
+                if (preferBarcode) await ResolveIssue(tenantId, cardsKey, cancellationToken);
+                else if (cardsKeyIsListing) await ResolveOpenListingIssue(tenantId, connectionId, cardsKey, cancellationToken);
                 linkProduct = false;
             }
             else if (resolvedProductIds.Count > 1)
