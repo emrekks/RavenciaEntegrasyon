@@ -52,10 +52,11 @@ internal static class NewStoreStalls
             if (IsNew(connected, OpensWithin) && await NewStoreWebhook.WaitsAsync(db, store, cancellationToken)) stalls.Add(new(store, NewStoreSetupSteps.Webhook));
             if (store.FirstSendState is null)
             {
-                if (await SendsSinceAsync(db, store, cancellationToken) is not null && await WithoutOfferAsync(db, store, now, cancellationToken) is > 0 and var missing)
+                // Opened again a moment ago: the catch-up pass has not come by since.
+                if (!(LastOpening(reads) > now - OffersWithin) && await SendsSinceAsync(db, store, cancellationToken) is not null && await WithoutOfferAsync(db, store, now, cancellationToken) is > 0 and var missing)
                     stalls.Add(new(store, NewStoreSetupSteps.Offers, missing));
             }
-            else if (await FirstSendAsync(db, store, connected, now, cancellationToken) is { } step) stalls.Add(new(store, step));
+            else if (await FirstSendAsync(db, store, LastOpening(reads) is { } opened && !(connected > opened) ? opened : connected, now, cancellationToken) is { } step) stalls.Add(new(store, step));
         }
         return stalls;
 
@@ -73,7 +74,8 @@ internal static class NewStoreStalls
         {
             if (!ConnectionSettings.ExternalWritesEnabled(store.SettingsJson) || !(await SendsSinceAsync(db, store, cancellationToken) < before)
                 || !await db.FullStockReconcileSchedules.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == store.Id && x.Frequency != FullStockReconcilePolicy.Off && x.Frequency != FullStockReconcilePolicy.Weekly
-                    && x.Mode == FullStockReconcileModes.Full && x.UpdatedAt < before, cancellationToken)) continue;
+                    && x.Mode == FullStockReconcileModes.Full && x.UpdatedAt < before, cancellationToken)
+                || LastOpening(await FirstReadsAsync(db, store, cancellationToken)) > before) continue;
             var offers = await db.ChannelOffers.AsNoTracking().Where(offer => offer.TenantId == tenantId && offer.ConnectionId == store.Id && offer.Status == "ACTIVE" && offer.LastSentAt == null)
                 .Select(offer => new { offer.Id, offer.VariantId }).ToListAsync(cancellationToken);
             var old = offers.Where(offer => PanelPriceOffers.MadeBefore(offer.Id, before)).Select(offer => offer.VariantId).Order().Take(MostUnsent).ToArray();
@@ -112,6 +114,8 @@ internal static class NewStoreStalls
         return reads;
     }
 
+    private static DateTimeOffset? LastOpening(List<FirstRead> reads) => reads.Where(read => read.Version >= 0).Max(read => (DateTimeOffset?)read.CreatedAt);
+
     // A read of the newest opening that failed or takes too long, unless the same step was read by hand since.
     private static bool StandStill(List<FirstRead> reads, DateTimeOffset now)
     {
@@ -120,18 +124,19 @@ internal static class NewStoreStalls
             && !reads.Any(again => again.Version < 0 && again.Step == read.Step && again.Status == JobStatus.Succeeded && again.CreatedAt >= read.CreatedAt));
     }
 
-    // connected null: a store from before that was never opened here, so it is an old one.
-    private static async Task<string?> FirstSendAsync(AppDbContext db, PlatformConnection store, DateTimeOffset? connected, DateTimeOffset now, CancellationToken cancellationToken)
+    // opened: connected, or active again since; null: a store from before that was never opened here, so it is an old one.
+    private static async Task<string?> FirstSendAsync(AppDbContext db, PlatformConnection store, DateTimeOffset? opened, DateTimeOffset now, CancellationToken cancellationToken)
     {
         switch (store)
         {
             case { FirstSendState: FirstSendStates.Scheduled, FirstSendAt: null }: return NewStoreSetupSteps.Approval;
             case { FirstSendState: FirstSendStates.Scheduled or FirstSendStates.Starting, FirstSendAt: { } at }: return now - at > SendStartsWithin ? NewStoreSetupSteps.FirstSend : null;
-            case { FirstSendState: FirstSendStates.Orders or FirstSendStates.Products } when now - (connected ?? DateTimeOffset.MinValue) > MappedWithin:
-                // While the products are read, a store that was ready waits here again.
-                var (day, moment) = (now - MappedWithin, now - ReadEndsWithin);
+            case { FirstSendState: FirstSendStates.Orders or FirstSendStates.Products } when now - (opened ?? DateTimeOffset.MinValue) > MappedWithin:
+                // While the products are read, or after its sending was switched on, a store that was ready waits here again.
+                var (day, moment, target) = (now - MappedWithin, now - ReadEndsWithin, store.Id.ToString("D"));
+                if (await db.AuditLogs.AsNoTracking().AnyAsync(row => row.TenantId == store.TenantId && row.TargetId == target && row.Action == ConnectionSyncPolicies.WriteSwitchedAuditAction && row.CreatedAt > day, cancellationToken)) return null;
                 return await db.IntegrationJobs.AsNoTracking().AnyAsync(job => job.TenantId == store.TenantId && job.ConnectionId == store.Id && ProductReads.Contains(job.JobType)
-                    && (job.CreatedAt > moment || Open.Contains(job.Status) && job.CreatedAt > day), cancellationToken) ? null : NewStoreSetupSteps.Products;
+                    && (job.CreatedAt > moment || job.CompletedAt > moment || Open.Contains(job.Status) && job.CreatedAt > day), cancellationToken) ? null : NewStoreSetupSteps.Products;
             default: return null;
         }
     }
