@@ -302,6 +302,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/connections/{connectionId:guid}/issues SignedIn",
         "GET    /api/v1/operational-issues SignedIn",
         "GET    /api/v1/operational-issues/counts SignedIn",
+        "GET    /api/v1/operational-issues/elsewhere SignedIn",
         "POST   /api/v1/operational-issues/{issueId:guid}/acknowledge Elevated",
         "POST   /api/v1/operational-issues/{issueId:guid}/acknowledge/clear Elevated",
         "POST   /api/v1/operational-issues/{issueId:guid}/resolve Elevated",
