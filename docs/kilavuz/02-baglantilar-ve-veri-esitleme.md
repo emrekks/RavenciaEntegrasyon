@@ -82,12 +82,19 @@ değişmiş bağlantı **Test Edilmedi** (`integration-helpers.ts` › `connecti
 çekim planı** kuyruğa girer (`MarketplaceConnectionService.cs` › `SetActiveAsync`, `QueueActivationBootstrapAsync`). Menüdeki **Verileri Çek** aynı planı elle
 başlatır (`IntegrationPages.tsx` › `ReferenceConnectionCard`). Plan (`MarketplaceConnectionService.cs` › `CreateInitialDataSyncPlan`):
 
-1. Referans listeleri: kategori ağacı (her platform; Shopify'da mağazanın ürün tipleri), Trendyol ve Pazarama'da marka
-   listesi; eşlenmiş kategorilerin özellik/değer listeleri ardından. Hepsiburada'da katalog listeleri siparişten sonra.
-2. Sipariş geçmişi tam okuma (`*_ORDER_RECOVERY_SYNC`).
-3. İade tam okuma (`RETURN_SYNC`).
+1. Sipariş geçmişi tam okuma (`*_ORDER_RECOVERY_SYNC`).
+2. İade tam okuma (`RETURN_SYNC`).
+3. Referans listeleri: kategori ağacı (her platform; Shopify'da mağazanın ürün tipleri), Trendyol ve Pazarama'da marka
+   listesi; eşlenmiş kategorilerin özellik/değer listeleri ardından.
 4. **Ürün çekimi bu planda asla yok** (`MarketplaceConnectionService.cs` › `CreateInitialDataSyncPlan`): ürünler Ürünler › **Platformdan Ürün
    Aktar** ile, kendi seçenekleriyle gelir (3.11).
+
+**Kim neyi bekler** (`FirstReads.cs`). Mağazanın yeni sipariş, durum, stok ve ürün çekimi işleri yalnız ilk sipariş okumasını bekler; iade
+okumaları ilk iade okumasını da; Trendyol ve Pazarama'nın ürün çekimi kategori ve marka listelerini de; öteki pazaryerlerinin ürün çekimi (Shopify hariç)
+kategori listesini yalnız o sırada okunuyorsa. Bekleyen iş 30 saniyede bir yeniden bakar
+(`INITIAL_SYNC_PENDING`) ve kendiliğinden başlar; çekim penceresinde "Sırada, mağazanın ilk okuması bitince başlayacak" yazar
+(`ProductImportRuns.tsx`). Kurulumun kendi çalışma alanı dışında ilk sipariş, iade ve soru okuması uzun iş sayılmaz, kendi türünün şeridinde
+çalışır (`PriorityOf`); listeler İlk Çekim şeridinde kalır ve paketin iş sınırından yer almaz (`TenantJobShare.cs`).
 
 Plana ek olarak etkinleştirmede yalnız okuma yapan iki iş daha kuyruğa girer: müşteri soruları ve finans okuması (ikisi de
 Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`MarketplaceConnectionService.cs` › `ActivationReads`).
@@ -307,7 +314,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`SchedulerLeaderLoops.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
 sayılır: son kuyruğa koyma + Kontrol Sıklığı + o akışın sabit kayması (jitter, 0..n sn) ≤ şimdi
 (`ScheduledJobProducer.cs` › `IsDue`). Yalnız `ACTIVE` ya da `VERIFIED` bağlantılar ve **Otomatik Çalışma** açık akışlar
-kuyruğa girer; ilk veri çekimi sürerken o bağlantıya zamanlanmış iş üretilmez (`ScheduledJobProducer.cs` › `EnqueueDueAsync`).
+kuyruğa girer; ilk sipariş okuması sürerken o bağlantıya zamanlanmış iş, ilk iade okuması sürerken iade işi üretilmez (`ScheduledJobProducer.cs` › `EnqueueDueAsync`).
 Aynı bağlantı ve kilit grubunda bekleyen/çalışan iş varsa yenisi eklenmez (yoğun sipariş akışının arkasına en çok birer
 yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProducer.cs` › `EnqueueDueAsync`).
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { productSyncLabel, productSyncPercent } from './product-sync-progress'
+import { productSyncLabel, productSyncPercent, productSyncWait } from './product-sync-progress'
 
 const job = { progressReceived: 1018, progressTotal: null, progressPercent: null, progressProcessed: 587, progressSkipped: 0, progressFailed: 0 }
 
@@ -31,5 +31,19 @@ describe('productSyncLabel', () => {
   })
   it('keeps a label without counts', () => {
     expect(productSyncLabel('Kuyrukta bekliyor')).toBe('Kuyrukta bekliyor')
+  })
+})
+
+describe('productSyncWait', () => {
+  const waiting = { status: 'RETRY_SCHEDULED', lastErrorCode: 'INITIAL_SYNC_PENDING', progressLabel: null, progressReceived: 0 }
+  it('names what an import that has read nothing waits for', () => {
+    expect(productSyncWait(waiting)).toBe('Sırada, mağazanın ilk okuması bitince başlayacak')
+    expect(productSyncWait({ ...waiting, status: 'PENDING', lastErrorCode: null })).toBe('Sırada, önündeki okuma bitince başlayacak')
+    expect(productSyncWait({ ...waiting, lastErrorCode: 'HEPSIBURADA_LOCAL_QUOTA_WAIT' })).toBe('Kota Bekleniyor, platform istek kotası dolunca yeniden denenecek')
+  })
+  it('is silent once it reads', () => {
+    expect(productSyncWait({ ...waiting, status: 'LEASED' })).toBeNull()
+    expect(productSyncWait({ ...waiting, progressReceived: 40 })).toBeNull()
+    expect(productSyncWait({ ...waiting, lastErrorCode: 'SLICE_CONTINUES' })).toBeNull()
   })
 })

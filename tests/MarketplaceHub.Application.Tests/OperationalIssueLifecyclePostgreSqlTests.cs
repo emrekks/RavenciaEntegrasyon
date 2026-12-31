@@ -674,11 +674,11 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         }
     }
 
-    // An activation import job of the connection (its dedup key carries the activation-bootstrap prefix).
+    // The order read of the connection's activation import (its dedup key carries the activation-bootstrap prefix).
     private static IntegrationJob Bootstrap(Tenant tenant, PlatformConnection connection, JobStatus status, DateTimeOffset createdAt)
     {
         var job = Job(tenant, connection, MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderRecoverySync), status, createdAt.AddSeconds(5), null);
-        job.JobDedupKey = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{job.Id:N}";
+        job.JobDedupKey = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{job.Id:N}:orders";
         if (status is JobStatus.Leased) { job.CompletedAt = null; job.LeaseExpiresAt = createdAt.AddHours(4); }
         return job;
     }

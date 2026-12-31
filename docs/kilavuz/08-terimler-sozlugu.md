@@ -15,7 +15,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Canlı / Test Ortamı** | Gerçek mağaza / pazaryerinin deneme ortamı (Trendyol Stage, Hepsiburada SIT) | "prod", "sandbox" |
 | **Bağlı ve Aktif** / **Bağlı, Aktifleştirilmedi** / **Pasif** / **Test Edilmedi** | Okur ve yazar / okur ama yazmaz / kapatılmış, hiçbir şey yapmaz / hiç test edilmemiş ya da kimliği değişmiş, okumaz | "Devre Dışı" demek (eski ad kalktı) |
 | **Bağlantıyı Test Et** | Yazmayan okuma denemesi (menü, kart ve sekmede aynı ad) | "Bağlantıyı Kontrol Et", "Test Et" |
-| **Verileri Çek** | Elle ilk çekim planı: referans listeleri + sipariş geçmişi + iadeler (ürün yok) | "ürünleri çek", "senkronize et" |
+| **Verileri Çek** | Elle ilk çekim planı: sipariş geçmişi + iadeler + referans listeleri (ürün yok) | "ürünleri çek", "senkronize et" |
 | **Akış** | Bir okuma işini ne sıklıkla üreteceğini söyleyen bağlantı ayarı (Veri Eşitleme sekmesi) | "iş" (akış iş üretir), "cron" |
 | **Kontrol Sıklığı** | Akışın temel aralığı | "çalışma aralığı", "senkron süresi" |
 | **Tekrar Payı** | Okuma penceresinin geriye taşması (kaçan kayıt güvenliği) | "örtüşme", "tolerans" |

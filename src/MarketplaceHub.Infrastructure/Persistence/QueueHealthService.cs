@@ -470,7 +470,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 LEFT JOIN integration.jobs job ON job."Id" = o."CreatedByJobId" AND job."TenantId" = o."TenantId"
                 WHERE ({tenantId}::uuid IS NULL OR o."TenantId" = {tenantId}::uuid) AND o."CreatedAt" >= {since}
                   AND o."OrderedAt" >= o."CreatedAt" - interval '7 days'
-                  AND (job."Id" IS NULL OR job."Priority" <> {JobPriorityPolicy.InitialDataSync}))
+                  AND (job."Id" IS NULL OR job."Priority" <> {JobPriorityPolicy.InitialDataSync}
+                      AND NOT starts_with(job."JobDedupKey", {MarketplaceJobTypes.ActivationBootstrapPrefix}) AND NOT starts_with(job."JobDedupKey", {ManualReadWait.InitialSyncKeys})))
             SELECT platform AS "PlatformCode", CASE WHEN GROUPING(source) = 1 THEN 'ALL' ELSE source END AS "Source", count(*)::int AS "Orders",
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY total) AS "P50", percentile_cont(0.95) WITHIN GROUP (ORDER BY total) AS "P95",
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY notice) AS "NoticeP50", percentile_cont(0.95) WITHIN GROUP (ORDER BY notice) AS "NoticeP95",

@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // user, order read and status scan lanes' own slots, and five of the shared ones). In a lane the others hold at most its reserved number
 // below and, beyond it, a part of the six shared slots that all their lanes have together. Within that a workspace runs at most its own limit (WorkspaceLimits.Jobs), its long jobs (the bulk lanes) in one place fewer, so
 // the last place is always for an order, a return, stock or a price. What a person pressed and waits for (the user lane) is not held by the
-// workspace's own limit. One workspace at a time makes its first import. Nothing is dropped: a held job waits in the queue. While the limits
+// workspace's own limit. One workspace at a time makes its first import, one read at a time and beside its own limit: a new store's
+// category or brand list may take an hour, and its products and its other stores do not wait for that. Nothing is dropped: a held job waits in the queue. While the limits
 // are only counted (Tenants:Quotas) the lease holds nobody (Only and Waits are empty) and tells what it would have held.
 public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced = false)
 {
@@ -58,7 +59,8 @@ public sealed record TenantJobShare(Guid[]? Allowed, Guid[] Held, bool Enforced 
     internal static bool AtOwnLimit(string lane, Guid tenantId, IReadOnlyList<Running> running, IReadOnlyDictionary<Guid, int> limits)
     {
         if (lane == DispatcherLanes.User || !limits.TryGetValue(tenantId, out var limit)) return false;
-        var own = running.Where(row => row.TenantId == tenantId).ToList();
+        if (lane == DispatcherLanes.InitialSync) return running.Any(row => row.TenantId == tenantId && row.Lane == lane);
+        var own = running.Where(row => row.TenantId == tenantId && row.Lane != DispatcherLanes.InitialSync).ToList();
         return own.Sum(row => row.Jobs) >= limit
             || DispatcherLanes.IsBulk(lane) && own.Where(row => DispatcherLanes.IsBulk(row.Lane)).Sum(row => row.Jobs) >= Math.Max(1, limit - 1);
     }

@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 281 sha 0866CAECDFB05526
+statements 281 sha E0BEBEAFD831622B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -35,7 +35,7 @@ statements 281 sha 0866CAECDFB05526
 payload {}
 result Succeeded - -
 reads 0~
-statements 161 sha 04681969F2E4E0D0
+statements 161 sha 9A3212545864885C
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -68,7 +68,7 @@ statements 161 sha 04681969F2E4E0D0
 payload {"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0~
-statements 189 sha F3AE5A77729C1A2A
+statements 189 sha F8172C392D69A2C9
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -101,7 +101,7 @@ statements 189 sha F3AE5A77729C1A2A
 payload {"existingOnly":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 173 sha BC719E0CECCA75A3
+statements 173 sha 1ECFCDB884D39898
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -134,7 +134,7 @@ statements 173 sha BC719E0CECCA75A3
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 88 sha 7187786DA8A502ED
+statements 88 sha 711C6550EBEF2592
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -167,7 +167,7 @@ statements 88 sha 7187786DA8A502ED
 payload {"productLookup":"F-2"}
 result Succeeded - -
 reads 0?F-2
-statements 85 sha 5EEDA9BB204390A4
+statements 85 sha 8E362B06D171E2EF
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
