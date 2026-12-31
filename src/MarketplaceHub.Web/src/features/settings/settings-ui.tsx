@@ -3,6 +3,7 @@ import { ApiRequestError } from '../../shared/api'
 import { FieldHelp, StickyActionBar, TitleHint, UnsavedChangesGuard } from '../../shared/components'
 import { useUnsavedChangesGuard } from '../../shared/draft-edits'
 import { uiGlyph16, type UiIconName } from '../../shared/components/UiIcon'
+import { focusOnMount } from '../../shared/focus'
 import { formatIstanbul } from '../../shared/format-date'
 import { PasswordOwnerField } from '../../shared/reauth'
 
@@ -230,10 +231,10 @@ export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { 
 }
 
 /** The authenticator's code by itself, for the step that asks for no password (Paneline Gir). */
-export function CodeField({ factor, onFactor, autoFocus }: { factor: string; onFactor: (value: string) => void; autoFocus?: boolean }) {
+export function CodeField({ factor, onFactor, first }: { factor: string; onFactor: (value: string) => void; first?: boolean }) {
   return <label className="ss-fld">
     <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
-    <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" data-autofocus={autoFocus || undefined} />
+    <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" ref={first ? focusOnMount : undefined} />
   </label>
 }
 

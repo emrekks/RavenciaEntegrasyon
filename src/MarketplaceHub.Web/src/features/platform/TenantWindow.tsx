@@ -171,7 +171,7 @@ export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPass
         <input {...notPersonalField} className="ss-in" required value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
       {step.kind === 'rename' && <label className="ss-fld"><small>Yeni Ad</small>
         <input {...notPersonalField} className="ss-in" required maxLength={160} value={name} onChange={event => setName(event.target.value)} data-autofocus /></label>}
-      {step.kind === 'tell' ? <NoticePreview problem={step.problem} /> : step.kind === 'enter' ? <CodeField factor={factor} onFactor={setFactor} autoFocus /> : <><label className="ss-fld"><small>Neden</small>
+      {step.kind === 'tell' ? <NoticePreview problem={step.problem} /> : step.kind === 'enter' ? <CodeField factor={factor} onFactor={setFactor} first /> : <><label className="ss-fld"><small>Neden</small>
         <input {...notPersonalField} className="ss-in" required maxLength={512} value={reason} onChange={event => setReason(event.target.value)} data-autofocus={(step.kind !== 'delete' && step.kind !== 'rename') || undefined} /></label>
       <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa /></>}
       <SettingsError>{error}</SettingsError>

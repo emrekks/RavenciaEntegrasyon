@@ -498,6 +498,7 @@ it('opens a firm\'s panel with the code alone, never his own or a closed one', a
   expect(document.querySelector('#pt-step')?.textContent).not.toMatch(/Neden|bildirim|Parola/)
   // The code alone: no password is asked or sent.
   expect(document.querySelectorAll('#pt-step input')).toHaveLength(1)
+  expect(document.activeElement).toBe(field('Doğrulama Kodu'))
   type(field('Doğrulama Kodu'), '123456')
   server.answer = new ApiRequestError('Doğrulama kodu kabul edilmedi.', 401, 'SECOND_FACTOR_FAILED')
   send('#pt-step')
