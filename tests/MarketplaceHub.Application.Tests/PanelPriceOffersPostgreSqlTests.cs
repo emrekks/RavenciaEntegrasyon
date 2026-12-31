@@ -113,6 +113,56 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal((seed.Priced.Id, 6m, 200m), (line.VariantId, line.Quantity, line.SalePrice));
     }
 
+    // A whole store's offers opening at once is its first send: its own prices are read and kept first, and one far off stops them all.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheCatchUpPass_ReadsTheStoresPrices_BeforeItOpensManyOffers(bool farOff)
+    {
+        var seed = await SeedAsync("HEPSIBURADA");
+        var many = Enumerable.Range(0, LateOfferPrices.ReadFirstAbove).ToList();
+        await using (var db = fixture.CreateContext())
+        {
+            var there = await db.ChannelOffers.SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            (there.LastPriceHash, there.LastStockProjectionVersion) = (PriceInventoryComposer.CurrentPriceHash("HEPSIBURADA", there), 5);
+            foreach (var policy in await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync()) policy.Enabled = true;
+            foreach (var index in many) AddLinked(db, seed.Tenant, seed.Connection, $"MANY{index}", 200m, 250m);
+            await db.SaveChangesAsync();
+        }
+        await CatchUpAsync(seed);
+        await CatchUpAsync(seed);
+
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(1, await db.ChannelOffers.CountAsync(x => x.TenantId == seed.Tenant.Id));
+            var job = Assert.Single(await db.IntegrationJobs.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync());
+            Assert.Equal(MarketplaceJobTypes.MarketplaceComparison, job.JobType);
+            var run = await db.MarketplaceComparisonRuns.SingleAsync(x => x.TenantId == seed.Tenant.Id);
+            (run.Status, run.CompletedAt, job.Status) = (MarketplaceComparisonStatuses.Completed, DateTimeOffset.UtcNow, JobStatus.Succeeded);
+            foreach (var variant in await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && x.Sku.StartsWith("MANY")).ToListAsync())
+                db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.Tenant.Id,
+                    RunId = run.Id,
+                    VariantId = variant.Id,
+                    Outcome = MarketplaceComparisonOutcomes.PassiveOffer,
+                    Cells = $$"""[{"field":"SALE_PRICE","outcome":"DIFFERENT","panel":null,"marketplace":"{{(farOff && variant.Sku == "MANY0" ? "450.5" : "179.9")}}","note":null}]"""
+                });
+            await db.SaveChangesAsync();
+        }
+        await CatchUpAsync(seed);
+        await CatchUpAsync(seed);
+
+        await using var read = fixture.CreateContext();
+        var opened = await read.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.VariantId != seed.WithOffer.Id).ToListAsync();
+        Assert.Equal(farOff ? 0 : LateOfferPrices.ReadFirstAbove + 1, opened.Count);
+        // Nothing but the read was ever queued. What the store asked is kept, as known and not as sent; the variant the read did not show has none.
+        Assert.Equal(1, await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        Assert.All(opened, offer => Assert.Equal((200m, offer.VariantId == seed.Priced.Id ? null : 179.9m, null, 5L), (offer.SalePrice, offer.LastSentSalePrice, offer.LastSentCode, offer.LastStockProjectionVersion)));
+        Assert.Equal(farOff ? 1 : 0, await read.PanelNotifications.CountAsync(x => x.TenantId == seed.Tenant.Id));
+    }
+
     private async Task CatchUpAsync(Seed seed)
     {
         await using var db = fixture.CreateContext();
@@ -632,17 +682,8 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         db.Tenants.Add(tenant);
         var connection = Connection(db, tenant, platformCode, writesOpen: false);
         db.ConnectionInventoryPolicies.Add(new ConnectionInventoryPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, AuthorityMode = "PANEL", ReservationMode = "NONE", ReserveOnStatuses = "", ReleaseOnStatuses = "", DefaultSafetyStock = 1m, Version = 1 });
-        ProductVariant Variant(string code, decimal? sale, decimal? list, decimal? vat = 20m, bool link = true, ProductStatus status = ProductStatus.Active)
-        {
-            var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Ürün {code}", Description = "Panel fiyatı testi", Status = ProductStatus.Active, VatRate = vat, CreatedAt = now, UpdatedAt = now };
-            var barcode = $"869{Guid.NewGuid().ToString("N")[..10]}";
-            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = code, SkuNormalized = code.ToUpperInvariant(), Barcode = barcode, BarcodeNormalized = barcode.ToUpperInvariant(), OptionSignature = code, Status = status, DefaultSalePrice = sale, DefaultListPrice = list, CreatedAt = now, UpdatedAt = now };
-            db.Products.Add(product);
-            db.ProductVariants.Add(variant);
-            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 7m, Available = 7m, ProjectionVersion = 5, Version = 1 });
-            if (link) db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = barcode, ExternalBarcode = barcode, ExternalSku = code, Version = 1 });
-            return variant;
-        }
+        ProductVariant Variant(string code, decimal? sale, decimal? list, decimal? vat = 20m, bool link = true, ProductStatus status = ProductStatus.Active) =>
+            AddLinked(db, tenant, connection, code, sale, list, vat, link, status);
         var seed = new Seed(tenant, connection,
             Variant("PRICED", 200m, 250m),
             Variant("NOPANEL", null, null),
@@ -655,6 +696,19 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         AddOffer(db, tenant, connection, seed.WithOffer, 330m, 300m, null);
         await db.SaveChangesAsync();
         return seed;
+    }
+
+    private static ProductVariant AddLinked(AppDbContext db, Tenant tenant, PlatformConnection connection, string code, decimal? sale, decimal? list, decimal? vat = 20m, bool link = true, ProductStatus status = ProductStatus.Active)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Ürün {code}", Description = "Panel fiyatı testi", Status = ProductStatus.Active, VatRate = vat, CreatedAt = now, UpdatedAt = now };
+        var barcode = $"869{Guid.NewGuid().ToString("N")[..10]}";
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = code, SkuNormalized = code.ToUpperInvariant(), Barcode = barcode, BarcodeNormalized = barcode.ToUpperInvariant(), OptionSignature = code, Status = status, DefaultSalePrice = sale, DefaultListPrice = list, CreatedAt = now, UpdatedAt = now };
+        db.Products.Add(product);
+        db.ProductVariants.Add(variant);
+        db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 7m, Available = 7m, ProjectionVersion = 5, Version = 1 });
+        if (link) db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = barcode, ExternalBarcode = barcode, ExternalSku = code, Version = 1 });
+        return variant;
     }
 
     private async Task<PlatformConnection> AddConnectionAsync(Tenant tenant, string platformCode, bool writesOpen)

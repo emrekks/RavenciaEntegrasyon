@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -149,14 +150,37 @@ internal static class PanelPriceOffers
     // The catch-up pass of a connection whose automatic writes are on (PriceStockService.ReconcileStock) opens what is missing before it looks
     // for what to send (owner, 31 Dec 2026: nobody should have to press "Eksik Teklifleri Aç"): a link made before this rule, a price or a
     // VAT rate saved after the link. The offers count as sent like every other one opened here, except where the stock moved since the link.
-    public static async Task OpenMissingAsync(AppDbContext db, Guid tenantId, Guid connectionId, TimeProvider timeProvider, CancellationToken cancellationToken)
+    // Many at once wait for a read of the store's own prices first (LateOfferPrices).
+    public static async Task OpenMissingAsync(AppDbContext db, Guid tenantId, Guid connectionId, IConfiguration configuration, string correlationId, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
-        if (!PanelPriceOfferPolicy.OpensOffers(platformCode) || Count(platformCode, await CandidatesAsync(db, tenantId, connectionId, cancellationToken)).Openable == 0) return;
+        var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+        var platformCode = connection.PlatformCode;
+        if (!PanelPriceOfferPolicy.OpensOffers(platformCode)) return;
+        var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
+        var openable = Count(platformCode, candidates).Openable;
+        if (openable == 0) return;
+        var now = timeProvider.GetUtcNow();
+        Dictionary<Guid, LateOfferPrices.Price> store = [];
+        if (openable > LateOfferPrices.ReadFirstAbove)
+        {
+            if (await LateOfferPrices.ReadAsync(db, configuration, connection, [.. candidates.Select(x => x.VariantId)], correlationId, now, cancellationToken) is not { } read) return;
+            store = read.Prices;
+            var farOff = candidates.Count(x => x.VatRate is not null && FirstSendPolicy.FarOff(store.GetValueOrDefault(x.VariantId)?.Sale,
+                PanelPriceOfferPolicy.PanelPrices(platformCode, x.VariantSalePrice, x.ProductSalePrice, x.VariantListPrice, x.ProductListPrice)?.SalePrice));
+            if (farOff > 0)
+            {
+                await LateOfferPrices.NoticeAsync(db, connection, read.RunId, farOff, openable, now, cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+        }
         try
         {
-            await OpenAsync(db, tenantId, connectionId, platformCode, null, timeProvider.GetUtcNow(), cancellationToken);
-            await MarkMovedStockAsync(db, tenantId, connectionId, cancellationToken);
+            await OpenAsync(db, tenantId, connectionId, platformCode, null, now, cancellationToken);
+            var opened = db.ChannelOffers.Local.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && db.Entry(offer).State == EntityState.Added).ToDictionary(offer => offer.VariantId);
+            foreach (var (variantId, offer) in opened)
+                if (store.TryGetValue(variantId, out var there)) (offer.LastSentSalePrice, offer.LastSentListPrice) = (there.Sale, there.List);
+            await MarkMovedStockAsync(db, tenantId, connectionId, opened, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException conflict) when (IsOfferUniqueViolation(conflict))
@@ -170,9 +194,8 @@ internal static class PanelPriceOffers
     // stock from before it and could sell a piece that is gone: such an offer is opened as waiting, and the pass that opened it sends it.
     // The link's id is a UUIDv7, so it says when the link was made; a link with another kind of id says nothing and its offer counts as sent.
     // Only movements of the stock on hand count: a baseline, a shipment's progress or a marketplace read tells nothing about a stale store.
-    private static async Task MarkMovedStockAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    private static async Task MarkMovedStockAsync(AppDbContext db, Guid tenantId, Guid connectionId, Dictionary<Guid, ChannelOffer> opened, CancellationToken cancellationToken)
     {
-        var opened = db.ChannelOffers.Local.Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && db.Entry(offer).State == EntityState.Added).ToDictionary(offer => offer.VariantId);
         var variantIds = opened.Keys.ToArray();
         var movements = MarketplaceStockImportPolicy.OnHandMovementTypes;
         var rows = await (from link in db.MarketplaceVariantLinks.AsNoTracking()

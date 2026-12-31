@@ -587,7 +587,7 @@ internal sealed partial class PriceStockService(
             if (held is { } heldVariant) await DispatchStockProjectionVariant(tenantId, connectionId, heldVariant, decision, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
             return JobExecutionResult.Success();
         }
-        await PanelPriceOffers.OpenMissingAsync(db, tenantId, connectionId, timeProvider, cancellationToken);
+        await PanelPriceOffers.OpenMissingAsync(db, tenantId, connectionId, configuration, correlationId, timeProvider, cancellationToken);
         if (await AutomaticPushInFlightAsync(tenantId, connectionId, cancellationToken))
             return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;

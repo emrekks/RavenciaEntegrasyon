@@ -583,7 +583,10 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   açılır (`MappedVariantOffers.cs`). Yazması açık bağlantıda geriye kalan teklifsiz bedeni (kuraldan önce bağlanmış, fiyatı ya da KDV'si sonradan
   girilmiş) 15 dakikalık **Bekleyen Stok ve Fiyat Gönderimi** kendisi tamamlar, kimsenin düğmeye basması gerekmez (sahip kararı, 31 Ara
   2026; `PanelPriceOffers.cs` › `OpenMissingAsync`); bu teklifler de "gönderilmiş" sayılır. Tek istisna: beden
-  bağlandıktan sonra panel stoğu değişmişse (satış, sayım) o beden bekliyor açılır ve ilk uygun turda gider, pazaryeri satılmış ürünü satmasın. Yazması kapalı bağlantıda tur teklif açmaz. Bağını
+  bağlandıktan sonra panel stoğu değişmişse (satış, sayım) o beden bekliyor açılır ve ilk uygun turda gider, pazaryeri satılmış ürünü satmasın. 50'den çok teklif birden
+  açılacaksa bu, mağazanın ilk gönderimi demektir: tur önce Pazaryeri Karşılaştırması ile mağazanın bugünkü fiyatlarını okutur (yazmaz), bitince her
+  teklife bilinen son fiyat olarak saklar (gönderim günlüğündeki önceki fiyat). Panel fiyatı bunun yarısından az ya da iki katından fazla olan tek varyant bile varsa
+  hiçbiri açılmaz, zil haber verir (`LateOfferPrices.cs`). Yazması kapalı bağlantıda tur teklif açmaz. Bağını
   kopardığın bedene teklif açılmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
