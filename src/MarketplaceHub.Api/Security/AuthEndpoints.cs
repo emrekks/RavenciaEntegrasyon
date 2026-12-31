@@ -359,7 +359,7 @@ public static class AuthEndpoints
         var accepted = false;
         if (request.RecoveryCode is { Length: > 0 })
         {
-            accepted = await ConsumeRecoveryCodeAsync(request.RecoveryCode, session.UserId, security, db, hasher, time, context.RequestAborted);
+            accepted = await ConsumeRecoveryCodeAsync(db.RecoveryCodes, request.RecoveryCode, session.UserId, security, hasher, time, context.RequestAborted);
         }
         // On without a stored secret: no code can be right, so that is said and no wrong code is counted.
         else if (security is { TotpState: TotpState.Enabled, ProtectedTotpSecret: null })
@@ -632,7 +632,7 @@ public static class AuthEndpoints
         AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (!string.IsNullOrWhiteSpace(request.RecoveryCode))
-            return await ConsumeRecoveryCodeAsync(request.RecoveryCode, userId, security, db, hasher, time, context.RequestAborted);
+            return await ConsumeRecoveryCodeAsync(db.RecoveryCodes, request.RecoveryCode, userId, security, hasher, time, context.RequestAborted);
         if (string.IsNullOrWhiteSpace(request.Code) || security.ProtectedTotpSecret is null) return false;
         var secret = UnprotectTotp(protection, userId, security.ProtectedTotpSecret);
         if (!totp.TryValidate(secret, request.Code, security.LastAcceptedTimeStep, out var step)) return false;
@@ -655,11 +655,11 @@ public static class AuthEndpoints
 
     // Only a code of the current set counts: a code of an earlier set (before the authenticator was
     // replaced or the codes regenerated) is refused even if its row was somehow not invalidated.
-    private static async Task<bool> ConsumeRecoveryCodeAsync(string code, Guid userId, UserSecurity security, AppDbContext db, TokenHasher hasher, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<bool> ConsumeRecoveryCodeAsync(IQueryable<RecoveryCode> rows, string code, Guid userId, UserSecurity security, TokenHasher hasher, TimeProvider time, CancellationToken cancellationToken)
     {
         if (security.RecoveryBatchId is not Guid batch) return false;
         var digests = RecoveryCodes.Digests(hasher, code);
-        var consumed = await db.RecoveryCodes.Where(x => x.UserId == userId && x.BatchId == batch && digests.Contains(x.CodeDigest) && x.UsedAt == null && x.InvalidatedAt == null)
+        var consumed = await rows.Where(x => x.UserId == userId && x.BatchId == batch && digests.Contains(x.CodeDigest) && x.UsedAt == null && x.InvalidatedAt == null)
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.UsedAt, time.GetUtcNow()), cancellationToken);
         return consumed == 1;
     }
