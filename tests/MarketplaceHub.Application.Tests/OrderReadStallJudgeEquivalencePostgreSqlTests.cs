@@ -134,7 +134,7 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                 PayloadJson = "{}",
                 PayloadVersion = 1,
                 PayloadHash = "h",
-                JobDedupKey = $"{key}:{++counter}",
+                JobDedupKey = key.EndsWith(":orders", StringComparison.Ordinal) ? $"{key[..^":orders".Length]}:{++counter}:orders" : $"{key}:{++counter}",
                 EffectIdempotencyKey = $"equivalence:{id:N}",
                 Status = status,
                 AvailableAt = createdAt,
