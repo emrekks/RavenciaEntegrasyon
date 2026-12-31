@@ -13,6 +13,7 @@ internal sealed partial class Worker
         scheduled.Add((nameof(leaderLoops.RunPolicyMaintenanceAsync), leaderLoops.RunPolicyMaintenanceAsync));
         scheduled.Add((nameof(leaderLoops.RunTenantReopeningAsync), leaderLoops.RunTenantReopeningAsync));
         scheduled.Add((nameof(leaderLoops.RunConnectionOpeningsAsync), leaderLoops.RunConnectionOpeningsAsync));
+        scheduled.Add((nameof(leaderLoops.RunConnectedStoreCatchUpAsync), leaderLoops.RunConnectedStoreCatchUpAsync));
         scheduled.Add((nameof(leaderLoops.RunTenantDeletionAsync), leaderLoops.RunTenantDeletionAsync));
         // Second worker (SkippedReaps): one reaper across the worker copies, the leader's (Worker.AddSupportLoops).
         scheduled.Add((nameof(lanes.RunLeaseReaperAsync), lanes.RunLeaseReaperAsync));

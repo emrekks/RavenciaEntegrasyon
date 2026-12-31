@@ -396,7 +396,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 if (connection.ConnectedAt is not null) connection.ConnectedAt = now;
                 if (FirstSendStates.Waits(connection.FirstSendState)) await NewStoreWrites.OpenAsync(db, syncPolicies, configuration, connection, now, cancellationToken);
             }
-            if (connection.Status != ConnectionStatus.Active) await NewStoreWebhook.AskAsync(db, connection, now, cancellationToken);
+            if (connection is { ConnectedAt: not null, Status: not ConnectionStatus.Active }) await NewStoreWebhook.AskAsync(db, connection, now, cancellationToken);
             connection.OpeningState = null;
             connection.Status = "ACTIVE";
         }

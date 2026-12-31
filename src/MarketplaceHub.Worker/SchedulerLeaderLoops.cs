@@ -202,6 +202,20 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             dueRecheck.Pulse();
         }, exception => logger.LogError(exception, "The new stores could not be led on"), stoppingToken, "connection-openings");
 
+    // Other firms' stores connected before a store opened by itself (ConnectedStoreCatchUp): each gets what it lacks once.
+    internal Task RunConnectedStoreCatchUpAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromMinutes(1), TimeSpan.FromHours(1), async token =>
+        {
+            IReadOnlyList<(Guid TenantId, Guid ConnectionId)> due;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+                due = await ConnectedStoreCatchUp.DueAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), token);
+            foreach (var (tenantId, connectionId) in due)
+            {
+                await using var scope = scopeFactory.CreateTenantScope(tenantId);
+                await scope.ServiceProvider.GetRequiredService<ConnectedStoreCatchUp>().AdvanceAsync(tenantId, connectionId, token);
+            }
+        }, exception => logger.LogError(exception, "The stores connected before could not be led on"), stoppingToken, "connected-stores");
+
     // The closed tenants that are to be deleted for good (TenantDeletionService); on a usual day there is none.
     internal Task RunTenantDeletionAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), async token =>

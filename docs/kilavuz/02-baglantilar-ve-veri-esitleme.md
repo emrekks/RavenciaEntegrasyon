@@ -544,7 +544,7 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 |---|---|---|
 | `ORDERS` | İlk okuma bitince başlar | Mağazanın ilk sipariş okuması başarıyla bitsin (`ActivationBootstrap.cs` › `OrdersReadAsync`) |
 | `PRODUCTS` | İlk okuma bitince başlar | Sahibi Ürünler › **Platformdan Ürün Aktar** ile ürün listesini çeksin, çekim başarıyla bitsin ve en az bir ürün eşleşsin. Tek ürünü koduyla ya da yalnız seçenekleri çekmek sayılmaz |
-| `SCHEDULED` | Saat 15:40 başlar | 1 saat (`ConnectionOpeningContracts.cs` › `FirstSendPolicy`). Zil sayıları yazar; **Pazaryerine Yazma** sekmesindeki **İlk Fiyat ve Stok Gönderimi** kartı değişecek ürünleri eski ve yeni fiyat, stok ile listeler |
+| `SCHEDULED` | Saat 15:40 başlar ya da Onayınızı bekliyor | 1 saat (`ConnectionOpeningContracts.cs` › `FirstSendPolicy`); fiyatı çok uzağa giden ürün varsa sahibinin başlatmasını. Zil sayıları yazar; **Pazaryerine Yazma** sekmesindeki **İlk Fiyat ve Stok Gönderimi** kartı değişecek ürünleri eski ve yeni fiyat, stok ile listeler |
 | `STARTING` | Açık | İki satır açılır ve ilk gönderim olan Stok ve Fiyat Kontrolü kuyruğa girer |
 | `OFF` | Kapalı | İlk gönderimden önce kapatıldı; açılana kadar hiçbir şey kendiliğinden başlamaz |
 
@@ -552,6 +552,11 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   İşlem Takibi'ndeki **Tüm Otomatik Yazmaları Durdur** da aynısını yapar. Yeniden açılınca hemen gönderilmez, aşama `ORDERS`'tan yürür; "kapalıyken değişen gönderilmez" kuralı ilk gönderimden
   sonra başlar. Sahibinin elle başlattığı gönderim ve ürün yayını beklemez. Beklerken yeni bir ürün çekimi başlarsa aşama `PRODUCTS`'a döner. Başarısız okuma beklemeyi uzatır, süreyle bitmez.
 - Listede pazaryerindeki değeri bilinmeyen beden de değişecek sayılır; eski değeri boş yazar (`FirstSendService.cs` › `ChangesAsync`). Eşleşen üründe panelin fiyatı ve stoğu gider.
+- **Fiyatı çok uzağa giden ürün**: pazaryerinde görülen fiyatın yarısından aza ya da iki katından çoğa gidecek bir ürün varsa (`FirstSendPolicy` › `FarOff`) gönderim
+  kendiliğinden başlamaz; kart bunları listenin başında gösterir, zil onay ister, yalnız **Hemen Başlat** başlatır. Bir saat dolunca fiyatlara yeniden bakılır.
+- **Öteki firmaların önceden bağlanmış mağazaları** (sahip kararı, 31 Aralık 2026; `ConnectedStoreCatchUp.cs`, saatte bir): yazma anahtarlarına kimsenin
+  dokunmadığı etkin mağazada yazmalar yeni mağazadaki gibi açılır ve ilk gönderim `ORDERS`'tan yürür. Sahibinin açtığı ya da kapattığı bir yazma varsa hiçbir şey
+  değişmez. Kurulumun kendi mağazaları bunun dışındadır.
 - Değişecek bir şey yoksa bir saat beklenmez, gönderim açılır. Pazaryeri panele yazma yetkisi vermediyse yazmalar eskisi gibi kapalı kalır (`NewStoreWrites.cs` › `GrantedAsync`).
 
 **Fiyat/stok — otomatik gönderim bütün bağlantılarda açık** (sahip, 30 Kas 2026; öncesinde 30 Eki'den beri kapalıydı).
@@ -861,8 +866,9 @@ _Son doğrulama: 9 Aralık 2026._
   kendiliğinden yenisini açmaz; bağlantının sorunlarına "bulunamadı, kapatıp yeniden açın" yazar (`WebhookPendingNotes.cs` › `ListedAsync`).
 - **Yeni Trendyol mağazası** webhook'uyla birlikte açılır: mağaza etkinleşirken dış yazması açıksa ve hiç webhook'u olmadıysa panel **Webhook'u Aç**'ın
   çağrısını kendisi yapar (`NewStoreWebhook.cs`). Trendyol kabul etmezse mağaza yine açılır, siparişler düzenli okunur; nedeni Webhook bölümünde ve bağlantının
-  sorunlarında yazar, panel saatte bir yeniden dener, **Webhook'u Aç** düğmesi durur. Sahibinin kapattığı webhook yeniden açılmaz. Hepsiburada ve
-  Shopify'da, test ortamında ve 31 Aralık 2026'dan önce bağlanmış mağazalarda webhook'u sahibi açar (`NewStoreWebhook.cs` › `AskAsync`, `WaitsAsync`).
+  sorunlarında yazar, panel saatte bir yeniden dener, **Webhook'u Aç** düğmesi durur. Sahibinin kapattığı webhook yeniden açılmaz. Öteki firmaların
+  31 Aralık 2026'dan önce bağlanmış, yazması açık ve hiç webhook'u olmamış Trendyol mağazasında da panel açar (`ConnectedStoreCatchUp.cs`). Hepsiburada ve Shopify'da,
+  test ortamında ve kurulumun kendi mağazalarında webhook'u sahibi açar (`NewStoreWebhook.cs` › `AskAsync`, `WaitsAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u

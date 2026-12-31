@@ -35,6 +35,7 @@ describe('connection opening texts', () => {
     expect(waitingWriteState(off, firstSendLabel({ firstSendState: null, firstSendAt: null }))).toBe(off)
     expect(waitingWriteState(off, firstSendLabel({ firstSendState: 'OFF', firstSendAt: null }))).toBe(off)
     expect(firstSendLabel({ firstSendState: 'SCHEDULED', firstSendAt: '2026-12-31T21:05:00Z' })).toBe('Saat 00:05 başlar')
+    expect(firstSendLabel({ firstSendState: 'SCHEDULED', firstSendAt: null })).toBe('Onayınızı bekliyor')
     expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false, firstSendWaits: true })).toEqual({ label: 'Bekletiliyor (İlk Okuma)', tone: 'partial' })
   })
 })

@@ -850,6 +850,53 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // Another firm's Trendyol store connected before a store opened with its webhook: the hourly pass asks for its first one. Once it had one,
+    // its owner's closing stays, and with its writes off nothing is asked.
+    [PostgreSqlFact]
+    public async Task ATrendyolStoreConnectedBefore_GetsItsFirstWebhook_AndNoneAfterItsOwnerClosedIt()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-connected-before", PlatformCodes.Trendyol);
+        var host = await SeedWebhookPauseAsync("webhook-host", PlatformCodes.Trendyol);
+        try
+        {
+            await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, host.TenantId);
+            async Task CatchUpAsync()
+            {
+                await using var db = fixture.CreateContext();
+                var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
+                await new ConnectedStoreCatchUp(db, configuration, TimeProvider.System, NullLogger<ConnectedStoreCatchUp>.Instance).AdvanceAsync(context.TenantId, context.ConnectionId, CancellationToken.None);
+                await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PlatformConnections.Where(x => x.Id == context.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "ACTIVE").SetProperty(x => x.Environment, "PRODUCTION"));
+                await db.PlatformCapabilities.Where(x => x.ConnectionId == context.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Environment, "PRODUCTION"));
+                db.AuditLogs.Add(new AuditLog { TenantId = context.TenantId, Action = ConnectionSyncPolicies.WriteSwitchedAuditAction, TargetType = "PlatformConnection", TargetId = context.ConnectionId.ToString("D"), Reason = "TRENDYOL: STOCK_WRITE açıldı.", CorrelationId = "test", CreatedAt = DateTimeOffset.UtcNow });
+                await db.SaveChangesAsync();
+            }
+            await SetConnectionWritesAsync(context, open: false);
+            await CatchUpAsync();
+            Assert.Equal(0, context.Port.Created);
+            await SetConnectionWritesAsync(context, open: true);
+            await CatchUpAsync();
+            await CatchUpAsync();
+            Assert.Equal(1, context.Port.Created);
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Null((await context.Notifications(db).DisableAsync(context.TenantId, context.ConnectionId, "close", CancellationToken.None)).Error);
+                Assert.Null((await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId)).FirstSendState);
+            }
+            await CatchUpAsync();
+            Assert.Equal(1, context.Port.Created);
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext()) await HostMarker.ForgetAsync(db, host.TenantId);
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+            await DeleteWebhookPauseTenantAsync(host.TenantId);
+        }
+    }
+
     // Pasife Al takes the request of a webhook that never opened back; the next activation asks again.
     [PostgreSqlFact]
     public async Task ANewTrendyolStoreSwitchedOffBeforeItsWebhookOpened_AsksForItAgain()

@@ -64,7 +64,8 @@ export function FirstSendPanel({ item, storeTo, onFeedback, onSwitchOff, switchi
     <h2>İlk Fiyat ve Stok Gönderimi</h2>
     {state === 'ORDERS' && <p>{item.opensItself ? 'Mağaza açılınca siparişleri okunmaya başlar.' : 'Mağazanın siparişleri ilk kez okunuyor.'} Sipariş ve ürün okuması bitmeden {storeTo} kendiliğinden fiyat ve stok gitmez.</p>}
     {state === 'PRODUCTS' && <p>Siparişler okundu, sıra ürünlerde. <Link to="/products">Ürünler</Link> sayfasından mağazanın ürünlerini çekip eşleyin; ne değişeceği burada görünür. O zamana kadar {storeTo} kendiliğinden fiyat ve stok gitmez.</p>}
-    {ready && <p>İlk okuma bitti. {item.firstSendAt ? `Gönderim saat ${firstSendTime(item.firstSendAt)} kendiliğinden başlar.` : 'Gönderim kendiliğinden başlar.'} Eşleşen üründe paneldeki fiyat ve stok gider; istemiyorsanız kapatın.</p>}
+    {ready && <p>İlk okuma bitti. {item.firstSendAt ? `Gönderim saat ${firstSendTime(item.firstSendAt)} kendiliğinden başlar.` : 'Gönderim siz başlatınca başlar.'} Eşleşen üründe paneldeki fiyat ve stok gider; istemiyorsanız kapatın.</p>}
+    {Boolean(changes?.farOffProducts) && <p><b>{count(changes!.farOffProducts)} ürünün fiyatı yarıdan aza düşüyor ya da iki katını aşıyor; listenin başındalar.</b> {item.firstSendAt ? '' : 'Doğruysa Hemen Başlat, yanlışsa önce paneldeki fiyatı düzeltin.'}</p>}
     {ready && preview.isError && <ErrorBox error={preview.error} onRetry={() => void preview.refetch()} />}
     {changes && <dl className="first-send-counts">{([['Değişecek Ürün', changes.products], ['Fiyatı Değişecek', changes.priceProducts], ['Stoğu Değişecek', changes.stockProducts], ['Bedeni Tükenecek', changes.soldOutProducts]] as const)
       .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{count(value)}</dd></div>)}</dl>}

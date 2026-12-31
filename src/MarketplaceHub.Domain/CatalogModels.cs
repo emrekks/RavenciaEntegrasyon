@@ -371,7 +371,7 @@ public sealed class PlatformConnection : IConcurrencyVersioned
     public string? OpeningState { get; set; }
     // A new store's automatic price and stock sending comes on, and what its first send waits for (FirstSendStates); null: nothing waits.
     public string? FirstSendState { get; set; }
-    // When the first send starts, once it waits for nothing but its owner's look (FirstSendStates.Scheduled).
+    // When the first send starts, once it waits for nothing but its owner's look (FirstSendStates.Scheduled); null there: its owner starts it.
     public DateTimeOffset? FirstSendAt { get; set; }
     public long Version { get; set; } = 1;
 }

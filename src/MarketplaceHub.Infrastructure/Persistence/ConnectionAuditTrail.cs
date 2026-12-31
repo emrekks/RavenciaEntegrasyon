@@ -8,6 +8,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // is written on the request's context and saved at once (with whatever else that context holds).
 public sealed class ConnectionAuditTrail(AppDbContext db, TimeProvider timeProvider)
 {
+    // The store's own write switch, as the reason of a settings change names it.
+    public const string ExternalWrites = "dış yazma";
     public const string SettingsChanged = "CONNECTION_SETTINGS_CHANGED";
     public const string CredentialChanged = "CONNECTION_CREDENTIAL_CHANGED";
     public const string Activated = "CONNECTION_ACTIVATED";
@@ -23,7 +25,7 @@ public sealed class ConnectionAuditTrail(AppDbContext db, TimeProvider timeProvi
             if (!string.Equals(old, now, StringComparison.Ordinal)) changes.Add($"{setting} {old ?? "boş"} → {now ?? "boş"}");
         }
         static string Switch(bool on) => on ? "açık" : "kapalı";
-        Add("dış yazma", Switch(before.ExternalWritesEnabled), Switch(after.ExternalWritesEnabled));
+        Add(ExternalWrites, Switch(before.ExternalWritesEnabled), Switch(after.ExternalWritesEnabled));
         Add("fatura oluşturma", Switch(before.InvoiceCreationEnabled), Switch(after.InvoiceCreationEnabled));
         Add("fatura takibi", Switch(before.InvoiceTrackingEnabled), Switch(after.InvoiceTrackingEnabled));
         Add("durum", before.Status, after.Status);

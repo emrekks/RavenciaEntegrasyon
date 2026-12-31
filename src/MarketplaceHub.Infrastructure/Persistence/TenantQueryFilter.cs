@@ -148,6 +148,7 @@ public static class TenantQueryFilter
         ["BootstrapState@OffsiteBackupSettingsService.HostTenantAsync"] = "The tenant the server was bootstrapped with, whose settings the installation's backup uses, whichever tenant asks.",
         ["IntegrationJob@JobLeaseService.TryLeaseAsync"] = "The lease takes the next runnable job of any tenant (the worker's lanes; its SQL locks the row, so no filter may wrap it); an inline run names its own job.",
         ["PlatformConnection@ConnectionOpeningService.DueAsync"] = "The scheduler leader walks every open tenant's new stores that wait to be opened or for their first send; each is served in a scope of its tenant.",
+        ["PlatformConnection@ConnectedStoreCatchUp.DueAsync"] = "The scheduler leader walks the other firms' stores connected before a store opened by itself; each is served in a scope of its tenant.",
         ["IntegrationJob@OrderReadStalls.ActivationImportsAsync"] = "The activation imports of the connections JudgeAsync listed, of every tenant when the health probe asks for the installation.",
         ["OperationalIssue@LaneWaitMonitor.OpenAlertsAsync"] = "The open lane alerts of every firm for the Admin Paneli's queue screen, each named with its firm.",
         ["PlatformConnection@WebhookRouteLookup.ActiveRouteTenantAsync"] = "A webhook address (public id and route token) names its tenant before any is known.",

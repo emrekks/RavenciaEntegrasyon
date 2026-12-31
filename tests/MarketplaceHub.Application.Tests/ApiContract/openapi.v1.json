@@ -37526,7 +37526,8 @@
           "priceProducts",
           "stockProducts",
           "soldOutProducts",
-          "moreItems"
+          "moreItems",
+          "farOffProducts"
         ],
         "type": "object",
         "properties": {
@@ -37570,6 +37571,11 @@
             }
           },
           "moreItems": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "farOffProducts": {
             "type": "integer",
             "format": "int32",
             "default": 0

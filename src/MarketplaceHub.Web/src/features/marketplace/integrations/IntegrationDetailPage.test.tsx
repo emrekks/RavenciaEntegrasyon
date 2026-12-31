@@ -9,7 +9,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Lazy chunks: loaded before the tests, since settle() waits for requests and not for imports.
 beforeAll(async () => { await Promise.all([import('./FirstSendPanel'), import('./InstantNotificationsPanel')]) })
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, farOff: 0, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -53,7 +53,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   }
   const syncPolicies: ApiAnswer<'getConnectionsByIdSyncPolicies'> = []
   const firstSend: ApiAnswer<'getConnectionsByIdFirstSend'> = {
-    state: 'SCHEDULED', startsAt: '2026-12-31T12:40:00Z', products: 1240, priceProducts: 38, stockProducts: 1210, soldOutProducts: 4, moreItems: 1239,
+    state: 'SCHEDULED', startsAt: '2026-12-31T12:40:00Z', products: 1240, priceProducts: 38, stockProducts: 1210, soldOutProducts: 4, moreItems: 1239, farOffProducts: 0,
     items: [{ productId: 'p1', variantId: 'v1', productName: 'Keten Gömlek', sku: 'KG-01-M', priceBefore: 499.9, price: 549.9, stockBefore: null, stock: 0 }]
   }
   const capabilities: ApiAnswer<'getConnectionsByIdCapabilities'> = []
@@ -75,7 +75,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/connections/c1/test-jobs' && method === 'POST') return { succeeded: true }
     if (path === '/connections' && method === 'POST') { apiState.keysSaved = !(JSON.parse(String(init?.body)) as { platformCode: string }).platformCode.startsWith('TRENDYOL'); return connection() }
     if (method === 'GET') {
-      if (path === '/connections/c1/first-send') return firstSend
+      if (path === '/connections/c1/first-send') return { ...firstSend, farOffProducts: apiState.farOff }
       if (path === '/connections/c1/sync-policies') return syncPolicies
       if (path === '/connections/c1/capabilities') return capabilities
       if (path === '/connections/c1/instant-notifications') return notifications
@@ -116,6 +116,7 @@ beforeEach(() => {
   apiState.writes = false
   apiState.keysSaved = true
   apiState.opening = {}
+  apiState.farOff = 0
   apiState.credentialFailure = null
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
@@ -194,6 +195,18 @@ describe('IntegrationDetailPage of a store that opens by itself (31 Dec 2026)', 
     await act(async () => { Array.from(panel.querySelectorAll('button')).find(button => button.textContent === 'Hemen Başlat')!.click() })
     await settle()
     expect(apiState.calls.some(call => call.path === '/connections/c1/first-send' && call.method === 'POST')).toBe(true)
+  })
+
+  it('says which prices keep the first send from starting by itself', async () => {
+    apiState.opening = { firstSendState: 'SCHEDULED', firstSendAt: null }
+    apiState.farOff = 2
+    await renderPage()
+    expect(container.querySelector('.cs-pane')!.textContent).toContain('Onayınızı bekliyor')
+    openSection('Pazaryerine Yazma')
+    await settle()
+    const panel = container.querySelector('[aria-label="İlk fiyat ve stok gönderimi"]')!
+    expect(panel.textContent).toContain('Gönderim siz başlatınca başlar.')
+    expect(panel.textContent).toContain('2 ürünün fiyatı yarıdan aza düşüyor ya da iki katını aşıyor')
   })
 
   it('says what the first send waits for while the store is being read, without asking for numbers', async () => {

@@ -343,6 +343,120 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
         finally { await CleanupAsync(); }
     }
 
+    // A price below half or above twice what the store asks now: found with the reading or in the hour after it, only the owner starts the send.
+    [PostgreSqlTheory]
+    [InlineData(1001, false)]
+    [InlineData(249, false)]
+    [InlineData(1001, true)]
+    public async Task A_first_send_with_a_price_far_off_waits_for_its_owner(int priceThere, bool inTheHour)
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await SeedProductsAsync(id);
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            Task PriceThereAsync() => ExecuteAsync($"UPDATE inventory.channel_offers SET \"LastSentSalePrice\" = {priceThere} WHERE \"ConnectionId\" = {id} AND \"LastSentSalePrice\" = 450");
+            if (!inTheHour) await PriceThereAsync();
+            await AdvanceAsync(host, id);
+            Assert.Equal((FirstSendStates.Scheduled, inTheHour), ((await StoreAsync(id)).FirstSendState, (await StoreAsync(id)).FirstSendAt is not null));
+            await PriceThereAsync();
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"FirstSendAt\" = now() - interval '1 minute' WHERE \"Id\" = {id} AND \"FirstSendAt\" IS NOT NULL");
+            await AdvanceAsync(host, id);
+            await AdvanceAsync(host, id);
+            Assert.Equal((FirstSendStates.Scheduled, (DateTimeOffset?)null), ((await StoreAsync(id)).FirstSendState, (await StoreAsync(id)).FirstSendAt));
+            var switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.False(switches[write]));
+            var (_, preview) = await panel.SendAsync(HttpMethod.Get, $"/connections/{id:D}/first-send");
+            Assert.Equal((1, "Kazak"), (preview.GetProperty("farOffProducts").GetInt32(), preview.GetProperty("items").EnumerateArray().First().GetProperty("productName").GetString()));
+            await using (var db = NewContext())
+                Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == fixture.TenantId && x.Title == "Açılış testi: ilk gönderim onayınızı bekliyor"));
+
+            var (started, _) = await panel.SendAsync(HttpMethod.Post, $"/connections/{id:D}/first-send");
+            Assert.Equal(HttpStatusCode.OK, started);
+            switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.True(switches[write]));
+        }
+        finally { await CleanupAsync(); }
+    }
+
+    // Another firm's store connected before a store opened by itself (owner, 31 Dec 2026): its writes come on with the first send's steps, once,
+    // unless somebody switched a write of it. The installation's own stores are never touched.
+    [PostgreSqlTheory]
+    [InlineData("untouched")]
+    [InlineData("a flow was switched")]
+    [InlineData("the store's switch was switched")]
+    [InlineData("the installation's own")]
+    public async Task A_store_connected_before_gets_what_a_new_one_gets_unless_its_owner_chose(string what)
+    {
+        var other = Guid.CreateVersion7();
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await ExecuteAsync($"DELETE FROM ops.audit_logs WHERE \"TenantId\" = {fixture.TenantId}");
+            await ExecuteAsync($"UPDATE integration.platform_connections SET \"ConnectedAt\" = NULL, \"OpeningState\" = NULL, \"FirstSendState\" = NULL, \"SettingsJson\" = jsonb_set(\"SettingsJson\"::jsonb, ARRAY['ExternalWritesEnabled'], 'false'::jsonb) WHERE \"Id\" = {id}");
+            await ExecuteAsync($"UPDATE integration.connection_sync_policies SET \"Enabled\" = false WHERE \"ConnectionId\" = {id} AND \"ResourceType\" LIKE '%_WRITE'");
+            await using (var db = NewContext())
+            {
+                var now = DateTimeOffset.UtcNow;
+                db.Tenants.Add(new Tenant { Id = other, Code = $"host-{other:N}"[..24], DisplayName = "Host", CreatedAt = now, UpdatedAt = now });
+                await db.SaveChangesAsync();
+                await HostMarker.SetAsync(db, what == "the installation's own" ? fixture.TenantId : other);
+                if (what == "a flow was switched")
+                    db.AuditLogs.Add(new AuditLog { TenantId = fixture.TenantId, Action = ConnectionSyncPolicies.WriteSwitchedAuditAction, TargetType = "PlatformConnection", TargetId = id.ToString("D"), Reason = "N11: STOCK_WRITE kapatıldı.", CorrelationId = "test", CreatedAt = now });
+                await db.SaveChangesAsync();
+            }
+            if (what == "the store's switch was switched")
+                foreach (var on in new[] { true, false })
+                    Assert.Equal(HttpStatusCode.OK, (await panel.SendAsync(HttpMethod.Patch, $"/connections/{id:D}", new { displayName = "Açılış testi", externalWritesEnabled = on }, (await StoreAsync(id)).Version)).Status);
+
+            async Task<bool> CaughtUpAsync()
+            {
+                await using var db = NewContext();
+                var due = (await ConnectedStoreCatchUp.DueAsync(db, CancellationToken.None)).Any(store => store.ConnectionId == id);
+                await using var scope = host.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(fixture.TenantId);
+                await scope.ServiceProvider.GetRequiredService<ConnectedStoreCatchUp>().AdvanceAsync(fixture.TenantId, id, CancellationToken.None);
+                return due;
+            }
+            var before = await StoreAsync(id);
+            Assert.Equal(what != "the installation's own", await CaughtUpAsync());
+            var store = await StoreAsync(id);
+            if (what != "untouched")
+            {
+                Assert.Equal((before.Version, before.SettingsJson, (string?)null), (store.Version, store.SettingsJson, store.FirstSendState));
+                Assert.All(await SwitchesAsync(id), write => Assert.False(write.Value));
+                return;
+            }
+            Assert.Equal((FirstSendStates.Orders, true, false), (store.FirstSendState, ConnectionSettings.ExternalWritesEnabled(store.SettingsJson), MarketplaceInvoiceCreationPolicy.IsEnabled("N11", store.SettingsJson)));
+            var switches = await SwitchesAsync(id);
+            Assert.All(Automatic, write => Assert.False(switches[write]));
+            Assert.True(switches[MarketplaceExternalWritePolicies.Shipment]);
+            Assert.False(await CaughtUpAsync());
+            Assert.True(await DueAsync(id));
+
+            // Its orders and products were read long ago: the next step is the owner's look at what changes.
+            await SeedProductsAsync(id);
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal(FirstSendStates.Scheduled, (await StoreAsync(id)).FirstSendState);
+        }
+        finally
+        {
+            await using (var db = NewContext())
+            {
+                await HostMarker.ForgetAsync(db, other);
+                await HostMarker.ForgetAsync(db, fixture.TenantId);
+                await db.Tenants.Where(x => x.Id == other).ExecuteDeleteAsync();
+            }
+            await CleanupAsync();
+        }
+    }
+
     [PostgreSqlTheory]
     [InlineData(true)]
     [InlineData(false)]

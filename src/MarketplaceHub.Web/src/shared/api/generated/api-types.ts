@@ -1138,6 +1138,7 @@ export type FirstSendView = {
   soldOutProducts: number
   items?: null | FirstSendItemView[]
   moreItems: number
+  farOffProducts: number
 }
 
 export type FlashOfferView = {

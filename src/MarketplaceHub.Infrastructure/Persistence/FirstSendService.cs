@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   ORDERS    the first order read has not succeeded yet: what was sold before it is not in the panel's stock;
 //   PRODUCTS  the store's products have not been read yet, or are being read;
 //   SCHEDULED everything is read. The owner got a notice with the numbers and has FirstSendPolicy.Notice to switch the sending off, or starts
-//             it at once; a product read started meanwhile goes back to PRODUCTS;
+//             it at once; a product read started meanwhile goes back to PRODUCTS. With a price that would go far off (FirstSendPolicy.FarOff)
+//             it has no hour: only its owner starts it;
 //   STARTING  the two switches are on and the full stock and price check, which is the first send, is queued.
 //   OFF       its owner switched the sending off before that, by any switch: nothing is led on until it is switched on again (then ORDERS).
 // Until STARTING the two rows are off, so no path sends a price or a stock by itself. A failed read keeps it waiting: it never ends by time.
@@ -97,11 +98,21 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
                 (connection.FirstSendState, connection.FirstSendAt) = (null, null);
                 return;
             }
-            (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Scheduled, now + FirstSendPolicy.Notice);
+            (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Scheduled, changes.FarOff > 0 ? null : now + FirstSendPolicy.Notice);
             await NoticeAsync(connection, changes, now, cancellationToken);
             return;
         }
-        if (!startNow && connection.FirstSendAt is { } due && now < due) return;
+        if (!startNow)
+        {
+            if (connection.FirstSendAt is not { } due || now < due) return;
+            // The prices may have changed in that hour.
+            if (await ChangesAsync(connection, cancellationToken) is { FarOff: > 0 } changes)
+            {
+                connection.FirstSendAt = null;
+                await NoticeAsync(connection, changes, now, cancellationToken);
+                return;
+            }
+        }
         await SwitchOnAsync(connection, actorUserId, now, cancellationToken);
         // The time names this start (QueueAsync): one called off and switched on again is another.
         (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Starting, now);
@@ -152,8 +163,8 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // Planned: the variants the send carries. Products and the three counts: distinct products.
-    internal sealed record Changes(int Planned, int Products, int Price, int Stock, int SoldOut, IReadOnlyList<FirstSendItemView> Items);
+    // Planned: the variants the send carries. Products and the counts after it: distinct products.
+    internal sealed record Changes(int Planned, int Products, int Price, int Stock, int SoldOut, int FarOff, IReadOnlyList<FirstSendItemView> Items);
 
     // What the first send writes against what the panel last read from the marketplace, by the send's own plan. An unknown value counts as a
     // change: the owner is told rather too much than too little.
@@ -161,7 +172,7 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
     {
         var tenantId = connection.TenantId;
         var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
-        if (plan.Lines.Count == 0) return new(0, 0, 0, 0, 0, []);
+        if (plan.Lines.Count == 0) return new(0, 0, 0, 0, 0, 0, []);
         var variantIds = plan.Lines.Select(line => line.VariantId).ToArray();
         var variants = await (from variant in db.ProductVariants.AsNoTracking()
                               join product in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
@@ -186,13 +197,14 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
             var item = new FirstSendItemView(variant.ProductId, variant.Id, variant.Title, line.Sku, priceBefore, line.SalePrice, stockBefore, line.Quantity);
             if (ChangesPrice(item) || ChangesStock(item)) items.Add(item);
         }
-        return new(plan.Lines.Count, Products(items), Products(items.Where(ChangesPrice)), Products(items.Where(ChangesStock)), Products(items.Where(item => ChangesStock(item) && item.Stock == 0)),
-            [.. items.OrderBy(item => ChangesPrice(item) ? 0 : 1).ThenBy(item => item.ProductName, StringComparer.Ordinal).ThenBy(item => item.Sku, StringComparer.Ordinal)]);
+        return new(plan.Lines.Count, Products(items), Products(items.Where(ChangesPrice)), Products(items.Where(ChangesStock)), Products(items.Where(item => ChangesStock(item) && item.Stock == 0)), Products(items.Where(FarOff)),
+            [.. items.OrderBy(item => FarOff(item) ? 0 : ChangesPrice(item) ? 1 : 2).ThenBy(item => item.ProductName, StringComparer.Ordinal).ThenBy(item => item.Sku, StringComparer.Ordinal)]);
 
         static int Products(IEnumerable<FirstSendItemView> items) => items.Select(item => item.ProductId).Distinct().Count();
     }
 
     private static bool ChangesPrice(FirstSendItemView item) => item.Price is { } price && item.PriceBefore != price;
+    private static bool FarOff(FirstSendItemView item) => FirstSendPolicy.FarOff(item.PriceBefore, item.Price);
     private static bool ChangesStock(FirstSendItemView item) => item.StockBefore != item.Stock;
 
     // The stock the store's own last product read saw. The stock card keeps one number for all stores, so a number read while, or after,
@@ -212,15 +224,17 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
 
     private static FirstSendView View(PlatformConnection connection, Changes changes) =>
         new(connection.FirstSendState!, connection.FirstSendAt, changes.Products, changes.Price, changes.Stock, changes.SoldOut,
-            [.. changes.Items.Take(FirstSendPolicy.ShownItems)], Math.Max(0, changes.Items.Count - FirstSendPolicy.ShownItems));
+            [.. changes.Items.Take(FirstSendPolicy.ShownItems)], Math.Max(0, changes.Items.Count - FirstSendPolicy.ShownItems), changes.FarOff);
 
     private async Task NoticeAsync(PlatformConnection connection, Changes changes, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var at = TimeZoneInfo.ConvertTime(connection.FirstSendAt!.Value, Istanbul).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var at = connection.FirstSendAt is { } due ? TimeZoneInfo.ConvertTime(due, Istanbul).ToString("HH:mm", CultureInfo.InvariantCulture) : null;
         await ServerNotices.WriteAsync(db, new ServerNotices.Notice(connection.TenantId, $"{ReactivationCatchUpPolicy.KeyPrefix}first-send:{connection.Id:N}:{now.UtcTicks}", PanelNotificationSeverities.Warning, "CONNECTION",
-            $"{connection.DisplayName}: ilk gönderim başlıyor ({at})",
+            $"{connection.DisplayName}: {(at is null ? "ilk gönderim onayınızı bekliyor" : $"ilk gönderim başlıyor ({at})")}",
             $"Siparişler ve ürünler okundu. {changes.Price} ürünün fiyatı, {changes.Stock} ürünün stoğu panele göre değişecek"
-                + $"{(changes.SoldOut > 0 ? $"; {changes.SoldOut} üründe tükenen beden olacak" : "")}. Listeye bakıp hemen başlatabilir ya da kapatabilirsiniz.",
+                + $"{(changes.SoldOut > 0 ? $"; {changes.SoldOut} üründe tükenen beden olacak" : "")}. "
+                + (at is null ? $"{changes.FarOff} ürünün fiyatı yarıdan aza düşüyor ya da iki katını aşıyor; bu yüzden kendiliğinden başlamaz. Listeye bakıp başlatın ya da kapatın."
+                    : "Listeye bakıp hemen başlatabilir ya da kapatabilirsiniz."),
             $"/integrations?baglanti={connection.Id}&sekme=yaz", "Listeye Bak", connection.PlatformCode, connection.DisplayName, At: now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 

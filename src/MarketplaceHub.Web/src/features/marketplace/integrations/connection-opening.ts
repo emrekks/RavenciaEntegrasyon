@@ -56,7 +56,8 @@ export const firstSendTime = (at: string) => formatIstanbul(at, { hour: '2-digit
 /** What the automatic price and stock sends of a new store wait for, as their switch says it; null: nothing waits. */
 export function firstSendLabel(item: FirstSend): string | null {
   if (!firstSendWaits(item)) return null
-  return item.firstSendState === 'SCHEDULED' && item.firstSendAt ? `Saat ${firstSendTime(item.firstSendAt)} başlar` : 'İlk okuma bitince başlar'
+  if (item.firstSendState !== 'SCHEDULED') return 'İlk okuma bitince başlar'
+  return item.firstSendAt ? `Saat ${firstSendTime(item.firstSendAt)} başlar` : 'Onayınızı bekliyor'
 }
 
 /** The switch of the waiting sends: on for the store's owner, who can switch it off at any time. */

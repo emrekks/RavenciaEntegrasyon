@@ -15,7 +15,7 @@ public sealed class SchedulerLeadershipLoopListTests
 
     private static readonly string[] LeaderLoops =
     [
-        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunTenantReopeningAsync", "RunConnectionOpeningsAsync", "RunTenantDeletionAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
+        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunTenantReopeningAsync", "RunConnectionOpeningsAsync", "RunConnectedStoreCatchUpAsync", "RunTenantDeletionAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
         "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunPushNotificationsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
     ];
 

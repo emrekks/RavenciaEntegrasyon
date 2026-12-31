@@ -17,7 +17,7 @@ public static class FirstSendStates
 {
     public const string Orders = "ORDERS";
     public const string Products = "PRODUCTS";
-    // Everything is read: the send starts at FirstSendAt, or earlier when its owner starts it.
+    // Everything is read: the send starts at FirstSendAt, or earlier when its owner starts it. Without a time only its owner starts it.
     public const string Scheduled = "SCHEDULED";
     // The rows are on; the full stock and price check that is the first send is being queued.
     public const string Starting = "STARTING";
@@ -32,6 +32,8 @@ public static class FirstSendPolicy
     // What the owner has to look at the numbers and to switch the sending off.
     public static readonly TimeSpan Notice = TimeSpan.FromHours(1);
     public const int ShownItems = 200;
+    // A price below half or above twice what the store asks now is more likely a mistake than a price: such a send waits for its owner.
+    public static bool FarOff(decimal? before, decimal? price) => before is > 0 and { } was && price is { } now && (now * 2 < was || now > was * 2);
     public const string WaitsCode = "FIRST_SEND_WAITS";
     public const string WaitsMessage = "Otomatik fiyat ve stok gönderimi bu mağazada açık; ilk okuma bitince kendiliğinden başlar.";
     public const string NotReadyCode = "FIRST_SEND_NOT_READY";
@@ -70,7 +72,8 @@ public static class ConnectionCheckFields
 
 // What the first automatic send changes at the marketplace. Counted in products; an item is one variant. A value the panel has not read from the
 // marketplace is null (unknown), and counts as changed.
-public sealed record FirstSendView(string State, DateTimeOffset? StartsAt, int Products = 0, int PriceProducts = 0, int StockProducts = 0, int SoldOutProducts = 0, IReadOnlyList<FirstSendItemView>? Items = null, int MoreItems = 0);
+public sealed record FirstSendView(string State, DateTimeOffset? StartsAt, int Products = 0, int PriceProducts = 0, int StockProducts = 0, int SoldOutProducts = 0,
+    IReadOnlyList<FirstSendItemView>? Items = null, int MoreItems = 0, int FarOffProducts = 0);
 
 public interface IFirstSendService
 {
