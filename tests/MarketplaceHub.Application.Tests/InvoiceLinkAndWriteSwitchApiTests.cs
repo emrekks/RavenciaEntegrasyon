@@ -490,9 +490,9 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
                 using var put = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"/api/v1/connections/{connectionId:D}/sync-policies/{type}", csrf, new { intervalSeconds = 0, overlapSeconds = 0, jitterSeconds = 0, enabled = true }));
                 Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
             }
-            // A read flow stays operational work.
+            // A read flow stays operational work: what is refused below is only the pace, which is the installation's to give.
             using var orders = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"/api/v1/connections/{connectionId:D}/sync-policies/ORDERS", csrf, new { intervalSeconds = 300, overlapSeconds = 0, jitterSeconds = 0, enabled = true }));
-            Assert.NotEqual(HttpStatusCode.Forbidden, orders.StatusCode);
+            Assert.Equal((HttpStatusCode.Forbidden, "SYNC_CADENCE_LOCKED"), (orders.StatusCode, (await orders.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
         }
         await using (var scope = host.Services.CreateAsyncScope())
         {
