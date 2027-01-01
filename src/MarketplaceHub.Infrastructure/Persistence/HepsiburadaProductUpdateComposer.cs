@@ -77,7 +77,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { Held = held, SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { Held = held, ListedSkus = listedSkus, SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);

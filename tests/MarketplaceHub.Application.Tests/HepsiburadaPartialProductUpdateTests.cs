@@ -58,6 +58,26 @@ public sealed class HepsiburadaPartialProductUpdateTests
         Assert.Equal(["HBV1", "HBV2"], items.Select(item => item!["hbSku"]!.GetValue<string>()));
     }
 
+    // Scan 1 Jan 2027: a product matched under another stock code on Hepsiburada was updated with the panel's code, and refused. Two sizes
+    // listed under each other's code keep their own content.
+    [Fact]
+    public void AVariantListedUnderAnotherStockCode_GoesWithTheCodeHepsiburadaLists()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "HBV2", [V3] = "HBV3" };
+        var listed = new Dictionary<Guid, string> { [V1] = "SKU-02", [V2] = "SKU-01" };
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links, listedSkus: listed);
+
+        var payload = Payload(composed.Value!.Items);
+        Assert.True(HepsiburadaHttpClient.ValidProductUpdatePayload(payload, "M1"));
+        var items = JsonNode.Parse(payload)!["items"]!.AsArray();
+        Assert.Equal([("HBV1", "SKU-02"), ("HBV2", "SKU-01"), ("HBV3", "SKU-03")], items.Select(item => (item!["hbSku"]!.GetValue<string>(), item["merchantSku"]!.GetValue<string>())));
+
+        // The fields Hepsiburada approved are kept for the variant that was sent, not for the one whose panel code reads the same.
+        MarketplaceKnownListingValueStore.Listing[] listings = [new(V1, null, "SKU-01", "SKU-02"), new(V2, null, "SKU-02", "SKU-01"), new(V3, null, "SKU-03")];
+        RemoteOperationLine[] lines = [new("SKU-01", true, "HBV1", null, false, "UPDATE_APPROVED") { ApprovedFields = ["NAME"] }];
+        Assert.Equal(V1, Assert.Single(MarketplaceKnownListingValueStore.Accepted("HEPSIBURADA", "CONTENT", payload, lines, listings)).VariantId);
+    }
+
     [Fact]
     public void CardWithNoLinkedVariant_IsRefused_AsNotOnHepsiburadaYet()
     {

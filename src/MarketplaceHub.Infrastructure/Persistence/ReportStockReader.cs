@@ -43,7 +43,7 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
         var products = EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Status != ProductStatus.Draft
             && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id)
                 || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))
+                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                 || db.ProductVariants.Any(sold => sold.TenantId == tenantId && sold.ProductId == product.Id
                     && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == sold.Id
                         && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))));

@@ -351,6 +351,28 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
+    // Scan 1 Jan 2027: an announced offer waits in the same queue for two days; 500 of them kept every newer problem of every shop silent.
+    [PostgreSqlFact]
+    public async Task Five_hundred_announced_offers_do_not_hold_back_a_new_problem()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (tenant, other) = (NewTenant(), NewTenant());
+        var store = Connection(tenant, "TRENDYOL");
+        var otherStore = Connection(other, "N11");
+        await SeedAsync([tenant, other], [store, otherStore], [.. Enumerable.Range(0, 500).Select(_ => Issue(tenant, store, OperationalIssueKinds.OfferUnsendable, Guid.NewGuid().ToString("D"), now.AddHours(-1), notified: 0))]);
+        // Offers other tests left open share the pass's limit, so these may take a second one.
+        for (var pass = 0; pass < 4; pass++) await RaiseAsync(tenant.Id, now.AddMinutes(pass));
+        Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddMinutes(5)));
+        int announced;
+        await using (var db = fixture.CreateContext()) announced = await db.PanelNotifications.CountAsync(x => x.TenantId == tenant.Id);
+        Assert.NotEqual(0, announced);
+
+        await SeedAsync([], [], [Issue(tenant, store, OperationalIssueKinds.OfferUnsendable, Guid.NewGuid().ToString("D"), now, notified: 0), Issue(other, otherStore, OperationalIssueKinds.SyncFailing, "ORDERS_HOT", now, notified: 0)]);
+        Assert.Equal(1, await RaiseAsync(other.Id, now.AddMinutes(10)));
+        await using var after = fixture.CreateContext();
+        Assert.Equal(announced + 1, await after.PanelNotifications.CountAsync(x => x.TenantId == tenant.Id));
+    }
+
     // Review 3 Dec 2026 (1): a new failure after "Görüldü" undoes the mark AND rings. A missing listing marked seen whose link
     // changes state later (healed and lost again) counts again and rings once.
     [PostgreSqlFact]

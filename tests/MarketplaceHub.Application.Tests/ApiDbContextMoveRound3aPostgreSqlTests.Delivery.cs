@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -119,7 +120,23 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
             var second = afterCancel.Json.GetProperty("jobIds")[0].GetGuid();
             Assert.NotEqual(job.Id, second);
             Assert.Equal(("QUEUED", 2L), await WithDbAsync(async db => { var x = await db.ManualOrderInvoiceDeliveryStates.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id); return (x.Status, x.Version); }));
-            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == second).ExecuteDeleteAsync());
+            // Scan 1 Jan 2027: a job a closed store or switch stopped sent nothing either, nor is one the retention removed still running;
+            // any other block may have sent, so it still holds the document.
+            async Task<Guid> SendAgainAfter(Guid jobId, string blockCode)
+            {
+                await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, JobStatus.Blocked).SetProperty(x => x.LastErrorCode, "INVOICE_RESULT_UNKNOWN")));
+                Assert.Equal((HttpStatusCode.Conflict, "MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING"), await Refusal(owner, csrf, document));
+                await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastErrorCode, blockCode)));
+                var sent = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));
+                Assert.Equal(HttpStatusCode.Accepted, sent.Status);
+                return sent.Json.GetProperty("jobIds")[0].GetGuid();
+            }
+            var third = await SendAgainAfter(second, OpenJobFailures.SettingBlockCodes[0]);
+            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == job.Id || x.Id == second || x.Id == third).ExecuteUpdateAsync(u => u.SetProperty(x => x.EffectIdempotencyKey, x => "removed:" + x.Id)));
+            var afterRetention = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));
+            Assert.Equal(HttpStatusCode.Accepted, afterRetention.Status);
+            var fourth = afterRetention.Json.GetProperty("jobIds")[0].GetGuid();
+            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == second || x.Id == third || x.Id == fourth).ExecuteDeleteAsync());
             await WithDbAsync(db => db.ManualOrderInvoiceDeliveryStates.Where(x => x.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Version, 1L)));
             // Failed for good: the retry gets a new job and the state goes back to queued with its version raised.
             await WithDbAsync(db => db.ManualOrderInvoiceDeliveryStates.Where(x => x.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "FAILED").SetProperty(x => x.ErrorCode, "X")));

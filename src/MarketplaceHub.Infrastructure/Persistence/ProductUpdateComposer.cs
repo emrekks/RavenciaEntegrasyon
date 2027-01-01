@@ -18,6 +18,8 @@ internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublicati
     public IReadOnlyList<ProductUpdateSkippedVariant>? SkippedVariants { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? SkippedVariantIds { get; init; }
+    // The stock code Hepsiburada lists a variant under, where its link keeps one: the items carry it in place of the panel's code.
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<Guid, string>? ListedSkus { get; init; }
     // The optional field values the attribute list goes without (no current value mapping, never sent there before): a warning.
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue>? LeftOutValues { get; init; }
     // The picked fields that stay behind because the marketplace takes them only with every required attribute (RequiredAttributeGaps).

@@ -21,6 +21,8 @@ public sealed class MarketplaceVariantLinkHealthTests
     [InlineData("PTTAVM_PRODUCT_UPDATE_PARTIAL", "Ürün bulunamadı.")]
     [InlineData("N11_SKU_REJECTED", "Barkod bulunamadı")]
     [InlineData("Barcode not found", null)]
+    [InlineData("ProductNotFound", null)]
+    [InlineData("MismatchingSkusSpecified", null)]
     public void ARefusalForAnUnknownCodeBreaksTheLink(string code, string? message) =>
         Assert.True(MarketplaceVariantLinkHealth.MeansUnknownCode(code, message));
 

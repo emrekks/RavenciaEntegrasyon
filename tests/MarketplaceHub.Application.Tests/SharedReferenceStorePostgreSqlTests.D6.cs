@@ -83,6 +83,9 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
 
         var (_, kept) = await MapCategoryAsync(db, tenant, connection, snapshot.Id, "11");
         var (_, gone) = await MapCategoryAsync(db, tenant, connection, snapshot.Id, "12");
+        // Chosen three days before the list is read again: it keeps that time, so the newest of two choices still wins (scan 1 Jan 2027).
+        await db.CategoryMappings.Where(x => x.Id == kept.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.VerifiedAt, fixture.Now.AddDays(-3)));
+        var chosenAt = (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.Id == kept.Id)).VerifiedAt;
         var stamps = await SharedStampsAsync(db, environment);
 
         // The same list again writes nothing.
@@ -99,7 +102,8 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.NotEqual(snapshot.Id, next.Id);
         Assert.Equal(next.ContentHash, (await ListAsync(db, environment, "CATEGORIES")).ContentHash);
         // The mapping whose entry stayed moves to the new list (read before the store changed).
-        Assert.Equal(next.Id, (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == kept.Id)).SnapshotId);
+        var moved = await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == kept.Id);
+        Assert.Equal((next.Id, chosenAt), (moved.SnapshotId, moved.VerifiedAt));
         // The one whose entry went keeps it in a not-current RETIRED- list of the connection's own rows: its earlier list kept no rows,
         // so without it the mapping would point at nothing.
         var retired = (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == gone.Id)).SnapshotId;

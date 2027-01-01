@@ -2527,6 +2527,17 @@ public sealed class HepsiburadaAdapterTests
         Assert.Contains("^FD2", System.Text.Encoding.UTF8.GetString(HepsiburadaHttpClient.LabelContent(zpl, "ZPL")!));
     }
 
+    // Scan 1 Jan 2027: two base64 parcels put end to end were no base64 where the first ended in padding; the label could not be opened.
+    [Fact]
+    public void MultiParcelBase64LabelStaysReadable()
+    {
+        static string Encoded(string text) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text));
+        var answer = System.Text.Encoding.UTF8.GetBytes($$"""{"data":["{{Encoded("^XA^FD1^FS^XZ")}}","{{Encoded("^XA^FD22^FS^XZ")}}"]}""");
+
+        var label = System.Text.Encoding.ASCII.GetString(HepsiburadaHttpClient.LabelContent(answer, "BASE64ZPL")!);
+        Assert.Equal("^XA^FD1^FS^XZ\n^XA^FD22^FS^XZ", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(label)));
+    }
+
     [Fact]
     public void OrderDetailInvoiceStatusIsReadPerPackageFromTheLineItems()
     {

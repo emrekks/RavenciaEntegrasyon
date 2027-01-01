@@ -411,6 +411,34 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         Assert.Equal(after, await StockSnapshotAsync(bulk));
     }
 
+    // Scan 1 Jan 2027: stock rows cleared in Ayarlar > Veri made every stock typed afterwards "Kayıt bulunamadı". The typed stock opens the row
+    // again, in the single write and in the bulk one; a variant that is no one's here still has nothing to write to.
+    [PostgreSqlFact]
+    public async Task AStockTypedForAVariantWithoutItsStockRow_OpensTheRow()
+    {
+        var world = await SeedWorldAsync(await SeedConnectionsAsync(), "VB-M", 1, 3);
+        var ids = world.AllVariants.ToArray();
+        await using (var db = NewContext()) Assert.Equal(3, await db.InventoryItems.Where(x => ids.Contains(x.VariantId)).ExecuteDeleteAsync());
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        async Task<int> Set(Guid variant, decimal onHand, decimal expected)
+        {
+            var request = ApiTestHost.Json(HttpMethod.Put, $"/api/v1/inventory/{variant:D}/on-hand", csrf, new { onHand, expectedOnHand = expected, reason = StockReason, sourceEventId = Guid.NewGuid().ToString() });
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var response = await client.SendAsync(request);
+            return (int)response.StatusCode;
+        }
+        Assert.Equal((200, 404), (await Set(ids[0], 7m, 0m), await Set(Guid.NewGuid(), 7m, 0m)));
+        var body = new { reason = StockReason, rows = new[] { new { variantId = ids[1], stock = new { onHand = 8m, expectedOnHand = 0m } }, new { variantId = ids[2], stock = new { onHand = 9m, expectedOnHand = 0m } } } };
+        var (rows, _) = await PostBulkAsync(client, csrf, body, $"bulk-writes:{Guid.NewGuid():N}");
+        Assert.All(rows.EnumerateArray(), row => Assert.Equal(200, row.GetProperty("stock").GetProperty("status").GetInt32()));
+
+        await using var read = NewContext();
+        var items = await read.InventoryItems.AsNoTracking().Where(x => ids.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal([("MAIN", 7m), ("MAIN", 8m), ("MAIN", 9m)], ids.Select(id => (items[id].LocationCode, items[id].OnHand)));
+        Assert.Equal(3, (await StockSnapshotAsync(world)).Count(x => x.StartsWith("ledger ", StringComparison.Ordinal)));
+    }
+
     // Review of L43-2: 5 read, "take 1" gives 4, and an order brought the stock to 4 meanwhile. A count typed as 4 is there
     // already; the amount is not applied, so it is refused and counted again (3), in the bulk write and in the single one.
     [PostgreSqlFact]

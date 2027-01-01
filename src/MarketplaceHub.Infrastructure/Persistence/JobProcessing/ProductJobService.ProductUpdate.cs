@@ -244,13 +244,12 @@ internal sealed partial class ProductJobService
                     JobExecutionResult.ManualReview("HEPSIBURADA_DISPATCH_TIME_UNCONFIRMED",
                         "Hepsiburada teslimat süresi yüklemesi hata verdi; adı geçmeyen listing'lerin sonucu belirsiz.", payload.ExternalOperationId),
                     cancellationToken, notSent);
-            var hepsiburadaSkus = await db.MarketplaceVariantLinks.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId))
-                .ToDictionaryAsync(x => x.VariantId, x => x.ExternalId, cancellationToken);
+            var codes = await HepsiburadaCodesAsync(tenantId, connectionId, variantIds, cancellationToken);
             foreach (var line in failed)
             {
-                var listing = listings.FirstOrDefault(x => string.Equals(x.ExternalSku, line.ExternalKey, StringComparison.OrdinalIgnoreCase)
-                    || hepsiburadaSkus.TryGetValue(x.VariantId, out var hbSku) && string.Equals(hbSku, line.ExternalKey, StringComparison.OrdinalIgnoreCase));
+                // The stock code sent was the one Hepsiburada lists the variant under; it can be another variant's code in the panel, so it is read first.
+                var listing = listings.FirstOrDefault(x => codes.TryGetValue(x.VariantId, out var sent) && (Same(sent.ListedSku, line.ExternalKey) || Same(sent.HbSku, line.ExternalKey)))
+                    ?? listings.FirstOrDefault(x => Same(x.ExternalSku, line.ExternalKey));
                 if (listing is null)
                     return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
                         JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
@@ -303,10 +302,20 @@ internal sealed partial class ProductJobService
         ProductUpdateJobPayload payload, IEnumerable<RemoteOperationLine> lines, IReadOnlyList<ChannelListingVariant> listings,
         DateTimeOffset acceptedAt, CancellationToken cancellationToken)
     {
+        var codes = await HepsiburadaCodesAsync(tenantId, connectionId, [.. listings.Select(listing => listing.VariantId)], cancellationToken);
         var writes = MarketplaceKnownListingValueStore.Accepted(platformCode, TrendyolUpdateGroups.Part(phase), UpdatePayload(payload, phase), lines,
-            [.. listings.Select(listing => new MarketplaceKnownListingValueStore.Listing(listing.VariantId, listing.ExternalBarcode, listing.ExternalSku))], payload.ContentNotFoundBarcodes);
+            [.. listings.Select(listing => new MarketplaceKnownListingValueStore.Listing(listing.VariantId, listing.ExternalBarcode, listing.ExternalSku, codes.GetValueOrDefault(listing.VariantId).ListedSku))], payload.ContentNotFoundBarcodes);
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
     }
+
+    private static bool Same(string? left, string? right) => !string.IsNullOrWhiteSpace(left) && string.Equals(left.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    // Each variant's HB code and the stock code Hepsiburada lists it under (HepsiburadaProductUpdateComposer sends both).
+    private Task<Dictionary<Guid, (string HbSku, string? ListedSku)>> HepsiburadaCodesAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken) =>
+        db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId))
+            .Select(x => new { x.VariantId, x.ExternalId, x.ExternalSku })
+            .ToDictionaryAsync(x => x.VariantId, x => (x.ExternalId, x.ExternalSku), cancellationToken);
 
     // The refused listings by their own rejection text (VariantIssueText); empty when none was refused.
     internal static string UpdateRejectionReasons(IEnumerable<ChannelListingVariant> listings) =>

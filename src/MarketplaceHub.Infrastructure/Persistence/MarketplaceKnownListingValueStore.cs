@@ -108,7 +108,8 @@ public static class MarketplaceKnownListingValueStore
 
     // Accepted send --------------------------------------------------------------------------------------------------------
 
-    public sealed record Listing(Guid VariantId, string? Barcode, string? Sku);
+    // ListedSku: the stock code Hepsiburada lists the variant under, where its link keeps one; the request carried it.
+    public sealed record Listing(Guid VariantId, string? Barcode, string? Sku, string? ListedSku = null);
 
     // The fields one request carried for each variant whose batch line came back accepted. part: the request (UNAPPROVED,
     // CONTENT, VARIANTS, DELIVERY). Trendyol's lines name a barcode, or a contentId for a content request turned per
@@ -151,9 +152,9 @@ public static class MarketplaceKnownListingValueStore
             foreach (var item in items)
             {
                 var sku = Text(item, "merchantSku");
-                if (string.IsNullOrWhiteSpace(sku) || !approved.TryGetValue(sku.Trim(), out var fields)) continue;
-                var listing = listings.Where(x => string.Equals(x.Sku?.Trim(), sku.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-                if (listing.Count != 1) continue;
+                if (string.IsNullOrWhiteSpace(sku)) continue;
+                var listing = listings.Where(x => string.Equals((string.IsNullOrWhiteSpace(x.ListedSku) ? x.Sku : x.ListedSku)?.Trim(), sku.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                if (listing.Count != 1 || listing[0].Sku?.Trim() is not { Length: > 0 } stockCode || !approved.TryGetValue(stockCode, out var fields)) continue;
                 var read = ReadItem(item);
                 Add(listing[0].VariantId, read with
                 {

@@ -49,6 +49,28 @@ public sealed class CatalogServiceStatusPostgreSqlTests(PostgreSqlTenantIsolatio
 
     private static UpdateProductCommand StatusOnly(ProductView shown, string status) => new(shown.Title, shown.Description, shown.BrandId, shown.CategoryId, Status: status);
 
+    // Scan 1 Jan 2027: a card whose own link is to a hidden store, sold on an open one through its variants' links alone, left the product list.
+    [PostgreSqlFact]
+    public async Task ACardOfAHiddenStore_StaysInTheList_WhileAnOpenStoreSellsItsVariant()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        PlatformConnection Store(string platform, string status) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = platform, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = status, ApiVersion = "V1", SettingsJson = "{}" };
+        var (hidden, open) = (Store("N11", "HIDDEN"), Store("SHOPIFY", "ACTIVE"));
+        db.PlatformConnections.AddRange(hidden, open);
+        var (sold, unsold) = (AddCard(db, seed, "HD100", "Siyah", ProductStatus.Active), AddCard(db, seed, "HD200", "Siyah", ProductStatus.Active));
+        await db.SaveChangesAsync();
+        foreach (var (card, store) in new[] { (sold, open), (unsold, hidden) })
+        {
+            db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = hidden.Id, ProductId = card.Id, ExternalId = $"card-{card.Id:N}", ExternalCode = "HD", Version = 1 });
+            var variantId = await db.ProductVariants.Where(x => x.ProductId == card.Id).Select(x => x.Id).FirstAsync();
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = store.Id, VariantId = variantId, ExternalId = $"variant-{card.Id:N}" });
+        }
+        await db.SaveChangesAsync();
+
+        Assert.Equal([sold.Id], await CatalogQueries.VisibleProducts(db, seed.Tenant.Id).Select(x => x.Id).ToListAsync());
+    }
+
     [PostgreSqlFact]
     public async Task AStatus_IsReadInAnyCase_AndAnUnknownOneIsRefused()
     {

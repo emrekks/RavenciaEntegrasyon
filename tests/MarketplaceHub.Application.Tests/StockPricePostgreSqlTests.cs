@@ -267,6 +267,36 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             (t4.Id, "CHANNEL_OFFER_INVALID", "'GLD-T4' PttAVM'de MODEL-1 ürününün varyantı; PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok. Fiyat ve stok gönderilmedi.")), await RefusedAsync(ptt));
     }
 
+    // Scan 1 Jan 2027: one Hepsiburada stock code with a space, or one written on two listings, had the whole file of 500 refused. Those
+    // listings stay out with their reason, the others go.
+    [PostgreSqlFact]
+    public async Task AHepsiburadaCodeItsFileCannotCarry_StaysOut_AndTheOthersGo()
+    {
+        var tenant = NewTenant("hb-code-invalid");
+        var hepsiburada = NewConnection(tenant, "HEPSIBURADA");
+        string[] listed = ["HBC-1", "HBC 2", "HBC-SAME", "hbc-same"];
+        var cards = listed.Select((_, index) => NewVariant(tenant, $"PANEL-{index}", $"86911{index:D8}")).ToArray();
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(hepsiburada);
+            seed.Products.AddRange(cards.Select(card => card.Product));
+            seed.ProductVariants.AddRange(cards.Select(card => card.Variant));
+            seed.InventoryItems.AddRange(cards.Select(card => NewInventory(tenant, card.Variant, 5m)));
+            seed.ChannelOffers.AddRange(cards.Select(card => NewOffer(tenant, hepsiburada, card.Variant)));
+            seed.MarketplaceVariantLinks.AddRange(cards.Select((card, index) => new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = hepsiburada.Id, VariantId = card.Variant.Id, ExternalId = $"HBCV0000HBC{index}", ExternalSku = listed[index] }));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var composer = new PriceInventoryComposer(db);
+        var built = await composer.BuildAsync(tenant.Id, hepsiburada.Id, new() { Automatic = true }, CancellationToken.None);
+
+        Assert.True(built.Succeeded, built.Error?.Message);
+        Assert.Equal(["HBC-1"], built.Value!.Lines.Select(line => line.MerchantSku));
+        Assert.Equal(cards[1..].Select(card => (card.Variant.Id, "HEPSIBURADA_LISTING_CODE_INVALID")).OrderBy(x => x.Id), composer.InvalidOffers.Select(x => (x.VariantId, x.Code)).OrderBy(x => x.VariantId));
+    }
+
     // K2: a candidate whose offer cannot be sent no longer stops the reconcile scan.
     [PostgreSqlFact]
     public async Task StockReconcile_ContinuesPastACandidateWithAnInvalidOffer()
