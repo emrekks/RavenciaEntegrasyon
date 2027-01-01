@@ -45,7 +45,8 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
         var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, composer, cancellationToken);
-        var context = new StandardRowContext(scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled, isHepsiburada ? HepsiburadaUnsendableCodes([.. rows.Select(row => (row.Variant.Id, row.MerchantSku, row.HepsiburadaSku))]) : new HashSet<Guid>());
+        var unsendableCodes = isHepsiburada ? HepsiburadaUnsendableCodes([.. rows.Select(row => (row.Variant.Id, row.MerchantSku, row.HepsiburadaSku))]) : [];
+        var context = new StandardRowContext(scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled, unsendableCodes);
         foreach (var row in rows)
         {
             var judged = StandardLine(context, row);

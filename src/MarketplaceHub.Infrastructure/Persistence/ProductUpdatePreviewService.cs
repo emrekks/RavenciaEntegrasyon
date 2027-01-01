@@ -149,7 +149,8 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
     internal static Dictionary<Guid, SentValues> SentValuesOf(ProductUpdateDraft draft)
     {
         var byBarcode = draft.Variants.Where(x => !string.IsNullOrWhiteSpace(x.Barcode)).GroupBy(x => x.Barcode.Trim(), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().VariantId, StringComparer.Ordinal);
-        var bySku = draft.Variants.Select(x => (x.VariantId, Sku: (draft.ListedSkus?.GetValueOrDefault(x.VariantId) ?? x.Sku)?.Trim())).Where(x => !string.IsNullOrEmpty(x.Sku)).GroupBy(x => x.Sku!, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.First().VariantId, StringComparer.OrdinalIgnoreCase);
+        var bySku = draft.Variants.Select(x => (x.VariantId, Sku: (draft.ListedSkus?.GetValueOrDefault(x.VariantId) ?? x.Sku)?.Trim())).Where(x => !string.IsNullOrEmpty(x.Sku))
+            .GroupBy(x => x.Sku!, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.First().VariantId, StringComparer.OrdinalIgnoreCase);
         var values = new Dictionary<Guid, SentValues>();
         var publication = draft.Publication;
         var payloads = publication.Mode == "UNAPPROVED" ? new[] { publication.UnapprovedPayloadJson } : [publication.ApprovedContentPayloadJson, publication.ApprovedVariantPayloadJson];

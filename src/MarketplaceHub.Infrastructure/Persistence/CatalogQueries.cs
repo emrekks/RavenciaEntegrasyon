@@ -43,7 +43,8 @@ internal static class CatalogQueries
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             || db.ProductVariants.Any(sold => sold.TenantId == tenantId && sold.ProductId == product.Id
                 && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == sold.Id
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))));
+                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId
+                        && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified))))));
 
     internal static Task<List<Guid>> ProductFamilyProductIdsAsync(AppDbContext db, Guid tenantId, Product product, CancellationToken cancellationToken) =>
         ProductFamilyProductIdsAsync(db, tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);

@@ -249,11 +249,12 @@ public static class OperationalIssueAlerts
         var key = KeyPrefix + entry.Issues[0].Token;
         var message = entry.Message.Replace(" · ", ", ", StringComparison.Ordinal);
         if (message.Length > 600) message = message[..600];
-        // The bell's card (shared/notifications.ts AppNotification), as the job alerts write it, with every problem it names.
+        // The bell's card (shared/notifications.ts AppNotification), as the job alerts write it, with every problem it names. Kept whole: the list
+        // is this pass's memory, and one dropped for its length had the same offers ring again at every pass.
         var payload = JsonSerializer.Serialize(new AlertCard(key, message, entry.Severity == PanelNotificationSeverities.Error ? "error" : "warning", now, false, entry.Title, "Sorunlar", ProblemsHref, "Sorunlara Git",
             entry.PlatformCode, entry.Issues[0].ConnectionId?.ToString("D"), entry.StoreName, key, true, "Otomatik", [.. entry.Issues.Select(x => x.Token)]), PayloadJson);
         return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(entry.TenantId, key, entry.Severity, JobFailureAlertPolicy.Category, entry.Title, message,
-            ProblemsHref, "Sorunlara Git", entry.PlatformCode, entry.StoreName, entry.Issues.Count, payload, now), ServerNotices.Repeat.Keep, cancellationToken);
+            ProblemsHref, "Sorunlara Git", entry.PlatformCode, entry.StoreName, entry.Issues.Count, payload, now, WholePayload: true), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     // One of the day's two summaries past the cap ("… ve N sorun daha"). It lists the problems it counts as tokens, so a pass that meets
@@ -273,7 +274,7 @@ public static class OperationalIssueAlerts
         // The grown summary is unread again, for every person too (their own marks, B14B-I04 review).
         await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, waiting ? PanelNotificationSeverities.Warning : PanelNotificationSeverities.Error, JobFailureAlertPolicy.Category,
             waiting ? "Başka Sorunlar da Açıldı" : "Başka Okuma ve Kontroller de Durdu", message,
-            ProblemsHref, "Sorunlara Git", Count: count, Payload: payload, At: now), ServerNotices.Repeat.GrowUnread, cancellationToken);
+            ProblemsHref, "Sorunlara Git", Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.GrowUnread, cancellationToken);
         return existing is null ? 1 : 0;
     }
 

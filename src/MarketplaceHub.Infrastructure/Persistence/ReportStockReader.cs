@@ -40,13 +40,7 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
 
         // The products the product list shows (VisibleProducts there): not only linked to removed stores. A draft is not
         // counted in the stock figures (ProductDraftPolicy).
-        var products = EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Status != ProductStatus.Draft
-            && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id)
-                || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                || db.ProductVariants.Any(sold => sold.TenantId == tenantId && sold.ProductId == product.Id
-                    && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == sold.Id
-                        && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))));
+        var products = CatalogQueries.VisibleProducts(db, tenantId).Where(product => product.Status != ProductStatus.Draft);
         var variantRows = await (from variant in db.ProductVariants.AsNoTracking()
                                  join product in products on new { variant.TenantId, Id = variant.ProductId } equals new { product.TenantId, product.Id }
                                  join category in db.Categories.AsNoTracking() on new { product.TenantId, Id = product.CategoryId } equals new { category.TenantId, Id = (Guid?)category.Id } into categories
