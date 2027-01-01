@@ -30,6 +30,8 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: apiState.externalWritesEnabled, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null, closedFrequency: null, closedCycleMode: null }, run: apiState.fullRun, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
     if (apiState.refused.some(resourceType => path.endsWith(`/sync-policies/${resourceType}`))) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti.', 409, 'CONCURRENCY_CONFLICT')
+    if (path.endsWith('/panel-price-offers')) return { connectionId: 'c1', platformCode: apiState.platformCode, opensOffers: true, automaticWritesOpen: false, linkedWithoutOffer: 0, openable: 0, missingPanelPrice: 0, missingVat: 0, following: 1200, followingAtOtherPrice: 0, followingWithoutPanelPrice: 4, customPrice: 30, differences: [], priceChangesOnFirstStockSend: 0 }
+    if (path === '/connections/full-stock-reconcile/preview') return { connections: [{ toSend: 1500 }] }
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
     if (path.endsWith('/instant-notifications')) return { state: 'OFF', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
     return []
@@ -39,6 +41,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { IntegrationDetailPage } from './IntegrationPages'
 import { settleWhileBusy, until } from '../../../test/render'
+import { setSupportView } from '../../../shared/support-view'
 
 let container: HTMLDivElement
 let root: Root
@@ -504,5 +507,80 @@ describe('switching the flows of a connection', () => {
     await renderFor('PTTAVM')
     await openVeriEsitleme()
     expect(container.textContent).not.toMatch(/Kargo ve Etiket İşlemleri|İade Kararları/)
+  })
+})
+
+// Admin Paneli › Yönet › Paneline Gir (owner, 1 Jan 2027): the administrator changes the settings of a firm's store; its invoice switches stay locked.
+describe('the settings of a firm\'s store in the support view', () => {
+  beforeEach(() => setSupportView({ tenantName: 'Örnek Butik', endsAt: '2027-01-01T13:00:00Z' }))
+  afterEach(() => setSupportView(null))
+  const writes = () => apiState.calls.filter(call => ['PUT', 'PATCH'].includes(call.method)).map(call => call.path)
+  const dialog = () => document.querySelector('.rv-confirm-dialog')
+  const answer = async (label: string) => { await act(async () => { Array.from(document.querySelectorAll<HTMLButtonElement>('.rv-confirm-dialog button')).find(button => button.textContent === label)!.click() }); await settle() }
+  const masterSwitch = () => container.querySelector<HTMLInputElement>('.integration-write-toggle input')!
+
+  it('marks the settings as open and the invoice switches as closed', async () => {
+    apiState.extraPolicies = [lifecycle('ORDER_INVOICE_RECONCILIATION', 'HEALTHY')]
+    await renderFor('TRENDYOL')
+    openSection('Pazaryerine Yazma')
+    expect(masterSwitch().dataset.write).toBe('setting')
+    openSection('Faturalama')
+    expect(container.querySelector<HTMLInputElement>('.invoice-creation-setting-panel input')!.dataset.write).toBe('true')
+    openSection('Mağaza ve Kimlik')
+    expect(Array.from(container.querySelectorAll<HTMLElement>('.cs-pane form [data-write]')).map(button => button.dataset.write)).toEqual(['setting', 'setting', 'setting'])
+    await openVeriEsitleme()
+    const marks = Array.from(container.querySelectorAll<HTMLInputElement>('.cs-frow input[data-write]'))
+    expect(marks.filter(input => input.dataset.write === 'true').map(input => input.getAttribute('aria-label'))).toEqual(['Fatura Durumu Takibi akışını kapat'])
+  })
+
+  it('keeps every setting of the invoice provider closed', async () => {
+    await renderFor('TRENDYOL_EFATURAM')
+    for (const tab of Array.from(container.querySelectorAll<HTMLButtonElement>('.cs-tabs [role="tab"]'))) {
+      act(() => tab.click())
+      await settle()
+      expect(container.querySelector('[data-write="setting"]')).toBeNull()
+    }
+  })
+
+  it('says how many sizes the switch is about before it opens, and what closing it also closes', async () => {
+    apiState.externalWritesEnabled = false
+    apiState.overrides = { PRICE_WRITE: { enabled: true }, STOCK_WRITE: { enabled: true } }
+    await renderFor('TRENDYOL')
+    openSection('Pazaryerine Yazma')
+    await act(async () => { masterSwitch().click() })
+    await until(dialog, 'the question')
+    expect(dialog()!.textContent).toContain('Açıldığı anda hiçbir şey gönderilmez.')
+    expect(dialog()!.textContent).toContain('Bu mağazadaki 1.234 bedenin')
+    await answer('Vazgeç')
+    expect(writes()).toEqual([])
+    act(() => root.unmount())
+    apiState.externalWritesEnabled = true
+    await renderFor('TRENDYOL')
+    openSection('Pazaryerine Yazma')
+    await act(async () => { masterSwitch().click() })
+    await until(dialog, 'the question')
+    expect(dialog()!.textContent).toContain('Otomatik fiyat ve stok gönderimi de kapanır.')
+    await answer('Kapat')
+    expect(writes()).toEqual(['/connections/c1'])
+  })
+
+  it('asks before the automatic sends and before a flow that sends, not before one that reads', async () => {
+    apiState.overrides = { STOCK_RECONCILE_SHORT: { enabled: false }, ORDER_RECONCILE_SHORT: { enabled: false } }
+    await renderFor('TRENDYOL')
+    openSection('Pazaryerine Yazma')
+    await act(async () => { container.querySelector<HTMLInputElement>('[data-external-write-group="automatic-external-writes"] input[type="checkbox"]')!.click() })
+    await until(dialog, 'the question')
+    expect(dialog()!.textContent).toContain('1.234 bedenin')
+    await answer('Vazgeç')
+    await openVeriEsitleme()
+    const flow = (label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label} akışını aç"]`)!
+    await act(async () => { flow('Güncel Sipariş Kontrolü').click() })
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(writes()).toEqual(['/connections/c1/sync-policies/ORDER_RECONCILE_SHORT'])
+    await act(async () => { flow('Bekleyen Stok ve Fiyat Gönderimi').click() })
+    await until(dialog, 'the question')
+    await answer('Aç')
+    expect(writes()).toEqual(['/connections/c1/sync-policies/ORDER_RECONCILE_SHORT', '/connections/c1/sync-policies/STOCK_RECONCILE_SHORT'])
   })
 })

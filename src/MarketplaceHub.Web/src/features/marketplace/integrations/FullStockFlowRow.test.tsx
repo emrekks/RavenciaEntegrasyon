@@ -52,4 +52,23 @@ describe('FullStockFlowRow', () => {
     await act(async () => { root.render(<FullStockFlowRow state={state} open={false} onToggle={() => undefined} onFeedback={() => undefined} />) })
     expect(container.querySelector('.cs-fsub')!.textContent).toMatch(/^Her gün 02:10, Son Tur: .*, 4\.800 gönderildi, 4\.788 uygulandı$/)
   })
+  it('asks first where it is told to, only when it is switched on', async () => {
+    const setEnabled = vi.fn(() => Promise.resolve())
+    const beforeOn = vi.fn(async () => false)
+    const draw = async (enabled: boolean) => {
+      const now = { ...item, schedule: { ...item.schedule, frequency: enabled ? 'DAILY' : 'OFF' } }
+      const state = { item: now, flow: fullStockFlow(now as never), saving: false, setEnabled } as unknown as FullStockFlowState
+      await act(async () => { root.render(<FullStockFlowRow state={state} open={false} onToggle={() => undefined} onFeedback={() => undefined} beforeOn={beforeOn} />) })
+      await act(async () => { container.querySelector<HTMLInputElement>('input[role=switch]')!.click() })
+    }
+    await draw(false)
+    expect(beforeOn).toHaveBeenCalledOnce()
+    expect(setEnabled).not.toHaveBeenCalled()
+    beforeOn.mockResolvedValue(true)
+    await draw(false)
+    expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
+    await draw(true)
+    expect(beforeOn).toHaveBeenCalledTimes(2)
+    expect(setEnabled).toHaveBeenLastCalledWith(false)
+  })
 })
