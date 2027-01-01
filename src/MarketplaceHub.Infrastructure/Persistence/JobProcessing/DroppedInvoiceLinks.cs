@@ -74,12 +74,8 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
         CancellationToken cancellationToken,
         string? incompleteErrorCode = null)
     {
-        var targetPackageIds = invoice.PackageId is { } legacyPackageId
-            ? new[] { legacyPackageId }
-            : await db.ShipmentPackages.AsNoTracking()
-                .Where(x => x.TenantId == invoice.TenantId && x.OrderId == invoice.OrderId && x.Status != ShipmentPackageStatus.Cancelled)
-                .Select(x => x.Id)
-                .ToArrayAsync(cancellationToken);
+        // The packages the delivery itself sends to: one a split or a resend replaced, or Shopify's fulfilled remainder, never gets a link.
+        var targetPackageIds = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, invoice.TenantId, invoice).Select(x => x.Id).ToArrayAsync(cancellationToken);
         var states = await db.MarketplaceDeliveryStates
             .Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id
                 && x.PackageId != null && targetPackageIds.Contains(x.PackageId.Value))
@@ -89,8 +85,11 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
                 && entry.Entity.TenantId == invoice.TenantId && entry.Entity.InvoiceId == invoice.Id
                 && entry.Entity.PackageId.HasValue && targetPackageIds.Contains(entry.Entity.PackageId.Value))
             .Select(entry => entry.Entity);
-        var confirmedPackageIds = states.Concat(trackedStates)
-            .DistinctBy(x => x.Id)
+        var knownStates = states.Concat(trackedStates).DistinctBy(x => x.Id).ToList();
+        // A completed invoice misses none (MissesTargetAsync): a package a later split added has no row and does not reopen it.
+        if (invoice.Status == InvoiceStatus.Completed && knownStates.Count > 0)
+            targetPackageIds = [.. targetPackageIds.Where(id => knownStates.Any(state => state.PackageId == id))];
+        var confirmedPackageIds = knownStates
             .Where(x => string.Equals(x.Status, "CONFIRMED", StringComparison.Ordinal) && x.PackageId.HasValue)
             .Select(x => x.PackageId!.Value)
             .ToHashSet();

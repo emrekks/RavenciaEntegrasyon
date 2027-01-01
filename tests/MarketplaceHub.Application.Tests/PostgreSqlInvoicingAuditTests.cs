@@ -662,6 +662,52 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         }
     }
 
+    // Scan of 1 Jan 2027: the first package confirmed, the second never reached because the job was refused there or the 14 days were over. The
+    // panel offers the owner's "Tekrar Gönder" and it sends to the second package alone.
+    [PostgreSqlTheory]
+    [InlineData(InvoiceStatus.MarketplacePending, null)]
+    [InlineData(InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted)]
+    public async Task TheOwnerSendsAgain_ToThePackageTheDeliveryNeverReached_Alone(InvoiceStatus status, string? errorCode)
+    {
+        var seed = NewSeed("audit-missed-owner");
+        seed.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true}""";
+        seed.Marketplace.PlatformCode = "N11";
+        var second = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, seed.Order.Id, $"{seed.Package.ExternalPackageId}-2");
+        var invoice = NewInvoice(seed, seed.Order.Id, status);
+        invoice.LastErrorCode = errorCode;
+        invoice.IssuedAt = fixture.Now.AddDays(-20);
+        var state = NewConfirmedDeliveryState(seed, invoice);
+        var asset = NewFileAsset(seed.Tenant.Id);
+        var document = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, InvoiceId = invoice.Id, DocumentType = "PDF", FileAssetId = asset.Id, Sha256 = asset.Sha256, PermanentUrl = "https://documents.example.test/invoice.pdf", CreatedAt = fixture.Now };
+        var refused = NewDeliveryJob(seed, $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", $"{{\"invoiceId\":\"{invoice.Id}\"}}", JobStatus.Blocked);
+        await SeedAsync(seed, db => { db.ShipmentPackages.Add(second); db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(state); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.IntegrationJobs.Add(refused); });
+        try
+        {
+            Guid retryJobId;
+            await using (var db = fixture.CreateContext())
+            {
+                var service = NewBillingService(db, null, DeliveryWritesOn);
+                Assert.Contains(InvoiceJobCommands.RetryDeliveryAction, (await service.GetAsync(seed.Tenant.Id, invoice.Id, CancellationToken.None)).Value!.AllowedActions);
+                var retry = await service.RetryDeliveryAsync(seed.Tenant.Id, invoice.Id, "missed-owner", "missed-owner", CancellationToken.None);
+                Assert.True(retry.Succeeded, retry.Error?.Message);
+                retryJobId = retry.Value;
+            }
+            var marketplace = new SendingMarketplace();
+            await using (var db = fixture.CreateContext())
+            {
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(item => item.Id == retryJobId);
+                var sent = await NewProcessor(db, null, new Dictionary<string, string?>(DeliveryWritesOn) { ["Marketplace:PublicBaseUrl"] = "https://panel.example.test" }, marketplace).ProcessAsync(seed.Tenant.Id, job.ConnectionId, job.JobType, job.PayloadJson, "missed-owner", CancellationToken.None);
+                Assert.True(marketplace.Deliveries == 1, $"{sent.Kind} {sent.ErrorCode} {sent.ErrorSummary}");
+            }
+            await using var after = fixture.CreateContext();
+            Assert.Equal([seed.Package.Id, second.Id], await after.MarketplaceDeliveryStates.Where(item => item.InvoiceId == invoice.Id).OrderBy(item => item.CreatedAt).Select(item => item.PackageId!.Value).ToListAsync());
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Owner decision 7 Nov 2026: a delivery job that still waits is closed when its invoice went to review or was
     // cancelled, or its delivery was confirmed, instead of waiting until someone looks. A running one is left alone.
     [PostgreSqlFact]

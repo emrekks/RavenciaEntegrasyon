@@ -178,9 +178,11 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         var reviewAfterRecovery = invoice.Status == InvoiceStatus.ManualReview && invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted;
         var ownStates = ownerRetry && (invoice.Status == InvoiceStatus.MarketplacePending || reviewAfterRecovery)
             ? await db.MarketplaceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id)
-                .Select(state => new { state.Status, state.ConnectionId }).ToListAsync(cancellationToken)
+                .Select(state => new { state.Status, state.ConnectionId, state.PackageId }).ToListAsync(cancellationToken)
             : [];
-        var pendingWithoutState = ownerRetry && invoice.Status == InvoiceStatus.MarketplacePending && ownStates.Count == 0;
+        // Nothing sent at all, or every package with a row confirmed while another has none: the job sends only to what is left.
+        var pendingWithoutState = ownerRetry && invoice.Status == InvoiceStatus.MarketplacePending && (ownStates.Count == 0
+            || ownStates.All(state => state.Status == "CONFIRMED") && await InvoiceDeliveryRecoveryRules.MissesTargetAsync(db, tenantId, invoice.Id, [.. ownStates.Select(state => state.PackageId)], cancellationToken));
         // n11, Pazarama, PTT AVM: the owner sends again a delivery whose answer was lost (report item 11). Its state is
         // reopened below; the job reads the package (PTT AVM) or sends a link that replaces the earlier one (n11, Pazarama).
         var uncertainConnectionIds = ownStates.Select(state => state.ConnectionId).Distinct().ToArray();

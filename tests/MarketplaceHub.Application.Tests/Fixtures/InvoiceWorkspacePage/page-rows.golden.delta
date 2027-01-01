@@ -702,7 +702,7 @@
 +    "D9ED3B9E6E34 SELECT i.\"Id\", i.\"OrderId\", i.\"Status\", i.\"LastErrorCode\", i.\"IssuedAt\", i.\"CreatedAt\", i.",
 +    "006FCB6BC8EC SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
 +    "AF07B6205553 SELECT DISTINCT i.\"InvoiceId\" FROM billing.invoice_documents AS i WHERE @p0 AND i.\"TenantI",
-+    "FC631BE9D845 SELECT m.\"InvoiceId\", m.\"Status\", m.\"ConnectionId\" FROM billing.marketplace_delivery_state",
++    "7BA8FB4BA52D SELECT m.\"InvoiceId\", m.\"Status\", m.\"ConnectionId\", m.\"PackageId\" FROM billing.marketplace",
 +    "0BC66043278D SELECT j.\"JobDedupKey\", j.\"JobType\", j.\"Status\", j.\"CreatedAt\", j.\"PayloadJson\" FROM integ",
 +    "2A99CBAA88F6 SELECT o.\"DedupeKey\", o.\"Summary\" FROM ops.operational_issues AS o WHERE (@p0 OR o.\"Tenant",
 +    "9DAE1E30E856 SELECT o.\"Id\", o.\"NetAmount\", o.\"GrossAmount\", o.\"DiscountAmount\" FROM sales.orders AS o W",

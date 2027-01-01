@@ -349,6 +349,8 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using (var db = fixture.CreateContext()) { db.IntegrationJobs.Add(refused); await db.SaveChangesAsync(); }
             await DueScanAsync(world, now, OpenWrites);
             Assert.Equal(refused.Id, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Id);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal((InvoiceDeliveryRetryNeed.None, InvoiceDeliveryRetryNeed.Deliver), (await InvoiceDeliveryRetryReader.LoadAsync(db, world.Tenant.Id, [invoice.Id], now, CancellationToken.None))[invoice.Id] is var entry ? (entry.Need, entry.OwnerNeed) : default);
             await using (var db = fixture.CreateContext()) await db.IntegrationJobs.Where(job => job.Id == refused.Id).ExecuteDeleteAsync();
 
             AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
@@ -370,6 +372,42 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             db.InvoiceDocuments.Add(document);
             db.MarketplaceDeliveryStates.Add(first);
         });
+    }
+
+    // What a read of the order makes of a delivered invoice: Shopify's fulfilled remainder is no package it waits for, and a package a later
+    // split added does not reopen a completed one.
+    [PostgreSqlFact]
+    public async Task ADeliveredInvoice_IsCompleteWithoutTheFulfilledRemainder_AndStaysSoWhenAPackageIsAdded()
+    {
+        var world = NewWorld("id-complete-stays");
+        var now = ScanNow();
+        var remainder = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"order:{world.Order.OrderNumber}:remainder", 60m);
+        (remainder.Status, remainder.RawStatus) = (ShipmentPackageStatus.New, ShipmentPackageSupersession.FulfilledRemainderRawStatus);
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var confirmed = DeliveryState(world, invoice, world.Package, "CONFIRMED", now.AddMinutes(-10), version: 2);
+        async Task<InvoiceStatus> ReadAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var stored = await db.Invoices.SingleAsync(row => row.Id == invoice.Id);
+            await new DroppedInvoiceLinks(db, fixture.TimeProvider, null).UpdateOrderInvoiceDeliveryStatusAsync(stored, now, CancellationToken.None);
+            await db.SaveChangesAsync();
+            return stored.Status;
+        }
+        await WithWorldAsync(world, async () =>
+        {
+            Assert.Equal(InvoiceStatus.Completed, await ReadAsync());
+
+            await using (var db = fixture.CreateContext())
+            {
+                db.ShipmentPackages.Add(NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-split", 60m));
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(InvoiceStatus.Completed, await ReadAsync());
+
+            // Its own package no longer confirmed does reopen it.
+            await using (var db = fixture.CreateContext()) await db.MarketplaceDeliveryStates.Where(row => row.Id == confirmed.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "REVIEW_REQUIRED"));
+            Assert.Equal(InvoiceStatus.MarketplacePending, await ReadAsync());
+        }, db => { db.ShipmentPackages.Add(remainder); db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(confirmed); });
     }
 
     // A link the reopening of the tenant stopped unsent (TenantReopening.StopQueuedAsync) is the owner's to send: neither the recovery nor the

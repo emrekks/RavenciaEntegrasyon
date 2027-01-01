@@ -44,7 +44,7 @@ internal static class InvoiceDeliveryRetryReader
             .ToHashSet();
         var stateRows = await db.MarketplaceDeliveryStates.AsNoTracking()
             .Where(state => state.TenantId == tenantId && candidateIds.Contains(state.InvoiceId))
-            .Select(state => new { state.InvoiceId, state.Status, state.ConnectionId }).ToListAsync(cancellationToken);
+            .Select(state => new { state.InvoiceId, state.Status, state.ConnectionId, state.PackageId }).ToListAsync(cancellationToken);
         var states = stateRows.ToLookup(state => state.InvoiceId, state => state.Status);
         // n11, Pazarama and PTT AVM settle an uncertain delivery by sending it again (report item 11).
         var stateConnectionIds = stateRows.Select(state => state.ConnectionId).Distinct().ToArray();
@@ -99,9 +99,13 @@ internal static class InvoiceDeliveryRetryReader
             // Pazarama and PTT AVM a pending one whose delivery is uncertain. An Accepted one keeps the scheduler's path
             // (its first delivery may still be on its way).
             // Also one the automatic recovery put in review once its attempts ran out (review 2 Dec 2026).
+            // Confirmed rows do not stand in its way while another package has none (the delivery stopped before it): that one is still unsent.
+            var ownerStates = deliveryStates.Length > 0 && deliveryStates.All(state => state == "CONFIRMED")
+                && await InvoiceDeliveryRecoveryRules.MissesTargetAsync(db, tenantId, invoice.Id, [.. stateRows.Where(state => state.InvoiceId == invoice.Id).Select(state => state.PackageId)], cancellationToken)
+                ? [] : deliveryStates;
             var ownerNeed = invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.MarketplacePending && latestEnded
                 || invoice.Status == InvoiceStatus.ManualReview && invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted && !hasActiveJob
-                ? InvoiceDeliveryAutoRetryPolicy.Need(invoice.Status, true, documented.Contains(invoice.Id), deliveryStates, latestEnded, invoice.LastErrorCode, owner: true, uncertainRetried: retriesUncertain, orderCancelled: orderCancelled)
+                ? InvoiceDeliveryAutoRetryPolicy.Need(invoice.Status, true, documented.Contains(invoice.Id), ownerStates, latestEnded, invoice.LastErrorCode, owner: true, uncertainRetried: retriesUncertain, orderCancelled: orderCancelled)
                 : InvoiceDeliveryRetryNeed.None;
             if (need == InvoiceDeliveryRetryNeed.None && ownerNeed == InvoiceDeliveryRetryNeed.None) continue;
             var view = InvoiceDeliveryAutoRetryPolicy.Describe(invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt,
