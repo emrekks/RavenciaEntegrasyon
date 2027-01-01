@@ -811,7 +811,18 @@ kodu + renk + beden. Tek varyanta inmeyen model kodu asla seçilmez. N11/Pazaram
 barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır (aşağıda). Sonuç: Eşlenen · Zaten eşli · Panelde
 karşılığı yok · Çakışma.
 Shopify, N11 ve Pazarama bir modelin renklerini tek üründe toplar, panel her rengi ayrı kartta tutar: aynı modelin renk kartlarına düşen
-ürünün varyantları tek tek bağlanır, uyarı yazılmaz. Farklı modellerin kartlarına düşerse Sorunlar'a yazılır.
+ürünün varyantları tek tek bağlanır, uyarı yazılmaz. Farklı modellerin kartlarına düşerse eşleşmeyen sayılır.
+Elle yazılmış ya da önceden kurulmuş bağı olan ilan, kodları panelde bulunmasa da eşli sayılır ve değişmez (`CatalogImportService.ProductImportMapping.cs` ›
+`TiedListingsAsync`).
+
+**Eşleşmeyen ürün sorun değildir, bilgidir** (sahip kararı, 1 Oca 2027; altı pazaryerinde aynı). Çekim ya da Ürün Eşleme bitince mağaza başına tek bildirim gelir:
+"N11: 12 Ürün Eşleşmedi" (her beden ayrı sayılır; `UnmatchedListings.cs` › `TellAsync`). Zilde Bilgiler sekmesindedir, telefona gitmez, hiçbir sayaca girmez.
+Sonraki çekim aynı satırı yeni sayı ve saatle yeniden okunmamış yapar (`ServerNotices.cs` › `Repeat.Renew`); eşleşmeyen kalmayınca satır okundu olur.
+Bağı olan ilan için çekim de kayıt yazmaz. **Listeyi Aç** İşlem Takibi › Sorunlar'ı o pazaryerinin eşleşmeyen ürünleriyle
+açar (Tür süzgecinde **Eşleşmeyen Ürün (Bilgi)**): satırda pazaryerindeki ad, kodlar ve neden yazar, **Panelde Ara** ürün listesini o kodla açar.
+Hepsiburada ve Shopify'da ürün kartının Pazaryeri Kodları'na yazılan kod ilanı bağlar ve satırı o an kapatır (`ProductMarketplaceCodesService.cs` ›
+`UpdateProductMarketplaceCodesAsync`); öteki dört pazaryerinde elle kod alanı yoktur, stok kodu ya da barkod pazaryerindekiyle aynı yapılıp Eşleştirmeyi Dene'ye
+basılır ya da yeniden Ürün Eşleme yapılır. Okuma hatası, ret ve stoktan düşülemeyen satış (Eşleşmeyen Satış) sorun olarak kalır.
 
 **PttAVM'de Ürün Eşleme** (`PttAvmProductMapping.cs` › `PttAvmProductMapping`, karar `PttAvmVariantMatch.cs` › `PttAvmVariantMatch`):
 
@@ -820,7 +831,7 @@ Shopify, N11 ve Pazarama bir modelin renklerini tek üründe toplar, panel her r
 - **Listede olmayan seçenek bağlanmaz.** PttAVM ürünün seçenek listesini vermezse yalnız tek seçenekli model bağlanır.
 - **Barkod yoksa renk ve beden adı** yalnız kesin olduğunda bağlar: listede tek renk ya da tek beden vardır ve model o renk ile bedeni
   bir kez taşır.
-- **Belirsizse bağlanmaz, Sorunlar'a yazılır** (`PRODUCT_MAPPING_UNMATCHED`): aynı barkod iki panel seçeneğinde ya da PttAVM'de iki
+- **Belirsizse bağlanmaz, eşleşmeyenler listesine yazılır** (`PRODUCT_MAPPING_UNMATCHED`): aynı barkod iki panel seçeneğinde ya da PttAVM'de iki
   yerde, barkod başka modelde, PttAVM'nin verdiği renk ve beden adı okunamıyor ya da modelin başka bir seçeneğiyle aynı. Seçenek sonra
   bağlanınca uyarı kapanır.
 - **Var olan bağ değişmez**; listede olmasa da kalır. Sahibin kestiği bağ açılmaz.
@@ -828,7 +839,7 @@ Shopify, N11 ve Pazarama bir modelin renklerini tek üründe toplar, panel her r
   (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. Tam Katalog Taraması ve Tek
   Ürün Çekimi de kurduğu yeni bağda bu adı saklar.
 - **Bir modelde aynı ad iki seçeneğe verilmez:** PttAVM iki seçeneği aynı adla listeliyorsa Ürün Eşleme de ürün çekimi de ikinci bağı
-  kurmaz, bağlı seçeneğin adını da başka seçeneğin adına çevirmez; ikisi de Sorunlar'a yazılır. Yine de iki bağlı seçenek aynı adla
+  kurmaz, bağlı seçeneğin adını da başka seçeneğin adına çevirmez; ikisi de eşleşmeyenler listesine yazılır. Yine de iki bağlı seçenek aynı adla
   gidecekse yalnız o ürün gönderilmez (`PTTAVM_VARIANT_NAME_REPEATED`, 2. bölüm).
 - **Taslak ürün bağlanmaz:** kartı Taslak olan seçenek özette "Taslak" sayısında, Çekilen Kayıtlar'da adıyla görünür; Sorunlar'a
   yazılmaz.

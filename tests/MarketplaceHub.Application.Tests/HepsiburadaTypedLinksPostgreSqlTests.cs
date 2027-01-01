@@ -162,6 +162,128 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.True(result.Succeeded, result.ErrorSummary);
     }
 
+    // What the store lists and the panel has no product for is one line of information (owner, 1 Jan 2027): one bell row for the store, a list of
+    // its own, no problem counted; tied by hand, the listings are matched and the row is read.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Hepsiburada, MarketplaceJobTypes.HepsiburadaProductSync, "Hepsiburada: 4 Ürün Eşleşmedi")]
+    [InlineData(PlatformCodes.N11, MarketplaceJobTypes.ProductSync, "N11: 4 Ürün Eşleşmedi")]
+    [InlineData(PlatformCodes.Trendyol, MarketplaceJobTypes.ProductSync, "Trendyol: 4 Ürün Eşleşmedi")]
+    public async Task ListingsWithoutAPanelProduct_AreOneNoticeAndAListOfTheirOwn(string platform, string jobType, string title)
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [null, null, null, null]);
+        await using (var setup = fixture.CreateContext())
+        {
+            await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await setup.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, platform));
+        }
+
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+
+        await using (var db = fixture.CreateContext())
+        {
+            var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+            Assert.Equal((title, PanelNotificationSeverities.Info, platform, (DateTimeOffset?)null), (notice.Title, notice.Severity, notice.PlatformCode, notice.ReadAt));
+            Assert.Equal($"/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri={platform}", notice.Href);
+            Assert.Null(PushKinds.Of(notice.ClientKey));
+            var problems = new OperationalProblemService(db);
+            var list = await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, platform, UnmatchedListingNoticePolicy.ListKind, null, 1, 50), CancellationToken.None);
+            Assert.Equal((4, 0), (list.TotalCount, list.Counts.Open));
+            Assert.All(list.Items, row => Assert.Equal((UnmatchedListingNoticePolicy.ListKind, seed.ConnectionId), (row.Kind, row.ConnectionId)));
+            Assert.Equal(0, (await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, null, "OTHER", null, 1, 50), CancellationToken.None)).TotalCount);
+            Assert.Equal(0, (await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, null, null, null, 1, 50), CancellationToken.None)).TotalCount);
+        }
+
+        await TypeAsync(seed, [0, 1, 2, 3]);
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+
+        await using var check = fixture.CreateContext();
+        Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), issue => Assert.Equal(IssueStatus.Resolved, issue.Status));
+        Assert.NotNull((await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).ReadAt);
+    }
+
+    // The code written on the product card takes the listing off the list at once; the others stay.
+    [PostgreSqlFact]
+    public async Task ACodeWrittenOnTheCard_TakesItsListingOffTheList()
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [null, null, null, null]);
+        await using (var setup = fixture.CreateContext()) await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        await PullAsync(seed, Mapping, stockCode: "OTHER");
+
+        await using (var db = fixture.CreateContext())
+        {
+            var productId = await db.ProductVariants.AsNoTracking().Where(x => x.Id == seed.Variants[1]).Select(x => x.ProductId).SingleAsync();
+            var saved = await new ProductMarketplaceCodesService(db, fixture.TimeProvider)
+                .UpdateProductMarketplaceCodesAsync(seed.TenantId, productId, new([new(seed.Variants[1], seed.ConnectionId, "HB0")]), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+
+        await using var check = fixture.CreateContext();
+        var records = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.DedupeKey, x => x.Status);
+        Assert.Equal(4, records.Count);
+        Assert.All(records, record => Assert.Equal(record.Key.EndsWith(":HB0", StringComparison.Ordinal) ? IssueStatus.Resolved : IssueStatus.Open, record.Value));
+    }
+
+    // A listing a person tied by hand is matched, whatever its stock code says: neither Ürün Eşleme nor a product pull says a word of it.
+    [PostgreSqlTheory]
+    [InlineData("SB", Mapping)]
+    [InlineData("OTHER", Mapping)]
+    [InlineData("SB", Plain)]
+    [InlineData("OTHER", Plain)]
+    [InlineData("OTHER", Full)]
+    public async Task AListingTiedByHand_IsNotCalledUnmatched(string stockCode, string payload)
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [1, 0, 3, 2]);
+        // A code typed on the card makes no product link.
+        await using (var setup = fixture.CreateContext()) await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+
+        await PullAsync(seed, payload, stockCode: stockCode);
+
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Summary).ToListAsync());
+        Assert.Empty(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Title).ToListAsync());
+    }
+
+    // A pull and Ürün Eşleme name a listing by one key: one record each, and a record of the product as a whole (before 1 Jan 2027) closes.
+    [PostgreSqlFact]
+    public async Task APullAndUrunEsleme_KeepOneRecordPerListing()
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [null, 1, null, null]);
+        await using (var setup = fixture.CreateContext())
+        {
+            await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            setup.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, DedupeKey = $"product-mapping-unmatched:{seed.ConnectionId}:P0", Code = "PRODUCT_MAPPING_UNMATCHED", Status = IssueStatus.Open, Summary = "Hepsiburada ürünü panelde eşleşmedi: barkod yok, stok kodu OTHER-0, model kodu yok (Bluz). Panelde yok.", OccurrenceCount = 1, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
+            await setup.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, Full, stockCode: "OTHER");
+        await PullAsync(seed, Mapping, stockCode: "OTHER");
+
+        await using var check = fixture.CreateContext();
+        var open = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).OrderBy(x => x).ToListAsync();
+        Assert.Equal([.. ((int[])[0, 2, 3]).Select(index => $"product-mapping-unmatched:{seed.ConnectionId}:HB{index}")], open);
+        Assert.Equal("Hepsiburada: 3 Ürün Eşleşmedi", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Title);
+    }
+
+    // The panel published the variants itself and has not read their marketplace ids yet: Ürün Eşleme finds them by stock code and says nothing.
+    [PostgreSqlFact]
+    public async Task AVariantThePanelPublished_IsNotCalledUnmatched()
+    {
+        var seed = await SeedAsync("listing");
+        await using (var setup = fixture.CreateContext())
+            foreach (var link in await setup.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId).ToListAsync())
+                await setup.MarketplaceVariantLinks.Where(x => x.Id == link.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, $"{MarketplaceVariantLinkHealth.ListingPlaceholderPrefix}{link.ExternalId}"));
+
+        await PullAsync(seed, Mapping);
+
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Summary).ToListAsync());
+    }
+
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid[] Variants, string Shape);
 
     private async Task<Seed> SeedAsync(string shape)

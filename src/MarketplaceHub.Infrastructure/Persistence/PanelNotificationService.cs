@@ -185,10 +185,12 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var sends = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(RunningSendNoticePolicy.KeyPrefix)}%", RunningSendNoticePolicy.NoticeListLimit, cancellationToken);
         // The hourly stock check's morning report ("stock-check-digest:", ReconcileDigestPolicy): one a day.
         var digests = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReconcileDigestPolicy.KeyPrefix)}%", PanelNotificationPolicy.Retention.Days, cancellationToken);
+        // "N11: 12 Ürün Eşleşmedi" ("unmatched-listings:", UnmatchedListingNoticePolicy): one per store.
+        var unmatched = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(UnmatchedListingNoticePolicy.KeyPrefix)}%", NewOrderNoticePolicy.ListLimit, cancellationToken);
         // The person's own account notices (PanelNotificationPolicy.SecurityKeyPrefix) and what the platform administrator asks of the workspace, each with a limit of its own: no browser wrote them, so the bell learns of them here.
         var security = await Own(tenantId, userId, PanelNotificationPolicy.SecurityKeyPrefix, cancellationToken);
         var requests = await Own(tenantId, userId, PanelNotificationPolicy.AdminRequestKeyPrefix, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(security).Concat(requests)
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).Concat(unmatched).Concat(security).Concat(requests)
             .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 

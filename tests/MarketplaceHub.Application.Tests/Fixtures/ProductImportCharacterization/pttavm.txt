@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 284 sha 34C4D418594165BF
+statements 293 sha F836F1BC95E386E8
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -36,7 +36,7 @@ statements 284 sha 34C4D418594165BF
 payload {}
 result Succeeded - -
 reads 0~
-statements 161 sha 497520E2DD5E57AE
+statements 170 sha 249B89C0FF5537E3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -70,7 +70,7 @@ statements 161 sha 497520E2DD5E57AE
 payload {"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0~
-statements 189 sha DE7CFC505C4618D2
+statements 198 sha 950C566784B11710
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -138,7 +138,7 @@ statements 173 sha BA4EA76B3984A139
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 83 sha 55A34EFEBCBE5C1F
+statements 92 sha 9E0E552614760DA8
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -167,7 +167,7 @@ statements 83 sha 55A34EFEBCBE5C1F
 "inventory"."inventory_items" rows 4 sha CBBB272ABF6D76DB
 "inventory"."stock_ledger_entries" rows 5 sha A6C8E8D711047623
 "ops"."file_assets" rows 3 sha 695A8C1955C3E09A
-"ops"."operational_issues" rows 3 sha 44328A96D122D467
+"ops"."operational_issues" rows 3 sha E17E596C99FC69DD
 
 ## 06 single lookup
 payload {"productLookup":"F-2"}
@@ -202,5 +202,5 @@ statements 85 sha 918C9BF9A2E2A1D5
 "inventory"."inventory_items" rows 4 sha CBBB272ABF6D76DB
 "inventory"."stock_ledger_entries" rows 5 sha A6C8E8D711047623
 "ops"."file_assets" rows 3 sha 695A8C1955C3E09A
-"ops"."operational_issues" rows 3 sha 44328A96D122D467
+"ops"."operational_issues" rows 3 sha E17E596C99FC69DD
 
