@@ -103,8 +103,15 @@ export function withJobsMainTab(current: URLSearchParams, tab: JobsMainTab): URL
   if (tab === 'jobs') params.delete(logsTabParam)
   else params.set(logsTabParam, mainTabSlugs[tab])
   if (tab !== 'logs') { params.delete(logViewParam); dropStanding(params) }
+  params.delete(problemKindParam); params.delete(problemPlatformParam)
   return params
 }
+
+// ?sekme=sorunlar&tur=eslesmeyen&pazaryeri=N11: the bell's "N11: 12 Ürün Eşleşmedi" opens Sorunlar on that store's list
+// (UnmatchedListingNoticePolicy.Href); the person's own filters are not written here.
+const problemKindParam = 'tur', problemPlatformParam = 'pazaryeri'
+export const problemsStart = (params: URLSearchParams) =>
+  params.get(problemKindParam) === 'eslesmeyen' ? { kind: 'UNMATCHED_LISTING', platform: params.get(problemPlatformParam) ?? '' } : undefined
 
 // Loglar has two views: Ürün Hareketleri (what changed on the products; the default, no parameter) and Pazaryeri
 // Gönderimleri (the price/stock send log, ?kayit=gonderimler).

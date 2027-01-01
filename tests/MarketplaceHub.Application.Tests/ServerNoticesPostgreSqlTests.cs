@@ -165,6 +165,23 @@ public sealed class ServerNoticesPostgreSqlTests(PostgreSqlTenantIsolationFixtur
     }
 
     [PostgreSqlFact]
+    public async Task Renew_is_a_notice_of_the_writes_own_time()
+    {
+        var tenantId = await TenantAsync("notice-renew");
+        var userId = Guid.CreateVersion7();
+        var at = fixture.Now.AddDays(-6);
+        await WriteAsync(First(tenantId, "k:renew", at), ServerNotices.Repeat.Renew);
+        await MarkAsync(tenantId, "k:renew", userId, at);
+        await WriteAsync(Second(tenantId, "k:renew", fixture.Now), ServerNotices.Repeat.Renew);
+
+        var row = await RowAsync(tenantId, "k:renew");
+        Assert.Equal(("İkinci Başlık", "İkinci mesaj", "Başka Mağaza", "{\"b\":2}", 5), (row.Title, row.Message, row.StoreName, row.Payload, row.Count));
+        Assert.Equal((row.UpdatedAt, null, null), (row.CreatedAt, row.ReadAt, row.DismissedAt));
+        Assert.True(row.CreatedAt > at.AddDays(5));
+        Assert.Null((await MarkOfAsync(userId)).ReadAt);
+    }
+
+    [PostgreSqlFact]
     public async Task Restate_tells_the_outcome_again_and_keeps_the_category_store_and_every_mark()
     {
         var tenantId = await TenantAsync("notice-restate");
