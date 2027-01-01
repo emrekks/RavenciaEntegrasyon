@@ -1,0 +1,191 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// A seller whose stock codes at Hepsiburada name another colour or size of the model: the first read ties the listings by those codes,
+// a person then writes the right codes on the variants. A later product pull leaves every listing on the variant the person chose.
+[Collection("postgres-integration")]
+public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Full = "{\"full\":true}";
+    private const string Plain = "{}";
+    private const string Mapping = "{\"mappingOnly\":true}";
+    private const string Priced = "{\"full\":true,\"updatePrices\":true,\"updateStock\":true}";
+
+    public static TheoryData<string, string, string> Pulls
+    {
+        get
+        {
+            var rows = new TheoryData<string, string, string>();
+            foreach (var shape in (string[])["listing", "card"])
+                foreach (var change in (string[])["swap", "move", "size"])
+                    foreach (var payload in (string[])[Plain, Full, Priced, Mapping])
+                        rows.Add(shape, change, payload);
+            return rows;
+        }
+    }
+
+    // shape: what one Hepsiburada product holds, a single listing or a colour's sizes.
+    [PostgreSqlTheory]
+    [MemberData(nameof(Pulls))]
+    public async Task APull_LeavesTheListingOnTheVariantThePersonChose(string shape, string change, string payload)
+    {
+        // Two colours, a card each, two sizes. Hepsiburada's listings HB0..HB3 carry the stock codes of 0..3.
+        var seed = await SeedAsync(shape);
+        // swap: two colours take each other's listing. move: one goes to the other colour, whose own goes nowhere. size: two sizes.
+        int?[] typed = change switch { "swap" => [2, 1, 0, 3], "move" => [null, 1, 0, 3], _ => [1, 0, 2, 3] };
+        await TypeAsync(seed, typed);
+        var before = await LinksAsync(seed);
+
+        await PullAsync(seed, payload);
+        await PullAsync(seed, payload);
+
+        var after = await LinksAsync(seed);
+        foreach (var (code, variant) in before) Assert.Equal((code, variant), (code, after.GetValueOrDefault(code, -1)));
+        await using var db = fixture.CreateContext();
+        Assert.Equal(["SB-0", "SB-1", "SB-2", "SB-3"], await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.Sku).Select(x => x.Sku).ToListAsync());
+    }
+
+    // One n11 product over two cards of a model, tied by hand or by model code: no stock code of it is in the panel. A pull opens no second card.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.N11, Plain)]
+    [InlineData(PlatformCodes.N11, Full)]
+    [InlineData(PlatformCodes.Pazarama, Full)]
+    public async Task APullOfAListingTiedOverTwoCards_OpensNoCardAndMovesNothing(string platform, string payload)
+    {
+        var seed = await SeedAsync("card");
+        await TypeAsync(seed, [0, 1, 2, 3]);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await db.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, platform));
+        }
+        var before = await LinksAsync(seed);
+
+        await PullAsync(seed with { Shape = "model" }, payload, MarketplaceJobTypes.ProductSync, "OTHER");
+
+        Assert.Equal(before, await LinksAsync(seed));
+        await using var check = fixture.CreateContext();
+        Assert.Equal((2, 4), (await check.Products.CountAsync(x => x.TenantId == seed.TenantId), await check.ProductVariants.CountAsync(x => x.TenantId == seed.TenantId)));
+    }
+
+    private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid[] Variants, string Shape);
+
+    private async Task<Seed> SeedAsync(string shape)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"typed-{Guid.NewGuid():N}", DisplayName = "typed", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = PlatformCodes.Hepsiburada,
+            Environment = "PRODUCTION",
+            DisplayName = "HB",
+            ExternalStoreId = $"store-{Guid.NewGuid():N}",
+            Status = "ACTIVE",
+            SettingsJson = "{}",
+            ApiVersion = "v1",
+            Version = 1
+        };
+        await using var db = fixture.CreateContext();
+        db.AddRange(tenant, connection);
+        var variants = new Guid[4];
+        for (var card = 0; card < 2; card++)
+        {
+            var colour = card == 0 ? "Siyah" : "Bej";
+            var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Bluz {colour}", Description = "d", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+            db.Add(product);
+            for (var size = 0; size < 2; size++)
+            {
+                var index = card * 2 + size;
+                variants[index] = Guid.CreateVersion7();
+                db.Add(new ProductVariant
+                {
+                    Id = variants[index],
+                    TenantId = tenant.Id,
+                    ProductId = product.Id,
+                    Sku = $"SB-{index}",
+                    SkuNormalized = $"SB-{index}",
+                    Barcode = $"BC-{index}",
+                    BarcodeNormalized = $"BC-{index}",
+                    ModelCode = "SB",
+                    OptionSignature = $"Renk={colour}|Beden={(size == 0 ? "S" : "M")}",
+                    Status = ProductStatus.Active,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    Version = 1
+                });
+            }
+        }
+        await db.SaveChangesAsync();
+        var seed = new Seed(tenant.Id, connection.Id, variants, shape);
+        await PullAsync(seed, Mapping);
+        Assert.NotEmpty(await LinksAsync(seed));
+        return seed;
+    }
+
+    // What the product editor's marketplace codes leave: the old tie gone, the typed one not yet confirmed by a read.
+    private async Task TypeAsync(Seed seed, int?[] listingOfVariant)
+    {
+        await using var db = fixture.CreateContext();
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        for (var index = 0; index < 4; index++)
+            if (listingOfVariant[index] is { } listing)
+                db.Add(new MarketplaceVariantLink
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.TenantId,
+                    ConnectionId = seed.ConnectionId,
+                    VariantId = seed.Variants[index],
+                    ExternalId = $"HB{listing}",
+                    HealthStatus = MarketplaceVariantLinkHealth.Unverified,
+                    Version = 1
+                });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Dictionary<string, int>> LinksAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return (await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync()).ToDictionary(x => x.ExternalId, x => Array.IndexOf(seed.Variants, x.VariantId));
+    }
+
+    private async Task PullAsync(Seed seed, string payload, string jobType = MarketplaceJobTypes.HepsiburadaProductSync, string stockCode = "SB")
+    {
+        var listings = Enumerable.Range(0, 4)
+            .Select(index => (Product: seed.Shape switch { "listing" => $"P{index}", "model" => "P", _ => $"P{index / 2}" }, Variant: OwnCreatedListingLinksTests.Variant($"{stockCode}-{index}", $"HB{index}") with { Barcode = null }))
+            .Select(row => OwnCreatedListingLinksTests.Product(false, row.Variant) with { ExternalProductId = row.Product, ProductMainId = seed.Shape == "listing" ? null : row.Product }).ToArray();
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, new NoReferencePort(), new CatalogPort(listings), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, jobType, payload, $"typed-{Guid.NewGuid():N}", CancellationToken.None);
+        Assert.True(result.Succeeded, result.ErrorSummary);
+    }
+
+    private sealed class NoReferencePort : IReferenceDataPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new([], null, false, 0)));
+    }
+
+    private sealed class CatalogPort(params RemoteCatalogProduct[] listings) : IProductPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(listings, null, false, listings.Length)));
+        public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

@@ -76,6 +76,9 @@ internal sealed partial class CatalogImportService
         var optionSignature = categoryContext is null ? OptionSignature(remote.Options) : await PanelOptionSignatureAsync(tenantId, connectionId, categoryContext, remote.Options, cancellationToken);
         var link = await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == externalVariantId, cancellationToken);
         ProductVariant? variant = null;
+        // An observe-only read leaves a listing on the variant it is tied to, one of another card too: a person wrote its code there, or
+        // the seller's stock code names another colour's variant (Hepsiburada, 31 Dec 2026). The stock code only places an untied listing.
+        var tiedToAnotherCard = false;
         if (link is not null)
         {
             var linkedVariant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == link.VariantId, cancellationToken);
@@ -85,6 +88,12 @@ internal sealed partial class CatalogImportService
                 && linkedVariant.ProductId == product.Id
                 && (!preferBarcode || CatalogKeyNormalizer.SameKey(linkedVariant.BarcodeNormalized, barcodeNormalized) || string.IsNullOrEmpty(linkedVariant.BarcodeNormalized) && barcodeNormalized is null))
                 variant = linkedVariant;
+            else if (linkedVariant is not null && observeOnly && !preferBarcode)
+            {
+                // A card this read opens takes no variant another card holds; one left without any is dropped again (UpsertListingVariants).
+                if (db.Entry(product).State == EntityState.Added) return null;
+                (variant, tiedToAnotherCard) = (linkedVariant, true);
+            }
         }
         // Lookups accept both stored key forms and prefer the shared key, so a legacy row and a recomputed
         // row of the same code never make a single-row lookup throw.
@@ -97,7 +106,7 @@ internal sealed partial class CatalogImportService
         if (!preferBarcode)
             variant ??= db.ProductVariants.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == product.Id && CatalogKeyNormalizer.SameKey(x.SkuNormalized, skuNormalized))
                 ?? await db.ProductVariants.Where(x => x.TenantId == tenantId && skuKeys.Contains(x.SkuNormalized)).OrderBy(x => x.ProductId == product.Id ? 0 : 1).ThenBy(x => x.SkuNormalized == skuNormalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
-        if (variant is not null && variant.ProductId != product.Id && !(preferBarcode && onlyExistingVariants))
+        if (variant is not null && variant.ProductId != product.Id && !tiedToAnotherCard && !(preferBarcode && onlyExistingVariants))
         {
             await RecordIssue(tenantId, $"product-sync-variant-conflict:{connectionId}:{externalVariantId}", "PRODUCT_VARIANT_CONFLICT", "Pazar yeri varyantı başka bir yerel üründe kullanılan stok koduyla eşleşti; mevcut kayıt korunarak atlandı.", cancellationToken);
             return null;

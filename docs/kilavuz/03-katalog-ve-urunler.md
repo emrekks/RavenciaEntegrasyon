@@ -932,6 +932,8 @@ eşler; Shopify dışındaki her pazaryerinde):
     fiyat/stok ve **Ürün Eşleme** markaya hiç dokunmaz.
 - Shopify, HB, N11, Pazarama, PttAVM **yalnız gözlem** modundadır: mevcut ürünün içeriğine, markasına ve kategorisine
   dokunmaz, yalnız eşleşen panel ürününe bağlanır; panelde olmayan ürünü açarken marka ve eşlenen kategoriyi verir.
+  Bağlı ilan bağlı olduğu varyantta kalır, başka renk kartında olsa da: pazaryerindeki stok kodu başka bir varyantı gösterse de yeniden
+  çekim ürün ekranında elle yazılan kodu geri almaz (`CatalogImportService.ProductImportVariants.cs` › `UpsertCatalogVariant`; Shopify barkoda bakar).
   Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
   (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
   Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
