@@ -224,8 +224,8 @@ public sealed record OperationalDataResetView(
     // (a failed call, or Hepsiburada's hand registration), saying what the seller still has to do there.
     string? WebhookNotice = null);
 
-// Bağlantıyı Sil before it runs: the products that go (linked to this connection alone) and the linked ones that stay
-// because another connection still has them or one of their variants.
+// Bağlantıyı Sil before it runs: the products that go (linked to this connection alone) and the linked ones that stay:
+// another connection still has them or one of their variants, or this one had only a variant link to them.
 public sealed record ConnectionDeletePreviewView(int RemovedProducts, int KeptProducts);
 
 // What a reset would remove, scope by scope, shown before it runs.

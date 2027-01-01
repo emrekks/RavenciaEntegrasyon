@@ -9,7 +9,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Lazy chunks: loaded before the tests, since settle() waits for requests and not for imports.
 beforeAll(async () => { await Promise.all([import('./FirstSendPanel'), import('./InstantNotificationsPanel')]) })
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, hold: null as string | null, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, keysSaved: true, opening: {} as Partial<ApiAnswer<'getConnectionsById'>>, hold: null as string | null, previewFails: false, credentialFailure: null as null | { code: string; message: string; fields?: Record<string, string[]> } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -83,6 +83,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (path === '/connections/c1/panel-price-offers') return priceOffers
       if (path === '/connections/c1/write-permission') return writePermission
       if (path === '/connections/c1/full-reset') return fullReset
+      if (path === '/connections/c1/deep-delete' && apiState.previewFails) throw new original.ApiRequestError('Sayılamadı', 500, 'INTERNAL_ERROR')
       if (path === '/connections/c1/deep-delete') return deletePreview
       if (path === '/price-stock-monitor') return monitor
       if (path === '/auth/security-status') return security
@@ -120,6 +121,7 @@ beforeEach(() => {
   apiState.opening = {}
   apiState.hold = null
   apiState.credentialFailure = null
+  apiState.previewFails = false
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
   document.body.append(container)
@@ -405,6 +407,28 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(document.body.textContent).toContain('Bağlantı; sipariş, iade, fatura, ürün sorusu, eşleştirme, komisyon tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlarıyla kalıcı olarak silinir.')
     expect(document.body.textContent).toContain('Finans ve hakediş hareketleri silinmez.')
     expect(document.body.textContent).toContain('Bağlı 1.652 üründen 4 tanesi silinecek, 1.648 tanesi kalacak.')
+  })
+
+  it('keeps Bağlantıyı Sil closed while the products it removes could not be counted', async () => {
+    const fillAndRead = async () => {
+      await renderList('/integrations')
+      act(() => { container.querySelector<HTMLButtonElement>('.reference-menu-trigger')!.click() })
+      await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('.reference-menu-popover button')).find(button => button.textContent === 'Bağlantıyı Sil')!.click() })
+      await settle()
+      const dialog = document.body.querySelector<HTMLElement>('[role="alertdialog"]')!
+      act(() => setValue(dialog.querySelector<HTMLInputElement>('input.rr-in')!, 'Trendyol Test'))
+      act(() => setValue(dialog.querySelector<HTMLInputElement>('#delete-c1-password')!, 'Owner-Password#1'))
+      return { dialog, confirm: () => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Kalıcı Olarak Sil')! }
+    }
+    apiState.previewFails = true
+    const { dialog, confirm } = await fillAndRead()
+    expect(dialog.textContent).toContain('Silinecek ürünler sayılamadı; sayılmadan silinemez.')
+    expect(confirm().disabled).toBe(true)
+    apiState.previewFails = false
+    await act(async () => { Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Yeniden Say')!.click() })
+    await settle()
+    expect(dialog.textContent).toContain('1.648 tanesi kalacak.')
+    expect(confirm().disabled).toBe(false)
   })
 
   it('asks for the connection name above the field and starts the reset when it is typed in any case', async () => {

@@ -14,7 +14,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
 
     public async Task<ServiceResult<ConnectionDeletePreviewView>> DeletePreviewAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
-        if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken))
+        if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != ConnectionLeftovers.DeletedStatus, cancellationToken))
             return ServiceResult<ConnectionDeletePreviewView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         var removed = await RemovedProductCountAsync(tenantId, connectionId, importedOnly: false, cancellationToken);
         var linked = await db.Products.CountAsync(x => x.TenantId == tenantId
