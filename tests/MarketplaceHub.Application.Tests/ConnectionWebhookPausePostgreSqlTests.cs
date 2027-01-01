@@ -857,6 +857,8 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
     {
         var context = await SeedWebhookPauseAsync("webhook-connected-before", PlatformCodes.Trendyol);
         var host = await SeedWebhookPauseAsync("webhook-host", PlatformCodes.Trendyol);
+        // One pass asks for both stores through this port: a webhook made for the host's would count.
+        context.Port.Stores.Add(host.ConnectionId);
         try
         {
             await using (var db = fixture.CreateContext()) await HostMarker.SetAsync(db, host.TenantId);
@@ -991,7 +993,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             seedDb.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, Code = MarketplaceCapabilities.ConnectionTest, SupportLevel = CapabilitySupportLevel.Supported, ApiVersion = connection.ApiVersion, Environment = connection.Environment, StoreScope = connection.ExternalStoreId, VerifiedAt = DateTimeOffset.UtcNow, Version = 1 });
             await seedDb.SaveChangesAsync();
         }
-        var port = new SwitchableWebhookPort();
+        var port = new SwitchableWebhookPort { Stores = { connection.Id } };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var dataProtection = new EphemeralDataProtectionProvider();
         var hasher = new TokenHasher(new byte[32]);
@@ -1024,6 +1026,9 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
 
     private sealed class SwitchableWebhookPort : IWebhookRegistrationPort
     {
+        // The stores this port answers for. The hourly pass goes over every firm of the shared database, so it also asks for stores other test
+        // classes left behind: those are refused and not counted.
+        public HashSet<Guid> Stores { get; } = [];
         public int Created { get; private set; }
         public List<string> Deleted { get; } = [];
         public bool FailDelete { get; set; }
@@ -1042,7 +1047,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
 
         public Task<AdapterResult<string>> CreateWebhookAsync(AdapterContext context, string url, string username, string password, CancellationToken cancellationToken)
         {
-            if (FailCreate) return Task.FromResult(AdapterResult<string>.Failure(Refused));
+            if (FailCreate || !Stores.Contains(context.ConnectionId)) return Task.FromResult(AdapterResult<string>.Failure(Refused));
             LastUrl = url;
             Created++;
             return Task.FromResult(AdapterResult<string>.Success($"remote-webhook-{Created}"));
@@ -1075,6 +1080,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         public Task<AdapterResult<bool>> ActivateWebhookAsync(AdapterContext context, string externalId, CancellationToken cancellationToken)
         {
             if (FailActivate is { } errorClass) return Task.FromResult(AdapterResult<bool>.Failure(new(errorClass, "TEST_ACTIVATE_REFUSED", "Etkinleştirilemedi.", errorClass == AdapterErrorClass.NotFound ? 404 : 500, null, null)));
+            if (!Stores.Contains(context.ConnectionId)) return Task.FromResult(AdapterResult<bool>.Failure(Refused));
             Activated.Add(externalId);
             return Task.FromResult(AdapterResult<bool>.Success(true));
         }
