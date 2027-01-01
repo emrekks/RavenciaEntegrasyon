@@ -575,8 +575,8 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   farklıysa stokla birlikte gönderir; karşılaştıracağı onaylı fiyat olmadığı için fiyat koruması ona bakmaz. Fiyat bir kez gidince koruma işler
   (`FullStockReconcileRuns.cs` › `ScheduledPriceHolds`). Ana anahtar kapatılınca otomatik gönderim de kapanır
   (Shopify hariç); ana anahtarı açmak onu açmaz.
-  Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
-  `PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`).
+  Açma onayı bunu yazar: açıldığı anda bir şey gönderilmez, ilk zamanlanmış kontrol pazaryerinde farklı olan stok ve fiyatı paneldekine çevirir
+  (`integration-helpers.ts` › `automaticWritesBaselineWarning`; `PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`).
 - **Teklifsiz bağlı beden — panel fiyatı** (sahip kuralı, 18 Kas 2026: "teklif kaydı yoksa panel fiyatı ve stoğuyla
   gönder; Özel Fiyat açıksa kendi fiyatıyla"). Bir bağlantıda otomatik fiyat/stok yazması açılırken, pazaryeri ilanına bağlı
   ama orada teklifi olmayan aktif bedenlere **panel fiyatıyla teklif açılır** (`FollowsPanelPrice = true`, KDV modelden,
@@ -645,8 +645,8 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   Gönderilmiş işaretleri kayıtlı teklif fiyatından hesaplanır: yalnız panel fiyatı değişince
   kendiliğinden gönderim olmaz, fiyat bir sonraki stok ya da fiyat gönderimiyle gider. Gönderim günlüğünde önceki
   değerler: aynı kod için onaylanan → yoksa günlükteki son kabul edilen → bilinmiyorsa boş (yanlış göstermek boş
-  göstermekten kötü). Yazma açılırken onay penceresi, kapalıyken fiyatı değişmiş ve ilk stok hareketinde fiyatı gidecek
-  teklif sayısını gösterir. Risk: pazaryerinde kampanya için elle değiştirilmiş fiyat, o bedenin ilk stok hareketinde
+  göstermekten kötü). Yazma açılırken onay penceresi, kapalıyken fiyatı değişmiş ve ilk stok hareketinde ya da Stok ve Fiyat Kontrolü'nde
+  fiyatı gidecek teklif sayısını gösterir. Risk: pazaryerinde kampanya için elle değiştirilmiş fiyat, o bedenin ilk stok hareketinde
   panelin fiyatıyla ezilir (`PanelPriceOfferPolicy.cs` › `InForce`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`).
 - **Trendyol fiyatı reddederse stok yine gider** (sahip kararı, 27 Kas 2026; "fiyat stokla birlikte" kuralının tek
   istisnası): Trendyol bir satırı yalnız fiyatı yüzünden reddederse o satırın stoğu da yazılmaz ve her gönderim aynı

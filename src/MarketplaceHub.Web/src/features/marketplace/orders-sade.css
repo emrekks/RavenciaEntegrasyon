@@ -152,14 +152,12 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-note-line { color: var(--rr-warn); }
 :is(main .rr.rr-orders, .rr-layer) .rr-bulk-note { display: block; color: var(--rr-subtle); font-size: 12px; font-weight: 400; }
 :is(main .rr.rr-orders, .rr-layer) .rr-label-wrap { display: grid; place-items: center; overflow: auto; }
-:is(main .rr.rr-orders, .rr-layer) .rr-print-only { display: none; }
 /* label printing: the popup layer prints only the label surfaces */
 @media print {
   .rr-layer.shipping-label-backdrop .rr-overlay { position: static; display: block; padding: 0; overflow: visible; background: transparent; }
   .rr-layer.shipping-label-backdrop .rr-modal { width: auto; max-height: none; border: 0; box-shadow: none; }
   .rr-layer.shipping-label-backdrop .rr-m-body { display: block; padding: 0; overflow: visible; }
   .rr-layer .rr-screen-only { display: none !important; }
-  .rr-layer .rr-print-only { display: block !important; }
 }
 /* invoice cell: amounts, state and actions all start at the same left edge in every row; ring captions sit left beside their ring */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-invcell { width: auto; margin-inline: 0; justify-items: start; text-align: left; }

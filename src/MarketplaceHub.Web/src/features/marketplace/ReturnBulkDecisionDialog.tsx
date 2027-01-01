@@ -61,7 +61,8 @@ type ProductGroup = { key: string; lines: { id: string; quantity: number }[]; un
 type Props = {
   mode: 'APPROVE' | 'REJECT'
   items: BulkDecisionItem[]
-  onClose: () => void
+  /** sent: the decision goes out, so the returns leave the selection; closed without one (Vazgeç), they stay picked. */
+  onClose: (sent: boolean) => void
   /** The start's one notice (the end is the server's own notice), with the returns refused before anything was queued. */
   onDone: (notice: BulkStartNotice, details?: NotificationDetail[]) => void
 }
@@ -129,6 +130,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   const usableReasons = (reasons.data ?? []).filter(reason => !reason.evidenceRequired)
   const canReject = singlePlatform && reasonId !== '' && explanation.trim().length > 0 && explanation.trim().length <= 500
   // Stock lines are read from the details: nothing is sent before they arrived.
+  const cancel = () => onClose(false)
   const canSubmit = items.length > 0 && !detailsLoading && !unread.length && (approving ? !finalizedMissing : canReject)
 
   // One request for every return; the window closes at once and the start is told as one notice. Nothing goes to a
@@ -152,7 +154,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
         })
       }))
     })
-    onClose()
+    onClose(true)
     try {
       const answer = await hubApi<ApiAnswer<'postReturnsBulkActions'>>('/returns/bulk-actions', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('return-bulk') }, body })
       if (answer.runId) rememberStartedRun(answer.runId)
@@ -187,8 +189,8 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
     hint={approving ? undefined : 'Kanıt dosyası gerektiren ret nedenleri toplu retle kullanılamaz, bu yüzden listede görünmez.'}
     size={mixedReject ? 'md' : 'lg'}
     locked={running}
-    onClose={() => { if (!running) onClose() }}
-    foot={<><span className="rr-note">{finalizedMissing ? <>Hepsiburada iadeleri için <b>Para İadesi / Değişim</b> seçin.</> : approving && stockTotal > 0 && <>Stoğa Eklenecek: <b>+{stockTotal.toLocaleString('tr-TR')} adet</b></>}</span><button type="button" className="rr-btn" onClick={onClose} disabled={running}>Vazgeç</button><button type="button" className={`rr-btn ${approving ? 'rr-primary' : 'rr-solid'}`} disabled={running || !canSubmit} onClick={() => approving ? setConfirming(true) : void run()}>{approving ? `${items.length} İadeyi Onayla` : `${items.length} İadeyi Reddet`}</button></>}
+    onClose={() => { if (!running) cancel() }}
+    foot={<><span className="rr-note">{finalizedMissing ? <>Hepsiburada iadeleri için <b>Para İadesi / Değişim</b> seçin.</> : approving && stockTotal > 0 && <>Stoğa Eklenecek: <b>+{stockTotal.toLocaleString('tr-TR')} adet</b></>}</span><button type="button" className="rr-btn" onClick={cancel} disabled={running}>Vazgeç</button><button type="button" className={`rr-btn ${approving ? 'rr-primary' : 'rr-solid'}`} disabled={running || !canSubmit} onClick={() => approving ? setConfirming(true) : void run()}>{approving ? `${items.length} İadeyi Onayla` : `${items.length} İadeyi Reddet`}</button></>}
   >
     {mixedReject && <div className="rr-callout rr-danger"><RrIcon name="alert" /><span>Toplu ret için tek bir pazar yerinin iadelerini seçin. Ret nedenleri pazar yerine göre değişir.</span></div>}
     {!approving && singlePlatform && <>

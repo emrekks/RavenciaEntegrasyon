@@ -194,6 +194,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
     ),
     onSuccess: async () => {
       setSelected(null)
+      setPage(0)
       setMessage({ kind: 'success', text: 'Tarife silindi.' })
       await refresh()
     },

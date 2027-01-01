@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { act, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,6 +42,29 @@ beforeEach(async () => {
   await settle()
 })
 afterEach(cleanup)
+
+// C3: Alan changed only the field: the block kept the old number's title, and a text block could be turned into a barcode-less one.
+describe('Alan in the designer\'s Barkod tab', () => {
+  const sheet = () => shown.layout.a4
+  const pick = (id: string) => { act(() => { document.querySelector<HTMLElement>(`[data-block-id="${id}"]`)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) }); click(byText(document, '[role="tab"]', 'Barkod')) }
+  const field = () => document.querySelector<HTMLElement>('.ss-fld [aria-label^="Alan"]')
+  const choose = (label: string) => { click(field()!); click(byText(document, '[role="option"]', label)) }
+
+  it('is offered on barcode blocks only', () => {
+    pick(sheet().find(block => block.kind === 'address')!.id)
+    expect(field()).toBeNull()
+    expect(document.body.textContent).toContain('Bu blokta barkod yok.')
+  })
+
+  it('turns the block into the other barcode, its title with it', () => {
+    const { id } = sheet().find(block => block.kind === 'trackingBarcode')!
+    pick(id)
+    choose('Paket Numarası')
+    expect(sheet().find(block => block.id === id)).toMatchObject({ kind: 'packageBarcode', title: 'Paket Barkodu', fields: ['packageNumber'] })
+    choose('Takip Numarası')
+    expect(sheet().find(block => block.id === id)).toMatchObject({ kind: 'trackingBarcode', title: 'Takip Barkodu', fields: ['trackingNumber'] })
+  })
+})
 
 describe('kargo etiketi şablonları', () => {
   it('a chosen template brings its design, never its old sender name and address (L54-06)', () => {

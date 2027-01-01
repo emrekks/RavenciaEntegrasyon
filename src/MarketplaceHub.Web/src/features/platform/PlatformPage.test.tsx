@@ -495,7 +495,7 @@ it('opens a firm\'s panel with the code alone, never his own or a closed one', a
   // Beside the problems, his way in first and the name last.
   expect([...document.querySelectorAll('.tw-head button')].map(item => item.textContent)).toEqual(['Paneline Gir', 'Adını Değiştir'])
   click(await waitFor(() => button('Paneline Gir')))
-  expect(document.querySelector('#pt-step')?.textContent).toContain('hiçbir şeyi değiştiremezsiniz')
+  expect(document.querySelector('#pt-step')?.textContent).toContain('yalnız panel ayarlarını değiştirebilirsiniz, mağaza işleri salt okunurdur')
   expect(document.querySelector('#pt-step')?.textContent).not.toMatch(/Neden|bildirim|Parola/)
   // The code alone: no password is asked or sent.
   expect(document.querySelectorAll('#pt-step input')).toHaveLength(1)

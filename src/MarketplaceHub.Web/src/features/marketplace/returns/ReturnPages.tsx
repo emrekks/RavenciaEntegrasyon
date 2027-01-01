@@ -59,7 +59,7 @@ import '../orders/order-metrics.css'
 import { useMetricSource } from '../use-metric-source'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { useCursorPager } from '../../../shared/list/useCursorPager'
+import { useCursorPager, useLeaveEmptyPage } from '../../../shared/list/useCursorPager'
 import { useListSelection } from '../../../shared/list/useListSelection'
 import { readFormCount } from '../../../shared/form-numbers'
 import { trNumberInput } from '../../../shared/tr-number'
@@ -457,16 +457,14 @@ function ReturnInlineActions({ item, onNotice, selectedLineIds, onSelectedLineId
 }
 const returnPageSizes = [20, 50, 100, 200]
 
-// The list state a returns address carries besides status and search (W16).
+// The list state a returns address carries (W16).
 function returnListFromUrl(params: URLSearchParams) {
-  return { from: readUrlText(params, 'from'), to: readUrlText(params, 'to'), pageSize: readUrlNumber(params, 'size', storedPageSize('returns', returnPageSizes, 20), returnPageSizes), pageNumber: readUrlNumber(params, 'page', 1), platforms: readUrlList(params, 'platforms'), cargo: readUrlText(params, 'cargo', 'ALL'), reason: readUrlText(params, 'reason', 'ALL'), invoice: readUrlText(params, 'invoice', 'ALL'), sort: initialSort('returns', RETURN_SORTS, DEFAULT_RETURN_SORT, params.get('sort')) }
+  return { status: resolveReturnStatus(params.get('status') ?? 'ALL') as string, search: readUrlText(params, 'search'), from: readUrlText(params, 'from'), to: readUrlText(params, 'to'), pageSize: readUrlNumber(params, 'size', storedPageSize('returns', returnPageSizes, 20), returnPageSizes), pageNumber: readUrlNumber(params, 'page', 1), platforms: readUrlList(params, 'platforms'), cargo: readUrlText(params, 'cargo', 'ALL'), reason: readUrlText(params, 'reason', 'ALL'), invoice: readUrlText(params, 'invoice', 'ALL'), sort: initialSort('returns', RETURN_SORTS, DEFAULT_RETURN_SORT, params.get('sort')) }
 }
 export function ReturnsPage() {
   const tabs = [['ALL', 'Tüm İadeler'], ['REQUESTED', 'Talep Oluşturulan'], ['SHIPPING', 'Kargoya Verilen'], ['ACTION_REQUIRED', 'Aksiyon Bekleyen'], ['APPROVED', 'Onaylanan'], ['REJECTED', 'Reddedilen'], ['REVIEW', 'Analiz'], ['DISPUTED', 'İhtilaflı'], ['SUSPENDED', 'Askıda İadeler']] as const
-  const [searchParams, setSearchParams] = useSearchParams()
-  const requestedStatus = searchParams.get('status') ?? 'ALL'
-  const initialStatus = resolveReturnStatus(requestedStatus)
-  const [status, setStatus] = useState<string>(initialStatus); const [initialList] = useState(() => returnListFromUrl(searchParams)); const [search, setSearch] = useState(() => searchParams.get('search') ?? ''); const [from, setFrom] = useState(initialList.from); const [to, setTo] = useState(initialList.to); const [pageSize, setPageSize] = useState(initialList.pageSize); const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(initialList.platforms); const [cargoFilter, setCargoFilter] = useState(initialList.cargo); const [reasonFilter, setReasonFilter] = useState(initialList.reason); const [invoiceStatusFilter, setInvoiceStatusFilter] = useState(initialList.invoice); const [returnSort, setReturnSort] = useState<ReturnSort>(initialList.sort)
+  const [searchParams] = useSearchParams()
+  const [initialList] = useState(() => returnListFromUrl(searchParams)); const [status, setStatus] = useState(initialList.status); const [search, setSearch] = useState(initialList.search); const [from, setFrom] = useState(initialList.from); const [to, setTo] = useState(initialList.to); const [pageSize, setPageSize] = useState(initialList.pageSize); const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(initialList.platforms); const [cargoFilter, setCargoFilter] = useState(initialList.cargo); const [reasonFilter, setReasonFilter] = useState(initialList.reason); const [invoiceStatusFilter, setInvoiceStatusFilter] = useState(initialList.invoice); const [returnSort, setReturnSort] = useState<ReturnSort>(initialList.sort)
   const client = useQueryClient(); const [notice, setNoticeState] = useState(''); const [noticeKind, setNoticeKind] = useState<ReturnNoticeKind>('info')
   // A bulk approval that did not fully go through keeps its toast until it is closed: the popups are gone by then.
   const [noticeSticky, setNoticeSticky] = useState(false)
@@ -479,10 +477,6 @@ export function ReturnsPage() {
   }, [notice, noticeKind, noticeSticky])
   const returnFilters: ReturnFilters = { status, search, from, to }
   const [appliedFilters, setAppliedFilters] = useState<ReturnFilters>(returnFilters)
-  useEffect(() => {
-    setStatus(initialStatus)
-    setAppliedFilters(current => current.status === initialStatus ? current : { ...current, status: initialStatus })
-  }, [initialStatus])
   // The server splits, filters, counts and pages the cards; the page reads one page and the summary.
   const refinements: ReturnRefinements = { platforms: selectedPlatforms, cargo: cargoFilter, reason: reasonFilter, invoiceStatus: invoiceStatusFilter }
   // The server sorts by the default (the newest return request) when the address names no order.
@@ -493,8 +487,9 @@ export function ReturnsPage() {
   const pageNumber = pager.page
   const setPageNumber = pager.setPage
   const cursor = pager.cursor
-  useListUrlSync({ status: appliedFilters.status, search: appliedFilters.search, from: appliedFilters.from, to: appliedFilters.to, platforms: selectedPlatforms, cargo: cargoFilter, reason: reasonFilter, invoice: invoiceStatusFilter, sort, size: pageSize, page: pageNumber }, { status: 'ALL', cargo: 'ALL', reason: 'ALL', invoice: 'ALL', sort: DEFAULT_RETURN_SORT, size: 20, page: 1 })
+  useListUrlSync({ status: appliedFilters.status, search: appliedFilters.search, from: appliedFilters.from, to: appliedFilters.to, platforms: selectedPlatforms, cargo: cargoFilter, reason: reasonFilter, invoice: invoiceStatusFilter, sort, size: pageSize, page: pageNumber }, { status: 'ALL', cargo: 'ALL', reason: 'ALL', invoice: 'ALL', sort: DEFAULT_RETURN_SORT, size: 20, page: 1 }, params => showList(returnListFromUrl(params)))
   const query = useQuery({ queryKey: queryKeys.returns('list', appliedFilters, refinements, sort, pageSize, pageNumber, cursor), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getReturns'>>(`/returns?${returnListParams(appliedFilters, refinements, { sort: sort === DEFAULT_RETURN_SORT ? null : sort, limit: pageSize, after: cursor, page: pageNumber }).toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 30_000 })
+  useLeaveEmptyPage(pager, pageSize, query)
   const summary = useQuery({ queryKey: queryKeys.returns('summary', appliedFilters, refinements), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getReturnsSummary'>>(`/returns/summary?${returnSummaryParams(appliedFilters, refinements).toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 30_000 })
   const nextCursor = query.data?.nextCursor ?? null
   if (nextCursor && !query.isPlaceholderData) pager.rememberCursor(pageNumber + 1, nextCursor)
@@ -536,11 +531,17 @@ export function ReturnsPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize)); const currentPage = Math.min(pageNumber, totalPages)
   function applyFilters() { setAppliedFilters(returnFilters); setPageNumber(1) }
   // A tab keeps the applied search and dates: text typed without Enter or Filtrele stays unapplied.
-  function selectStatus(value: string) { const next = { ...appliedFilters, status: value }; setStatus(value); setAppliedFilters(next); setSearchParams(current => { const params = new URLSearchParams(current); if (value === 'ALL') params.delete('status'); else params.set('status', value); return params }, { replace: true }); setPageNumber(1) }
+  function selectStatus(value: string) { const next = { ...appliedFilters, status: value }; setStatus(value); setAppliedFilters(next); setPageNumber(1) }
   function selectInvoiceStatus(value: string) { setInvoiceStatusFilter(value); setPageNumber(1) }
   // Temizle is grey while every filter, applied or still typed in the card, is at its default (the approved list's sort is not reset by it).
   const hasFiltersToClear = status !== 'ALL' || Boolean(search.trim() || from || to) || selectedPlatforms.length > 0 || cargoFilter !== 'ALL' || reasonFilter !== 'ALL' || invoiceStatusFilter !== 'ALL' || appliedFilters.status !== 'ALL' || Boolean(appliedFilters.search || appliedFilters.from || appliedFilters.to)
-  function clearFilters() { const next: ReturnFilters = { status: 'ALL', search: '', from: '', to: '' }; setStatus(next.status); setSearch(next.search); setFrom(next.from); setTo(next.to); setSelectedPlatforms([]); setCargoFilter('ALL'); setReasonFilter('ALL'); setInvoiceStatusFilter('ALL'); setAppliedFilters(next); setSearchParams(current => { const params = new URLSearchParams(current); params.delete('status'); return params }, { replace: true }); setPageNumber(1) }
+  function clearFilters() { showList({ ...returnListFromUrl(new URLSearchParams()), sort: returnSort, pageSize }) }
+  // A link opened while the list is on screen (a notice, the menu) shows its own list, as on a fresh opening: nothing left of the list before.
+  function showList(list: ReturnType<typeof returnListFromUrl>) {
+    const next: ReturnFilters = { status: list.status, search: list.search, from: list.from, to: list.to }
+    setStatus(next.status); setSearch(next.search); setFrom(next.from); setTo(next.to); setAppliedFilters(next)
+    setSelectedPlatforms(list.platforms); setCargoFilter(list.cargo); setReasonFilter(list.reason); setInvoiceStatusFilter(list.invoice); setReturnSort(list.sort); setPageSize(list.pageSize); pager.open(list.pageNumber)
+  }
   // The server writes every tab's count, a zero too: one it leaves out is not known ("—"), as a summary that failed.
   const tabCount = (value: string) => summary.isLoading ? '…' : summary.isError || !summary.data ? '—' : summary.data.tabCounts[value] ?? '—'
   // The Reddedilen and Bugün cards read the summary's metrics; no data for a card reads "—" (shared rule, shared/metric-value.ts).
@@ -604,7 +605,7 @@ export function ReturnsPage() {
       {!query.isLoading && !query.isError && visibleItems.length > 0 && <Pager page={currentPage} totalPages={totalPages} onPageChange={setPageNumber} summary={pagerSummary({ page: currentPage, pageSize, shown: visibleItems.length, total: totalCount, noun: "iade" })} ariaLabel="İade sayfaları" />}
     </div>
     <StickyActionBar open={bulkSelected.length > 0} label="Toplu işlemler" className="rr-bulk" lead={<span className="rr-grow">{bulkSelected.length} iade seçildi{bulkOverLimit && <>, {bulkOverLimit}</>}</span>}><button type="button" className="rr-btn rr-quiet" data-dock-clear data-dock-count={bulkSelected.length} aria-label={`${bulkSelected.length} seçili, seçimi kaldır`} onClick={() => setBulkIds([])}>Vazgeç</button><button data-write type="button" className="rr-btn rr-danger" disabled={Boolean(bulkOverLimit)} title={bulkOverLimit ?? undefined} onClick={() => setBulkMode('REJECT')}><RrIcon name="close" />Reddet</button><button data-write type="button" className="rr-btn rr-primary" disabled={Boolean(bulkOverLimit)} title={bulkOverLimit ?? undefined} onClick={() => setBulkMode('APPROVE')}><RrIcon name="check" />Onayla</button></StickyActionBar>
-    {bulkMode && <ReturnBulkDecisionDialog mode={bulkMode} items={bulkSelected.map((claim): BulkDecisionItem => ({ id: claim.id, version: claim.version, orderNumber: displayOrderNumber(claim.orderNumber), customerName: claim.customerName, orderedAt: claim.orderedAt, packageNumber: claim.packageNumber, connectionId: claim.connectionId, platformCode: claim.platformCode, customerRequest: claim.customerRequest ?? null, platformName: claim.platformDisplayName || returnPlatformName(claim.platformCode), reason: returnReasonSummary(claim), lines: (claim.lines ?? []).map(line => ({ id: line.id, title: line.title, imageUrl: line.imageUrl ?? claim.primaryImageUrl, fallbackImageUrl: line.fallbackImageUrl ?? null, quantity: productLineQuantity(line), sku: line.sku, barcode: formatMarketplaceBarcode(claim.platformCode, line.barcode) ?? line.barcode, color: returnLineFieldValue(line, ['renk', 'color'], 'color') ?? null, size: returnLineFieldValue(line, ['beden', 'size'], 'size') ?? null, modelCode: line.modelCode ?? null, reason: returnLineFieldValue(line, ['sebep', 'reason'], 'reasonText') })) }))} onClose={() => { setBulkMode(null); setBulkIds([]) }} onDone={(notice, details) => notifyReturn((text, tone) => setNotice(text, tone, tone !== 'success' && tone !== 'info'), notice.message, notice.kind, details, undefined, { title: notice.title, record: true, operation: bulkMode === 'APPROVE' ? 'Toplu iade kabulü' : 'Toplu iade reddi', platformCode: new Set(bulkSelected.map(claim => claim.platformCode)).size === 1 ? bulkSelected[0]?.platformCode : undefined })} />}
+    {bulkMode && <ReturnBulkDecisionDialog mode={bulkMode} items={bulkSelected.map((claim): BulkDecisionItem => ({ id: claim.id, version: claim.version, orderNumber: displayOrderNumber(claim.orderNumber), customerName: claim.customerName, orderedAt: claim.orderedAt, packageNumber: claim.packageNumber, connectionId: claim.connectionId, platformCode: claim.platformCode, customerRequest: claim.customerRequest ?? null, platformName: claim.platformDisplayName || returnPlatformName(claim.platformCode), reason: returnReasonSummary(claim), lines: (claim.lines ?? []).map(line => ({ id: line.id, title: line.title, imageUrl: line.imageUrl ?? claim.primaryImageUrl, fallbackImageUrl: line.fallbackImageUrl ?? null, quantity: productLineQuantity(line), sku: line.sku, barcode: formatMarketplaceBarcode(claim.platformCode, line.barcode) ?? line.barcode, color: returnLineFieldValue(line, ['renk', 'color'], 'color') ?? null, size: returnLineFieldValue(line, ['beden', 'size'], 'size') ?? null, modelCode: line.modelCode ?? null, reason: returnLineFieldValue(line, ['sebep', 'reason'], 'reasonText') })) }))} onClose={sent => { setBulkMode(null); if (sent) setBulkIds([]) }} onDone={(notice, details) => notifyReturn((text, tone) => setNotice(text, tone, tone !== 'success' && tone !== 'info'), notice.message, notice.kind, details, undefined, { title: notice.title, record: true, operation: bulkMode === 'APPROVE' ? 'Toplu iade kabulü' : 'Toplu iade reddi', platformCode: new Set(bulkSelected.map(claim => claim.platformCode)).size === 1 ? bulkSelected[0]?.platformCode : undefined })} />}
   </section>
 }
 // The separate detail route (/returns/:id), as the proposal's detail page.

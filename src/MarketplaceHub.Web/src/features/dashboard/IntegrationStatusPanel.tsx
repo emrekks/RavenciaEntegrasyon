@@ -17,6 +17,9 @@ import './dashboard-sade.css'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 import { useLacksElevatedRole } from '../elevated-role'
 
+/** İşlem Takibi on the jobs a count of open ones stands for: of all time, the ones marked as seen left out (the count leaves them out too). */
+export const openJobsLink = (status: 'DEAD' | 'MANUAL_REVIEW') => `/jobs?statu=${status}&aralik=tum&gorulen=gizle`
+
 // Entegrasyon Durumu: one row per marketplace store with the last 7 days of each data flow, the webhook and the
 // 24-hour job counts. Genel Bakış and İşlem Takibi › API Sağlık draw the same panel from the same queries.
 
@@ -277,10 +280,10 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
       <span>Son 24 saatte <b className="rr-num">
           {loadingValue(metrics?.recentJobCount)}
         </b> iş, Açıkta kalan: <Link className="rr-mx-foot-link"
-          to="/jobs?statu=DEAD&aralik=tum"
+          to={openJobsLink('DEAD')}
           title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
           <b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link>, <Link className="rr-mx-foot-link"
-          to="/jobs?statu=MANUAL_REVIEW&aralik=tum"
+          to={openJobsLink('MANUAL_REVIEW')}
           title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
           <b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link>
         <NightlyCheckFoot read={read} />

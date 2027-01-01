@@ -34,7 +34,7 @@ import { ViewTabsWithMore, viewTabLabel } from '../../../shared/view-tabs'
 import { PendingRows, useProgressiveRows } from '../../../shared/progressive-rows'
 import { ProductPriceCell } from './ProductPriceCell'
 import { readUrlNumber, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
-import { useListRowsState, useProductListPager } from './use-product-list-pager'
+import { useLastProductPage, useListRowsState, useProductListPager } from './use-product-list-pager'
 import { useListSelection } from '../../../shared/list/useListSelection'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { ProductTransferDialog } from './ProductTransferDialog'
@@ -307,6 +307,13 @@ function revealFocusedInTable(event: FocusEvent<HTMLDivElement>) {
 // Tüm Ürünler and Satışa Açık come from the summary, which counts colour cards; Taslak and Satışa Kapalı are the list's totals: models.
 const tabUnit = (value: string) => value === '' || value === 'ACTIVE' ? 'Renk kartı sayısı' : 'Model sayısı'
 
+// The summary has no draft or archived counts; a one-item page carries the total.
+const statusCount = (value: string) => ({
+  queryKey: queryKeys.products('count', value),
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchProductPage(1, { search: '', status: value, platform: '', stock: '', sort: '' }, null, signal),
+  staleTime: 60_000
+})
+
 export function ProductsPage() {
   const lacksElevatedRole = useLacksElevatedRole()
   const [searchParams] = useSearchParams()
@@ -341,9 +348,8 @@ export function ProductsPage() {
   })
   const rowsOfOtherList = useListRowsState(query, productListKey, restart)
   const summaryQuery = useQuery({ queryKey: queryKeys.products('summary'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsSummary'>>('/products/summary', { signal }), staleTime: 30_000, refetchOnWindowFocus: true })
-  // The summary has no draft or archived counts; a one-item page carries the total.
-  const draftCountQuery = useQuery({ queryKey: queryKeys.products('count', 'DRAFT'), queryFn: ({ signal }) => fetchProductPage(1, { search: '', status: 'DRAFT', platform: '', stock: '', sort: '' }, null, signal), staleTime: 60_000 })
-  const archivedCountQuery = useQuery({ queryKey: queryKeys.products('count', 'ARCHIVED'), queryFn: ({ signal }) => fetchProductPage(1, { search: '', status: 'ARCHIVED', platform: '', stock: '', sort: '' }, null, signal), staleTime: 60_000 })
+  const draftCountQuery = useQuery(statusCount('DRAFT'))
+  const archivedCountQuery = useQuery(statusCount('ARCHIVED'))
   const connectionsQuery = useQuery(connectionQueries.list<MarketplaceConnection>())
   const updateConnections = useMemo(() => (connectionsQuery.data?.items ?? []).filter(isProductUpdateConnection), [connectionsQuery.data])
   const productSyncJobsQuery = useQuery({ queryKey: queryKeys.jobs('product-import'), queryFn: ({ signal }) => hubPoll<ProductSyncJob[]>(productSyncJobsPath, { cache: 'no-store', signal }), enabled: productImportOpen || trackedProductImportJobIds.length > 0, refetchInterval: query => productImportOpen && filterActiveProductSyncJobs(query.state.data ?? []).length ? 1500 : trackedProductImportJobIds.length ? 3000 : false, refetchIntervalInBackground: true, refetchOnWindowFocus: true, staleTime: 0 })
@@ -391,13 +397,13 @@ export function ProductsPage() {
     setTrackedProductImportJobIds(remaining)
   }, [client, productSyncJobsQuery.data, trackedProductImportJobIds])
   useEffect(() => { const timer = window.setTimeout(() => setSearchFilter(search.trim()), 250); return () => window.clearTimeout(timer) }, [search])
-  useListUrlSync({ q: searchFilter, status, platform, stock, tags, sort: productFilters.sort, size: pageSize, page: pageNumber, after: pageNumber > 1 ? pageCursor : null, details: lowStockOpen ? 'low-stock' : null }, { size: 20, page: 1 })
-  useEffect(() => {
-    if (query.data?.totalCount == null) return
-    const nextTotalPages = Math.max(1, Math.ceil(query.data.totalCount / pageSize))
-    // The last page, or page 1 when the last page's cursor was never read: without it the request answers page 1's rows.
-    if (pageNumber > nextTotalPages) setPageNumber(pager.knows(nextTotalPages) ? nextTotalPages : 1)
-  }, [pageNumber, pageSize, pager, query.data?.totalCount, setPageNumber])
+  useListUrlSync({ q: searchFilter, status, platform, stock, tags, sort: productFilters.sort, size: pageSize, page: pageNumber, after: pageNumber > 1 ? pageCursor : null, details: lowStockOpen ? 'low-stock' : null }, { size: 20, page: 1 }, params => {
+    // A link opened while the list is on screen (Eksik Ürünleri Göster, a notice) shows its own list, as on a fresh opening: nothing left of the list before.
+    const { filters, pageSize, pageNumber, pageCursors } = productListFromUrl(params)
+    setSearch(filters.search); setSearchFilter(filters.search); setStatus(filters.status); setPlatform(filters.platform); setStock(filters.stock); setTags(filters.tags ?? ''); setCatalogSortState(parseProductCatalogSort(filters.sort))
+    setPageSize(pageSize); setLowStockOpen(params.get('details') === 'low-stock'); pager.open(pageNumber, pageCursors)
+  })
+  useLastProductPage(pager, pageSize, query.data?.totalCount)
   useEffect(() => {
     if (query.isPlaceholderData || !nextPageCursor || !query.data?.hasMore) return
     const nextPage = currentPage + 1

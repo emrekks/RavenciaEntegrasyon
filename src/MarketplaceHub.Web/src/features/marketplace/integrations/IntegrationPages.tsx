@@ -437,7 +437,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
     if (!enabled && marketplace && !await supportAsks.masterOff()) return
     saveExternalWrites.mutate(enabled)
   }
-  // Owner decision B: switching the automatic price/stock writes on never sends what changed while they were off.
+  // Switching the automatic price/stock writes on sends nothing at that moment (owner decision B); the next scheduled check sends what differs.
   // One switch at a time, from the first click until the save answers (its confirmation included): a second click or
   // change event never starts a second save with the same versions. The versions are the latest the page read, taken
   // after the confirmation, so a refresh while it was open does not send a stale one.
@@ -451,7 +451,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
       } else if (enabled && groupKey === 'automatic-external-writes') {
         // Owner rule of 18 Nov 2026: the missing offers open at the panel price with the switch, sent nothing; the counts are the server's.
         const preview = await readPanelPriceOffers(client, id)
-        const accepted = await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: [automaticWritesBaselineMessage(externalWriteTo), 'Zamanlanmış Stok ve Fiyat Kontrolü ise pazaryerindekinden farklı panel fiyatını onay beklemeden gönderir.', ...panelPriceOfferNotice(preview), ...(inSupportView() ? [automaticScopeText(preview)] : [])].join(' '), confirmLabel: 'Aç ve Sonrakileri Gönder' })
+        const accepted = await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: [automaticWritesBaselineMessage(externalWriteTo), ...panelPriceOfferNotice(preview), ...(inSupportView() ? [automaticScopeText(preview)] : [])].join(' '), confirmLabel: 'Aç ve Sonrakileri Gönder' })
         if (!accepted) return
       }
       const latest = client.getQueryData<SyncPolicy[]>(queryKeys.syncPolicies(id))

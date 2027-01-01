@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiRequestError } from '../../../shared/api'
-import { useCursorPager } from '../../../shared/list/useCursorPager'
+import { useCursorPager, type CursorPager } from '../../../shared/list/useCursorPager'
 
 // The products list's pages: another filter, search, status tab, sort or page size (`listKey`) goes back to page 1 and forgets the
 // cursors (useCursorPager). `pagerKey` names this round of the list: a page address opened after its cursor ran out (an hour) starts
@@ -24,4 +24,14 @@ export function useListRowsState(query: { error: Error | null; isPlaceholderData
   const rowsKey = useRef(listKey)
   if (!isPlaceholderData) rowsKey.current = listKey
   return rowsKey.current !== listKey
+}
+
+// A page past the end (its products were deleted, or an old address) goes to the last page, or to page 1 when the last page's cursor
+// was never read: without it the request answers page 1's rows.
+export function useLastProductPage(pager: CursorPager, pageSize: number, totalCount: number | null | undefined) {
+  useEffect(() => {
+    if (totalCount == null) return
+    const last = Math.max(1, Math.ceil(totalCount / pageSize))
+    if (pager.page > last) pager.setPage(pager.knows(last) ? last : 1)
+  }, [pager, pageSize, totalCount])
 }

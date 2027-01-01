@@ -55,6 +55,17 @@ describe('the sales map against the previous period', () => {
     failing.mockRestore()
   })
 
+  it('says under both maps how many orders have no readable country', async () => {
+    const unknown = { ...group('XX', 'Bilinmiyor', 700), orders: 3 }
+    const data = { cities: [], geography: { countries: [group('TR', 'Türkiye', 5000), unknown], previousCities: [], previousCountries: [], abroadOrders: 0 } } as unknown as ReportSales
+    const { host } = render(<SalesMap data={data} />)
+    await act(async () => { await Promise.resolve() })
+    const foot = () => host.querySelector('.reports-map-foot')!.textContent
+    expect(foot()).toContain('3 siparişin ülkesi okunamadı; haritada yok.')
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Dünya'))!.click() })
+    expect(foot()).toContain('3 siparişin ülkesi okunamadı; haritada yok.')
+  })
+
   it('leaves Turkey and unknown countries out of both periods on the world view', async () => {
     const data = {
       cities: [],

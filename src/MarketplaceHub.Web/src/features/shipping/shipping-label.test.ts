@@ -51,6 +51,12 @@ describe('shipping label settings', () => {
   })
 })
 
+// C4: the designer lets a short block stand at 95% of the height; saving pulled it back to 92%.
+it.each([[94, 94], [500, 95]])('a block placed at %d of the label height (100) is kept at %d', (y, kept) => {
+  const block = { ...defaultShippingLabelSettings.layout.a4[0], position: { x: 0, y, width: 90, height: 5 } }
+  expect(normalizeShippingLabelSettings({ layout: { a4: [block], sticker: [] } }).layout.a4[0].position).toMatchObject({ y: kept })
+})
+
 describe('a turned block (L54-07)', () => {
   const block = defaultShippingLabelSettings.layout.a4[0]
   const saved = (rotation: number) => normalizeShippingLabelSettings({ layout: { a4: [{ ...block, rotation, position: { x: -20, y: 40, width: 90, height: 10 } }], sticker: [] } }).layout.a4[0]

@@ -163,6 +163,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
   const picked = areas.find(area => area.key === selected) ?? null
   const hovered = hover ? areas.find(area => area.key === hover.key) ?? null : null
   const unknownCity = scope === 'turkey' ? data.cities.find(group => !group.known) : undefined
+  const unknownCountry = data.geography.countries.find(group => !group.known)
   const platforms = [...new Set(groups.flatMap(group => group.split.map(part => part.key)))]
   const focusZone = hoverZone ?? zone
   const zones = scope === 'turkey' ? turkeyZones : [...worldZones, otherZone]
@@ -279,6 +280,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
     <footer className="reports-map-foot">
       {scope === 'turkey' && unknownCity && <span>{formatCount(unknownCity.orders)} siparişte il okunamadı; haritada yok.</span>}
       {scope === 'turkey' && data.geography.abroadOrders > 0 && <span>{formatCount(data.geography.abroadOrders)} sipariş yurt dışına gitti; Dünya İhracat sekmesinde.</span>}
+      {unknownCountry && <span>{formatCount(unknownCountry.orders)} siparişin ülkesi okunamadı; haritada yok.</span>}
       {scope === 'world' && <span>Trendyol yurt dışı vitrin siparişleri, adresi İstanbul'daki ihracat deposu olsa da gittiği ülkede gösterilir.</span>}
       <span className="reports-map-credit">Harita: {scope === 'turkey' ? 'svg-turkiye-haritasi (MIT)' : 'svg-maps (CC BY 4.0)'}</span>
     </footer>

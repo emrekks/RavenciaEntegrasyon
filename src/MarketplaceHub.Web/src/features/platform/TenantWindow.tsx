@@ -27,7 +27,7 @@ type Step = { kind: 'enter' } | { kind: 'rename' } | { kind: 'close' } | { kind:
 const stepCopy: Record<Step['kind'], { title: string; confirm: string; danger?: boolean; warning: ReactNode }> = {
   enter: {
     title: 'Paneline Gir', confirm: 'Paneline Gir',
-    warning: <><b>Firmanın her sayfasını görürsünüz, müşterileri ve faturaları da; hiçbir şeyi değiştiremezsiniz.</b> En çok 1 saat sürer, 15 dakika işlem yapılmazsa kendiliğinden biter.</>
+    warning: <><b>Firmanın her sayfasını görürsünüz, müşterileri ve faturaları da; yalnız panel ayarlarını değiştirebilirsiniz, mağaza işleri salt okunurdur.</b> En çok 1 saat sürer, 15 dakika işlem yapılmazsa kendiliğinden biter.</>
   },
   rename: {
     title: 'Adını Değiştir', confirm: 'Adı Kaydet',

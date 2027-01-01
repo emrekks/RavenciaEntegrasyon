@@ -15,9 +15,23 @@ const shippingRotateDirections: ShippingRotateDirection[] = ['nw', 'ne', 'se', '
 const shippingResizeDirectionLabels: Record<ShippingResizeDirection, string> = { n: 'üst kenar', e: 'sağ kenar', s: 'alt kenar', w: 'sol kenar' }
 const shippingRotateDirectionLabels: Record<ShippingRotateDirection, string> = { nw: 'sol üst köşe', ne: 'sağ üst köşe', se: 'sağ alt köşe', sw: 'sol alt köşe' }
 
-const shippingBlockLabels: Record<ShippingLabelBlockKind, string> = { trackingBarcode: 'Takip Barkodu', address: 'Teslimat Adresi', orderInfo: 'Paket / Sipariş Bilgileri', packageBarcode: 'Paket Barkodu', sender: 'Gönderici ve Kargo Bilgileri', custom: 'Özel İçerik Bloğu' }
+const shippingBlockLabels = Object.fromEntries(shippingLabelBlockCatalog.map(item => [item.kind, item.label])) as Record<ShippingLabelBlockKind, string>
+const isBarcodeBlock = (kind: ShippingLabelBlockKind) => kind === 'trackingBarcode' || kind === 'packageBarcode'
+// A barcode is drawn only when the block's kind and its number agree: another number makes it that number's block, its own title and
+// other fields kept.
+function barcodeOf(block: ShippingLabelBlock, field: ShippingLabelField) {
+  const kind: ShippingLabelBlockKind = field === 'packageNumber' ? 'packageBarcode' : 'trackingBarcode'
+  const fields = [field, ...block.fields.filter(item => item !== 'trackingNumber' && item !== 'packageNumber')]
+  return { kind, title: block.title === shippingBlockLabels[block.kind] ? shippingBlockLabels[kind] : block.title, fields }
+}
 const shippingAlignOptions = [['left', 'Sol'], ['center', 'Orta'], ['right', 'Sağ']] as const
 const shippingCaptionStyleOptions: Array<[ShippingLabelCaptionStyle, string]> = [['above', 'Başlık Üstte'], ['beside', 'Başlık Yanında'], ['none', 'Başlıksız']]
+
+// A property's choices side by side, the one in force raised: [value, text, tooltip].
+function Segment<T extends string | number | boolean>({ label, options, value, onPick }: { label: string; options: ReadonlyArray<readonly [T, string, string?]>; value: T; onPick: (value: T) => void }) {
+  return <div className={options.length === 2 ? 'ss-seg3 is-two' : 'ss-seg3'} role="group" aria-label={label}>{options.map(([option, text, title]) =>
+    <button type="button" key={text} aria-pressed={option === value} className={option === value ? 'is-on' : undefined} title={title} onClick={() => onPick(option)}>{text}</button>)}</div>
+}
 
 export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, saving, loadFailed, loading, format, setFormat, onChange, onSave, saveDenied = false, conflict = false, onAcceptServer, onOverwrite }: { section: ShippingSection | null; settings: ShippingLabelSettings; saved: ShippingLabelSettings | null; dirty: boolean; saving: boolean; loadFailed: boolean; loading: boolean; format: 'a4' | 'sticker'; setFormat: (format: 'a4' | 'sticker') => void; onChange: (value: ShippingLabelSettings) => void; onSave: () => void; saveDenied?: boolean; conflict?: boolean; onAcceptServer?: () => void; onOverwrite?: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(settings.layout[format][0]?.id ?? null)
@@ -256,9 +270,9 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
       kind,
       title: kind === 'custom' ? customTitle.trim() || 'Özel içerik' : catalog.label,
       fields: [...catalog.fields],
-      align: kind === 'trackingBarcode' || kind === 'packageBarcode' ? 'center' : 'left',
+      align: isBarcodeBlock(kind) ? 'center' : 'left',
       text: kind === 'custom' ? customText : '',
-      position: { x: Math.min(92, Math.max(0, x ?? fallbackPosition.x)), y: Math.min(92, Math.max(0, y ?? fallbackPosition.y + matchingBlockCount * (fallbackPosition.height + 2))), width: kind === 'trackingBarcode' || kind === 'packageBarcode' ? 84 : 80, height: kind === 'address' ? 25 : kind === 'custom' ? 14 : 13 }
+      position: { x: Math.min(92, Math.max(0, x ?? fallbackPosition.x)), y: Math.min(92, Math.max(0, y ?? fallbackPosition.y + matchingBlockCount * (fallbackPosition.height + 2))), width: isBarcodeBlock(kind) ? 84 : 80, height: kind === 'address' ? 25 : kind === 'custom' ? 14 : 13 }
     }
     onChange({ ...settings, layout: { ...settings.layout, [format]: [...layout, block] } })
     setSelectedId(block.id)
@@ -286,7 +300,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
       return
     }
     const kind = value.replace('catalog:', '') as ShippingLabelBlockKind
-    const repeatableBarcode = kind === 'trackingBarcode' || kind === 'packageBarcode'
+    const repeatableBarcode = isBarcodeBlock(kind)
     const existing = layout.find(block => block.kind === kind)
     if (existing && kind !== 'custom' && !repeatableBarcode) {
       const position = positionFor(existing, layout.indexOf(existing))
@@ -297,7 +311,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
     addBlock(kind, snapPosition(pointX - 40, 100 - 80), snapPosition(pointY - 7, 100 - 14))
   }
   function blockTitle(block: ShippingLabelBlock) { return block.kind === 'custom' ? block.title : shippingBlockLabels[block.kind] }
-  const alignSegment = (block: ShippingLabelBlock) => <div className="ss-seg3" role="group" aria-label="Hizalama">{shippingAlignOptions.map(([value, label]) => <button type="button" key={value} aria-pressed={block.align === value} className={block.align === value ? 'is-on' : undefined} onClick={() => updateBlock(block.id, { align: value })}>{label}</button>)}</div>
+  const alignSegment = (block: ShippingLabelBlock) => <Segment label="Hizalama" options={shippingAlignOptions} value={block.align} onPick={align => updateBlock(block.id, { align })} />
   // A role the server refuses the save, or settings that could not be read (L54-04), have no save bar; the section says why.
   const bar = saveDenied || loadFailed ? null : <SettingsBar title="Etiket Düzenini Yayınla" dirty={dirty} hint="Gönderici bilgileri ve kâğıt yerleşimi tüm yazdırma akışlarında kullanılır." copy={conflict ? 'Ayar başka bir oturumda değişti, taslağınız korunuyor' : dirty ? 'Kaydedilmemiş değişiklikler var' : undefined}>{conflict
     // Newer settings were saved elsewhere while this design held edits: the draft stays until one of these is chosen.
@@ -344,7 +358,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
         <div className="ss-dz-work">
           <aside className="ss-dz-lib">
             <div className="ss-dz-head"><b>İçerik Kütüphanesi<TitleHint label="İçerik Kütüphanesi">Sürükleyip kâğıda bırakın veya tıklayıp ekleyin.</TitleHint></b></div>
-            <div className="ss-lib-list">{shippingLabelBlockCatalog.map(item => { const repeatableBarcode = item.kind === 'trackingBarcode' || item.kind === 'packageBarcode'; return <button type="button" key={item.kind} className="ss-lib-it" title="Birden fazla eklenebilir" draggable onDragStart={event => dragStart(event, `catalog:${item.kind}`)} onClick={() => addBlock(item.kind)}><span className="ss-tile is-sm"><SettingsIcon name={repeatableBarcode ? 'barcode' : item.kind === 'custom' ? 'sparkle' : 'layout'} /></span><span><b>{shippingBlockLabels[item.kind]}</b><small>{item.description}</small></span><SettingsIcon name="plus" /></button> })}</div>
+            <div className="ss-lib-list">{shippingLabelBlockCatalog.map(item => <button type="button" key={item.kind} className="ss-lib-it" title="Birden fazla eklenebilir" draggable onDragStart={event => dragStart(event, `catalog:${item.kind}`)} onClick={() => addBlock(item.kind)}><span className="ss-tile is-sm"><SettingsIcon name={isBarcodeBlock(item.kind) ? 'barcode' : item.kind === 'custom' ? 'sparkle' : 'layout'} /></span><span><b>{shippingBlockLabels[item.kind]}</b><small>{item.description}</small></span><SettingsIcon name="plus" /></button>)}</div>
             <div className="ss-lib-custom"><label className="ss-fld"><small>Özel Blok Başlığı</small><input {...notPersonalField} className="ss-in" value={customTitle} onChange={event => setCustomTitle(event.target.value)} placeholder="Örn. mağaza notu" /></label><label className="ss-fld"><small>Özel Blok İçeriği</small><textarea className="ss-in" value={customText} onChange={event => setCustomText(event.target.value)} rows={3} placeholder="Bu blokta görünecek metin" /></label></div>
           </aside>
           <div className="ss-dz-stage">
@@ -361,26 +375,26 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
               {designerTab === 'general' && <>
                 <label className="ss-fld"><small>Blok Türü</small><PanelSelect ariaLabel="Blok Türü" value={activeBlock.kind} onChange={next => { const kind = next as ShippingLabelBlockKind; const catalog = shippingLabelBlockCatalog.find(item => item.kind === kind); if (catalog) updateBlock(activeBlock.id, { kind, title: kind === 'custom' ? activeBlock.title : catalog.label, fields: [...catalog.fields], text: kind === 'custom' ? activeBlock.text : '' }) }} options={shippingLabelBlockCatalog.map(item => ({ value: item.kind, label: shippingBlockLabels[item.kind] }))} /></label>
                 <div className="ss-fld"><small>Hizalama</small>{alignSegment(activeBlock)}</div>
-                {activeBlock.fields.length > 0 && activeBlock.kind !== 'trackingBarcode' && activeBlock.kind !== 'packageBarcode' && <>
+                {activeBlock.fields.length > 0 && !isBarcodeBlock(activeBlock.kind) && <>
                   <label className="ss-fld"><small>Alan Başlığı</small><PanelSelect ariaLabel="Alan Başlığı" value={shippingLabelCaptionStyle(activeBlock)} onChange={next => { const style = next as ShippingLabelCaptionStyle; updateBlock(activeBlock.id, { inline: undefined, captionStyle: style === 'above' ? undefined : style }) }} options={shippingCaptionStyleOptions.map(([value, label]) => ({ value, label }))} /></label>
-                  <div className="ss-fld"><small>Satırdaki Alan Sayısı</small><div className="ss-seg3" role="group" aria-label="Satırdaki alan sayısı">{([1, 2, 3] as const).map(count => <button type="button" key={count} aria-pressed={shippingLabelFieldsPerRow(activeBlock) === count} className={shippingLabelFieldsPerRow(activeBlock) === count ? 'is-on' : undefined} title={count === 1 ? 'Her alan kendi satırında' : `${count} alan yan yana, aynı satırda`} onClick={() => updateBlock(activeBlock.id, { fieldsPerRow: count === 1 ? undefined : count })}>{count}</button>)}</div></div>
+                  <div className="ss-fld"><small>Satırdaki Alan Sayısı</small><Segment label="Satırdaki alan sayısı" options={[[1, '1', 'Her alan kendi satırında'], [2, '2', '2 alan yan yana, aynı satırda'], [3, '3', '3 alan yan yana, aynı satırda']]} value={shippingLabelFieldsPerRow(activeBlock)} onPick={count => updateBlock(activeBlock.id, { fieldsPerRow: count === 1 ? undefined : count })} /></div>
                 </>}
-                <div className="ss-fld"><small>Çerçeve</small><div className="ss-seg3 is-two" role="group" aria-label="Çerçeve">{([[false, 'Yok'], [true, 'Var']] as const).map(([boxed, label]) => <button type="button" key={label} aria-pressed={Boolean(activeBlock.boxed) === boxed} className={Boolean(activeBlock.boxed) === boxed ? 'is-on' : undefined} onClick={() => updateBlock(activeBlock.id, { boxed: boxed || undefined })}>{label}</button>)}</div></div>
+                <div className="ss-fld"><small>Çerçeve</small><Segment label="Çerçeve" options={[[false, 'Yok'], [true, 'Var']]} value={Boolean(activeBlock.boxed)} onPick={boxed => updateBlock(activeBlock.id, { boxed: boxed || undefined })} /></div>
                 <label className="ss-fld"><small>Alana Ekle</small><PanelSelect ariaLabel="Alana Ekle" value="" onChange={next => { if (next) toggleField(activeBlock, next as ShippingLabelField) }} placeholder="Bir Alan Seçin" options={shippingLabelFields.filter(item => !activeBlock.fields.includes(item.id)).map(item => ({ value: item.id, label: item.label }))} /></label>
                 <div className="ss-fchips">{activeBlock.fields.length ? activeBlock.fields.map(field => <button type="button" key={field} className="ss-fchip" title="Alanı çıkar" onClick={() => toggleField(activeBlock, field)}>{shippingLabelFields.find(item => item.id === field)?.label}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>) : <span className="ss-faint">Alan eklenmedi</span>}</div>
               </>}
               {designerTab === 'text' && <>
                 <div className="ss-fld"><small>Yazı Hizası</small>{alignSegment(activeBlock)}</div>
-                <div className="ss-fld"><small>Yazı Boyutu</small><div className="ss-seg3" role="group" aria-label="Yazı boyutu">{shippingLabelTextSizes.map(size => <button type="button" key={size.px} aria-pressed={shippingLabelTextSize(activeBlock.fontSize) === size.px} className={shippingLabelTextSize(activeBlock.fontSize) === size.px ? 'is-on' : undefined} onClick={() => updateBlock(activeBlock.id, { fontSize: size.px })}>{size.label}</button>)}</div></div>
-                <div className="ss-fld"><small>Büyük Harf</small><div className="ss-seg3 is-two" role="group" aria-label="Büyük harf">{([[false, 'Kapalı'], [true, 'Açık']] as const).map(([uppercase, label]) => <button type="button" key={label} aria-pressed={Boolean(activeBlock.uppercase) === uppercase} className={Boolean(activeBlock.uppercase) === uppercase ? 'is-on' : undefined} onClick={() => updateBlock(activeBlock.id, { uppercase: uppercase || undefined })}>{label}</button>)}</div></div>
-                <div className="ss-fld"><small>Yazıyı Kutuya Sığdır</small><div className="ss-seg3 is-two" role="group" aria-label="Yazıyı kutuya sığdır">{([[false, 'Kapalı'], [true, 'Açık']] as const).map(([fit, label]) => <button type="button" key={label} aria-pressed={shippingLabelFitsText(activeBlock) === fit} className={shippingLabelFitsText(activeBlock) === fit ? 'is-on' : undefined} title={fit ? 'Yazı, bloğu dolduracak kadar büyür ya da sığacak kadar küçülür' : 'Yazı seçilen boyutta kalır'} onClick={() => updateBlock(activeBlock.id, { fitText: fit })}>{label}</button>)}</div></div>
+                <div className="ss-fld"><small>Yazı Boyutu</small><Segment label="Yazı boyutu" options={shippingLabelTextSizes.map(size => [size.px, size.label])} value={shippingLabelTextSize(activeBlock.fontSize)} onPick={fontSize => updateBlock(activeBlock.id, { fontSize })} /></div>
+                <div className="ss-fld"><small>Büyük Harf</small><Segment label="Büyük harf" options={[[false, 'Kapalı'], [true, 'Açık']]} value={Boolean(activeBlock.uppercase)} onPick={uppercase => updateBlock(activeBlock.id, { uppercase: uppercase || undefined })} /></div>
+                <div className="ss-fld"><small>Yazıyı Kutuya Sığdır</small><Segment label="Yazıyı kutuya sığdır" options={[[false, 'Kapalı', 'Yazı seçilen boyutta kalır'], [true, 'Açık', 'Yazı, bloğu dolduracak kadar büyür ya da sığacak kadar küçülür']]} value={shippingLabelFitsText(activeBlock)} onPick={fitText => updateBlock(activeBlock.id, { fitText })} /></div>
                 {activeBlock.kind === 'custom' && <label className="ss-fld"><small>Metin</small><textarea className="ss-in" value={activeBlock.text} maxLength={500} rows={5} onChange={event => updateBlock(activeBlock.id, { text: event.target.value })} /></label>}
               </>}
-              {designerTab === 'barcode' && <>
-                <div className="ss-fld"><b className="ss-ibody-title">{activeBlock.kind === 'packageBarcode' ? 'Paket Barkodu' : activeBlock.kind === 'trackingBarcode' ? 'Takip Barkodu' : 'Barkod Ayarı'}</b></div>
-                <label className="ss-fld"><small>Alan</small><PanelSelect ariaLabel="Alan" value={activeBlock.fields[0] ?? ''} onChange={next => { if (next) updateBlock(activeBlock.id, { fields: [next as ShippingLabelField] }) }} placeholder="Alan Seçin" options={shippingLabelFields.filter(field => field.id === 'trackingNumber' || field.id === 'packageNumber').map(field => ({ value: field.id, label: field.label }))} /></label>
-                {(activeBlock.kind === 'trackingBarcode' || activeBlock.kind === 'packageBarcode') && <div className="ss-fld"><small>Barkod Numarası</small><div className="ss-seg3 is-two" role="group" aria-label="Barkod numarası">{([[true, 'Göster'], [false, 'Gizle']] as const).map(([show, label]) => <button type="button" key={label} aria-pressed={shippingLabelShowsBarcodeText(activeBlock) === show} className={shippingLabelShowsBarcodeText(activeBlock) === show ? 'is-on' : undefined} onClick={() => updateBlock(activeBlock.id, { barcodeText: show })}>{label}</button>)}</div></div>}
-              </>}
+              {designerTab === 'barcode' && (isBarcodeBlock(activeBlock.kind) ? <>
+                <div className="ss-fld"><b className="ss-ibody-title">{shippingBlockLabels[activeBlock.kind]}</b></div>
+                <label className="ss-fld"><small>Alan</small><PanelSelect ariaLabel="Alan" value={activeBlock.fields[0] ?? ''} onChange={next => { if (next) updateBlock(activeBlock.id, barcodeOf(activeBlock, next as ShippingLabelField)) }} placeholder="Alan Seçin" options={shippingLabelFields.filter(field => field.id === 'trackingNumber' || field.id === 'packageNumber').map(field => ({ value: field.id, label: field.label }))} /></label>
+                <div className="ss-fld"><small>Barkod Numarası</small><Segment label="Barkod numarası" options={[[true, 'Göster'], [false, 'Gizle']]} value={shippingLabelShowsBarcodeText(activeBlock)} onPick={barcodeText => updateBlock(activeBlock.id, { barcodeText })} /></div>
+              </> : <div className="ss-empty">Bu blokta barkod yok.</div>)}
               <div className="ss-rng" aria-label="Blok döndürme"><div className="ss-rng-hd"><span>Döndürme</span><output>{activeBlock.rotation ?? 0}°</output></div><div className="ss-rot"><button type="button" className="ss-btn" aria-label="Sola 90 derece döndür" title="Sola 90 derece döndür" onClick={() => rotateActiveBlock(-90)}>−90°</button><button type="button" className="ss-btn" aria-label="Sağa 90 derece döndür" title="Sağa 90 derece döndür" onClick={() => rotateActiveBlock(90)}>+90°</button><button type="button" className="ss-btn" aria-label="Döndürmeyi sıfırla" title="Döndürmeyi sıfırla" onClick={() => updateBlock(activeBlock.id, { rotation: 0 })} disabled={!activeBlock.rotation}>0°</button></div></div>
               <button type="button" className="ss-btn is-danger is-quiet ss-blk-del" onClick={() => removeBlock(activeBlock.id)}><SettingsIcon name="trash" />Bloğu Kaldır</button>
             </div>}

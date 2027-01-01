@@ -300,7 +300,7 @@
     "legacy": true
   },
   "src/features/marketplace/orders-sade.css": {
-    "important": 12,
+    "important": 11,
     "rootBumps": 0,
     "classRepeats": 28,
     "legacy": true
@@ -434,7 +434,7 @@
   "src/features/operations/queue-quota.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 1,
+    "classRepeats": 0,
     "legacy": true
   },
   "src/features/questions/questions-design-system.css": {
@@ -596,9 +596,9 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1104,
-    "declarations": 8002,
-    "selectors": 2865
+    "unlayered": 1101,
+    "declarations": 7985,
+    "selectors": 2857
   },
   "src/styles/info-hover.css": {
     "important": 0,
@@ -665,9 +665,9 @@
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 2,
-    "unlayered": 143,
-    "declarations": 446,
-    "selectors": 170
+    "unlayered": 141,
+    "declarations": 444,
+    "selectors": 168
   },
   "src/styles/segments.css": {
     "important": 36,
