@@ -483,7 +483,8 @@ _Son doğrulama: 9 Aralık 2026._
 - Pazaryeri kota gerekçeleri politikada yazılı (ör. Trendyol sipariş servisleri dakikada 30; ön plan payı 12, arka plan 18)
   (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Pazaryeri limitleri: `/marketplace-docs`.
 - Panel: İşlem Takibi › **API Sağlık** tablosu (Anahtar / Yetki, Geride Kalma, Hata Oranı (24 sa), Hız Sınırı (429), Kuyruk
-  Yaşı, Webhook) (`ApiHealthSignalsPanel.tsx` › `COLUMNS`).
+  Yaşı, Webhook) (`ApiHealthSignalsPanel.tsx` › `COLUMNS`). Anahtar hücresi her pazaryerinin kendi ret kodunu tanır (`ApiHealthSignals.cs` › `IsAuthRefusal`).
+  Geride Kalma yalnız açık mağazaları sayar; açık iadesi olmayan mağazanın iadeleri yarım saatte bir okunduğu için ona göre değerlendirilir (`ApiHealthSignalsService.cs`).
 
 ## 6.7 Tekrarı önleyen yapılar
 _Son doğrulama: 9 Aralık 2026._
@@ -694,7 +695,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Pazaryeri Karşılaştırması**'nın Farklı Alanlar sütunu fiyat, adet, KDV ve desiyi sayı biçiminde, barkod, stok kodu ve adı yazıldığı gibi
   gösterir (`marketplace-comparison.ts` › `cellText`). Durdur isteği hata alırsa düğme yeniden açılır ve yeni bir istek gönderir.
 - **Kuyruk ve Kota** (Admin Paneli › Sunucu, yalnız kurulumun yöneticisi; 7.5; salt okunur, 30 sn'de bir yenilenir): bütün firmaların işlerini birlikte sayar; worker şeritlerinin doluluğu (çalışan iş / yuva,
-  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre (pencere her okumada şu andan geriye sayılır), her mağazanın pazaryeri kotasının son saatteki kullanımı
+  yuvayı bekleyen; kendi firmasının iş sınırını bekleyen iş yuva beklemez, sayılmaz), yeni siparişin panele düşme süresi (bildirimsizde hedef 3 dakika; paketi siparişi daha seyrek okutan mağazada
+  aradaki fark eklenir; `OrderLatencyAsync`), seçilen pencerenin işleri duruma ve iş tipine göre (pencere her okumada şu andan geriye sayılır), her mağazanın pazaryeri kotasının son saatteki kullanımı
   Kota ve hata satırları firmanın adını taşır; başka bir firmanın hata veren işi açılamaz, yalnız
   bilinen nedeni yazar (`QueueQuotaView.tsx` › `QueueQuotaView`; uçlar `/api/v1/platform/queue/{lanes,types,types/failures,states,quota,order-latency}`:
   `PlatformQueueEndpoints.cs`). Yazılıp testi geçmemiş bir satıcı numarasının istekleri gösterilmez: numara herkese açıktır, başkasının olabilir.

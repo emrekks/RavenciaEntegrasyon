@@ -228,6 +228,14 @@ public sealed class TenantJobSharePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "dispatcher" }).Build();
             var lanes = await new QueueHealthService(request, Options.Create(new TrendyolOptions()), clock, configuration).LanesAsync(null, TimeSpan.FromHours(1), CancellationToken.None);
             Assert.Contains(lanes, lane => lane.Running > 0);
+
+            // Another read of the workspace at its limit waits for the one that runs, not for a slot: the page counts no slot waiter.
+            static int Waiting(IEnumerable<LaneMetricView> rows) => rows.Sum(lane => lane.Queued);
+            var before = Waiting(lanes);
+            await AddAsync(one);
+            Assert.Equal(before, Waiting(await new QueueHealthService(request, Options.Create(new TrendyolOptions()), clock, configuration).LanesAsync(null, TimeSpan.FromHours(1), CancellationToken.None)));
+            await AddAsync(host);
+            Assert.Equal(before + 1, Waiting(await new QueueHealthService(request, Options.Create(new TrendyolOptions()), clock, configuration).LanesAsync(null, TimeSpan.FromHours(1), CancellationToken.None)));
         }
         finally { await CleanupAsync(host, one); }
     }

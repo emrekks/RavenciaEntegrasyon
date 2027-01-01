@@ -542,7 +542,7 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 
 | Aşama | Ekranda | Ne bekler |
 |---|---|---|
-| `ORDERS` | İlk okuma bitince başlar | Mağazanın ilk sipariş okuması başarıyla bitsin (`ActivationBootstrap.cs` › `OrdersReadAsync`) |
+| `ORDERS` | İlk okuma bitince başlar | Mağazanın ilk sipariş okuması başarıyla bitsin (`ActivationBootstrap.cs` › `OrdersReadAsync`); Tam Sıfırlama'dan sonra Verileri Çek'in sipariş okuması sayılır |
 | `PRODUCTS` | İlk okuma bitince başlar | Sahibi Ürünler › **Platformdan Ürün Aktar** ile ürün listesini çeksin, çekim başarıyla bitsin ve en az bir ürün eşleşsin. Tek ürünü koduyla ya da yalnız seçenekleri çekmek sayılmaz. Panelde ürün varsa Ürün Eşleme kendiliğinden başlar (aşağıda) |
 | `SCHEDULED` | Saat 15:40 başlar ya da Onayınızı bekliyor | 1 saat (`ConnectionOpeningContracts.cs` › `FirstSendPolicy`); fiyatı çok uzağa giden ürün varsa ya da mağazanın çoğu tükenecekse sahibinin başlatmasını. Zil sayıları yazar; **Pazaryerine Yazma** sekmesindeki **İlk Fiyat ve Stok Gönderimi** kartı değişecek ürünleri eski ve yeni fiyat, stok ile listeler |
 | `STARTING` | Açık | İki satır açılır ve ilk gönderim olan Stok ve Fiyat Kontrolü kuyruğa girer |

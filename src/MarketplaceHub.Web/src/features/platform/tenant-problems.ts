@@ -92,6 +92,9 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
     case 'ORDERS_STALLED': return { title: 'Sipariş Okuması Durdu', why: `${store} siparişleri okunamıyor. Yeni siparişler panele düşmüyor.`, todo: 'Panel okumayı kendiliğinden yeniden dener. Sürerse pazaryerinin düzelmesi beklenir.' }
     case 'READ_STOPPED': {
       const [title, what] = areas[problem.area ?? ''] ?? ['Okuma Durdu', 'Bilgiler']
+      // Ürün Çek is started by hand: no later read takes its place.
+      if (problem.code === 'TENANT_QUOTA_REACHED') return { title: 'Ürünler Pakete Sığmadı', why: `${store} ürünleri firmanın ürün sınırına sığmadığı için hiçbiri aktarılmadı.`, todo: `${biggerPackage} Sonra firma Ürün Çek’i yeniden başlatır.` }
+      if (problem.area === 'PRODUCTS') return { title, why: `${what} ${store} mağazasından okunamadı.${why}`, todo: 'Firma Ürün Çek’i yeniden başlatır. Okuma geçince bu satır kalkar.' }
       return { title, why: `${what} ${store} mağazasından okunamadı.${why}`, todo: 'Panel sonraki okumada yeniden dener. Okuma geçince bu satır kalkar.' }
     }
     case 'SENDS_HELD': return { title: 'Gönderimler Bekliyor', why: 'Firma yeniden açıldı ama siparişleri hâlâ okunamadı. O zamana kadar stok, fiyat ve ürün gönderilmez.', todo: 'Mağazaların bağlantısı ve sipariş okuması kontrol edilir.' }

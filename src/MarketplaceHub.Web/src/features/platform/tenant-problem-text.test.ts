@@ -36,6 +36,12 @@ it('names the read that stopped and the sort of its failure, and keeps an unknow
   expect(problemText(problem('NEW_KIND', 'ADMIN', { count: 3 }), [], now).title).toBe('NEW_KIND')
 })
 
+it('asks for Ürün Çek again, which no later read replaces', () => {
+  const products = (code: string) => problemText(problem('READ_STOPPED', 'ADMIN', { connectionId: 'c1', platformCode: 'N11', area: 'PRODUCTS', code }), [], now)
+  expect(products('TENANT_QUOTA_REACHED')).toEqual({ title: 'Ürünler Pakete Sığmadı', why: 'N11 ürünleri firmanın ürün sınırına sığmadığı için hiçbiri aktarılmadı.', todo: 'Paketini değiştir ya da sınırını artır. Sonra firma Ürün Çek’i yeniden başlatır.' })
+  expect(products('NO_ANSWER').todo).toBe('Firma Ürün Çek’i yeniden başlatır. Okuma geçince bu satır kalkar.')
+})
+
 it('speaks of the invoice provider as an account, not as a store', () => {
   const lines = ['KEY_REJECTED', 'STORE_UNTESTED', 'STORE_TEST_FAILED', 'ACCESS_MISSING', 'STORE_ELSEWHERE'].map(kind => problemText(problem(kind, 'ADMIN', { connectionId: 'e1', platformCode: 'TRENDYOL_EFATURAM' }), [], now))
   expect(lines.map(line => line.title)).toEqual(['E-Faturam Girişi Reddedildi', 'E-Faturam Test Edilmedi', 'E-Faturam Testi Geçmedi', 'E-Faturam Yetkisi Eksik', 'E-Faturam Hesabı Başka Firmada Kayıtlı'])

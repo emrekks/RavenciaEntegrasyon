@@ -360,6 +360,12 @@ public sealed class PostgreSqlReportsTests(PostgreSqlTenantIsolationFixture fixt
                 Assert.Equal((6m, 240m, 2m, 3m), (stockSummary.Units, stockSummary.Capital, stockSummary.SoldUnits, stockSummary.CoverDays!.Value));
                 Assert.Equal("Koltuk Kılıfı", Assert.Single(stock.Value.Categories).Label);
                 Assert.Equal(stockSummary.Units, stockSummary.PricedUnits + stockSummary.MissingPriceUnits);
+
+                // A panel price kept without VAT is worth what the customer pays: 6 × 100 and its 20 %.
+                await db.Products.Where(x => x.Id == product.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DefaultSalePrice, 100m));
+                await db.Database.ExecuteSqlAsync($"UPDATE catalog.product_models SET \"VatRate\" = 20, \"VatInclusion\" = 'EXCLUDED' WHERE \"TenantId\" = {tenant.Id}");
+                var net = (await new ReportsService(db, new FixedClock(Now)).StockAsync(tenant.Id, new ReportStockQuery(Day, Day, null, false), CancellationToken.None)).Value!.Summary;
+                Assert.Equal((720m, 6m), (net.Value, net.PricedUnits));
             }
 
             // Every breakdown adds up to the totals; the unknown bucket comes last.

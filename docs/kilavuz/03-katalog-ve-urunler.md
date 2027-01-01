@@ -138,7 +138,7 @@ Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç): yeni kart, satış
 durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV'si boş bir kart Ürün Düzenle'de **boş ve
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
-fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur (fiyat çekimi, Excel'den gelen ve Toplu Düzenleme'de yazılan panel fiyatı onu modelinkine çevirir); Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+fiyatı yazılmaz ve nedeni yazar; panel fiyatını izleyen mağazaya fiyat modelin KDV Dahil mi değeriyle gider, mağazanın kendi fiyatı kendi değerini korur (fiyat çekimi, Excel'den gelen ve Toplu Düzenleme'de yazılan panel fiyatı onu modelinkine çevirir); Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, model kodunun 40 karakter sınırı yalnız Trendyol'a yayınlarken, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
@@ -353,7 +353,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur.
   O ilanın Sorunlar'daki açık "panelde eşleşmedi" uyarısı da kapanır; kendin kopardığında açık kalır. Hata, kota, okunamayan satır ve net olmayan yanıt koparmaz; gece ve
   saatlik turlar hiçbir bağı koparmaz. Hepsiburada'da koparmadan önce ilan stok koduyla da sorulur: yeni bir hbSku altında açıldıysa bağ o koda taşınır,
-  tek bir ilan seçilemiyorsa yanıt net sayılmaz (`ListingVerificationPolicy.cs` › `StockCodeLookup`). Denemenin kopardığı bağ kendi nedeniyle saklanır
+  tek bir ilan seçilemiyorsa yanıt net sayılmaz (`ListingVerificationPolicy.cs` › `StockCodeLookup`). Reddedilen gönderimin ve gece taramasının
+  kendi sorgusu da Hepsiburada'da böyle sorar: yeniden açılan ilana bağ kendiliğinden taşınır ve fiyatı, stoğu yeniden gider; bulunamazsa bağ yalnız "Bulunamadı" olur, koparılmaz. Denemenin kopardığı bağ kendi nedeniyle saklanır
   (`CatalogModels.cs` › `UnlinkedByLookupReasonPrefix`): Eşleştirmeyi Dene onu yeniden sorar, gece taraması kodu görürse kendiliğinden yeniden bağlar ve
   menü "Pazaryerinde bulunamadı, bağlantı koparıldı" yazar. Bağlantıyı Kopar ile kendin kopardığın bağa ikisi de dokunmaz. Sonuç kaçının bulunduğunu, kaçının koparıldığını yazar, bildirimde Geri Al durur;
   arama yarıda kalırsa bildirim o ana kadar koparılmış olabileceğini yazar ve Geri Al'ı yine verir.
