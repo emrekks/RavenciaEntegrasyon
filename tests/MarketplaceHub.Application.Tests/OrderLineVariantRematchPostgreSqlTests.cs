@@ -507,7 +507,11 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
             seed.InventoryItems.AddRange(NewInventory(tenant, small, 10m), NewInventory(tenant, medium, 10m));
             seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
             {
-                Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, VariantId = medium.Id, ExternalId = tiedId,
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = store.Id,
+                VariantId = medium.Id,
+                ExternalId = tiedId,
                 HealthStatus = MarketplaceVariantLinkHealth.Unverified
             });
             seed.Orders.Add(order);
