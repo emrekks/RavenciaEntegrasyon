@@ -10,7 +10,7 @@ import './problems-elsewhere.css'
 
 /**
  * What waits for the owner on another screen: refused prices and stocks, invoices. These are no problem records, so no counter holds
- * them; without these lines the problems page would look empty while Admin Paneli counts them.
+ * them; without these lines the problems page would look empty while they wait.
  */
 export default function ProblemsElsewhere() {
   const { data } = useQuery({

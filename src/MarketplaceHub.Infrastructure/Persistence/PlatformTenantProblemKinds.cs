@@ -1,10 +1,13 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// What may be wrong in a workspace, as the Admin Paneli's window lists it (PlatformTenantProblems). A kind, who solves it, the store, since when and how
-// many: the window writes the sentence. Never a failure's text, a product, an order, a customer or an invoice.
+// What may be wrong in a workspace, as the Admin Paneli's window lists it (PlatformTenantProblems): only what is the administrator's or the panel's own to
+// look at. The shop's work (a refused price, a stock that differs, a product without a match, an invoice) is in the workspace's own panel alone (owner,
+// 1 Jan 2027; ShopWork, OperationalProblems). A kind, who solves it, the store, since when and how many: the window writes the sentence. Never a failure's
+// text, a product, an order, a customer or an invoice.
 public static class PlatformProblemKinds
 {
     // A connection: the marketplace refuses its key, does not give an access the panel needs, was never tested, failed its test, or holds the same
@@ -22,23 +25,13 @@ public static class PlatformProblemKinds
     public const string OwnerLocked = "OWNER_LOCKED";
     public const string OwnerMissing = "OWNER_MISSING";
     public const string PackageFull = "PACKAGE_FULL";
-    // The marketplace refused what was sent; both price and stock of the same sizes are one line.
-    public const string PriceRejected = "PRICE_REJECTED";
-    public const string StockRejected = "STOCK_REJECTED";
-    public const string PriceStockRejected = "PRICE_STOCK_REJECTED";
-    // Price and stock sends that ended without an answer for their sizes.
-    public const string SendsFailed = "SENDS_FAILED";
-    public const string ProductSendFailed = "PRODUCT_SEND_FAILED";
-    public const string InvoiceProblem = "INVOICE_PROBLEM";
-    public const string StockDifference = "STOCK_DIFFERENCE";
-    // The workspace's own Sorunlar list, by its own names (OperationalIssueKinds).
-    public const string ListingMissing = OperationalIssueKinds.ListingMissing;
-    public const string OfferUnsendable = OperationalIssueKinds.OfferUnsendable;
-    public const string OrderLineUnmatched = OperationalIssueKinds.OrderLineUnmatched;
-    public const string StockShortfall = OperationalIssueKinds.StockShortfall;
+    // An order or a return the marketplace gave and the panel could not take in.
     public const string OrdersUnreadable = "ORDERS_UNREADABLE";
     public const string ReturnsUnreadable = "RETURNS_UNREADABLE";
-    // Any other work of the workspace that stopped and waits for its people (İşlem Takibi › Sorunlar).
+    // Work that died after its last try, or that the store's key, its permission or the panel's own fault stopped: a price and stock send, a product send,
+    // anything else. What the marketplace refused for its content, or waits for a decision of the workspace's people, is not it.
+    public const string SendsFailed = "SENDS_FAILED";
+    public const string ProductSendFailed = "PRODUCT_SEND_FAILED";
     public const string WorkFailed = "WORK_FAILED";
     // A save or a query the wall between workspaces refused: the panel's own fault.
     public const string PanelFault = "PANEL_FAULT";
@@ -49,15 +42,12 @@ public static class PlatformProblemKinds
     private static readonly (string Kind, string Solver)[] Order =
     [
         (KeyRejected, PlatformProblemSolvers.Admin), (StoreTestFailed, PlatformProblemSolvers.Admin), (StoreUntested, PlatformProblemSolvers.Admin),
-        (OrdersStalled, PlatformProblemSolvers.Admin), (ReadStopped, PlatformProblemSolvers.Admin), (OwnerLocked, PlatformProblemSolvers.Admin),
-        (OwnerMissing, PlatformProblemSolvers.Admin), (PackageFull, PlatformProblemSolvers.Admin),
+        (StoreElsewhere, PlatformProblemSolvers.Admin), (AccessMissing, PlatformProblemSolvers.Admin),
+        (OrdersStalled, PlatformProblemSolvers.Admin), (ReadStopped, PlatformProblemSolvers.Admin), (SendsHeld, PlatformProblemSolvers.Admin),
+        (OwnerLocked, PlatformProblemSolvers.Admin), (OwnerMissing, PlatformProblemSolvers.Admin), (PackageFull, PlatformProblemSolvers.Admin),
         (PanelFault, PlatformProblemSolvers.Software),
-        (SendsHeld, PlatformProblemSolvers.Firm), (StoreElsewhere, PlatformProblemSolvers.Firm), (AccessMissing, PlatformProblemSolvers.Firm),
-        (OrdersUnreadable, PlatformProblemSolvers.Firm), (ReturnsUnreadable, PlatformProblemSolvers.Firm), (StockShortfall, PlatformProblemSolvers.Firm),
-        (PriceStockRejected, PlatformProblemSolvers.Firm), (PriceRejected, PlatformProblemSolvers.Firm), (StockRejected, PlatformProblemSolvers.Firm),
-        (SendsFailed, PlatformProblemSolvers.Firm), (StockDifference, PlatformProblemSolvers.Firm), (ProductSendFailed, PlatformProblemSolvers.Firm),
-        (InvoiceProblem, PlatformProblemSolvers.Firm), (ListingMissing, PlatformProblemSolvers.Firm), (OfferUnsendable, PlatformProblemSolvers.Firm),
-        (OrderLineUnmatched, PlatformProblemSolvers.Firm), (WorkFailed, PlatformProblemSolvers.Firm),
+        (OrdersUnreadable, PlatformProblemSolvers.Admin), (ReturnsUnreadable, PlatformProblemSolvers.Admin),
+        (SendsFailed, PlatformProblemSolvers.Admin), (ProductSendFailed, PlatformProblemSolvers.Admin), (WorkFailed, PlatformProblemSolvers.Admin),
         (Retrying, PlatformProblemSolvers.Itself)
     ];
 
@@ -69,7 +59,6 @@ public static class PlatformProblemKinds
 public static class PlatformProblemSolvers
 {
     public const string Admin = "ADMIN";
-    public const string Firm = "FIRM";
     public const string Software = "SOFTWARE";
     public const string Itself = "ITSELF";
 }
@@ -88,6 +77,8 @@ public static class PlatformReadAreas
     public const string StockCheck = "STOCK_CHECK";
 
     private static readonly Dictionary<string, string> OfJob = Areas();
+
+    internal static readonly string[] JobTypes = [.. OfJob.Keys];
 
     // Null: the job is no read.
     public static string? Of(string jobType) => OfJob.GetValueOrDefault(jobType);
@@ -116,13 +107,17 @@ public enum PlatformRefusal { None, Credentials, Access, Elsewhere, Passing, Oth
 public static class PlatformProblemCodes
 {
     public const string Other = "OTHER";
-    // Of invoices alone, no stored code: each was issued and its order cancelled or returned since, so it waits for a cancellation or a return invoice.
-    public const string ToCorrect = "INVOICES_TO_CORRECT";
-    // The marketplace gave no answer, refused by its quota, or refused the request: told by the code's ending on every marketplace.
-    public const string NoAnswer = "NO_ANSWER", RateLimited = "RATE_LIMITED", Refused = "REQUEST_REFUSED";
+    // The marketplace gave no answer, refused by its quota, refused the request, the permission or the key: told by the code's ending on every marketplace.
+    public const string NoAnswer = "NO_ANSWER", RateLimited = "RATE_LIMITED", Refused = "REQUEST_REFUSED", AccessDenied = "ACCESS_DENIED", CredentialsRejected = "CREDENTIALS_REJECTED";
     private static readonly string[] CredentialEndings = ["_REJECTED_CREDENTIALS", "_CREDENTIALS_REJECTED", "_CREDENTIAL_REJECTED", "_CREDENTIALS_INVALID", "_CREDENTIAL_INVALID", "_CREDENTIALS_FORMAT_INVALID",
         "_AUTHENTICATION_FAILED", "_ACCESS_TOKEN_REJECTED"];
     private static readonly string[] AccessEndings = ["_ACCESS_DENIED", "_ACCESS_FORBIDDEN", "_SCOPE_DENIED", "_OPERATION_FORBIDDEN", "_SHOP_NOT_PERMITTED", "_REQUIRED_READ_SCOPE", "_REQUIRED_READ_CAPABILITY"];
+
+    // The panel's own doing, whoever's store it is: a row it could not write, a state or a body it did not expect of itself, an answer it could not read.
+    private static readonly string[] PanelFaults = [JobConflictPolicy.DuplicateInsert, "DATABASE_CONSTRAINT_VIOLATION", "UNEXPECTED_JOB_STATE", "INVALID_JOB_STATE", "UNSUPPORTED_JOB_TYPE", "UNHANDLED_EXECUTION_FAILURE",
+        "PRICE_INVENTORY_PAYLOAD_INVALID", "STOCK_PROJECTION_PAYLOAD_INVALID"];
+    private static readonly string[] PanelFaultEndings = ["_CONTRACT_INVALID", "_CONTRACT", "_JSON_INVALID", "_SOAP_INVALID", "_RESPONSE_NOT_JSON", "_CURSOR_INVALID", "_PHASE_INVALID"];
+    internal static bool IsPanelFault(string? code) => !string.IsNullOrWhiteSpace(code) && (PanelFaults.Contains(code) || Ends(code, PanelFaultEndings));
 
     // A code the panel has a sentence for is told as it is, one it can only sort by its ending as that sort; anything else is OTHER: a marketplace
     // that answers without a code leaves its own text in that column.
@@ -130,22 +125,22 @@ public static class PlatformProblemCodes
     {
         if (string.IsNullOrWhiteSpace(stored)) return null;
         var code = stored.Trim();
-        return code == ToCorrect || JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
-            : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Other;
+        return JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
+            : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Ends(code, AccessEndings) ? AccessDenied : Ends(code, CredentialEndings) ? CredentialsRejected : Other;
     }
 
     public static PlatformRefusal RefusalOf(string? code, string? errorClass = null) =>
         string.IsNullOrWhiteSpace(code) ? PlatformRefusal.None
         : code == StoreClaims.UsedElsewhereCode ? PlatformRefusal.Elsewhere
-        : Ends(code, AccessEndings) || code == "ACCESS_DENIED" ? PlatformRefusal.Access
-        : Ends(code, CredentialEndings) || code == "CREDENTIALS_REJECTED" || ConnectionRetestPolicy.IsAuthRefusalClass(errorClass) ? PlatformRefusal.Credentials
+        : Ends(code, AccessEndings) || code == AccessDenied ? PlatformRefusal.Access
+        : Ends(code, CredentialEndings) || code == CredentialsRejected || ConnectionRetestPolicy.IsAuthRefusalClass(errorClass) ? PlatformRefusal.Credentials
         : (string.IsNullOrWhiteSpace(errorClass) ? ConnectionRetestPolicy.IsTransient(code) : ConnectionRetestPolicy.IsTransientClass(errorClass)) ? PlatformRefusal.Passing
         : PlatformRefusal.Other;
 
     private static bool Ends(string code, string[] endings) => endings.Any(ending => code.EndsWith(ending, StringComparison.Ordinal));
 }
 
-// Count: how many sizes, products, orders or jobs it is about; 1 for a store or an owner. Code: PlatformProblemCodes.Told. Area: PlatformReadAreas, or for a
+// Count: how many orders, returns or jobs it is about; 1 for a store or an owner. Code: PlatformProblemCodes.Told. Area: PlatformReadAreas, or for a
 // full package the limit reached (PRODUCTS, STORAGE). Until: when a locked owner may try again by himself. Notice: what "Firmaya Bildir" writes; null: the
 // workspace is not told of it.
 // Href: of the installation's own workspace alone, the page of its panel that shows the same thing.
@@ -158,7 +153,7 @@ public sealed record PlatformTenantProblemNotice(string Title, string Message, D
 // State: PlatformStoreStates. Cells: null while the store as a whole does not work.
 public sealed record PlatformTenantStore(Guid Id, string PlatformCode, string DisplayName, string State, DateTimeOffset? Since, PlatformStoreCells? Cells);
 public sealed record PlatformStoreCells(PlatformStoreCell Orders, PlatformStoreCell Returns, PlatformStoreCell Questions, PlatformStoreCell Products, PlatformStoreCell Stock, PlatformStoreCell Price, PlatformStoreCell Invoices);
-// At: the last successful transfer known (of a send or an invoice, in the last 14 days); null: none is. State: PlatformCellStates. Count: how many a REJECTED, DIFFERENT, UNREADABLE, TO_CORRECT or FAILED one is about.
+// At: the last successful transfer known (of a send or an invoice, in the last 14 days); null: none is. State: PlatformCellStates. Count: how many an UNREADABLE or FAILED one is about.
 public sealed record PlatformStoreCell(DateTimeOffset? At, string State, int Count);
 
 public static class PlatformStoreStates
@@ -181,12 +176,6 @@ public static class PlatformCellStates
 {
     public const string Ok = "OK";
     public const string Stopped = "STOPPED";
-    public const string Rejected = "REJECTED";
-    public const string Different = "DIFFERENT";
     public const string Unreadable = "UNREADABLE";
     public const string Failed = "FAILED";
-    // Issued invoices that wait for a correction (PlatformProblemCodes.ToCorrect): nothing failed.
-    public const string ToCorrect = "TO_CORRECT";
-    // The last whole comparison found differences and its rows are gone: whether they stand is not known.
-    public const string Unknown = "UNKNOWN";
 }

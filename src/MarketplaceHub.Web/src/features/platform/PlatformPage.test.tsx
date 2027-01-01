@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const server = vi.hoisted(() => ({ refusal: null as string | null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, backup: null as unknown, contact: { text: null as string | null, version: 0 }, sent: [] as { path: string; body: unknown; version?: string | null }[], problems: [] as unknown[], ownProblems: [] as unknown[], stores: [] as unknown[], day: null as unknown, read: [] as string[], answer: null as unknown }))
 vi.mock('../../shared/api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api/client')>()
-  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, problems: 3, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
+  const row = { id: 't1', code: 'ada-moda', displayName: 'Ada Moda', state: 'ACTIVE', own: false, ownerName: 'Ece Kara', ownerEmail: 'ece@example.invalid', stores: 2, problems: 4, lastLoginAt: null, lastOrderReadAt: null, waitingJobs: 5, createdAt: '2026-10-01T10:00:00Z', closedAt: null, packageName: 'Küçük' as string | null, version: 5 }
   const limits = { stores: 2, products: 1000, users: 2, storageGb: 5, jobs: 2, catalogRequests: 15, panelRequests: 8, querySeconds: 30 }
   const none = Object.fromEntries(Object.keys(limits).map(key => [key, null]))
   const cadences = [{ platformCode: 'TRENDYOL', resourceType: 'ORDERS', seconds: 120 }, { platformCode: 'PTTAVM', resourceType: 'ORDERS', seconds: 120 }]
@@ -60,15 +60,16 @@ const n11 = { connectionId: 'c1', platformCode: 'N11', storeName: 'Ada n11' }, h
 const problems = [
   problem('KEY_REJECTED', 'ADMIN', { ...n11, since: since(7), notice: { title: 'n11 Anahtarı Yenilenmeli', message: 'n11 kayıtlı anahtarınızı artık kabul etmiyor.', sentAt: null } }),
   problem('OWNER_LOCKED', 'ADMIN', { ownerUserId: 'u1', ownerName: 'Ece Kara', until: since(-0.2) }),
-  problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, since: since(2), notice: { title: 'Hepsiburada: 4 Fiyat Reddedildi', message: 'Dört fiyat.', sentAt: since(1) } }),
+  problem('SENDS_FAILED', 'ADMIN', { ...hepsiburada, count: 4, since: since(2), notice: { title: 'Hepsiburada: Stok ve Fiyat Gönderimi Tamamlanamadı', message: 'Dört gönderim.', sentAt: since(1) } }),
+  problem('PANEL_FAULT', 'SOFTWARE'),
   problem('RETRYING', 'ITSELF', { ...hepsiburada, code: 'NO_ANSWER' })
 ]
 const cell = (state = 'OK', count = 0, at: string | null = '2026-10-16T06:28:00Z') => ({ at, state, count })
 const stores = [
-  { id: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Ada Hepsiburada', state: 'WORKING', since: null, cells: { orders: cell(), returns: cell('STOPPED'), questions: cell('OK', 0, null), products: cell(), stock: cell('DIFFERENT', 20), price: cell('REJECTED', 4), invoices: cell() } },
+  { id: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Ada Hepsiburada', state: 'WORKING', since: null, cells: { orders: cell(), returns: cell('STOPPED'), questions: cell('OK', 0, null), products: cell(), stock: cell('FAILED', 4), price: cell(), invoices: cell() } },
   { id: 'c1', platformCode: 'N11', displayName: 'Ada n11', state: 'KEY_REJECTED', since: '2026-10-16T06:28:00Z', cells: null }
 ]
-const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
+const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, priceSent: 28, invoices: 35 }
 
 beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], problems, ownProblems: [], stores, day, read: [], answer: null }) })
 afterEach(cleanup)
@@ -78,11 +79,11 @@ const detail = () => document.querySelector('.tw-detail')!
 
 it('lists the problems with who solves each, and shows the chosen one', async () => {
   const host = open()
-  expect((await waitFor(() => host.querySelector('.ss-tag.is-bad'))).textContent).toBe('3 Sorun')
+  expect((await waitFor(() => host.querySelector('.ss-tag.is-bad'))).textContent).toBe('4 Sorun')
   await manage(host, 'Ada Moda')
   await waitFor(() => document.querySelector('.tw-focus'))
-  expect(document.querySelector('.tw-head')!.textContent).toContain('3 Sorun2’sini sen, 1’ini firma çözer.')
-  expect(picks()).toEqual([['Anahtar Reddedildi', 'Sen Çözersin'], ['Sahibin Girişi Engelli', 'Sen Çözersin'], ['4 Fiyat Reddedildi', 'Firma Çözer']])
+  expect(document.querySelector('.tw-head')!.textContent).toContain('4 Sorun3’ünü sen çözersin, 1’i yazılımın kendi hatası.')
+  expect(picks()).toEqual([['Anahtar Reddedildi', 'Sen Çözersin'], ['Sahibin Girişi Engelli', 'Sen Çözersin'], ['Stok ve Fiyat Gönderilemedi', 'Sen Çözersin'], ['Panel Hatası', 'Yazılım Hatası']])
   expect(detail().textContent).toContain('N11 kayıtlı anahtarı artık kabul etmiyor.')
   expect([button('Firmaya Bildir') !== undefined, button('Kilidi Aç')]).toEqual([true, undefined])
   // Told an hour ago: it says so and offers no second telling.
@@ -106,15 +107,14 @@ it('writes the last transfer of each kind, what is wrong instead, and reads a st
   const rows = (await waitFor(() => document.querySelector('.tw-stores')))!.querySelectorAll('.tw-store-row')
   // The panel's day is Istanbul's: a runner in UTC is still in the old year for the first three hours of the new one.
   const year = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }).startsWith('2026') ? '' : '.2026'
-  expect([...rows[0].querySelectorAll('td[data-l]')].map(item => item.textContent)).toEqual([`16.10${year}`, 'Durdu', '—', `16.10${year}`, '20 Fark', '4 Ret', `16.10${year}`])
+  expect([...rows[0].querySelectorAll('td[data-l]')].map(item => item.textContent)).toEqual([`16.10${year}`, 'Durdu', '—', `16.10${year}`, '4 Hata', `16.10${year}`, `16.10${year}`])
   expect(rows[1].querySelector('.tw-whole')!.textContent).toMatch(/^Anahtar reddedildi, 16 Ekim.* beri aktarım yok$/)
   expect(server.read).toEqual([])
   click(rows[0].querySelector('button')!)
   await waitFor(() => document.querySelector('.tw-more dl'))
   expect(server.read).toEqual(['/platform/tenants/t1/stores/c2/today'])
   // Its questions are not read by the panel: no line for them.
-  expect([...document.querySelectorAll('.tw-more dd')].map(item => [item.textContent, item.className])).toEqual([['38 yeni sipariş', ''], ['Yeni iade yok', ''], ['Gönderilen yok', ''],
-    ['1.214 beden gönderildi, 20 bedende fark var', 'is-bad'], ['32 fiyat gönderildi, 4’ü reddedildi', 'is-bad'], ['35 fatura iletildi', '']])
+  expect([...document.querySelectorAll('.tw-more dd')].map(item => item.textContent)).toEqual(['38 yeni sipariş', 'Yeni iade yok', 'Gönderilen yok', '1.214 beden gönderildi', '28 fiyat gönderildi', '35 fatura iletildi'])
 })
 
 it('tells the firm only after its words were shown, without a password', async () => {
@@ -306,16 +306,16 @@ it('offers neither closing nor a password reset for the workspace of the adminis
 })
 
 it('says of his own workspace that he solves it and opens the page of his own panel', async () => {
-  server.ownProblems = [problem('PRICE_REJECTED', 'FIRM', { ...hepsiburada, count: 4, href: '/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza=c2' }), problem('INVOICE_PROBLEM', 'FIRM', { ...n11, count: 2, code: 'INVOICES_TO_CORRECT', href: '/invoices?tab=REVIEW&platforms=N11' })]
+  server.ownProblems = [problem('SENDS_FAILED', 'ADMIN', { ...hepsiburada, count: 4, href: '/jobs?sekme=sorunlar' }), problem('ORDERS_UNREADABLE', 'ADMIN', { ...n11, count: 2, href: '/orders/unreadable' })]
   await manage(open(), 'Biz')
   const detail = await waitFor(() => document.querySelector('.tw-detail'))
   expect(document.querySelector('.tw-head')?.textContent).toContain('Sen çözersin.')
   expect([...document.querySelectorAll('.tw-pick .pt-sub')].map(item => item.textContent)).toEqual(['Sen Çözersin', 'Sen Çözersin'])
-  expect(detail.textContent).toContain('Loglar sekmesi, Pazaryeri Gönderimleri')
-  expect(detail.querySelector('a')?.getAttribute('href')).toBe('/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza=c2')
+  expect(detail.textContent).toContain('Nedeni İşlem Takibi’nde, Sorunlar sekmesinde yazıyor.')
+  expect(detail.querySelector('a')?.getAttribute('href')).toBe('/jobs?sekme=sorunlar')
   click(document.querySelectorAll<HTMLElement>('.tw-pick')[1])
-  expect(document.querySelector('.tw-detail a')?.getAttribute('href')).toBe('/invoices?tab=REVIEW&platforms=N11')
-  expect(document.querySelector('.tw-detail')?.textContent).toContain('2 Fatura Düzeltme Bekliyor')
+  expect(document.querySelector('.tw-detail a')?.getAttribute('href')).toBe('/orders/unreadable')
+  expect(document.querySelector('.tw-detail')?.textContent).toContain('2 Sipariş İçeri Alınamadı')
 })
 
 it('corrects the name of a workspace with a reason, the password and a code, and only to another name', async () => {

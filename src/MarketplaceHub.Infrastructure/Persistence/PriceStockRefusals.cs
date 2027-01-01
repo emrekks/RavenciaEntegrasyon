@@ -5,15 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The one rule for a size whose changed stock or price the marketplace refused and has not taken since, by the send log: the lines and cells of the Admin
-// Paneli's window and a store's counts of today. Most refusals do not say which of the two they were for, so they count for each that changed; the codes that
+// The one rule for a size whose changed stock or price the marketplace refused and has not taken since, by the send log: what the
+// workspace's own panel lists (ShopWork, the send log's standing filter). Most refusals do not say which of the two they were for, so they count for each that changed; the codes that
 // do say it (Trendyol's price refusal, Pazarama's of one request, Shopify's stock after a written price) count for that one alone.
 // Stock taken later makes no refused price good, nor a price a refused stock.
 internal static class PriceStockRefusals
 {
-    // The marketplace took or refused the line. One whose answer is awaited or never came, that failed on the way, or that a newer one replaced is neither.
-    private static readonly string[] Answered = [.. OpenJobFailures.TakenResults, PriceStockSendResults.Rejected];
-
     internal static IQueryable<PriceStockSendLog> OfStock(AppDbContext db, IQueryable<PriceStockSendLog> lines)
     {
         var taken = OpenJobFailures.TakenResults;
@@ -37,7 +34,7 @@ internal static class PriceStockRefusals
     // Less the lines that say nothing of today: the panel sends that listing nothing any more (its offer is off, the link was cut or lost, or the marketplace
     // archived or barred it: ListingSendHold, as every send asks), or it wants the very value the marketplace is known to hold, so nothing is left to send. A
     // read since that saw another value there says it does not hold it.
-    internal static async Task<IReadOnlyList<PlatformTenantFacts.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PlatformTenantFacts.RejectionRow> rows, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<ShopWork.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<ShopWork.RejectionRow> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0) return rows;
         var (stores, variants) = (rows.Select(row => row.ConnectionId).Distinct().ToArray(), rows.Select(row => row.VariantId).Distinct().ToArray());
@@ -47,7 +44,7 @@ internal static class PriceStockRefusals
             .Select(offer => new { offer.ConnectionId, offer.VariantId }).ToListAsync(cancellationToken)).Select(offer => (offer.ConnectionId, offer.VariantId)).ToHashSet();
         var states = (await db.OfferWriteStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && variants.Contains(state.VariantId)).ToListAsync(cancellationToken))
             .ToDictionary(state => (state.ConnectionId, state.VariantId));
-        bool Stands(PlatformTenantFacts.RejectionRow row)
+        bool Stands(ShopWork.RejectionRow row)
         {
             var key = (row.ConnectionId, row.VariantId);
             var link = links.GetValueOrDefault(key);
@@ -64,18 +61,20 @@ internal static class PriceStockRefusals
         return [.. rows.Where(Stands)];
     }
 
-    // The answered lines whose stock was really judged: Trendyol neither wrote nor refused the stock of a line it refused for its price.
-    internal static IQueryable<PriceStockSendLog> StockAnswered(IQueryable<PriceStockSendLog> lines)
+    // The lines whose stock or price the marketplace took. A line refused for the one value alone may have written the other: Pazarama's price refusal took the
+    // stock, its stock refusal and Shopify's the price. Trendyol's price refusal wrote neither.
+    internal static IQueryable<PriceStockSendLog> StockTaken(IQueryable<PriceStockSendLog> lines)
     {
-        var answered = Answered;
-        const string forPrice = TrendyolPriceRefusal.Code;
-        return StockChanged(lines).Where(line => answered.Contains(line.Result) && line.ErrorCode != forPrice);
+        var taken = OpenJobFailures.TakenResults;
+        const string pazaramaPrice = PazaramaBatchMapper.PriceRejected;
+        return StockChanged(lines).Where(line => taken.Contains(line.Result) || line.Result == PriceStockSendResults.Rejected && line.ErrorCode == pazaramaPrice);
     }
 
-    internal static IQueryable<PriceStockSendLog> PriceAnswered(IQueryable<PriceStockSendLog> lines)
+    internal static IQueryable<PriceStockSendLog> PriceTaken(IQueryable<PriceStockSendLog> lines)
     {
-        var answered = Answered;
-        return PriceChanged(lines).Where(line => answered.Contains(line.Result));
+        var taken = OpenJobFailures.TakenResults;
+        const string forStock = PriceStockService.StockRefusedPriceWrittenCode, pazaramaStock = PazaramaBatchMapper.StockRejected;
+        return PriceChanged(lines).Where(line => taken.Contains(line.Result) || line.Result == PriceStockSendResults.Rejected && (line.ErrorCode == forStock || line.ErrorCode == pazaramaStock));
     }
 
     // Stock and price go in one send; a line counts for the value it changed.

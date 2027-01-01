@@ -1214,6 +1214,11 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
   (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
+- **Hepsiburada'da elle yazılan kod** (**Pazaryeri Kodları**) yalnız HB SKU'dur; fiyat ve stok gönderimi yanında satıcı stok kodunu da ister, yoksa varyantı
+  atlar. Eksik satıcı stok kodunu ve stoğu kimin tuttuğunu, o ilanı listeleyen ilk okuma yazar: gece ürün doğrulama taraması, Pazaryeri Karşılaştırması, Stok ve
+  Fiyat Kontrolü'nün saatlik ve gece okuması (`VariantLinkBookkeeping.cs` › `FillTypedLinkCodesAsync`; ürün içe aktarma da yazar). Yalnız boş alan dolar: yazılı kod,
+  varyant ve gönderilmiş işareti değişmez; koparılmış bağa dokunulmaz. Satıcı stok kodu dönmeyen, içinde boşluk olan
+  ya da iki ilanda birden görünen kod yazılmaz: Hepsiburada öyle bir satırda bütün gönderimi reddeder.
 - **Hepsiburada'nın renk ve bedeni, bağlı varyantınkiyle aynı mı** (`HepsiburadaListingOptionCheck.cs` › `HepsiburadaListingOptionCheck`): ilan listesi renk ve beden
   vermez, bağ satıcı stok koduna göre kurulur. Gece ürün doğrulama taramasının başında mağazanın Hepsiburada ürün listesi (özellik değerleriyle) okunur ve her bağlı
   varyantın rengi ve bedeni karşılaştırılır. Yalnız sayar: sonuç bağlantının kaydında durur (`LISTING_OPTION_CHECK`), hiçbir bağı, fiyatı, stoğu değiştirmez, uyarı yazmaz.
