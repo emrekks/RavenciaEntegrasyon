@@ -52,6 +52,21 @@ public static class PanelPriceOfferPolicy
         return (decimal.Round(list, 2, MidpointRounding.AwayFromZero), decimal.Round(sale, 2, MidpointRounding.AwayFromZero));
     }
 
+    // The same where the panel price is kept without VAT (the model's KDV Dahil mi: Hayır; owner, 1 Jan 2027: the customer's price stays the
+    // marketplace's). A marketplace reports its price with VAT, so the panel price is the net that grosses up to it again. Null too when the
+    // model has no rate: what to take off is unknown, nothing is written.
+    public static (decimal ListPrice, decimal SalePrice)? ImportedPanelPrices(decimal? remoteSalePrice, decimal? remoteListPrice, decimal? modelVatRate, string? modelVatInclusion)
+    {
+        if (ImportedPanelPrices(remoteSalePrice, remoteListPrice) is not { } gross || !ChannelOfferPricePolicy.IsVatExcluded(modelVatInclusion)) return ImportedPanelPrices(remoteSalePrice, remoteListPrice);
+        if (modelVatRate is null) return null;
+        var sale = ChannelOfferPricePolicy.StoredFromGross(gross.SalePrice, modelVatRate, modelVatInclusion, null);
+        return (Math.Max(sale, ChannelOfferPricePolicy.StoredFromGross(gross.ListPrice, modelVatRate, modelVatInclusion, null)), sale);
+    }
+
+    // Whether the panel price of a model is kept with its VAT: what an offer opened at, or pulled to, the panel price carries.
+    public static string PanelVatInclusion(string? modelVatInclusion) =>
+        ChannelOfferPricePolicy.IsVatExcluded(modelVatInclusion) ? ChannelOfferPricePolicy.VatExcluded : ChannelOfferPricePolicy.VatIncluded;
+
     // Beside it: an offer kept without VAT whose model has no KDV rate, so what to add is unknown.
     public const string PriceVatUnknownNote = "Fiyat gönderilmedi: bu mağazadaki fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş; yalnız stok gitti. Ürünü açıp KDV Oranı seçip kaydedin.";
     public const string PriceNotSentNote = "Fiyat gönderilmedi: geçerli panel fiyatı yok (boş, 0 ya da liste fiyatı satış fiyatından küçük); yalnız stok gitti.";

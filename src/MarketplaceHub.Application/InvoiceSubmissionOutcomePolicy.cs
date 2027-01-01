@@ -8,6 +8,9 @@ public static class InvoiceSubmissionOutcomePolicy
     // The provider adapter could not open a session, so the fiscal request was never sent.
     public const string SignInUnavailableCode = "EFATURAM_SIGNIN_UNAVAILABLE";
 
+    // The waiting submission was cancelled before it ran (WithdrawnInvoiceSubmits): nothing was sent, the owner can send it again.
+    public const string WithdrawnCode = "INVOICE_SUBMIT_WITHDRAWN";
+
     // The provider answered the fiscal request with 2xx but the answer could not be read: it took the request, so the
     // invoice may well exist. Its result is read from the provider (by the UUID the answer carried, when it did);
     // until then the invoice is neither resent nor confirmed absent.

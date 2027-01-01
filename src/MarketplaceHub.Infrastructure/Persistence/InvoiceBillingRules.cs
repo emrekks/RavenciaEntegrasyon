@@ -33,6 +33,8 @@ internal static class InvoiceBillingRules
     internal static readonly IReadOnlySet<string> PreProviderRefusalCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         InvoiceSubmissionOutcomePolicy.SignInUnavailableCode,
+        // Cancelled while it waited in the queue.
+        InvoiceSubmissionOutcomePolicy.WithdrawnCode,
         "EFATURAM_SIGNIN_SCOPE_MISSING",
         "EFATURAM_AUTHENTICATION_FAILED",
         "EFATURAM_ACCESS_TOKEN_REJECTED",

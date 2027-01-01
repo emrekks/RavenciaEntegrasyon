@@ -497,7 +497,8 @@ internal sealed partial class CatalogImportService
             LastSentSalePrice = panel is null ? null : salePrice,
             Currency = NormalizeCurrency(remote.Currency),
             VatRate = vatRate,
-            VatInclusion = "INCLUDED",
+            VatInclusion = panel is null ? ChannelOfferPricePolicy.VatIncluded
+                : PanelPriceOfferPolicy.PanelVatInclusion((await CardOrModelVatAsync(tenantId, seededVariant!.ProductId, seededVariant.ModelCode, cancellationToken)).Inclusion),
             RoundingMode = "HALF_EVEN",
             SafetyStock = decimal.Round(Math.Max(0m, inventoryPolicy?.DefaultSafetyStock ?? 0m), 4, MidpointRounding.ToEven),
             Status = newLink?.FamilyStatus ?? (remote.Archived ? "INACTIVE" : "ACTIVE"),

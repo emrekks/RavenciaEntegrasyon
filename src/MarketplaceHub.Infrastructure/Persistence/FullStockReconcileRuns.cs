@@ -694,9 +694,10 @@ internal static class FullStockReconcileRuns
         return changed;
     }
 
-    // A run the schedule started itself, never one the owner started (Eksikleri Gönder of a scheduled run included).
-    internal static bool StartedBySchedule(string trigger, Guid? requestedByUserId, string requestKey) =>
-        trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
+    // A run the panel started itself: the schedule's, a new store's first send and a reopened firm's (owner, 1 Jan 2027: a first send that
+    // paused held every later check back until somebody closed it). Never one a person started, nor Eksikleri Gönder of any run.
+    internal static bool StartedByPanel(Guid? requestedByUserId, string requestKey) =>
+        requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
 
     // Whether the owner pressed Devam Et on the run. The run keeps no such mark of its own; its paused time says it: only a run
     // that left PAUSED has any (at least a second), and only Devam Et takes one out of it (FullStockReconcileService.ResumeAsync;
@@ -705,19 +706,18 @@ internal static class FullStockReconcileRuns
     internal static bool ResumedByOwner(int pausedSeconds) => pausedSeconds > 0;
 
     // The runs the sweep ends itself: an hourly cycle paused or running too long, resumed or not (it would hold the next checks
-    // back until the day's deep run), and a deep run StartedBySchedule that paused by itself. A deep run the owner stopped
+    // back until the day's deep run), and a deep run StartedByPanel that paused by itself. A deep run the owner stopped
     // (Durdur), started or resumed (ResumedByOwner) keeps waiting for him. EndsByItself says the same of a paused run.
     private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
         x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
             && (x.Cycle == FullStockReconcileCycles.Hourly
-                || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
-                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PausedSeconds == 0
+                || x.RequestedByUserId == null && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PausedSeconds == 0
                     && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
         || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
 
     // Whether the sweep will end a run that paused by itself (StuckRule).
-    internal static bool EndsByItself(string? cycle, string trigger, Guid? requestedByUserId, string requestKey, int pausedSeconds) =>
-        cycle == FullStockReconcileCycles.Hourly || StartedBySchedule(trigger, requestedByUserId, requestKey) && !ResumedByOwner(pausedSeconds);
+    internal static bool EndsByItself(string? cycle, Guid? requestedByUserId, string requestKey, int pausedSeconds) =>
+        cycle == FullStockReconcileCycles.Hourly || StartedByPanel(requestedByUserId, requestKey) && !ResumedByOwner(pausedSeconds);
 
     // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
     // for is kept in its own reason.

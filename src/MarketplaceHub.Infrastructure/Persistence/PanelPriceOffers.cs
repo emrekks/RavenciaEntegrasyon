@@ -220,11 +220,13 @@ internal static class PanelPriceOffers
     private static long LinkedAtMilliseconds(Guid linkId) => (long)(System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(linkId.ToByteArray(bigEndian: true)) >> 16);
 
     // A variant's panel price as a change left it, and whether it had one saved before (PanelPriceOfferPolicy.FollowsOnPanelChange).
-    public sealed record PanelPriceChange(decimal? VariantSalePrice, decimal? ProductSalePrice, decimal? VariantListPrice, decimal? ProductListPrice, bool SavedBefore);
+    public sealed record PanelPriceChange(decimal? VariantSalePrice, decimal? ProductSalePrice, decimal? VariantListPrice, decimal? ProductListPrice, bool SavedBefore, string? VatInclusion = null);
 
     // A panel price the owner changed reaches the offers that follow it (Özel Fiyat off): their prices become the new panel
     // price, as a new price version with its history row, in the caller's unit of work. The caller queues the returned
     // offers (StockProjectionOutbox.EnqueuePriceChangesAsync: only to a connection whose automatic writes are open). An
+    // change that says how the model keeps the panel price (VatInclusion: one read from a marketplace, so always written as the model keeps it)
+    // gives the offer the same, a passive one too: no later send adds the VAT to a price that holds it, or leaves it out of one that does not. An
     // offer the same change prices itself (skipOfferIds) and one with Özel Fiyat on keep theirs; without a panel price
     // (0, empty, list below sale) nothing changes.
     public static async Task<List<ChannelOffer>> RepriceFollowersAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid,
@@ -235,9 +237,10 @@ internal static class PanelPriceOffers
         var repriced = new List<ChannelOffer>();
         if (changes.Count == 0) return repriced;
         var platforms = knownPlatforms ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => new { x.Id, x.PlatformCode }).ToDictionaryAsync(x => x.Id, x => x.PlatformCode, cancellationToken);
+        var withVat = changes.Values.Any(change => change.VatInclusion is not null);
         foreach (var chunk in changes.Keys.Chunk(2_000))
         {
-            var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && chunk.Contains(x.VariantId) && x.Status == "ACTIVE"
+            var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && chunk.Contains(x.VariantId) && (withVat || x.Status == "ACTIVE")
                 && x.FollowsPanelPrice != false && (exceptConnectionId == null || x.ConnectionId != exceptConnectionId))
                 .ToListAsync(cancellationToken);
             foreach (var offer in offers.OrderBy(x => x.Id))
@@ -246,7 +249,8 @@ internal static class PanelPriceOffers
                 if (skipOfferIds.Contains(offer.Id) || !PanelPriceOfferPolicy.FollowsOnPanelChange(offer.FollowsPanelPrice, change.SavedBefore)) continue;
                 var platformCode = platforms.GetValueOrDefault(offer.ConnectionId);
                 if (PanelPriceOfferPolicy.PanelPrices(platformCode, change.VariantSalePrice, change.ProductSalePrice, change.VariantListPrice, change.ProductListPrice) is not { } panel) continue;
-                if (offer.SalePrice == panel.SalePrice && offer.ListPrice == panel.ListPrice) continue;
+                var keptOtherwise = change.VatInclusion is not null && !string.Equals(offer.VatInclusion, change.VatInclusion, StringComparison.OrdinalIgnoreCase);
+                if (!keptOtherwise && (offer.Status != "ACTIVE" || offer.SalePrice == panel.SalePrice && offer.ListPrice == panel.ListPrice)) continue;
                 // keepSendMarks ("Doldur"): an offer marked as sent at its old price stays marked at its new one, so the pull
                 // queues nothing and no reconcile scan sends it; the price goes with the variant's next stock send.
                 var markedAsSent = keepSendMarks && platformCode is not null && offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platformCode, offer);
@@ -258,6 +262,7 @@ internal static class PanelPriceOffers
                     (offer.LastSentSalePrice, offer.LastSentListPrice) = (PriceInventoryComposer.OutboundSalePrice(offer), PriceInventoryComposer.OutboundListPrice(offer));
                 offer.SalePrice = panel.SalePrice;
                 offer.ListPrice = panel.ListPrice;
+                if (keptOtherwise) offer.VatInclusion = change.VatInclusion!;
                 offer.PriceVersion++;
                 offer.BumpVersion();
                 if (markedAsSent) offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(platformCode!, offer);

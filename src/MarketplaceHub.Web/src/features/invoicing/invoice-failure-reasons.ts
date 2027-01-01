@@ -91,6 +91,7 @@ export function invoiceFailureReason(code: string | null) {
     EFATURAM_RECIPIENT_COUNTRY_UNKNOWN: 'Fatura adresi Türkiye dışında; fatura Türkiye yazılarak kesilmez.',
     EFATURAM_SIGNIN_UNAVAILABLE: 'E-Faturam oturumu açılamadı; fatura gönderilmedi. Otomatik olarak yeniden denenecek.',
     EFATURAM_OPERATION_FORBIDDEN: 'E-Faturam hesabı bu işlem için yetkili değil; fatura oluşturulmadı.',
+    INVOICE_SUBMIT_WITHDRAWN: 'Bekleyen gönderim iptal edildi; E-Faturam’a hiçbir şey gitmedi.',
     CAPABILITY_NOT_VERIFIED: 'E-Faturam dış gönderim izni kapalı; fatura oluşturulmadı.',
     INVOICE_ADJUSTMENT_REQUIRED: 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.',
     // The invoice was issued but not sent to the marketplace by itself (InvoiceMarketplaceAutoDeliveryPolicy).
@@ -114,6 +115,7 @@ export function hasInvoiceFailureReason(code: string | null | undefined) {
 export function invoiceFailureGuidance(code: string | null, canUseOldInvoice = false) {
   if (canUseOldInvoice && code === 'INVOICE_REPLACED_DRAFT_AT_PROVIDER') return 'Eski fatura işinizi görüyorsa İşlemler menüsündeki Eski Faturayı Kullan’ı seçin; geçersizse E-Faturam portalında iptal edip Tekrar Dene’yi seçin.'
   const labels: Record<string, string> = {
+    INVOICE_SUBMIT_WITHDRAWN: 'Faturayı hâlâ kesmek istiyorsanız Tekrar Dene ile yeniden gönderin; panel kendiliğinden göndermez.',
     EFATURAM_FISCAL_PAYLOAD_INVALID: 'Fatura detaylarını açıp satır, tutar, vergi ve adres bilgilerini kontrol edin.',
     EFATURAM_REQUEST_REJECTED: 'Fatura sağlayıcısının yanıtını kontrol edin; bilgiler düzeltildikten sonra Tekrar Dene seçeneğini kullanın.',
     EFATURAM_APPLICATION_NOT_ACTIVE: 'Entegrasyonlar ekranından E-Faturam uygulamasını etkinleştirip bağlantıyı yeniden test edin.',

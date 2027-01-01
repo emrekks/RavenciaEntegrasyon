@@ -378,6 +378,7 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE"] = "Siparişte geçerli bir şirket vergi numarası var ama fatura 11111111111 ile kesilecekti; yanlış alıcıya fatura kesilmedi.",
         ["EFATURAM_RECIPIENT_COUNTRY_UNKNOWN"] = "Fatura adresi Türkiye dışında; fatura Türkiye yazılarak kesilmez.",
         ["EFATURAM_OPERATION_FORBIDDEN"] = "E-Faturam hesabı bu işlem için yetkili değil; fatura oluşturulmadı.",
+        [InvoiceSubmissionOutcomePolicy.WithdrawnCode] = "Bekleyen gönderim iptal edildi; E-Faturam’a hiçbir şey gitmedi.",
         ["CAPABILITY_NOT_VERIFIED"] = "E-Faturam dış gönderim izni kapalı; fatura oluşturulmadı.",
         ["INVOICE_ADJUSTMENT_REQUIRED"] = "Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.",
         ["INVOICE_AUTO_DELIVERY_PLATFORM_UNSUPPORTED"] = "Pazaryerine gönderilmedi: bu pazaryeri fatura iletimi için API sunmuyor. Faturayı pazaryeri panelinden yükleyin.",

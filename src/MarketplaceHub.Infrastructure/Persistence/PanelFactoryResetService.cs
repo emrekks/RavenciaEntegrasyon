@@ -23,6 +23,13 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
     internal static readonly TimeSpan RunningJobWait = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(10);
     private static readonly JobStatus[] WaitingJobStatuses = [JobStatus.Pending, JobStatus.RetryScheduled];
+
+    // The work on single invoices: issuing, reading the result, the document, sending it to the store, cancelling it.
+    private static readonly string[] InvoiceJobTypes =
+    [
+        InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.InvoiceCancellation,
+        InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.ManualOrderInvoiceDelivery
+    ];
     private static readonly JobStatus[] OpenJobStatuses = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
     private static readonly System.Globalization.CultureInfo Turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
 
@@ -71,7 +78,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         if (await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenantId && x.JobType == PanelJobTypes.FactoryReset && OpenJobStatuses.Contains(x.Status), cancellationToken))
             return ServiceResult<PanelFactoryResetView>.Fail("PANEL_RESET_ALREADY_RUNNING", "Zaten süren bir sıfırlama var; yenisini o bittikten sonra başlatın. İlerlemesi Sıfırlama İlerlemesi bölümünde.", 409);
         var now = timeProvider.GetUtcNow();
-        await CancelWaitingJobsAsync(tenantId, null, now, cancellationToken);
+        await CancelWaitingJobsAsync(tenantId, null, chosen, now, cancellationToken);
         var payload = JsonSerializer.Serialize(new Payload(currentSessionId, actorUserId, [.. chosen.Select(x => x.Key)]));
         var dedup = $"panel-factory-reset:{tenantId:D}:{Guid.CreateVersion7():N}";
         var job = Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, null, PanelJobTypes.FactoryReset, payload, dedup, correlationId, now)
@@ -132,7 +139,8 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         if (plan.Problem is { } problem) return JobExecutionResult.Blocked("PANEL_RESET_UNCLASSIFIED", problem);
 
         // Nothing queued starts while the reset waits for the running jobs to finish.
-        await CancelWaitingJobsAsync(tenantId, jobId, timeProvider.GetUtcNow(), cancellationToken);
+        await CancelWaitingJobsAsync(tenantId, jobId, chosen, timeProvider.GetUtcNow(), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         await ReportAsync(tenantId, jobId, steps, 0, cancellationToken);
         var deadline = timeProvider.GetUtcNow() + RunningJobWait;
         while (await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenantId && x.Id != jobId && x.Status == JobStatus.Leased && x.LeaseExpiresAt > timeProvider.GetUtcNow(), cancellationToken))
@@ -487,10 +495,19 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         return new(order, selfReferencing, detaches, null);
     }
 
-    private Task<int> CancelWaitingJobsAsync(Guid tenantId, Guid? keep, DateTimeOffset now, CancellationToken cancellationToken) =>
-        Jobs.JobStateMachine.CancelWhereAsync(
-            db.IntegrationJobs.Where(x => x.TenantId == tenantId && WaitingJobStatuses.Contains(x.Status) && x.JobType != PanelJobTypes.FactoryReset && x.Id != keep),
-            now, "PANEL_FACTORY_RESET", "Panel verileri sıfırlandığı için iptal edildi.", keepEarlierCompletedAt: false, cancellationToken);
+    // The invoice work that waits goes on after the reset while the invoices stay (owner, 1 Jan 2027): only a reset that empties the invoices, or the
+    // job list itself, ends it. In the second case the invoices that were waiting are marked, so that the owner can send them again. The caller saves.
+    private async Task CancelWaitingJobsAsync(Guid tenantId, Guid? keep, IReadOnlyList<PanelResetGroup> chosen, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        const string code = "PANEL_FACTORY_RESET";
+        var invoicesGo = chosen.Contains(PanelFactoryResetInventory.Invoices);
+        var endsInvoiceWork = invoicesGo || chosen.Contains(PanelFactoryResetInventory.Jobs);
+        await Jobs.JobStateMachine.CancelWhereAsync(
+            db.IntegrationJobs.Where(x => x.TenantId == tenantId && WaitingJobStatuses.Contains(x.Status) && x.JobType != PanelJobTypes.FactoryReset && x.Id != keep
+                && (endsInvoiceWork || !InvoiceJobTypes.Contains(x.JobType))),
+            now, code, "Panel verileri sıfırlandığı için iptal edildi.", keepEarlierCompletedAt: false, cancellationToken);
+        if (endsInvoiceWork && !invoicesGo) await WithdrawnInvoiceSubmits.MarkCancelledAsync(db, tenantId, code, now, cancellationToken);
+    }
 
     private Task ReportAsync(Guid tenantId, Guid jobId, IReadOnlyList<string> steps, int step, CancellationToken cancellationToken)
     {
