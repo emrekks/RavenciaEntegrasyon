@@ -227,14 +227,9 @@ internal sealed partial class OrderIngestionService
         db.Orders.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == orderId)?.OrderNumber
         ?? await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == orderId).Select(x => x.OrderNumber).SingleOrDefaultAsync(cancellationToken);
 
-    // A package line has one allocation (T2-DO1): every later event of the package updates it in place. Before, each event
-    // added a row of its own (live 5 Nov 2026: 874 extra rows on 371 package lines, up to 7 for a one-unit line), so a sum
-    // over the rows counted a line several times.
-    private static string AllocationKey(Guid packageId, Guid orderLineId) => $"{packageId:D}:{orderLineId:D}";
-
     // The allocation of each package line, the latest event's where rows from before the one-row rule remain.
     internal static Dictionary<string, PackageLineAllocation> AllocationsByLine(IEnumerable<PackageLineAllocation> allocations) => allocations
-        .GroupBy(allocation => AllocationKey(allocation.PackageId, allocation.OrderLineId), StringComparer.Ordinal)
+        .GroupBy(allocation => PackageLineAllocationWriter.Key(allocation.PackageId, allocation.OrderLineId), StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => group
             .OrderByDescending(allocation => PackageEventInstant(allocation.SourceEventId))
             .ThenByDescending(allocation => allocation.SourceEventId, StringComparer.Ordinal)
@@ -247,47 +242,6 @@ internal sealed partial class OrderIngestionService
         if (string.IsNullOrEmpty(sourceEventId)) return long.MinValue;
         var separator = sourceEventId.LastIndexOf(':');
         return separator >= 0 && long.TryParse(sourceEventId.AsSpan(separator + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds) ? milliseconds : long.MinValue;
-    }
-
-    // Writes an event's quantities to the package line's one allocation, adding it when the line has none. Callers
-    // write the event the package's status was just set to (or one the line has no allocation for yet), so the row
-    // always names the package's current event, the one the line projection reads (PackageLineProjectionPolicy).
-    // Returns true when a row was added.
-    private bool UpsertLineAllocation(Guid tenantId, Guid packageId, Guid orderLineId, string eventId, decimal allocated, decimal cancelled,
-        decimal shipped, decimal delivered, decimal returned, Dictionary<string, PackageLineAllocation> allocationsByKey)
-    {
-        var key = AllocationKey(packageId, orderLineId);
-        if (allocationsByKey.GetValueOrDefault(key) is not { } held)
-        {
-            var added = new PackageLineAllocation
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                PackageId = packageId,
-                OrderLineId = orderLineId,
-                SourceEventId = eventId,
-                AllocatedQuantity = allocated,
-                CancelledQuantity = cancelled,
-                ShippedQuantity = shipped,
-                DeliveredQuantity = delivered,
-                ReturnedQuantity = returned
-            };
-            db.PackageLineAllocations.Add(added);
-            allocationsByKey[key] = added;
-            return true;
-        }
-        // Rows are read without tracking; the one written is attached (or its tracked twin taken) so the update is saved.
-        var allocation = db.PackageLineAllocations.Local.FirstOrDefault(x => x.Id == held.Id) ?? db.PackageLineAllocations.Attach(held).Entity;
-        allocationsByKey[key] = allocation;
-        if (allocation.SourceEventId == eventId && allocation.AllocatedQuantity == allocated && allocation.CancelledQuantity == cancelled
-            && allocation.ShippedQuantity == shipped && allocation.DeliveredQuantity == delivered && allocation.ReturnedQuantity == returned) return false;
-        allocation.SourceEventId = eventId;
-        allocation.AllocatedQuantity = allocated;
-        allocation.CancelledQuantity = cancelled;
-        allocation.ShippedQuantity = shipped;
-        allocation.DeliveredQuantity = delivered;
-        allocation.ReturnedQuantity = returned;
-        return false;
     }
 
     // Adds the allocation of each line the read places in the package that has no allocation in any package of the
@@ -314,7 +268,7 @@ internal sealed partial class OrderIngestionService
         var projectedEventId = remote.StatusTimeUnknown ? eventId : PackageIngestionSafety.EventId(package.ExternalPackageId, package.StatusOccurredAt);
         foreach (var remoteAllocation in remoteAllocations)
             if (lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) && safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe))
-                UpsertLineAllocation(tenantId, package.Id, line.Id, projectedEventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey);
+                PackageLineAllocationWriter.Upsert(db, tenantId, package.Id, line.Id, projectedEventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey);
     }
 
     private int AddMissingLineAllocations(
@@ -335,7 +289,7 @@ internal sealed partial class OrderIngestionService
                 || !allocatedLineIds.Add(line.Id)) continue;
             var shipped = package.Status is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered ? safe.ActiveAllocatedQuantity : safe.ShippedQuantity;
             var delivered = package.Status == ShipmentPackageStatus.Delivered ? safe.ActiveAllocatedQuantity : safe.DeliveredQuantity;
-            if (UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, shipped, delivered, safe.ReturnedQuantity, allocationsByKey)) added++;
+            if (PackageLineAllocationWriter.Upsert(db, tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, shipped, delivered, safe.ReturnedQuantity, allocationsByKey)) added++;
         }
         return added;
     }

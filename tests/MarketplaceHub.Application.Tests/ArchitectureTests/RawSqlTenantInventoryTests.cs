@@ -170,7 +170,7 @@ public sealed partial class RawSqlTenantInventoryTests(ITestOutputHelper output)
 
     // The first is an adapter's own method; the other two attach rows the same context read without tracking them, so the tenant they
     // carry is the stored one.
-    private static readonly string[] TakenAsStoredFiles = ["src/MarketplaceHub.Infrastructure/Adapters/N11/N11Products.cs", "src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderLineAllocation.cs",
+    private static readonly string[] TakenAsStoredFiles = ["src/MarketplaceHub.Infrastructure/Adapters/N11/N11Products.cs", "src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PackageLineAllocationWriter.cs",
         "src/MarketplaceHub.Infrastructure/Persistence/StoredAttributeValues.cs"];
 
     [Fact]
