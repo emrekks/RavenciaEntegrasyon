@@ -9,7 +9,7 @@ const preview = (values: Partial<PanelPriceOfferPreview>): PanelPriceOfferPrevie
 describe('panel price offers (owner rule, 18 Nov 2026)', () => {
   it('tells the switch confirmation how many offers open and that nothing is sent now', () => {
     expect(panelPriceOfferNotice(preview({ linkedWithoutOffer: 3137, openable: 3000, missingPanelPrice: 130, missingVat: 7 }))).toEqual([
-      '3.000 beden için panel fiyatıyla teklif açılacak; şimdi pazaryerine bir şey gönderilmeyecek; bedenin bir sonraki stok gönderiminde stokla birlikte geçerli fiyat da gider.',
+      '3.000 beden için panel fiyatıyla teklif açılacak; şimdi bir şey gönderilmez, fiyatı ilk stok gönderiminde ya da Stok ve Fiyat Kontrolü’nde gider.',
       'Panel fiyatı olmayan 130 beden gönderime alınmadı.',
       'KDV oranı olmayan 7 beden gönderime alınmadı.'
     ])
@@ -26,7 +26,7 @@ describe('panel price offers (owner rule, 18 Nov 2026)', () => {
   })
 
   it('names the offers whose changed price goes with their first stock send', () => {
-    expect(panelPriceOfferNotice(preview({ priceChangesOnFirstStockSend: 12 }))).toEqual(['Kapalıyken fiyatı değişmiş 12 teklifin yeni fiyatı, bedenin ilk stok hareketinde gidecek.'])
+    expect(panelPriceOfferNotice(preview({ priceChangesOnFirstStockSend: 12 }))).toEqual(['Kapalıyken fiyatı değişmiş 12 teklifin yeni fiyatı, ilk stok hareketinde ya da Stok ve Fiyat Kontrolü’nde gider.'])
   })
 
   it('offers "Eksik Teklifleri Aç" only when something can open', () => {

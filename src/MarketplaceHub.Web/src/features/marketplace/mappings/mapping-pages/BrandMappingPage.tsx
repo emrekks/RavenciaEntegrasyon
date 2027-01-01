@@ -28,6 +28,7 @@ import { connectionQueries, queryKeys } from '../../../../shared/api/query-keys'
 import { useMappingNotificationConnection, MappingDeleteIcon, type CatalogMapping, SearchableSelect, MappingViewTabs, wait } from './mapping-shared'
 import { notPersonalField } from '../../../../shared/not-personal-field'
 import { workspaceFileName } from '../../../../shared/workspace'
+import { inSupportView } from '../../../../shared/support-view'
 import { messageOf } from '../../../../shared/message-of'
 
 type LocalBrand = ApiAnswer<'getCatalogBrands'>['items'][number]
@@ -121,7 +122,7 @@ export function BrandMappingPage() {
   const startBrandSync = syncBrands.mutate
   const brandSyncPending = syncBrands.isPending
   useEffect(() => {
-    if (!brandMappingSupported || !connectionId || brandSyncPending || !references.isError || !(references.error instanceof ApiRequestError) || references.error.code !== "REFERENCE_SNAPSHOT_UNAVAILABLE" || autoQueuedBrandSyncs.has(connectionId)) return
+    if (!brandMappingSupported || !connectionId || inSupportView() || brandSyncPending || !references.isError || !(references.error instanceof ApiRequestError) || references.error.code !== "REFERENCE_SNAPSHOT_UNAVAILABLE" || autoQueuedBrandSyncs.has(connectionId)) return
     autoQueuedBrandSyncs.add(connectionId)
     startBrandSync()
   }, [brandMappingSupported, connectionId, brandSyncPending, references.isError, references.error, startBrandSync])

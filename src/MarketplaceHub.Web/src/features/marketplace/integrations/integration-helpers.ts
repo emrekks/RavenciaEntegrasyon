@@ -4,8 +4,8 @@ import { withContact } from '../../../shared/platform-contact'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Small pure pieces of the integrations pages, kept here so they can be tested on their own.
 
-/** Owner decision B: what switching the automatic writes (or the master switch) on means for the changes made while off. */
-export const automaticWritesBaselineWarning = 'Açıldığı anda hiçbir şey gönderilmez. Kapalıyken değişen fiyatlar kendiliğinden gönderilmez; bir bedenin geçerli fiyatı, açıldıktan sonraki ilk stok hareketinde stokla birlikte gider.'
+/** What switching the automatic writes (or the master switch) on sends: nothing at that moment; the next scheduled check sends what differs, without asking. */
+export const automaticWritesBaselineWarning = 'Açıldığı anda hiçbir şey gönderilmez. İlk zamanlanmış Stok ve Fiyat Kontrolü, pazaryerinde farklı olan stok ve fiyatı onay beklemeden paneldekine çevirir.'
 
 // The master switch leaves Otomatik Dış Yazmalar closed when they are closed: nothing goes out by itself then.
 export function automaticWritesBaselineMessage(externalWriteTo: string, automaticClosed = false) {

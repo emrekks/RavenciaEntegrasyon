@@ -5,7 +5,7 @@ import { lazyPage } from '../../shared/lazy-page'
 import { useQuery } from '@tanstack/react-query'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../shared/components/CardBackgroundIcon'
 import { RrIcon } from '../../shared/ui/rr-components'
-import { attentionSummary, dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
+import { attentionSummary, dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, openJobsLink, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
 import { ApiHealthSignalsPanel } from './ApiHealthSignalsPanel'
 // The detail windows load when a cell is opened.
 const PriceStockProblemDialog = lazyPage(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
@@ -25,8 +25,8 @@ export function apiHealthStats(attention: number | null, recentJobs: number | nu
   return [
     { key: 'attention', icon: 'connect', label: 'Sorunlu Bağlantı', value: attention, tone: attention ? 'warn' : undefined },
     { key: 'recent', icon: 'activity', label: 'Son 24 Saatte İş', value: recentJobs, to: '/jobs' },
-    { key: 'dead', icon: 'jobs', label: 'Tamamlanamayan İş', value: deadJobs, tone: deadJobs ? 'bad' : undefined, to: '/jobs?statu=DEAD&aralik=tum' },
-    { key: 'review', icon: 'clock', label: 'Karar Bekleyen İş', value: manualReviewJobs, tone: manualReviewJobs ? 'warn' : undefined, to: '/jobs?statu=MANUAL_REVIEW&aralik=tum' }
+    { key: 'dead', icon: 'jobs', label: 'Tamamlanamayan İş', value: deadJobs, tone: deadJobs ? 'bad' : undefined, to: openJobsLink('DEAD') },
+    { key: 'review', icon: 'clock', label: 'Karar Bekleyen İş', value: manualReviewJobs, tone: manualReviewJobs ? 'warn' : undefined, to: openJobsLink('MANUAL_REVIEW') }
   ]
 }
 

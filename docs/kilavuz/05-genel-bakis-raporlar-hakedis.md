@@ -80,6 +80,7 @@ Performans sorgusu yanıt vermezse Satış, Toplam Sipariş ve Ortalama Sepet "�
 
 **5.2.4 Entegrasyon Durumu.** Mağaza başına son 7 günün Sipariş, Ürün, Stok, Fiyat, İade, Fatura akışı (Güncel / Gecikiyor /
 Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N iş, Açıkta kalan: N tamamlanamayan, N karar bekleyen iş".
+İki sayı İşlem Takibi'ni kendi süzgeciyle ve Görülenleri Gizle açık açar: görülen iş sayıya girmediği için listeye de girmez (`IntegrationStatusPanel.tsx` › `openJobsLink`).
 Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca okunur (geniş masaüstünde açılışta, telefonda
 kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
 `use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur. Bağlantı listesi okunamazsa başlıktaki rozet
@@ -189,6 +190,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 - Önceki dönem seçili mağazaların ilk siparişinden önce başlıyorsa hiçbir kart karşılaştırma yapmaz, "—" yazar; Satış Haritası'nın dört
   rakamı, il listesi ve il ayrıntısı da aynı kurala uyar (`SalesMap.tsx` › `useChange`). Harita çizimi inmezse "Harita Yüklenemedi", Sipariş
   Kârlılığı'nda aranan bulunamazsa "Sonuç Yok" yazar; ikisi "Sipariş Yok" ile karışmaz.
+- Satış Haritası'nın altında iki sekmede de "N siparişin ülkesi okunamadı; haritada yok.", Türkiye sekmesinde ayrıca ili okunamayan ve yurt dışına giden
+  sipariş sayısı yazar (`SalesMap.tsx`).
 - **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026):
   kesintiler tüm satışlardan düşüldüğü için maliyetin küçük bir kısmıyla hesaplanan kâr olduğundan yüksek çıkardı. Müşteride kalan
   adetlerin **en az %95'inin maliyeti girili** ise kâr hesaplanır; **eksik adetlerin maliyeti satış payına göre tahmin edilir**
