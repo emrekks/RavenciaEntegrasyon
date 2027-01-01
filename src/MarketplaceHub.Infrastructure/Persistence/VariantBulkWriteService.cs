@@ -265,6 +265,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         if (!variants.TryGetValue(variantId, out var variant)) return NotFound(variantId);
         if (variant.Version != price.ExpectedVersion) return VariantBulkWriteResult.Of(variantId, CatalogResults.Precondition<VariantDefaultPricesView>(variant.Version).Error!);
         var product = products[variant.ProductId];
+        if (VariantDefaultPriceWrite.TooFine(variant, command) is { } tooFine) return VariantBulkWriteResult.Of(variantId, tooFine.Error!);
         if (VariantDefaultPriceWrite.Unchanged(variant, command)) return VariantBulkWriteResult.Ok(variantId, variant.Version);
         VariantDefaultPriceWrite.Apply(db, tenantId, userId, variant, product, variantCounts.GetValueOrDefault(product.Id) <= 1, command, correlationId, now);
         return VariantBulkWriteResult.Ok(variantId, variant.Version);

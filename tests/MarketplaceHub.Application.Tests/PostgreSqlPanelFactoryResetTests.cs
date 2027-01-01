@@ -177,9 +177,11 @@ public sealed partial class PostgreSqlConnectionFullResetTests
     // Owner, 1 Jan 2027: emptying other data leaves the invoice that waits to be sent waiting; emptying the job list itself ends the job, and the
     // invoice says it stopped before E-Faturam, so the owner can send it again.
     [PostgreSqlTheory]
-    [InlineData("QUESTIONS", false)]
-    [InlineData("JOBS", true)]
-    public async Task PanelCategoryReset_LeavesAWaitingInvoiceSubmission_OrMarksItsInvoice(string category, bool ends)
+    [InlineData("QUESTIONS", false, JobStatus.Pending)]
+    [InlineData("NOTIFICATIONS", false, JobStatus.Pending)]
+    [InlineData("JOBS", true, JobStatus.Pending)]
+    [InlineData("JOBS", true, JobStatus.Blocked)]
+    public async Task PanelCategoryReset_LeavesAWaitingInvoiceSubmission_OrMarksItsInvoice(string category, bool ends, JobStatus waits)
     {
         var a = NewSeed("pc-inv");
         try
@@ -192,10 +194,21 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, InvoiceStatus.Submitting).SetProperty(x => x.LastErrorCode, (string?)null)
                     .SetProperty(x => x.ExternalReference, (string?)null).SetProperty(x => x.EttnUuid, (string?)null).SetProperty(x => x.InvoiceNumber, (string?)null));
                 await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == invoiceId).ExecuteDeleteAsync();
-                var submit = Job(a.Tenant.Id, a.Other.Id, InvoicingJobTypes.InvoiceSubmit, JobStatus.Pending);
+                var submit = Job(a.Tenant.Id, a.Other.Id, InvoicingJobTypes.InvoiceSubmit, waits);
                 submit.PayloadJson = JsonSerializer.Serialize(new { invoiceId });
                 var read = Job(a.Tenant.Id, a.Other.Id, MarketplaceJobTypes.OrderSync, JobStatus.Pending);
                 db.IntegrationJobs.AddRange(submit, read);
+                // What a waiting submission asks before it may take "not found" as never issued.
+                db.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = a.Tenant.Id,
+                    DedupeKey = InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(a.Other.Id),
+                    Code = InvoiceProviderIdentityPolicy.UuidNotHonouredCode,
+                    Summary = "E-Faturam kendi numarasını tutuyor",
+                    FirstSeenAt = DateTimeOffset.UtcNow,
+                    LastSeenAt = DateTimeOffset.UtcNow
+                });
                 await db.SaveChangesAsync();
                 (submitId, readId) = (submit.Id, read.Id);
             }
@@ -208,7 +221,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             }
             await using (var db = fixture.CreateContext())
             {
-                Assert.Equal(ends ? JobStatus.Cancelled : JobStatus.Pending, await db.IntegrationJobs.Where(x => x.Id == submitId).Select(x => x.Status).SingleAsync());
+                Assert.Equal(ends && waits == JobStatus.Pending ? JobStatus.Cancelled : waits, await db.IntegrationJobs.Where(x => x.Id == submitId).Select(x => x.Status).SingleAsync());
                 Assert.Equal(JobStatus.Cancelled, await db.IntegrationJobs.Where(x => x.Id == readId).Select(x => x.Status).SingleAsync());
                 await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(x => x.SetProperty(j => j.Status, JobStatus.Leased));
                 var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
@@ -217,6 +230,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             }
             await using var after = fixture.CreateContext();
             Assert.Equal(ends ? [] : [JobStatus.Pending], await after.IntegrationJobs.Where(x => x.Id == submitId).Select(x => x.Status).ToListAsync());
+            Assert.True(await InvoiceBillingRules.ProviderKeepsOwnIdAsync(after, a.Tenant.Id, a.Other.Id, CancellationToken.None));
             var invoice = await after.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
             Assert.Equal((InvoiceStatus.Submitting, ends ? InvoiceSubmissionOutcomePolicy.WithdrawnCode : null), (invoice.Status, invoice.LastErrorCode));
         }

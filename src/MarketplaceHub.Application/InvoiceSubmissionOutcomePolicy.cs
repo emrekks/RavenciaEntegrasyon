@@ -101,7 +101,9 @@ public static class InvoiceProviderIdentityPolicy
     public const string UuidMismatchIssueCode = "INVOICE_PROVIDER_UUID_MISMATCH";
     public const string UuidNotHonouredCode = "EFATURAM_UUID_NOT_HONOURED";
 
-    public static string UuidMismatchIssueKey(Guid providerConnectionId) => $"invoice-provider-uuid-mismatch:{providerConnectionId:N}";
+    public const string UuidMismatchIssuePrefix = "invoice-provider-uuid-mismatch:";
+
+    public static string UuidMismatchIssueKey(Guid providerConnectionId) => $"{UuidMismatchIssuePrefix}{providerConnectionId:N}";
 
     // Whether the reference the provider answered is the UUID that was sent. No reference at all is no mismatch.
     public static bool Matches(string sentUuid, string? answeredReference)

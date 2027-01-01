@@ -93,7 +93,8 @@ public static class WorkspaceInvitationEndpoints
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = invitation.TenantId, UserId = session.UserId, Role = invitation.Role, CreatedAt = now, UpdatedAt = now });
         else if (earlier.Status != RecordStatus.Active)
         {
-            (earlier.Status, earlier.Role, earlier.UpdatedAt) = (RecordStatus.Active, invitation.Role, now);
+            // In the role it has now: a change of it meanwhile holds (ChangeRoleAsync keeps the invitation in step).
+            (earlier.Status, earlier.UpdatedAt) = (RecordStatus.Active, now);
             earlier.BumpVersion();
         }
         Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationAccepted, now);

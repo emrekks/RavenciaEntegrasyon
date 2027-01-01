@@ -355,20 +355,21 @@ internal sealed partial class CatalogImportService
         // the new panel price with their previous price kept as the known one and their send marks moved, so nothing is
         // queued here; the difference goes with each variant's next stock send.
         // The panel price is kept as the model keeps it, with or without VAT, and the offers pulled to it with it: each then sends the
-        // marketplace's price again, never one with the VAT added twice or left out (scan of 1 Jan 2027).
+        // marketplace's price again, never one with the VAT added twice or left out (scan of 1 Jan 2027). So too where the panel price is right
+        // already and an offer still says otherwise: KDV Dahil mi changed on the model alone.
         var offerInclusion = offer?.VatInclusion;
-        if (updatePanelPrice && offer?.FollowsPanelPrice != false
-            && PanelPriceOfferPolicy.ImportedPanelPrices(remote.SalePrice ?? remote.ListPrice, remote.ListPrice, modelVat.Rate, modelVat.Inclusion) is { } marketplacePanel
-            && (variant.DefaultSalePrice != marketplacePanel.SalePrice || variant.DefaultListPrice != marketplacePanel.ListPrice))
+        if (updatePanelPrice && offer?.FollowsPanelPrice != false && PanelPriceOfferPolicy.ImportedPanelPrices(remote.SalePrice ?? remote.ListPrice, remote.ListPrice) is not null)
         {
-            if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, (variant.DefaultListPrice, variant.DefaultSalePrice), (marketplacePanel.ListPrice, marketplacePanel.SalePrice),
-                    ProductChangeSources.MarketplaceImport, null, $"product-import:{connectionId:N}", now, $"Fiyat ve Stokları Güncelle: {importPlatformCode} fiyatı panel fiyatı olarak kaydedildi.") is { } priceEntry)
-                db.ProductChangeEntries.Add(priceEntry);
-            (variant.DefaultListPrice, variant.DefaultSalePrice) = (marketplacePanel.ListPrice, marketplacePanel.SalePrice);
-            variant.UpdatedAt = now;
-            // The other connections' offers follow once per product (FlushPanelRepricesAsync), not once per variant.
-            run.PendingPanelReprices[variant.Id] = new(marketplacePanel.SalePrice, null, marketplacePanel.ListPrice, null, true, panelInclusion);
-            offerInclusion = panelInclusion;
+            var panelTaken = PanelPriceOfferPolicy.ImportedPanelPrices(remote.SalePrice ?? remote.ListPrice, remote.ListPrice, modelVat.Rate, modelVat.Inclusion);
+            var newPanel = panelTaken is { } taken && (variant.DefaultSalePrice != taken.SalePrice || variant.DefaultListPrice != taken.ListPrice);
+            if (newPanel) TakePanelPrice(tenantId, connectionId, importPlatformCode, variant, panelTaken!.Value, now);
+            var keptOtherwise = ChannelOfferPricePolicy.IsVatExcluded(panelInclusion) || offer is not null && !string.Equals(offer.VatInclusion, panelInclusion, StringComparison.OrdinalIgnoreCase);
+            if (newPanel || keptOtherwise && variant.DefaultSalePrice is > 0)
+            {
+                // The other connections' offers follow once per product (FlushPanelRepricesAsync), not once per variant.
+                run.PendingPanelReprices[variant.Id] = new(variant.DefaultSalePrice, null, variant.DefaultListPrice, null, true, panelInclusion);
+                offerInclusion = panelInclusion;
+            }
         }
         // One rule (owner decision of 18 Nov 2026): an offer without Özel Fiyat on a variant with a saved panel price keeps
         // the panel price as its stored price, so the price on screen is the price that goes. The price read here is what the
@@ -408,7 +409,8 @@ internal sealed partial class CatalogImportService
 
         // The marketplace reports VAT-inclusive prices; an offer kept without VAT stores the net
         // amount that grosses up to the same price again. With no rate known the net is unknown: the stored price stays.
-        if (vatRate is null && ChannelOfferPricePolicy.IsVatExcluded(offerInclusion)) (salePrice, listPrice) = (offer.SalePrice, offer.ListPrice);
+        if (vatRate is null && ChannelOfferPricePolicy.IsVatExcluded(offerInclusion))
+            (salePrice, listPrice) = panel is { } keptPanel && offerInclusion != offer.VatInclusion ? (keptPanel.SalePrice, keptPanel.ListPrice) : (offer.SalePrice, offer.ListPrice);
         else if (panel is { } panelPrice)
         {
             // The marketplace's (gross) price is the known one; the stored price stays (or becomes) the panel price as it is kept,
@@ -445,6 +447,16 @@ internal sealed partial class CatalogImportService
             db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
         }
         else if (vatChanged && markCurrent) offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
+    }
+
+    // The marketplace's price as the panel price of a variant, in the form its model keeps it, with its change-log row.
+    private void TakePanelPrice(Guid tenantId, Guid connectionId, string? platformCode, ProductVariant variant, (decimal ListPrice, decimal SalePrice) price, DateTimeOffset now)
+    {
+        if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, (variant.DefaultListPrice, variant.DefaultSalePrice), (price.ListPrice, price.SalePrice),
+                ProductChangeSources.MarketplaceImport, null, $"product-import:{connectionId:N}", now, $"Fiyat ve Stokları Güncelle: {platformCode} fiyatı panel fiyatı olarak kaydedildi.") is { } priceEntry)
+            db.ProductChangeEntries.Add(priceEntry);
+        (variant.DefaultListPrice, variant.DefaultSalePrice) = (price.ListPrice, price.SalePrice);
+        variant.UpdatedAt = now;
     }
 
     // The source a catalog import writes on the price history (Reason "<source>_CATALOG_IMPORT", ActorSource

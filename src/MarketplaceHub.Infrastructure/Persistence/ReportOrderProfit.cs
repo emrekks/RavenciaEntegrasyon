@@ -97,7 +97,8 @@ internal static class ReportOrderProfit
             // An accepted return not on the statement yet: the commission of the part still sold, as an estimate (ReportCommissionRefunds).
             var refundAwaited = settledCommission && order.RefundAwaited && !returnRecorded.Contains(id);
             var realCommission = settledCommission && !refundAwaited || order.RealCommission;
-            decimal? orderCommission = settledCommission ? MoneyRounding.Round(commission[id] * (refundAwaited ? ReportCommissionRefunds.KeptShare(order.Lines) : 1m)) : lineCommission is { } estimatedCommission ? MoneyRounding.Round(estimatedCommission) : null;
+            decimal? orderCommission = settledCommission ? MoneyRounding.Round(commission[id] * (refundAwaited ? ReportCommissionRefunds.KeptShare(order.Lines) : 1m))
+                : lineCommission is { } estimatedCommission ? MoneyRounding.Round(estimatedCommission) : null;
             costs.Add(new("commission", orderCommission is null ? "Komisyon Eksik" : realCommission ? "Gerçek Komisyon" : "Tahmini Komisyon", orderCommission, !realCommission,
                 orderCommission is null ? "Siparişte komisyon oranı yok ve mağazanın bu dönemde oranı bilinen satışı yok; komisyon ve kâr hesaplanamadı"
                 : refundAwaited || order.RecordedRefundAwaited ? ReportCommissionRefunds.Detail

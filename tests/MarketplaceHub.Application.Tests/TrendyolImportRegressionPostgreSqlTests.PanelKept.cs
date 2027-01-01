@@ -9,7 +9,8 @@ namespace MarketplaceHub.Application.Tests;
 public sealed partial class TrendyolImportRegressionPostgreSqlTests
 {
     // A model kept without VAT (10 %): Trendyol's 1,200 TL is stored as the net that grosses up to 1,200 TL again, in the panel and in the
-    // store's offer alike, and a second pull of the same price changes nothing.
+    // store's offer alike, and a second pull of the same price changes nothing. An offer that still says "KDV dahil" beside that net would
+    // send 1,090.91: the next pull puts it right, although the panel price itself is right already.
     [PostgreSqlFact]
     public async Task APulledPriceOfAModelKeptWithoutVat_StaysTheCustomersPriceEverywhere()
     {
@@ -18,8 +19,9 @@ public sealed partial class TrendyolImportRegressionPostgreSqlTests
         await using var db = fixture.CreateContext();
         await db.ProductModels.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.VatInclusion, ChannelOfferPricePolicy.VatExcluded));
 
-        for (var pull = 0; pull < 2; pull++)
+        for (var pull = 0; pull < 3; pull++)
         {
+            if (pull == 2) await OffersSayIncludedAsync();
             await RunAsync(seed, new TrendyolCatalogPort(Read(Repriced(4, 1_200m, 1_500m))), FocusedPrices);
 
             var variants = await db.ProductVariants.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync();
@@ -35,6 +37,16 @@ public sealed partial class TrendyolImportRegressionPostgreSqlTests
             });
         }
 
+        // Without a rate nobody knows what to add: the panel price stays, and the offer says it holds no VAT, so its price is not sent at all.
+        var before = await db.ProductVariants.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToDictionaryAsync(row => row.Id, row => row.DefaultSalePrice);
+        await db.ProductModels.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.VatRate, (decimal?)null));
+        await OffersSayIncludedAsync();
+        await RunAsync(seed, new TrendyolCatalogPort(Read(Repriced(4, 1_300m, 1_500m))), FocusedPrices);
+        Assert.Equal(before, await db.ProductVariants.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToDictionaryAsync(row => row.Id, row => row.DefaultSalePrice));
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).ToListAsync(),
+            row => Assert.Equal((before[row.VariantId], ChannelOfferPricePolicy.VatExcluded), (row.SalePrice, row.VatInclusion)));
+
+        Task OffersSayIncludedAsync() => db.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(row => row.VatInclusion, ChannelOfferPricePolicy.VatIncluded));
         static decimal Customer(decimal price) => ChannelOfferPricePolicy.Outbound(price, 10m, ChannelOfferPricePolicy.VatExcluded, null);
     }
 

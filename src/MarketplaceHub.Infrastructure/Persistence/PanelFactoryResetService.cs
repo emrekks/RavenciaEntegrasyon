@@ -180,6 +180,13 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
                 var group = chosen[index];
                 var removedBefore = removed;
                 await ReportAsync(tenantId, jobId, steps, index + 1, cancellationToken);
+                // What came back to the queue, or into it, while the reset waited; the invoices of a stopped submission lose their job here too.
+                if (group == PanelFactoryResetInventory.Jobs && !chosenKeys.Contains(PanelFactoryResetInventory.Invoices.Key))
+                {
+                    await CancelWaitingJobsAsync(tenantId, jobId, chosen, timeProvider.GetUtcNow(), cancellationToken);
+                    await WithdrawnInvoiceSubmits.MarkWithoutJobAsync(db, tenantId, timeProvider.GetUtcNow(), cancellationToken);
+                    await db.SaveChangesAsync(cancellationToken);
+                }
                 // The files its rows use, before they go.
                 foreach (var reference in FileReferences.Where(x => x.Category == group.Key))
                 {
@@ -277,7 +284,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         {
             "integration.jobs" => """ AND "Id" <> @job""",
             "integration.job_attempts" or "integration.job_read_summaries" or "integration.job_variant_results" => """ AND "JobId" <> @job""",
-            "ops.operational_issues" => PendingWebhookRetryKeep,
+            "ops.operational_issues" => PendingWebhookRetryKeep + ProviderOwnIdKeep,
             _ => PanelFactoryResetInventory.AdminNoticeKeep(table.Name)
         };
         var filter = $"""
@@ -319,9 +326,14 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             $""" AND NOT ("AggregateType" = 'Tenant' AND "OperationType" = 'reset') AND NOT ("AggregateType" = 'IntegrationJob' AND "AggregateId" IN (SELECT "Id" FROM integration.jobs WHERE "TenantId" = @tenant AND "JobType" = '{PanelJobTypes.FactoryReset}'))""",
 
         "dashboard.snapshot" => " AND false",
-        "ops.operational_issues" => PendingWebhookRetryKeep,
+        "ops.operational_issues" => PendingWebhookRetryKeep + ProviderOwnIdKeep,
         _ => PanelFactoryResetInventory.AdminNoticeKeep(table)
     };
+
+    // "E-Faturam keeps its own ids" is what a submission asks before it takes "not found" as never issued (InvoiceReplacedDraftRead): while the
+    // workspace has invoices, a waiting one may still go out after this reset, so the record stays with them.
+    private static readonly string ProviderOwnIdKeep =
+        $""" AND NOT (starts_with("DedupeKey", '{InvoiceProviderIdentityPolicy.UuidMismatchIssuePrefix}') AND EXISTS (SELECT 1 FROM billing.invoices i WHERE i."TenantId" = @tenant))""";
 
     // An open webhook-pause: / webhook-resume: record is not a notice but the hourly upkeep's work list (a close or an
     // opening at the marketplace still owed, InstantNotificationService.RetryConnectionWebhooksAsync), so a reset keeps

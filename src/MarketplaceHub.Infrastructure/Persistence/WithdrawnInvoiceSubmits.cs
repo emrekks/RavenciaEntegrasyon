@@ -14,12 +14,23 @@ internal static class WithdrawnInvoiceSubmits
     internal static async Task MarkAsync(AppDbContext db, IntegrationJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (job.JobType != InvoicingJobTypes.InvoiceSubmit) return;
-        if (await InvoiceJobLookups.FindInvoice(db, job.TenantId, job.PayloadJson, cancellationToken) is not { } invoice) return;
+        if (await InvoiceJobLookups.FindInvoice(db, job.TenantId, job.PayloadJson, cancellationToken) is { } invoice) await MarkAsync(db, invoice, job.Id, now, cancellationToken);
+    }
+
+    // Before the job list is emptied: every invoice left "Gönderiliyor", one whose submission was stopped included. A running job keeps its own.
+    internal static async Task MarkWithoutJobAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        foreach (var invoice in await db.Invoices.Where(x => x.TenantId == tenantId && x.Status == InvoiceStatus.Submitting && x.LastErrorCode == null).ToListAsync(cancellationToken))
+            await MarkAsync(db, invoice, null, now, cancellationToken);
+    }
+
+    private static async Task MarkAsync(AppDbContext db, Invoice invoice, Guid? cancelledJobId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         // Another state has its own way on, and a code of its own already says why it stopped.
         if (invoice.Status != InvoiceStatus.Submitting || invoice.LastErrorCode is not null) return;
         if (await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken)) return;
         var needle = invoice.Id.ToString();
-        if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == job.TenantId && x.Id != job.Id
+        if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == invoice.TenantId && x.Id != cancelledJobId
             && (x.JobType == InvoicingJobTypes.InvoiceSubmit || x.JobType == InvoicingJobTypes.StageCapabilityProbe) && x.PayloadJson.Contains(needle)
             && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken)) return;
         InvoiceStatusTransition.SetErrorCode(invoice, InvoiceSubmissionOutcomePolicy.WithdrawnCode);

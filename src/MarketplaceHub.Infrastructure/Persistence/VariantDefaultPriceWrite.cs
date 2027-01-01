@@ -19,9 +19,16 @@ internal static class VariantDefaultPriceWrite
         if (command.SalePrice <= 0) return CatalogResults.Invalid<VariantDefaultPricesView>("salePrice", "Satış fiyatı sıfırdan büyük olmalıdır.");
         if (command.ListPrice < command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Liste fiyatı satış fiyatından küçük olamaz.");
         if (command.ListPrice > MaxDefaultPrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Fiyat çok büyük.");
-        if (decimal.Round(command.ListPrice, 2) != command.ListPrice || decimal.Round(command.SalePrice, 2) != command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("prices", "Fiyat en fazla iki ondalık basamak içerebilir.");
         return null;
     }
+
+    // A price the person changed has at most two decimals; the one left as it was may have four (the net of a price a marketplace gave, kept
+    // for a model without VAT).
+    internal static ServiceResult<VariantDefaultPricesView>? TooFine(ProductVariant variant, UpdateVariantDefaultPricesCommand command) =>
+        Fine(command.ListPrice, variant.DefaultListPrice) || Fine(command.SalePrice, variant.DefaultSalePrice)
+            ? CatalogResults.Invalid<VariantDefaultPricesView>("prices", "Fiyat en fazla iki ondalık basamak içerebilir.") : null;
+
+    private static bool Fine(decimal value, decimal? stored) => value != stored && decimal.Round(value, 2) != value;
 
     // The same two prices again change nothing: no version moves and nothing is recorded.
     internal static bool Unchanged(ProductVariant variant, UpdateVariantDefaultPricesCommand command) =>

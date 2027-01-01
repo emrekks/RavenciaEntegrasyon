@@ -570,14 +570,25 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         followersRepriced = 0;
         if (panelSavedBefore.Count > 0)
         {
+            // The panel price of a model kept without VAT goes to its offers as such; the offers of the others keep what they say.
+            var withoutVat = await CardsKeptWithoutVatAsync(panelSavedBefore.Keys.Select(id => byId[id].ProductId).Distinct().ToArray());
             var panelChanges = panelSavedBefore.ToDictionary(pair => pair.Key, pair => byId[pair.Key] is var changed && productById[changed.ProductId] is var card
-                ? new PanelPriceOffers.PanelPriceChange(changed.DefaultSalePrice, card.DefaultSalePrice, changed.DefaultListPrice, card.DefaultListPrice, pair.Value)
+                ? new PanelPriceOffers.PanelPriceChange(changed.DefaultSalePrice, card.DefaultSalePrice, changed.DefaultListPrice, card.DefaultListPrice, pair.Value,
+                    withoutVat.Contains(card.Id) ? ChannelOfferPricePolicy.VatExcluded : null)
                 : null!);
             var followers = await PanelPriceOffers.RepriceFollowersAsync(db, tenantId, panelChanges, repricedOffers.Select(offer => offer.Id).ToHashSet(), ImportReason, $"USER:{userId:D}", now, cancellationToken);
             repricedOffers.AddRange(followers);
             followersRepriced = followers.Count;
             foreach (var offer in followers) Written(byId[offer.VariantId]);
         }
+    }
+
+    private async Task<HashSet<Guid>> CardsKeptWithoutVatAsync(Guid[] cardIds)
+    {
+        var kept = new HashSet<Guid>();
+        foreach (var chunk in cardIds.Chunk(Chunk))
+            kept.UnionWith(await EffectiveCatalog.Products(db).Where(item => item.TenantId == tenantId && chunk.Contains(item.Id) && item.VatInclusion == ChannelOfferPricePolicy.VatExcluded).Select(item => item.Id).ToListAsync(cancellationToken));
+        return kept;
     }
 
     // KATALOG-14 D5 step B2a: a card that takes a VAT keeps its model's "KDV Dahil mi" (EffectiveCatalog), never its copy's.

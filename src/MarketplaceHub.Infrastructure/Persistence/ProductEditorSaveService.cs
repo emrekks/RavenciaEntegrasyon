@@ -357,6 +357,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         if (variant is null) return CatalogResults.NotFound<VariantDefaultPricesView>();
         if (variant.Version != expectedVersion) return CatalogResults.Precondition<VariantDefaultPricesView>(variant.Version);
         var product = await db.Products.SingleAsync(x => x.TenantId == tenantId && x.Id == variant.ProductId, cancellationToken);
+        if (VariantDefaultPriceWrite.TooFine(variant, command) is { } tooFine) return tooFine;
         if (VariantDefaultPriceWrite.Unchanged(variant, command)) return ServiceResult<VariantDefaultPricesView>.Ok(VariantDefaultPriceWrite.View(variant, product));
         var singleVariant = !await db.ProductVariants.AnyAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.Id != variant.Id, cancellationToken);
         VariantDefaultPriceWrite.Apply(db, tenantId, userId, variant, product, singleVariant, command, correlationId, timeProvider.GetUtcNow());
