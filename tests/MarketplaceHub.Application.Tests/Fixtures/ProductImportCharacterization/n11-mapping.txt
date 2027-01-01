@@ -2,7 +2,7 @@
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 150 sha DBF0CA2F86F71229
+statements 150 sha 1C3EEA88A0F136CD
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -23,13 +23,13 @@ statements 150 sha DBF0CA2F86F71229
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 4 sha B722D66A669E3A59
-"ops"."panel_notifications" rows 1 sha CDB148402A97080F
+"ops"."panel_notifications" rows 1 sha 29D491C22A9BBC41
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 132 sha DD09C0FFC417A1B5
+statements 132 sha 1A63A08750F51FC5
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -50,13 +50,13 @@ statements 132 sha DD09C0FFC417A1B5
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 4 sha BBA0F3A6B18978E8
-"ops"."panel_notifications" rows 1 sha CDB148402A97080F
+"ops"."panel_notifications" rows 1 sha 29D491C22A9BBC41
 
 ## 03 a linked variant whose code moved
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 75 sha 3F08D384325021EC
+statements 75 sha 495DEE536D9DD3F8
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -77,13 +77,13 @@ statements 75 sha 3F08D384325021EC
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 4 sha 2D427E873FAE7F78
-"ops"."panel_notifications" rows 1 sha 512743009B1828B5
+"ops"."panel_notifications" rows 1 sha 1BA65377156A2A7C
 
 ## 04 a second listing naming a linked variant
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 72 sha 4883882071A6AAD1
+statements 72 sha EF9D4EB6276AE304
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -104,5 +104,5 @@ statements 72 sha 4883882071A6AAD1
 "inventory"."channel_offers" rows 5 sha C890EE1B91834F16
 "inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 5 sha D6F8BB594E5D8C3B
-"ops"."panel_notifications" rows 1 sha 977D2419337982EB
+"ops"."panel_notifications" rows 1 sha 2F6F70ABE2D289D6
 

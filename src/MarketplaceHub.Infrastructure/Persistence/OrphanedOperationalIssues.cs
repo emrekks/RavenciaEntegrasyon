@@ -149,7 +149,7 @@ public static class OrphanedOperationalIssues
         // eşleşmedi" / "Pazar yeri ürününün varyantları … ayrı ürüne": the listing has its product link. A variant "linked to another
         // panel variant" keeps its own text and stays open: its link is what it warns of.
         new("variant-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri varyantının panel bağlantısı artık var.", $"""
-            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND i."Summary" LIKE 'Pazar yeri varyantı eşleşmedi:%'
+            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND (i."Summary" LIKE 'Pazar yeri varyantı eşleşmedi:%' OR i."Summary" LIKE 'Hepsiburada ürünü panelde eşleşmedi:%')
             AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing}
               AND l."HealthStatus" IS DISTINCT FROM '{MarketplaceVariantLinkHealth.Unlinked}')
             """),

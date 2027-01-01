@@ -275,14 +275,29 @@ internal sealed partial class CatalogImportService
                 product = await db.Products.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == matchedProductIds[0], cancellationToken);
             if (product is null)
             {
-                var remote = snapshot.Variants.FirstOrDefault();
-                await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{Short(externalProductId, 256)}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short($"Hepsiburada ürünü panelde eşleşmedi: barkod {remote?.Barcode ?? "yok"}, stok kodu {remote?.Sku ?? "yok"}, model kodu {remote?.ModelCode ?? "yok"} ({snapshot.Title}). {(matchedProductIds.Count > 1 ? "Birden fazla panel ürünü aday çıktı." : modelCodeUndecided ? "Model kodu panelde var ama hiçbir panel varyantının rengi ve bedeni bu ürününkiyle aynı değil; ürün seçilmedi." : "Panelde aynı barkod, stok kodu veya model kodu yok; Hepsiburada ürünü panelde yeni ürün olarak açılmaz.")}", 1000), cancellationToken);
+                await ReportUnmatchedListings(tenantId, connectionId, snapshot, externalProductId, matchedProductIds.Count > 1 ? "Birden fazla panel ürünü aday çıktı."
+                    : modelCodeUndecided ? "Model kodu panelde var ama hiçbir panel varyantının rengi ve bedeni bu ürününkiyle aynı değil; ürün seçilmedi."
+                    : "Panelde aynı barkod, stok kodu veya model kodu yok; Hepsiburada ürünü panelde yeni ürün olarak açılmaz.", cancellationToken);
                 return false;
             }
         }
         upsert.Product = product;
         return null;
+    }
+
+    // One record per listing variant no panel variant is tied to, under the key Ürün Eşleme gives it. A tied one (by hand, by the panel's own
+    // publication) is matched whatever its stock code says: nothing is said of it, and what was said before closes.
+    private async Task ReportUnmatchedListings(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, string externalProductId, string why, CancellationToken cancellationToken)
+    {
+        var listings = snapshot.Variants.Where(variant => !string.IsNullOrWhiteSpace(variant.ExternalVariantId)).ToList();
+        var tied = await TiedListingsAsync(tenantId, connectionId, listings, cancellationToken);
+        var untied = listings.Where(variant => !tied.Contains(Short(variant.ExternalVariantId, 256))).ToList();
+        foreach (var remote in untied)
+            await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{Short(remote.ExternalVariantId, 256)}", "PRODUCT_MAPPING_UNMATCHED",
+                Short($"Hepsiburada ürünü panelde eşleşmedi: barkod {remote.Barcode ?? "yok"}, stok kodu {remote.Sku ?? "yok"}, model kodu {remote.ModelCode ?? "yok"} ({snapshot.Title}). {why}", 1000), cancellationToken);
+        // Until 1 Jan 2027 the record was the product's, not the listing's.
+        foreach (var settled in tied.Append(Short(externalProductId, 256)).Where(id => !untied.Exists(variant => Short(variant.ExternalVariantId, 256) == id)).Distinct(StringComparer.Ordinal))
+            await ResolveIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{settled}", cancellationToken);
     }
 
     private async Task<bool?> KeepPanelOwnedListing(CatalogUpsert upsert, CancellationToken cancellationToken)

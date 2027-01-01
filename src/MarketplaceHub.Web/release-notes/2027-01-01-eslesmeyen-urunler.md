@@ -3,7 +3,7 @@ Tür: İyileştirme
 Başlık: Eşleşmeyen Ürünler Artık Sorun Değil, Tek Bildirim
 
 Çekimde eşleşmeyen ürünler için mağaza başına tek bilgi bildirimi gelir.
-Bildirime basınca o mağazanın eşleşmeyen ürünleri listelenir.
+Bildirime basınca o pazaryerinin eşleşmeyen ürünleri listelenir.
 
 Ayrıntı:
 Bir pazaryerindeki her ürünün panelde karşılığı olmayabilir. Önceden eşleşmeyen her beden Sorunlar'da ayrı bir kayıt oluyordu.

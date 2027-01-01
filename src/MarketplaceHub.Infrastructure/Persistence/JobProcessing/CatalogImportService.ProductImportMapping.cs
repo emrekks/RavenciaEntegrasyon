@@ -79,7 +79,8 @@ internal sealed partial class CatalogImportService
         if (productId is { } chosenProductId && !await db.Products.AsNoTracking().AnyAsync(product => product.TenantId == tenantId && product.Id == chosenProductId, cancellationToken)) return NoCounterpart();
 
         var linkedBefore = run.Match?.Linked.Count;
-        var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds, reportUnmatched, reportMoved: reportUnmatched && crossMatchCodes, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
+        var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds,
+            reportUnmatched, reportMoved: reportUnmatched && crossMatchCodes, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
 
         if (matchedVariantCount == 0 || linkedBefore == run.Match?.Linked.Count && run.Match is not null) return false;
         if (!linkProduct || productId is null) return true;
@@ -282,8 +283,10 @@ internal sealed partial class CatalogImportService
             if (run.Match is { } match && !MayLink(match, item, claimedVariantIds, existingVariantLinks)) continue;
             if (candidate is null || claimedVariantIds.Contains(candidate.Id))
             {
-                // Tied to a panel variant already, by hand or by an earlier code: matched, though its code names none or another one.
-                if (existingVariantLinks.Any(existing => Ties(existing, externalVariantId)))
+                // Tied to a panel variant already, by hand or by an earlier code: matched, though its code names none or another one. So is the
+                // variant the panel published itself and whose marketplace id it has not read yet (a "listing:" placeholder).
+                if (existingVariantLinks.Any(existing => Ties(existing, externalVariantId)
+                    || existing.VariantId == candidate?.Id && MarketplaceVariantLinkHealth.IsListingPlaceholder(existing.ExternalId)))
                 {
                     run.AlreadyMappedCount++;
                     continue;

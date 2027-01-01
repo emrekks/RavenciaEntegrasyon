@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 244 sha 19DB9707C8573B7C
+statements 246 sha D9D5959226A49F7C
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -18,14 +18,14 @@ statements 244 sha 19DB9707C8573B7C
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 82F25DEF8F1C8CB3
-"ops"."operational_issues" rows 4 sha 69DD8238E5729F41
-"ops"."panel_notifications" rows 1 sha 28F68E75FDB33140
+"ops"."operational_issues" rows 4 sha D60933D967FF89D7
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 
 ## 02 again
 payload {}
 result Succeeded - -
 reads 0
-statements 233 sha 8461C73983496DEA
+statements 235 sha 156D15649F52B276
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -41,14 +41,14 @@ statements 233 sha 8461C73983496DEA
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 4DCD1B319E202D58
-"ops"."operational_issues" rows 4 sha DA14956C2534A070
-"ops"."panel_notifications" rows 1 sha 28F68E75FDB33140
+"ops"."operational_issues" rows 4 sha A7CE5B6B23AF7FEA
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 
 ## 03 prices and stock
 payload {"full":true,"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0
-statements 245 sha AED15D37F4B9D183
+statements 247 sha E8617283A7E28EE3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -64,8 +64,8 @@ statements 245 sha AED15D37F4B9D183
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 0788893EED666894
-"ops"."operational_issues" rows 5 sha 032C4A105FCD9C36
-"ops"."panel_notifications" rows 1 sha 28F68E75FDB33140
+"ops"."operational_issues" rows 5 sha 86632F47C645FA14
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 
 ## 04 existing only
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
@@ -87,14 +87,14 @@ statements 130 sha 21B863C03F7D7B52
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 04BE8DB48739DD60
-"ops"."operational_issues" rows 5 sha 9329C36D01530DA6
-"ops"."panel_notifications" rows 1 sha 28F68E75FDB33140
+"ops"."operational_issues" rows 5 sha C2712B359F37758A
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 
 ## 05 mapping only
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 134 sha CBD5EF5A43BA8B75
+statements 134 sha 48CB7259AC38C320
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -113,8 +113,8 @@ statements 134 sha CBD5EF5A43BA8B75
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 1E81765D6CFD205F
-"ops"."operational_issues" rows 6 sha 08FE4AAC4607BAB0
-"ops"."panel_notifications" rows 1 sha 0E766DE7CD6A26F0
+"ops"."operational_issues" rows 5 sha C5418960F58C5199
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 
 ## 06 options only
 payload {"optionsOnly":true}
@@ -139,6 +139,6 @@ statements 81 sha E50DB46235957D2E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 4AC75F966B95832F
-"ops"."operational_issues" rows 6 sha 08FE4AAC4607BAB0
-"ops"."panel_notifications" rows 1 sha 0E766DE7CD6A26F0
+"ops"."operational_issues" rows 5 sha C5418960F58C5199
+"ops"."panel_notifications" rows 1 sha 6B9C0517B672C9B9
 

@@ -965,16 +965,18 @@ export function syncNewOrderNotices(rows: NewOrderNoticeRow[]) {
   if (kept.length < history.length) { next = kept; changed = true }
   for (const row of listed) {
     nextSeen[row.clientKey] = row.updatedAt
-    const index = next.findIndex(notification => notification.id === row.clientKey)
+    // A row raised again after this browser saw it (ServerNotices.Renew gives it a new time) is a new one, also where it was cleared.
+    const raisedAgain = row.clientKey in seen && Date.parse(row.createdAt) > Date.parse(seen[row.clientKey])
+    const index = raisedAgain ? -1 : next.findIndex(notification => notification.id === row.clientKey)
     if (index >= 0) {
       const updated = newOrderNotification(row, next[index])
       if (newOrderSignature(updated) !== newOrderSignature(next[index])) {
         next = next.map((notification, position) => position === index ? { ...updated, createdAt: notification.createdAt } : notification)
         changed = true
       }
-    } else if (!(row.clientKey in seen) && !row.dismissedAt) {
+    } else if ((raisedAgain || !(row.clientKey in seen)) && !row.dismissedAt) {
       // New to this browser: placed by when it was raised among the entries (newest first).
-      next = placedByTime(next, newOrderNotification(row))
+      next = placedByTime(next.filter(notification => notification.id !== row.clientKey), newOrderNotification(row))
       changed = true
     }
     // Seen and no longer in the history: the person cleared it; it is not raised again.

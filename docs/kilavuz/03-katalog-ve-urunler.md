@@ -817,7 +817,8 @@ Elle yazılmış ya da önceden kurulmuş bağı olan ilan, kodları panelde bul
 
 **Eşleşmeyen ürün sorun değildir, bilgidir** (sahip kararı, 1 Oca 2027; altı pazaryerinde aynı). Çekim ya da Ürün Eşleme bitince mağaza başına tek bildirim gelir:
 "N11: 12 Ürün Eşleşmedi" (her beden ayrı sayılır; `UnmatchedListings.cs` › `TellAsync`). Zilde Bilgiler sekmesindedir, telefona gitmez, hiçbir sayaca girmez.
-Sonraki çekim aynı satırı yeni sayıyla yeniler; eşleşmeyen kalmayınca satır okundu olur. **Listeyi Aç** İşlem Takibi › Sorunlar'ı o mağazanın eşleşmeyen ürünleriyle
+Sonraki çekim aynı satırı yeni sayı ve saatle yeniden okunmamış yapar (`ServerNotices.cs` › `Repeat.Renew`); eşleşmeyen kalmayınca satır okundu olur.
+Bağı olan ilan için çekim de kayıt yazmaz. **Listeyi Aç** İşlem Takibi › Sorunlar'ı o pazaryerinin eşleşmeyen ürünleriyle
 açar (Tür süzgecinde **Eşleşmeyen Ürün (Bilgi)**): satırda pazaryerindeki ad, kodlar ve neden yazar, **Panelde Ara** ürün listesini o kodla açar.
 Hepsiburada ve Shopify'da ürün kartının Pazaryeri Kodları'na yazılan kod ilanı bağlar ve satırı o an kapatır (`ProductMarketplaceCodesService.cs` ›
 `UpdateProductMarketplaceCodesAsync`); öteki dört pazaryerinde elle kod alanı yoktur, stok kodu ya da barkod pazaryerindekiyle aynı yapılıp Eşleştirmeyi Dene'ye

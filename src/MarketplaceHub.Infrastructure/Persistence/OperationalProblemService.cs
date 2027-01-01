@@ -202,7 +202,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             // A listing without a panel product: its own title, and the code to look for among the products.
             var listing = unmatched && variant is null && issue.Status != IssueStatus.Resolved ? UnmatchedListings.Read(issue.Summary) : null;
             return new OperationalProblemView(
-                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, unmatched ? UnmatchedListingNoticePolicy.ListKind : issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
+                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName,
+                unmatched ? UnmatchedListingNoticePolicy.ListKind : issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
                 OperationalIssueShownText.ForMarketplace(listing?.Sentence ?? headline, connection?.PlatformCode)!, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
                 issue.LastJobId, code, variant?.ProductId, variant?.Title ?? listing?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature),

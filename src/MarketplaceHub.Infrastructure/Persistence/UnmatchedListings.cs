@@ -2,6 +2,7 @@ using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -24,8 +25,18 @@ internal static class UnmatchedListings
             onlyCode: OrphanedOperationalIssues.MappingUnmatchedCode);
 
     // The end of a store's product pull. What got its link in this run (or by hand since) closes first, so the number told is the
-    // list's own. None left: the row an earlier run wrote is read.
-    public static async Task TellAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
+    // list's own. None left: the row an earlier run wrote is read. The pull is done and saved by then: a notice the database could not
+    // take (these are plain statements, no tracked save) does not fail it, the list holds the records.
+    public static async Task TellAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, DateTimeOffset now, ILogger? logger, CancellationToken cancellationToken)
+    {
+        try { await WriteNoticeAsync(db, tenantId, connection, now, cancellationToken); }
+        catch (SystemException fault) when (DatabaseFaults.IsStoreFault(fault))
+        {
+            logger?.LogWarning(fault, "The unmatched listings of store {ConnectionId} were not told.", connection.Id);
+        }
+    }
+
+    private static async Task WriteNoticeAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await CloseTiedAsync(db, tenantId, now, cancellationToken);
         var count = await OtherIssueConnections.Of(Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved), [connection.Id]).CountAsync(cancellationToken);
@@ -39,7 +50,7 @@ internal static class UnmatchedListings
             UnmatchedListingNoticePolicy.Title(MarketplaceDisplayNames.Of(connection.PlatformCode, connection.DisplayName), count), UnmatchedListingNoticePolicy.Message(count),
             UnmatchedListingNoticePolicy.Href(connection.PlatformCode), UnmatchedListingNoticePolicy.ActionLabel, connection.PlatformCode, connection.DisplayName, count,
             JsonSerializer.Serialize(new { operation = "Ürün Eşleme", connectionId = connection.Id }), now),
-            ServerNotices.Repeat.Reopen, cancellationToken);
+            ServerNotices.Repeat.Renew, cancellationToken);
     }
 
     // What a record's sentence says of its listing: its title and the code to look for in the panel (the model code, else the stock

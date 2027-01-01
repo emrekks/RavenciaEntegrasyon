@@ -469,9 +469,22 @@ describe('the result of a send in the bell', () => {
   // "unmatched-listings:" (UnmatchedListings): one line per store, information and never an error.
   it('takes the count of listings Ürün Eşleme found no product for, as information', () => {
     const href = '/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri=N11', title = 'N11: 12 Ürün Eşleşmedi'
-    const message = '12 ürün panelde eşleşmedi (her beden ayrı sayılır). Bu bir sorun değil, bilgidir: hangileri olduğuna listeden bakıp istediğini eşleyebilirsin.'
+    const message = '12 ürün panelde eşleşmedi ya da eşleşmesi belirsiz kaldı (her beden ayrı sayılır). Bu bir sorun değil, bilgidir: hangileri olduğuna listeden bakıp istediğini eşleyebilirsin.'
     expect(syncNewOrderNotices([{ ...told, clientKey: 'unmatched-listings:c1', severity: 'INFO', title, message, href, actionLabel: 'Listeyi Aç', platformCode: 'N11', payload: JSON.stringify({ operation: 'Ürün Eşleme', connectionId: 'c1' }) }])).toBe(true)
     expect(readNotificationHistory()[0]).toMatchObject({ kind: 'info', title, message, href, actionLabel: 'Listeyi Aç', operation: 'Ürün Eşleme' })
+  })
+
+  it('shows a row raised again by a later pull, also where the person cleared the earlier one', () => {
+    const row = { ...told, clientKey: 'unmatched-listings:c1', severity: 'INFO' as const, title: 'N11: 12 Ürün Eşleşmedi', createdAt: '2027-01-01T08:00:00Z', updatedAt: '2027-01-01T08:00:00Z' }
+    syncNewOrderNotices([row])
+    clearNotificationHistory()
+    expect(syncNewOrderNotices([row])).toBe(false)
+    const again = { ...row, title: 'N11: 9 Ürün Eşleşmedi', createdAt: '2027-01-02T08:00:00Z', updatedAt: '2027-01-02T08:00:00Z' }
+    expect(syncNewOrderNotices([again])).toBe(true)
+    expect(readNotificationHistory()).toHaveLength(1)
+    expect(readNotificationHistory()[0]).toMatchObject({ title: 'N11: 9 Ürün Eşleşmedi', read: false, createdAt: '2027-01-02T08:00:00Z' })
+    syncNewOrderNotices([again])
+    expect(readNotificationHistory()).toHaveLength(1)
   })
 
   // What the installation's administrator is told of the other firms ("platform:") is the Admin Paneli's own (app/AdminNotices.tsx).

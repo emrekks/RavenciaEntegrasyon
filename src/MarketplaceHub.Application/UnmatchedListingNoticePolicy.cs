@@ -17,7 +17,7 @@ public static class UnmatchedListingNoticePolicy
     public static string Title(string storePlatform, int count) => $"{storePlatform}: {TurkishNumber.Count(count)} Ürün Eşleşmedi";
 
     public static string Message(int count) =>
-        $"{TurkishNumber.Count(count)} ürün panelde eşleşmedi (her beden ayrı sayılır). Bu bir sorun değil, bilgidir: hangileri olduğuna listeden bakıp istediğini eşleyebilirsin.";
+        $"{TurkishNumber.Count(count)} ürün panelde eşleşmedi ya da eşleşmesi belirsiz kaldı (her beden ayrı sayılır). Bu bir sorun değil, bilgidir: hangileri olduğuna listeden bakıp istediğini eşleyebilirsin.";
 
     public static string Href(string platformCode) => $"/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri={platformCode}";
 }
