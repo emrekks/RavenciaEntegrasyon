@@ -22,8 +22,16 @@ public sealed class ReportCommissionRefundTests
         var trendyol = platform == "TRENDYOL";
         ReportFinanceRow Row(string id, string type, string category, decimal debt, decimal credit, decimal commission) => new()
         {
-            ConnectionId = Store, Source = TrendyolFinanceRequestContract.Settlements, ExternalId = id, RequestedType = type, Category = category, TransactionDate = at,
-            OrderNumber = "R", Debt = debt, Credit = credit, CommissionAmount = commission
+            ConnectionId = Store,
+            Source = TrendyolFinanceRequestContract.Settlements,
+            ExternalId = id,
+            RequestedType = type,
+            Category = category,
+            TransactionDate = at,
+            OrderNumber = "R",
+            Debt = debt,
+            Credit = credit,
+            CommissionAmount = commission
         };
         List<ReportFinanceRow> rows = [Row("s", "Sale", MarketplaceFinanceCategories.Sale, 0m, 600m, 120m)];
         if (refundRecorded) rows.Add(Row("r", "Return", MarketplaceFinanceCategories.Return, 300m * returned, 0m, 60m * returned));
