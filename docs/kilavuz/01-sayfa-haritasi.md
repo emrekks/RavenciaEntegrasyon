@@ -65,6 +65,8 @@ _Son doğrulama: 28 Aralık 2026._
 - **Tablet (≤768 px)**: sol menü gizlenir, üst çubukta **Ana menüyü aç** düğmesi çıkar, menü çekmece olarak açılır.
   **Telefon (≤760 px)**: çekmece ve düğme yerine alttaki çubuk (dock) ile tam ekran menü gelir. Telefonda aşağı kaydırınca
   üst çubuk gizlenir, yukarı kaydırınca gelir (64 px'ten sonra, tek yönde 12 px eşikle; `App.tsx` › `topbarHidden`).
+  Telefonda klavye açılınca yazılan alanın penceresi klavyenin üst kenarına çıkar, kapanınca yerine döner (`shared/keyboard-room.ts`).
+  Tablo başlığındaki süzgeçler telefonda **Filtre** penceresinde birer alandır; Siparişler ve Ürünler'de Platform da oradadır.
 - **Sayfa değişince** sayfa en üstten açılır (sahip kararı, 12 Kas). Aynı sayfada filtre ya da sekme değişince kaydırma
   korunur (`page-scroll.ts` › `shouldResetScroll`). Açık açılır menüler sayfa değişince kapanır (`App.tsx` › `closeAllDismissables`).
 - **Ekran indirilemezse**: bir ekranın ya da pencerenin kodu inmezse panel 0,5 ve 1,5 saniye sonra yeniden dener. Sunucu artık başka

@@ -50,7 +50,7 @@ import { EXCHANGE_APPROVED_LABEL, isExchangeRequest, isPanelApprovalBlocked, Ret
 import { DEFAULT_RETURN_SORT, effectiveReturnSort, returnShipmentCompaniesQuery, RETURN_SORTS, returnListParams, returnSortOptions, returnSummaryParams, type ReturnFilters, type ReturnRefinements, type ReturnSort } from './return-list-query'
 import { finalizedWithFor, finalizedWithLabels, type FinalizedWith } from '../return-finalized-with'
 import { ReturnFinalizedWithChoice } from '../ReturnFinalizedWithChoice'
-import { Connection, Order, OrderLine, ProductTitleLink, RETURN_NO_PLATFORM, ReturnColumnPop, ReturnFactLines, ReturnHeadCell, ReturnInvoiceRing, ReturnLine, ReturnNoticeKind, ReturnPlatformPop, type ReturnAmounts, displayOrderNumber, orderDisplayShipment, productLineQuantity, remainingText, returnDateText, returnLineFacts, returnLineFieldValue, returnPlatformName, usableShipmentDueAt } from '../shared'
+import { Connection, Order, OrderLine, ProductTitleLink, RETURN_NO_PLATFORM, ReturnColumnPop, ReturnFactLines, ReturnHeadCell, ReturnInvoiceRing, ReturnLine, ReturnNoticeKind, ReturnPlatformPop, type ReturnAmounts, displayOrderNumber, orderDisplayShipment, productLineQuantity, remainingText, returnDateText, returnLineFacts, returnLineFieldValue, returnPlatformName, usableShipmentDueAt, sheetField } from '../shared'
 import { personName } from '../../../shared/person-name'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { MetricStoreTip, MetricTipMark } from '../../../shared/ui/metric-store-tip'
@@ -563,7 +563,6 @@ export function ReturnsPage() {
   const statusPopOptions = tabs.map(([value, label]) => ({ value, label }))
   const sortOptions = returnSortOptions(status)
   const shownSort = effectiveReturnSort(status, returnSort)
-  const sheetField = (label: string, current: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void, right?: boolean) => <div className="rr-fld rr-sheet-only"><small>{label}</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{options.find(option => option.value === current)?.label ?? options[0]?.label}</span><RrIcon name="chev" /></button>}>{close => <ReturnColumnPop label={label} options={options} value={current} right={right} onPick={value => { pick(value); close() }} />}</RrAnchor></div>
   const selectColumn = bulkItems.length > 0
   const tabLabel = tabs.find(tab => tab[0] === status)?.[1] ?? 'Tüm İadeler'
   // The rows' handlers as one object that never changes, so the memoised rows are not redrawn for new closures.
