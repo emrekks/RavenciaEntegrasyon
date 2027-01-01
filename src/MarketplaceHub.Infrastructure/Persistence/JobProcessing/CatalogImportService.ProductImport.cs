@@ -946,6 +946,9 @@ internal sealed partial class CatalogImportService
             .ExecuteDeleteAsync(cancellationToken);
         if (jobId is { } completedJob)
             await UpdateProductSyncProgressAsync(tenantId, completedJob, sync.ReceivedProducts, null, 100, ProductImportProgressLabel(sync.TotalProducts, sync.ReceivedProducts, mappingOnly), cancellationToken, keepExistingTotal: true);
+        // What the store lists and the panel has no product for, in one bell row; a run over the panel's own products reads none of it.
+        if (!sync.SingleLookup && !sync.ExistingOnly && !sync.OptionsOnly && !run.PttAvmMapping.Preview)
+            await UnmatchedListings.TellAsync(db, tenantId, sync.Connection, timeProvider.GetUtcNow(), logger, cancellationToken);
     }
 
     private Task<int> UpdateProductSyncProgressAsync(Guid tenantId, Guid jobId, int current, int? total, int? percent, string label, CancellationToken cancellationToken, bool keepExistingTotal = false)

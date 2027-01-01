@@ -667,6 +667,8 @@ _Son doğrulama: 9 Aralık 2026._
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:
   bulunamayan her varyantın kendi "Bulunamayan İlan" kaydı vardır (`OperationalProblemService.cs` › `Others`).
+- **Eşleşmeyen Ürün (Bilgi)**: pazaryerinde olup panelde karşılığı bulunmayan ilanlar (3. bölüm, Ürün Eşleme). Yalnız Tür süzgecinde seçilince listelenir:
+  Tüm Türler'de ve Diğer'de görünmez, hiçbir sayaca girmez, Görüldü işareti almaz (`UnmatchedListings.cs` › `Records`).
 - **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
   durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
   ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın

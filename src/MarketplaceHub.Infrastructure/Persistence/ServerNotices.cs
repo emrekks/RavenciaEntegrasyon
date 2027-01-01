@@ -48,6 +48,9 @@ internal static class ServerNotices
         // Everything it says changes and the row is new again: unread and not dismissed for everyone (a re-activation's
         // final notice).
         Reopen,
+        // Reopen for a notice whose every write is an event of its own (the end of a product pull): the row takes the write's time as
+        // its own, so it stands among the newest, lives its full seven days again and a browser where it was cleared shows it anew.
+        Renew,
         // Severity, title, message, link, action, platform, count, payload and time change; read marks stay (a background
         // run's end notice telling an outcome that settled later: the browser shows it new by its time).
         Restate
@@ -79,6 +82,14 @@ internal static class ServerNotices
         WHERE current."UserId" IS NULL
         """;
 
+    private const string RenewSql = """
+        DO UPDATE SET
+            "Severity" = EXCLUDED."Severity", "Title" = EXCLUDED."Title", "Message" = EXCLUDED."Message", "Href" = EXCLUDED."Href",
+            "ActionLabel" = EXCLUDED."ActionLabel", "StoreName" = EXCLUDED."StoreName", "Count" = EXCLUDED."Count", "Payload" = EXCLUDED."Payload",
+            "CreatedAt" = EXCLUDED."CreatedAt", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL, "DismissedAt" = NULL
+        WHERE current."UserId" IS NULL
+        """;
+
     private const string RestateSql = """
         DO UPDATE SET
             "Severity" = EXCLUDED."Severity", "Title" = EXCLUDED."Title", "Message" = EXCLUDED."Message", "Href" = EXCLUDED."Href",
@@ -102,6 +113,7 @@ internal static class ServerNotices
             : repeat == Repeat.GrowUnread ? GrowUnreadSql
             : repeat == Repeat.Refresh ? RefreshSql
             : repeat == Repeat.Reopen ? ReopenSql
+            : repeat == Repeat.Renew ? RenewSql
             : RestateSql;
         var time = at is null ? "now()" : "{13}";
         var sql = $$"""
@@ -119,8 +131,8 @@ internal static class ServerNotices
         if (at is { } stamp) args = [.. args, stamp];
         var written = await db.Database.ExecuteSqlInterpolatedAsync(FormattableStringFactory.Create(sql, args), cancellationToken);
         // A grown or reopened notice is unread (and, reopened, undismissed) again for every person too.
-        if (written > 0 && repeat is Repeat.GrowUnread or Repeat.Reopen)
-            await PanelNotificationService.ResetSharedMarksAsync(db, notice.TenantId, notice.Key, dismissed: repeat == Repeat.Reopen, cancellationToken);
+        if (written > 0 && repeat is Repeat.GrowUnread or Repeat.Reopen or Repeat.Renew)
+            await PanelNotificationService.ResetSharedMarksAsync(db, notice.TenantId, notice.Key, dismissed: repeat != Repeat.GrowUnread, cancellationToken);
         return written;
     }
 

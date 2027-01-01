@@ -166,13 +166,20 @@ public static class OrphanedOperationalIssues
         // eşleşmedi" / "Pazar yeri ürününün varyantları … ayrı ürüne": the listing has its product link. A variant "linked to another
         // panel variant" keeps its own text and stays open: its link is what it warns of.
         new("variant-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri varyantının panel bağlantısı artık var.", $"""
-            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND i."Summary" LIKE 'Pazar yeri varyantı eşleşmedi:%'
+            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND (i."Summary" LIKE 'Pazar yeri varyantı eşleşmedi:%' OR i."Summary" LIKE 'Hepsiburada ürünü panelde eşleşmedi:%')
             AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing}
               AND l."HealthStatus" IS DISTINCT FROM '{MarketplaceVariantLinkHealth.Unlinked}')
             """),
         new("listing-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri ürününün panel ürün bağlantısı artık var.", $"""
             {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND (i."Summary" LIKE 'Hepsiburada ürünü panelde eşleşmedi:%' OR i."Summary" LIKE 'Pazar yeri ürününün varyantları panelde %')
             AND EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing})
+            """),
+        // The same "… ayrı ürüne düştü" of a listing that holds one panel model (catalog.marketplace_model_links, written when every card of
+        // its variants is that model's): a listing with the model's colours is the normal shape, its variants are linked one by one, and no
+        // product link is made. Nothing writes it for such a listing since 31 Dec 2026; the rows from before closed only at the next Ürün Eşleme.
+        new("listing-of-one-model", MappingUnmatchedCode, ConditionCleared, "ilandaki renkler panelde tek modelin kartları; varyantları tek tek bağlanıyor.", $"""
+            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND i."Summary" LIKE 'Pazar yeri ürününün varyantları panelde %'
+            AND EXISTS (SELECT 1 FROM catalog.marketplace_model_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing})
             """),
         // product-mapping-unmatched:{connection}:ptt:{product} and pttavm-product-link:{connection}:{product} (PttAvmProductMapping):
         // the PttAVM product has its product link now.
@@ -477,14 +484,14 @@ public static class OrphanedOperationalIssues
     public static IReadOnlySet<string> Codes { get; } = Rules.Select(rule => rule.Code).ToHashSet(StringComparer.Ordinal);
 
     // Resolves the open issues the rules match, of one tenant (null: every tenant), at most batchSize x maxBatches per rule;
-    // subjectGoneOnly keeps to the SubjectGone rules (a delete). Returns how many per code and reason. Idempotent.
+    // subjectGoneOnly keeps to the SubjectGone rules (a delete), onlyCode to the rules of one code. Returns how many per code and reason. Idempotent.
     public static async Task<IReadOnlyDictionary<(string Code, string Reason),
         int>> ResolveAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, int batchSize, int maxBatches, string actor,
-            CancellationToken cancellationToken, bool subjectGoneOnly = false)
+            CancellationToken cancellationToken, bool subjectGoneOnly = false, string? onlyCode = null)
     {
         var resolvedAt = now.ToUniversalTime();
         var counts = new Dictionary<(string Code, string Reason), int>();
-        foreach (var rule in Rules.Where(rule => !subjectGoneOnly || rule.Reason == SubjectGone))
+        foreach (var rule in Rules.Where(rule => (!subjectGoneOnly || rule.Reason == SubjectGone) && (onlyCode is null || rule.Code == onlyCode)))
         {
             for (var batch = 0; batch < maxBatches; batch++)
             {
@@ -497,7 +504,7 @@ public static class OrphanedOperationalIssues
                 if (codes.Count < batchSize) break;
             }
         }
-        if (!subjectGoneOnly)
+        if (!subjectGoneOnly && onlyCode is null)
         {
             foreach (var (code, cleared) in await ResolveClearedOffersAsync(db, tenantId, resolvedAt, batchSize, maxBatches, actor, cancellationToken))
                 counts[(code, ConditionCleared)] = counts.GetValueOrDefault((code, ConditionCleared)) + cleared;
