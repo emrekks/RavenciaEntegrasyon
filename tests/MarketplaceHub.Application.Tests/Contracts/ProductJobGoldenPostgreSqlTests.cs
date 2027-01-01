@@ -238,6 +238,59 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update-{scenario}.golden.json");
     }
 
+    // An update refused once and sent again: the second, accepted one starts clean. The variant kept the first one's refusal, so the accepted
+    // update was reported as refused with the old reason and no approval check was queued (scan 1 Jan 2027).
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public async Task AnUpdateAcceptedAfterARefusalKeepsNothingOfTheRefusal(string platform)
+    {
+        var run = new ProductRun(fixture);
+        await run.SeedAsync(platform);
+        var card = run.Seeded.Cards[0];
+        await MakeLiveAsync(run);
+        var keys = await ResultKeys(run, card.Id);
+        async Task<JobExecutionResult> SendAsync(string name, bool refused)
+        {
+            Guid jobId;
+            await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+            {
+                var queued = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, name, "golden", CancellationToken.None);
+                Assert.True(queued.Succeeded, queued.Error?.Code);
+                jobId = queued.Value!.JobId;
+            }
+            var port = Port(platform, "accepted", keys);
+            if (refused)
+                port.Answers["products.GetOperation"] = _ => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "COMPLETED",
+                    [.. keys.Select((key, index) => new RemoteOperationLine(key, false, RemoteId(platform, key, index), "REMOTE_LINE_REFUSED", false))]));
+            var ended = await run.RunUntilDoneAsync(name, jobId, port, runs: 6);
+            // As the queue stores the ended job, so the same content sent again gets a job of its own.
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, refused ? JobStatus.Blocked : JobStatus.Succeeded).SetProperty(x => x.LastErrorCode, ended.ErrorCode));
+            return ended;
+        }
+        async Task<(List<string> Statuses, List<string?> Codes, string Card)> RowsAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var profile = await db.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.ConnectionId == run.Connection.Id && x.ProductId == card.Id);
+            var rows = await db.ChannelListingVariants.AsNoTracking().Where(x => x.ProfileId == profile.Id).ToListAsync();
+            return ([.. rows.Select(x => x.ActualStatus)], [.. rows.Select(x => x.RejectionCode)], profile.ActualStatus);
+        }
+
+        Assert.Equal(JobCompletionKind.Blocked, (await SendAsync("refused", refused: true)).Kind);
+        Assert.Contains("UPDATE_REJECTED", (await RowsAsync()).Statuses);
+
+        var second = await SendAsync("accepted", refused: false);
+
+        Assert.True(second.Kind == JobCompletionKind.Succeeded, $"{platform}: {second.Kind} {second.ErrorCode} {second.ErrorSummary}");
+        var (statuses, codes, cardStatus) = await RowsAsync();
+        Assert.DoesNotContain("UPDATE_REJECTED", statuses);
+        Assert.All(codes, Assert.Null);
+        Assert.DoesNotContain("REJECTED", cardStatus, StringComparison.Ordinal);
+    }
+
     // The answers an accepted product update's poll reads, pinned before UpdateProduct is broken into stages: one line
     // refused (keyed the way each marketplace answers: Hepsiburada, n11 and Shopify by stock code, the others by barcode), the whole
     // request rejected, a status the panel does not know, and a poll the marketplace refuses.

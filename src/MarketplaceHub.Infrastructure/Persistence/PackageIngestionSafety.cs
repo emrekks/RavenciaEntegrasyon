@@ -53,6 +53,7 @@ public static class PackageLineProjectionPolicy
             .Where(package => !replacedExternalIds.Contains(package.ExternalPackageId)
                 && !ShipmentPackageSupersession.IsSplitParentRawStatus(package.RawStatus)
                 && !ShipmentPackageSupersession.IsLocallyUnpacked(package.RawStatus)
+                && !ShipmentPackageSupersession.IsFulfilledRemainder(package.RawStatus)
                 && !(hasRealPackage && ShipmentPackageSupersession.IsPlaceholder(package.ExternalPackageId)));
         var result = new Dictionary<Guid, NormalizedPackageAllocation>();
 

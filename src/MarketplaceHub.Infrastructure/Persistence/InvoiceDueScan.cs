@@ -298,7 +298,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
         var activeDeliveryJobs = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery
                 && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled || job.Status == JobStatus.ManualReview))
-            .Select(job => new { job.JobDedupKey, job.PayloadJson, job.Status }).ToListAsync(cancellationToken);
+            .Select(job => new ActiveDelivery(job.JobDedupKey, job.PayloadJson, job.Status)).ToListAsync(cancellationToken);
         var stoppedByClosing = await InvoiceDeliveryJobHygiene.StoppedByClosingAsync(db, tenantId, null, cancellationToken);
         var neverQueued = new List<(Guid InvoiceId, Guid ConnectionId)>();
         foreach (var invoice in acceptedNeverDelivered)
@@ -318,6 +318,8 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal))) continue;
             await followUpJobs.EnqueueAutomaticJob(tenantId, undelivered.ConnectionId, undelivered.InvoiceId, InvoicingJobTypes.MarketplaceDelivery, $"never-queued:{bucket}", "scheduler-delivery-recovery", cancellationToken);
         }
+
+        await QueueMissedPackages(tenantId, now, bucket, deliverableConnections, exhaustedRecoveries, heldBack, activeDeliveryJobs, stoppedByClosing, cancellationToken);
 
         // An exhausted recovery goes to review once no delivery job of the invoice runs or waits (its last attempt may
         // still settle it).
@@ -364,6 +366,51 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             if (!InvoiceDeliveryRecoveryRules.UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode) && countedRecoveries.Add(candidate.Id)
                 && await db.Invoices.SingleOrDefaultAsync(invoice => invoice.TenantId == tenantId && invoice.Id == candidate.Id, cancellationToken) is { } counted)
                 InvoiceDeliveryRetryReader.RecordAutomaticAttempt(counted, now);
+        }
+    }
+
+    private sealed record ActiveDelivery(string JobDedupKey, string PayloadJson, JobStatus Status);
+
+    // An order-level invoice whose delivery stopped on its first package: once that one is confirmed, the package the job never reached has
+    // no delivery row, so the recovery above, which reads the rows, could not see it and the invoice waited for good (scan 1 Jan 2027).
+    // Each missed package gets a job of its own under the recovery's rules: the same 14 days, attempts and backoff, the same holds.
+    private async Task QueueMissedPackages(Guid tenantId, DateTimeOffset now, long bucket, HashSet<Guid> deliverableConnections, HashSet<Guid> exhaustedRecoveries, HashSet<Guid> heldBack,
+        IReadOnlyCollection<ActiveDelivery> activeDeliveryJobs, ILookup<Guid, Guid?> stoppedByClosing, CancellationToken cancellationToken)
+    {
+        var issuedSince = now - InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow;
+        var waiting = await db.Invoices
+            .Where(invoice => invoice.TenantId == tenantId && invoice.SequencePurpose == "SALE" && invoice.PackageId == null
+                && (invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.MarketplaceFailed)
+                && invoice.UpdatedAt <= now.AddMinutes(-2) && (invoice.IssuedAt ?? invoice.CreatedAt) >= issuedSince && !heldBack.Contains(invoice.Id)
+                && db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id)
+                && !db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.Status != "CONFIRMED")
+                && db.InvoiceDocuments.Any(document => document.TenantId == tenantId && document.InvoiceId == invoice.Id && document.PermanentUrl != null))
+            .ToListAsync(cancellationToken);
+        if (waiting.Count == 0) return;
+        foreach (var invoice in waiting)
+        {
+            var delivered = await db.MarketplaceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id).Select(state => state.PackageId).ToListAsync(cancellationToken);
+            if (delivered.Contains(null)) continue;
+            var targets = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(package => new { package.Id, package.ConnectionId }).ToListAsync(cancellationToken);
+            // As the delivery itself: every package on one marketplace connection, and that one open for the send.
+            if (targets.Select(package => package.ConnectionId).Distinct().Count() != 1 || !deliverableConnections.Contains(targets[0].ConnectionId)) continue;
+            var keyPrefix = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:";
+            var missed = targets.Where(package => !delivered.Contains(package.Id)
+                && !activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal) && InvoiceDeliveryJobHygiene.Holds(job.Status, job.PayloadJson, package.Id, reviewHolds: true))
+                && !InvoiceDeliveryJobHygiene.Holds(stoppedByClosing[invoice.Id], package.Id)).ToList();
+            if (missed.Count == 0) continue;
+            var due = InvoiceDeliveryAutoRetryPolicy.RecoveryDue(invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.IssuedAt ?? invoice.CreatedAt, now);
+            if (due == InvoiceDeliveryAutoRetryPolicy.AutomaticRecovery.Exhausted) exhaustedRecoveries.Add(invoice.Id);
+            if (due != InvoiceDeliveryAutoRetryPolicy.AutomaticRecovery.Now) continue;
+            foreach (var package in missed)
+                Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, package.ConnectionId, InvoicingJobTypes.MarketplaceDelivery,
+                    JsonSerializer.Serialize(new { invoiceId = invoice.Id, packageId = package.Id }),
+                    InvoiceDeliveryRecoveryRules.RecoveryDedupKey(invoice.Id, package.Id, 0, bucket),
+                    $"invoice-delivery-recovery:{invoice.Id:N}:{package.Id:N}", now)
+                {
+                    Priority = InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true)
+                });
+            InvoiceDeliveryRetryReader.RecordAutomaticAttempt(invoice, now);
         }
     }
 

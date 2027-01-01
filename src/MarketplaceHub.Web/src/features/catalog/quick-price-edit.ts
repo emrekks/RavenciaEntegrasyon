@@ -210,7 +210,14 @@ export type EditorChannelOfferInput = {
 export function editorChannelOfferPrices(input: EditorChannelOfferInput): { listPrice: number; salePrice: number; followsPanelPrice: boolean } {
   const followsPanelPrice = !input.custom
   if (input.variantPrice) return { ...input.variantPrice, followsPanelPrice: followsPanelPrice && typedOfferPriceChoice(input.variantPrice, input.panel, input.takesListPrice ?? true) !== false }
-  if (!input.custom) return { ...input.panel, followsPanelPrice }
+  if (!input.custom) {
+    // The switch is off as the editor opened it, but this variant's offer was given its own price since (Platform Fiyatları writes
+    // at once): it keeps that price. Switched off by the person (choiceUntouched false), every variant takes the panel price.
+    const ownSale = input.offer?.salePrice
+    if (input.choiceUntouched && input.offer?.followsPanelPrice === false && ownSale != null && ownSale > 0)
+      return { listPrice: input.offer.listPrice ?? ownSale, salePrice: ownSale, followsPanelPrice: false }
+    return { ...input.panel, followsPanelPrice }
+  }
   // A mixed marketplace (O1): its switch shows on because one variant keeps its own price, but a variant whose offer
   // follows the panel keeps following it (the panel price, its stored choice) unless the owner switched the marketplace
   // or typed its card price. Saving untouched so writes nothing new and turns no one's Özel Fiyat on.

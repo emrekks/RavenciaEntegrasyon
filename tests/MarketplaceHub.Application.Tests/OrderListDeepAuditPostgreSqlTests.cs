@@ -425,8 +425,9 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
 
             var split = Assert.Single((await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: "ol-srch-split"), CancellationToken.None)).Items);
             Assert.Equal("NEW", split.DerivedStatus);
-            // The cancelled package is the newest, yet the live ones come first.
-            Assert.Equal(["ol-srch-split-done", "ol-srch-split-new", "ol-srch-split-cancel"], split.Packages!.Select(package => package.ExternalPackageId));
+            // The cancelled package is the newest, yet the live ones come first, and the one still to be sent before the delivered one:
+            // the row's label and cargo actions take the first.
+            Assert.Equal(["ol-srch-split-new", "ol-srch-split-done", "ol-srch-split-cancel"], split.Packages!.Select(package => package.ExternalPackageId));
         }
         finally
         {

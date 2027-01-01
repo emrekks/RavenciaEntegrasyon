@@ -65,8 +65,8 @@ describe('variant platform price table', () => {
       { key: 'v1', platformStatuses: [status('ty', { offerId: 'o1', offerVersion: 2 }), status('hb', { offerId: 'o3', offerVersion: 5 })] },
       { key: 'v2', platformStatuses: [status('ty', { offerId: 'o2', offerVersion: 9 })] }
     ]
-    const next = rowsWithSavedOffer(rows, 'v1', 'ty', { id: 'o1', version: 3, listPrice: 200, salePrice: 150, currency: 'TRY' })
-    expect(next[0].platformStatuses?.[0]).toMatchObject({ offerId: 'o1', offerVersion: 3, listPrice: 200, salePrice: 150 })
+    const next = rowsWithSavedOffer(rows, 'v1', 'ty', { id: 'o1', version: 3, listPrice: 200, salePrice: 150, currency: 'TRY', followsPanelPrice: false })
+    expect(next[0].platformStatuses?.[0]).toMatchObject({ offerId: 'o1', offerVersion: 3, listPrice: 200, salePrice: 150, followsPanelPrice: false })
     expect(next[0].platformStatuses?.[1]).toBe(rows[0].platformStatuses[1])
     expect(next[1]).toBe(rows[1])
   })

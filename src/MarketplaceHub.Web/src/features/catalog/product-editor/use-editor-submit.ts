@@ -282,7 +282,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
 
         initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: customBefore, rows, unwritten })
       }
-      const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
+      const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId) === (connectionId in channelPricing), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
       const priceWarnings = offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly)

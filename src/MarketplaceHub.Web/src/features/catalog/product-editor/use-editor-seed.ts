@@ -2,7 +2,7 @@
 // Owns: a refetch during the editor's own save or picture assignment save is not a refill; a newer version over
 // unsaved edits raises the stale banner instead (WEB-SAYFALAR-1, If-Match from seededProduct); the editor's own
 // writes move the seeded product on (adoptOwnProductWrite); Web Color and option inference run after the seed.
-import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { uniqueMediaUrls } from '../product-media-editor'
 import { matchingVariantOptionValues } from '../variant-option-matching'
 import { optionSignatureFromOptions, orderMediaUrlsByVariants } from './publication-readiness'
@@ -15,8 +15,8 @@ import { trNumberInput } from '../../../shared/tr-number'
 import { resetSeededFields, seedChannelFields, seedField } from './seeded-fields'
 import { sameSavedFormFields } from '../product-save-version'
 import { editorDataStamp, editorSeedKey, editorOpenedDesi, editorVat } from '../product-editor-state'
-import { baselineWithWebColor } from './editor-reducer'
-import { channelPricingAfterRefill, copiedChannelPricing } from './marketplace-channel-pricing'
+import { baselineWithOwnPrices, baselineWithWebColor } from './editor-reducer'
+import { channelPricingAfterOwnWrite, channelPricingAfterRefill, copiedChannelPricing } from './marketplace-channel-pricing'
 import { Product, normalizeVariantOptionName, variantOptionEntries } from '../shared'
 import { PendingProductMediaFile } from './editor-types'
 import { savedVariantRows, seedVariantMediaRefs } from './editor-helpers'
@@ -39,6 +39,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     setAttributeTextValues,
     setVariantAttributeIds,
     setVariantRows,
+    channelPricing,
     setChannelPricing,
     setSeededProductId,
     initializedEditProductKey,
@@ -228,21 +229,36 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     requestBaseline()
   })
   const [reseedRequest, setReseedRequest] = useState(0)
+  // Read after a write's answers came back, when the switches may have changed since that write began.
+  const shownChannelPricing = useRef(channelPricing)
+  shownChannelPricing.current = channelPricing
   const seedStamp = seedProduct ? editorDataStamp(seedProduct.variants) : ''
   useLayoutEffect(() => seedForm(), [editProductId, seedProduct?.id, seedProduct?.version, seedStamp, reseedRequest])
   // The editor's own writes outside Kaydet (a saved picture removed, picture assignments, marketplace prices) change
   // the saved product too. A clean form refills from the product they leave as usual; a form with other unsaved edits
   // keeps them and stands on that product from then on, so Kaydet names its version and no banner calls the editor's
   // own write another operation's change.
-  function adoptOwnProductWrite(product: Product | undefined) {
+  function adoptOwnProductWrite(product: Product | undefined, pricedConnectionIds: readonly string[] = []) {
     if (!product || !editProductId || product.id !== editProductId) return
     // Another tab's change is in that product too: the form does not show it, so it keeps the version it was filled from and
     // the banner. Taking the new version here let the next Kaydet write the old name back unnoticed (L41-2).
     if (editorDirtyRef.current && seededProduct.current && !sameSavedFormFields(seededProduct.current, product)) { setStaleProductVersion(product.version); return }
     seededProduct.current = product
     if (!editorDirtyRef.current) { setReseedRequest(value => value + 1); return }
+    if (pricedConnectionIds.length) takeWrittenOwnPrices(product, pricedConnectionIds)
     standOnOwnWrite(editorSeedKey('edit', product.id, product.version, editorDataStamp(product.variants)))
     setStaleProductVersion(null)
+  }
+  // The Özel Fiyat switches of the marketplaces whose prices were just written, as the refill would show them: left as opened, the
+  // next Hızlı Güncelle read them as following the panel and sent the panel price over the own one (scan 1 Jan 2027).
+  function takeWrittenOwnPrices(product: Product, written: readonly string[]) {
+    const taken = channelPricingAfterOwnWrite(editorCustomChannelPrices(savedVariantRows(product), product), written, { channelPricing: shownChannelPricing.current, base: channelPricingBase.current, opened: initialCustomChannelIds.current })
+    if (!Object.keys(taken).length) return
+    channelPricingBase.current = { ...channelPricingBase.current, ...taken }
+    initialCustomChannelIds.current = new Set([...initialCustomChannelIds.current, ...Object.keys(taken)])
+    seedChannelFields(taken)
+    setChannelPricing(current => ({ ...current, ...taken }))
+    adjustBaseline(current => baselineWithOwnPrices(current, taken))
   }
   // A form with other unsaved edits stands on the version the editor's own write left, and that version is not a seed:
   // the Web Color and option inference below do not run for it, since both refill the user's fields and retake the

@@ -148,6 +148,7 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
       return
     }
     setVariantPlatformPricingSaving(true)
+    const writtenTo = [...new Set(targets.map(target => target.platform.connectionId!))]
     let savedCount = 0
     try {
       for (const target of targets) {
@@ -188,7 +189,7 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       if (editProductId) {
         await client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })
-        adoptOwnProductWrite((await productToEdit.refetch()).data)
+        adoptOwnProductWrite((await productToEdit.refetch()).data, writtenTo)
       }
     } catch (reason) {
       // The prices written before the failure are this editor's own: counted, and never taken for another operation's change.
@@ -196,7 +197,7 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
       showFeedback(savedCount ? 'Platform Fiyatları Kısmen Kaydedildi' : 'Platform Fiyatları Kaydedilemedi', messageOf(reason, 'Pazaryeri varyant fiyatları kaydedilemedi.') + written, 'error')
       // The offers written before the failure changed the product's lists: they are read again.
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })]).catch(() => undefined)
-      if (savedCount) adoptOwnProductWrite((await productToEdit.refetch()).data)
+      if (savedCount) adoptOwnProductWrite((await productToEdit.refetch()).data, writtenTo)
     } finally {
       setVariantPlatformPricingSaving(false)
     }

@@ -266,9 +266,8 @@ internal sealed partial class OrderQueryService
                 ?? source.ModelCode, variant?.OptionSignature ?? source.OptionSignature, images.ImageUrl,
                 FallbackImageUrl: images.FallbackImageUrl);
         }).ToList();
-        // Live packages first (each still by its latest event): the card, its label and its
-        // actions take the first package, which must not be a cancelled split package.
-        var packageViews = orderPackages.OrderBy(x => x.Status == ShipmentPackageStatus.Cancelled ? 1 : 0).Select(x => Map(x, order.OrderNumber)).ToList();
+        // The card, its label and its actions take the first package: one still to be sent before a sent one (each by its latest event).
+        var packageViews = InDisplayOrder(orderPackages, connection?.PlatformCode).Select(x => Map(x, order.OrderNumber)).ToList();
         return new OrderListView(
             order.Id, order.OrderNumber, displayStatus, order.Currency, order.NetAmount, order.OrderedAt,
             orderLines.Count, orderPackages.Count, order.Version,

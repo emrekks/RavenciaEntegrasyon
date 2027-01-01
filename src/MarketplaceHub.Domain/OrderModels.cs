@@ -452,6 +452,18 @@ public static class ShipmentPackageSupersession
     // marketplace no longer lists it. It is history only, superseded without a successor.
     public const string LocallyUnpackedRawStatus = "UNPACKED_BY_PANEL";
 
+    // Shopify's remainder package once the order holds nothing unfulfilled any more (every item went out in fulfillments):
+    // Shopify stops listing it, so it is history only. Its status stays New and not Cancelled, which could not be left
+    // again: a fulfillment cancelled at Shopify brings the remainder back.
+    public const string FulfilledRemainderRawStatus = "REMAINDER_FULFILLED";
+
+    public static bool IsFulfilledRemainder(string? rawStatus) =>
+        string.Equals(rawStatus, FulfilledRemainderRawStatus, StringComparison.Ordinal);
+
+    // "order:{id}:remainder": the package the panel builds for a Shopify order's items no fulfillment holds.
+    public static bool IsShopifyRemainder(string? externalPackageId) =>
+        externalPackageId is not null && externalPackageId.StartsWith("order:", StringComparison.Ordinal) && externalPackageId.EndsWith(":remainder", StringComparison.Ordinal);
+
     public static bool IsSplitParentRawStatus(string? rawStatus) =>
         string.Equals((rawStatus ?? string.Empty).Trim().Replace("_", string.Empty, StringComparison.Ordinal), "UNPACKED", StringComparison.OrdinalIgnoreCase);
 
@@ -464,7 +476,7 @@ public static class ShipmentPackageSupersession
     public static bool IsPlaceholder(string? externalPackageId) =>
         string.Equals(externalPackageId?.Trim(), PlaceholderExternalId, StringComparison.Ordinal);
 
-    // Superseded: a package another one names as its origin, one the panel unpacked, and the "0" placeholder once the
+    // Superseded: a package another one names as its origin, one the panel unpacked, a fulfilled Shopify remainder, and the "0" placeholder once the
     // order has a real package, whatever the placeholder's last status (it is never updated again: live 11700000007
     // kept Awaiting next to its delivered package), as MarketplaceSalesService.CurrentShipmentPackages leaves it out.
     public static IReadOnlySet<string> SupersededExternalIds(IEnumerable<ShipmentPackage> packages)
@@ -477,7 +489,7 @@ public static class ShipmentPackageSupersession
                 && !string.Equals(package.OriginExternalPackageId, package.ExternalPackageId, StringComparison.Ordinal)
                 && ids.Contains(package.OriginExternalPackageId!))
             .Select(package => package.OriginExternalPackageId!)
-            .Concat(rows.Where(package => IsLocallyUnpacked(package.RawStatus)).Select(package => package.ExternalPackageId))
+            .Concat(rows.Where(package => IsLocallyUnpacked(package.RawStatus) || IsFulfilledRemainder(package.RawStatus)).Select(package => package.ExternalPackageId))
             .Concat(hasRealPackage ? rows.Where(package => IsPlaceholder(package.ExternalPackageId)).Select(package => package.ExternalPackageId) : [])
             .ToHashSet(StringComparer.Ordinal);
     }

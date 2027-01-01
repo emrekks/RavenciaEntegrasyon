@@ -205,13 +205,21 @@ internal static class InvoiceLabelPolicy
     internal static bool IsUnverifiableInvoicePlatform(string? platformCode) =>
         platformCode?.Trim().ToUpperInvariant() is PlatformCodes.N11 or PlatformCodes.PttAvm or PlatformCodes.Pazarama;
 
+    // An order's packages as its card takes them (the caller's order kept within each group): the ones still to be sent, which
+    // the order's status and its label button speak of, then the sent ones, and a cancelled split package last. With the
+    // newest event alone in front, an order whose first package had left offered that package's label for the one still waiting
+    // (scan 1 Jan 2027). A Shopify order keeps its own choice, the package with a tracking number (SelectDisplayPackage).
+    internal static IOrderedEnumerable<ShipmentPackage> InDisplayOrder(IEnumerable<ShipmentPackage> packages, string? platformCode)
+    {
+        var shopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
+        return packages.OrderBy(x => x.Status == ShipmentPackageStatus.Cancelled ? 2
+            : !shopify && ShipmentPackageStatusPolicy.NeedsWork(x.Status) && x.Status != ShipmentPackageStatus.PaymentPending ? 0 : 1);
+    }
+
     internal static ShipmentPackage? SelectDisplayPackage(IEnumerable<ShipmentPackage> packages, string? platformCode)
     {
-        var ordered = packages.OrderByDescending(x => x.StatusOccurredAt).ThenByDescending(x => x.UpdatedAt).ToList();
-        // The package an order card shows is a live one; a cancelled split package only when
-        // nothing else is left.
-        if (!string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
-            return ordered.FirstOrDefault(x => x.Status != ShipmentPackageStatus.Cancelled) ?? ordered.FirstOrDefault();
+        var ordered = InDisplayOrder(packages.OrderByDescending(x => x.StatusOccurredAt).ThenByDescending(x => x.UpdatedAt), platformCode).ToList();
+        if (!string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)) return ordered.FirstOrDefault();
 
         var visible = ordered.Where(x => !(x.ExternalPackageId.StartsWith("order:", StringComparison.OrdinalIgnoreCase)
             && x.ExternalPackageId.EndsWith(":remainder", StringComparison.OrdinalIgnoreCase))).ToList();

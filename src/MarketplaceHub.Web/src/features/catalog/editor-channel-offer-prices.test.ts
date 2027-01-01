@@ -41,6 +41,15 @@ describe('a store that follows the panel', () => {
   })
 })
 
+describe('an own price written while the store’s switch still shows off', () => {
+  const input = { custom: false, panel: { listPrice: 100, salePrice: 90 }, card: { listPrice: 100, salePrice: 90 }, cardEdited: true, offer: { listPrice: 120, salePrice: 95, followsPanelPrice: false } }
+  it('stays when the switch is as the editor opened it, and goes back to the panel when the person switched it off', () => {
+    expect(editorChannelOfferPrices({ ...input, choiceUntouched: true })).toEqual({ listPrice: 120, salePrice: 95, followsPanelPrice: false })
+    expect(editorChannelOfferPrices({ ...input, choiceUntouched: false })).toEqual({ listPrice: 100, salePrice: 90, followsPanelPrice: true })
+    expect(editorChannelOfferPrices({ ...input, choiceUntouched: true, offer: { ...input.offer, followsPanelPrice: true } })).toEqual({ listPrice: 100, salePrice: 90, followsPanelPrice: true })
+  })
+})
+
 describe('editorOfferUnchanged', () => {
   const offer = { listPrice: 100, salePrice: 90, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, offerStatus: 'ACTIVE', followsPanelPrice: true }
   const command = { listPrice: 100, salePrice: 90, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, status: 'ACTIVE', followsPanelPrice: true }

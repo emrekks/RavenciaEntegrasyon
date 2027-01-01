@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { channelPricingAfterRefill, channelPricingInputs, copiedChannelPricing, emptyChannelPricingDraft, keptChannelPricingDrafts } from './marketplace-channel-pricing'
+import { channelPricingAfterOwnWrite, channelPricingAfterRefill, channelPricingInputs, copiedChannelPricing, emptyChannelPricingDraft, keptChannelPricingDrafts } from './marketplace-channel-pricing'
 
 describe('marketplace channel pricing', () => {
   // A-6: a save whose N11 price was refused refills from the saved product, but N11's typed card stays.
@@ -35,5 +35,15 @@ describe('marketplace channel pricing', () => {
       { platform: 'N11', platformCode: 'N11', isLinked: true, connectionId: null, listPrice: 1, salePrice: 1 }
     ]
     expect(copiedChannelPricing(platforms, 699.9, 549.9)).toEqual({ hb: { listPrice: '749,9', salePrice: '599,9' } })
+  })
+
+  it('takes an own price written beside unsaved edits into the switches still as opened, never into one the person changed', () => {
+    const own = (salePrice: string) => ({ listPrice: salePrice, salePrice })
+    const saved = { ty: own('95'), hb: own('80'), n11: own('70'), pz: own('60') }
+    const form = { channelPricing: { hb: own('75'), n11: own('72') }, base: { hb: own('75'), n11: own('71'), pz: own('61') }, opened: new Set(['hb', 'n11', 'pz']) }
+    // ty: off as opened, now on. hb: on and untouched, its new price. n11: a price typed in its card. pz: switched off by hand.
+    expect(channelPricingAfterOwnWrite(saved, ['ty', 'hb', 'n11', 'pz'], form)).toEqual({ ty: own('95'), hb: own('80') })
+    expect(channelPricingAfterOwnWrite(saved, ['hb'], form)).toEqual({ hb: own('80') })
+    expect(channelPricingAfterOwnWrite({}, ['ty'], form)).toEqual({})
   })
 })

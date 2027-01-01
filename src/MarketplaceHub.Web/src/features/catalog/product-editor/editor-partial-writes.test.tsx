@@ -31,7 +31,7 @@ it('says how many marketplace prices were written before one was refused, and ta
   render(<Probe />)
   await act(() => save())
   expect(showFeedback).toHaveBeenLastCalledWith('Platform Fiyatları Kısmen Kaydedildi', 'Sunucu yanıt vermedi. 1 fiyat kaydedildi, kalan 2 fiyat kaydedilmedi.', 'error')
-  expect(adoptOwnProductWrite.mock.calls).toEqual([[latest]])
+  expect(adoptOwnProductWrite.mock.calls).toEqual([[latest, ['ty']]])
 })
 
 // L41-8

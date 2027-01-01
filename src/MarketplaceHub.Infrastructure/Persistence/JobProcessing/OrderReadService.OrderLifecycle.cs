@@ -22,14 +22,15 @@ internal sealed partial class OrderReadService
     internal static string OpenOrderMissingIssueKey(Guid connectionId, string externalOrderId) =>
         $"order-lifecycle-missing:{connectionId}:{externalOrderId}";
 
-    // The packages an order status scan follows: neither delivered, cancelled nor returned (the scans below and the
+    // The packages an order status scan follows: neither delivered, cancelled nor returned, nor a fulfilled Shopify remainder (the scans below and the
     // scheduler's check that one is worth queueing, ScheduledJobProducer.OpenPackagesExistAsync).
     internal static IQueryable<ShipmentPackage> OpenPackages(IQueryable<ShipmentPackage> packages, Guid tenantId, Guid connectionId) =>
         OpenPackages(packages, tenantId).Where(package => package.ConnectionId == connectionId);
 
     internal static IQueryable<ShipmentPackage> OpenPackages(IQueryable<ShipmentPackage> packages, Guid tenantId) =>
         packages.Where(package => package.TenantId == tenantId
-            && package.Status != ShipmentPackageStatus.Delivered && package.Status != ShipmentPackageStatus.Cancelled && package.Status != ShipmentPackageStatus.Returned);
+            && package.Status != ShipmentPackageStatus.Delivered && package.Status != ShipmentPackageStatus.Cancelled && package.Status != ShipmentPackageStatus.Returned
+            && package.RawStatus != ShipmentPackageSupersession.FulfilledRemainderRawStatus);
 
     // OpenOrderReadTally's rule A (the connection's failure): the position goes back to where the run found it
     // (startOpaque), the issues the run recorded are kept, and the job fails with the first error; the processor records

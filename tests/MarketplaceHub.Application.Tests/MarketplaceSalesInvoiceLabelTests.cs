@@ -212,4 +212,20 @@ public sealed class MarketplaceSalesInvoiceLabelTests
 
         Assert.Same(tracked, selected);
     }
+
+    [Fact]
+    public void AnOrderShowsThePackageStillToBeSentBeforeTheSentOneAndACancelledOneLast()
+    {
+        ShipmentPackage Package(string id, ShipmentPackageStatus status, int minutes) => new() { ExternalPackageId = id, RawStatus = status.ToString(), Status = status, StatusOccurredAt = DateTimeOffset.UnixEpoch.AddMinutes(minutes) };
+        var waiting = Package("waiting", ShipmentPackageStatus.ReadyToShip, 1);
+        var sent = Package("sent", ShipmentPackageStatus.Shipped, 5);
+        var cancelled = Package("cancelled", ShipmentPackageStatus.Cancelled, 9);
+        var unpaid = Package("unpaid", ShipmentPackageStatus.PaymentPending, 2);
+
+        Assert.Equal([waiting, sent, cancelled], InvoiceLabelPolicy.InDisplayOrder([cancelled, sent, waiting], "TRENDYOL"));
+        Assert.Same(waiting, InvoiceLabelPolicy.SelectDisplayPackage([cancelled, sent, waiting], "HEPSIBURADA"));
+        Assert.Same(sent, InvoiceLabelPolicy.SelectDisplayPackage([unpaid, sent], "TRENDYOL"));
+        Assert.Same(cancelled, InvoiceLabelPolicy.SelectDisplayPackage([cancelled], "TRENDYOL"));
+        Assert.Equal([sent, waiting, cancelled], InvoiceLabelPolicy.InDisplayOrder([cancelled, sent, waiting], "SHOPIFY"));
+    }
 }

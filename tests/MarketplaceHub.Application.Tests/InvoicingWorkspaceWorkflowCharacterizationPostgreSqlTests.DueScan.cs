@@ -304,6 +304,63 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
     }
 
+    // An order of two packages whose one delivery job stopped on the first package's confirmation: once that is confirmed, the second package
+    // has no delivery row and no job. The recovery sends it on its own; an invoice past the 14 days, a passive marketplace (writes off) and a
+    // package with a job of its own stay as they are.
+    [PostgreSqlFact]
+    public async Task Recovery_ThePackageADeliveryNeverReached_GetsAJobOfItsOwn_OnceTheFirstIsConfirmed()
+    {
+        var world = NewWorld("id-missed-package");
+        var now = ScanNow();
+        var second = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-second", 60m);
+        var cancelled = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, $"{world.Order.OrderNumber}-cancelled", 60m);
+        cancelled.Status = ShipmentPackageStatus.Cancelled;
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-missed-package.pdf");
+        var first = DeliveryState(world, invoice, world.Package, "CONFIRMATION_RETRYABLE", now.AddMinutes(-1), version: 3);
+        await WithWorldAsync(world, async () =>
+        {
+            async Task<List<IntegrationJob>> ForSecond() => [.. (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Where(job => job.PayloadJson.Contains(second.Id.ToString(), StringComparison.Ordinal))];
+
+            // The first package still waits for its confirmation: the second has its turn after it.
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Empty(await ForSecond());
+            await using (var db = fixture.CreateContext())
+            {
+                await db.IntegrationJobs.Where(job => job.TenantId == world.Tenant.Id).ExecuteDeleteAsync();
+                await db.MarketplaceDeliveryStates.Where(row => row.Id == first.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "CONFIRMED"));
+                await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.DeliveryRetryNextAt, (DateTimeOffset?)null).SetProperty(row => row.DeliveryRetryAttempts, 0));
+            }
+
+            await DueScanAsync(world, now, WritesOff);
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+
+            await using (var db = fixture.CreateContext()) await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.IssuedAt, now.AddDays(-15)));
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            await using (var db = fixture.CreateContext()) await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.IssuedAt, now.AddHours(-1)));
+
+            AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\",\"packageId\":\"{second.Id}\"}}", job.PayloadJson);
+            Assert.Equal((world.Marketplace.Id, JobStatus.Pending), (job.ConnectionId, job.Status));
+            Assert.Equal((1, now.AddMinutes(15)), ((await StoredInvoiceAsync(invoice.Id)).DeliveryRetryAttempts, (await StoredInvoiceAsync(invoice.Id)).DeliveryRetryNextAt));
+
+            // While that job waits no second one is queued, also once the backoff is over.
+            await DueScanAsync(world, now.AddMinutes(5), OpenWrites);
+            await DueScanAsync(world, now.AddMinutes(20), OpenWrites);
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal(InvoiceStatus.MarketplacePending, (await StoredInvoiceAsync(invoice.Id)).Status);
+        }, db =>
+        {
+            db.ShipmentPackages.AddRange(second, cancelled);
+            db.Invoices.Add(invoice);
+            db.FileAssets.Add(asset);
+            db.InvoiceDocuments.Add(document);
+            db.MarketplaceDeliveryStates.Add(first);
+        });
+    }
+
     // A link the reopening of the tenant stopped unsent (TenantReopening.StopQueuedAsync) is the owner's to send: neither the recovery nor the
     // retry queues it, until a later delivery job of the invoice took its place.
     [PostgreSqlFact]

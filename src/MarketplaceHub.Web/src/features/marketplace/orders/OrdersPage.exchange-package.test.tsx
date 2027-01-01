@@ -142,3 +142,17 @@ describe('OrdersPage exchange package shipped mark', () => {
     expect(JSON.parse(init.body as string)).toEqual({ marked: true })
   })
 })
+
+// The batch printed the FIRST package's label for an exchange row, a parcel delivered long ago (scan 1 Jan 2027); the single print was
+// already closed for it.
+describe('OrdersPage exchange package labels', () => {
+  it('leaves exchange packages out of the bulk label print and says how many', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?status=RESENT']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
+    await until(() => container.textContent?.includes('1000000004'), 'the expected content')
+    for (const box of container.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')) await act(async () => { box.click() })
+    const print = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label')?.startsWith('Etiketleri Yazdır'))!
+    expect(print.getAttribute('aria-label')).toBe('Etiketleri Yazdır (1)')
+    expect(print.title).toContain('3 değişim gönderisi atlanır')
+  })
+})

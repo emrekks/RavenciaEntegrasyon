@@ -6,7 +6,7 @@ import { ApiRequestError, hubApi, hubPoll } from '../../../../shared/api'
 import { Busy, ErrorBox, Modal, TitleHint, UiIcon, DialogSurface, useConfirmDialog } from '../../../../shared/components'
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../mapping-refresh'
 import { valueListQuery, valueMappingsQuery, usedValueIdsQuery } from '../value-field-queries'
-import { webColorDraftSelections, webColorSelectionsFromDraft } from '../value-drafts'
+import { groupSavedSelections, rebaseSelections, webColorDraftSelections, webColorSelectionsFromDraft } from '../value-drafts'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { MessageToast } from '../../../../shared/components/NoticeToast'
 import { PanelValueMultiSelect } from '../../PanelValueMultiSelect'
@@ -113,10 +113,17 @@ function WebColorValueMappingEditor({ connectionId, categoryScope, attribute, ex
   // Sorted once per list, not on every tick of a colour box (one shared collator instead of localeCompare per pair).
   const localValues = useMemo(() => (attribute.values?.filter(item => item.isActive) ?? []).slice().sort((left, right) => valueCollator.compare(left.value, right.value)), [attribute.values]); const remoteValues = useMemo(() => (references.data?.items.filter(item => item.isActive) ?? []).slice().sort((left, right) => valueCollator.compare(left.name, right.name)), [references.data]); const mappingByLocal = new Map((mappings.data ?? []).map(item => [item.localId, item]))
   // Before paint, so the rows do not show unmapped for a moment once the mappings are in.
-  // A draft kept by the window (the user moved to another field and back) stays; otherwise, and after Kaydet, the
-  // saved pairs.
+  // Without a draft, and after Kaydet, the saved pairs. Over a draft the pairs saved meanwhile (Tüm Değerleri Eşle, another
+  // window) come in for every colour the user has not changed, as in the other value tables (rebaseSelections): left out,
+  // the window's Kaydet read them as removed by hand and deleted them.
   const generation = store?.generation ?? 0
-  useLayoutEffect(() => { if (mappings.data && !draftedRef.current) setSelections(Object.fromEntries(mappings.data.map(item => [item.localId, item.externalId]))) }, [mappings.data, generation])
+  const baseline = useRef(groupSavedSelections(store?.drafts.get(valueScope)?.saved ?? []))
+  useLayoutEffect(() => {
+    if (!mappings.data) return
+    const from = baseline.current; const next = groupSavedSelections(mappings.data); const drafted = draftedRef.current
+    baseline.current = next
+    setSelections(current => webColorSelectionsFromDraft(drafted ? rebaseSelections(webColorDraftSelections(current), from, next) : next))
+  }, [mappings.data, generation])
   const put = store?.put; const drop = store?.drop
   useEffect(() => {
     if (!references.data || !mappings.data || !put || !drop) return

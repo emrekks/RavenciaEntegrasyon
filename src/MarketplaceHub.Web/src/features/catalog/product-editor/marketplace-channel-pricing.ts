@@ -54,9 +54,25 @@ export function channelPricingAfterRefill(saved: Readonly<Record<string, Channel
   return kept ? { ...saved, ...kept } : { ...saved }
 }
 
+// Platform Fiyatları writes its prices at once. Beside other unsaved edits the form is not refilled, so the Özel Fiyat switches of
+// the marketplaces written take what the saved product now says; a switch or price the person changed in this form stays theirs.
+export function channelPricingAfterOwnWrite(saved: Readonly<Record<string, ChannelPricingDraft>>, written: readonly string[], form: {
+  channelPricing: Readonly<Record<string, ChannelPricingDraft>>
+  base: Readonly<Record<string, ChannelPricingDraft>>
+  opened: ReadonlySet<string>
+}): Record<string, ChannelPricingDraft> {
+  return Object.fromEntries(written.flatMap(connectionId => {
+    const [prices, shown, base] = [saved[connectionId], form.channelPricing[connectionId], form.base[connectionId]]
+    const switched = Boolean(shown) !== form.opened.has(connectionId)
+    const typed = Boolean(shown) && (shown.listPrice !== base?.listPrice || shown.salePrice !== base?.salePrice)
+    return prices && !switched && !typed ? [[connectionId, prices] as const] : []
+  }))
+}
+
 export type SavedChannelOffer = ApiAnswer<'postChannelOffers'>
 // One saved (variant, marketplace) offer written into the form's rows at once: when a later write of the same save
-// fails, the offers already written keep their new versions, so the next try does not send a stale version (412).
+// fails, the offers already written keep their new versions, so the next try does not send a stale version (412). The
+// stored Özel Fiyat choice comes with them: an own price written here must not read as one that follows the panel.
 export function rowsWithSavedOffer<R extends {
   key: string;
   platformStatuses?: VariantPlatformStatus[] | null
@@ -65,12 +81,12 @@ export function rowsWithSavedOffer<R extends {
   rowKey: string,
   connectionId: string,
   saved: Pick<SavedChannelOffer,
-  'id' | 'version' | 'listPrice' | 'salePrice' | 'currency'>
+  'id' | 'version' | 'listPrice' | 'salePrice' | 'currency' | 'followsPanelPrice'>
 ): R[] {
   return rows.map(row => row.key !== rowKey ? row : {
     ...row,
     platformStatuses: row.platformStatuses?.map(platform => platform.connectionId === connectionId
-      ? { ...platform, offerId: saved.id, listPrice: saved.listPrice, salePrice: saved.salePrice, currency: saved.currency, offerVersion: saved.version }
+      ? { ...platform, offerId: saved.id, listPrice: saved.listPrice, salePrice: saved.salePrice, currency: saved.currency, offerVersion: saved.version, followsPanelPrice: saved.followsPanelPrice }
       : platform)
   })
 }

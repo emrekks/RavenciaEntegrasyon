@@ -608,7 +608,8 @@ internal sealed partial class OrderIngestionService
         }
     }
 
-    // Trendyol's "0" placeholder closed once a real package is read, and n11's split packages linked to their parent.
+    // Trendyol's "0" placeholder closed once a real package is read, n11's split packages linked to their parent, and
+    // Shopify's remainder package set aside once every item is fulfilled.
     private void CloseAndLinkStoredPackages(OrderUpsert upsert)
     {
         var (remote, now, platformCode, isTrendyol, packagesByExternalId) = (upsert.Remote, upsert.Now, upsert.PlatformCode, upsert.IsTrendyol, upsert.PackagesByExternalId);
@@ -636,6 +637,19 @@ internal sealed partial class OrderIngestionService
             {
                 linked.UpdatedAt = now;
                 if (db.Entry(linked).State != EntityState.Added) linked.BumpVersion();
+            }
+        // A Shopify read is the whole order: a remainder it no longer names holds nothing (scan 1 Jan 2027: it stayed New
+        // beside the shipped package, kept the order in Yeni and counted its items twice, which refused the invoice).
+        if (upsert.IsShopify && upsert.OrderIsFresh && remote.Packages.Any(package => !package.IsStatusObservation))
+            foreach (var package in packagesByExternalId.Values.Where(package => ShipmentPackageSupersession.IsShopifyRemainder(package.ExternalPackageId)))
+            {
+                var listed = remote.Packages.FirstOrDefault(read => string.Equals(read.ExternalPackageId, package.ExternalPackageId, StringComparison.Ordinal));
+                var setAside = ShipmentPackageSupersession.IsFulfilledRemainder(package.RawStatus);
+                if (listed is null ? setAside || package.Status == ShipmentPackageStatus.Cancelled : !setAside) continue;
+                package.RawStatus = listed?.RawStatus ?? ShipmentPackageSupersession.FulfilledRemainderRawStatus;
+                package.UpdatedAt = now;
+                if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
+                run.UpdatedCount++;
             }
     }
 

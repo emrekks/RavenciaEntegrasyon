@@ -20,7 +20,7 @@ public sealed partial class MarketplaceSalesService(AppDbContext db, CursorCodec
 
     // The same rule over a caller's source, e.g. tracked packages that the invoicing precheck updates.
     internal static IQueryable<ShipmentPackage> CurrentShipmentPackages(AppDbContext db, IQueryable<ShipmentPackage> packages) => packages
-        .Where(package => package.RawStatus != ShipmentPackageSupersession.LocallyUnpackedRawStatus)
+        .Where(package => package.RawStatus != ShipmentPackageSupersession.LocallyUnpackedRawStatus && package.RawStatus != ShipmentPackageSupersession.FulfilledRemainderRawStatus)
         .Where(package => (package.ExternalPackageId != "0"
             || !db.PlatformConnections.Any(connection => connection.TenantId == package.TenantId
                 && connection.Id == package.ConnectionId && connection.PlatformCode == PlatformCodes.Trendyol)

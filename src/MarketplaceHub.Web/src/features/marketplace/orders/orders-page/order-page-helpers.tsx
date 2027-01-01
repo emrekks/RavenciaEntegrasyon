@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ApiRequestError } from '../../../../shared/api'
 import { RrIcon } from '../../../../shared/ui/rr-components'
 import { notificationLinks, type NotificationContext } from '../../../../shared/notifications'
-import { IntegrationFeedback, Order, displayOrderNumber } from '../../shared'
+import { IntegrationFeedback, Order, Shipment, displayOrderNumber } from '../../shared'
 import { personName } from '../../../../shared/person-name'
 
 export const invoiceCreationDisabledHelp = 'Fatura oluşturmak için Entegrasyonlar > bu bağlantı ayarlarından “Fatura oluşturma” seçeneğini açın.'
@@ -21,6 +21,13 @@ export function labelBlockedByInvoiceReason(item: Pick<Order, 'isMicroExport' | 
   return item.isMicroExport ? microExportLabelBlockedText : item.marks?.microExportUnknownReason ? unknownExportLabelBlockedText : null
 }
 export function isMicroExportLabelBlocked(item: Pick<Order, 'isMicroExport' | 'invoiceStatus' | 'marks'>) { return labelBlockedByInvoiceReason(item) !== null }
+
+export const waitingPackageStatuses = ['NEW', 'PARTIALLY_CANCELLED', 'PROCESSING', 'ON_HOLD', 'READY_TO_SHIP']
+// An order's packages in the server's order (InvoiceLabelPolicy.InDisplayOrder): still to be sent, sent, cancelled.
+export function packagePlace(shipment: Pick<Shipment, 'status'>, platformCode: string) {
+  const status = shipment.status.toUpperCase()
+  return status === 'CANCELLED' ? 2 : platformCode !== 'SHOPIFY' && waitingPackageStatuses.includes(status) ? 0 : 1
+}
 
 // The server could not confirm an action yet (it reads the marketplace and updates the panel) or
 // queued it because the marketplace quota was full: neither is a failure, and neither should be resent.

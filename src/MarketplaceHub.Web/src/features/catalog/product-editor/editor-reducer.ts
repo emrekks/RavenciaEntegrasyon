@@ -106,6 +106,13 @@ export function baselineWithSavedPrices(baseline: DirtyFields, saved: Record<str
   return { ...baseline, channelPricing: sortedPricing(saved), variantChannelPricing: [] }
 }
 
+// The marketplace prices the editor wrote on their own (Platform Fiyatları) over a form with other unsaved edits: saved already,
+// so they are not one of those edits.
+export function baselineWithOwnPrices(baseline: DirtyFields, taken: Record<string, ChannelPricingDraft>): DirtyFields {
+  const kept = baseline.channelPricing.filter(([connectionId]) => !(connectionId in taken))
+  return { ...baseline, channelPricing: [...kept, ...sortedPricing(taken)].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0) }
+}
+
 // The editor's own picture write (a saved picture removed, picture assignments saved on their own) over a form with
 // other unsaved edits: the baseline moves for the pictures that write saved and nothing else, so those edits stay
 // unsaved and taking them back leaves the form clean (W1, scan 2026-11-15).

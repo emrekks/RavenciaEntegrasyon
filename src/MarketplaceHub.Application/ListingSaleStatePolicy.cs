@@ -9,6 +9,8 @@ namespace MarketplaceHub.Application;
 public static class ListingSaleStatePolicy
 {
     public const string Live = "LIVE";
+    public const string Unknown = "UNKNOWN";
+    public const string UpdateRejected = "UPDATE_REJECTED";
 
     // The listing state after a product update writes `next` on it: a LIVE variant stays LIVE.
     public static string AfterUpdate(string? current, string next) =>

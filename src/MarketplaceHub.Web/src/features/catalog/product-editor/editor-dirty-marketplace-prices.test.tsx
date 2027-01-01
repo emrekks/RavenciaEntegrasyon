@@ -42,9 +42,9 @@ const fixture = vi.hoisted(() => {
   // A size that sells on Trendyol at the panel price, with the own price the product file left waiting there.
   const waitingVariant = (size: string, own: number | null) => ({
     ...variant, id: `v-${size}`, sku: `RYP006-${size}`, barcode: `RYP006000${size}`, optionSignature: `Beden:${size}`, options: { Beden: size },
-    platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: `o-${size}`, offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: own && own + 50, ownSalePrice: own }]
+    platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: `o-${size}`, offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: own && own + 50, ownSalePrice: own, ...state.offers[`o-${size}`] }]
   })
-  const state = { waiting: {} as Record<string, number | null>, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
+  const state = { waiting: {} as Record<string, number | null>, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }>, offers: {} as Record<string, Record<string, unknown>>, offerWrites: [] as Array<[string, unknown, unknown]> }
   const product = () => (
     {
       id: 'p1',
@@ -88,6 +88,15 @@ vi.mock('../../../shared/api', async importOriginal => {
       fixture.state.version++
       return fixture.product()
     }
+    if (path.startsWith('/channel-offers/') && init?.method === 'PATCH') {
+      const id = path.split('/').at(-1)!
+      const body = JSON.parse(String(init.body)) as { listPrice: number; salePrice: number; followsPanelPrice?: boolean }
+      fixture.state.offerWrites.push([id, body.salePrice, body.followsPanelPrice])
+      const offer = { listPrice: body.listPrice, salePrice: body.salePrice, followsPanelPrice: body.followsPanelPrice ?? true }
+      const offerVersion = Number(fixture.state.offers[id]?.offerVersion ?? 1) + 1
+      fixture.state.offers[id] = { ...offer, offerVersion }
+      return { id, version: offerVersion, currency: 'TRY', ...offer }
+    }
     if (path === '/products/p1') return fixture.product()
     if (path.startsWith('/catalog/categories/c1/attribute-requirements')) return []
     if (path.startsWith('/products/p1/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
@@ -124,6 +133,8 @@ beforeEach(() => {
   fixture.state.description = 'x'
   fixture.state.status = 'ACTIVE'
   fixture.state.patches = []
+  fixture.state.offers = {}
+  fixture.state.offerWrites = []
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -297,6 +308,37 @@ describe('editor dirty state with marketplace prices', () => {
     expect(container.querySelector('.product-stale-banner')).not.toBeNull()
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.checked).toBe(true)
   })
+})
+
+// Scan, 1 Jan 2027: with another edit unsaved, the price written in Platform Fiyatları stayed "follows the panel" in the form, and the next
+// send wrote the panel price over it.
+it('a price written in Platform Fiyatları beside an unsaved edit turns the store’s Özel Fiyat on, and the next save leaves it', async () => {
+  fixture.state.waiting = { S: null, M: null }
+  const press = async (button: HTMLButtonElement) => { act(() => button.click()); await settle(2) }
+  Element.prototype.scrollIntoView ??= () => undefined
+  const named = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent === text)
+  try {
+    await openEditor()
+    setValue(container.querySelector<HTMLInputElement>('.product-title-field input')!, 'Yeni Ad')
+    await settle(2)
+    await press(container.querySelector<HTMLButtonElement>('.variant-platform-status-summary')!)
+    const sale = () => document.querySelector<HTMLInputElement>('.variant-platform-pricing-modal input[aria-label="Beden: S Trendyol satış fiyatı"]')
+    await until(sale, 'the Platform Fiyatları window')
+    setValue(sale()!, '95')
+    await press([...document.querySelectorAll<HTMLButtonElement>('.variant-platform-pricing-modal footer button')].find(button => button.textContent === 'Kaydet')!)
+    await press(named('Onayla ve Kaydet')[0])
+    await settle()
+    expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
+    expect(container.querySelector<HTMLInputElement>('.product-title-field input')!.value).toBe('Yeni Ad')
+    await openPriceWindow()
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.checked).toBe(true)
+    await press([...container.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal footer button')].find(button => button.textContent === 'Uygula')!)
+    await act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(container.querySelector<HTMLButtonElement>('button[data-submit-intent="save"]')!) })
+    await settle()
+    expect(fixture.state.patches).toHaveLength(1)
+    expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
+    expect(fixture.state.offers['o-S']).toMatchObject({ salePrice: 95, followsPanelPrice: false })
+  } finally { fixture.state.waiting = {} }
 })
 
 // L40-1: on a one-variant product the row's price is what is sold; section 2's boxes changed only the card's own default.

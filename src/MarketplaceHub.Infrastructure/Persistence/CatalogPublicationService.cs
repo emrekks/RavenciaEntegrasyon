@@ -511,6 +511,16 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
         // Only the variants the update sends take its hash; a variant it leaves out keeps its own state (and hash).
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && draft.Variants.Select(v => v.VariantId).Contains(x.VariantId)).ToListAsync(cancellationToken);
+        // A refusal a variant kept is an earlier send's: this one starts clean. The answer writes only the variants it refuses, so an
+        // accepted update was counted as refused for the old one and the card read "Güncelleme Reddedildi" for good (scan 1 Jan 2027).
+        var refusedBefore = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id && x.ActualStatus == ListingSaleStatePolicy.UpdateRejected
+            && draft.Variants.Select(v => v.VariantId).Contains(x.VariantId)).ToListAsync(cancellationToken);
+        foreach (var state in states.Where(state => state.ActualStatus == ListingSaleStatePolicy.UpdateRejected)) state.ActualStatus = ListingSaleStatePolicy.Unknown;
+        foreach (var listing in refusedBefore)
+        {
+            listing.ActualStatus = states.FirstOrDefault(state => state.VariantId == listing.VariantId)?.ActualStatus == ListingSaleStatePolicy.Live ? ListingSaleStatePolicy.Live : ListingSaleStatePolicy.Unknown;
+            listing.RejectionCode = null;
+        }
         foreach (var state in states) { state.DesiredStatus = "LIVE"; state.PayloadHash = draft.Publication.PayloadHash; state.BumpVersion(); }
 
         var jobId = Guid.CreateVersion7();
