@@ -36,6 +36,7 @@ import { ProductBrandField, FieldHeading, FieldFooter, FieldDetail } from './Fie
 import { OptionMappingCard, WebColorMappingCard } from './ValueMappingEditors'
 import { notPersonalField } from '../../../../shared/not-personal-field'
 import { inSupportView } from '../../../../shared/support-view'
+import { messageOf } from '../../../../shared/message-of'
 
 type CategoryRequirementView = { attributeId: string; isRequired: boolean; allowsCustomValue: boolean; displayOrder: number; role: 'ATTRIBUTE' | 'OPTION'; attribute: LocalAttribute }
 type AttributeRequirementCommand = { attributeId: string; isRequired: boolean; allowsCustomValue: boolean; displayOrder: number; role: 'ATTRIBUTE' | 'OPTION' }
@@ -124,7 +125,7 @@ function AttributeCategoryAssignmentModal({ attribute, role, categories, onClose
         setSelectedCategoryIds(nextSelected)
         setInitialCategoryIds(nextSelected)
       })
-      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Kategori kapsamı alınamadı.') })
+      .catch(reason => { if (!cancelled) setError(messageOf(reason, 'Kategori kapsamı alınamadı.')) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [attribute.id, categoryKey])
@@ -161,7 +162,7 @@ function AttributeCategoryAssignmentModal({ attribute, role, categories, onClose
       onNotice(changedCategories.length ? `${attribute.name} için ${selectedCategoryIds.length} kategori kapsamı kaydedildi.` : 'Kategori kapsamındaki değişiklik bulunmuyor.', changedCategories.length ? 'success' : 'info')
       onClose()
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : 'Kategori kapsamı kaydedilemedi.'
+      const message = messageOf(reason, 'Kategori kapsamı kaydedilemedi.')
       setError(message)
       onNotice(message, 'error')
     } finally { setSaving(false) }
@@ -198,7 +199,7 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
       const parsedValues = values
       const attribute = await hubApi<ApiAnswer<'postCatalogAttributes'>>('/catalog/attributes', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ code: attributeCodeForRole(title, role), name: title.trim(), dataType: parsedValues.length ? 'SINGLE_SELECT' : 'TEXT', selectionMode: parsedValues.length ? 'SINGLE' : null, unit: null, values: parsedValues.map((value, index) => ({ value, sortOrder: index })) }) })
       updateCache(attribute); setAddedSignal(value => value + 1); setLibrarySearch(''); setEditingId(attribute.id); setTitle(''); setValues([]); setValueDraft(''); showFeedback(`${attribute.name} panele kaydedildi.`); onNotice(`${attribute.name} panele kaydedildi.`, 'success')
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Kayıt oluşturulamadı.', 'error') }
+    } catch (reason) { showFeedback(messageOf(reason, 'Kayıt oluşturulamadı.'), 'error') }
   }
   function addInitialValues(nextValues: string[]) {
     setValues(current => {
@@ -213,7 +214,7 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
       if (!parsedValues.length) return showFeedback('Eklenecek değerleri Enter veya Ekle ile girin.', 'error')
       const attribute = await hubApi<ApiAnswer<'postCatalogAttributesByIdValues'>>(`/catalog/attributes/${attributeId}/values`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(parsedValues.map((value, index) => ({ value, sortOrder: index }))) })
       updateCache(attribute); setNewValues(''); showFeedback('Yeni değerler panele kaydedildi.'); onNotice('Yeni değerler panele kaydedildi.', 'success')
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Değerler kaydedilemedi.', 'error') }
+    } catch (reason) { showFeedback(messageOf(reason, 'Değerler kaydedilemedi.'), 'error') }
   }
   // The attribute's shown name; its code and every mapping that points at it stay. Options (Renk, Beden) are matched
   // to variant options by name, so only attributes get the pencil.
@@ -223,7 +224,7 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
     try {
       const saved = await hubApi<ApiAnswer<'patchCatalogAttributesById'>>(`/catalog/attributes/${attribute.id}`, { method: 'PATCH', headers: { 'If-Match': `"v${attribute.version}"` }, body: JSON.stringify({ name }) })
       updateCache(saved); setRenamingTitle(null); showFeedback(`Başlık “${saved.name}” olarak değiştirildi.`)
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Başlık değiştirilemedi.', 'error') }
+    } catch (reason) { showFeedback(messageOf(reason, 'Başlık değiştirilemedi.'), 'error') }
   }
   async function removeAttribute(attribute: LocalAttribute) {
     if (!(await confirm({ title: 'Başlık Kaldırılsın mı?', message: `“${attribute.name}” ve bağlı değerleri kaldırılacak.`, confirmLabel: 'Kaldır', destructive: true }))) return
@@ -231,11 +232,11 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
       await hubApi<ApiAnswer<'deleteCatalogAttributesById'>>(`/catalog/attributes/${attribute.id}`, { method: 'DELETE', headers: { 'If-Match': `"v${attribute.version}"` } })
       client.setQueryData<Page<LocalAttribute>>(queryKeys.attributes('mapping-builder'), current => current ? { ...current, items: current.items.filter(item => item.id !== attribute.id) } : current)
       setEditingId(''); showFeedback(`${attribute.name} kaldırıldı.`)
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Başlık kaldırılamadı.', 'error') }
+    } catch (reason) { showFeedback(messageOf(reason, 'Başlık kaldırılamadı.'), 'error') }
   }
   async function removeValue(attributeId: string, valueId: string, value: string) {
     if (!await confirm(removeValueQuestion(value))) return
-    try { const attribute = await hubApi<ApiAnswer<'deleteCatalogAttributesByIdValuesByValueId'>>(`/catalog/attributes/${attributeId}/values/${valueId}`, { method: 'DELETE' }); updateCache(attribute); setEditingValue(null); showFeedback('Değer kaldırıldı.') } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Değer kaldırılamadı.', 'error') }
+    try { const attribute = await hubApi<ApiAnswer<'deleteCatalogAttributesByIdValuesByValueId'>>(`/catalog/attributes/${attributeId}/values/${valueId}`, { method: 'DELETE' }); updateCache(attribute); setEditingValue(null); showFeedback('Değer kaldırıldı.') } catch (reason) { showFeedback(messageOf(reason, 'Değer kaldırılamadı.'), 'error') }
   }
   async function updateValue(attributeId: string, originalId: string, nextValue: string, sortOrder: number) {
     const value = nextValue.trim()
@@ -243,7 +244,7 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
     try {
       const attribute = await hubApi<ApiAnswer<'putCatalogAttributesByIdValuesByValueId'>>(`/catalog/attributes/${attributeId}/values/${originalId}`, { method: 'PUT', headers: { 'If-Match': `"v${editingAttribute?.version ?? 0}"` }, body: JSON.stringify({ value, sortOrder }) })
       updateCache(attribute); setEditingValue(null); showFeedback('Değer güncellendi.')
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Değer güncellenemedi.', 'error') }
+    } catch (reason) { showFeedback(messageOf(reason, 'Değer güncellenemedi.'), 'error') }
   }
   async function sortValuesAlphabetically(attribute: LocalAttribute, direction: 1 | -1) {
     const current = attribute.values.filter(value => value.isActive).slice().sort((left, right) => left.sortOrder - right.sortOrder || left.value.localeCompare(right.value, 'tr'))
@@ -256,7 +257,7 @@ export function PanelAttributeLibraryBuilder({ role, attributes, onNotice }: { r
       const updated = await hubApi<ApiAnswer<'putCatalogAttributesByIdValuesOrder'>>(`/catalog/attributes/${attribute.id}/values/order`, { method: 'PUT', headers: { 'If-Match': `"v${attribute.version}"` }, body: JSON.stringify({ valueIds: next.map(value => value.id) }) })
       updateCache(updated)
       return true
-    } catch (reason) { showFeedback(reason instanceof Error ? reason.message : 'Değerler sıralanamadı.', 'error'); return false }
+    } catch (reason) { showFeedback(messageOf(reason, 'Değerler sıralanamadı.'), 'error'); return false }
   }
   async function toggleSortValues(attribute: LocalAttribute) {
     const direction = sortDirection
@@ -305,7 +306,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
   const targetCategoryMapping = matchedCategories.find(item => item.category.id === attributeCategoryId)?.mapping
   const targetCategoryStatus = targetCategoryMapping ? categoryMappingStatus(targetCategoryMapping) : null
   const references = useQuery({ queryKey: queryKeys.referenceAttributes(connectionId, categoryScope, 'embedded'), queryFn: ({ signal }) => hubApi<ReferenceData>(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes?connectionId=${encodeURIComponent(connectionId)}`, { signal }), enabled: !!connectionId && !!categoryScope, retry: false })
-  const sync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/reference-sync-jobs?resourceType=CATEGORY_ATTRIBUTES&parentExternalId=${encodeURIComponent(categoryScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: async () => { onNotice(`${platformLabel} kategori özellikleri salt-okunur eşitleme kuyruğuna alındı.`, 'info'); for (const delay of [500, 1000, 2000, 4000, 8000, 15000]) { await new Promise(resolve => window.setTimeout(resolve, delay)); await client.invalidateQueries({ queryKey: queryKeys.referenceAttributes(connectionId, categoryScope, 'embedded') }) } }, onError: reason => onNotice(reason instanceof Error ? reason.message : 'Kategori özellikleri eşitlenemedi.', 'error') })
+  const sync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/reference-sync-jobs?resourceType=CATEGORY_ATTRIBUTES&parentExternalId=${encodeURIComponent(categoryScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: async () => { onNotice(`${platformLabel} kategori özellikleri salt-okunur eşitleme kuyruğuna alındı.`, 'info'); for (const delay of [500, 1000, 2000, 4000, 8000, 15000]) { await new Promise(resolve => window.setTimeout(resolve, delay)); await client.invalidateQueries({ queryKey: queryKeys.referenceAttributes(connectionId, categoryScope, 'embedded') }) } }, onError: reason => onNotice(messageOf(reason, 'Kategori özellikleri eşitlenemedi.'), 'error') })
   // A category whose field list was never read is read once by itself when the window opens, instead of asking for it.
   const startAttributeSync = sync.mutate
   const attributeSyncPending = sync.isPending
@@ -358,7 +359,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
   const optionRemoteItems = platformCode === 'TRENDYOL' ? remoteItems.filter(item => isVariantOptionAttributeName(item.name) && !isPanelColorAttributeName(item.name) && !sizeRemoteExternalIds.has(item.externalId) && item.externalId !== webColorRemote?.externalId && !isWebColorAttributeName(item.name)).sort((left, right) => Number(right.isRequired) - Number(left.isRequired) || left.name.localeCompare(right.name, 'tr')) : []
   const productRemoteItems = (platformCode === 'TRENDYOL' ? remoteItems.filter(item => !optionExternalIds.has(item.externalId) && item.externalId !== webColorRemote?.externalId && !isWebColorAttributeName(item.name) && (!optionAttributeNames.has(normalizedAttributeKey(item.name)) || isPanelColorAttributeName(item.name))) : remoteItems).slice().sort((left, right) => Number(right.isRequired) - Number(left.isRequired) || left.name.localeCompare(right.name, 'tr'))
   const optionCount = new Set([...optionAttributes.map(item => item.id), ...(specialColorOption ? [specialColorOption.attribute.id] : [])]).size
-  const productSync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/product-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: () => { onNotice('Ürünler salt-okunur eşitleme kuyruğuna alındı; pazar yerine yazma yapılmaz.', 'info') }, onError: reason => onNotice(reason instanceof Error ? reason.message : 'Ürün eşitleme başlatılamadı.', 'error') })
+  const productSync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/product-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: () => { onNotice('Ürünler salt-okunur eşitleme kuyruğuna alındı; pazar yerine yazma yapılmaz.', 'info') }, onError: reason => onNotice(messageOf(reason, 'Ürün eşitleme başlatılamadı.'), 'error') })
   // Bulk "same name" matching for the whole category: first the headings (attributes and option groups), then every value of the mapped headings.
   const [bulkBusy, setBulkBusy] = useState<'' | 'HEADINGS' | 'VALUES'>('')
   const [selectedEntryKey, setSelectedEntryKey] = useState('')
@@ -522,7 +523,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
         ? `${headings} başlıkta ${pairs} değer aynı adlı karşılığıyla eşlendi ve kaydedildi.${openText ? ` ${openText}` : ''}${extra}`
         : `0 değer eşlendi (değişiklik yok): ${openText || (targets.length ? 'eşlenmiş başlıkların bütün değerleri zaten eşli.' : 'değer listesi olan eşlenmiş başlık yok.')}${extra}`, pairs ? 'success' : 'info')
     } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : 'Değerler eşlenemedi.', 'error')
+      onNotice(messageOf(reason, 'Değerler eşlenemedi.'), 'error')
     } finally { setBulkBusy('') }
   }
   // On phones the field list is one sideways row; the chosen field (also when Sonraki Eksik picks it) is brought into

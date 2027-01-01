@@ -8,6 +8,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
+import { messageOf } from '../../../shared/message-of'
 
 type AiSettings = ApiAnswer<'getSettingsAi'>
 type AiSkillView = AiSettings['skills'][number]
@@ -91,7 +92,7 @@ export function AiSettingsSection() {
         message: skillsForgotten ? 'Yapay zekâ ayarları kaydedildi. Yeni anahtar için becerileri “Beceriyi Yükle” ile yeniden yükleyin; beden tablosu ancak ondan sonra oluşturulabilir.' : 'Yapay zekâ ayarları kaydedildi.'
       })
     } catch (reason) {
-      setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Yapay zekâ ayarları kaydedilemedi.' })
+      setNotice({ kind: 'error', message: messageOf(reason, 'Yapay zekâ ayarları kaydedilemedi.') })
     } finally { setBusy(null) }
   }
   async function testConnection() {
@@ -100,7 +101,7 @@ export function AiSettingsSection() {
       const result = await hubApi<ApiAnswer<'postSettingsAiTest'>>('/settings/ai/test', { method: 'POST' })
       setTestResult({ kind: 'done', message: result.message || `Bağlantı çalışıyor (${result.model}).` })
     } catch (reason) {
-      setTestResult({ kind: 'bad', message: reason instanceof Error ? reason.message : 'Bağlantı sınanamadı.' })
+      setTestResult({ kind: 'bad', message: messageOf(reason, 'Bağlantı sınanamadı.') })
     } finally {
       setBusy(null)
       void client.invalidateQueries({ queryKey: queryKeys.aiUsage() })
@@ -121,7 +122,7 @@ export function AiSettingsSection() {
       const updated = next.skills.find(item => item.key === skill.key)
       setSkillResult({ key: skill.key, kind: 'done', message: updated ? `${aiSkillState(updated)}.` : 'Beceri yüklendi.' })
     } catch (reason) {
-      setSkillResult({ key: skill.key, kind: 'bad', message: reason instanceof Error ? reason.message : 'Beceri yüklenemedi.' })
+      setSkillResult({ key: skill.key, kind: 'bad', message: messageOf(reason, 'Beceri yüklenemedi.') })
     } finally {
       setBusy(null)
       setSkillFile(null)

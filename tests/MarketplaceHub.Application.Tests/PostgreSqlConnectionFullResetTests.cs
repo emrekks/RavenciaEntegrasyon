@@ -159,6 +159,56 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         }
     }
 
+    // 1 Jan 2027: a product another store sells by a variant link alone (a listing holding several colour cards, a product
+    // published to Shopify, a typed code) went with the deleted connection, its stock and that store's link included.
+    [PostgreSqlFact]
+    public async Task ConnectionDelete_KeepsAProductAnotherStoreSellsByAVariantLinkAlone_AndThePreviewCountsIt()
+    {
+        var seed = NewSeed("fr-delete");
+        // Test invoices do not hold the deletion back (ISSUED_INVOICES_KEPT).
+        seed.Provider.Environment = "STAGE";
+        try
+        {
+            await SeedAsync(seed);
+            await using (var db = fixture.CreateContext())
+            {
+                var variantId = await db.ProductVariants.Where(x => x.TenantId == seed.Tenant.Id && x.ProductId == seed.ImportedProduct.Id).Select(x => x.Id).SingleAsync();
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Other.Id, VariantId = variantId, ExternalId = "fr-other-imported" });
+                db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, VariantId = variantId, LocationCode = "MAIN", OnHand = 4m, Available = 4m });
+                await db.SaveChangesAsync();
+            }
+
+            await using (var db = fixture.CreateContext())
+            {
+                // The panel product is on this store alone; the imported one and the shared one are on the other store too.
+                var preview = await NewService(db).DeletePreviewAsync(seed.Tenant.Id, seed.Reset.Id, CancellationToken.None);
+                Assert.Equal(new ConnectionDeletePreviewView(1, 2), preview.Value);
+                // Products the other store knows by a variant link only are counted as kept when that store is asked about.
+                var other = await NewService(db).DeletePreviewAsync(seed.Tenant.Id, seed.Other.Id, CancellationToken.None);
+                Assert.Equal(new ConnectionDeletePreviewView(1, 2), other.Value);
+                Assert.Equal(404, (await NewService(db).DeletePreviewAsync(Guid.CreateVersion7(), seed.Reset.Id, CancellationToken.None)).Error?.Status);
+            }
+
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await NewService(db).DeleteConnectionAsync(seed.Tenant.Id, Guid.CreateVersion7(), seed.Reset.Id, seed.Reset.Version, new DeleteConnectionCommand(seed.Reset.DisplayName), "corr", CancellationToken.None);
+                Assert.True(result.Succeeded, result.Error?.Message);
+                Assert.Equal(1, result.Value!.Products);
+            }
+
+            await using var verification = fixture.CreateContext();
+            var products = await verification.Products.Where(x => x.TenantId == seed.Tenant.Id).Select(x => x.Id).ToListAsync();
+            Assert.Equal(new[] { seed.ImportedProduct.Id, seed.SharedProduct.Id, seed.OtherProduct.Id }.Order(), products.Order());
+            var kept = await verification.ProductVariants.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.ProductId == seed.ImportedProduct.Id);
+            Assert.Equal(4m, (await verification.InventoryItems.SingleAsync(x => x.VariantId == kept.Id)).OnHand);
+            Assert.Equal(seed.Other.Id, (await verification.MarketplaceVariantLinks.SingleAsync(x => x.VariantId == kept.Id)).ConnectionId);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Tables without a connection column whose rows belong to a connection's record: the seed gives each store one row.
     private static readonly string[] ChildTables =
     [

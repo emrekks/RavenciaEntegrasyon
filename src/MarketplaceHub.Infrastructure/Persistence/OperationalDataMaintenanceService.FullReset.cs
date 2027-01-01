@@ -263,7 +263,7 @@ public sealed partial class OperationalDataMaintenanceService
             cancellationToken);
         var questions = await db.MarketplaceQuestions.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
         var linkedProducts = await db.MarketplaceProductLinks.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId).Select(x => x.ProductId).Distinct().CountAsync(cancellationToken);
-        var removedProducts = await ImportedProductCountAsync(tenantId, connectionId, cancellationToken);
+        var removedProducts = await RemovedProductCountAsync(tenantId, connectionId, importedOnly: true, cancellationToken);
         var finance = await db.MarketplaceFinanceTransactions.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)
             + await db.MarketplaceCargoInvoiceItems.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)
             + await db.MarketplacePayoutOrders.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
@@ -306,11 +306,11 @@ public sealed partial class OperationalDataMaintenanceService
         _ => status.ToString().ToUpperInvariant()
     };
 
-    // The products the full reset removes (DeleteProductsAsync, importedOnly): the same selection, counted.
-    private Task<int> ImportedProductCountAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => db.Database.SqlQuery<int>($$"""
+    // The products the full reset (importedOnly) or Bağlantıyı Sil removes: DeleteProductsAsync's selection, counted.
+    private Task<int> RemovedProductCountAsync(Guid tenantId, Guid connectionId, bool importedOnly, CancellationToken cancellationToken) => db.Database.SqlQuery<int>($$"""
         SELECT count(*)::int AS "Value" FROM catalog.products p WHERE p."TenantId"={{tenantId}}
           AND EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId"={{tenantId}} AND l."ProductId"=p."Id" AND l."ConnectionId"={{connectionId}}
-                AND abs(extract(epoch FROM uuid_extract_timestamp(p."Id") - uuid_extract_timestamp(l."Id"))) <= {{ImportedProductLinkSeconds}})
+                AND (NOT {{importedOnly}} OR abs(extract(epoch FROM uuid_extract_timestamp(p."Id") - uuid_extract_timestamp(l."Id"))) <= {{ImportedProductLinkSeconds}}))
           AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_product_links other_link WHERE other_link."TenantId"={{tenantId}} AND other_link."ProductId"=p."Id" AND other_link."ConnectionId"<> {{connectionId}})
           AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links other_variant JOIN catalog.product_variants v ON v."TenantId"=other_variant."TenantId" AND v."Id"=other_variant."VariantId" WHERE other_variant."TenantId"={{tenantId}} AND v."ProductId"=p."Id" AND other_variant."ConnectionId"<> {{connectionId}})
         """).SingleAsync(cancellationToken);

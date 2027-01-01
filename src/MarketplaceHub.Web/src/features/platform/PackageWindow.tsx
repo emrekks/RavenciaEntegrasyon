@@ -10,6 +10,7 @@ import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import { SettingsCallout, SettingsError } from '../settings/settings-ui'
 import { backgroundCadenceRows, cadenceChoices, cadenceLabel, cadencePlatforms, cadenceRows, fullStockChoices, limitRows, secondsText, type CadenceRule, type LimitKey, type Package } from './platform-packages'
+import { messageOf } from '../../shared/message-of'
 
 type Props = { item: Package; rules: CadenceRule[]; onClose: () => void; onDone: (notice: SettingsNoticeState) => void }
 
@@ -47,7 +48,7 @@ export function PackageWindow({ item, rules, onClose, onDone }: Props) {
       onClose()
       onDone({ kind: 'success', message: `${name.trim()} paketi kaydedildi.` })
       void client.invalidateQueries({ queryKey: queryKeys.platformTenants() })
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Paket kaydedilemedi.') } finally { setBusy(false) }
+    } catch (failure) { setError(messageOf(failure, 'Paket kaydedilemedi.')) } finally { setBusy(false) }
   }
 
   return <Modal open title={`${item.name} Paketi`} description={item.tenants === 0 ? 'Bu pakette firma yok.' : `Kaydedince bu paketteki ${item.tenants} firma için geçerli olur.`} className="ss-modal is-lg pt-package"

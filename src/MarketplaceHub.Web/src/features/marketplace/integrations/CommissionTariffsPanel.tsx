@@ -14,6 +14,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { type CommissionTariff, fileSpan, periodName, spanText, weekTabLabel, periodLabel, type TariffFilter, noFilter } from './commission-tariffs/tariff-helpers'
 import { TariffPlan } from './commission-tariffs/TariffPlan'
 import { useIsReadOnlyRole } from '../../elevated-role'
+import { messageOf } from '../../../shared/message-of'
 export {
   type CommissionBand,
   weekAverage,
@@ -184,7 +185,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
         })
       await refresh()
     },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarife yüklenemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Tarife yüklenemedi.') })
   })
   const remove = useMutation({
     mutationFn: (tariff: CommissionTariff) => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdCommissionTariffsByTariffId'>>(
@@ -196,7 +197,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       setMessage({ kind: 'success', text: 'Tarife silindi.' })
       await refresh()
     },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarife silinemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Tarife silinemedi.') })
   })
   // A file's days changed: every period of it (wholeFile), the boundaries between its periods kept.
   const changeDays = useMutation({
@@ -208,7 +209,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       setMessage({ kind: 'success', text: 'Tarifenin geçerlilik tarihleri değiştirildi.' })
       await refresh()
     },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarihler değiştirilemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Tarihler değiştirilemedi.') })
   })
   const choose = (file: File | undefined) => {
     // One file at a time: a second one dropped meanwhile would go up beside it.

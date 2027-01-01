@@ -30,6 +30,7 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { printPage } from '../../../../shared/native-windows'
 import { usePrint } from '../../use-print'
 import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, RrHintCheck } from './order-page-helpers'
+import { messageOf } from '../../../../shared/message-of'
 
 // The label's address when the structured fields are missing: one part a line, as the label prints it.
 function listAddressText(address: OrderAddress | null | undefined, platformCode = 'TRENDYOL') { return addressDataText((address ?? {}) as Record<string, unknown>, platformCode, '\n') }
@@ -75,7 +76,7 @@ export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item
           }))
           updatedShipments.push(updatedShipment)
         } catch (err) {
-          if (!isPendingAction(err)) { failed.push({ orderNumber: displayOrderNumber(target.order.orderNumber), message: err instanceof Error ? err.message : 'Bilinmeyen hata.' }); continue }
+          if (!isPendingAction(err)) { failed.push({ orderNumber: displayOrderNumber(target.order.orderNumber), message: messageOf(err, 'Bilinmeyen hata.') }); continue }
           pending.push(err.message)
         }
         setSent(current => [...current, target.shipment.id])
@@ -359,7 +360,7 @@ export function SingleOrderSyncModal({ activeConnection: activeConnections, onCl
       onSuccess(selectedConnections.length, trimmed)
       onClose()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sipariş aktarımı başlatılamadı. Seçili bağlantıların durumunu kontrol edin.')
+      setErrorMsg(messageOf(err, 'Sipariş aktarımı başlatılamadı. Seçili bağlantıların durumunu kontrol edin.'))
     } finally {
       setIsSubmitting(false)
     }

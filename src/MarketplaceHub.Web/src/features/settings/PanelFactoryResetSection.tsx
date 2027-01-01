@@ -18,6 +18,7 @@ import {
   type PanelResetStepState
 } from './panel-factory-reset'
 import { queryKeys } from '../../shared/api/query-keys'
+import { messageOf } from '../../shared/message-of'
 
 const resetNumber = (value: number) => value.toLocaleString('tr-TR')
 const queryKey = queryKeys.panelFactoryReset()
@@ -153,7 +154,7 @@ export function PanelFactoryResetSection({ ownerOnlyLocked = false }: { ownerOnl
       setConfirmation(''); setPassword(''); setFactor('')
     } catch (failure) {
       if (panelResetAlreadyRunning(failure)) { setError(panelResetAlreadyRunningMessage); await queryClient.invalidateQueries({ queryKey }); return }
-      setError(failure instanceof Error ? failure.message : 'Sıfırlama başlatılamadı.')
+      setError(messageOf(failure, 'Sıfırlama başlatılamadı.'))
     } finally {
       setSending(false)
     }

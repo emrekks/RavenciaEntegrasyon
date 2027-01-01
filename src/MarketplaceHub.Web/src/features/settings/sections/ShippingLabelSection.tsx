@@ -5,6 +5,7 @@ import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotificatio
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { type ShippingSection, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsSwitch } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
+import { messageOf } from '../../../shared/message-of'
 
 type ShippingDesignerTab = 'general' | 'text' | 'barcode'
 type ShippingResizeDirection = 'n' | 'e' | 's' | 'w'
@@ -194,7 +195,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
       setTemplateNameOpen(false)
       setTemplateNotice({ kind: 'success', message: `“${template.name}” şablonu hesaba kaydedildi; tüm cihazlarda görünür.` })
     } catch (error) {
-      setTemplateNotice({ kind: 'error', message: `Şablon kaydedilemedi. ${error instanceof Error ? error.message : ''}`.trim() })
+      setTemplateNotice({ kind: 'error', message: `Şablon kaydedilemedi. ${messageOf(error, '')}`.trim() })
     } finally {
       setTemplateSaving(false)
     }
@@ -215,7 +216,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
       await accountTemplates.deleteTemplate(selectedTemplateId)
       setSelectedTemplateId('')
     } catch (error) {
-      setTemplateNotice({ kind: 'error', message: `Şablon silinemedi. ${error instanceof Error ? error.message : ''}`.trim() })
+      setTemplateNotice({ kind: 'error', message: `Şablon silinemedi. ${messageOf(error, '')}`.trim() })
     } finally {
       setTemplateSaving(false)
     }

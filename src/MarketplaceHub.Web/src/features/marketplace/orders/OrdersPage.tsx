@@ -48,6 +48,7 @@ import { useStableHandlers } from '../../../shared/hooks/useStableHandlers'
 import { PendingRows, useProgressiveRows } from '../../../shared/progressive-rows'
 import { HepsiburadaPackageCreateModal, ShopifyOrderCsvImportModal, ShopifyOrderStatusModal, ShopifyBulkStatusModal } from './orders-page/OrderPlatformModals'
 import { workspaceFileName } from '../../../shared/workspace'
+import { messageOf } from '../../../shared/message-of'
 
 const orderStatusTabOrder = orderStatusTabs.map(([value]) => value)
 
@@ -287,7 +288,7 @@ export function OrdersPage() {
     const notice = orderExportNotice(rows.length - 1, { truncated: cut?.truncated ?? false, totalCount: cut?.serverTotal ?? rows.length - 1 })
     showBulkNotice(notice.message, notice.kind)
     } catch (reason) {
-      if (!saveCancelled(reason)) showBulkNotice(reason instanceof Error ? reason.message : 'Sipariş dışa aktarımı tamamlanamadı.', 'error')
+      if (!saveCancelled(reason)) showBulkNotice(messageOf(reason, 'Sipariş dışa aktarımı tamamlanamadı.'), 'error')
     } finally {
       setExporting(false)
     }

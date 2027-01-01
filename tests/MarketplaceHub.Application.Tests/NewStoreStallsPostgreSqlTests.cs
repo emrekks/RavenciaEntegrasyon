@@ -25,20 +25,13 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     [InlineData("READ_AGAIN", 5, null)]
     [InlineData("READ_BY_HAND", 5, null)]
     [InlineData("A_CATEGORY_FAILED", 5, null)]
-    [InlineData("NO_PRODUCTS", 23, null)]
-    [InlineData("NO_PRODUCTS", 25, NewStoreSetupSteps.Products)]
+    // Products nobody imported or matched yet, and a first send its people start, are theirs: their own panel says so.
+    [InlineData("NO_PRODUCTS", 25, null)]
+    [InlineData("OWNER_STARTS", 30, null)]
     // Sending that waits is told for as long as it waits, a setup that was never finished for two weeks.
-    [InlineData("NO_PRODUCTS", 15 * 24, NewStoreSetupSteps.Products)]
+    [InlineData("STARTING", 15 * 24, NewStoreSetupSteps.FirstSend)]
     [InlineData("READ_FAILED", 15 * 24, null)]
-    [InlineData("PRODUCTS_AGAIN", 25, null)]
-    // Its day counts from when the store began to wait again.
-    [InlineData("LONG_PRODUCT_READ_OVER", 25, null)]
-    [InlineData("SENDING_ON_AGAIN", 25, null)]
-    [InlineData("SENDING_ON_AGAIN", 49, NewStoreSetupSteps.Products)]
-    [InlineData("OPEN_AGAIN", 25, null)]
-    [InlineData("OPEN_AGAIN", 49, NewStoreSetupSteps.Products)]
     [InlineData("OWNER_LOOKS", 1, null)]
-    [InlineData("OWNER_STARTS", 1, NewStoreSetupSteps.Approval)]
     [InlineData("STARTING", 1, null)]
     [InlineData("STARTING", 3, NewStoreSetupSteps.FirstSend)]
     [InlineData("SEND_OFF", 30, null)]
@@ -56,10 +49,6 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         if (state == "READ_BY_HAND") AddRead(db, store, "1:orders", JobStatus.Succeeded, start.AddMinutes(5), byHand: true);
         // Queued by the category list after itself, not a first read.
         if (state == "A_CATEGORY_FAILED") AddRead(db, store, "1:categories:attributes:42", JobStatus.Dead, start);
-        if (state == "PRODUCTS_AGAIN") AddJob(db, store, MarketplaceJobTypes.ProductSync, "products-again", JobStatus.Leased, start.AddHours(24));
-        if (state == "LONG_PRODUCT_READ_OVER") AddJob(db, store, MarketplaceJobTypes.ProductSync, "products-long", JobStatus.Succeeded, start.AddHours(20), start.AddHours(25));
-        if (state == "OPEN_AGAIN") AddRead(db, store, "2:orders", JobStatus.Succeeded, start.AddHours(24));
-        if (state == "SENDING_ON_AGAIN") db.AuditLogs.Add(new AuditLog { TenantId = store.TenantId, Action = ConnectionSyncPolicies.WriteSwitchedAuditAction, TargetType = "PlatformConnection", TargetId = store.Id.ToString("D"), Reason = "açıldı", CorrelationId = "stall-test", CreatedAt = start.AddHours(24) });
         (store.Status, store.OpeningState) = state switch
         {
             "NOT_OPEN" => (ConnectionStatus.Draft, ConnectionOpeningStates.New),
@@ -69,8 +58,7 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         };
         (store.FirstSendState, store.FirstSendAt) = state switch
         {
-            "NO_PRODUCTS" or "PRODUCTS_AGAIN" or "LONG_PRODUCT_READ_OVER" or "SENDING_ON_AGAIN" => (FirstSendStates.Products, null),
-            "OPEN_AGAIN" => (FirstSendStates.Orders, null),
+            "NO_PRODUCTS" => (FirstSendStates.Products, null),
             "OWNER_LOOKS" => (FirstSendStates.Scheduled, start.AddHours(1)),
             "OWNER_STARTS" => (FirstSendStates.Scheduled, null),
             "STARTING" => (FirstSendStates.Starting, start),
@@ -120,11 +108,11 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     public void A_notice_names_the_firm_the_marketplace_and_the_step_and_comes_once_a_week()
     {
         var (store, now) = (Guid.CreateVersion7(), new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero));
-        string[] steps = [NewStoreSetupSteps.Opening, NewStoreSetupSteps.Reads, NewStoreSetupSteps.Products, NewStoreSetupSteps.Offers, NewStoreSetupSteps.Approval, NewStoreSetupSteps.FirstSend, NewStoreSetupSteps.Unsent, NewStoreSetupSteps.Webhook];
+        string[] steps = [NewStoreSetupSteps.Opening, NewStoreSetupSteps.Reads, NewStoreSetupSteps.Offers, NewStoreSetupSteps.FirstSend, NewStoreSetupSteps.Unsent, NewStoreSetupSteps.Webhook];
         var messages = steps.Select(step => InstallationRoomPolicy.SetupMessage("Deneme Firma", "Trendyol", step, 1_250)).ToArray();
         Assert.Equal(steps.Length, messages.Distinct().Count());
         Assert.All(messages, message => Assert.StartsWith("Deneme Firma firmasının Trendyol mağazasında ", message, StringComparison.Ordinal));
-        Assert.Contains("1.250 varyant", messages[3], StringComparison.Ordinal);
+        Assert.Contains("1.250 varyant", messages[2], StringComparison.Ordinal);
         Assert.Equal(InstallationRoomPolicy.SetupClientKey(store, steps[0], now), InstallationRoomPolicy.SetupClientKey(store, steps[0], now.AddHours(6)));
         Assert.NotEqual(InstallationRoomPolicy.SetupClientKey(store, steps[0], now), InstallationRoomPolicy.SetupClientKey(store, steps[0], now.AddDays(7)));
         Assert.True(InstallationRoomPolicy.IsFirmKey(InstallationRoomPolicy.SetupClientKey(store, steps[0], now)));
@@ -170,10 +158,10 @@ public sealed class NewStoreStallsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         AddJob(db, store, MarketplaceJobTypes.ForPlatform(store.PlatformCode, key.Contains("orders", StringComparison.Ordinal) ? MarketplaceJobTypes.OrderRecoverySync : MarketplaceJobTypes.ReferenceSync),
             (byHand ? ManualReadWait.InitialSyncPrefix(store.Id) : $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{store.Id:N}:") + key, status, at);
 
-    private static void AddJob(AppDbContext db, PlatformConnection store, string type, string key, JobStatus status, DateTimeOffset at, DateTimeOffset? ended = null)
+    private static void AddJob(AppDbContext db, PlatformConnection store, string type, string key, JobStatus status, DateTimeOffset at)
     {
         var job = IntegrationJobFactory.New(new IntegrationJobRequest(store.TenantId, store.Id, type, "{}", key, "stall-test", at));
-        (job.Status, job.CreatedAt, job.CompletedAt) = (status, at, ended);
+        (job.Status, job.CreatedAt) = (status, at);
         db.IntegrationJobs.Add(job);
     }
 

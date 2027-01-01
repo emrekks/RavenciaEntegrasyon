@@ -18,6 +18,7 @@ import {
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
+import { messageOf } from '../../../shared/message-of'
 
 // The dialogs and the nightly way's blocks load on demand (the window stays within its bundle budget).
 const dialogs = () => import('./FullStockDialogs')
@@ -59,7 +60,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const act = useMutation({
     mutationFn: ({ path }: { path: string }) => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRunsByRunIdStop'>>(path, { method: 'POST', body: '{}' }),
     onSuccess: () => { setError(''); void refresh() },
-    onError: reason => setError(reason instanceof Error ? reason.message : 'İşlem yapılamadı.')
+    onError: reason => setError(messageOf(reason, 'İşlem yapılamadı.'))
   })
   // The schedule form: its values are the server's stored ones (the form only exists once they are read) and are saved with Ayarı Kaydet.
   const schedule = item?.schedule

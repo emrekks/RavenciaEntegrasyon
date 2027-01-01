@@ -3,7 +3,7 @@
 // sends nothing until its own confirm button. Loaded on demand by FullStockReconcilePanel when a dialog opens.
 import { useId, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ApiRequestError, hubApi, hubFile } from '../../../shared/api'
+import { hubApi, hubFile } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
@@ -15,6 +15,7 @@ import {
   type FullStockGate, type FullStockOverview, type FullStockPreview, type FullStockSummary
 } from './full-stock-reconcile'
 import { GateNote } from './FullStockNightly'
+import { messageOf } from '../../../shared/message-of'
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
   const sentence = priceSentence(summary)
@@ -85,7 +86,7 @@ export function MissingDialog({ runId, onClose, onSent }: { runId: string; onClo
   const send = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRunsByRunIdSendMissing'>>(`/connections/full-stock-reconcile/runs/${runId}/send-missing`, { method: 'POST', body: JSON.stringify({ sendHeldPrices: sendHeld }) }),
     onSuccess: onSent,
-    onError: reason => setError(reason instanceof Error ? reason.message : 'Gönderilemedi.')
+    onError: reason => setError(messageOf(reason, 'Gönderilemedi.'))
   })
   const data = preview.data
   const summary = data?.preview.connections[0]
@@ -140,7 +141,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
       return sendWindowRequest('full-stock-reconcile', windowId.current, body, key => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRuns'>>('/connections/full-stock-reconcile/runs', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
     },
     onSuccess: onStarted,
-    onError: reason => setError(reason instanceof Error ? reason.message : 'Başlatılamadı.')
+    onError: reason => setError(messageOf(reason, 'Başlatılamadı.'))
   })
   async function exportList() {
     setExporting(true); setError('')
@@ -148,7 +149,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
       const file = await hubFile(`/connections/full-stock-reconcile/preview.xlsx?connectionIds=${connectionId}`)
       await saveFile(file.blob, file.fileName ?? 'tam-stok-fiyat-uzlastirma.xlsx')
     } catch (reason) {
-      if (!saveCancelled(reason)) setError(reason instanceof ApiRequestError || reason instanceof Error ? reason.message : 'Liste indirilemedi.')
+      if (!saveCancelled(reason)) setError(messageOf(reason, 'Liste indirilemedi.'))
     } finally { setExporting(false) }
   }
   const data = preview.data

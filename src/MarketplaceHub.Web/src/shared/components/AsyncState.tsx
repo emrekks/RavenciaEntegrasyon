@@ -1,6 +1,7 @@
 import { UiIcon } from './UiIcon'
 import { BrandSymbol } from './BrandSymbol'
 import { autoRetryLine, useAutoRetry, type AutoRetry } from '../hooks/useAutoRetry'
+import { messageOf } from '../message-of'
 
 // Loading and error states fill the area they replace (a page section, a modal body) like the full-window splash:
 // the brand mark in a turning ring, a title, a short line and the loading bar; errors use the same frame.
@@ -14,7 +15,7 @@ export function Busy({ text = 'Veriler yükleniyor…' }: { text?: string }) {
 }
 
 export function errorText(error: unknown) {
-  const message = error instanceof Error ? error.message : ''
+  const message = messageOf(error, '')
   if (!message) return 'İşlem tamamlanamadı.'
   if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) return 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.'
   return message

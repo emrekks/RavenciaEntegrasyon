@@ -16,6 +16,7 @@ import { EmptyState } from '../../../../shared/components/EmptyState'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { type CommissionTariff, periodDays, periodName, weekTabLabel, type TariffBulk, ProductImage, tiers, type TariffFilter, type TariffSort } from './tariff-helpers'
 import { PhoneSearch, TariffFilters, SortHeader, BulkPicker } from './TariffFilters'
+import { messageOf } from '../../../../shared/message-of'
 
 // One formatter per format, made once: toLocaleString with options builds a new Intl.NumberFormat on every call, and
 // the tariff table formats thousands of amounts per render.
@@ -435,7 +436,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
       const conflicts = Number(headers.get('X-Price-Conflicts') ?? 0)
       onMessage({ kind: rebuilt || conflicts > 0 ? 'info' : 'success', text: exportMessage(Number(headers.get('X-Picked-Rows') ?? Number.NaN), rebuilt, conflicts, openName) })
     },
-    onError: reason => { if (!saveCancelled(reason)) onMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Excel hazırlanamadı.' }) }
+    onError: reason => { if (!saveCancelled(reason)) onMessage({ kind: 'error', text: messageOf(reason, 'Excel hazırlanamadı.') }) }
   })
   const conditionText = applied.minRate !== null ? `, kâr oranı %${applied.minRate.toLocaleString('tr-TR')} üstü` : applied.minAmount !== null ? `, kâr ${money(applied.minAmount)} üstü`
     : applied.maxRate != null ? `, kâr oranı %${applied.maxRate.toLocaleString('tr-TR')} altı` : applied.maxAmount != null ? `, kâr ${money(applied.maxAmount)} altı` : ''

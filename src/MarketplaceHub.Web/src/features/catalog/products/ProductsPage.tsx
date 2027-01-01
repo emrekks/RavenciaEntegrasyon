@@ -59,6 +59,7 @@ import { ProductFilterBulk, ProductSelectionMega, ProductSelectionPhone } from '
 import type { BulkHandlers, BulkScope } from './bulk-actions'
 import { selectionModelGroups, type BulkTarget } from './bulk-selection'
 import { BulkStatusModal, type BulkStatusRequest } from './BulkStatusModal'
+import { messageOf } from '../../../shared/message-of'
 // Loaded with the editor's stylesheet only when a bulk publication opens, like a row's publish popup.
 const BulkPublishDialog = lazyPage(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
 const BulkPlatformUpdateDialog = lazyPage(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
@@ -520,7 +521,7 @@ export function ProductsPage() {
         priceStock: (productImportMethod === 'SINGLE' || existingOnly) && productImportOptions.showPriceStock ? { updatePrices: productImportChoices.updatePrices, updateStock: productImportChoices.updateStock } : null
       }), 'info')
     } catch (err) {
-      showProductToast(`${runName} Başlatılamadı`, err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
+      showProductToast(`${runName} Başlatılamadı`, messageOf(err, 'Platform ürünleri panele alınamadı.'), 'error')
     } finally {
       setProductImporting(false)
     }
@@ -568,7 +569,7 @@ export function ProductsPage() {
       setAllProductsSelected(true)
       showProductToast('Tüm Ürünler Seçildi', `${productRowsAsCards(all.items).length.toLocaleString('tr-TR')} model, ${ids.length.toLocaleString('tr-TR')} renk kartı tüm sayfalardan seçildi.`, 'success')
     } catch (err) {
-      showProductToast('Ürünler Seçilemedi', err instanceof Error ? err.message : 'Tüm sayfalardaki ürünler seçilemedi.', 'error')
+      showProductToast('Ürünler Seçilemedi', messageOf(err, 'Tüm sayfalardaki ürünler seçilemedi.'), 'error')
     } finally {
       setSelectingAllProducts(false)
     }
@@ -598,7 +599,7 @@ export function ProductsPage() {
       }
       if (listKeyNow.current === jumpListKey) setPageNumber(target)
     } catch (err) {
-      showProductToast('Ürün Sayfası Yüklenemedi', err instanceof Error ? err.message : 'İstenen ürün sayfası yüklenemedi.', 'error')
+      showProductToast('Ürün Sayfası Yüklenemedi', messageOf(err, 'İstenen ürün sayfası yüklenemedi.'), 'error')
     } finally {
       setPageJumping(false)
     }

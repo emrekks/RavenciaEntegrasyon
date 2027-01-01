@@ -7,6 +7,7 @@ import { appliedAfter } from './quick-edit-applied'
 import { costText, readCost } from './quick-edit-cost'
 import { adjustPrice, readAdjustment } from './quick-price-adjust'
 import type { PriceOperation } from './quick-price-operations'
+import { messageOf } from '../../../shared/message-of'
 
 // Toplu Düzenleme's Maliyet, the two actions that are needed only when pressed (loaded then, like quick-price-adjust): Uygula
 // turns the typed value into cell drafts, Kaydet writes the drafts. The panel's cost only: nothing goes to a marketplace.
@@ -72,7 +73,7 @@ export async function saveCostDrafts(items: ReadonlyArray<{ variant: Pick<Varian
         else fail(variant, `kaydedilmedi: ${write?.message || 'beklenmeyen hata.'}`, write?.status === 409 || write?.status === 412)
       })
     } catch (error) {
-      for (const { variant } of chunk) fail(variant, `kaydedilmedi: ${error instanceof Error ? error.message : 'beklenmeyen hata.'}`, isStaleStockError(error))
+      for (const { variant } of chunk) fail(variant, `kaydedilmedi: ${messageOf(error, 'beklenmeyen hata.')}`, isStaleStockError(error))
     }
   }
   return result

@@ -12,6 +12,7 @@ import type { VariantCodeMenusResult } from './use-variant-code-menus'
 import type { EditorDataResult } from './use-editor-data'
 import type { EditorSeedResult } from './use-editor-seed'
 import type { VariantRowDragResult } from './use-variant-row-drag'
+import { messageOf } from '../../../shared/message-of'
 
 export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult) {
   const {
@@ -77,7 +78,7 @@ export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & Edi
         mediaAutoSaveInFlight.current = false
         adoptOwnProductWrite(left)
       }
-      const message = reason instanceof Error ? reason.message : 'Görsel ataması kaydedilemedi.'
+      const message = messageOf(reason, 'Görsel ataması kaydedilemedi.')
       showFeedback('Görsel Ataması Kaydedilemedi', `Görsel ataması kaydedilemedi: ${message} Atama formda duruyor; ürünü kaydettiğinizde yeniden denenir.`, 'error')
     } finally {
       mediaAutoSaveInFlight.current = false

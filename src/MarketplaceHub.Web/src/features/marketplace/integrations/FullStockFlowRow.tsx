@@ -8,6 +8,7 @@ import { DateText, MappingStateGlyph } from '../shared'
 import type { FullStockFlowState } from './full-stock-flow'
 import { fullStockFlowGlyph, fullStockTitleFor, lastCycleLine, phaseText, runPercent, scheduleText } from './full-stock-reconcile'
 import './full-stock-flow-row.css'
+import { messageOf } from '../../../shared/message-of'
 
 /** The state badge of the closed row: Sürüyor %x and Eksik Bitti · N eksik carry their figure, the rest is the flow label. */
 function stateLabel({ item, flow }: FullStockFlowState): string {
@@ -22,7 +23,7 @@ export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }
   const { item, flow } = state
   const toggle = (enabled: boolean) => void state.setEnabled(enabled)
     .then(() => onFeedback('success', `${fullStockTitleFor(item.schedule.frequency)} ${enabled ? 'açıldı' : 'kapatıldı'}.`))
-    .catch((reason: unknown) => onFeedback('error', reason instanceof Error ? reason.message : 'Zamanlama kaydedilemedi.'))
+    .catch((reason: unknown) => onFeedback('error', messageOf(reason, 'Zamanlama kaydedilemedi.')))
   // The last round in a few words (time · read · different · sent, or why it stopped), once there is one.
   const lastRound = item.run ?? item.lastNightly ? lastCycleLine(item) : ''
   return <>

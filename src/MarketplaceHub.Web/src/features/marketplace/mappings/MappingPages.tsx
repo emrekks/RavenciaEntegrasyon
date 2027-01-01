@@ -48,6 +48,7 @@ import { CategoryAttributeWorkspaceModal, SavedCategoryCell, PanelAttributeLibra
 import { BrandMappingPage } from './mapping-pages/BrandMappingPage'
 import { ReferenceListShrinkNotices } from './brand-list-shrink'
 import { workspaceFileName } from '../../../shared/workspace'
+import { messageOf } from '../../../shared/message-of'
 export { SearchableSelect } from './mapping-pages/mapping-shared'
 export { ProductCategoryFieldsDialog } from './mapping-pages/CategoryAttributeWorkspace'
 export { OptionMappingCard, WebColorMappingCard } from './mapping-pages/ValueMappingEditors'
@@ -111,9 +112,9 @@ function CategoryMappingWorkspace() {
       await wait(delay)
       await client.invalidateQueries({ queryKey: queryKeys.referenceCategories(connectionId) })
     }
-  }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Kategori eşitleme başlatılamadı.', 'error') })
+  }, onError: reason => setNotice(messageOf(reason, 'Kategori eşitleme başlatılamadı.'), 'error') })
   const save = useMutation({ mutationFn: () => { if (!references.data || !localId || !externalId) throw new Error(`Panel kategorisi ve ${mappingPlatformDefinitions.find(item => item.code === selectedPlatformCode)?.label ?? 'platform'} kategorisi zorunludur.`); return hubApi<CatalogMapping>(`/mappings/categories/${localId}`, { method: 'PUT', headers: mapping.data ? { 'If-Match': `"v${mapping.data.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId: references.data.snapshotId, externalId, status: 'VERIFIED' }) }) }, onSuccess: async value => { setNotice('Kategori eşleştirmesi kaydedildi.', 'success'); setExternalId(value.externalId); client.setQueryData(queryKeys.categoryMapping(localId, connectionId), value); client.setQueryData(queryKeys.categoryMapping(localId, connectionId, 'embedded'), value); client.setQueryData<CatalogMapping[]>(queryKeys.categoryMappings(connectionId), current => current ? [...current.filter(item => item.localId !== value.localId), value] : [value]); await Promise.all([client.invalidateQueries({ queryKey: queryKeys.categoryMapping(localId, connectionId) }), client.invalidateQueries({ queryKey: queryKeys.categoryMapping(localId, connectionId, 'embedded') }), client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) }), client.invalidateQueries({ queryKey: queryKeys.referenceCategories(connectionId) })]) }, onError: async reason => { setNotice(mappingSaveErrorMessage(reason, 'Eşleme kaydedilemedi.'), 'error'); if (isStaleMappingError(reason)) await Promise.all([client.invalidateQueries({ queryKey: queryKeys.categoryMapping(localId, connectionId) }), client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) })]) }, onSettled: () => refreshMappingConflicts(client, connectionId) })
-  const createCategory = useMutation({ mutationFn: () => { if (!categoryName.trim()) throw new Error('Kategori adı zorunludur.'); return hubApi<ApiAnswer<'postCatalogCategories'>>('/catalog/categories', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: categoryName.trim(), parentId: null }) }) }, onSuccess: async category => { client.setQueryData<Page<LocalCategory>>(queryKeys.categories('mapping'), current => current ? { ...current, items: [...current.items.filter(item => item.id !== category.id), category] } : current); setLocalId(category.id); setExternalId(''); setCategoryName(''); setCategoryAddedSignal(value => value + 1); setCategoryAddedSignal(value => value + 1); setNotice(`“${category.name}” panel kategorisi oluşturuldu ve seçildi.`, 'success'); await refreshLocalCategories(client) }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Kategori oluşturulamadı.', 'error') })
+  const createCategory = useMutation({ mutationFn: () => { if (!categoryName.trim()) throw new Error('Kategori adı zorunludur.'); return hubApi<ApiAnswer<'postCatalogCategories'>>('/catalog/categories', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: categoryName.trim(), parentId: null }) }) }, onSuccess: async category => { client.setQueryData<Page<LocalCategory>>(queryKeys.categories('mapping'), current => current ? { ...current, items: [...current.items.filter(item => item.id !== category.id), category] } : current); setLocalId(category.id); setExternalId(''); setCategoryName(''); setCategoryAddedSignal(value => value + 1); setCategoryAddedSignal(value => value + 1); setNotice(`“${category.name}” panel kategorisi oluşturuldu ve seçildi.`, 'success'); await refreshLocalCategories(client) }, onError: reason => setNotice(messageOf(reason, 'Kategori oluşturulamadı.'), 'error') })
   useLayoutEffect(() => { setExternalId(mapping.data?.externalId ?? '') }, [mapping.data])
   useEffect(() => {
     if (!categoryLibraryOpen) return
@@ -184,7 +185,7 @@ function CategoryMappingWorkspace() {
   }, [references.data, productTypeCategories])
   const externalNoun = productTypeCategories ? 'ürün türü' : 'kategori'
   const externalNounPlural = productTypeCategories ? 'ürün türlerinde' : 'kategorilerinde'
-  const archiveCategory = useMutation({ mutationFn: (category: LocalCategory) => hubApi<ApiAnswer<'patchCatalogCategoriesById'>>(`/catalog/categories/${category.id}`, { method: 'PATCH', headers: { 'If-Match': `"v${category.version}"` }, body: JSON.stringify(categoryDeactivationBody(category)) }), onSuccess: async (_, category) => { if (localId === category.id) { setLocalId(''); setExternalId('') }; await refreshLocalCategories(client); setNotice(`“${category.name}” panel kategorilerinden kaldırıldı.`, 'success') }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Kategori kaldırılamadı.', 'error') })
+  const archiveCategory = useMutation({ mutationFn: (category: LocalCategory) => hubApi<ApiAnswer<'patchCatalogCategoriesById'>>(`/catalog/categories/${category.id}`, { method: 'PATCH', headers: { 'If-Match': `"v${category.version}"` }, body: JSON.stringify(categoryDeactivationBody(category)) }), onSuccess: async (_, category) => { if (localId === category.id) { setLocalId(''); setExternalId('') }; await refreshLocalCategories(client); setNotice(`“${category.name}” panel kategorilerinden kaldırıldı.`, 'success') }, onError: reason => setNotice(messageOf(reason, 'Kategori kaldırılamadı.'), 'error') })
   // The delete uses the version the server holds now (not the one the list showed), and the lists and the conflict
   // panel are reloaded whatever the outcome.
   const removeMapping = useMutation({ mutationFn: async (item: CatalogMapping) => { const current = await hubApi<CatalogMapping | null>(`/mappings/categories/${item.localId}?connectionId=${encodeURIComponent(connectionId)}`); if (!current || current.externalId !== item.externalId) throw new Error('Bu eşleştirme bu sırada değişti veya kaldırıldı. Liste yenilendi.'); return hubApi<boolean>(`/mappings/categories/${item.localId}?connectionId=${encodeURIComponent(connectionId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${current.version}"` } }) }, onSuccess: (_, item) => { if (localId === item.localId) { setExternalId(''); client.setQueryData(queryKeys.categoryMapping(localId, connectionId), null) }; setNotice('Kategori eşleştirmesi kaldırıldı.', 'success') }, onError: reason => setNotice(mappingSaveErrorMessage(reason, 'Eşleştirme kaldırılamadı.'), 'error'), onSettled: async (_, __, item) => { await Promise.all([client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) }), client.invalidateQueries({ queryKey: queryKeys.categoryMapping(item.localId, connectionId) }), refreshMappingConflicts(client, connectionId)]) } })
@@ -254,7 +255,7 @@ function CategoryMappingWorkspace() {
       await saveText(JSON.stringify(bundle, null, 2), workspaceFileName('eslestirme-yedegi.json'), 'application/json;charset=utf-8')
       setExportOpen(false)
       setNotice(`${bundle.categories.length} kategori, ${bundle.attributes.length} özellik ve ${bundle.categoryMappings.length + bundle.attributeMappings.length + bundle.attributeValueMappings.length} eşleşme dışa aktarıldı.`, 'success')
-    } catch (reason) { if (!saveCancelled(reason)) setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setTransferBusy(false) }
+    } catch (reason) { if (!saveCancelled(reason)) setNotice(messageOf(reason, 'Eşleştirme aktarımı oluşturulamadı.'), 'error') } finally { setTransferBusy(false) }
   }
   async function importMappings() {
     if (!transferBundle || !connectionId) return
@@ -271,7 +272,7 @@ function CategoryMappingWorkspace() {
       // A clean import closes the window; one with conflicts or refusals keeps it open beside its message.
       if (summary.kind === 'success') { setTransferOpen(false); setTransferBundle(null) }
       setNotice(summary.message, summary.kind)
-    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı uygulanamadı.', 'error') } finally {
+    } catch (reason) { setNotice(messageOf(reason, 'Eşleştirme aktarımı uygulanamadı.'), 'error') } finally {
       setTransferBusy(false)
       await Promise.all([refreshLocalCategories(client), client.invalidateQueries({ queryKey: queryKeys.attributes('mapping-builder') }), client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) }), client.invalidateQueries({ queryKey: queryKeys.attributeMappings() })]).catch(() => undefined)
     }
@@ -285,7 +286,7 @@ function CategoryMappingWorkspace() {
       if (parsed.format !== 'RAVENCIA_MAPPING_BUNDLE' || parsed.version !== 1 || !Array.isArray(parsed.categories) || !Array.isArray(parsed.attributes)) throw new Error('Panelden indirilen bir eşleştirme yedeği seçin.')
       setTransferBundle({ format: 'RAVENCIA_MAPPING_BUNDLE', version: 1, exportedAt: parsed.exportedAt ?? new Date().toISOString(), platformCode: parsed.platformCode, categories: parsed.categories, attributes: parsed.attributes, categoryMappings: parsed.categoryMappings ?? [], attributeMappings: parsed.attributeMappings ?? [], attributeValueMappings: parsed.attributeValueMappings ?? [] })
       setTransferOpen(true)
-    }).catch(reason => setNotice(reason instanceof Error ? reason.message : 'Eşleştirme yedeği okunamadı.', 'error'))
+    }).catch(reason => setNotice(messageOf(reason, 'Eşleştirme yedeği okunamadı.'), 'error'))
   }
   const localCategoryManagerSection = (
     <article className="mapping-reference-card mapping-local-category-builder">

@@ -24,6 +24,7 @@ import type { AttributeActionsResult } from './use-attribute-actions'
 import type { VariantActionsResult } from './use-variant-actions'
 import type { VariantCodeActionsResult } from './use-variant-code-actions'
 import type { EditorMediaActionsResult } from './use-editor-media-actions'
+import { messageOf } from '../../../shared/message-of'
 
 export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult) {
   const {
@@ -72,7 +73,7 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
       await platformUpdateChoice.save(platformUpdateChoiceRecord({ ...platformUpdatePreferences, fields }, platformUpdateConnectionIds))
       return true
     } catch (reason) {
-      showFeedback('Hızlı Güncelle Ayarı Kaydedilemedi', reason instanceof Error ? reason.message : 'Seçim kaydedilemedi; yeniden deneyin.', 'error')
+      showFeedback('Hızlı Güncelle Ayarı Kaydedilemedi', messageOf(reason, 'Seçim kaydedilemedi; yeniden deneyin.'), 'error')
       return false
     } finally {
       setSavingPlatformUpdateChoice(false)

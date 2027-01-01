@@ -27,6 +27,7 @@ import type { EditorViewResult } from './use-editor-view'
 import type { AttributeActionsResult } from './use-attribute-actions'
 import type { VariantActionsResult } from './use-variant-actions'
 import type { VariantCodeActionsResult } from './use-variant-code-actions'
+import { messageOf } from '../../../shared/message-of'
 
 export function useEditorMediaActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult) {
   const { editProductId, client, duplicateProductId, copyRemovedMedia, setNotice, submitting, form, setVariantRows, initializedEditProductKey, mediaFiles, setMediaFiles, setDeletingProductMediaKey, mediaRemovalConfirmation, setMediaRemovalConfirmation, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, setFamilyMediaOrder, setFamilyMediaOrderDirty, setDraggedMedia, setDragOverMedia, setMediaStripOrder, sizeChartUrl, setSizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, setSizeChartPicking, chartKey, requestBaseline, adjustBaseline, mediaFileInputRef, initialEditMediaUrl, initialEditVariantMediaRefs, showFeedback, updateField, mediaTouch, suppressMediaClick, editorDirty, productToEdit, mediaUrls, adoptOwnProductWrite, standOnOwnWrite, visibleMediaUrls, mediaStrip, familyOnlyMediaItems, hasMediaTiles } = c
@@ -246,7 +247,7 @@ export function useEditorMediaActions(c: EditorProps & EditorStateResult & Edito
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       showFeedback('Görsel Kaldırıldı', `${result.deletedCount} görsel bağlantısı kaldırıldı ve ürün yenilendi.`, 'success')
     } catch (reason) {
-      showFeedback('Görsel Kaldırılamadı', reason instanceof Error ? reason.message : 'Görsel kaldırılamadı.', 'error')
+      showFeedback('Görsel Kaldırılamadı', messageOf(reason, 'Görsel kaldırılamadı.'), 'error')
     } finally {
       setDeletingProductMediaKey(null)
     }

@@ -24,6 +24,7 @@ import { missingCodeMessage, userRoleLabel } from '../features/settings/user-man
 import { forgottenPasswordMessage, noWorkspaceMessage } from './no-workspace'
 import { SignInError } from './SignInError'
 import './auth-steps.css'
+import { messageOf } from '../shared/message-of'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
 // a session never runs them, so they stay off the first load of the workspace (App.tsx starts this download at once when the
@@ -342,7 +343,7 @@ function WorkspaceInvitation() {
       await hubApi(`/auth/invitations/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST', ...(accept && { body: JSON.stringify({ code }) }) })
       if (accept) { await client.invalidateQueries({ queryKey: queryKeys.me() }); return }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Davet yanıtlanamadı.')
+      setError(messageOf(reason, 'Davet yanıtlanamadı.'))
     } finally {
       setBusy(false)
     }

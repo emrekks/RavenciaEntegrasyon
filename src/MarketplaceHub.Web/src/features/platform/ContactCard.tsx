@@ -7,6 +7,7 @@ import { notPersonalField } from '../../shared/not-personal-field'
 import { RrModal } from '../../shared/ui/rr-modal'
 import type { SettingsNoticeState } from '../settings/SettingsNotifications'
 import { SettingsCard, SettingsError } from '../settings/settings-ui'
+import { messageOf } from '../../shared/message-of'
 
 type Contact = ApiAnswer<'getPlatformContact'>
 
@@ -36,7 +37,7 @@ function ContactWindow({ contact, onClose, onDone }: { contact: Contact; onClose
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.platformContactSetting() }), client.invalidateQueries({ queryKey: queryKeys.platformContact() })])
       onClose()
       onDone({ kind: 'success', message: text.trim() ? 'İletişim bilgisi kaydedildi.' : 'İletişim bilgisi kaldırıldı.' })
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'İletişim bilgisi kaydedilemedi.') } finally { setBusy(false) }
+    } catch (failure) { setError(messageOf(failure, 'İletişim bilgisi kaydedilemedi.')) } finally { setBusy(false) }
   }
 
   return <RrModal title="İletişim Bilgisi" size="sm" locked={busy} container={document.querySelector('main')} layerClass="ss-page pt-layer" onClose={onClose}

@@ -28,6 +28,7 @@ import { connectionQueries, queryKeys } from '../../../../shared/api/query-keys'
 import { useMappingNotificationConnection, MappingDeleteIcon, type CatalogMapping, SearchableSelect, MappingViewTabs, wait } from './mapping-shared'
 import { notPersonalField } from '../../../../shared/not-personal-field'
 import { workspaceFileName } from '../../../../shared/workspace'
+import { messageOf } from '../../../../shared/message-of'
 
 type LocalBrand = ApiAnswer<'getCatalogBrands'>['items'][number]
 
@@ -114,7 +115,7 @@ export function BrandMappingPage() {
         }
       })()
     },
-    onError: reason => setNotice(reason instanceof Error ? reason.message : 'Marka listesi güncellenemedi.', 'error')
+    onError: reason => setNotice(messageOf(reason, 'Marka listesi güncellenemedi.'), 'error')
   })
   // A connection set up before brand lists were fetched on activation has none: the page reads it once by itself.
   const startBrandSync = syncBrands.mutate
@@ -154,7 +155,7 @@ export function BrandMappingPage() {
     if (!externalName) { setNotice(`Seçilen ${savedBrandPlatformLabel} markasının adı henüz okunmadı; bir an sonra yeniden deneyin.`, 'error'); return }
     save.mutate({ connectionId: savedConnectionId, snapshotId: savedReferences.data.snapshotId, localId: item.localId, externalId: editingExternalId, externalName, version: item.version, edited: true })
   }
-  const createBrand = useMutation({ mutationFn: () => { if (!brandName.trim()) throw new Error('Marka adı zorunludur.'); return hubApi<ApiAnswer<'postCatalogBrands'>>('/catalog/brands', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: brandName.trim() }) }) }, onSuccess: async brand => { await refreshLocalBrands(client); setBrandOpenSignal(value => value + 1); setLocalId(brand.id); setExternalId(''); setBrandName(''); setNotice(`“${brand.name}” panel markası oluşturuldu ve seçildi.`, 'success') }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Marka oluşturulamadı.', 'error') })
+  const createBrand = useMutation({ mutationFn: () => { if (!brandName.trim()) throw new Error('Marka adı zorunludur.'); return hubApi<ApiAnswer<'postCatalogBrands'>>('/catalog/brands', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: brandName.trim() }) }) }, onSuccess: async brand => { await refreshLocalBrands(client); setBrandOpenSignal(value => value + 1); setLocalId(brand.id); setExternalId(''); setBrandName(''); setNotice(`“${brand.name}” panel markası oluşturuldu ve seçildi.`, 'success') }, onError: reason => setNotice(messageOf(reason, 'Marka oluşturulamadı.'), 'error') })
   // An existing mapping fills the platform brand; with none, a platform brand picked before the panel brand stays.
   useEffect(() => { if (mapping.data) setExternalId(mapping.data.externalId) }, [mapping.data])
   const activeLocalBrands = localBrands.data?.items.filter(item => item.isActive) ?? []
@@ -171,7 +172,7 @@ export function BrandMappingPage() {
   const savedMappingsPending = !!savedConnectionId && brandMappings.isPending && !brandMappings.isError
   const savedMappingCount = savedMappingsPending ? <span className="brand-reference-skeleton is-count" aria-hidden="true" /> : savedBrandMappings.length.toLocaleString('tr-TR')
   const localBrandById = new Map(activeLocalBrands.map(item => [item.id, item]))
-  const archiveBrand = useMutation({ mutationFn: (brand: LocalBrand) => hubApi<ApiAnswer<'patchCatalogBrandsById'>>(`/catalog/brands/${brand.id}`, { method: 'PATCH', headers: { 'If-Match': `"v${brand.version}"` }, body: JSON.stringify({ name: brand.name, isActive: false }) }), onSuccess: async (_, brand) => { if (localId === brand.id) { setLocalId(''); setExternalId('') }; await refreshLocalBrands(client); setNotice(`“${brand.name}” panel markalarından kaldırıldı.`, 'success') }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Marka kaldırılamadı.', 'error') })
+  const archiveBrand = useMutation({ mutationFn: (brand: LocalBrand) => hubApi<ApiAnswer<'patchCatalogBrandsById'>>(`/catalog/brands/${brand.id}`, { method: 'PATCH', headers: { 'If-Match': `"v${brand.version}"` }, body: JSON.stringify({ name: brand.name, isActive: false }) }), onSuccess: async (_, brand) => { if (localId === brand.id) { setLocalId(''); setExternalId('') }; await refreshLocalBrands(client); setNotice(`“${brand.name}” panel markalarından kaldırıldı.`, 'success') }, onError: reason => setNotice(messageOf(reason, 'Marka kaldırılamadı.'), 'error') })
   const removeMapping = useMutation({ mutationFn: async (item: CatalogMapping) => { const current = await hubApi<CatalogMapping | null>(`/mappings/brands/${item.localId}?connectionId=${encodeURIComponent(savedConnectionId)}`); if (!current || current.externalId !== item.externalId) throw new Error('Bu marka eşleştirmesi bu sırada değişti veya kaldırıldı. Liste yenilendi.'); return hubApi(`/mappings/brands/${item.localId}?connectionId=${encodeURIComponent(savedConnectionId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${current.version}"` } }) }, onSuccess: (_, item) => { if (localId === item.localId && connectionId === savedConnectionId) setExternalId(''); setNotice('Marka eşleştirmesi kaldırıldı.', 'success') }, onError: reason => setNotice(mappingSaveErrorMessage(reason, 'Marka eşleştirmesi kaldırılamadı.'), 'error'), onSettled: async (_, __, item) => { await Promise.all([client.invalidateQueries({ queryKey: queryKeys.brandMapping(item.localId, savedConnectionId) }), client.invalidateQueries({ queryKey: queryKeys.brandMappings(savedConnectionId) }), refreshMappingConflicts(client, savedConnectionId)]) } })
   // The backup is written from these two reads: offered only once each has answered, or a failed one would be saved as none.
   const backupUnread = brandMappings.isError && !brandMappings.data ? 'Kayıtlı marka eşleştirmeleri' : localBrands.isError && !localBrands.data ? 'Panel markaları' : ''
@@ -184,7 +185,7 @@ export function BrandMappingPage() {
       const bundle: BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), platformCode: savedBrandPlatformCode, brands: activeLocalBrands, mappings: savedBrandMappings }
       await saveText(JSON.stringify(bundle, null, 2), workspaceFileName('marka-eslestirme-yedegi.json'), 'application/json;charset=utf-8')
       setNotice(`${bundle.brands.length} marka ve ${bundle.mappings.length} marka eşleştirmesi dışa aktarıldı.`, 'success')
-    } catch (reason) { if (!saveCancelled(reason)) setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setBrandTransferBusy(false) }
+    } catch (reason) { if (!saveCancelled(reason)) setNotice(messageOf(reason, 'Marka eşleştirme aktarımı oluşturulamadı.'), 'error') } finally { setBrandTransferBusy(false) }
   }
   async function importBrandMappings() {
     if (!brandTransferBundle || !savedConnectionId) return
@@ -213,7 +214,7 @@ export function BrandMappingPage() {
               created++
             }
           } catch (reason) {
-            brandFailures.push({ name: source.name.trim(), message: reason instanceof Error ? reason.message : 'Kaydedilemedi.' })
+            brandFailures.push({ name: source.name.trim(), message: messageOf(reason, 'Kaydedilemedi.') })
             continue
           }
         }
@@ -237,7 +238,7 @@ export function BrandMappingPage() {
       // A clean import closes the window; one with refusals or skipped mappings keeps it open beside its message.
       if (summary.kind === 'success') { setBrandTransferOpen(false); setBrandTransferBundle(null) }
       setNotice(summary.message, summary.kind)
-    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı uygulanamadı.', 'error') } finally {
+    } catch (reason) { setNotice(messageOf(reason, 'Marka eşleştirme aktarımı uygulanamadı.'), 'error') } finally {
       // What was written before a stop is on the server: the lists are read again whatever happened.
       await Promise.all([refreshLocalBrands(client), client.invalidateQueries({ queryKey: queryKeys.brandMapping() }), client.invalidateQueries({ queryKey: queryKeys.brandMappings(savedConnectionId) })]).catch(() => undefined)
       setBrandTransferBusy(false)
@@ -253,7 +254,7 @@ export function BrandMappingPage() {
       setBrandTransferSelection({ brands: true, mappings: true })
       setBrandTransferBundle({ format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: parsed.exportedAt ?? new Date().toISOString(), platformCode: parsed.platformCode, brands: parsed.brands, mappings: parsed.mappings })
       setBrandTransferOpen(true)
-    }).catch(reason => setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme yedeği okunamadı.', 'error'))
+    }).catch(reason => setNotice(messageOf(reason, 'Marka eşleştirme yedeği okunamadı.'), 'error'))
   }
   // The brand count and age sit behind the "i" beside the target label, not in a line under it.
   const brandReferenceInfo = references.data ? `${references.data.itemCount.toLocaleString('tr-TR')} marka, güncellenme ${formatDateTime(references.data.fetchedAt)}${mapping.data ? `, kayıt v${mapping.data.version}` : ''}` : referencesPending ? 'Marka listesi yükleniyor…' : 'Marka listesi henüz alınmadı. Senkronize Et ile alın.'

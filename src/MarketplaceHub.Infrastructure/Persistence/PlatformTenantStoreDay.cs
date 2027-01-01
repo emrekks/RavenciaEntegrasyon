@@ -26,8 +26,7 @@ public sealed class PlatformTenantStoreDay(IServiceScopeFactory scopes, TimeProv
                 : await db.MarketplaceQuestions.AsNoTracking().CountAsync(question => question.TenantId == tenantId && question.ConnectionId == connectionId && question.CreatedAt >= start, cancellationToken),
             await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId && job.ConnectionId == connectionId && ProductSends.Contains(job.JobType)
                 && job.Status == JobStatus.Succeeded && job.CompletedAt >= start, cancellationToken),
-            await SizesAsync(PriceStockRefusals.StockAnswered(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfStock(db, lines), cancellationToken),
-            await SizesAsync(PriceStockRefusals.PriceAnswered(lines), cancellationToken), await SizesAsync(PriceStockRefusals.OfPrice(db, lines), cancellationToken),
+            await SizesAsync(PriceStockRefusals.StockTaken(lines), cancellationToken), await SizesAsync(PriceStockRefusals.PriceTaken(lines), cancellationToken),
             await db.MarketplaceDeliveryStates.AsNoTracking().CountAsync(state => state.TenantId == tenantId && state.ConnectionId == connectionId && state.Status == PlatformTenantFacts.DeliveredState && state.CompletedAt >= start, cancellationToken)
                 + await db.ManualOrderInvoiceDeliveryStates.AsNoTracking()
                     .CountAsync(state => state.TenantId == tenantId && state.ConnectionId == connectionId && state.Status == PlatformTenantFacts.DeliveredState && state.CompletedAt >= start, cancellationToken));
@@ -36,6 +35,6 @@ public sealed class PlatformTenantStoreDay(IServiceScopeFactory scopes, TimeProv
     private static Task<int> SizesAsync(IQueryable<PriceStockSendLog> lines, CancellationToken cancellationToken) => lines.Select(line => line.VariantId).Distinct().CountAsync(cancellationToken);
 }
 
-// New orders, returns and questions of the day; product sends completed; the sizes whose stock or price the marketplace answered, and those it refused of
-// them and has not taken since; invoices the marketplace has. Questions: null on a marketplace whose questions the panel does not read.
-public sealed record PlatformStoreDayView(int Orders, int Returns, int? Questions, int Products, int StockSent, int StockRejected, int PriceSent, int PriceRejected, int Invoices);
+// New orders, returns and questions of the day; product sends completed; the sizes whose changed stock or price the marketplace took, a later refusal or
+// not; invoices the marketplace has. Questions: null on a marketplace whose questions the panel does not read.
+public sealed record PlatformStoreDayView(int Orders, int Returns, int? Questions, int Products, int StockSent, int PriceSent, int Invoices);

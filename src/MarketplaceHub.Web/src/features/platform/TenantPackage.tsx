@@ -10,6 +10,7 @@ import { ReauthFields, SettingsError, SettingsGlyph } from '../settings/settings
 import { reauthBody } from '../settings/user-management'
 import type { TenantDetail } from './platform-tenants'
 import { cadenceRows, cadenceSummary, limitRows, limitText, type LimitKey, type PackageList } from './platform-packages'
+import { messageOf } from '../../shared/message-of'
 
 type TenantPackage = NonNullable<TenantDetail['package']>
 const counted = ['stores', 'products', 'users', 'storageGb'] as const
@@ -58,7 +59,7 @@ export function TenantPackageWindow({ detail, given, onClose, onDone }: { detail
     } catch (failure) {
       // The server may have used the code up, and a code works once: the next try needs a fresh one.
       setFactor('')
-      setError(failure instanceof Error ? failure.message : 'Paket kaydedilemedi.')
+      setError(messageOf(failure, 'Paket kaydedilemedi.'))
     } finally { setBusy(false) }
   }
 

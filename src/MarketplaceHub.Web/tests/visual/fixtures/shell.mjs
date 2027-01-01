@@ -76,6 +76,7 @@ export const shell = [
       { productId: 'p2', variantId: 'v3', productName: 'Yüksek Bel Palazzo Pantolon', sku: 'PP-0220-SIYAH-38', priceBefore: 729, price: 729, stockBefore: null, stock: 5 }
     ]
   }],
+  ['^/connections/([^/]+)/deep-delete$', { removedProducts: 4, keptProducts: 648 }],
   ['^/connections/([^/]+)/full-reset$', { items: [{ scope: 'orders', count: 240 }, { scope: 'products', count: 86 }, { scope: 'offers', count: 312 }], keptProducts: 0, job: null }],
   ['^/connections/(?!full-stock-reconcile$)([^/]+)$', ({ match }) => connections.find(item => item.id === decodeURIComponent(match[1])) ?? connections[0]],
 ]

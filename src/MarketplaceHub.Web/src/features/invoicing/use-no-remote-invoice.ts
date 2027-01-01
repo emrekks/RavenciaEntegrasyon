@@ -7,6 +7,7 @@ import type { NotificationContext } from '../../shared/notifications'
 import { invoiceCreationSwitchOffReason } from './invoice-creation-availability'
 import { asksForOrderNumberSearch, needsOrderNumberSearch } from './invoice-order-number-search'
 import { invoiceOrderContext, type InvoiceWorkspace } from './invoice-workspace-model'
+import { messageOf } from '../../shared/message-of'
 
 type Statement = { item: InvoiceWorkspace; orderNumberSearch?: boolean }
 type Notice = (text: string, kind: 'success' | 'error', context: NotificationContext) => void
@@ -35,7 +36,7 @@ export function useNoRemoteInvoice(notice: Notice, askForSearch: (item: InvoiceW
     },
     onError: (error, { item, orderNumberSearch }) => {
       if (!orderNumberSearch && asksForOrderNumberSearch(error)) askForSearch(item)
-      else notice(error instanceof Error ? error.message : 'Yeniden gönderim açılamadı.', 'error', invoiceOrderContext(item, 'Yeniden Gönderim Açılamadı', 'Fatura yeniden gönderimi', error))
+      else notice(messageOf(error, 'Yeniden gönderim açılamadı.'), 'error', invoiceOrderContext(item, 'Yeniden Gönderim Açılamadı', 'Fatura yeniden gönderimi', error))
     }
   })
 }
