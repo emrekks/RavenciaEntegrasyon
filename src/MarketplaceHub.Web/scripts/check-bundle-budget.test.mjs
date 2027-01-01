@@ -102,7 +102,7 @@ describe('first-visit budget', () => {
 })
 
 describe('chunk budgets kept beside it', () => {
-  const baseline = { totalJs: 3413074, chunks: { 'job-outcome.js': [7389], 'ReportsPage.js': [200187] } }
+  const baseline = { totalJs: 3511409, chunks: { 'job-outcome.js': [7389], 'ReportsPage.js': [200187] } }
 
   it('still fails a lazy chunk over its headroom (job-outcome 11.3 KiB > 11.2 KiB, 50487278711)', () => {
     const verdict = judgeChunks(measureChunks([{ name: 'job-outcome-AbCdEfGh.js', bytes: 11530 }, { name: 'index-AbCdEfGh.js', bytes: 1000 }]), baseline)
