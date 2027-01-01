@@ -10,7 +10,7 @@ import { readSuccessJson } from './read-success-json'
 import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
 import { noteWriteEnded } from './writes'
 import { screenAccount } from '../storage-scope'
-import { inSupportView, supportEndedCode, supportViewOnlyCode, supportViewOnlyTitle, tellViewOnly, type SupportView } from '../support-view'
+import { inSupportView, isSupportSetting, supportEndedCode, supportViewOnlyCode, supportViewOnlyTitle, tellViewOnly, type SupportView } from '../support-view'
 
 let csrfToken: string | null = null
 
@@ -307,7 +307,7 @@ function requestDeadline(init: HubRequestInit | undefined) {
 }
 
 export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T> {
-  if (isWrite(init)) refuseInSupport()
+  if (isWrite(init) && !isSupportSetting(init?.method ?? 'GET', path)) refuseInSupport()
   const deadline = requestDeadline(init)
   let requestInit: RequestInit | undefined = init
   if (init && ('timeoutMs' in init || 'read' in init || 'notForNextLoad' in init)) { const { timeoutMs: _timeoutMs, read: _read, notForNextLoad: _notForNextLoad, ...rest } = init; requestInit = rest }

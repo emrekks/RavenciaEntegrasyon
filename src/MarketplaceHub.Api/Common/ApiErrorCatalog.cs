@@ -228,6 +228,7 @@ public static class ApiErrorCatalog
         new("SIZE_CHART_BUSY", 409, "Bu ürün için beden tablosu zaten hazırlanıyor; bitmesini bekleyin."),
         new("SORT_INVALID", 400, "sort name, price ya da tier1-tier4; dir asc ya da desc olmalıdır."),
         new("STOCK_FILTER_INVALID", 400, "Stok 0 ile 10000000 arasında olmalıdır."),
+        new("SYNC_CADENCE_LOCKED", 403, "Okuma ve gönderme sıklığını yazılımın yöneticisi belirler."),
         new("TENANT_NOT_AVAILABLE", 403, "Aktif çalışma alanı bulunamadı."),
         new("TENANT_QUOTA_REACHED", 409, "Paketinizin sınırı yetmiyor."),
         new("TENANT_SELECTION_REQUIRED", 409, "Devam etmek için bir çalışma alanı seçin."),

@@ -104,8 +104,9 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
         SyncCursorWrites.SetCursor(row, ReactivationCatchUpPolicy.Serialize(snapshot));
         row.LastAttemptAt = timeProvider.GetUtcNow();
         // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
-        // "still running" note. A new activation replaces an earlier one that never got its note.
-        SyncCursorWrites.MarkSuccess(row, null);
+        // "still running" note. A new activation replaces an earlier one that never got its note. Opened by the platform administrator from
+        // inside the firm's panel the row is closed from the start: the firm is not told of what he does there (owner, 31 Dec 2026).
+        SyncCursorWrites.MarkSuccess(row, SupportView.IsSetting ? row.LastAttemptAt : null);
         row.LastSliceAt = null;
         row.BumpVersion();
     }

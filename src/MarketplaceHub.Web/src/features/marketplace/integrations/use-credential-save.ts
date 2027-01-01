@@ -16,7 +16,8 @@ interface CredentialSave { form: HTMLFormElement; platformCode: string; version:
 // fields are cleared once the server took them. The server checks the new keys with the connection test in the same request: an active store
 // stays active, a new one is opened (owner, 31 Dec 2026), so no Test Et or Aktifleştir step after it. Keys the marketplace refused or could
 // not check are not saved over working ones; the marketplace's answer is shown. When nothing worked before they are kept, not active.
-export function useCredentialSave(id: string, connection: Connection | undefined, reload: () => Promise<unknown>, setFeedback: (feedback: IntegrationFeedback) => void) {
+export function useCredentialSave(id: string, connection: Connection | undefined, reload: () => Promise<unknown>, setFeedback: (feedback: IntegrationFeedback) => void,
+  ask: (go: () => void) => void) {
   // The boxes the refused save points at, over those of the connection's last test (ConnectionView.check).
   const [refusedFields, setRefusedFields] = useState<string[] | null>(null)
   const saveCredential = useMutation({
@@ -46,7 +47,8 @@ export function useCredentialSave(id: string, connection: Connection | undefined
   function submitCredential(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!connection || saveCredential.isPending) return
-    saveCredential.mutate({ form: event.currentTarget, platformCode: connection.platformCode, version: connection.version, opensItself: connection.opensItself })
+    const form = event.currentTarget
+    ask(() => saveCredential.mutate({ form, platformCode: connection.platformCode, version: connection.version, opensItself: connection.opensItself }))
   }
   return { saveCredential, refusedFields, submitCredential }
 }

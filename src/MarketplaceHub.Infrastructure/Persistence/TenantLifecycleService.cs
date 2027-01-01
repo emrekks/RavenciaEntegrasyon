@@ -27,11 +27,12 @@ public sealed class TenantLifecycleService(AppDbContext db, TimeProvider timePro
     public const string ExportedAction = "TENANT_EXPORTED";
     public const string SupportEnteredAction = "TENANT_SUPPORT_ENTERED";
     public const string SupportLeftAction = "TENANT_SUPPORT_LEFT";
+    public const string SupportSettingChangedAction = "TENANT_SUPPORT_SETTING_CHANGED";
     // Of the installation, not of one workspace: recorded in its own workspace (PlatformContact).
     public const string ContactChangedAction = "PLATFORM_CONTACT_CHANGED";
     // What the platform administrator did to a workspace, as its history shows it.
     public static readonly string[] PlatformActions = [OpenedAction, OwnerSetAction, OwnerPasswordResetAction, OwnerMfaResetAction, OwnerUnlockedAction, NotifiedAction, ClosedAction, ReopenedAction, RenamedAction, PackageSetAction,
-        DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction, SupportEnteredAction, SupportLeftAction, ContactChangedAction];
+        DeletionRequestedAction, DeletionCancelledAction, WebhooksLeftAction, DeletedAction, ExportedAction, SupportEnteredAction, SupportLeftAction, SupportSettingChangedAction, ContactChangedAction];
 
     // In one transaction: the status every gate reads (TenantGate), the stores and the invoice provider passive with their earlier status kept
     // (StatusBeforeTenantClose; one that is passive already is not touched and stays passive at the reopening), and the tenant's sessions
