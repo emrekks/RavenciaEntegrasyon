@@ -6,6 +6,7 @@ const server = vi.hoisted(() => ({ refuse: true, posts: [] as Array<Record<strin
 vi.mock('../../../shared/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../shared/api')>()
   const hubApi = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/settings/users/u1/status') return { temporaryPassword: null, invitationCode: 'ABCD-EFGH' }
     if (path !== '/settings/users') throw new Error(`Test API fixture does not handle ${path}`)
     if (init?.method !== 'POST') return { currentRole: 'OWNER', items: server.items, invitations: [] }
     server.posts.push(JSON.parse(String(init.body)) as Record<string, unknown>)
@@ -65,8 +66,8 @@ describe('Kullanıcı Ekle', () => {
 
 describe('Yönet', () => {
   const phones = 'Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
-  const openWindow = async (role: string) => {
-    server.items = [{ id: 'u1', displayName: 'Deneme Kişi', email: 'deneme@example.test', role, active: true, lockedOut: false, passwordChangePending: false, mfaEnabled: true, openSessions: 2, lastLoginAt: null, self: false }]
+  const openWindow = async (role: string, active = true) => {
+    server.items = [{ id: 'u1', displayName: 'Deneme Kişi', email: 'deneme@example.test', role, active, lockedOut: false, passwordChangePending: false, mfaEnabled: true, openSessions: 2, lastLoginAt: null, self: false }]
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><main><UserManagementSection mfa={false} /></main></QueryClientProvider>)
     await settleWhileBusy(client, 3, 5)
@@ -94,5 +95,14 @@ describe('Yönet', () => {
     click(document.querySelector<HTMLElement>('#ss-user-action [aria-label^="Yeni Rol"]')!)
     click(Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.includes('Salt Okunur'))!)
     expect(warning()).toContain(phones)
+  })
+
+  it('shows the code of the invitation that enabling a person of another workspace sends', async () => {
+    await openWindow('OPERATIONS', false)
+    choose('Etkinleştir')
+    type(document.querySelector<HTMLInputElement>('#ss-user-action input[type="password"]')!, 'gizli-parola')
+    await act(async () => { document.querySelector<HTMLFormElement>('#ss-user-action')!.requestSubmit() })
+    expect(document.body.textContent).toContain('Davet kodu ABCD-EFGH:')
+    expect(document.body.textContent).not.toContain('etkinleştirildi')
   })
 })

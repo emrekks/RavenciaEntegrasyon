@@ -14687,8 +14687,8 @@ export interface ApiOperations {
       "Idempotency-Key"?: string
     }
     body: StatusRequest
-    status: 204
-    response: void
+    status: 200
+    response: AddedBody
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
 }

@@ -192,7 +192,8 @@ Kutular, kayıt sayıları okunana kadar seçilemez.
 
 **Nasıl çalışır** (`PanelFactoryResetService.cs` › `RunAsync`):
 
-- Tek bir `PANEL_FACTORY_RESET` işi kuyruğa girer; önce hesabın bekleyen işlerini iptal eder, çalışanların bitmesini en çok 2
+- Tek bir `PANEL_FACTORY_RESET` işi kuyruğa girer; önce hesabın bekleyen işlerini iptal eder (Faturalar ya da İşlem Takibi silinmiyorsa bekleyen
+  fatura işleri kalır ve sonra sürer; yalnız İşlem Takibi siliniyorsa bekleyen faturalar yeniden gönderilebilir olur), çalışanların bitmesini en çok 2
   dk bekler (bitmezse 30 sn sonra yeniden dener). Sürerken hesabın başka hiçbir işi başlamaz.
 - Her bağlantının eşitleme kilitleri alınır; tablolar 20.000 satırlık partilerle, önce alt sonra üst tablolar silinir.
 - Silinen kayıtların kullandığı ve başka hiçbir kaydın kullanmadığı dosyalar işaretlenir; saatlik temizlik siler.
@@ -405,6 +406,8 @@ _Son doğrulama: 9 Aralık 2026._
   komutlarıyla sıfırlanır, RUNBOOK-OLAY 2.2); yardım için davet edildiği başka bir çalışma alanında pasife alınabilir
   (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur
   (`BootstrapService.cs` › `ForcePasswordChange`).
+- **Etkinleştir**, kişinin başka bir firmada da hesabı varsa onu hemen açmaz: parola istenir, davet yazılır ve kodu ekranda görünür; kişi kodla kabul edince buradaki rolüyle
+  yeniden etkin olur. Yalnız bu firmada hesabı olan hemen etkinleşir. Pasife Al, kişinin yanıt bekleyen davetini de siler (`UserManagementEndpoints.cs` › `ChangeStatusAsync`).
 - **Davet** (sahip kararı, 16 Kas 2026; `iam.tenant_invitations`; `WorkspaceInvitationEndpoints.cs`,
   `UserManagementEndpoints.cs`, `WorkspaceInvitationsPrompt.tsx`): var olan bir hesabın e-postası eklenince üyelik açılmaz,
   **14 gün** geçerli bir davet yazılır. Kabul edilene kadar davet hiçbir yetki vermez. Davet edilen kişi kendi çalışma alanına

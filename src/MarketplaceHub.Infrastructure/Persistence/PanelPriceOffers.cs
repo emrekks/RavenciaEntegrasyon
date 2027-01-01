@@ -285,6 +285,19 @@ internal static class PanelPriceOffers
         return repriced;
     }
 
+    // A variant's panel price as a file left it; only a card kept without VAT (CardsKeptWithoutVatAsync) says so to its offers.
+    public static PanelPriceChange ChangeOf(ProductVariant variant, Product card, bool savedBefore, IReadOnlySet<Guid> withoutVat) =>
+        new(variant.DefaultSalePrice, card.DefaultSalePrice, variant.DefaultListPrice, card.DefaultListPrice, savedBefore, withoutVat.Contains(card.Id) ? ChannelOfferPricePolicy.VatExcluded : null);
+
+    // The cards whose model keeps its panel price without VAT (KDV Dahil mi: Hayır).
+    public static async Task<HashSet<Guid>> CardsKeptWithoutVatAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> cardIds, CancellationToken cancellationToken)
+    {
+        var kept = new HashSet<Guid>();
+        foreach (var chunk in cardIds.Distinct().Chunk(2_000))
+            kept.UnionWith(await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && chunk.Contains(x.Id) && x.VatInclusion == ChannelOfferPricePolicy.VatExcluded).Select(x => x.Id).ToListAsync(cancellationToken));
+        return kept;
+    }
+
     // A unique-index refusal on the offers: another request opened the same offer meanwhile (the retry reads it as there).
     public static bool IsOfferUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is Npgsql.PostgresException { SqlState: "23505" } postgres

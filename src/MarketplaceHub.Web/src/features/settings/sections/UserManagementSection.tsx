@@ -186,7 +186,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         'mfa-reset': `${managed.displayName} için iki adımlı doğrulama sıfırlandı.`,
         sessions: `${managed.displayName} için açık oturumlar kapatıldı.`,
         disable: `${managed.displayName} pasife alındı.`,
-        enable: invited ? invitationSentMessage(managed.email, managed.role, invited) : `${managed.displayName} etkinleştirildi.`
+        enable: invited ? invitationSentMessage(managed.email ?? managed.displayName, managed.role, invited) : `${managed.displayName} etkinleştirildi.`
       }
       if (done[step]) setNotice({ kind: 'success', message: done[step] })
       setDialog(null); setStep(null); setPassword(''); setFactor('')

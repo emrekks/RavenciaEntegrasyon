@@ -78,6 +78,21 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal(300m, Assert.Single(Payload(Assert.Single(await SendsAsync(store)).PayloadJson).Lines).SalePrice);
     }
 
+    // A panel price from a file for a model kept without VAT: the store's offer holds it without VAT too, so the VAT is added when it goes.
+    [PostgreSqlFact]
+    public async Task AFilePanelPriceOfAModelKeptWithoutVat_GoesToTheOfferWithoutVat()
+    {
+        var store = await SeedStoreAsync("TRENDYOL");
+        await PanelPriceAsync(store, 200m, 210m, followsPanel: true);
+        await using var db = database.CreateContext();
+        await db.ProductModels.Where(x => x.TenantId == store.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.VatInclusion, ChannelOfferPricePolicy.VatExcluded));
+
+        await ApplyFileAsync(store, null, new(300m, 320m));
+
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == store.Offer.Id);
+        Assert.Equal((300m, 320m, ChannelOfferPricePolicy.VatExcluded), (offer.SalePrice, offer.ListPrice, offer.VatInclusion));
+    }
+
     // The first panel price of a variant whose Özel Fiyat was never chosen, with a store price in the same file: the panel price goes too.
     [PostgreSqlFact]
     public async Task AFirstPanelPriceWithAStorePrice_SendsThePanelPrice_WhenTheChoiceWasNeverStored()
@@ -123,11 +138,11 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         await db.ChannelOffers.Where(x => x.Id == store.Offer.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FollowsPanelPrice, followsPanel));
     }
 
-    private async Task<ProductTransferApplyResult> ApplyFileAsync(Store store, ProductTransferPriceChange price, ProductTransferPanelPriceChange? panel = null)
+    private async Task<ProductTransferApplyResult> ApplyFileAsync(Store store, ProductTransferPriceChange? price, ProductTransferPanelPriceChange? panel = null)
     {
         await using var db = database.CreateContext();
         var applied = await new ProductTransferService(db, TimeProvider.System).ApplyAsync(store.Tenant.Id, Actor,
-            new([new(store.Variant.Id, 1, false, null, false, null, Prices: [price], PanelPrice: panel)], ConfirmLargePriceChange: true), "own-price", CancellationToken.None);
+            new([new(store.Variant.Id, 1, false, null, false, null, Prices: price is null ? null : [price], PanelPrice: panel)], ConfirmLargePriceChange: true), "own-price", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
         return applied.Value!;
     }

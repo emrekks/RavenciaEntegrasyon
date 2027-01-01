@@ -50,6 +50,16 @@ public sealed partial class TrendyolImportRegressionPostgreSqlTests
         static decimal Customer(decimal price) => ChannelOfferPricePolicy.Outbound(price, 10m, ChannelOfferPricePolicy.VatExcluded, null);
     }
 
+    // The net of a pulled price may hold four decimals: it stays as it is when only the other price is changed by hand.
+    [Fact]
+    public void APriceLeftAsItWas_MayHoldFourDecimals_ATypedOneMayNot()
+    {
+        var variant = new ProductVariant { Id = Guid.NewGuid(), ProductId = Guid.NewGuid(), TenantId = Guid.NewGuid(), Sku = "S", SkuNormalized = "S", OptionSignature = "", DefaultListPrice = 1_363.6364m, DefaultSalePrice = 1_090.9091m };
+        Assert.Null(VariantDefaultPriceWrite.TooFine(variant, new(1_363.6364m, 1_000m)));
+        Assert.NotNull(VariantDefaultPriceWrite.TooFine(variant, new(1_363.6364m, 1_000.005m)));
+        Assert.NotNull(VariantDefaultPriceWrite.TooFine(variant, new(1_363.6365m, 1_000m)));
+    }
+
     // The same model, first read from the store: the card opens at the customer's price too.
     [PostgreSqlFact]
     public async Task ANewVariantOfAModelKeptWithoutVat_OpensAtTheCustomersPrice()

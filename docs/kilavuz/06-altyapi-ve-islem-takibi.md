@@ -311,6 +311,7 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
   `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
   `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
 - **İptal Et** (çalışan işte **Durdur**): Başarılı, Deneme Limiti Doldu, İptal Edildi dışındaki her durumda (`JobOperationsService.cs` › `CancelAsync`).
+  Sırada bekleyen fatura gönderimi iptal edilince E-Faturam'a hiç gitmemiş fatura sahibince yeniden gönderilebilir (`WithdrawnInvoiceSubmits.cs` › `WithdrawnInvoiceSubmits`).
 - **Sonradan başarılı gönderimle kapanma** (fiyat-stok, `PriceInventoryJobSupersession.cs`): Engellendi, Deneme Limiti Doldu ve (19 Ara 2026'dan beri)
   İnceleme Bekliyor durumundaki bir fiyat-stok işi, aynı bağlantıda aynı ürün, barkod ve alan için sonradan başarılı gönderimler onu tamamen
   karşılıyorsa İptal Edildi olur (`SUPERSEDED_BY_LATER_SEND`, düz bir notla). İnceleme işinde işin kendi kabul edilen satırları sayılır, kalan

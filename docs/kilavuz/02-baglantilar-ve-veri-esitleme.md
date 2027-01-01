@@ -799,13 +799,14 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
     (`BREAKER_HELD`). O gün başka sayı yoksa özet gelmez; durumu **Fark Sınırında Duran Kontrol** kaydı anlatır.
   (`ReconcileDigestPolicy.cs` › `DayDue`; `ReconcileDigestNotices.cs` › `StoresAsync`; `WorkerUpkeepLoops.cs` › `RunIssueSyncAsync`).
 - **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
-  duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
+  duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Panelin başlattığı bir çalışma (zamanlama, yeni mağazanın ilk gönderimi,
+  Hemen Başlat ile başlatılan da; yeniden açılan firmanın gönderimi) kendiliğinden duraklarsa (partinin
   yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
   çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar
-  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez. Sahibin başlattığı ya da
+  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez; kalanı sıradaki günlük kontrol gönderir. Sahibin başlattığı ya da
   Durdur ile durdurduğu ya da Devam Et dediği derin çalışma onu bekler; o sürede kontroller atlanır. Saatlik tur, Devam Et denmiş olsa da
   duraklı ya da sürüyor halde aynı sürenin sonunda kapanır. **Eksik Bitti** bitmiş bir
-  çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`).
+  çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`, `StartedByPanel`).
 - **Duran Stok ve Fiyat Kontrolü** (Sorunlar, bağlantı başına tek kayıt): çalışma kendiliğinden duraklayınca ya da kapatılınca hemen; hangi
   nedenle olursa olsun zamanlaması açık bağlantıda kontrol eşik süresince tamamlanmayınca da açılır (saatlik 4, 2 saatte bir 6, 4 saatte bir
   12, günlük 30 saat, haftalık 7 gün 6 saat). Sonraki tamamlanan kontrol kaydı kapatır; yazması ya da zamanlaması kapatılan bağlantının kaydı

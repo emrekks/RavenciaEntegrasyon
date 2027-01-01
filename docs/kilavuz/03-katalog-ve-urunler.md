@@ -138,7 +138,7 @@ Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç): yeni kart, satış
 durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV'si boş bir kart Ürün Düzenle'de **boş ve
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
-fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur (fiyat çekimi ve, KDV hariç modelde, Excel'den gelen panel fiyatı onu modelinkine çevirir); Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, model kodunun 40 karakter sınırı yalnız Trendyol'a yayınlarken, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
@@ -869,6 +869,11 @@ basılır ya da yeniden Ürün Eşleme yapılır. Okuma hatası, ret ve stoktan 
 | **Yalnız Eşleme Özeti** | açık | Ürün Eşleme, seçilenler arasında PttAVM varsa: PttAVM'de hiçbir şey bağlanmaz, iş özeti ne bağlanacağını yazar; işaret kalkınca bağlar |
 | **Onay Bekleyen Ürünleri Dahil Et** | kapalı | Trendyol onay sürecindeki ürünler; N11/Pazarama/PttAVM'de her zaman dahil |
 
+- **KDV hariç tutulan modelde** (KDV Dahil mi: Hayır) pazaryerinin fiyatı KDV dahil okunur, panel fiyatına KDV'siz karşılığı (dört ondalıkla) yazılır ve
+  Özel Fiyat'ı kapalı mağaza fiyatları da KDV hariç olur: Trendyol'daki 1.200 TL %20 KDV'de panelde 1.000 TL durur, müşteri her mağazada 1.200 TL görür. Modelin
+  KDV oranı boşsa panel fiyatı yazılmaz ve o fiyat gönderilmez (`PanelPriceOfferPolicy.cs` › `ImportedPanelPrices`; `PanelPriceOffers.cs` › `RepriceFollowersAsync`).
+- **Güvenlik stoğu** olan mağazadan gelen stok, panelin orada göstermesi gereken sayıya eşitse panel stoğu değişmez: panelde 10, güvenlik stoğu 2, mağazada 8 ise
+  panelde 10 kalır. Başka bir sayı gelirse o sayı yazılır (`CatalogImportService.ProductImportVariants.cs` › `MarketplaceStockTargetAsync`).
 - Yalnız Fiyat ve/veya Stok işaretli, içerik kutusu kapalıysa **yalnız fiyat/stok** yazılır; kategori, özellik, görsel,
   içerik, desi, marka, bağ yazılmaz (`CatalogImportService.ProductImportUpsert.cs` › `ApplyFocusedPriceStock`).
 - Fiyat ve stok gerçekte yalnız **Trendyol ve Shopify** için uygulanır; sunucu HB, N11, Pazarama, PttAVM'de bu seçenekleri

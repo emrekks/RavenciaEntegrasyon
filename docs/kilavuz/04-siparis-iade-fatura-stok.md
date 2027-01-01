@@ -409,6 +409,9 @@ _Son doğrulama: 9 Aralık 2026._
   **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken
   hazır (Ready) faturada ya da sağlayıcıya ulaşmadan durmuş, yeniden gönderilebilen faturada görünür
   (`InvoiceJobCommands.cs` › `AllowedActions`; `InvoiceDeliveryPolicies.cs` › `CanRetryPreProviderFailure`).
+  Bekleyen gönderimi iptal edilen fatura (İşlem Takibi'nde **İptal Et** ya da Veri sayfasında İşlem Takibi'nin silinmesi) E-Faturam'a hiç gitmediyse
+  böyle bir faturadır: nedeni "Bekleyen gönderim iptal edildi; E-Faturam’a hiçbir şey gitmedi." yazar, sahibi **Tekrar Dene** ile yeniden gönderir, panel kendiliğinden
+  göndermez. Gitmiş olabilecek fatura bu yola girmez (`WithdrawnInvoiceSubmits.cs` › `WithdrawnInvoiceSubmits`).
   Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı iki işte arar:
   canlı sağlayıcıda **e-Arşiv iptali** (onaysız istek "Dış mali işlem için açık onay zorunludur." ile reddedilir;
   `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`) ve her ortamda pazaryerinden **fatura linkini kaldırma**
