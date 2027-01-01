@@ -78,17 +78,22 @@ internal sealed class DroppedInvoiceLinks(AppDbContext db, TimeProvider timeProv
         var targetPackageIds = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, invoice.TenantId, invoice).Select(x => x.Id).ToArrayAsync(cancellationToken);
         var states = await db.MarketplaceDeliveryStates
             .Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id
-                && x.PackageId != null && targetPackageIds.Contains(x.PackageId.Value))
+                && x.PackageId != null)
             .ToListAsync(cancellationToken);
         var trackedStates = db.ChangeTracker.Entries<MarketplaceDeliveryState>()
             .Where(entry => (entry.State is EntityState.Added or EntityState.Modified)
                 && entry.Entity.TenantId == invoice.TenantId && entry.Entity.InvoiceId == invoice.Id
-                && entry.Entity.PackageId.HasValue && targetPackageIds.Contains(entry.Entity.PackageId.Value))
+                && entry.Entity.PackageId.HasValue)
             .Select(entry => entry.Entity);
         var knownStates = states.Concat(trackedStates).DistinctBy(x => x.Id).ToList();
-        // A completed invoice misses none (MissesTargetAsync): a package a later split added has no row and does not reopen it.
+        // A completed invoice misses none (MissesTargetAsync): a package a later split or resend added has no row and does not reopen it.
+        // It is judged by its packages that have one, or by the replaced ones it was delivered to when no current package has.
         if (invoice.Status == InvoiceStatus.Completed && knownStates.Count > 0)
-            targetPackageIds = [.. targetPackageIds.Where(id => knownStates.Any(state => state.PackageId == id))];
+        {
+            var deliveredTo = knownStates.Select(state => state.PackageId!.Value).Distinct().ToArray();
+            var current = targetPackageIds.Intersect(deliveredTo).ToArray();
+            targetPackageIds = current.Length > 0 ? current : deliveredTo;
+        }
         var confirmedPackageIds = knownStates
             .Where(x => string.Equals(x.Status, "CONFIRMED", StringComparison.Ordinal) && x.PackageId.HasValue)
             .Select(x => x.PackageId!.Value)

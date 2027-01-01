@@ -404,7 +404,12 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             }
             Assert.Equal(InvoiceStatus.Completed, await ReadAsync());
 
-            // Its own package no longer confirmed does reopen it.
+            // The split replaced the package it was delivered to: no current package has a row, the delivery made stands.
+            await using (var db = fixture.CreateContext()) await db.ShipmentPackages.Where(row => row.ExternalPackageId == world.Order.OrderNumber + "-split" && row.TenantId == world.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.OriginExternalPackageId, world.Package.ExternalPackageId));
+            await using (var db = fixture.CreateContext()) Assert.DoesNotContain(world.Package.Id, await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, world.Tenant.Id, invoice).Select(row => row.Id).ToListAsync());
+            Assert.Equal(InvoiceStatus.Completed, await ReadAsync());
+
+            // That package no longer confirmed does reopen it.
             await using (var db = fixture.CreateContext()) await db.MarketplaceDeliveryStates.Where(row => row.Id == confirmed.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, "REVIEW_REQUIRED"));
             Assert.Equal(InvoiceStatus.MarketplacePending, await ReadAsync());
         }, db => { db.ShipmentPackages.Add(remainder); db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(confirmed); });
