@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import type { ApiAnswer } from '../../shared/api/api-answer'
@@ -15,8 +15,9 @@ import { RrLogo, RrModal } from '../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../elevated-role'
 import { UnreadableOrdersLink } from '../marketplace/orders/UnreadableOrdersLink'
 import { JobAckControl } from './JobAckControl'
+import { problemsStart } from './jobs-url-state'
 import { Body, OpenJob, PAGE_SIZE, PagedFoot, openProduct, qs, useClampPage } from './monitor-detail-parts'
-import { OTHER_KIND, PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, type Problem, type ProblemTab, type ProblemsPage } from './problems'
+import { isListedOnly, OTHER_KIND, PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, UNMATCHED_KIND, type Problem, type ProblemTab, type ProblemsPage } from './problems'
 import { groupProblems, type ProblemGroup } from './problem-groups'
 import './monitor-detail.css'
 
@@ -93,9 +94,9 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
 const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü: ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
 
 /** The problem list: tabs Açık / Görülenler / Geçmiş, a marketplace and a kind filter, a row per problem. */
-export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?: string; onOpenJob?: (jobId: string) => void; links?: ReactNode }) {
+export function ProblemsList({ connectionId, start, onOpenJob, links }: { connectionId?: string; start?: { kind: string; platform: string }; onOpenJob?: (jobId: string) => void; links?: ReactNode }) {
   const [tab, setTab] = useState<ProblemTab>('open')
-  const [platform, setPlatform] = useState(''); const [kind, setKind] = useState(''); const [page, setPage] = useState(1)
+  const [platform, setPlatform] = useState(start?.platform ?? ''); const [kind, setKind] = useState(start?.kind ?? ''); const [page, setPage] = useState(1)
   const [undo, setUndo] = useState<{ connectionId: string; variantId: string } | null>(null)
   const [opened, setOpened] = useState<readonly string[]>([])
   const canAct = !useLacksElevatedRole()
@@ -131,7 +132,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   }
   // The button stays until the undo went through.
   const undoUnlink = () => { if (undo) actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) }) }
-  const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) })), { value: OTHER_KIND, label: 'Diğer (Sayılmaz)' }]
+  const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) })), { value: UNMATCHED_KIND, label: 'Eşleşmeyen Ürün (Bilgi)' }, { value: OTHER_KIND, label: 'Diğer (Sayılmaz)' }]
   const platformOptions = [{ value: '', label: 'Tüm Pazaryerleri' }, ...platformDisplayOrder.map(code => ({ value: code, label: platformDisplayName(code) }))]
   const row = (problem: Problem, member = false) => <ProblemRow key={problem.id} problem={problem} member={member} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
     onAck={clear => actions.ack.mutate({ ids: [problem.id], clear })}
@@ -178,6 +179,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
         <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={undoUnlink}>Geri Al</button>
       </p>
     }
+    {kind === UNMATCHED_KIND && <p className="rr-lead">Bunlar sorun sayılmaz. Eşlemek istediğin ürünün kartını aç, Pazaryeri Kodları’na pazaryerindeki kodunu yaz.</p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
       <div className="md-wrap">
         <table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>
@@ -193,7 +195,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
         })}
       </tbody></table></div>
       {/* The server pages Açık and Görülenler by these rows, Geçmiş and Diğer by their records. */}
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={tab === 'history' || kind === OTHER_KIND ? data.items.length : rows.length} onPage={setPage} />
+      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={tab === 'history' || isListedOnly(kind) ? data.items.length : rows.length} onPage={setPage} />
     </>}</Body>
   </>
 }
@@ -224,7 +226,7 @@ function GroupRow({ group, open, showStore, canAct, pending, onToggle, onAck }: 
     </td>
     <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(first) : undefined}>{state.label}</StatusBadge></td>
     <td className="md-act"><div className="pb-acts">
-      {first.status !== 'Resolved' && first.kind !== OTHER_KIND
+      {first.status !== 'Resolved' && !isListedOnly(first.kind)
         && <JobAckControl allowed={canAct} pending={pending} unseen={seen ? [] : ids} seen={seen ? ids : []} seenTitle={seenTitle(first)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
       <span className="pb-acts-links">
         <button type="button" className="rr-btn rr-link" aria-expanded={open} onClick={onToggle}>{group.noun === 'beden' ? 'Bedenleri' : 'Varyantları'} {open ? 'Gizle' : 'Göster'}</button>
@@ -260,7 +262,7 @@ function ProblemRow({
 }) {
   const state = problemState(problem)
   // "Diğer" rows are the older writers' records: listed only, their writers keep their state (no action here).
-  const open = problem.status !== 'Resolved' && problem.kind !== OTHER_KIND
+  const open = problem.status !== 'Resolved' && !isListedOnly(problem.kind)
   const offer = problem.kind === 'OFFER_UNSENDABLE'
   const job = problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL'
   const listing = problem.kind === 'LISTING_MISSING'
@@ -316,6 +318,8 @@ function ProblemRow({
         }>Sorun Yok</button>
       }
       {(listing || offer) && openProduct(problem.productId)}
+      {problem.kind === UNMATCHED_KIND && (problem.productId ? openProduct(problem.productId)
+        : problem.modelCode && <Link className="rr-btn rr-link" to={`/products?q=${encodeURIComponent(problem.modelCode)}`} target="_blank" rel="noopener noreferrer">Panelde Ara</Link>)}
       {(problem.kind === 'SYNC_FAILING' || problem.kind === 'READ_STALLED') && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
       {problem.kind === 'RECONCILE_OPEN_DIFF' && problem.connectionId && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Teklifleri Gör</Link>}
       {(problem.kind === 'RECONCILE_STALLED' || problem.kind === 'RECONCILE_CAPPED') && problem.connectionId
@@ -334,5 +338,7 @@ export function ProblemsDialog({ connectionId, displayName, onClose, onOpenJob, 
 
 /** İşlem Takibi › Sorunlar. */
 export default function ProblemsView({ onOpenJob }: { onOpenJob?: (jobId: string) => void }) {
-  return <div className="rr pb-page"><section className="rr-panel"><ProblemsList onOpenJob={onOpenJob} /></section></div>
+  const [params] = useSearchParams()
+  const start = problemsStart(params)
+  return <div className="rr pb-page"><section className="rr-panel"><ProblemsList key={start && start.kind + start.platform} start={start} onOpenJob={onOpenJob} /></section></div>
 }

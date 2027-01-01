@@ -208,7 +208,7 @@ export const backgroundRunPrefix = 'background-run:'
 export const sendResultPrefix = 'send-result:'
 const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix,
   // The last: what the platform administrator told the firm ("Firmaya Bildir", PlatformTenantNotices).
-  sendResultPrefix, 'stock-check-digest:', 'security:', 'admin-request:'] as const
+  sendResultPrefix, 'stock-check-digest:', 'security:', 'admin-request:', 'unmatched-listings:'] as const
 
 // How many told send jobs a notice names: the server needs one of each send, and the notice stays well within the center's payload.
 const toldJobLimit = 100

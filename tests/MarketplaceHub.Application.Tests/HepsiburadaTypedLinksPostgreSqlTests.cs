@@ -74,6 +74,63 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal((2, 4), (await check.Products.CountAsync(x => x.TenantId == seed.TenantId), await check.ProductVariants.CountAsync(x => x.TenantId == seed.TenantId)));
     }
 
+    // What the store lists and the panel has no product for is one line of information (owner, 1 Jan 2027): one bell row for the store, a list of
+    // its own, no problem counted; tied by hand, the listings are matched and the row is read.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Hepsiburada, MarketplaceJobTypes.HepsiburadaProductSync, "Hepsiburada: 4 Ürün Eşleşmedi")]
+    [InlineData(PlatformCodes.N11, MarketplaceJobTypes.ProductSync, "N11: 4 Ürün Eşleşmedi")]
+    [InlineData(PlatformCodes.Trendyol, MarketplaceJobTypes.ProductSync, "Trendyol: 4 Ürün Eşleşmedi")]
+    public async Task ListingsWithoutAPanelProduct_AreOneNoticeAndAListOfTheirOwn(string platform, string jobType, string title)
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [null, null, null, null]);
+        await using (var setup = fixture.CreateContext())
+        {
+            await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await setup.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, platform));
+        }
+
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+
+        await using (var db = fixture.CreateContext())
+        {
+            var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+            Assert.Equal((title, PanelNotificationSeverities.Info, platform, (DateTimeOffset?)null), (notice.Title, notice.Severity, notice.PlatformCode, notice.ReadAt));
+            Assert.Equal($"/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri={platform}", notice.Href);
+            Assert.Null(PushKinds.Of(notice.ClientKey));
+            var problems = new OperationalProblemService(db);
+            var list = await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, platform, UnmatchedListingNoticePolicy.ListKind, null, 1, 50), CancellationToken.None);
+            Assert.Equal((4, 0), (list.TotalCount, list.Counts.Open));
+            Assert.All(list.Items, row => Assert.Equal((UnmatchedListingNoticePolicy.ListKind, seed.ConnectionId), (row.Kind, row.ConnectionId)));
+            Assert.Equal(0, (await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, null, "OTHER", null, 1, 50), CancellationToken.None)).TotalCount);
+            Assert.Equal(0, (await problems.ListAsync(seed.TenantId, new OperationalProblemQuery(null, null, null, null, 1, 50), CancellationToken.None)).TotalCount);
+        }
+
+        await TypeAsync(seed, [0, 1, 2, 3]);
+        await PullAsync(seed, Mapping, jobType, "OTHER");
+
+        await using var check = fixture.CreateContext();
+        Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), issue => Assert.Equal(IssueStatus.Resolved, issue.Status));
+        Assert.NotNull((await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).ReadAt);
+    }
+
+    // A listing a person tied by hand is matched, whatever its stock code says: Ürün Eşleme says nothing of it.
+    [PostgreSqlTheory]
+    [InlineData("SB")]
+    [InlineData("OTHER")]
+    public async Task AListingTiedByHand_IsNotCalledUnmatched(string stockCode)
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [1, 0, 3, 2]);
+
+        await PullAsync(seed, Mapping, stockCode: stockCode);
+
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Summary).ToListAsync());
+        Assert.Empty(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Title).ToListAsync());
+    }
+
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid[] Variants, string Shape);
 
     private async Task<Seed> SeedAsync(string shape)

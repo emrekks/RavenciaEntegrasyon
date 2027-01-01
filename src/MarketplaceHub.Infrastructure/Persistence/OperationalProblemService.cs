@@ -16,7 +16,8 @@ public static class OperationalProblems
     internal static readonly string?[] VariantKinds = [OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable];
 
     // "Diğer" (review 3 Dec 2026): the open issues of the older writers (no kind: a held Trendyol price, an order not imported
-    // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
+    // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state. The listings the panel has
+    // no product for are not among them: information, listed by themselves (UnmatchedListings).
     public const string OtherKind = "OTHER";
 
     // C-05: the notice of a run that found listings missing (one per connection) names no product; each of its variants has its own
@@ -27,7 +28,7 @@ public static class OperationalProblems
     {
         var offerPrefix = PriceInventoryOfferIssues.KeyPrefix;
         return db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Kind == null && x.Code != MissingListingsNotice && !x.DedupeKey.StartsWith(offerPrefix)
+            .Where(x => x.TenantId == tenantId && x.Kind == null && x.Code != MissingListingsNotice && x.Code != OrphanedOperationalIssues.MappingUnmatchedCode && !x.DedupeKey.StartsWith(offerPrefix)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
     }
 
@@ -121,32 +122,35 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         };
         var kind = request.Kind?.Trim().ToUpperInvariant();
         var other = kind == OperationalProblems.OtherKind;
-        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new RequestArgumentException("Bilinmeyen sorun türü.");
+        var unmatched = kind == UnmatchedListingNoticePolicy.ListKind;
+        // The records without a kind: their store is in the key, and they are paged one by one.
+        var unkinded = other || unmatched;
+        if (!string.IsNullOrEmpty(kind) && !unkinded && !OperationalProblems.Kinds.Contains(kind)) throw new RequestArgumentException("Bilinmeyen sorun türü.");
         var platform = request.Platform?.Trim().ToUpperInvariant();
-        var query = other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
+        var query = unmatched ? UnmatchedListings.Records(db, tenantId) : other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
         query = tab switch
         {
             "open" => query.Where(SeenMarks.IssueUnseen),
             "seen" => query.Where(SeenMarks.IssueSeen),
             _ => query.Where(x => x.Status == IssueStatus.Resolved)
         };
-        if (!string.IsNullOrEmpty(kind) && !other) query = query.Where(x => x.Kind == kind);
-        if (request.ConnectionId is { } connectionId) query = other ? OtherIssueConnections.Of(query, [connectionId]) : query.Where(x => x.ConnectionId == connectionId);
-        if (!string.IsNullOrEmpty(platform) && other)
+        if (!string.IsNullOrEmpty(kind) && !unkinded) query = query.Where(x => x.Kind == kind);
+        if (request.ConnectionId is { } connectionId) query = unkinded ? OtherIssueConnections.Of(query, [connectionId]) : query.Where(x => x.ConnectionId == connectionId);
+        if (!string.IsNullOrEmpty(platform) && unkinded)
             query = OtherIssueConnections.Of(query, await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.PlatformCode == platform).Select(x => x.Id).ToListAsync(cancellationToken));
         else if (!string.IsNullOrEmpty(platform))
             query = query.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.PlatformCode == platform));
-        var (issues, total) = await PageAsync(query, tab, other, tenantId, request, cancellationToken);
+        var (issues, total) = await PageAsync(query, tab, unkinded, tenantId, request, cancellationToken);
         var items = await DescribeAsync(tenantId, issues, cancellationToken);
         return new OperationalProblemsView(items, request.Page, request.PageSize, total, await OperationalProblems.CountsAsync(db, tenantId, cancellationToken));
     }
 
     // The page's records. Açık and Görülenler page the list's rows, so a product's sizes are never split between two pages and the total is the
     // tab's own number; Geçmiş and Diğer page their records.
-    private async Task<(List<OperationalIssue> Issues, int Total)> PageAsync(IQueryable<OperationalIssue> query, string tab, bool other, Guid tenantId, OperationalProblemQuery request, CancellationToken cancellationToken)
+    private async Task<(List<OperationalIssue> Issues, int Total)> PageAsync(IQueryable<OperationalIssue> query, string tab, bool unkinded, Guid tenantId, OperationalProblemQuery request, CancellationToken cancellationToken)
     {
         var skip = (request.Page - 1) * request.PageSize;
-        if (tab == "history" || other)
+        if (tab == "history" || unkinded)
         {
             var ordered = tab == "history"
                 ? query.OrderByDescending(x => x.ResolvedAt).ThenByDescending(x => x.Id)
@@ -194,14 +198,17 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             var health = variant is null || issue.Kind != OperationalIssueKinds.ListingMissing ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
             var (headline, nextStep) = Text(issue, code, refusals.GetValueOrDefault(issue.Id));
+            var unmatched = issue.Kind is null && issue.Code == OrphanedOperationalIssues.MappingUnmatchedCode;
+            // A listing without a panel product: its own title, and the code to look for among the products.
+            var listing = unmatched && variant is null && issue.Status != IssueStatus.Resolved ? UnmatchedListings.Read(issue.Summary) : null;
             return new OperationalProblemView(
-                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
-                OperationalIssueShownText.ForMarketplace(headline, connection?.PlatformCode)!, issue.Status.ToString(),
+                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, unmatched ? UnmatchedListingNoticePolicy.ListKind : issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
+                OperationalIssueShownText.ForMarketplace(listing?.Sentence ?? headline, connection?.PlatformCode)!, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
-                issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature),
+                issue.LastJobId, code, variant?.ProductId, variant?.Title ?? listing?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature),
                 variant is null ? null : named.GetValueOrDefault(issue.Id)?.Code ?? variant.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue),
-                nextStep, variant?.ModelCode);
+                nextStep, variant?.ModelCode ?? listing?.Code);
         }).ToList();
     }
 
