@@ -59,6 +59,65 @@ public sealed partial class SupportSessionPostgreSqlTests
         }
     }
 
+    // A new store's automatic price and stock change only what its first send waits for; a flow the panel no longer shows is told by its code. A
+    // passive store he opens reads again, and the firm gets no catch-up note of it.
+    [PostgreSqlFact]
+    public async Task ANewStoresSending_AndAPassiveStoreHeOpens_AreRecorded_AndTheFirmIsToldNothing()
+    {
+        var (firm, _) = await SeedFirmAsync();
+        var store = await SeedStoreAsync(firm, PlatformCodes.Trendyol, "Örnek Mağaza");
+        await InFirmAsync(firm, async db =>
+        {
+            var row = await db.PlatformConnections.SingleAsync(row => row.Id == store);
+            (row.SettingsJson, row.FirstSendState) = ("{\"ExternalWritesEnabled\":true}", FirstSendStates.Off);
+            db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = firm, ConnectionId = store, ResourceType = "RETURN_RECONCILE_MEDIUM", IntervalSeconds = 900, OverlapSeconds = 300, Enabled = true });
+            await db.SaveChangesAsync();
+        });
+        var (client, csrf, codes) = await StartAsync();
+        fixture.Host!.Services.GetRequiredService<IConfiguration>()["FeatureFlags:ExternalWrites"] = "true";
+        using (client)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(client, csrf, firm, codes[0])).Status);
+            var connection = $"/api/v1/connections/{store}";
+            async Task SwitchAsync(bool enabled)
+            {
+                var (price, stock) = (0L, 0L);
+                await InFirmAsync(firm, async db =>
+                {
+                    var rows = await db.ConnectionSyncPolicies.AsNoTracking().Where(row => row.ConnectionId == store).ToDictionaryAsync(row => row.ResourceType, row => row.Version);
+                    (price, stock) = (rows["PRICE_WRITE"], rows["STOCK_WRITE"]);
+                });
+                Assert.Equal((HttpStatusCode.OK, null), await ChangeAsync(client, csrf, HttpMethod.Put, $"{connection}/external-write-group", new { enabled, policies = new[] { new { resourceType = "PRICE_WRITE", version = price }, new { resourceType = "STOCK_WRITE", version = stock } } }));
+            }
+
+            await SwitchAsync(true);
+            await SwitchAsync(false);
+            Assert.Equal((HttpStatusCode.OK, null), await ChangeAsync(client, csrf, HttpMethod.Put, $"{connection}/sync-policies/RETURN_RECONCILE_MEDIUM", new { intervalSeconds = 900, overlapSeconds = 300, jitterSeconds = 0, enabled = false }, 1));
+            await InFirmAsync(firm, async db =>
+            {
+                var row = await db.PlatformConnections.SingleAsync(row => row.Id == store);
+                (row.Status, row.DisabledAt, row.LastSuccessAt) = (ConnectionStatus.Disabled, DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync();
+            });
+            var version = 0L;
+            await InFirmAsync(firm, async db => version = (await db.PlatformConnections.AsNoTracking().SingleAsync(row => row.Id == store)).Version);
+            Assert.Equal((HttpStatusCode.OK, null), await ChangeAsync(client, csrf, HttpMethod.Put, $"{connection}/active", new { active = true }, version));
+
+            await InFirmAsync(firm, async db =>
+            {
+                var told = await db.AuditLogs.AsNoTracking().Where(row => row.TenantId == firm && row.Action == TenantLifecycleService.SupportSettingChangedAction).OrderBy(row => row.Id).Select(row => row.Reason!).ToListAsync();
+                Assert.Equal(4, told.Count);
+                Assert.Contains("Yeni Mağazanın Otomatik Fiyat ve Stok Gönderimi kapalı iken açık (ilk okumalardan sonra) oldu", told[0]);
+                Assert.Contains("Yeni Mağazanın Otomatik Fiyat ve Stok Gönderimi açık (ilk okumalardan sonra) iken kapalı oldu", told[1]);
+                Assert.Contains("RETURN_RECONCILE_MEDIUM açık (15 dk) iken kapalı oldu", told[2]);
+                Assert.Contains("Durum Pasif iken Aktif oldu", told[3]);
+                Assert.NotNull((await db.SyncCursors.AsNoTracking().SingleAsync(row => row.ConnectionId == store && row.ResourceType == ReactivationCatchUpPolicy.PauseResource)).LastSuccessAt);
+                Assert.False(await db.PanelNotifications.AnyAsync(row => row.TenantId == firm));
+            });
+            await SendAsync(client, HttpMethod.Post, End, csrf);
+        }
+    }
+
     // How the firm issues its invoices stays its own, whichever way it is asked; so does every store that is not this firm's.
     [PostgreSqlFact]
     public async Task TheInvoiceSwitches_AndAnotherFirmsStore_StayClosed()
@@ -98,7 +157,7 @@ public sealed partial class SupportSessionPostgreSqlTests
     public async Task ASettingThatAsksNobodySendsNothing()
     {
         using var client = fixture.Host!.Services.GetRequiredService<IHttpClientFactory>().CreateClient("TrendyolEFaturamDocument");
-        using (SupportView.WithoutRequests())
+        using (SupportView.Change(asks: false))
         {
             Assert.True(SupportView.Refused(await Assert.ThrowsAnyAsync<Exception>(() => client.GetAsync("https://example.invalid/"))));
             Assert.False(SupportView.IsOpen);

@@ -527,7 +527,7 @@ describe('the settings of a firm\'s store in the support view', () => {
     openSection('Faturalama')
     expect(container.querySelector<HTMLInputElement>('.invoice-creation-setting-panel input')!.dataset.write).toBe('true')
     openSection('Mağaza ve Kimlik')
-    expect(Array.from(container.querySelectorAll<HTMLElement>('.cs-pane form [data-write]')).map(button => button.dataset.write)).toEqual(['setting', 'setting'])
+    expect(Array.from(container.querySelectorAll<HTMLElement>('.cs-pane form [data-write]')).map(button => button.dataset.write)).toEqual(['setting', 'setting', 'setting'])
     await openVeriEsitleme()
     const marks = Array.from(container.querySelectorAll<HTMLInputElement>('.cs-frow input[data-write]'))
     expect(marks.filter(input => input.dataset.write === 'true').map(input => input.getAttribute('aria-label'))).toEqual(['Fatura Durumu Takibi akışını kapat'])

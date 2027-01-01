@@ -1,6 +1,7 @@
 // What the support view (Admin Paneli, Yönet, Paneline Gir) asks before a switch of a firm's store lets prices and stock go to its
 // marketplace by themselves: how many sizes it is about. In the panel of the shop itself these answer at once; its own questions stay.
 import type { ReactNode } from 'react'
+import type { Connection } from '../shared'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { inSupportView } from '../../../shared/support-view'
@@ -20,6 +21,18 @@ export const automaticScopeText = (preview: PanelPriceOfferPreview | null) => pr
 export const readPanelPriceOffers = (client: QueryClient, connectionId: string) => client
   .fetchQuery({ queryKey: panelPriceOffersQueryKey(connectionId), queryFn: ({ signal }) => hubApi<PanelPriceOfferPreview>(panelPriceOffersPath(connectionId), { signal }), staleTime: 0 })
   .catch(() => null)
+
+/**
+ * A store that opens: a passive one reads and sends again; one that opens by itself does so with its first passed test
+ * (saved keys and a corrected store number are tested too). Another test opens nothing.
+ */
+export function beforeOpening(item: Pick<Connection, 'id' | 'opensItself'>, act: 'test' | 'activate', confirm: Confirm, client: QueryClient, go: () => void) {
+  if (!inSupportView() || act === 'test' && !item.opensItself) return go()
+  const message = item.opensItself
+    ? Promise.resolve('Bilgiler doğruysa mağaza kendiliğinden açılır: siparişleri okunur, Dış Yazma açılır ve okumalar bitince ilk fiyat ve stok gönderimi başlar.')
+    : readPanelPriceOffers(client, item.id).then(preview => `Siparişler ve iadeler yeniden okunur. Otomatik fiyat ve stok gönderimi açık bırakıldıysa o da sürer. ${automaticScopeText(preview)}`)
+  void message.then(text => confirm({ title: 'Firmanın Mağazası Açılsın mı?', message: text, confirmLabel: 'Aç' })).then(yes => { if (yes) go() })
+}
 
 /** The flows that send by themselves once they are on. */
 const sendingFlows = ['STOCK_RECONCILE_SHORT', 'PRICE_WRITE', 'STOCK_WRITE']

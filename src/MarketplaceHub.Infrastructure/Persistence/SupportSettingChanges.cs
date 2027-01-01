@@ -4,6 +4,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -11,9 +12,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // which only the Admin Paneli shows, under his name. It is written as soon as the change is through and says what it was: the firm's settings
 // read before and after. Nothing changed (the request was refused): no row, the history is only ever added to. Every read and write here is in
 // a scope of the firm's own, whatever the request's context holds.
-public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvider timeProvider)
+public sealed partial class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<SupportSettingChanges> logger)
 {
     private const int MaximumReason = 512;
+    private const int Tries = 3;
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private static readonly Dictionary<string, string> Flows = new(StringComparer.Ordinal)
@@ -61,7 +63,33 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
         return (SupportSettingStart.Begun, new Change(tenantId, userId, connectionId, label, store, always, correlationId, await ReadAsync(db, tenantId, connectionId, cancellationToken)));
     }
 
+    // The setting is saved by now, so a database fault here is tried again and then logged: it must not turn the answer into a failure.
     public async Task EndAsync(Change change, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await RecordAsync(change, cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is TimeoutException)
+            {
+                if (attempt < Tries)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), timeProvider, cancellationToken);
+                    continue;
+                }
+                NotRecorded(logger, exception, change.TenantId, change.UserId, change.ConnectionId, change.Label, change.CorrelationId);
+                return;
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A setting changed in a support session is missing from the firm's history: firm {TenantId}, by {UserId}, store {ConnectionId}, {Setting}, request {CorrelationId}.")]
+    private static partial void NotRecorded(ILogger logger, Exception exception, Guid tenantId, Guid userId, Guid? connectionId, string setting, string correlationId);
+
+    private async Task RecordAsync(Change change, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(change.TenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -84,7 +112,7 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
     private static string Sentence(string? store, string what)
     {
         var text = store is null ? $"{what}." : $"{store}: {what}.";
-        return text.Length <= MaximumReason ? text : text[..MaximumReason];
+        return text.Length <= MaximumReason ? text : $"{text[..(MaximumReason - 1)]}…";
     }
 
     private static string Changes(IReadOnlyDictionary<string, Held> before, IReadOnlyDictionary<string, Held> after) =>
@@ -116,19 +144,19 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
         Say("Dış Yazma", Switch(ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson)));
         Say("Fatura Oluşturma", Switch(MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)));
         Say("Fatura Takibi", Switch(MarketplaceInvoiceTrackingPolicy.IsTracked(connection.PlatformCode, connection.SettingsJson)));
-        if (connection.PlatformCode == PlatformCodes.N11)
-        {
-            var settings = MarketplaceConnectionService.ReadN11Settings(connection);
-            Say("Hazırlık Günü", settings.N11PreparingDay.ToString(CultureInfo.InvariantCulture));
-            Say("Kargo Şablonu", settings.N11ShipmentTemplate);
-        }
+        // A new store's automatic price and stock: switched before its first send they only change this, the rows below stay off until then.
+        Say("Yeni Mağazanın Otomatik Fiyat ve Stok Gönderimi", connection.FirstSendState switch { FirstSendStates.Off => "kapalı", { } state when FirstSendStates.Waits(state) => "açık (ilk okumalardan sonra)", _ => "başladı" });
+        // n11's own; a store of another marketplace has them as they are by default, before and after.
+        var publishing = MarketplaceConnectionService.ReadN11Settings(connection);
+        Say("Hazırlık Günü", publishing.N11PreparingDay.ToString(CultureInfo.InvariantCulture));
+        Say("Kargo Şablonu", publishing.N11ShipmentTemplate);
         if (StoreOrderCosts.Read(connection.SettingsJson) is { } costs) Say("Sipariş Masrafları", StoreOrderCostsService.Text(costs));
         // Of the keys only that they are others now: a row's own number, never what it holds.
         var keys = await db.PlatformCredentials.AsNoTracking().Where(row => row.TenantId == tenantId && row.ConnectionId == id && row.RevokedAt == null).OrderBy(row => row.Id).Select(row => new { row.Id, row.Version }).ToListAsync(cancellationToken);
         Only("API Bilgileri", string.Join(',', keys.Select(row => $"{row.Id:N}.{row.Version}")));
         foreach (var flow in await db.ConnectionSyncPolicies.AsNoTracking().Where(row => row.TenantId == tenantId && row.ConnectionId == id).OrderBy(row => row.ResourceType).ToListAsync(cancellationToken))
-            if (Flows.TryGetValue(flow.ResourceType, out var name))
-                held[name] = new(JsonSerializer.Serialize(new { flow.Enabled, flow.IntervalSeconds, flow.OverlapSeconds, flow.JitterSeconds, flow.IdleBackoffEnabled, flow.IdleIntervalSeconds }),
+            // One the panel no longer shows, or has no name for here yet, is told by its code.
+            held[Flows.GetValueOrDefault(flow.ResourceType, flow.ResourceType)] = new(JsonSerializer.Serialize(new { flow.Enabled, flow.IntervalSeconds, flow.OverlapSeconds, flow.JitterSeconds, flow.IdleBackoffEnabled, flow.IdleIntervalSeconds }),
                     !flow.Enabled ? "kapalı" : MarketplaceExternalWritePolicies.IsPermissionPolicy(flow.ResourceType) ? "açık" : $"açık ({Pace(flow.IntervalSeconds)})");
         // No row is the same as off: the night's control does not run.
         var nightly = await db.FullStockReconcileSchedules.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == id, cancellationToken);

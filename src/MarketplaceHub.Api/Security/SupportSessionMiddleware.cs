@@ -68,7 +68,7 @@ public sealed class SupportSessionMiddleware(RequestDelegate next)
         }
         try
         {
-            using (setting.Asks ? null : SupportView.WithoutRequests()) await next(context);
+            using (SupportView.Change(setting.Asks)) await next(context);
         }
         // Also when the request broke off: what it had saved by then is told.
         finally { await changes.EndAsync(change!, CancellationToken.None); }

@@ -8,14 +8,18 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // SupportSessionMiddleware lets only reads and those through; this is the second barrier, for a read that writes on its side or an endpoint
 // somebody marks wrongly: every connection a read opens, in whichever scope, is read only at the server (25006), whether the write goes
 // through SaveChanges, ExecuteUpdate or SQL. And no request leaves the server with the firm's keys: a read that would ask a marketplace or
-// E-Faturam is stopped (NoOutgoingRequests), and so is a setting whose saving asks nobody (WithoutRequests).
+// E-Faturam is stopped (NoOutgoingRequests), and so is a setting whose saving asks nobody (Change).
 public static class SupportView
 {
     private static readonly AsyncLocal<bool> Open = new();
     private static readonly AsyncLocal<bool> Alone = new();
+    private static readonly AsyncLocal<bool> Setting = new();
 
     /// <summary>Whether this flow answers a read of a support session.</summary>
     public static bool IsOpen => Open.Value;
+
+    /// <summary>Whether this flow saves a setting of a support session: the firm is not told of it.</summary>
+    public static bool IsSetting => Setting.Value;
 
     public static IDisposable Begin()
     {
@@ -23,10 +27,10 @@ public static class SupportView
         return new End();
     }
 
-    /// <summary>A setting is saved and nobody outside is asked anything with it: a request going out is stopped as in a look.</summary>
-    public static IDisposable WithoutRequests()
+    /// <summary>A setting is saved. asks: it has to ask the marketplace; with any other a request going out is stopped as in a look.</summary>
+    public static IDisposable Change(bool asks)
     {
-        Alone.Value = true;
+        (Setting.Value, Alone.Value) = (true, !asks);
         return new End();
     }
 
@@ -40,7 +44,7 @@ public static class SupportView
 
     private sealed class End : IDisposable
     {
-        public void Dispose() => (Open.Value, Alone.Value) = (false, false);
+        public void Dispose() => (Open.Value, Alone.Value, Setting.Value) = (false, false, false);
     }
 
     /// <summary>A request that would have left the server while a firm's panel is only looked at.</summary>
