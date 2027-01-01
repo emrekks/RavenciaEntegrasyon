@@ -180,8 +180,6 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
 
     internal const string ShopifyMatchedOutsidePanelMessage = "Bu renk kartı Shopify'da panelden açılmamış bir ürüne eşleşmiş; eksik varyantlar o ürüne panelden eklenemez (yanına ikinci bir ürün açılırdı), gönderim yapılmadı. Eksik varyantları Shopify yönetim panelinden ürüne ekleyin.";
 
-    internal const string ShopifyMatchKeptMessage = "Shopify'da bu kart için panelden açılmış bir ürün yok; kart Shopify'daki başka bir ürüne eşleşmiş ya da ürün silinmiş olabilir. Eşleşme korundu, ürün bilgisi gönderilmedi. Ürünün bilgilerini Shopify yönetim panelinden değiştirin.";
-
     // The card has a variant Shopify knows (a link not broken) but none the panel's own send put live there.
     private async Task<bool> ShopifyCardMatchedOutsidePanelAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
@@ -228,7 +226,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var draft = draftResult.Value!;
         if (shopifyUpdateOnly) draft = draft with { PayloadJson = ShopifyHttpClient.MarkUpdateOnly(draft.PayloadJson) };
         // Read before the listings below turn QUEUED: the job tells by it whose product a missing handle means.
-        var matchedOutsidePanel = shopifyUpdateOnly && await ShopifyCardMatchedOutsidePanelAsync(tenantId, productId, connectionId, cancellationToken);
+        var matchedOutsidePanel = shopifyUpdateOnly && await ShopifyCardMatchedOutsidePanelAsync(tenantId, productId, connectionId, cancellationToken)
+            && !await ShopifyMatchedCard.OpenedHereBeforeAsync(db, tenantId, connectionId, productId, cancellationToken);
         var dedup = $"product-create:{connectionId:N}:{productId:N}:{draft.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);
         // A PTT AVM family send that finished may still not have done what it should (PTT AVM ignored the variants of an

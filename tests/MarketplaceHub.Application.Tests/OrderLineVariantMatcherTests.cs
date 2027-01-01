@@ -140,6 +140,7 @@ public sealed class OrderLineVariantMatcherTests
     [InlineData("HB-1", MarketplaceVariantLinkHealth.Unverified, true)]
     [InlineData("HB-1", MarketplaceVariantLinkHealth.Suspect, false)]
     [InlineData("HB-1", MarketplaceVariantLinkHealth.NotFound, false)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.ListingPending, false)]
     [InlineData("HB-1", MarketplaceVariantLinkHealth.Unlinked, false)]
     [InlineData("listing:SKU-1", null, false)]
     public void Holds_OnlyWhileTheMarketplaceHasTheListing(string externalId, string? health, bool holds) =>

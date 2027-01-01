@@ -22,12 +22,12 @@ public sealed record OrderLineCodes(string? MarketplaceVariantId, IReadOnlyList<
 }
 
 // A connection's variant link and a panel variant, as the matcher sees them. HoldsVariant: the marketplace still has that
-// listing, so the variant is its and no other listing's (not broken or missed by the last scan, not cut, not a placeholder).
+// listing, so the variant is its and no other listing's (not broken or missed by the last scan, not cut, not waiting for its listing, not a placeholder).
 public sealed record OrderLineLinkCandidate(Guid VariantId, string ExternalId, string? ExternalBarcode, string? ExternalSku, bool HoldsVariant = false)
 {
     public static bool Holds(string externalId, string? healthStatus) =>
         !MarketplaceVariantLinkHealth.IsListingPlaceholder(externalId) && !MarketplaceVariantLinkHealth.IsBroken(healthStatus)
-        && healthStatus is not (MarketplaceVariantLinkHealth.Suspect or MarketplaceVariantLinkHealth.Unlinked);
+        && healthStatus is not (MarketplaceVariantLinkHealth.Suspect or MarketplaceVariantLinkHealth.Unlinked or MarketplaceVariantLinkHealth.ListingPending);
 }
 public sealed record OrderLinePanelCandidate(Guid VariantId, string? SkuNormalized, string? BarcodeNormalized);
 

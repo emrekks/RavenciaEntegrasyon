@@ -512,15 +512,23 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
     // Güncelle finds no product under the card's handle. The panel's own product was deleted in Shopify: its links go. A card matched
     // to a product the panel did not open (a variant id typed by hand) never had that handle: its links stay (owner, 1 Jan 2027).
     [PostgreSqlTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AShopifyUpdateWithoutItsProduct_DropsOnlyThePanelsOwnLinks(bool openedByPanel)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task AShopifyUpdateWithoutItsProduct_DropsOnlyThePanelsOwnLinks(bool openedByPanel, bool lastSendFailed)
     {
         var (run, card, _) = await LiveOnShopifyAsync();
         var profile = await run.ProfileAsync(card);
-        if (!openedByPanel)
-            await using (var db = fixture.CreateContext())
-                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
+        await using (var db = fixture.CreateContext())
+        {
+            if (lastSendFailed)
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "BLOCKED"));
+            if (!openedByPanel)
+            {
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteDeleteAsync();
+                await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate).ExecuteDeleteAsync();
+            }
+        }
         var port = new GoldenMarketplace();
         port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, ShopifyHttpClient.UpdateTargetMissingCode, "yok", 422, null, null));
         async Task<int> LinksAsync()
@@ -543,6 +551,9 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         }
 
         Assert.Equal(openedByPanel ? 0 : linked, await LinksAsync());
+        // A matched card's price and stock go by its links while the panel holds no listing row of its own (StandardPriceInventoryBuild).
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(openedByPanel, await db.ChannelListingVariants.AnyAsync(x => x.ProfileId == profile.Id));
     }
 
     // L05-2 on Shopify: Güncelle always goes; the adapter compares the content with what Shopify holds.

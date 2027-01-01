@@ -612,7 +612,7 @@ internal sealed partial class CatalogImportService
     {
         var ids = snapshot.Variants.Select(variant => Short(variant.ExternalVariantId, 256)).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
         return ids.Length > 0 && await db.MarketplaceVariantLinks.AsNoTracking()
-            .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.ExternalId), cancellationToken) == ids.Length;
+            .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.ExternalId) && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked, cancellationToken) == ids.Length;
     }
 
     private async Task KeepPreservedListing(CatalogUpsert upsert, CancellationToken cancellationToken)
@@ -766,9 +766,6 @@ internal sealed partial class CatalogImportService
             var variant = linkedVariantId is Guid variantId
                 ? variants.FirstOrDefault(x => x.Id == variantId)
                 : null;
-            // Tied to another card's variant: its stock and price are that variant's, never those of the one a code names here.
-            if (variant is null && observeOnly && linkedVariantId is Guid tiedId)
-                variant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == tiedId, cancellationToken);
             if (preferBarcode)
             {
                 if (!string.IsNullOrWhiteSpace(barcodeNormalized))

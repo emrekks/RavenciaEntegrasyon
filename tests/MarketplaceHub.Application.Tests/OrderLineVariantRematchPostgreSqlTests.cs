@@ -528,6 +528,43 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Contains("KARISIK-M", issue.Summary);
     }
 
+    // The link the panel's own publication wrote has the listing's id alone until a pull reads its codes. Hepsiburada reopens the listing
+    // under a new id: the sale still finds the variant by its stock code. A code typed by hand since is another listing's and holds it.
+    [PostgreSqlTheory]
+    [InlineData(null, true)]
+    [InlineData(MarketplaceVariantLinkHealth.ListingPending, true)]
+    [InlineData(MarketplaceVariantLinkHealth.Unverified, false)]
+    public async Task Rematch_FindsAPanelPublishedVariantWhoseListingWasReopened(string? health, bool matched)
+    {
+        var tenant = NewTenant("order-line-rematch-reopened");
+        var store = NewConnection(tenant, "HEPSIBURADA");
+        var (product, variant) = NewVariant(tenant, "YENIDEN-S", "868000000003");
+        var order = NewOrder(tenant, store, "R-1", "NEW");
+        var line = NewLine(tenant, order, "YENIDEN-S", "868000000003", """{"sku":"HBCV0000NEW01","merchantSku":"YENIDEN-S"}""");
+        var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, ProductId = product.Id, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE" };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(store);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.InventoryItems.Add(NewInventory(tenant, variant, 10m));
+            seed.ChannelListingProfiles.Add(profile);
+            seed.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProfileId = profile.Id, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "LIVE" });
+            seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, VariantId = variant.Id, ExternalId = "HBCV0000OLD01", HealthStatus = health });
+            seed.Orders.Add(order);
+            seed.OrderLines.Add(line);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, store.Id, CancellationToken.None);
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(matched ? variant.Id : null, (await verify.OrderLines.AsNoTracking().SingleAsync(x => x.Id == line.Id)).VariantId);
+        Assert.Equal(matched ? 9m : 10m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == variant.Id)).OnHand);
+    }
+
     private static Tenant NewTenant(string code)
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };

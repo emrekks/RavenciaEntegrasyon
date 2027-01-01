@@ -40,15 +40,7 @@ internal sealed partial class OrderIngestionService
                 .OrderBy(x => x.Id)
                 .Select(x => new OrderLinePanelCandidate(x.Id, x.SkuNormalized, x.BarcodeNormalized))
                 .ToListAsync(cancellationToken);
-        // The listings the panel's candidates are tied to, for a line that names its own listing (OrderLineVariantMatcher.Match).
-        if (variants.Count > 0 && lines.Any(line => line.MarketplaceVariantId is not null))
-        {
-            var (variantIds, known) = (variants.Select(x => x.VariantId).ToArray(), links.Select(x => x.Id).ToHashSet());
-            links.AddRange((await db.MarketplaceVariantLinks.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).OrderBy(x => x.Id).ToListAsync(cancellationToken)).Where(x => !known.Contains(x.Id)));
-        }
-        return new OrderLineVariantCandidates(
-            links.ConvertAll(x => new OrderLineLinkCandidate(x.VariantId, x.ExternalId, x.ExternalBarcode, x.ExternalSku, OrderLineLinkCandidate.Holds(x.ExternalId, x.HealthStatus))), variants);
+        return new OrderLineVariantCandidates(await HeldVariantLinks.CandidatesAsync(db, tenantId, connectionId, lines, links, variants, cancellationToken), variants);
     }
 
     // A line that finds its variant only after it was stored (OrderLineLateMatchStockPolicy): when its order has

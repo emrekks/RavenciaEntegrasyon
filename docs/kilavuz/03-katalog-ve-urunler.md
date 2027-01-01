@@ -946,8 +946,8 @@ eşler; Shopify dışındaki her pazaryerinde):
   Bağlı ilan bağlı olduğu varyantta kalır, başka renk kartında olsa da: pazaryerindeki stok kodu ya da barkod başka bir varyantı gösterse de
   yeniden çekim ürün ekranında elle yazılan kodu geri almaz (`CatalogImportService.ProductImportVariants.cs` › `UpsertCatalogVariant`). Stok kodu,
   Shopify'da da barkod, yalnız henüz bağı olmayan ilanın yerini bulur. Hepsiburada kodu büyük harfle saklanır (`ProductMarketplaceCodesService.cs` ›
-  `MarketplaceCode`). Panelden açılmamış bir Shopify ürününe bağlı kartta **Güncelle** bağı silmez: ürün bilgisi gönderilmez ve nedeni yazar
-  (`CatalogPublicationService.cs` › `ShopifyMatchKeptMessage`).
+  `MarketplaceCode`). Panelden açılmamış bir Shopify ürününe bağlı kartta **Güncelle** bağı silmez: ürün bilgisi gönderilmez ve nedeni yazar,
+  fiyat ve stok bağdan gitmeye devam eder (`ShopifyMatchedCard.cs` › `KeepAsync`).
   Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
   (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
   Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
