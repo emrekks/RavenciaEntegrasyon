@@ -64,10 +64,10 @@
 +          "8836AA857AD0 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
 +          "1D110265C2E9 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 +          "992E02887A1F SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
 +          "24E759EBA723 SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
-+          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
++          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "653AE648A506 SELECT DISTINCT m.\"PackageId\" FROM billing.marketplace_delivery_states AS m WHERE @p0 AND ",
 +          "5B7207746FBB SELECT l.\"Id\", l.\"AddressSnapshotJson\", l.\"ContactSnapshotJson\", l.\"CreatedAt\", l.\"MaskedT",
 +          "2CC5DD278200 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
@@ -106,10 +106,10 @@
 -          "8836AA857AD0 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
 -          "1D110265C2E9 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 -          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
--          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
+-          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 -          "992E02887A1F SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
 -          "24E759EBA723 SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
--          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+-          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 -          "653AE648A506 SELECT DISTINCT m.\"PackageId\" FROM billing.marketplace_delivery_states AS m WHERE @p0 AND ",
 -          "5B7207746FBB SELECT l.\"Id\", l.\"AddressSnapshotJson\", l.\"ContactSnapshotJson\", l.\"CreatedAt\", l.\"MaskedT",
 -          "2CC5DD278200 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
@@ -343,7 +343,7 @@
 +          "15F57DBDC753 SELECT count(*)::int FROM billing.invoices AS i WHERE @p0 AND i.\"TenantId\" = @p1 AND i.\"Or",
 +          "8836AA857AD0 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
 +          "1D110265C2E9 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
-+          "3402A4C4BF51 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" <> 'UNPACK"
++          "C7EB5CF1EEF0 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" NOT IN ('U"
 =10
 @ 2-235  [order-cancelled-acknowledged]
 =1
@@ -356,10 +356,10 @@
 =19
 ~              "Sku": "GOLD-108-0",
 =33
-~          "3402A4C4BF51 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" <> 'UNPACK",
--          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
+~          "C7EB5CF1EEF0 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" NOT IN ('U",
+-          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 =2
-~          "37036855AB00 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+~          "25D8D2B403F8 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =4
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 =1
@@ -457,8 +457,8 @@
 ~    "Scenario": "every-line-cancelled-unacknowledged",
 =19
 ~          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
-+          "3402A4C4BF51 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" <> 'UNPACK",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "C7EB5CF1EEF0 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" NOT IN ('U",
 +          "8EF0BDAA5CA1 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme"
 =10
 @ 523-686  [every-line-cancelled-acknowledged]
@@ -475,7 +475,7 @@
 ~              "Sku": "GOLD-110-0",
 =33
 +          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 =1
 +          "8EF0BDAA5CA1 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
 =32
@@ -505,7 +505,7 @@
 ~          "Text": "İptal edilmiş sipariş/paket için satış faturası oluşturulamaz.",
 =13
 ~          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" "
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" "
 =10
 @ 889-921 "selected-package-cancelled"→"order-undelivered"  [order-undelivered]
 =5
@@ -517,10 +517,10 @@
 =33
 @ 955-987 "selected-package-payment-pending"→"other-package-undelivered"  [other-package-undelivered]
 =22
-~          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
+~          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 +          "992E02887A1F SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
 +          "24E759EBA723 SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
-+          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\""
++          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\""
 =10
 @ 456-490 "foreign-package"→"provider-is-not-efaturam"  [provider-is-not-efaturam]
 =7
@@ -531,7 +531,7 @@
 =13
 ~          "1D110265C2E9 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 +          "992E02887A1F SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro"
 =10
 @ 988-1023 "other-package-undelivered"→"unreadable-line"  [unreadable-line]
@@ -564,9 +564,9 @@
 ~              "Sku": "GOLD-119-0",
 =33
 ~          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 =2
-~          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+~          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =4
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 =1
@@ -701,7 +701,7 @@
 =1
 ~          "Text": "Pazaryerinde fatura bulundu veya işleniyor. Yeni mali fatura kesimi kapatıldı.",
 =17
-~          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+~          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "653AE648A506 SELECT DISTINCT m.\"PackageId\" FROM billing.marketplace_delivery_states AS m WHERE @p0 AND "
 =10
 @ 1820-1856 "holds"→"received"  [marketplace-received-an-invoice]
@@ -727,7 +727,7 @@
 =11
 ~          "992E02887A1F SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
 +          "24E759EBA723 SELECT p.\"Id\", p.\"ApiVersion\", p.\"ConnectedAt\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Enviro",
-+          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
++          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "653AE648A506 SELECT DISTINCT m.\"PackageId\" FROM billing.marketplace_delivery_states AS m WHERE @p0 AND ",
 +          "5B7207746FBB SELECT l.\"Id\", l.\"AddressSnapshotJson\", l.\"ContactSnapshotJson\", l.\"CreatedAt\", l.\"MaskedT",
 +          "2CC5DD278200 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
@@ -782,9 +782,9 @@
 ~        "TrackedAfter": 7,
 =9
 ~          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 =2
-~          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+~          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =4
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 =1
@@ -840,7 +840,7 @@
 +          "C5307DAD5EE4 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 +          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
-+          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
++          "A49644D91646 SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 +          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
 =10
@@ -854,15 +854,15 @@
 ~              "Sku": "GOLD-134-0",
 =33
 ~          "C4FFAD47AE63 SELECT o.\"Id\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 AND o.\"Id\" = ANY (@p",
-+          "BB9D334E5D78 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
++          "58D7D7EAA408 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"RawStatus\" ",
 =2
-~          "BEEDE4387A2C SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
+~          "F745E66BF7F1 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =4
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 =1
 +          "371B945037EE SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE @p0 AND o.\"TenantId\" = @p1 A",
 +          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
-+          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
++          "A49644D91646 SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 +          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 +          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
 =24
@@ -905,7 +905,7 @@
 ~              "LineTotal": 60.0000
 =42
 +          "7F5BB0C80DB0 SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE @p0 AND p.\"Tenant",
-+          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
++          "EF138E5D2FDA SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
 =24
 ~          "IdempotencyKey": "golden-draft-135",
 ~          "OrderId": "6f1e0000-0000-7000-8000-013500000006",
@@ -946,7 +946,7 @@
 =28
 ~          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
 +          "7F5BB0C80DB0 SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE @p0 AND p.\"Tenant",
-+          "50A020B13720 SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
++          "EF138E5D2FDA SELECT s.\"GrossAmount\", s.\"DiscountAmount\", s.\"NetAmount\" FROM sales.shipment_packages AS ",
 +          "6F2C73272765 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 +          "6FC805130166 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
 =10
@@ -971,7 +971,7 @@
 ~              "Sku": "GOLD-138-1",
 =45
 -          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
--          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
+-          "A49644D91646 SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
 =26
@@ -995,7 +995,7 @@
 @ 2678-2728 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
 =33
 -          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
--          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
+-          "A49644D91646 SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
 =14
@@ -1030,7 +1030,7 @@
 ~              "DiscountAmount": 25.0000,
 =41
 -          "5E9C8394BB5E SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
--          "DF5A50A4081D SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
+-          "A49644D91646 SELECT s.\"Id\", s.\"OrderId\", s.\"Status\" FROM sales.shipment_packages AS s WHERE @p0 AND s.\"",
 -          "1F9DD97056D9 SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "DC8DE75102AF SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal",
 =24

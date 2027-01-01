@@ -313,6 +313,8 @@ değerli taslak kalkar. Kaydet için gereken dosya yüklenemezse hiçbir şey ya
 hücreleri boşalır ve "Tutar yazın" diye işaretlenir (ürün dosyasından saklanan fiyatı olan hücre o fiyatla dolu açılır); hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
 kaydolur. Mağazaya bağlı ama fiyat kaydı olmayan varyant da tutar ister, kaydı o tutar açar; hiçbir varyantın satılmadığı mağazada
 en az bir tutar yazılmalıdır. Tutarların bir kısmı reddedilirse mağaza karışık kalır: yazılanlar özel fiyatta, ötekiler taslaktadır.
+Böyle karışık bir mağazada anahtara dokunulmadan yapılan Kaydet, özel fiyatta olan bedenin tutarını panel fiyatına çevirmez
+(`quick-price-edit.ts` › `editorChannelOfferPrices`).
 Ürün düzenlemedeki Toplu Düzenle'de de hücreler boş ve işaretli açılır, yalnız Liste Fiyatı yazmak yetmez. Anahtarı kapatmak
 tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
 
@@ -1284,6 +1286,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - Aynı kartın aynı mağazaya giden yayını, güncellemesi ya da arşiv işi sürerken **yeni güncelleme alınmaz** (yayındaki kural): "Ürün için
   devam eden bir yayın, güncelleme ya da onay kontrolü var" der, süren iş yarıda kesilmez ve sonucu okunur. Aynı içerikteki istek süren işi
   gösterir (`CatalogPublicationService.cs` › `HasRunningProductWriteAsync`).
+- Yeni güncelleme, gönderdiği bedenlerin önceki ret kaydını siler; sonucu yalnız kendi cevabı belirler
+  (`CatalogPublicationService.cs` › `EnqueueProductUpdateCoreAsync`).
 - Pencere alanları: Ürün Bilgileri (Ürün Adı, Açıklama, Görseller, Kategori Özellikleri, Garanti Süresi), Kargo ve Teslimat
   (Desi, Teslimat Süresi), Satış Bilgileri (Fiyat, Stok, KDV Oranı). **Kaydet** seçimi saklar, **Gönder** saklar ve gönderir.
   Gönder'e basmadan önce pencere kapalı **Dış Yazma Ana Anahtarı**'nı ya da PttAVM'nin kapalı **Manuel Dış Yazmalar**
