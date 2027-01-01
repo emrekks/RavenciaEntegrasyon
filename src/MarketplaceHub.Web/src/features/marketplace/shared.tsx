@@ -333,6 +333,16 @@ export function ReturnColumnPop({
     }
   </div>
 }
+/** One column filter as a field of the phone's Filtre sheet, where there is no table head to open it from. */
+export function sheetField(label: string, current: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void) {
+  const chosen = (options.find(option => option.value === current) ?? options[0])?.label
+  return <div className="rr-fld rr-sheet-only"><small>{label}</small>
+    <RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-label={`${label}: ${chosen}`} onClick={toggle}>
+      <span>{chosen}</span><RrIcon name="chev" /></button>}>
+      {close => <ReturnColumnPop label={label} options={options} value={current} onPick={value => { pick(value); close() }} />}
+    </RrAnchor>
+  </div>
+}
 // counts: rows per platform code (or option value) under the other filters (optional; null while they load, shown as a placeholder).
 export function platformOptionCount(counts: Record<string, number> | null | undefined, code: string) {
   if (!counts) return undefined

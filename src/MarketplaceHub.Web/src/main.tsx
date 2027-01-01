@@ -15,6 +15,7 @@ import { installScrollbarVisibility } from './shared/scrollbar-visibility'
 import { listenForPreloadErrors } from './shared/lazy-page'
 import { ApiRequestError } from './shared/api'
 import { installSheetSwipeClose } from './shared/sheet-swipe'
+import { installKeyboardRoom } from './shared/keyboard-room'
 import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snapshot'
 import { hasSessionHint } from './shared/boot'
 import { preloadRoute } from './app/route-components'
@@ -53,6 +54,7 @@ listenForPreloadErrors()
 
 installScrollbarVisibility()
 installSheetSwipeClose()
+installKeyboardRoom()
 
 // One quick repeat for server and network failures; a client error (4xx) would answer the same way again.
 const retryOnce = (failureCount: number, error: unknown) => failureCount < 1 && !(error instanceof ApiRequestError && error.status < 500)

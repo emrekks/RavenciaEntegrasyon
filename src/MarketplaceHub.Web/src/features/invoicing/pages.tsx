@@ -40,7 +40,7 @@ import { marketplacePlatformOptions } from '../marketplace/marketplace-platform-
 import { formatPackageLabel } from '../../shared/package-label'
 import { RrAnchor, RrColumnPop, RrFilterCard, RrIcon, RrPageSize } from '../../shared/ui/rr-components'
 import { waitForReferenceSyncJobs } from '../marketplace/reference-value-sync'
-import { ReturnPlatformPop } from '../marketplace/shared'
+import { ReturnPlatformPop, sheetField } from '../marketplace/shared'
 import './invoice-detail-ui.css'
 import './manual-invoice-document.css'
 import './invoices-responsive.css'
@@ -325,7 +325,6 @@ export function InvoicesPage() {
   const invoiceStatusPopOptions = [{ value: 'ALL', label: 'Tüm Fatura Durumları' }, ...invoiceStatusOptions.map(([value, label]) => ({ value, label }))]
   const invoiceActionPopOptions = [{ value: 'ALL', label: 'Tüm İşlem Durumları' }, { value: 'CREATABLE', label: 'Fatura Oluşturulabilir' }, { value: 'NOT_CREATABLE', label: 'Fatura Oluşturulamaz' }]
   // A choice of the phone sheet (Siparişler's sheet fields) and a table head's funnel: both apply at once.
-  const sheetField = (label: string, current: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void) => <div className="rr-fld rr-sheet-only"><small>{label}</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-label={`${label}: ${options.find(option => option.value === current)?.label ?? options[0]?.label}`} onClick={toggle}><span>{options.find(option => option.value === current)?.label ?? options[0]?.label}</span><RrIcon name="chev" /></button>}>{close => <RrColumnPop label={label} options={options} value={current} onPick={value => { pick(value); close() }} />}</RrAnchor></div>
   const headFilter = (label: string, ariaLabel: string, current: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void) => <span className="rr-layer invoice-column-pop"><RrAnchor trigger={(open, toggle) => <button type="button" className={`order-column-filter-trigger${current !== 'ALL' ? ' is-active' : ''}`} aria-label={ariaLabel} aria-expanded={open} onClick={toggle}><svg className="order-filter-funnel" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.2V18l-4 1v-6.8L4 5z" /></svg></button>}>{close => <RrColumnPop label={label} options={options} value={current} onPick={value => { pick(value); close() }} />}</RrAnchor></span>
   const totalPages = pageData?.totalPages ?? 1
   const currentPage = pageData?.pageNumber ?? pageNumber

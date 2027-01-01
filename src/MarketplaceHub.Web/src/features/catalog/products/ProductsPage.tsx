@@ -26,7 +26,7 @@ import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPa
 import { productImportConnection, singleProductLookupHint, singleProductLookupLabel } from '../product-import-platforms'
 import { MappingPreviewChoice } from './MappingPreviewChoice'
 import { mappingStart, mappingStartWords, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportPreviewsMapping, productImportWritesContent, updateExistingHint, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
-import { ProductPlatformFilterPop } from './ProductPlatformFilterPop'
+import { ProductPlatformField, ProductPlatformFilterPop } from './ProductPlatformFilterPop'
 import { QUICK_EDIT_SYNC_KEYS } from '../quick-price-edit'
 import { bulkStatusPlan, bulkStatusResultMessage, runInChunks } from '../bulk-status-run'
 import { requiredFieldsSkipNotice, type RequiredFieldsSkipped } from '../required-fields-skip'
@@ -749,6 +749,7 @@ export function ProductsPage() {
         <ProductSearchField value={search} onChange={setSearch} onSearch={text => setSearchFilter(text.trim())} />
         <div className="rr-fld"><small>Stok Durumu</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{productStockOptions.find(option => option.value === (stock || 'ALL'))?.label}</span><RrIcon name="chev" /></button>}>{columnPop('Stok Durumu', productStockOptions, stock, setStock)}</RrAnchor></div>
         <ProductTagFilterField value={tags} onChange={setTags} />
+        <ProductPlatformField className="rr-sheet-only" value={platform} platforms={platforms} onPick={setPlatform} />
         <div className="rr-fld"><small>Sıralama</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{sortOptions.find(option => option[0] === sortValue)?.[1]}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop" role="listbox">{sortOptions.map(([value, label]) => { const on = value === sortValue; return <button key={value} type="button" className={`rr-opt${on ? ' rr-on' : ''}`} role="radio" aria-checked={on} onClick={() => { setSortValue(value); close() }}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{label}</span></button> })}</div>}</RrAnchor></div>
         <div className="rr-fbtns"><button type="button" className="rr-btn rr-clear" disabled={!(search || status || platform || stock || tags)} onClick={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => setSearchFilter(search.trim())}>Filtrele</button></div>
       </div></RrFilterCard>

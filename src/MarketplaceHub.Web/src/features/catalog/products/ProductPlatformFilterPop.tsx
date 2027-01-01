@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { RrLogo } from '../../../shared/ui/rr-components'
+import { RrAnchor, RrIcon, RrLogo } from '../../../shared/ui/rr-components'
 import { allPlatformsFilterGroup, productPlatformFilterGroups } from '../product-platform-filter'
 import './product-platform-filter-pop.css'
 
@@ -95,5 +95,23 @@ export function ProductPlatformFilterPop({ value, platforms, onPick, close }: { 
         })}
       </div>
     </>}
+  </div>
+}
+
+// What the Platform field says: "Trendyol: Aktif", "Tüm Platformlar: Hatalı", a store name, or Tümü.
+function platformLabel(value: string) {
+  if (!value) return 'Tümü'
+  const group = [allPlatformsFilterGroup, ...productPlatformFilterGroups].find(item => item.options.some(option => option.value === value))
+  const option = group?.options.find(item => item.value === value)
+  return group && option ? `${group.label}: ${option.label}` : value
+}
+
+// The same menu as a field: the phone's Filtre sheet (no table head there) and the Toplu İşlemler panel.
+export function ProductPlatformField({ value, platforms, onPick, className = '' }: { value: string; platforms: string[]; onPick: (value: string) => void; className?: string }) {
+  return <div className={`rr-fld ${className}`}><small>Platform</small>
+    <RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+      <span>{platformLabel(value)}</span><RrIcon name="chev" /></button>}>
+      {close => <ProductPlatformFilterPop value={value} platforms={platforms} onPick={onPick} close={close} />}
+    </RrAnchor>
   </div>
 }
