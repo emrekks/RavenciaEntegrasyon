@@ -14,15 +14,23 @@ internal static class ShopifyMatchedCard
 
     internal const string DeletedMessage = "Shopify'da bu kartın ürünü yok (Shopify'dan silinmiş); paneldeki Shopify bağları kaldırıldı. Ürünü Platformlarda Yayınla ile yeniden gönderebilirsiniz.";
 
-    // A send of this card succeeded and its product was not found missing since: a missing handle means it was deleted, whatever a later
-    // send that failed left on the card's rows. A colour that only went with a sibling's send counts as matched: kept links that lead
-    // nowhere are found by the night's check, dropped ones typed by hand are lost.
-    internal static Task<bool> OpenedHereBeforeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
+    // A send of this card succeeded and no later one was answered "not found" (ResetMissingPublication marks that job): a missing handle
+    // means the product was deleted, whatever a send that failed left on the card's rows. A variant id typed since says the card is sold as
+    // another product now. A colour that only went with a sibling's send counts as matched: kept links that lead nowhere are found by the
+    // night's check, dropped ones typed by hand are lost.
+    internal static async Task<bool> OpenedHereBeforeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
     {
+        if (await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                   join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
+                   where link.TenantId == tenantId && link.ConnectionId == connectionId && variant.ProductId == productId && link.HealthStatus == MarketplaceVariantLinkHealth.Unverified
+                   select link.Id).AnyAsync(cancellationToken)) return false;
         var card = $"product-create:{connectionId:N}:{productId:N}:";
-        return db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductCreate
-            && (x.Status == JobStatus.Succeeded || x.LastErrorCode == ShopifyHttpClient.MediaIncompleteCode) && x.JobDedupKey.StartsWith(card)
-            && !x.JobDedupKey.Contains(PublicationJobSupersession.NotFoundKeyMark), cancellationToken);
+        var sends = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(card))
+            .Select(x => new { x.CreatedAt, Missing = x.JobDedupKey.Contains(PublicationJobSupersession.NotFoundKeyMark), Taken = x.Status == JobStatus.Succeeded || x.LastErrorCode == ShopifyHttpClient.MediaIncompleteCode })
+            .ToListAsync(cancellationToken);
+        var missing = sends.Where(x => x.Missing).Select(x => (DateTimeOffset?)x.CreatedAt).Max();
+        return sends.Any(x => x.Taken && !x.Missing && (missing is null || x.CreatedAt > missing));
     }
 
     // The rows the refused send wrote go again: with them the card counts as sent by the panel and not on sale, and the price and stock

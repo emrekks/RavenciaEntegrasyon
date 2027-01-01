@@ -556,6 +556,41 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.Equal(openedByPanel, await db.ChannelListingVariants.AnyAsync(x => x.ProfileId == profile.Id));
     }
 
+    // The panel's product was deleted in Shopify and the card reset; then the owner typed the variant ids of another Shopify product. The
+    // next Güncelle finds no product of the panel's again: the typed ids stay, also once the night's check confirmed them.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unverified)]
+    [InlineData(null)]
+    public async Task AShopifyUpdateAfterAReset_KeepsTheIdsTypedSince(string? health)
+    {
+        var (run, card, _) = await LiveOnShopifyAsync();
+        var port = new GoldenMarketplace();
+        port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, ShopifyHttpClient.UpdateTargetMissingCode, "yok", 422, null, null));
+        async Task<string> PressAsync(string key)
+        {
+            var update = await UpdateAsync(run, card, key);
+            Assert.True(update.Succeeded, update.Error?.Message);
+            var result = await run.RunAsync(update.Value!.JobId, port);
+            await run.StoreAsync(update.Value.JobId, result);
+            return result.ErrorSummary!;
+        }
+
+        Assert.Contains("bağları kaldırıldı", await PressAsync("deleted"), StringComparison.Ordinal);
+        int typed;
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ProductVariants.Where(x => x.ProductId == card).Select(x => x.Id).ToListAsync();
+            typed = variantIds.Count;
+            foreach (var (variantId, index) in variantIds.Select((id, index) => (id, index)))
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, VariantId = variantId, ExternalId = $"4410000000{index}", HealthStatus = health, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Contains("Eşleşme korundu", await PressAsync("typed"), StringComparison.Ordinal);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(typed, await check.MarketplaceVariantLinks.CountAsync(x => x.ConnectionId == run.Connection.Id));
+    }
+
     // L05-2 on Shopify: Güncelle always goes; the adapter compares the content with what Shopify holds.
     [PostgreSqlFact]
     public async Task L052_AShopifyUpdateIsNeverAnsweredWithAnEarlierSend()
