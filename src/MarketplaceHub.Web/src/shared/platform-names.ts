@@ -46,6 +46,10 @@ export const reportsNoPayoutAmount = (code: string): boolean => withoutPayoutAmo
 const regionalPayouts: ReadonlySet<string> = new Set(['TRENDYOL'])
 export const paysByRegion = (code: string): boolean => regionalPayouts.has(code)
 
+/** Shopify's row picks the package it shows from the order's fulfillments (orderDisplayShipment); the others show the first in display order. */
+const withoutWaitingPackageFirst: ReadonlySet<string> = new Set(['SHOPIFY'])
+export const showsWaitingPackageFirst = (code: string): boolean => !withoutWaitingPackageFirst.has(code)
+
 /** The marketplace whose rates Fiyat Hesapla prices with (its profit has the items of Komisyon Tarifeleri). */
 export const priceCalculatorPlatform: MarketplaceCode = 'TRENDYOL'
 

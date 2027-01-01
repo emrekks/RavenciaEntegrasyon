@@ -4,7 +4,10 @@ import { hubApi } from '../../../shared/api'
 import { channelTakesListPrice, typedOfferPriceChoice } from '../quick-price-edit'
 import { openedOwnPrices } from '../own-price-amount'
 import { editorVatRateIssue } from '../product-editor-state'
-import { emptyChannelPricingDraft, productWithSavedOffers, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type SavedOfferPlace, type StagedOfferPrices } from './marketplace-channel-pricing'
+import {
+  emptyChannelPricingDraft, productWithSavedOffers, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel,
+  type ChannelPricingDraft, type SavedChannelOffer, type SavedOfferPlace, type StagedOfferPrices
+} from './marketplace-channel-pricing'
 import { VariantPlatformStatus } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'

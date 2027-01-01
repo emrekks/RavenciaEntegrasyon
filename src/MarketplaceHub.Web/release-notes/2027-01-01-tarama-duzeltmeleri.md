@@ -5,6 +5,8 @@ Başlık: Çok Paketli Siparişler, Özel Fiyat ve Güncelleme Sonucu Düzeldi
 Genel taramada bulunan hatalardan önemli olanlar düzeldi.
 
 Ayrıntı:
+Her düzeltmenin testi var; fiyat, stok ve fatura anahtarlarına ve Web Color'ın renkten otomatik eşlenmesine dokunulmadı.
+
 - Çok paketli siparişte satırdaki etiket ve takip numarası, gönderilmeyi bekleyen paketin.
 - Toplu etiket yazdırma değişim gönderilerini atlar; eskiden ilk paketin etiketini basıyordu.
 - Kargolanan Shopify siparişi Yeni sekmesinden çıkar ve faturası kesilebilir.
