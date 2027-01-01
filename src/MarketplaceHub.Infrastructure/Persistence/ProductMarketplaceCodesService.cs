@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -135,6 +136,9 @@ internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvid
             db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return CatalogResults.Conflict<ProductMarketplaceCodesView>("MARKETPLACE_CODES_CHANGED", "Kodlar bu sırada başka bir işlemde (örneğin ürün çekimi) değişti; pencereyi yenileyip yeniden kaydedin.");
         }
+        // A typed code ties its listing, so the listing leaves "Eşleşmeyen Ürün" now; what a failure here leaves, the daily pass closes.
+        try { if (added.Count > 0) await UnmatchedListings.CloseTiedAsync(db, tenantId, timeProvider.GetUtcNow(), cancellationToken); }
+        catch (DbException) { }
         return await GetProductMarketplaceCodesAsync(tenantId, id, cancellationToken);
     }
 

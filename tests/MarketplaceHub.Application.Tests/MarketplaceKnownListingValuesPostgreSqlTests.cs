@@ -243,6 +243,8 @@ public sealed class MarketplaceKnownListingValuesPostgreSqlTests(PostgreSqlTenan
         await WriteBothStoresAsync(db, seed);
         // Gri is Hepsiburada's alone: Bağlantıyı Sil purges it, its variants and with them its Trendyol rows (cascade).
         var grey = seed.Data.Cards[2].Id;
+        // A variant link on another store keeps the card (1 Jan 2027), so Gri has none elsewhere.
+        await db.MarketplaceVariantLinks.Where(x => x.ConnectionId != seed.Hepsiburada.Id && db.ProductVariants.Any(variant => variant.Id == x.VariantId && variant.ProductId == grey)).ExecuteDeleteAsync();
         db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = seed.Data.Tenant.Id, ConnectionId = seed.Hepsiburada.Id, ProductId = grey, ExternalId = "hb-grey", Version = 1 });
         await db.SaveChangesAsync();
         var hepsiburada = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seed.Hepsiburada.Id);

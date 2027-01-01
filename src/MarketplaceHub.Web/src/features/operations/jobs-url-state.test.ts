@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, jobsLogView, standingRefusals, withJobsLogView, withoutStandingRefusals } from './jobs-url-state'
+import { jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, jobsLogView, standingRefusals, withJobsLogView, withoutStandingRefusals, problemsStart } from './jobs-url-state'
 
 describe('İşlem Takibi address state (W16)', () => {
   it('reads the defaults from an empty address', () => {
@@ -81,5 +81,12 @@ it('keeps the refusals of a problem line only while its send log is open', () =>
   expect(standingRefusals(new URLSearchParams('ret=STOCK_REJECTED'))).toBeNull()
   expect(withoutStandingRefusals(opened).toString()).toBe('sekme=loglar&kayit=gonderimler')
   expect(withJobsLogView(opened, 'activity').toString()).toBe('sekme=loglar')
+  expect(withJobsMainTab(opened, 'jobs').toString()).toBe('')
+})
+
+it('opens Sorunlar on the unmatched listings of the store the bell names, until another tab is chosen', () => {
+  const opened = new URLSearchParams('sekme=sorunlar&tur=eslesmeyen&pazaryeri=N11')
+  expect([jobsMainTab(opened), problemsStart(opened)]).toEqual(['problems', { kind: 'UNMATCHED_LISTING', platform: 'N11' }])
+  expect(problemsStart(new URLSearchParams('tur=baska&pazaryeri=N11'))).toBeUndefined()
   expect(withJobsMainTab(opened, 'jobs').toString()).toBe('')
 })

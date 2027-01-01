@@ -98,6 +98,38 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
     private static RemoteCatalogProduct Listing(string id, params string[] variants) => new(id, id, "Ürün", "", null, null, null, null, [],
         [.. variants.Select(code => new RemoteCatalogVariant(code, code, null, null, new Dictionary<string, string>(), false, 1m, null, 10m, 1m, "TRY", "{}"))], "{}");
 
+    // A listing with the colours of one panel model (its model link says so) is the normal shape; one of several models, and another store's, stay.
+    [PostgreSqlFact]
+    public async Task TheSeveralCardsWarningOfOneModelsListingCloses()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = new World(db);
+        db.Tenants.Add(world.Tenant);
+        var category = Category(world.Tenant.Id, "KAT");
+        db.Categories.Add(category);
+        var (n11, pazarama) = (world.Connection(PlatformCodes.N11), world.Connection(PlatformCodes.Pazarama));
+        var (card, _) = world.Card(category);
+        await db.SaveChangesAsync();
+        var model = new ProductModel { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, ModelCode = "M-1", ModelCodeKey = "M-1", Title = "Model", Description = "x", Version = 1 };
+        db.Add(model);
+        foreach (var (connection, listing) in new[] { (n11, "main:M-1"), (pazarama, "group:42") })
+            db.MarketplaceModelLinks.Add(new MarketplaceModelLink { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, ConnectionId = connection.Id, ModelId = model.Id, ExternalId = listing, CreatedAt = DateTimeOffset.UtcNow });
+        const string cards = "Pazar yeri ürününün varyantları panelde 8 ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi.";
+        string[] closes = [world.Issue($"product-mapping-unmatched:{n11.Id}:main:M-1", Unmatched, cards), world.Issue($"product-mapping-unmatched:{pazarama.Id}:group:42", Unmatched, cards)];
+        string[] stays = [world.Issue($"product-mapping-unmatched:{n11.Id}:main:M-2", Unmatched, cards), world.Issue($"product-mapping-unmatched:{pazarama.Id}:main:M-1", Unmatched, cards),
+            world.Issue($"product-mapping-unmatched:{pazarama.Id}:V-1", Unmatched, VariantText)];
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await OrphanedOperationalIssues.ResolveAsync(db, world.Tenant.Id, DateTimeOffset.UtcNow, 100, 10, OrphanedOperationalIssues.ImportActor, CancellationToken.None, onlyCode: Unmatched);
+
+        var statuses = await StatusesAsync(db, world.Tenant.Id);
+        Assert.All(closes, key => Assert.True(statuses[key] == IssueStatus.Resolved, key));
+        Assert.All(stays, key => Assert.True(statuses[key] == IssueStatus.Open, key));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task AListingAWholeCatalogReadNoLongerGivesClosesItsWarning()
     {

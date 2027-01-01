@@ -42,11 +42,15 @@ internal sealed partial class CatalogImportService
         var localVariants = await MappingCandidateVariantsAsync(tenantId, preferBarcode, crossMatchCodes, modelCodes, barcodes, skus, rawSkus, cancellationToken);
         if (localVariants.Count == 0 && link is null)
         {
+            // A listing tied by hand carries a code the panel does not know: it is matched, whatever its code says.
+            var tied = await TiedListingsAsync(tenantId, connectionId, remoteVariants, cancellationToken);
             if (reportUnmatched)
-                foreach (var remote in remoteVariants)
+                foreach (var remote in remoteVariants.Where(variant => !tied.Contains(Short(variant.ExternalVariantId, 256))))
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{Short(remote.ExternalVariantId, 256)}", "PRODUCT_MAPPING_UNMATCHED",
                         Short($"Pazar yeri varyantı eşleşmedi: stok kodu {remote.Sku}, barkod {remote.Barcode ?? "yok"}, model kodu {remote.ModelCode ?? "yok"} ({snapshot.Title}). Panelde aynı stok kodu, barkod veya model kodu yok.", 1000), cancellationToken);
-            return NoCounterpart();
+            run.AlreadyMappedCount += tied.Count;
+            run.NoCounterpartCount += remoteVariants.Count - tied.Count;
+            return false;
         }
 
         var localVariantIds = localVariants.Select(variant => variant.Id).ToArray();
@@ -75,7 +79,8 @@ internal sealed partial class CatalogImportService
         if (productId is { } chosenProductId && !await db.Products.AsNoTracking().AnyAsync(product => product.TenantId == tenantId && product.Id == chosenProductId, cancellationToken)) return NoCounterpart();
 
         var linkedBefore = run.Match?.Linked.Count;
-        var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds, reportUnmatched, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
+        var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds,
+            reportUnmatched, reportMoved: reportUnmatched && crossMatchCodes, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
 
         if (matchedVariantCount == 0 || linkedBefore == run.Match?.Linked.Count && run.Match is not null) return false;
         if (!linkProduct || productId is null) return true;
@@ -105,7 +110,7 @@ internal sealed partial class CatalogImportService
     internal Task<bool> MapSnapshotAsync(Guid tenantId, Guid connectionId, string platform, RemoteCatalogProduct snapshot, bool isShopify, bool isPttAvm, ConnectionInventoryPolicy? inventoryPolicy, CancellationToken cancellationToken)
     {
         var flatCatalog = PlatformProfile.TryOf(platform)?.FlatCatalog == true;
-        return MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: flatCatalog, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy,
+        return MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: true, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy,
             seedSource: flatCatalog ? platform : PlatformCodes.N11, pttAvm: isPttAvm);
     }
 
@@ -250,10 +255,23 @@ internal sealed partial class CatalogImportService
         return (MappingFlow.Continue, productId, linkProduct);
     }
 
+    private static bool Ties(MarketplaceVariantLink link, string listing) =>
+        link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked && string.Equals(link.ExternalId, listing, StringComparison.OrdinalIgnoreCase);
+
+    // The listing's variants that are tied to a panel variant now, by the marketplace's ids.
+    private async Task<HashSet<string>> TiedListingsAsync(Guid tenantId, Guid connectionId, List<RemoteCatalogVariant> remoteVariants, CancellationToken cancellationToken)
+    {
+        var ids = remoteVariants.Select(variant => Short(variant.ExternalVariantId, 256)).ToArray();
+        return (await db.MarketplaceVariantLinks.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.ExternalId) && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
+                .Select(x => x.ExternalId).ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     // Links each resolved remote variant to its panel variant unless it is undecided, taken or linked otherwise (each such
     // case counted and, where asked, reported); returns how many variants are linked now or were already.
     private async Task<int> LinkResolvedVariantsAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, List<ResolvedRemoteVariant> resolved, List<MarketplaceVariantLink> existingVariantLinks,
-        HashSet<Guid> claimedVariantIds, bool reportUnmatched, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, string seedSource, DateTimeOffset now, CancellationToken cancellationToken)
+        HashSet<Guid> claimedVariantIds, bool reportUnmatched, bool reportMoved, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, string seedSource, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var matchedVariantCount = 0;
         foreach (var item in resolved)
@@ -265,6 +283,14 @@ internal sealed partial class CatalogImportService
             if (run.Match is { } match && !MayLink(match, item, claimedVariantIds, existingVariantLinks)) continue;
             if (candidate is null || claimedVariantIds.Contains(candidate.Id))
             {
+                // Tied to a panel variant already, by hand or by an earlier code: matched, though its code names none or another one. So is the
+                // variant the panel published itself and whose marketplace id it has not read yet (a "listing:" placeholder).
+                if (existingVariantLinks.Any(existing => Ties(existing, externalVariantId)
+                    || existing.VariantId == candidate?.Id && MarketplaceVariantLinkHealth.IsListingPlaceholder(existing.ExternalId)))
+                {
+                    run.AlreadyMappedCount++;
+                    continue;
+                }
                 if (candidate is not null || matches.Count > 1 || item.ModelCodeUndecided) run.MappingConflictCount++;
                 else run.NoCounterpartCount++;
                 if (reportUnmatched || item.ModelCodeUndecided)
@@ -279,7 +305,7 @@ internal sealed partial class CatalogImportService
             {
                 if (externalLink.VariantId == candidate.Id) { matchedVariantCount++; run.AlreadyMappedCount++; if (seedOffers) await SeedChannelOfferAsync(tenantId, connectionId, candidate.Id, remote, inventoryPolicy, now, cancellationToken, seedSource); }
                 else run.MappingConflictCount++;
-                if (externalLink.VariantId != candidate.Id && reportUnmatched)
+                if (externalLink.VariantId != candidate.Id && reportMoved)
                     await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalVariantId}", "PRODUCT_MAPPING_UNMATCHED",
                         Short($"Pazar yeri varyantı {remote.Sku} daha önce başka bir panel varyantına bağlanmış; şimdiki eşleşme {candidate.Sku}. Bağlantı değiştirilmedi ({snapshot.Title}).", 1000), cancellationToken);
                 claimedVariantIds.Add(externalLink.VariantId);
