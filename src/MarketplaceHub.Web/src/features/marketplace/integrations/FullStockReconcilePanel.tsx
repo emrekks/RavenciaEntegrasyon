@@ -30,11 +30,15 @@ const NightlyBlock = lazy(() => nightlyBlocks().then(module => ({ default: modul
 const GateNote = lazy(() => nightlyBlocks().then(module => ({ default: module.GateNote })))
 const GateWarning = lazy(() => nightlyBlocks().then(module => ({ default: module.GateWarning })))
 
+// beforeOn: the support view asks before the control starts sending in a firm's store (support-send-asks.ts).
+type PanelProps = { connectionId: string; onOpenWrites?: () => void; onClose: () => void; beforeOn?: () => Promise<boolean> }
+
 /** The "Stok ve Fiyat Kontrolü" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
-export function FullStockReconcilePanel({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
+export function FullStockReconcilePanel(props: PanelProps) {
+  const { onClose } = props
   const lacksRole = useLacksElevatedRole()
   if (lacksRole) return <FullStockWindow onClose={onClose}><p className="fsr-muted">Stok ve fiyat kontrolü yalnız hesap sahibi ve yöneticiler içindir.</p></FullStockWindow>
-  return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} onClose={onClose} />
+  return <FullStockReconcileBody {...props} />
 }
 
 type FullStockWindowProps = { onClose: () => void; platformCode?: string; frequency?: string; mode?: string; cycleMode?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }
@@ -43,7 +47,7 @@ function FullStockWindow({ onClose, platformCode, frequency, mode, cycleMode, fo
   return <RrModal title={title} hint={platformCode ? fullStockHint(platformCode, mode, cycleMode) : undefined} label={`${title} ayarları`} size="lg" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
 }
 
-function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
+function FullStockReconcileBody({ connectionId, onOpenWrites, onClose, beforeOn }: PanelProps) {
   const client = useQueryClient()
   // Outside the installation's own workspace how often the control runs and its way are given (FullStockReconcilePolicy.GivenPace): only its switch, day and hour are set here.
   const isHost = useIsHostWorkspace()
@@ -93,17 +97,20 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek || mode !== storedMode || subDaily(frequency) && cycleMode !== (schedule.cycleMode ?? defaultCycleMode)
   // A3: going to DIFF before the shadow nights meet the gate asks once more (never blocks; the owner decides).
   const gate = item.gate
-  const submit = () => { if (mode === 'DIFF' && storedMode !== 'DIFF' && gate && !gate.ready) setGateWarning(true); else save.mutate() }
+  const submit = async () => {
+    if (beforeOn && schedule.frequency === 'OFF' && frequency !== 'OFF' && !await beforeOn()) return
+    if (mode === 'DIFF' && storedMode !== 'DIFF' && gate && !gate.ready) setGateWarning(true); else save.mutate()
+  }
   const enabled = frequency !== 'OFF'
   const showSplit = split || methodsDiffer(frequency, mode, cycleMode)
   const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
   const lastRun = item.lastCompletedAt ? `, son çalışma ${formatIstanbul(item.lastCompletedAt, { dateStyle: 'short', timeStyle: 'short' })}` : ''
   const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>, title?: string) => <label htmlFor={`${formId}-${key}`} title={title}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
-  const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button data-write type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
+  const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button data-write="setting" type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} mode={mode}
     cycleMode={subDaily(frequency) ? cycleMode : undefined} foot={foot} locked={save.isPending}>
-    <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
-      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input data-write type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? reopened!.frequency : 'OFF')} /></label>
+    <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input data-write="setting" type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? reopened!.frequency : 'OFF')} /></label>
       {item.platformCode === 'PTTAVM' && <p className="fsr-note" role="note"><RrIcon name="info" />{pttScheduleSentence}</p>}
       {(isHost || frequency !== 'OFF') && <div className="sync-policy-modal-fields">
         {isHost && field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}

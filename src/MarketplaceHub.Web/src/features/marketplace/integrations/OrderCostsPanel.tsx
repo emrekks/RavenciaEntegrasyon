@@ -76,7 +76,7 @@ function OrderCostsForm({ connectionId, costs, onFeedback }: { connectionId: str
         ? `Örnek: ${formatMoney(EXAMPLE)} tutarında kartlı siparişten ${formatMoney(cargo)} kargo ve ${formatMoney(fee)} kesinti düşülür. Havale ve kapıda ödemede yalnız kargo düşülür.`
         : ratesTakeAll ? 'Kart ve Shopify kesintisinin toplamı %100’den küçük olmalı.' : 'Dört alanı da doldurun; ödemediğiniz kalem için 0 yazın. Boş kaldıkça Shopify siparişlerinin kârı hesaplanmaz.'}</p>
       <div className="cs-form-foot">
-        <button data-write disabled={!complete || lacksRole || save.isPending} title={lacksRole ? 'Yalnız sahip ve yönetici değiştirebilir.' : undefined}>{save.isPending ? 'Kaydediliyor…' : 'Masrafları Kaydet'}</button></div>
+        <button data-write="setting" disabled={!complete || lacksRole || save.isPending} title={lacksRole ? 'Yalnız sahip ve yönetici değiştirebilir.' : undefined}>{save.isPending ? 'Kaydediliyor…' : 'Masrafları Kaydet'}</button></div>
     </form>
   </section>
 }

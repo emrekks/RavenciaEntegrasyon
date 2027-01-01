@@ -18,11 +18,17 @@ function stateLabel({ item, flow }: FullStockFlowState): string {
   return flow.label
 }
 
-export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }: { state: FullStockFlowState; open: boolean; onToggle: () => void; onFeedback: (kind: 'success' | 'error', message: string) => void; children?: ReactNode }) {
+// beforeOn: the support view asks before the control starts sending in a firm's store (support-send-asks.ts).
+type FullStockFlowRowProps = { state: FullStockFlowState; open: boolean; onToggle: () => void; onFeedback: (kind: 'success' | 'error', message: string) => void; beforeOn?: () => Promise<boolean>; children?: ReactNode }
+
+export function FullStockFlowRow({ state, open, onToggle, onFeedback, beforeOn, children }: FullStockFlowRowProps) {
   const { item, flow } = state
-  const toggle = (enabled: boolean) => void state.setEnabled(enabled)
-    .then(() => onFeedback('success', `${fullStockTitleFor(item.schedule.frequency)} ${enabled ? 'açıldı' : 'kapatıldı'}.`))
-    .catch((reason: unknown) => onFeedback('error', reason instanceof Error ? reason.message : 'Zamanlama kaydedilemedi.'))
+  const toggle = async (enabled: boolean) => {
+    if (enabled && beforeOn && !await beforeOn()) return
+    await state.setEnabled(enabled)
+      .then(() => onFeedback('success', `${fullStockTitleFor(item.schedule.frequency)} ${enabled ? 'açıldı' : 'kapatıldı'}.`))
+      .catch((reason: unknown) => onFeedback('error', reason instanceof Error ? reason.message : 'Zamanlama kaydedilemedi.'))
+  }
   // The last round in a few words (time · read · different · sent, or why it stopped), once there is one.
   const lastRound = item.run ?? item.lastNightly ? lastCycleLine(item) : ''
   return <>
@@ -58,7 +64,7 @@ export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }
           state.saving || !item.automaticWritesOpen
         }
           onChange={
-          event => toggle(event.target.checked)
+          event => void toggle(event.target.checked)
         }
           aria-label={
           `${fullStockTitleFor(item.schedule.frequency)} akışını ${flow.enabled ? 'kapat' : 'aç'}`

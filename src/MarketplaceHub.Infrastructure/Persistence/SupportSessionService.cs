@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// "Paneline Gir": the platform administrator opens a firm's panel and looks at it (SupportView: nothing is changed there). It is a session of
+// "Paneline Gir": the platform administrator opens a firm's panel, looks at it and may change its settings (SupportSettings), no more. It is a session of
 // its own (UserSession.SupportOfSessionId): his account, the firm's workspace, an hour at most. It makes him no member of the firm, asks for no
 // password of its owner, and is recorded in the firm's history, which only the Admin Paneli shows; the firm is told nothing. The browser's one cookie carries it in place of his own
 // session, which waits (ScreenAccount keeps his other tabs out of the firm's panel) and is given back at the end.
@@ -16,7 +16,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
     public static readonly TimeSpan Length = TimeSpan.FromHours(1);
     // How far back an entry looks for an earlier look whose end nobody recorded.
     private static readonly TimeSpan RecordedWithin = TimeSpan.FromDays(30);
-    public const string EnteredText = "Yalnız bakmak için girildi.";
+    public const string EnteredText = "Destek için girildi.";
 
     public static bool IsOn(IConfiguration configuration) => configuration.GetValue(EnabledKey, false);
 
@@ -140,7 +140,9 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         var over = new[] { look.RevokedAt ?? now, look.ExpiresAt, look.AbsoluteExpiresAt, now }.Min();
         if (over <= look.IssuedAt) over = look.IssuedAt.AddMilliseconds(1);
         var minutes = Math.Max(1, (int)Math.Round((over - look.IssuedAt).TotalMinutes));
-        TenantLifecycleService.Audit(db, firm, look.UserId, TenantLifecycleService.SupportLeftAction, $"Yalnız baktı, {minutes} dakika kaldı.", id, over);
+        var changed = await db.AuditLogs.CountAsync(row => row.TenantId == firm && row.Action == TenantLifecycleService.SupportSettingChangedAction && row.ActorUserId == look.UserId
+            && row.CreatedAt >= look.IssuedAt && row.CreatedAt <= over, cancellationToken);
+        TenantLifecycleService.Audit(db, firm, look.UserId, TenantLifecycleService.SupportLeftAction, $"{(changed == 0 ? "Yalnız baktı" : $"{changed} ayar değişikliği yaptı")}, {minutes} dakika kaldı.", id, over);
     }
 
     // Whether the session it was opened from is still good and its firm still open, asked with every request of a support session.

@@ -4,20 +4,29 @@ using Microsoft.Extensions.Http;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The platform administrator looking at a firm's panel (SupportSessionService) changes nothing there. SupportSessionMiddleware lets only reads
-// through; this is the second barrier, for a read that writes on its side or an endpoint somebody marks wrongly: every connection such a
-// request opens, in whichever scope, is read only at the server (25006), whether the write goes through SaveChanges, ExecuteUpdate or SQL.
-// And no request leaves the server with the firm's keys: a read that would ask a marketplace or E-Faturam is stopped (NoOutgoingRequests).
+// The platform administrator looking at a firm's panel (SupportSessionService) changes nothing there but the settings SupportSettings names.
+// SupportSessionMiddleware lets only reads and those through; this is the second barrier, for a read that writes on its side or an endpoint
+// somebody marks wrongly: every connection a read opens, in whichever scope, is read only at the server (25006), whether the write goes
+// through SaveChanges, ExecuteUpdate or SQL. And no request leaves the server with the firm's keys: a read that would ask a marketplace or
+// E-Faturam is stopped (NoOutgoingRequests), and so is a setting whose saving asks nobody (WithoutRequests).
 public static class SupportView
 {
     private static readonly AsyncLocal<bool> Open = new();
+    private static readonly AsyncLocal<bool> Alone = new();
 
-    /// <summary>Whether this flow answers a request of a support session.</summary>
+    /// <summary>Whether this flow answers a read of a support session.</summary>
     public static bool IsOpen => Open.Value;
 
     public static IDisposable Begin()
     {
-        Open.Value = true;
+        (Open.Value, Alone.Value) = (true, true);
+        return new End();
+    }
+
+    /// <summary>A setting is saved and nobody outside is asked anything with it: a request going out is stopped as in a look.</summary>
+    public static IDisposable WithoutRequests()
+    {
+        Alone.Value = true;
         return new End();
     }
 
@@ -31,7 +40,7 @@ public static class SupportView
 
     private sealed class End : IDisposable
     {
-        public void Dispose() => Open.Value = false;
+        public void Dispose() => (Open.Value, Alone.Value) = (false, false);
     }
 
     /// <summary>A request that would have left the server while a firm's panel is only looked at.</summary>
@@ -49,7 +58,7 @@ public static class SupportView
         private sealed class Stop(string client) : DelegatingHandler
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-                IsOpen ? throw new OutgoingRequestException(client) : base.SendAsync(request, cancellationToken);
+                Alone.Value ? throw new OutgoingRequestException(client) : base.SendAsync(request, cancellationToken);
         }
     }
 

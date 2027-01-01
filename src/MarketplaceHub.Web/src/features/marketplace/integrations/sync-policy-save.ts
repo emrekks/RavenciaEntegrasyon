@@ -3,6 +3,7 @@ import { notificationError } from '../../../shared/notifications'
 import { titleTr } from '../../../shared/ui/rr-components'
 import type { FullStockFlowState } from './full-stock-flow'
 import { fullStockTitleFor } from './full-stock-reconcile'
+import { sendsByItself } from './support-send-asks'
 import type { SyncPolicy } from './SyncPolicyEditorModal'
 
 type Changes = { enabled: boolean; intervalSeconds?: number; overlapSeconds?: number; idleBackoffEnabled?: boolean; idleIntervalSeconds?: number }
@@ -16,7 +17,8 @@ export function putSyncPolicy(connectionId: string, policy: SyncPolicy, { enable
 }
 
 type Row = { policy: SyncPolicy; label: string; externalWriteBlocked: boolean }
-type Flow = { label: string; save: () => Promise<unknown> }
+/** sends: once on it sends prices or stock by itself (support-send-asks.ts). */
+type Flow = { label: string; sends?: boolean; save: () => Promise<unknown> }
 
 /**
  * Tümünü Aç / Kapat of a flow group: only the flows that change. A flow that cannot open while external writes are off is
@@ -27,8 +29,8 @@ export function flowGroupSwitch(connectionId: string, rows: Row[], full: FullSto
   const control = full?.item.automaticWritesOpen ? full : null
   const allOn = switchable.every(row => row.policy.enabled) && (!control || control.flow.enabled)
   const flows: Flow[] = (allOn ? rows : switchable).filter(row => row.policy.enabled === allOn)
-    .map(row => ({ label: row.label, save: () => putSyncPolicy(connectionId, row.policy, { enabled: !allOn }) }))
-  if (control && control.flow.enabled === allOn) flows.push({ label: fullStockTitleFor(), save: () => control.setEnabled(!allOn) })
+    .map(row => ({ label: row.label, sends: sendsByItself(row.policy.resourceType), save: () => putSyncPolicy(connectionId, row.policy, { enabled: !allOn }) }))
+  if (control && control.flow.enabled === allOn) flows.push({ label: fullStockTitleFor(), sends: true, save: () => control.setEnabled(!allOn) })
   return { allOn, flows }
 }
 

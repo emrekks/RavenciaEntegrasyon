@@ -15,6 +15,7 @@ import {
   type FullStockGate, type FullStockOverview, type FullStockPreview, type FullStockSummary
 } from './full-stock-reconcile'
 import { GateNote } from './FullStockNightly'
+import { readFullStockPreview } from './full-stock-flow'
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
   const sentence = priceSentence(summary)
@@ -131,7 +132,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   const modeId = useId()
   const preview = useQuery({
     queryKey: queryKeys.fullStockReconcilePreview(connectionId),
-    queryFn: ({ signal }) => hubApi<FullStockPreview>('/connections/full-stock-reconcile/preview', { method: 'POST', read: true, body: JSON.stringify({ connectionIds: [connectionId] }), signal }),
+    queryFn: ({ signal }) => readFullStockPreview(connectionId, signal),
     staleTime: 0, gcTime: 0, retry: false
   })
   const start = useMutation({

@@ -91,7 +91,7 @@ export function ConnectionAuthAlert({ item, detail, onTest, testing = false, com
   const problem = connectionProblem(item.lastErrorCode)
   if (!problem) return null
   const seenAt = item.lastErrorAt ?? item.lastTestedAt
-  const testButton = onTest && <button data-write type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
+  const testButton = onTest && <button data-write="setting" type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
   const presentation = presentationOf(item, problem)
   // The platform's own hint is shown when it says more than the bare error code.
   const hint = detail && detail !== item.lastErrorCode ? detail : null
