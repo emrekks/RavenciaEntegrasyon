@@ -182,6 +182,9 @@ public static class HepsiburadaReturnHistoryPolicy
     public static bool ImportsClaim(DateTimeOffset? orderCreatedAt, DateTimeOffset anchor, bool orderStored) =>
         orderStored || IsOrderWithinReturnHistory(orderCreatedAt, anchor);
 
+    // The statuses that end a claim: nothing is left for the store to answer. Every other one (also one not known here) may wait for it.
+    public static bool IsSettled(string claimStatus) => claimStatus is "Accepted" or "Rejected" or "Refunded" or "Cancelled";
+
     // Hepsiburada's status-change filter misses claims in a pass of minutes (23 Oct 2026: claim 318000001, opened on
     // 19 Oct and waiting for an answer, was never listed by an incremental pass while full passes find claims), so an
     // incremental pass looks back at least two days; a claim listed again is only updated.

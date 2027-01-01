@@ -43,6 +43,37 @@ public sealed class AdapterReadEdgePostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await DeleteAsync(tenantId); }
     }
 
+    // 1 Jan 2027: a claim of an order older than the history that the panel does not hold is named while it may wait for the store's
+    // answer; once Hepsiburada lists it as settled its record closes, and one first read as settled never opens one.
+    [PostgreSqlFact]
+    public async Task AnOldOrdersClaimIsNamedWhileItWaitsAndItsRecordClosesOnceSettled()
+    {
+        var (tenantId, connectionId) = await SeedAsync("HEPSIBURADA");
+        RemoteReturnClaim Claim(string id) => new(id, $"order-{id}", "x", null, null, null, Now.AddDays(-1), [], "{}", OrderCreatedAt: Now.AddDays(-45));
+        try
+        {
+            async Task ReadAsync(string status, params string[] ids)
+            {
+                var ports = new ReconciliationTierPostgreSqlTests.FakePorts { ClaimStatus = status };
+                ports.Claims.AddRange(ids.Select(Claim));
+                Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.HepsiburadaReturnSync, "{\"forceFull\":true}", ports, ports, new ReconciliationTierPostgreSqlTests.FixedClock(Now))).Succeeded);
+            }
+            async Task<List<(string Key, IssueStatus Status)>> IssuesAsync()
+            {
+                await using var db = fixture.CreateContext();
+                return (await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Code == "HEPSIBURADA_RETURN_ORDER_OUTSIDE_HISTORY").OrderBy(x => x.DedupeKey).ToListAsync())
+                    .Select(x => (x.DedupeKey[(x.DedupeKey.LastIndexOf(':') + 1)..], x.Status)).ToList();
+            }
+
+            await ReadAsync("AwaitingAction", "claim-1", "claim-2");
+            Assert.Equal([("claim-1", IssueStatus.Open), ("claim-2", IssueStatus.Open)], await IssuesAsync());
+
+            await ReadAsync("Refunded", "claim-1", "claim-3");
+            Assert.Equal([("claim-1", IssueStatus.Resolved), ("claim-2", IssueStatus.Open)], await IssuesAsync());
+        }
+        finally { await DeleteAsync(tenantId); }
+    }
+
     // B14B-A03: a PTT AVM order read stopped after its first date window throws instead of returning as if every window had
     // been read; the second window is not asked and the watermark stays where it was.
     [PostgreSqlFact]

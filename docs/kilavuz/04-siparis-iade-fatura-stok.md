@@ -289,7 +289,9 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 
   Hepsiburada'da webhook sağlıklıyken tablodaki 30/60 dk geçerlidir. Bunun dışında açık iade varken aralık 10 dakikada kalır. Açık iade yoksa ve 1 gündür yeni iade gelmediyse 20 dk'ya, 1 haftadır gelmediyse
   30 dk'ya uzar; 10 dakikadan sık okuma yoktur. Açık İade Takibi yalnız açık talep varken iş açar
-  (`ScheduledJobProducer.cs` › `OpenReturnClaimsExistAsync`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
+  (`ScheduledJobProducer.cs` › `OpenReturnClaimsExistAsync`). Hepsiburada'da siparişi 30 günden eski olan (ya da tarihi bilinmeyen) ve panelde bulunmayan talep
+  panele alınmaz; cevap bekleyebilecek durumdaysa bir sorun kaydıyla adı verilir, Hepsiburada onu sonuçlanmış (kabul, ret, para iadesi, iptal)
+  listeleyince kayıt kapanır (`HepsiburadaReturnHistoryPolicy` › `ImportsClaim`, `IsSettled`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
 
 **Karar: onay ve ret**
 

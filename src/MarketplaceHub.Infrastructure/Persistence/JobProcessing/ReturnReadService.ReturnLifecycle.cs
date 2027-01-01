@@ -218,8 +218,15 @@ internal sealed partial class ReturnReadService
                 if (!HepsiburadaReturnHistoryPolicy.ImportsClaim(orderCreatedAt, state.AnchorEnd, orderStored))
                 {
                     // An order older than the history the panel reads (or of unknown date) that the panel does not hold:
-                    // the claim is named, never dropped silently, so a late return is seen.
+                    // the claim is named, never dropped silently, so a late return is seen. Once Hepsiburada lists it as settled there is
+                    // nothing left to answer, so its record closes (1 Jan 2027: a store connected with settled claims of old orders
+                    // kept a record for each of them for a month).
                     TrackSkipped();
+                    if (HepsiburadaReturnHistoryPolicy.IsSettled(status))
+                    {
+                        await ResolveIssue(tenantId, $"hepsiburada-return-outside-history:{connectionId}:{Short(claim.ExternalClaimId, 120)}", cancellationToken);
+                        continue;
+                    }
                     await RecordIssue(tenantId, $"hepsiburada-return-outside-history:{connectionId}:{Short(claim.ExternalClaimId, 120)}", "HEPSIBURADA_RETURN_ORDER_OUTSIDE_HISTORY",
                         Short($"Hepsiburada iade talebi {claim.ExternalClaimId} ({claim.ExternalOrderId} numaralı sipariş) panele alınmadı: sipariş panelde yok ve tarihi {(orderCreatedAt is null ? "bilinmiyor" : "son 30 günün dışında")}. Talebi Hepsiburada satıcı panelinden kontrol edin.",
                             1000)!,

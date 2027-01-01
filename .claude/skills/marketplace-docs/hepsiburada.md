@@ -381,8 +381,8 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   month younger than a day; the order part of that full job is not read again while its package month is unfinished
   (`ReadHepsiburadaPackageSyncState`, `HepsiburadaOrdersDoneForPackageBaseline`).
 - A claim whose order is older than the 30-day history (or of unknown date) is taken when the panel holds the order;
-  otherwise it is named in `HEPSIBURADA_RETURN_ORDER_OUTSIDE_HISTORY`, never dropped silently
-  (`HepsiburadaReturnHistoryPolicy.ImportsClaim`).
+  otherwise it is named in `HEPSIBURADA_RETURN_ORDER_OUTSIDE_HISTORY` while it may wait for the store's answer; the record
+  closes once it is listed as Accepted, Rejected, Refunded or Cancelled (`HepsiburadaReturnHistoryPolicy.ImportsClaim`, `IsSettled`).
 
 ## Model link (Model Kaydı Faz 2, 14 Nov 2026)
 - Hepsiburada has no model-level listing: no `marketplace_model_links` row is ever written (unknown stays unknown).
