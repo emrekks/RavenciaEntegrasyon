@@ -482,6 +482,93 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
     private MarketplaceJobProcessor Processor(AppDbContext db) =>
         new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
 
+    // Owner, 1 Jan 2027: a code typed by hand comes first. A sale goes to the variant its own listing id is tied to, whatever stock code the
+    // marketplace writes; a listing without a tie takes no variant that is tied to another listing, it is told as an unmatched sale.
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA", "HBCV0000TIED1", """{"sku":"HBCV0000TIED1","merchantSku":"KARISIK-S"}""", """{"sku":"HBCV0000FREE1","merchantSku":"KARISIK-M"}""")]
+    [InlineData("SHOPIFY", "44100000001", """{"sku":"KARISIK-S","variant":{"id":"gid://shopify/ProductVariant/44100000001","sku":"KARISIK-S"}}""",
+        """{"sku":"KARISIK-M","variant":{"id":"gid://shopify/ProductVariant/44100000002","sku":"KARISIK-M"}}""")]
+    public async Task Rematch_FollowsTheTypedCodeBeforeTheStockCode(string platform, string tiedId, string tiedSnapshot, string untiedSnapshot)
+    {
+        var tenant = NewTenant("order-line-rematch-typed");
+        var store = NewConnection(tenant, platform);
+        // The listing sold as KARISIK-S is tied by hand to the M variant.
+        var (smallProduct, small) = NewVariant(tenant, "KARISIK-S", "868000000001");
+        var (mediumProduct, medium) = NewVariant(tenant, "KARISIK-M", "868000000002");
+        var order = NewOrder(tenant, store, "T-1", "NEW");
+        var tiedLine = NewLine(tenant, order, "KARISIK-S", "868000000001", tiedSnapshot);
+        var untiedLine = NewLine(tenant, order, "KARISIK-M", "868000000002", untiedSnapshot);
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(store);
+            seed.Products.AddRange(smallProduct, mediumProduct);
+            seed.ProductVariants.AddRange(small, medium);
+            seed.InventoryItems.AddRange(NewInventory(tenant, small, 10m), NewInventory(tenant, medium, 10m));
+            seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = store.Id,
+                VariantId = medium.Id,
+                ExternalId = tiedId,
+                HealthStatus = MarketplaceVariantLinkHealth.Unverified
+            });
+            seed.Orders.Add(order);
+            seed.OrderLines.AddRange(tiedLine, untiedLine);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(new OrderIngestionService.OrderLineRematchOutcome(2, 1, 1), await Processor(db).RematchUnmatchedOrderLines(tenant.Id, store.Id, CancellationToken.None));
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(medium.Id, (await verify.OrderLines.AsNoTracking().SingleAsync(x => x.Id == tiedLine.Id)).VariantId);
+        Assert.Null((await verify.OrderLines.AsNoTracking().SingleAsync(x => x.Id == untiedLine.Id)).VariantId);
+        Assert.Equal(10m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == small.Id)).OnHand);
+        Assert.Equal(9m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == medium.Id)).OnHand);
+        var issue = await verify.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal(OrderIngestionService.UnmatchedOrderLineIssueCode, issue.Code);
+        Assert.Contains("KARISIK-M", issue.Summary);
+    }
+
+    // The link the panel's own publication wrote has the listing's id alone until a pull reads its codes. Hepsiburada reopens the listing
+    // under a new id: the sale still finds the variant by its stock code. A code typed by hand since is another listing's and holds it.
+    [PostgreSqlTheory]
+    [InlineData(null, true)]
+    [InlineData(MarketplaceVariantLinkHealth.ListingPending, true)]
+    [InlineData(MarketplaceVariantLinkHealth.Unverified, false)]
+    public async Task Rematch_FindsAPanelPublishedVariantWhoseListingWasReopened(string? health, bool matched)
+    {
+        var tenant = NewTenant("order-line-rematch-reopened");
+        var store = NewConnection(tenant, "HEPSIBURADA");
+        var (product, variant) = NewVariant(tenant, "YENIDEN-S", "868000000003");
+        var order = NewOrder(tenant, store, "R-1", "NEW");
+        var line = NewLine(tenant, order, "YENIDEN-S", "868000000003", """{"sku":"HBCV0000NEW01","merchantSku":"YENIDEN-S"}""");
+        var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, ProductId = product.Id, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE" };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(store);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.InventoryItems.Add(NewInventory(tenant, variant, 10m));
+            seed.ChannelListingProfiles.Add(profile);
+            seed.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProfileId = profile.Id, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "LIVE" });
+            seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, VariantId = variant.Id, ExternalId = "HBCV0000OLD01", HealthStatus = health });
+            seed.Orders.Add(order);
+            seed.OrderLines.Add(line);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, store.Id, CancellationToken.None);
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(matched ? variant.Id : null, (await verify.OrderLines.AsNoTracking().SingleAsync(x => x.Id == line.Id)).VariantId);
+        Assert.Equal(matched ? 9m : 10m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == variant.Id)).OnHand);
+    }
+
     private static Tenant NewTenant(string code)
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };

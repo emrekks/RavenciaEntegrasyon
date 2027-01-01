@@ -818,6 +818,11 @@ _Son doğrulama: 9 Aralık 2026._
   **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, modelin bütün uyarılarını kapatır, yaşlandığı için kapanmaz
   (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
 
+- **Satırın varyantı**: önce pazaryerinin kendi ilan kodu (Hepsiburada kodu, Shopify varyant numarası) bağlı olduğu varyantı verir, elle yazılan kod da
+  budur; sonra bağın barkodu ve stok kodu, en son panelin barkodu ve stok kodu. Satır kendi ilan kodunu söylüyorsa panelin stok kodu, aynı mağazada
+  başka bir ilana bağlı varyantı vermez: satır Eşleşmeyen Satış olur, stok yanlış varyanttan düşmez (`OrderLineVariantMatching.cs` › `Match`).
+  Panelin Hepsiburada'da kendi açtığı, kodları henüz okunmamış ilanın bağı ve listelenmeyi bekleyen bağ buna engel olmaz: pazaryeri ilanı yeni kodla açarsa
+  satış stok koduyla eşleşir (`HeldVariantLinks.cs` › `CandidatesAsync`).
 - **Eşleşmeyen Satış** (`ORDER_LINE_UNMATCHED`): kodu paneldeki tek bir varyanta uymayan sipariş satırı stoktan düşülmez. Mağazanın her kodu için
   Sorunlar'da bir kayıt durur; siparişleri, kodu ve ne yapılacağını yazar (bu kodla varyant oluştur ya da ürünü bir varyanta eşle). Sayılır, Görüldü
   yapılabilir; işaretten sonra aynı kodla yeni bir sipariş gelirse yeniden sayılır. Zil yalnız kayıt açılınca ya da kapandıktan sonra yeniden açılınca

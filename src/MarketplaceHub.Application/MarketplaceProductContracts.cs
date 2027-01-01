@@ -86,7 +86,8 @@ public static class RemoteOperationParts
     public const string StockOnly = "STOCK_ONLY";
 }
 public sealed record ProductPublication(Guid ProductId, string PayloadHash, string PayloadJson);
-public sealed record ProductPublicationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string PayloadHash, string PayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt);
+public sealed record ProductPublicationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string PayloadHash, string PayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool MatchedOutsidePanel = false);
 // NotSentVariantIds: the card's variants the update behind this check left out (ProductUpdateJobPayload); the check does
 // not expect them in the marketplace's answer and leaves them as they are.
 public sealed record ProductApprovalReconciliationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string PayloadHash, DateTimeOffset StartedAt, DateTimeOffset DeadlineAt, string? ExternalOperationId = null,

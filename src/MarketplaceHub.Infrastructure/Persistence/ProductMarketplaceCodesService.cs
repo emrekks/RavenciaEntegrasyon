@@ -144,7 +144,7 @@ internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvid
 
     internal static string MarketplaceCodeField(Guid variantId, Guid connectionId) => $"{variantId:D}:{connectionId:D}";
 
-    // Hepsiburada's hbSku as typed (no spaces); Shopify's variant id as a number. Empty means no link.
+    // Hepsiburada's hbSku in capitals (no spaces); Shopify's variant id as a number. Empty means no link.
     internal static string? MarketplaceCode(string platformCode, string? value, out string? error)
     {
         error = null;
@@ -161,6 +161,7 @@ internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvid
             error = "Kod boşluk içeremez ve en fazla 160 karakter olabilir.";
             return null;
         }
-        return code;
+        // Hepsiburada writes its codes in capitals and every read compares them as written: "hbcv…" would never meet its listing.
+        return code.ToUpperInvariant();
     }
 }

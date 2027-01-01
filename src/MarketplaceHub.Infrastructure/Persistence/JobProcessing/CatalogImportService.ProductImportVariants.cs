@@ -77,18 +77,15 @@ internal sealed partial class CatalogImportService
         var link = await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == externalVariantId, cancellationToken);
         ProductVariant? variant = null;
         // An observe-only read leaves a listing on the variant it is tied to, one of another card too: a person wrote its code there, or
-        // the seller's stock code names another colour's variant (Hepsiburada, 31 Dec 2026). The stock code only places an untied listing.
+        // the seller's stock code names another colour's variant (Hepsiburada, 31 Dec 2026). The stock code, and on Shopify the barcode,
+        // only places an untied listing (owner, 1 Jan 2027: a code typed by hand comes first on every marketplace).
         var tiedToAnotherCard = false;
         if (link is not null)
         {
             var linkedVariant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == link.VariantId, cancellationToken);
-            // A stale Shopify variant link must not override a barcode match
-            // inside the resolved local parent product.
-            if (linkedVariant is not null
-                && linkedVariant.ProductId == product.Id
-                && (!preferBarcode || CatalogKeyNormalizer.SameKey(linkedVariant.BarcodeNormalized, barcodeNormalized) || string.IsNullOrEmpty(linkedVariant.BarcodeNormalized) && barcodeNormalized is null))
+            if (linkedVariant is not null && linkedVariant.ProductId == product.Id)
                 variant = linkedVariant;
-            else if (linkedVariant is not null && observeOnly && !preferBarcode)
+            else if (linkedVariant is not null && observeOnly)
             {
                 // A card this read opens takes no variant another card holds; one left without any is dropped again (UpsertListingVariants).
                 if (db.Entry(product).State == EntityState.Added) return null;
