@@ -16,16 +16,32 @@ public sealed partial class SupportSettingChanges(IServiceScopeFactory scopes, T
 {
     private const int MaximumReason = 512;
     private const int Tries = 3;
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(5);
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     private static readonly Dictionary<string, string> Flows = new(StringComparer.Ordinal)
     {
-        ["ORDERS"] = "Sipariş Çekimi", ["ORDER_RECOVERY"] = "Sipariş Geçmişi Taraması", ["ORDER_LIFECYCLE"] = "Açık Sipariş Takibi", ["ORDER_RECONCILE_SHORT"] = "Güncel Sipariş Kontrolü",
-        ["ORDER_RECONCILE_DAILY"] = "Geniş Sipariş Kontrolü", ["ORDER_INVOICE_RECONCILIATION"] = "Fatura Durumu Takibi", ["RETURNS"] = "İade Çekimi", ["RETURN_LIFECYCLE"] = "Açık İade Takibi",
-        ["RETURN_RECONCILE_SHORT"] = "Güncel İade Kontrolü", ["RETURN_RECONCILE_DAILY"] = "Geniş İade Kontrolü", ["STOCK_RECONCILE_SHORT"] = "Bekleyen Stok ve Fiyat Gönderimi",
-        [ListingVerificationPolicy.ResourceType] = "Yayın Kontrolü", [MarketplaceExternalWritePolicies.Price] = "Fiyat Gönderimleri", [MarketplaceExternalWritePolicies.Stock] = "Stok Gönderimleri",
-        [MarketplaceExternalWritePolicies.Shipment] = "Kargo ve Etiket İşlemleri", [MarketplaceExternalWritePolicies.Return] = "İade Kararları", [MarketplaceExternalWritePolicies.Manual] = "Manuel Dış Yazmalar",
-        ["REFERENCE_DATA"] = "Kategori ve Marka Listeleri", ["ORDER_CARGO_INFO"] = "Kargo Bilgisi Takibi", ["QUESTIONS"] = "Müşteri Soruları", ["FINANCE"] = "Cari Hesap ve Masraf Çekimi"
+        ["ORDERS"] = "Sipariş Çekimi",
+        ["ORDER_RECOVERY"] = "Sipariş Geçmişi Taraması",
+        ["ORDER_LIFECYCLE"] = "Açık Sipariş Takibi",
+        ["ORDER_RECONCILE_SHORT"] = "Güncel Sipariş Kontrolü",
+        ["ORDER_RECONCILE_DAILY"] = "Geniş Sipariş Kontrolü",
+        ["ORDER_INVOICE_RECONCILIATION"] = "Fatura Durumu Takibi",
+        ["RETURNS"] = "İade Çekimi",
+        ["RETURN_LIFECYCLE"] = "Açık İade Takibi",
+        ["RETURN_RECONCILE_SHORT"] = "Güncel İade Kontrolü",
+        ["RETURN_RECONCILE_DAILY"] = "Geniş İade Kontrolü",
+        ["STOCK_RECONCILE_SHORT"] = "Bekleyen Stok ve Fiyat Gönderimi",
+        [ListingVerificationPolicy.ResourceType] = "Yayın Kontrolü",
+        [MarketplaceExternalWritePolicies.Price] = "Fiyat Gönderimleri",
+        [MarketplaceExternalWritePolicies.Stock] = "Stok Gönderimleri",
+        [MarketplaceExternalWritePolicies.Shipment] = "Kargo ve Etiket İşlemleri",
+        [MarketplaceExternalWritePolicies.Return] = "İade Kararları",
+        [MarketplaceExternalWritePolicies.Manual] = "Manuel Dış Yazmalar",
+        ["REFERENCE_DATA"] = "Kategori ve Marka Listeleri",
+        ["ORDER_CARGO_INFO"] = "Kargo Bilgisi Takibi",
+        ["QUESTIONS"] = "Müşteri Soruları",
+        ["FINANCE"] = "Cari Hesap ve Masraf Çekimi"
     };
 
     // What a setting holds: all of it, and the part a person reads (null: it is only told that it changed).
@@ -66,28 +82,17 @@ public sealed partial class SupportSettingChanges(IServiceScopeFactory scopes, T
     // The setting is saved by now, so a database fault here is tried again and then logged: it must not turn the answer into a failure.
     public async Task EndAsync(Change change, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        for (var attempt = 1; attempt <= Tries; attempt++)
         {
-            try
-            {
-                await RecordAsync(change, cancellationToken);
-                return;
-            }
-            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is TimeoutException)
-            {
-                if (attempt < Tries)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), timeProvider, cancellationToken);
-                    continue;
-                }
-                NotRecorded(logger, exception, change.TenantId, change.UserId, change.ConnectionId, change.Label, change.CorrelationId);
-                return;
-            }
+            if (attempt > 1) await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), timeProvider, cancellationToken);
+            var (recorded, _) = await SideRead.TryAsync("The firm's history of a support session", async token => { await RecordAsync(change, token); return true; }, logger, cancellationToken, onCallersContext: true, longest: Longest);
+            if (recorded) return;
         }
+        NotRecorded(logger, change.TenantId, change.UserId, change.ConnectionId, change.Label, change.CorrelationId);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A setting changed in a support session is missing from the firm's history: firm {TenantId}, by {UserId}, store {ConnectionId}, {Setting}, request {CorrelationId}.")]
-    private static partial void NotRecorded(ILogger logger, Exception exception, Guid tenantId, Guid userId, Guid? connectionId, string setting, string correlationId);
+    private static partial void NotRecorded(ILogger logger, Guid tenantId, Guid userId, Guid? connectionId, string setting, string correlationId);
 
     private async Task RecordAsync(Change change, CancellationToken cancellationToken)
     {
