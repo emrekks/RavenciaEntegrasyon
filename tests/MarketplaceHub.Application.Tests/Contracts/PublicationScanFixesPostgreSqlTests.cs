@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Shopify;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -506,6 +507,88 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
     {
         await using var db = fixture.CreateContext(new FrozenClock(Start));
         return await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.TenantId, productId, run.Connection.Id, key, "scan", CancellationToken.None);
+    }
+
+    // Güncelle finds no product under the card's handle. The panel's own product was deleted in Shopify: its links go. A card matched
+    // to a product the panel did not open (a variant id typed by hand) never had that handle: its links stay (owner, 1 Jan 2027).
+    [PostgreSqlTheory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task AShopifyUpdateWithoutItsProduct_DropsOnlyThePanelsOwnLinks(bool openedByPanel, bool lastSendFailed)
+    {
+        var (run, card, _) = await LiveOnShopifyAsync();
+        var profile = await run.ProfileAsync(card);
+        await using (var db = fixture.CreateContext())
+        {
+            if (lastSendFailed)
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "BLOCKED"));
+            if (!openedByPanel)
+            {
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteDeleteAsync();
+                await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate).ExecuteDeleteAsync();
+            }
+        }
+        var port = new GoldenMarketplace();
+        port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, ShopifyHttpClient.UpdateTargetMissingCode, "yok", 422, null, null));
+        async Task<int> LinksAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.MarketplaceVariantLinks.CountAsync(x => x.ConnectionId == run.Connection.Id);
+        }
+        var linked = await LinksAsync();
+        Assert.NotEqual(0, linked);
+
+        // Pressed twice: what the first press left says nothing else to the second.
+        for (var press = 0; press < (openedByPanel ? 1 : 2); press++)
+        {
+            var update = await UpdateAsync(run, card, $"update-{press}");
+            Assert.True(update.Succeeded, update.Error?.Message);
+            var result = await run.RunAsync(update.Value!.JobId, port);
+            await run.StoreAsync(update.Value.JobId, result);
+            Assert.Equal((JobCompletionKind.Blocked, ShopifyHttpClient.UpdateTargetMissingCode), (result.Kind, result.ErrorCode));
+            Assert.Equal(openedByPanel, result.ErrorSummary!.Contains("bağları kaldırıldı", StringComparison.Ordinal));
+        }
+
+        Assert.Equal(openedByPanel ? 0 : linked, await LinksAsync());
+        // A matched card's price and stock go by its links while the panel holds no listing row of its own (StandardPriceInventoryBuild).
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(openedByPanel, await db.ChannelListingVariants.AnyAsync(x => x.ProfileId == profile.Id));
+    }
+
+    // The panel's product was deleted in Shopify and the card reset; then the owner typed the variant ids of another Shopify product. The
+    // next Güncelle finds no product of the panel's again: the typed ids stay, also once the night's check confirmed them.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unverified)]
+    [InlineData(null)]
+    public async Task AShopifyUpdateAfterAReset_KeepsTheIdsTypedSince(string? health)
+    {
+        var (run, card, _) = await LiveOnShopifyAsync();
+        var port = new GoldenMarketplace();
+        port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, ShopifyHttpClient.UpdateTargetMissingCode, "yok", 422, null, null));
+        async Task<string> PressAsync(string key)
+        {
+            var update = await UpdateAsync(run, card, key);
+            Assert.True(update.Succeeded, update.Error?.Message);
+            var result = await run.RunAsync(update.Value!.JobId, port);
+            await run.StoreAsync(update.Value.JobId, result);
+            return result.ErrorSummary!;
+        }
+
+        Assert.Contains("bağları kaldırıldı", await PressAsync("deleted"), StringComparison.Ordinal);
+        int typed;
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ProductVariants.Where(x => x.ProductId == card).Select(x => x.Id).ToListAsync();
+            typed = variantIds.Count;
+            foreach (var (variantId, index) in variantIds.Select((id, index) => (id, index)))
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, VariantId = variantId, ExternalId = $"4410000000{index}", HealthStatus = health, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Contains("Eşleşme korundu", await PressAsync("typed"), StringComparison.Ordinal);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(typed, await check.MarketplaceVariantLinks.CountAsync(x => x.ConnectionId == run.Connection.Id));
     }
 
     // L05-2 on Shopify: Güncelle always goes; the adapter compares the content with what Shopify holds.

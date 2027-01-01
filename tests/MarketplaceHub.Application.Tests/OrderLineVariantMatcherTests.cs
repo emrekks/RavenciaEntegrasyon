@@ -1,3 +1,4 @@
+using MarketplaceHub.Domain;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -98,6 +99,52 @@ public sealed class OrderLineVariantMatcherTests
         Assert.DoesNotContain("MZ125CD", codes.All());
         Assert.Equal(OrderLineMatchKind.NotFound, OrderLineVariantMatcher.Match(codes, [], [new OrderLinePanelCandidate(VariantA, "MZ125CD", "MZ125CD")]).Kind);
     }
+
+    // Owner, 1 Jan 2027: a code typed by hand comes first. The line names its own listing, the variant its stock code finds is sold as another.
+    [Theory]
+    [InlineData("HEPSIBURADA", "HB-2", true, false)]
+    [InlineData("HEPSIBURADA", "HB-2", false, true)]
+    [InlineData("SHOPIFY", "102", true, false)]
+    [InlineData("SHOPIFY", "102", false, true)]
+    public void Match_TheStockCodeTakesNoVariantTiedToAnotherListing(string platform, string other, bool held, bool matches)
+    {
+        var snapshot = platform == "SHOPIFY" ? "{\"variant\":{\"id\":\"gid://shopify/ProductVariant/101\",\"sku\":\"SKU-1\"}}" : "{\"sku\":\"HB-1\",\"merchantSku\":\"SKU-1\"}";
+        var codes = OrderLineVariantMatcher.Codes(platform, "SKU-1", null, snapshot);
+
+        var match = OrderLineVariantMatcher.Match(codes, [new OrderLineLinkCandidate(VariantA, other, null, null, held)], [new OrderLinePanelCandidate(VariantA, "SKU-1", null)]);
+
+        Assert.Equal(matches ? OrderLineMatchKind.Matched : OrderLineMatchKind.NotFound, match.Kind);
+    }
+
+    // The same listing under a new id: the stock code the tie itself carries still finds the variant.
+    [Fact]
+    public void Match_TheTiesOwnStockCodeStillFindsItsVariant()
+    {
+        var codes = OrderLineVariantMatcher.Codes("HEPSIBURADA", "SKU-1", null, "{\"sku\":\"HB-NEW\",\"merchantSku\":\"SKU-1\"}");
+
+        Assert.Equal(VariantA, OrderLineVariantMatcher.Match(codes, [new OrderLineLinkCandidate(VariantA, "HB-OLD", null, "SKU-1", true)], [new OrderLinePanelCandidate(VariantA, "SKU-1", null)]).VariantId);
+    }
+
+    [Fact]
+    public void Match_AShopifyLineFindsItsVariantByTheVariantIdBeforeBarcodeAndStockCode()
+    {
+        var codes = OrderLineVariantMatcher.Codes("SHOPIFY", "SKU-1", null, "{\"variant\":{\"id\":\"gid://shopify/ProductVariant/101\",\"sku\":\"SKU-1\",\"barcodes\":{\"nodes\":[{\"value\":\"8690001\"}]}}}");
+
+        Assert.Equal("101", codes.MarketplaceVariantId);
+        var links = new[] { new OrderLineLinkCandidate(VariantA, "101", null, null, true), new OrderLineLinkCandidate(VariantB, "102", "8690001", "SKU-1", true) };
+        Assert.Equal(VariantA, OrderLineVariantMatcher.Match(codes, links, [new OrderLinePanelCandidate(VariantB, "SKU-1", "8690001")]).VariantId);
+    }
+
+    [Theory]
+    [InlineData("HB-1", null, true)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.Unverified, true)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.Suspect, false)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.NotFound, false)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.ListingPending, false)]
+    [InlineData("HB-1", MarketplaceVariantLinkHealth.Unlinked, false)]
+    [InlineData("listing:SKU-1", null, false)]
+    public void Holds_OnlyWhileTheMarketplaceHasTheListing(string externalId, string? health, bool holds) =>
+        Assert.Equal(holds, OrderLineLinkCandidate.Holds(externalId, health));
 
     [Fact]
     public void Codes_ReadTheOtherMarketplacesRecords()

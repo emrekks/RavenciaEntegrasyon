@@ -1,11 +1,12 @@
 using System.Text.Json;
+using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Application;
 
 // Every code an order line names its product by. The mapper's own stock code and barcode come first; the line's
 // marketplace record may carry more (Hepsiburada's merchant SKU next to its own hbSku, Trendyol's stockCode next to its
 // barcode, Shopify's variant barcodes), and a seller need not have put the same one in the panel. MarketplaceVariantId
-// is the marketplace's id of the listing variant, the id a connection's variant link stores (Hepsiburada's hbSku).
+// is the marketplace's id of the listing variant, the id a connection's variant link stores (Hepsiburada's hbSku, Shopify's variant id).
 public sealed record OrderLineCodes(string? MarketplaceVariantId, IReadOnlyList<string> Barcodes, IReadOnlyList<string> Skus)
 {
     public static readonly OrderLineCodes None = new(null, [], []);
@@ -20,8 +21,14 @@ public sealed record OrderLineCodes(string? MarketplaceVariantId, IReadOnlyList<
             .Distinct(StringComparer.Ordinal);
 }
 
-// A connection's variant link and a panel variant, as the matcher sees them.
-public sealed record OrderLineLinkCandidate(Guid VariantId, string ExternalId, string? ExternalBarcode, string? ExternalSku);
+// A connection's variant link and a panel variant, as the matcher sees them. HoldsVariant: the marketplace still has that
+// listing, so the variant is its and no other listing's (not broken or missed by the last scan, not cut, not waiting for its listing, not a placeholder).
+public sealed record OrderLineLinkCandidate(Guid VariantId, string ExternalId, string? ExternalBarcode, string? ExternalSku, bool HoldsVariant = false)
+{
+    public static bool Holds(string externalId, string? healthStatus) =>
+        !MarketplaceVariantLinkHealth.IsListingPlaceholder(externalId) && !MarketplaceVariantLinkHealth.IsBroken(healthStatus)
+        && healthStatus is not (MarketplaceVariantLinkHealth.Suspect or MarketplaceVariantLinkHealth.Unlinked or MarketplaceVariantLinkHealth.ListingPending);
+}
 public sealed record OrderLinePanelCandidate(Guid VariantId, string? SkuNormalized, string? BarcodeNormalized);
 
 public enum OrderLineMatchKind { Matched, Ambiguous, NotFound }
@@ -80,6 +87,8 @@ public static class OrderLineVariantMatcher
                         Add(skus, Text(root, "sku"));
                         if (root.TryGetProperty("variant", out var variant) && variant.ValueKind == JsonValueKind.Object)
                         {
+                            // "gid://shopify/ProductVariant/123": the variant links keep the number alone.
+                            marketplaceVariantId = Text(variant, "id")?.Split('/')[^1] is { Length: > 0 } variantId ? variantId : null;
                             Add(skus, Text(variant, "sku"));
                             if (variant.TryGetProperty("barcodes", out var barcodeList) && barcodeList.ValueKind == JsonValueKind.Object
                                 && barcodeList.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array)
@@ -117,9 +126,13 @@ public static class OrderLineVariantMatcher
         var skus = codes.Skus.Select(LinkKey).Where(code => code.Length > 0).ToHashSet(StringComparer.Ordinal);
         var all = barcodes.Concat(skus).ToHashSet(StringComparer.Ordinal);
         var marketplaceId = codes.MarketplaceVariantId is null ? null : LinkKey(codes.MarketplaceVariantId);
+        // A variant tied to another listing of this marketplace is not taken by the panel's own barcode or stock code: the tie, often a
+        // code typed by hand, says what the variant is sold as, and the line names a different listing (owner, 1 Jan 2027).
+        var heldByAnother = marketplaceId is null ? [] : links.Where(link => link.HoldsVariant && LinkKey(link.ExternalId) != marketplaceId).Select(link => link.VariantId).ToHashSet();
+        if (heldByAnother.Count > 0) variants = variants.Where(variant => !heldByAnother.Contains(variant.VariantId)).ToList();
         var steps = new IEnumerable<Guid>[]
         {
-            // 1. The marketplace's own id of the listing variant (Hepsiburada hbSku).
+            // 1. The marketplace's own id of the listing variant (Hepsiburada hbSku, Shopify variant id).
             marketplaceId is null ? [] : links.Where(link => LinkKey(link.ExternalId) == marketplaceId).Select(link => link.VariantId),
             // 2–4. The link's barcode, then its stock code, then either one or its id under the other code.
             links.Where(link => barcodes.Contains(LinkKey(link.ExternalBarcode))).Select(link => link.VariantId),

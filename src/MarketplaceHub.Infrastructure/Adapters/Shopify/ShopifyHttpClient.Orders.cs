@@ -20,7 +20,7 @@ public sealed partial class ShopifyHttpClient
     private const string OrderReducedCustomerFields = " customer { id displayName firstName lastName } shippingAddress { firstName lastName name company address1 address2 city province provinceCode zip country } billingAddress { firstName lastName name company address1 address2 city province provinceCode zip country }";
     private const string OrderAddressOnlyFields = " shippingAddress { firstName lastName name } billingAddress { firstName lastName name }";
     // taxesIncluded says whether the line prices carry the tax; each line's taxLines report its tax rates (fractions).
-    private const string OrderLineFields = "id name sku quantity currentQuantity originalUnitPriceSet { shopMoney { amount currencyCode } } taxLines { rate } variant { sku barcodes(first:1) { nodes { value } } }";
+    private const string OrderLineFields = "id name sku quantity currentQuantity originalUnitPriceSet { shopMoney { amount currencyCode } } taxLines { rate } variant { id sku barcodes(first:1) { nodes { value } } }";
     private const string FulfillmentLineFields = "id quantity lineItem { id }";
     private const string OrderFinancialFields = " taxesIncluded currentTotalPriceSet { shopMoney { amount currencyCode } } totalDiscountsSet { shopMoney { amount currencyCode } } currentTotalDiscountsSet { shopMoney { amount currencyCode } } lineItems(first:250) { nodes { "
         + OrderLineFields
