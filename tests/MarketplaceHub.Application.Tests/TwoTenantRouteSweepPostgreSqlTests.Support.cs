@@ -10,8 +10,8 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Every address of the panel once more, called by the platform administrator looking at a firm's panel (SupportSessionMiddleware): he sees the
-// firm and nothing of his own workspace, no row changes, no marketplace is asked. A new address is in the sweep by itself: a new write is
-// closed, and a new read that writes on its side fails here.
+// firm and nothing of his own workspace, no row changes, no marketplace is asked; only the settings OpenSettings names are saved, in the firm
+// alone. A new address is in the sweep by itself: a new write is closed, and a new read that writes on its side fails here.
 public sealed partial class TwoTenantRouteSweepPostgreSqlTests
 {
     // What a look moves in the database: the session's own idle clock.
@@ -28,6 +28,15 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests
         "GET /api/v1/returns/{id:guid}/rejection-reasons", "GET /api/v1/returns/{id:guid}/return-shipment-companies", "GET /api/v1/shipments/{id:guid}/changeable-cargo-companies",
         "GET /api/v1/connections/full-stock-reconcile/preview.xlsx", "GET /api/v1/jobs/{id:guid}/changes/export.xlsx", "GET /api/v1/jobs/{id:guid}/read-records/export.xlsx",
         "GET /api/v1/marketplace-comparisons/{runId:guid}/export.xlsx", "GET /api/v1/products/transfer/export.xlsx",
+    ];
+
+    // The settings he may change, written out once more: whoever opens another one in SupportSettings says so here too.
+    private static readonly string[] OpenSettings =
+    [
+        "PATCH /api/v1/connections/{id:guid}", "POST /api/v1/connections/{id:guid}/test-jobs",
+        "PUT /api/v1/connections/{connectionId:guid}/full-stock-reconcile/schedule", "PUT /api/v1/connections/{id:guid}/active", "PUT /api/v1/connections/{id:guid}/cost-figures",
+        "PUT /api/v1/connections/{id:guid}/credential", "PUT /api/v1/connections/{id:guid}/external-write-group", "PUT /api/v1/connections/{id:guid}/order-costs",
+        "PUT /api/v1/connections/{id:guid}/sync-policies/{resourceType}", "PUT /api/v1/settings/appearance", "PUT /api/v1/settings/shipping-label", "PUT /api/v1/settings/shipping-label-templates",
     ];
 
     [PostgreSqlFact]
@@ -65,8 +74,10 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests
     }
 
     [PostgreSqlFact]
-    public async Task No_write_passes_in_a_support_session()
+    public async Task Only_the_open_settings_pass_in_a_support_session()
     {
+        Assert.Equal(OpenSettings.Order(StringComparer.Ordinal), SupportSettings.Open.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(OpenSettings.Except(Swept(world.Host!).Select(x => $"{x.Method} {x.Pattern}")));
         var problems = new List<string>();
         var (refused, read) = (0, 0);
         try
@@ -84,9 +95,22 @@ public sealed partial class TwoTenantRouteSweepPostgreSqlTests
                     request.Headers.TryAddWithoutValidation("If-Match", "\"v1\"");
                     using var response = await session.SendAsync(request);
                     var body = Beginning(await response.Content.ReadAsByteArrayAsync());
-                    var (changed, _, _) = await ledger.CompareAsync();
+                    var (changed, firmRows, _) = await ledger.CompareAsync();
                     output.WriteLine($"{method} {pattern} {(int)response.StatusCode} changed[{string.Join(",", changed)}] {body}");
                     var reads = endpoint.Metadata.GetMetadata<WriteIdempotency>()?.Reason == WriteReasons.ReadOnly;
+                    var setting = OpenSettings.Contains($"{method} {pattern}");
+                    if (setting)
+                    {
+                        // Another workspace's store is not there for him, and only the firm's own rows move (the ledger's Foreign are Other's: here the firm he looks at).
+                        if (id == Own && pattern.Contains("{", StringComparison.Ordinal) && response.StatusCode != HttpStatusCode.NotFound) problems.Add($"{method} {pattern}: {(int)response.StatusCode} {body} for his own store");
+                        if ((int)response.StatusCode >= 500) problems.Add($"{method} {pattern}: {(int)response.StatusCode} {body}");
+                        // The marketplace's request count is the whole installation's.
+                        problems.AddRange(changed.Where(table => table != Sessions && !table.StartsWith("integration.rate_limit_", StringComparison.Ordinal)).Except(firmRows).Select(table => $"{method} {pattern}: changed {table} outside the firm"));
+                        if (!SupportSettings.Open[$"{method} {pattern}"].Asks) foreach (var asked in Unavailable.Asked) problems.Add($"{method} {pattern}: asked {asked}");
+                        Unavailable.Asked.Clear();
+                        if (changed.Any(table => table != Sessions)) await ledger.PutBackAsync(changed.Where(table => table != Sessions));
+                        continue;
+                    }
                     if (reads) read++; else refused++;
                     if (reads ? (int)response.StatusCode >= 500 || body.Contains(SupportSessionMiddleware.RefusedCode, StringComparison.Ordinal)
                         : response.StatusCode != HttpStatusCode.TooManyRequests && !(response.StatusCode == HttpStatusCode.Forbidden && body.Contains(SupportSessionMiddleware.RefusedCode, StringComparison.Ordinal)))

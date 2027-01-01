@@ -8,9 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The record of a setting the platform administrator changes in a firm's panel (SupportSettings names them): one row in the firm's history,
-// which only the Admin Paneli shows, under his name. It is written before the change, so none goes through without it, and told afterwards
-// what the change was: the firm's settings read before and after. Nothing changed (the request was refused): the row goes again. Every read
-// and write here is in a scope of the firm's own, whatever the request's context holds.
+// which only the Admin Paneli shows, under his name. It is written as soon as the change is through and says what it was: the firm's settings
+// read before and after. Nothing changed (the request was refused): no row, the history is only ever added to. Every read and write here is in
+// a scope of the firm's own, whatever the request's context holds.
 public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvider timeProvider)
 {
     private const int MaximumReason = 512;
@@ -29,22 +29,23 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
     // What a setting holds: all of it, and the part a person reads (null: it is only told that it changed).
     internal readonly record struct Held(string Whole, string? Shown);
 
-    // A change under way: the row that waits for its outcome, and what the settings were.
+    // A change under way: whose it is, and what the settings were.
     public sealed class Change
     {
-        internal Change(Guid tenantId, Guid? connectionId, long row, string label, string? store, bool always, IReadOnlyDictionary<string, Held> before) =>
-            (TenantId, ConnectionId, Row, Label, Store, Always, Before) = (tenantId, connectionId, row, label, store, always, before);
+        internal Change(Guid tenantId, Guid userId, Guid? connectionId, string label, string? store, bool always, string correlationId, IReadOnlyDictionary<string, Held> before) =>
+            (TenantId, UserId, ConnectionId, Label, Store, Always, CorrelationId, Before) = (tenantId, userId, connectionId, label, store, always, correlationId, before);
 
         internal Guid TenantId { get; }
+        internal Guid UserId { get; }
         internal Guid? ConnectionId { get; }
-        internal long Row { get; }
         internal string Label { get; }
         internal string? Store { get; }
         internal bool Always { get; }
+        internal string CorrelationId { get; }
         internal IReadOnlyDictionary<string, Held> Before { get; }
     }
 
-    // connectionId: the store whose setting it is, null for a setting of the whole firm. always: kept also when no setting changed (a test).
+    // connectionId: the store whose setting it is, null for a setting of the whole firm. always: recorded also when no setting changed (a test).
     public async Task<(SupportSettingStart Outcome, Change? Change)> BeginAsync(Guid tenantId, Guid userId, Guid? connectionId, string label, bool always, string correlationId, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(tenantId);
@@ -57,36 +58,27 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
             if (!ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)) return (SupportSettingStart.Closed, null);
             store = connection.DisplayName;
         }
-        var before = await ReadAsync(db, tenantId, connectionId, cancellationToken);
-        var row = new AuditLog
-        {
-            TenantId = tenantId,
-            ActorUserId = userId,
-            Action = TenantLifecycleService.SupportSettingChangedAction,
-            TargetType = nameof(Tenant),
-            TargetId = tenantId.ToString("D"),
-            Reason = Sentence(store, $"{label}, sonucu kaydedilemedi"),
-            CorrelationId = correlationId,
-            CreatedAt = timeProvider.GetUtcNow()
-        };
-        db.AuditLogs.Add(row);
-        await db.SaveChangesAsync(cancellationToken);
-        return (SupportSettingStart.Begun, new Change(tenantId, connectionId, row.Id, label, store, always, before));
+        return (SupportSettingStart.Begun, new Change(tenantId, userId, connectionId, label, store, always, correlationId, await ReadAsync(db, tenantId, connectionId, cancellationToken)));
     }
 
     public async Task EndAsync(Change change, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateTenantScope(change.TenantId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var after = await ReadAsync(db, change.TenantId, change.ConnectionId, cancellationToken);
-        var told = Changes(change.Before, after);
-        var row = db.AuditLogs.Where(entry => entry.TenantId == change.TenantId && entry.Id == change.Row);
-        if (told.Length == 0 && !change.Always) await row.ExecuteDeleteAsync(cancellationToken);
-        else
+        var told = Changes(change.Before, await ReadAsync(db, change.TenantId, change.ConnectionId, cancellationToken));
+        if (told.Length == 0 && !change.Always) return;
+        db.AuditLogs.Add(new AuditLog
         {
-            var reason = Sentence(change.Store, told.Length == 0 ? $"{change.Label} yapıldı" : told);
-            await row.ExecuteUpdateAsync(set => set.SetProperty(entry => entry.Reason, reason), cancellationToken);
-        }
+            TenantId = change.TenantId,
+            ActorUserId = change.UserId,
+            Action = TenantLifecycleService.SupportSettingChangedAction,
+            TargetType = nameof(Tenant),
+            TargetId = change.TenantId.ToString("D"),
+            Reason = Sentence(change.Store, told.Length == 0 ? $"{change.Label} yapıldı" : told),
+            CorrelationId = change.CorrelationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private static string Sentence(string? store, string what)
@@ -99,7 +91,7 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
         string.Join("; ", after.Keys.Union(before.Keys).Select(name =>
         {
             var (had, has) = (before.TryGetValue(name, out var old) ? old : default, after.TryGetValue(name, out var now) ? now : default);
-            return (had.Whole ?? string.Empty) == (has.Whole ?? string.Empty) ? null : had.Shown == has.Shown ? $"{name} değişti" : $"{name} {had.Shown ?? "boş"} → {has.Shown ?? "boş"}";
+            return (had.Whole ?? string.Empty) == (has.Whole ?? string.Empty) ? null : had.Shown == has.Shown ? $"{name} değişti" : $"{name} {had.Shown ?? "boş"} iken {has.Shown ?? "boş"} oldu";
         }).Where(text => text is not null));
 
     private static Task<PlatformConnection?> StoreAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
@@ -134,13 +126,15 @@ public sealed class SupportSettingChanges(IServiceScopeFactory scopes, TimeProvi
         // Of the keys only that they are others now: a row's own number, never what it holds.
         var keys = await db.PlatformCredentials.AsNoTracking().Where(row => row.TenantId == tenantId && row.ConnectionId == id && row.RevokedAt == null).OrderBy(row => row.Id).Select(row => new { row.Id, row.Version }).ToListAsync(cancellationToken);
         Only("API Bilgileri", string.Join(',', keys.Select(row => $"{row.Id:N}.{row.Version}")));
-        foreach (var flow in await db.ConnectionSyncPolicies.AsNoTracking().Where(row => row.TenantId == tenantId && row.ConnectionId == id).ToListAsync(cancellationToken))
+        foreach (var flow in await db.ConnectionSyncPolicies.AsNoTracking().Where(row => row.TenantId == tenantId && row.ConnectionId == id).OrderBy(row => row.ResourceType).ToListAsync(cancellationToken))
             if (Flows.TryGetValue(flow.ResourceType, out var name))
                 held[name] = new(JsonSerializer.Serialize(new { flow.Enabled, flow.IntervalSeconds, flow.OverlapSeconds, flow.JitterSeconds, flow.IdleBackoffEnabled, flow.IdleIntervalSeconds }),
                     !flow.Enabled ? "kapalı" : MarketplaceExternalWritePolicies.IsPermissionPolicy(flow.ResourceType) ? "açık" : $"açık ({Pace(flow.IntervalSeconds)})");
-        if (await db.FullStockReconcileSchedules.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == id, cancellationToken) is { } nightly)
-            held["Stok ve Fiyat Kontrolü"] = new(JsonSerializer.Serialize(new { nightly.Frequency, nightly.Hour, nightly.Minute, nightly.DayOfWeek, nightly.Mode, nightly.CycleMode }),
-                nightly.Frequency == FullStockReconcilePolicy.Off ? "kapalı" : $"açık ({nightly.Hour:00}:{nightly.Minute:00})");
+        // No row is the same as off: the night's control does not run.
+        var nightly = await db.FullStockReconcileSchedules.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == id, cancellationToken);
+        held["Stok ve Fiyat Kontrolü"] = nightly is null || nightly.Frequency == FullStockReconcilePolicy.Off
+            ? new("kapalı", "kapalı")
+            : new(JsonSerializer.Serialize(new { nightly.Frequency, nightly.Hour, nightly.Minute, nightly.DayOfWeek, nightly.Mode, nightly.CycleMode }), $"açık ({nightly.Hour:00}:{nightly.Minute:00})");
         if (await db.StoreCostFigures.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == id, cancellationToken) is { } figures)
         {
             Say("Komisyon", Number(figures.CommissionRate, "%{0:0.##}"));

@@ -13,10 +13,10 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// "Paneline Gir" (SupportSessionService): the platform administrator looks at a firm's panel in place of his own, changes nothing, and gets his
-// own session back. TwoTenantRouteSweepPostgreSqlTests.Support calls every address in such a session.
+// "Paneline Gir" (SupportSessionService): the platform administrator looks at a firm's panel in place of his own, changes only its settings
+// (SupportSessionPostgreSqlTests.Settings.cs), and gets his own session back. TwoTenantRouteSweepPostgreSqlTests.Support calls every address in such a session.
 [Collection("postgres-integration")]
-public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
+public sealed partial class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
     private const string Orders = "/api/v1/orders?page=1&pageSize=20";
     private const string End = "/api/v1/auth/support/end";
@@ -43,7 +43,7 @@ public sealed class SupportSessionPostgreSqlTests(ApiEndToEndFixture fixture) : 
             Assert.Equal((HttpStatusCode.OK, null), await SendAsync(client, HttpMethod.Get, Orders));
             foreach (var (method, path) in new[]
                      {
-                         (HttpMethod.Get, "/api/v1/platform/tenants"), (HttpMethod.Get, "/api/v1/auth/sessions"), (HttpMethod.Put, "/api/v1/settings/shipping-label"),
+                         (HttpMethod.Get, "/api/v1/platform/tenants"), (HttpMethod.Get, "/api/v1/auth/sessions"), (HttpMethod.Put, "/api/v1/settings/alert-email"),
                          (HttpMethod.Post, $"/api/v1/platform/tenants/{firm}/support-session"), (HttpMethod.Post, "/api/v1/auth/sessions/revoke-others"), (HttpMethod.Post, "/api/v1/orders/no-such-address")
                      })
                 Assert.Equal((HttpStatusCode.Forbidden, SupportSessionMiddleware.RefusedCode), await SendAsync(client, method, path, csrf));

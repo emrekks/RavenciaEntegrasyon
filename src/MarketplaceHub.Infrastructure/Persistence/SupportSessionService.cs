@@ -142,7 +142,7 @@ public sealed class SupportSessionService(IServiceScopeFactory scopes, TimeProvi
         var minutes = Math.Max(1, (int)Math.Round((over - look.IssuedAt).TotalMinutes));
         var changed = await db.AuditLogs.CountAsync(row => row.TenantId == firm && row.Action == TenantLifecycleService.SupportSettingChangedAction && row.ActorUserId == look.UserId
             && row.CreatedAt >= look.IssuedAt && row.CreatedAt <= over, cancellationToken);
-        TenantLifecycleService.Audit(db, firm, look.UserId, TenantLifecycleService.SupportLeftAction, $"{(changed == 0 ? "Yalnız baktı" : $"{changed} ayar değişikliği yaptı")}, {minutes} dakika kaldı.", id, over);
+        TenantLifecycleService.Audit(db, firm, look.UserId, TenantLifecycleService.SupportLeftAction, $"{(changed == 0 ? "Yalnız baktı" : $"{changed} ayar işlemi yaptı")}, {minutes} dakika kaldı.", id, over);
     }
 
     // Whether the session it was opened from is still good and its firm still open, asked with every request of a support session.
