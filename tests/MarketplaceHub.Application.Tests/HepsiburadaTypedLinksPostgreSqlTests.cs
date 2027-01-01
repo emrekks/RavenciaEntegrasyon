@@ -15,6 +15,7 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
     private const string Full = "{\"full\":true}";
     private const string Plain = "{}";
     private const string Mapping = "{\"mappingOnly\":true}";
+    private const string NewOnly = "{\"full\":true,\"newOnly\":true}";
     private const string Priced = "{\"full\":true,\"updatePrices\":true,\"updateStock\":true}";
 
     public static TheoryData<string, string, string> Pulls
@@ -72,6 +73,42 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal(before, await LinksAsync(seed));
         await using var check = fixture.CreateContext();
         Assert.Equal((2, 4), (await check.Products.CountAsync(x => x.TenantId == seed.TenantId), await check.ProductVariants.CountAsync(x => x.TenantId == seed.TenantId)));
+    }
+
+    // Shopify names a listing by its barcode; the variant id typed on the card still comes first (owner, 1 Jan 2027), in every kind of pull.
+    [PostgreSqlTheory]
+    [InlineData("swap", Plain)]
+    [InlineData("swap", Full)]
+    [InlineData("swap", Priced)]
+    [InlineData("swap", Mapping)]
+    [InlineData("swap", NewOnly)]
+    [InlineData("size", Plain)]
+    [InlineData("size", Full)]
+    [InlineData("size", Priced)]
+    [InlineData("size", NewOnly)]
+    public async Task AShopifyPull_LeavesTheListingOnTheVariantThePersonChose(string change, string payload)
+    {
+        var seed = await SeedAsync("card");
+        await TypeAsync(seed, change == "swap" ? [2, 1, 0, 3] : [1, 0, 2, 3]);
+        await using (var setup = fixture.CreateContext())
+        {
+            await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await setup.OperationalIssues.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await setup.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, PlatformCodes.Shopify));
+        }
+        var before = await LinksAsync(seed);
+
+        // One Shopify product per colour.
+        for (var pull = 0; pull < 2; pull++) await PullAsync(seed, payload, MarketplaceJobTypes.ShopifyProductSync, barcodes: true);
+
+        Assert.Equal(before, await LinksAsync(seed));
+        await using var check = fixture.CreateContext();
+        Assert.Equal((2, 4), (await check.Products.CountAsync(x => x.TenantId == seed.TenantId), await check.ProductVariants.CountAsync(x => x.TenantId == seed.TenantId)));
+        Assert.Empty(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Status != IssueStatus.Resolved).Select(x => x.Summary).ToListAsync());
+        // The listing's price lands on the variant it is tied to.
+        if (payload == Priced)
+            foreach (var offer in await check.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId).ToListAsync())
+                Assert.Equal(100m + before.Single(link => link.Value == Array.IndexOf(seed.Variants, offer.VariantId)).Key[^1] - '0', offer.SalePrice);
     }
 
     // What the store lists and the panel has no product for is one line of information (owner, 1 Jan 2027): one bell row for the store, a list of
@@ -279,11 +316,13 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         return (await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync()).ToDictionary(x => x.ExternalId, x => Array.IndexOf(seed.Variants, x.VariantId));
     }
 
-    private async Task PullAsync(Seed seed, string payload, string jobType = MarketplaceJobTypes.HepsiburadaProductSync, string stockCode = "SB")
+    private async Task PullAsync(Seed seed, string payload, string jobType = MarketplaceJobTypes.HepsiburadaProductSync, string stockCode = "SB", bool barcodes = false)
     {
         var listings = Enumerable.Range(0, 4)
-            .Select(index => (Product: seed.Shape switch { "listing" => $"P{index}", "model" => "P", _ => $"P{index / 2}" }, Variant: OwnCreatedListingLinksTests.Variant($"{stockCode}-{index}", $"HB{index}") with { Barcode = null }))
+            .Select(index => (Product: seed.Shape switch { "listing" => $"P{index}", "model" => "P", _ => $"P{index / 2}" }, Variant: OwnCreatedListingLinksTests.Variant($"{stockCode}-{index}", $"HB{index}") with { Barcode = barcodes ? $"BC-{index}" : null, SalePrice = 100 + index, ListPrice = 100 + index }))
             .Select(row => OwnCreatedListingLinksTests.Product(false, row.Variant) with { ExternalProductId = row.Product, ProductMainId = seed.Shape == "listing" ? null : row.Product }).ToArray();
+        // Shopify answers a product with its variants in it.
+        if (barcodes) listings = [.. listings.GroupBy(listing => listing.ExternalProductId).Select(product => product.First() with { Variants = [.. product.SelectMany(listing => listing.Variants)] })];
         await using var db = fixture.CreateContext();
         var processor = new MarketplaceJobProcessor(db, null!, new NoReferencePort(), new CatalogPort(listings), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
         var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, jobType, payload, $"typed-{Guid.NewGuid():N}", CancellationToken.None);

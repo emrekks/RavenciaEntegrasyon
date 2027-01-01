@@ -24,7 +24,7 @@ internal sealed partial class OrderIngestionService
         var linkCodes = OrderLineVariantMatcher.LinkLookupCodes(lines);
         var panelKeys = OrderLineVariantMatcher.PanelLookupKeys(lines);
         if (linkCodes.Length == 0 && panelKeys.Length == 0) return OrderLineVariantCandidates.Empty;
-        List<OrderLineLinkCandidate> links = linkCodes.Length == 0
+        var links = linkCodes.Length == 0
             ? []
             : await db.MarketplaceVariantLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
@@ -32,7 +32,6 @@ internal sealed partial class OrderIngestionService
                         || (x.ExternalSku != null && linkCodes.Contains(x.ExternalSku.Trim().ToUpper()))
                         || linkCodes.Contains(x.ExternalId.Trim().ToUpper())))
                 .OrderBy(x => x.Id)
-                .Select(x => new OrderLineLinkCandidate(x.VariantId, x.ExternalId, x.ExternalBarcode, x.ExternalSku))
                 .ToListAsync(cancellationToken);
         List<OrderLinePanelCandidate> variants = panelKeys.Length == 0
             ? []
@@ -41,7 +40,15 @@ internal sealed partial class OrderIngestionService
                 .OrderBy(x => x.Id)
                 .Select(x => new OrderLinePanelCandidate(x.Id, x.SkuNormalized, x.BarcodeNormalized))
                 .ToListAsync(cancellationToken);
-        return new OrderLineVariantCandidates(links, variants);
+        // The listings the panel's candidates are tied to, for a line that names its own listing (OrderLineVariantMatcher.Match).
+        if (variants.Count > 0 && lines.Any(line => line.MarketplaceVariantId is not null))
+        {
+            var (variantIds, known) = (variants.Select(x => x.VariantId).ToArray(), links.Select(x => x.Id).ToHashSet());
+            links.AddRange((await db.MarketplaceVariantLinks.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).OrderBy(x => x.Id).ToListAsync(cancellationToken)).Where(x => !known.Contains(x.Id)));
+        }
+        return new OrderLineVariantCandidates(
+            links.ConvertAll(x => new OrderLineLinkCandidate(x.VariantId, x.ExternalId, x.ExternalBarcode, x.ExternalSku, OrderLineLinkCandidate.Holds(x.ExternalId, x.HealthStatus))), variants);
     }
 
     // A line that finds its variant only after it was stored (OrderLineLateMatchStockPolicy): when its order has

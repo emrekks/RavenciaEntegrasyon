@@ -220,6 +220,11 @@ internal sealed partial class ProductJobService
             // published again at once instead of reading live until the nightly verification.
             if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
             {
+                // A card matched to a product the panel did not open never had that handle: nothing was deleted, and its links
+                // (an import's, or variant ids typed by hand) stay.
+                if (payload.MatchedOutsidePanel)
+                    return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", error.Code,
+                        JobExecutionResult.Blocked(error.Code, CatalogPublicationService.ShopifyMatchKeptMessage), cancellationToken, payload.PayloadHash);
                 var missingListings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
                 var missingVariantIds = missingListings.Select(x => x.VariantId).ToArray();
                 var missingStates = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && missingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);

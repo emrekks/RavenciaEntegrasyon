@@ -581,7 +581,11 @@ internal sealed partial class CatalogImportService
             DropNewCatalogProduct(db, product);
             run.InsertedCount = Math.Max(0, run.InsertedCount - 2);
             run.SkippedCount++;
-            await RecordIssue(tenantId, $"product-sync-no-variant:{connectionId}:{Short(externalProductId, 200)}", "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürünü panelde açılmadı: varyantlarının hiçbiri eklenemedi (stok kodları başka panel ürünlerinde) ({snapshot.Title})", 1000), cancellationToken);
+            var noVariantKey = $"product-sync-no-variant:{connectionId}:{Short(externalProductId, 200)}";
+            // A listing whose every variant is tied to a panel variant is in the panel already: nothing to open, nothing wrong.
+            if (await EveryVariantIsTied(tenantId, connectionId, snapshot, cancellationToken))
+                await ResolveIssue(tenantId, noVariantKey, cancellationToken);
+            else await RecordIssue(tenantId, noVariantKey, "PRODUCT_VARIANT_CONFLICT", Short($"Pazar yeri ürünü panelde açılmadı: varyantlarının hiçbiri eklenemedi (stok kodları başka panel ürünlerinde) ({snapshot.Title})", 1000), cancellationToken);
             if (saveChanges)
                 await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -602,6 +606,13 @@ internal sealed partial class CatalogImportService
         }
         upsert.ImportedNewVariantCount = importedNewVariantCount;
         return null;
+    }
+
+    private async Task<bool> EveryVariantIsTied(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
+    {
+        var ids = snapshot.Variants.Select(variant => Short(variant.ExternalVariantId, 256)).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        return ids.Length > 0 && await db.MarketplaceVariantLinks.AsNoTracking()
+            .CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.ExternalId), cancellationToken) == ids.Length;
     }
 
     private async Task KeepPreservedListing(CatalogUpsert upsert, CancellationToken cancellationToken)
@@ -755,6 +766,9 @@ internal sealed partial class CatalogImportService
             var variant = linkedVariantId is Guid variantId
                 ? variants.FirstOrDefault(x => x.Id == variantId)
                 : null;
+            // Tied to another card's variant: its stock and price are that variant's, never those of the one a code names here.
+            if (variant is null && observeOnly && linkedVariantId is Guid tiedId)
+                variant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == tiedId, cancellationToken);
             if (preferBarcode)
             {
                 if (!string.IsNullOrWhiteSpace(barcodeNormalized))

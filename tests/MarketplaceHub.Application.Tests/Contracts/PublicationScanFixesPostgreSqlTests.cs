@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Shopify;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -506,6 +507,42 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
     {
         await using var db = fixture.CreateContext(new FrozenClock(Start));
         return await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.TenantId, productId, run.Connection.Id, key, "scan", CancellationToken.None);
+    }
+
+    // Güncelle finds no product under the card's handle. The panel's own product was deleted in Shopify: its links go. A card matched
+    // to a product the panel did not open (a variant id typed by hand) never had that handle: its links stay (owner, 1 Jan 2027).
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AShopifyUpdateWithoutItsProduct_DropsOnlyThePanelsOwnLinks(bool openedByPanel)
+    {
+        var (run, card, _) = await LiveOnShopifyAsync();
+        var profile = await run.ProfileAsync(card);
+        if (!openedByPanel)
+            await using (var db = fixture.CreateContext())
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
+        var port = new GoldenMarketplace();
+        port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, ShopifyHttpClient.UpdateTargetMissingCode, "yok", 422, null, null));
+        async Task<int> LinksAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.MarketplaceVariantLinks.CountAsync(x => x.ConnectionId == run.Connection.Id);
+        }
+        var linked = await LinksAsync();
+        Assert.NotEqual(0, linked);
+
+        // Pressed twice: what the first press left says nothing else to the second.
+        for (var press = 0; press < (openedByPanel ? 1 : 2); press++)
+        {
+            var update = await UpdateAsync(run, card, $"update-{press}");
+            Assert.True(update.Succeeded, update.Error?.Message);
+            var result = await run.RunAsync(update.Value!.JobId, port);
+            await run.StoreAsync(update.Value.JobId, result);
+            Assert.Equal((JobCompletionKind.Blocked, ShopifyHttpClient.UpdateTargetMissingCode), (result.Kind, result.ErrorCode));
+            Assert.Equal(openedByPanel, result.ErrorSummary!.Contains("bağları kaldırıldı", StringComparison.Ordinal));
+        }
+
+        Assert.Equal(openedByPanel ? 0 : linked, await LinksAsync());
     }
 
     // L05-2 on Shopify: Güncelle always goes; the adapter compares the content with what Shopify holds.
