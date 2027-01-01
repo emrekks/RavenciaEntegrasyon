@@ -313,11 +313,12 @@ internal static class ReportCosts
             // The period's Trendyol cargo not billed yet, at the store's amount (OwnStoreCosts.TrendyolCargo: typed, else its cargo
             // tariff, else a never billed store's starting amount), each way as the order profit costs it (ReportOrderProfit): the
             // shipment of an order without a shipping cargo line, and the return of an order that went back without a return cargo
-            // line, unless the shop said it does not pay for returns. A store without any of them (no cargo billed in the 60 days
+            // line, unless the shop said it does not pay for returns or the order went abroad (Trendyol bills no parcel for a cross-border return,
+            // but its "Yurtdışı Operasyon Iade Bedeli", counted by its date above). A store without any of them (no cargo billed in the 60 days
             // before the period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is
             // short of them, never costed at 0 as if complete.
             var unbilledShipments = financeOrders.Where(order => !billed.Contains(order.Order.Id)).ToList();
-            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id) && input.Own(order.Order.ConnectionId).PaysReturn).ToList();
+            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !ReportBuckets.Abroad(order.Country) && !returnBilled.Contains(order.Order.Id) && input.Own(order.Order.ConnectionId).PaysReturn).ToList();
             var estimatedCargo = new Dictionary<Guid, decimal>();
             // Every estimate is rounded to kuruş per order before it is summed, as the order profit shows it: the two pages agree.
             foreach (var storeId in unbilledShipments.Concat(unbilledReturns).Select(order => order.Order.ConnectionId).Distinct())

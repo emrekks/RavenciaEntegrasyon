@@ -125,7 +125,7 @@ public static class PlatformProblemCodes
     {
         if (string.IsNullOrWhiteSpace(stored)) return null;
         var code = stored.Trim();
-        return JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
+        return JobErrorMessages.Messages.ContainsKey(code) || code == TenantQuotas.ReachedCode ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
             : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Ends(code, AccessEndings) ? AccessDenied : Ends(code, CredentialEndings) ? CredentialsRejected : Other;
     }
 

@@ -117,7 +117,7 @@ internal static class ReportOrderProfit
                 var learned = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
                 var perOrder = own.TrendyolCargo(learned, finance?.StartsCargo(store) == true);
                 var billed = cargo.GetValueOrDefault(id);
-                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && own.PaysReturn && !returnBilled.Contains(id) ? 1 : 0);
+                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && own.PaysReturn && !ReportBuckets.Abroad(order.Country) && !returnBilled.Contains(id) ? 1 : 0);
                 var estimated = unbilled * (perOrder ?? 0m);
                 // A cargo neither billed nor estimable (nothing typed, no cargo billed in the 60 days before the period's end, and not a
                 // store that never had an invoice) is unknown, and so the profit, as the report's cargo is (ReportCosts); never 0 "from

@@ -19,7 +19,8 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
         var dayAgo = now.AddHours(-24).ToUniversalTime();
         var monthAgo = now.AddDays(-30).ToUniversalTime();
         var connections = await db.PlatformConnections.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode))
+            // A store switched off or hidden is read by nobody: its last read grows old by itself and is no fault.
+            .Where(x => x.TenantId == tenantId && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified) && MarketplacePlatforms.Contains(x.PlatformCode))
             .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName)
             .Select(x => new { x.Id, x.PlatformCode, x.DisplayName, x.Environment })
             .ToListAsync(cancellationToken);
@@ -31,9 +32,7 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
         var refusals = await (from attempt in db.JobAttempts.AsNoTracking()
                               join job in db.IntegrationJobs.AsNoTracking() on attempt.JobId equals job.Id
                               where attempt.TenantId == tenantId && job.ConnectionId != null && ids.Contains(job.ConnectionId.Value) && attempt.StartedAt >= monthAgo && !attempt.Succeeded
-                                  && attempt.ErrorCode != null
-                                      && (attempt.ErrorCode.EndsWith("_CREDENTIALS_REJECTED") || attempt.ErrorCode.EndsWith("_ACCESS_DENIED")
-                                          || attempt.ErrorCode == "CREDENTIALS_REJECTED" || attempt.ErrorCode == "ACCESS_DENIED")
+                                  && attempt.ErrorCode != null && ApiHealthSignalPolicy.AuthRefusalPatterns.Any(pattern => EF.Functions.Like(attempt.ErrorCode, pattern))
                               select new { ConnectionId = job.ConnectionId!.Value, attempt.StartedAt, attempt.ErrorCode }).ToListAsync(cancellationToken);
         var successes = await (from attempt in db.JobAttempts.AsNoTracking()
                                join job in db.IntegrationJobs.AsNoTracking() on attempt.JobId equals job.Id
@@ -53,6 +52,14 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && cursorTypes.Contains(x.ResourceType))
             .Select(x => new { x.ConnectionId, x.ResourceType, x.LastSuccessAt, x.LastRateLimitCount })
             .ToListAsync(cancellationToken);
+
+        // Returns are read less often while none is open and none came for a while: judged by the same two facts the scheduler paces them with.
+        var lastNewReturnAt = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId))
+            .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CreatedAt) })
+            .ToDictionaryAsync(x => x.ConnectionId, x => (DateTimeOffset?)x.At, cancellationToken);
+        var withOpenReturns = new HashSet<Guid>();
+        foreach (var connection in connections)
+            if (await ReturnReadService.ReturnLifecycleCandidates(db.ReturnClaims.AsNoTracking(), tenantId, connection.Id, connection.PlatformCode).AnyAsync(cancellationToken)) withOpenReturns.Add(connection.Id);
 
         var queued = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId != null && ids.Contains(x.ConnectionId.Value) && DueStatuses.Contains(x.Status))
@@ -74,7 +81,7 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
             var mine = attempts.Where(x => x.ConnectionId == connection.Id).ToList();
             var errorRate = ApiHealthSignalPolicy.ErrorRate(mine.Select(x => (x.Succeeded, (string?)x.ErrorCode)));
 
-            var refusal = refusals.Where(x => x.ConnectionId == connection.Id).OrderByDescending(x => x.StartedAt).FirstOrDefault();
+            var refusal = refusals.Where(x => x.ConnectionId == connection.Id && ApiHealthSignalPolicy.IsAuthRefusal(x.ErrorCode)).OrderByDescending(x => x.StartedAt).FirstOrDefault();
             var paused = backoffs.Where(x => x.ConnectionId == connection.Id && ApiHealthSignalPolicy.IsAuthRefusal(x.Reason)).Select(x => (DateTimeOffset?)x.Until).Max();
             var auth = ApiHealthSignalPolicy.Auth(refusal?.StartedAt, refusal?.ErrorCode, successes.GetValueOrDefault(connection.Id), paused, now);
 
@@ -85,7 +92,7 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
                 var cursor = cursors.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == MarketplaceSyncPolicyRules.CursorResourceType(stream));
                 var expected = SyncCadencePolicy.EffectiveSeconds(connection.PlatformCode, stream, connection.Environment,
                     Math.Clamp(policy.IntervalSeconds, 30, ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds), policy.IdleBackoffEnabled,
-                    policy.IdleIntervalSeconds, healthy, null, now);
+                    policy.IdleIntervalSeconds, healthy, null, now, withOpenReturns.Contains(connection.Id), lastNewReturnAt.GetValueOrDefault(connection.Id));
                 return (Stream: stream, LastSuccessAt: cursor?.LastSuccessAt, ExpectedSeconds: expected);
             }).ToList();
             var lag = ApiHealthSignalPolicy.WorstLag(streams, now);

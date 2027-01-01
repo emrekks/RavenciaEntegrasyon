@@ -285,8 +285,10 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
         finally { await CleanupAsync(); }
     }
 
-    [PostgreSqlFact]
-    public async Task The_first_send_waits_for_the_reads_and_the_owners_hour_and_then_starts_once()
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_first_send_waits_for_the_reads_and_the_owners_hour_and_then_starts_once(bool reset)
     {
         try
         {
@@ -303,6 +305,13 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
             await ReadProductsAsync(id);
             Assert.Equal(FirstSendStates.Orders, await StateAsync());
             await ExecuteAsync($"DELETE FROM integration.jobs WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'open:%'");
+            if (reset)
+            {
+                // Tam Sıfırlama deletes the store's jobs, the opening's order read too: the owner's own Verileri Çek is the first read then.
+                await ExecuteAsync($"UPDATE integration.jobs SET \"JobDedupKey\" = {ManualReadWait.InitialSyncPrefix(id) + "1:orders"} WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE 'activation-bootstrap:%:orders'");
+                Assert.Equal(FirstSendStates.Orders, await StateAsync());
+                await ExecuteAsync($"UPDATE integration.jobs SET \"Status\" = 'SUCCEEDED', \"CompletedAt\" = now() WHERE \"ConnectionId\" = {id} AND \"JobDedupKey\" LIKE '%:orders'");
+            }
             await EndOrdersAsync(id);
             Assert.Equal(FirstSendStates.Products, await StateAsync());
             // The panel has products, so it matches them itself; here its owner's own reads are what counts.

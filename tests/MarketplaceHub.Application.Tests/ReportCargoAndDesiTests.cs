@@ -32,7 +32,11 @@ public sealed class ReportCargoAndDesiTests
     [InlineData(true, false, 196.68, 98.34, 1)]
     [InlineData(false, false, 196.68, 196.68, 1)]
     [InlineData(true, true, 196.68, 0, 0)]
-    public void A_returned_orders_unbilled_return_cargo_is_estimated_in_the_period_as_in_the_order(bool shipmentBilled, bool returnBilled, decimal expected, decimal estimated, int unbilledReturns)
+    // Trendyol bills no parcel for a cross-border return (its operation fee stands for it); one it does bill still counts.
+    [InlineData(true, false, 98.34, 0, 0, "RO")]
+    [InlineData(false, false, 98.34, 98.34, 0, "SA")]
+    [InlineData(true, true, 196.68, 0, 0, "RO")]
+    public void A_returned_orders_unbilled_return_cargo_is_estimated_in_the_period_as_in_the_order(bool shipmentBilled, bool returnBilled, decimal expected, decimal estimated, int unbilledReturns, string storeFront = "TR")
     {
         var store = Guid.NewGuid();
         var (order, line) = (Guid.NewGuid(), Guid.NewGuid());
@@ -43,7 +47,7 @@ public sealed class ReportCargoAndDesiTests
         var finance = new ReportFinance([], items, new HashSet<(Guid, string)>(), new Dictionary<Guid, MarketplaceFinanceSyncState?> { [store] = ReadState(store) },
             new Dictionary<Guid, ReportCargoSample> { [store] = new(98.34m, 1) });
         var input = Input(new Dictionary<Guid, ReportChannelView> { [store] = new(store, "TRENDYOL", "Trendyol", false) },
-            [new() { Id = order, ConnectionId = store, OrderNumber = "R-1", DerivedStatus = "DELIVERED", Amount = 100m, LineValue = 100m, LineBack = 100m, RealAt = at, OrderedAt = at, StoreFrontCode = "TR" }],
+            [new() { Id = order, ConnectionId = store, OrderNumber = "R-1", DerivedStatus = "DELIVERED", Amount = 100m, LineValue = 100m, LineBack = 100m, RealAt = at, OrderedAt = at, StoreFrontCode = storeFront }],
             [new() { Id = line, OrderId = order, Title = "X", Sku = "X", Barcode = "X", UnitPrice = 100m, OrderedQuantity = 1m, ReturnedQuantity = 1m, VatRate = 10m, CostPrice = 40m }],
             finance);
 

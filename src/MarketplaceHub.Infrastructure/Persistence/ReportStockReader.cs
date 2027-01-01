@@ -59,6 +59,7 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
                                      variant.CostPrice,
                                      PanelPrice = variant.DefaultSalePrice ?? product.DefaultSalePrice,
                                      product.VatRate,
+                                     product.VatInclusion,
                                      variant.CreatedAt,
                                      OnHand = db.InventoryItems.Where(item => item.TenantId == tenantId && item.VariantId == variant.Id && item.LocationCode == "MAIN").Sum(item => (decimal?)item.OnHand) ?? 0m,
                                      Available = db.InventoryItems.Where(item => item.TenantId == tenantId && item.VariantId == variant.Id && item.LocationCode == "MAIN").Sum(item => (decimal?)item.Available) ?? 0m
@@ -75,16 +76,23 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
         var firstOfferPrice = (await db.ChannelOffers.AsNoTracking()
                 .Where(x => x.TenantId == tenantId)
                 .OrderByDescending(x => x.Status == "ACTIVE").ThenBy(x => x.Id)
-                .Select(x => new { x.VariantId, x.SalePrice })
+                .Select(x => new { x.VariantId, x.SalePrice, x.VatInclusion })
                 .ToListAsync(cancellationToken))
-            .GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => (decimal?)x.First().SalePrice);
+            .GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => x.First());
+        // The report compares with a cost that holds its VAT: a price kept without it is read as the customer pays it; unknown without a rate.
+        static decimal? Paid(decimal? price, decimal? vatRate, string? vatInclusion) =>
+            price is not { } known || !ChannelOfferPricePolicy.IsVatExcluded(vatInclusion) ? price
+            : vatRate is null ? null : ChannelOfferPricePolicy.Outbound(known, vatRate, vatInclusion, null);
         var variants = variantRows.Select(x => new ReportStockVariantRow(x.Id, x.ProductId, x.Title, x.ModelCode, x.Category, colors.GetValueOrDefault(x.Id), sizes.GetValueOrDefault(x.Id),
             x.OptionSignature, x.Status == ProductStatus.Active, x.CostPrice, x.VatRate, x.OnHand, x.Available, x.CreatedAt,
-            x.PanelPrice ?? firstOfferPrice.GetValueOrDefault(x.Id), x.FamilyId)).ToList();
-        var offers = await db.ChannelOffers.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && allowedIds.Contains(x.ConnectionId))
-            .Select(x => new ReportStockOfferRow(x.VariantId, x.ConnectionId, x.SalePrice, x.Currency, x.Status))
-            .ToListAsync(cancellationToken);
+            x.PanelPrice is not null ? Paid(x.PanelPrice, x.VatRate, x.VatInclusion)
+                : firstOfferPrice.GetValueOrDefault(x.Id) is { } first ? Paid(first.SalePrice, x.VatRate, first.VatInclusion) : null, x.FamilyId)).ToList();
+        var vatRates = variantRows.ToDictionary(x => x.Id, x => x.VatRate);
+        var offers = (await db.ChannelOffers.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && allowedIds.Contains(x.ConnectionId))
+                .Select(x => new { x.VariantId, x.ConnectionId, x.SalePrice, x.VatInclusion, x.Currency, x.Status })
+                .ToListAsync(cancellationToken))
+            .Select(x => new ReportStockOfferRow(x.VariantId, x.ConnectionId, Paid(x.SalePrice, vatRates.GetValueOrDefault(x.VariantId), x.VatInclusion) ?? 0m, x.Currency, x.Status)).ToList();
 
         var periodSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(period.From, period.To, period.CurrentStart, period.CurrentEnd), timezone, cancellationToken);
         var recentSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(recent.From, recent.To, recent.CurrentStart, recent.CurrentEnd), timezone, cancellationToken);

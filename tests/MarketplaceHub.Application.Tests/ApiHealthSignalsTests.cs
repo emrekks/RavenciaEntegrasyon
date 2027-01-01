@@ -14,9 +14,14 @@ public sealed class ApiHealthSignalPolicyTests
     [Theory]
     [InlineData("N11_CREDENTIALS_REJECTED", true)]
     [InlineData("PTTAVM_CREDENTIALS_REJECTED", true)]
+    [InlineData("REMOTE_AUTHENTICATION_FAILED", true)]
+    [InlineData("HEPSIBURADA_ACCESS_FORBIDDEN", true)]
+    [InlineData("PAZARAMA_SCOPE_DENIED", true)]
+    [InlineData("SHOPIFY_ACCESS_DENIED", true)]
+    [InlineData("CREDENTIALS_REJECTED", true)]
     [InlineData("PAZARAMA_TOKEN_INVALID", false)]
     [InlineData("N11_REQUEST_REJECTED", false)]
-    public void AuthRefusal_IsTheCredentialsRefusalCodeOnly(string code, bool expected) =>
+    public void AuthRefusal_IsEveryMarketplacesRefusalOfTheKey(string code, bool expected) =>
         Assert.Equal(expected, ApiHealthSignalPolicy.IsAuthRefusal(code));
 
     [Fact]
@@ -41,6 +46,7 @@ public sealed class ApiHealthSignalPolicyTests
     [InlineData("PAZARAMA_NETWORK_ERROR", "marketplace")]
     [InlineData("N11_REQUEST_REJECTED", "ours")]
     [InlineData("N11_CREDENTIALS_REJECTED", "ours")]
+    [InlineData("REMOTE_AUTHENTICATION_FAILED", "ours")]
     [InlineData("PRODUCT_APPROVAL_PENDING", "workflowOther")]
     [InlineData(null, "workflowOther")]
     public void ClassOf_IsTheCellsSplit(string? code, string expected)

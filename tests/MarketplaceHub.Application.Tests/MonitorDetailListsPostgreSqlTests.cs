@@ -202,6 +202,37 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(("CONNECTION_NOT_FOUND", 404), (foreignAnswer.Error!.Code, foreignAnswer.Error.Status));
     }
 
+    // Trendyol's refused key is REMOTE_AUTHENTICATION_FAILED: the key cell says refused. A store switched off is no late one, and a store
+    // without an open return, none new for a week, is read every half hour by plan.
+    [PostgreSqlFact]
+    public async Task ApiHealthSignals_SeeARefusedTrendyolKey_LeaveOutAStoreThatIsOff_AndKnowTheQuietReturnPace()
+    {
+        var tenant = NewTenant("api-health-refusal");
+        var (trendyol, off) = (NewConnection(tenant, "TRENDYOL"), NewConnection(tenant, "PTTAVM"));
+        off.Status = ConnectionStatus.Disabled;
+        var now = fixture.TimeProvider.GetUtcNow();
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.AddRange(trendyol, off);
+            var job = Job(tenant, trendyol, MarketplaceJobTypes.ReturnSync, JobStatus.Blocked, now.AddMinutes(-10), "REMOTE_AUTHENTICATION_FAILED");
+            seed.IntegrationJobs.Add(job);
+            seed.JobAttempts.Add(new JobAttempt { Id = Guid.CreateVersion7(), TenantId = tenant.Id, JobId = job.Id, AttemptNumber = 1, StartedAt = now.AddMinutes(-10), CompletedAt = now.AddMinutes(-9), Succeeded = false, ErrorCode = "REMOTE_AUTHENTICATION_FAILED", ErrorSummary = "red" });
+            foreach (var connection in new[] { trendyol, off })
+            {
+                seed.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "RETURNS", IntervalSeconds = 600, IdleBackoffEnabled = true, Enabled = true, Version = 1 });
+                seed.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = MarketplaceSyncPolicyRules.CursorResourceType("RETURNS"), LastSuccessAt = connection == off ? now.AddDays(-9) : now.AddMinutes(-31) });
+            }
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var row = Assert.Single((await new ApiHealthSignalsService(db, fixture.TimeProvider).SignalsAsync(tenant.Id, CancellationToken.None)).Connections);
+        Assert.Equal((trendyol.Id, ApiHealthSignalPolicy.AuthRejected), (row.ConnectionId, row.Auth.State));
+        Assert.Equal(1, row.ErrorRate.OurSide);
+        Assert.Equal(("RETURNS", 1800, ApiHealthSignalPolicy.LevelOk), (row.Lag!.Stream, row.Lag.ExpectedSeconds, row.Lag.Level));
+    }
+
     private static OperationalIssue Issue(Tenant tenant, PlatformConnection connection, ProductVariant variant, string code, string summary, DateTimeOffset at, IssueStatus status = IssueStatus.Open) =>
         Issue(tenant, connection, variant.Id, code, summary, at, status);
 

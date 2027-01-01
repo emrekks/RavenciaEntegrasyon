@@ -414,6 +414,41 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Null((await read.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == seed.NoPanelPrice.Id)).DefaultSalePrice);
     }
 
+    // A model whose panel price is kept without VAT: the empty panel price takes the net of what the customer pays there, and the offer that
+    // follows it is kept the same way, so a send still comes to the same price.
+    [PostgreSqlFact]
+    public async Task ThePanelPriceFill_KeepsTheCustomersPrice_WhereTheModelKeepsItWithoutVat()
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            db.GiveModelVat(await db.Products.SingleAsync(x => x.Id == seed.NoPanelPrice.ProductId), 20m, "EXCLUDED");
+            AddOffer(db, seed.Tenant, seed.Connection, seed.NoPanelPrice, 1200m, 1200m, null);
+            await db.SaveChangesAsync();
+            var expected = (await Inventory(db).PanelPriceFillPreviewAsync(seed.Tenant.Id, CancellationToken.None)).Fillable;
+            Assert.True((await Inventory(db).ApplyPanelPriceFillAsync(seed.Tenant.Id, Owner, new PanelPriceFillCommand(expected), "fill-net", CancellationToken.None)).Succeeded);
+        }
+        await using var read = fixture.CreateContext();
+        Assert.Equal(1000m, (await read.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == seed.NoPanelPrice.Id)).DefaultSalePrice);
+        var offer = await read.ChannelOffers.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.NoPanelPrice.Id);
+        Assert.Equal((1000m, "EXCLUDED"), (offer.SalePrice, offer.VatInclusion));
+    }
+
+    // A followed panel price goes as its model keeps it, whatever form the offer's last own price had; an own price keeps its form.
+    [Theory]
+    [InlineData(true, "INCLUDED", "EXCLUDED", 1200)]
+    [InlineData(true, "EXCLUDED", "INCLUDED", 1000)]
+    [InlineData(true, "EXCLUDED", null, 1200)]
+    [InlineData(false, "INCLUDED", "EXCLUDED", 1150)]
+    public void AFollowedPanelPriceGoesAsItsModelKeepsIt(bool follows, string offerKept, string? modelKept, decimal sent)
+    {
+        var (card, now) = (Guid.CreateVersion7(), DateTimeOffset.UtcNow);
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), ProductId = card, Sku = "V", SkuNormalized = "V", ModelCode = "V", OptionSignature = "", DefaultSalePrice = 1000m, CreatedAt = now, UpdatedAt = now };
+        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = variant.TenantId, ConnectionId = Guid.CreateVersion7(), VariantId = variant.Id, ListPrice = 1150m, SalePrice = 1150m, Currency = "TRY", VatRate = 20m, VatInclusion = offerKept, RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = follows, PriceVersion = 1, Version = 1 };
+        var inForce = PriceInventoryComposer.PricedInForce("TRENDYOL", offer, variant, new Dictionary<Guid, CardPanelPrice> { [card] = new(null, null, 20m, modelKept) })!;
+        Assert.Equal(sent, PriceInventoryComposer.OutboundSalePrice(inForce));
+    }
+
     // Owner decision of 18 Nov 2026: the fill writes only the empty panel prices, pulls the offers with Özel Fiyat off to
     // them (price history, send marks moved), sends nothing and queues nothing; the counted preview must still hold; a
     // second run fills nothing; another tenant is untouched. The price reaches the marketplace with the next stock send.

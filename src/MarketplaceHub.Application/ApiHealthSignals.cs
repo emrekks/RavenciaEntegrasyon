@@ -51,7 +51,7 @@ public interface IApiHealthSignalsService
 }
 
 /// <summary>How a job attempt's error code reads as a signal. The adapters name the code after the HTTP answer (401/403 =
-/// *_CREDENTIALS_REJECTED, 429 = *_RATE_LIMITED, 5xx = *_REMOTE_ERROR, 408 and timeouts = *_TIMEOUT, no answer = *_NETWORK_ERROR,
+/// *_CREDENTIALS_REJECTED or another of AuthRefusals, 429 = *_RATE_LIMITED, 5xx = *_REMOTE_ERROR, 408 and timeouts = *_TIMEOUT, no answer = *_NETWORK_ERROR,
 /// other 4xx = *_REQUEST_REJECTED); a code that is none of these (a flow waiting, a contract mismatch) is the hub's own business.</summary>
 public static class ApiHealthSignalPolicy
 {
@@ -64,7 +64,15 @@ public static class ApiHealthSignalPolicy
     public const double LagWarnFactor = 3;
     public const double LagFaultFactor = 10;
 
-    public static bool IsAuthRefusal(string? code) => ConnectionRetestPolicy.IsAuthRefusal(code);
+    // How each marketplace's refusal of the key or of its permission is named: Trendyol's 401/403 is REMOTE_AUTHENTICATION_FAILED, Hepsiburada's
+    // 403 _ACCESS_FORBIDDEN, Pazarama's _SCOPE_DENIED. Wider than ConnectionRetestPolicy.IsAuthRefusal, which decides only what is tested again.
+    private static readonly string[] AuthRefusals = ["CREDENTIALS_REJECTED", "ACCESS_DENIED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SCOPE_DENIED", "SHOP_NOT_PERMITTED"];
+
+    /// <summary>The same codes for a database filter (LIKE); <see cref="IsAuthRefusal"/> has the last word.</summary>
+    public static string[] AuthRefusalPatterns { get; } = [.. AuthRefusals.Select(ending => "%" + ending)];
+
+    public static bool IsAuthRefusal(string? code) =>
+        code is not null && AuthRefusals.Any(ending => code == ending || code.EndsWith("_" + ending, StringComparison.Ordinal));
 
     public static bool IsRateLimited(string? code) => code is not null && (code.EndsWith("_RATE_LIMITED", StringComparison.Ordinal) || code is "REMOTE_RATE_LIMITED");
 

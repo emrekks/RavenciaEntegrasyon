@@ -531,8 +531,8 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     {
         var ids = productIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
-        return (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.DefaultSalePrice, x.DefaultListPrice, x.VatRate }).ToListAsync(cancellationToken))
-            .ToDictionary(x => x.Id, x => new CardPanelPrice(x.DefaultSalePrice, x.DefaultListPrice, x.VatRate));
+        return (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.DefaultSalePrice, x.DefaultListPrice, x.VatRate, x.VatInclusion }).ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Id, x => new CardPanelPrice(x.DefaultSalePrice, x.DefaultListPrice, x.VatRate, x.VatInclusion));
     }
 
     // Owner rule of 18 Nov 2026: the offer as a send prices it (PanelPriceOfferPolicy.InForce), a detached copy carrying the
@@ -548,7 +548,8 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     {
         var card = cards.GetValueOrDefault(productId);
         if (PanelPriceOfferPolicy.InForce(platformCode, offer.FollowsPanelPrice, offer.ListPrice, offer.SalePrice, variantSale, card.Sale, variantList, card.List) is not { } inForce) return null;
-        return OfferModelVat.Copy(offer, inForce.ListPrice, inForce.SalePrice, card.VatRate);
+        // The panel price holds its VAT or not as the model says, whatever the offer's last own price did.
+        return OfferModelVat.Copy(offer, inForce.ListPrice, inForce.SalePrice, card.VatRate, inForce.FromPanel && card.VatInclusion is { } kept ? PanelPriceOfferPolicy.PanelVatInclusion(kept) : null);
     }
 
     // The PTT AVM price of an offer (VAT inclusive, two decimals) as both the price-stock send and the product publication

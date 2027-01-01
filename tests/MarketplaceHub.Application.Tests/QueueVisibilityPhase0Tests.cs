@@ -747,6 +747,15 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             Assert.Null(polling.NoticeP50Seconds);
             var pazarama = Assert.Single(latency, row => row.PlatformCode == "PAZARAMA");
             Assert.Equal(("ALL", 0, (double?)null), (pazarama.Source, pazarama.Orders, pazarama.P95Seconds));
+            // A store whose package reads its new orders every eight minutes is given the six minutes more: on its pace, it is on target.
+            await using (var pace = fixture.CreateContext())
+            {
+                pace.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, ResourceType = "ORDERS", IntervalSeconds = 480, Enabled = true, Version = 1 });
+                await pace.SaveChangesAsync();
+            }
+            var slower = Assert.Single(await new QueueHealthService(db, Options.Create(new TrendyolOptions()), TimeProvider.System).OrderLatencyAsync(tenant.Id, CancellationToken.None), row => row.Source == "POLLING");
+            Assert.Equal((540d, "OK", polling.P95Seconds), (slower.TargetSeconds, slower.Status, slower.P95Seconds));
+            Assert.Equal(180d, polling.TargetSeconds);
             var otherLatency = await new QueueHealthService(db, Options.Create(new TrendyolOptions()), TimeProvider.System).OrderLatencyAsync(other.Id, CancellationToken.None);
             Assert.Equal((1, 900d), (Assert.Single(otherLatency).Orders, otherLatency[0].P95Seconds!.Value));
         }

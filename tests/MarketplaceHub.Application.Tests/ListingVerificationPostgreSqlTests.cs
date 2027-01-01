@@ -655,6 +655,45 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
             ((string?, long?, string?, decimal?, decimal?, decimal?))(offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentQuantity)));
     }
 
+    // The same listing asked about by the panel itself (a refused send, the nightly scan): found under its new hbSku the link moves, so the
+    // next send reaches it; otherwise the code is not held, as its own answer said, and nothing is cut.
+    [PostgreSqlTheory]
+    [InlineData("relisted", null, "HBV0000NEW1")]
+    [InlineData("gone", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("twice", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("taken", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    public async Task A_refused_send_finds_a_hepsiburada_listing_opened_again_under_a_new_code(string answer, string? health, string externalId)
+    {
+        var seed = await Seed("HEPSIBURADA");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000OLD1").SetProperty(x => x.ExternalSku, "LV-MISSED"));
+            if (answer == "taken")
+                await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Seen.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000NEW1"));
+            await db.ChannelOffers.Where(x => x.ConnectionId == seed.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, "SENT").SetProperty(x => x.LastSentCode, "HBV0000OLD1"));
+            await Processor(db, new ScriptedProductPort()).QueueListingLookupsForRefusedCodes(seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], CancellationToken.None);
+        }
+        RemoteCatalogProduct Listed(string hbSku)
+        {
+            var product = Remote("Ürün", "869100000002");
+            return product with { Variants = [product.Variants[0] with { ExternalVariantId = hbSku, Sku = "LV-MISSED" }] };
+        }
+        var port = new ScriptedProductPort
+        {
+            Script = (filter, _) => filter.ProductMainId != "LV-MISSED" || answer == "gone" ? Page([]) : Page(answer == "twice" ? [Listed("HBV0000NEW1"), Listed("HBV0000NEW2")] : [Listed("HBV0000NEW1")])
+        };
+
+        Assert.True((await RunLookupJob(seed, port)).Succeeded);
+        Assert.Equal(["HBV0000OLD1", "LV-MISSED"], port.LookupFilters.Select(filter => filter.ProductMainId));
+        var link = await LinkOf(seed, seed.Missed.Id);
+        Assert.Equal((health, externalId, "LV-MISSED"), (link.HealthStatus, link.ExternalId, link.ExternalSku));
+        Assert.Equal(0, lastFallbacks);
+        await using var read = fixture.CreateContext();
+        Assert.All(await read.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).ToListAsync(),
+            offer => Assert.Equal(answer == "relisted" && offer.VariantId == seed.Missed.Id ? null : "SENT", offer.LastPriceHash));
+    }
+
     // The "no panel product for this listing" warning of a listing the marketplace does not hold ends with the cut: it no longer closes by
     // age (OwnerWorkCodes). The owner's own cut says nothing of the listing, so it and every other listing's warning stay.
     [PostgreSqlTheory]

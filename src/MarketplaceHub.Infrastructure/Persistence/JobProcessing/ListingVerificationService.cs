@@ -457,7 +457,7 @@ internal sealed class ListingVerificationService(
                 && await JudgeableVariantLinks(tenantId, connectionId).AnyAsync(x => x.Id == link.Id, cancellationToken);
             if (askable)
             {
-                var (outcome, moved) = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, asksStockCode: cuts, cancellationToken);
+                var (outcome, moved) = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, cuts, observes: payload.ObserveOnly, cancellationToken);
                 var (previousOutcome, previousLookupAt) = (link!.LastLookupOutcome, link.LastLookupAt);
                 // The owner's own question leaves the automatic lookups' stamp alone (their six hours, PTT AVM's two nights, the nightly
                 // re-ask); only "found" is kept, the proof that the listing was there.
@@ -604,18 +604,18 @@ internal sealed class ListingVerificationService(
 
     // Asks the marketplace about one link by the code its lookup takes (ListingVerificationPolicy.LookupKey). A quota or
     // credential refusal stops the job (it is retried with the remaining codes); any other failure is an unknown answer.
-    // asksStockCode: before "not held" may cut the link, a marketplace that opens a listing again under a new id is asked by the seller's
-    // stock code too; found there, the link moves to that id (Moved: the caller settles its offers), and where no single id is named the
-    // answer is unknown.
-    private async Task<(string Outcome, bool Moved)> LookUpListing(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, bool asksStockCode, CancellationToken cancellationToken)
+    // A marketplace that opens a listing again under a new id (StockCodeLookup) is asked by the seller's stock code too before "not held" is
+    // believed; found there, the link moves to that id (Moved: the caller settles its offers). Where no single id is named, the owner's own
+    // question (cuts) is left unanswered, so nothing is cut, and an automatic one stays "not held", which stops the sends. An observing one asks nothing more.
+    private async Task<(string Outcome, bool Moved)> LookUpListing(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, bool cuts, bool observes, CancellationToken cancellationToken)
     {
         var outcome = await LookUpByOwnCodeAsync(tenantId, connectionId, platform, link, correlationId, cancellationToken);
-        if (!asksStockCode || outcome != MarketplaceListingLookupOutcome.NotFound || ListingVerificationPolicy.LookupKey(platform, link) is not { } asked
+        if (observes && !cuts || outcome != MarketplaceListingLookupOutcome.NotFound || ListingVerificationPolicy.LookupKey(platform, link) is not { } asked
             || ListingVerificationPolicy.StockCodeLookup(platform, link, asked.Code) is not { } sku) return (outcome, false);
         var listed = new List<RemoteCatalogProduct>();
-        outcome = await AskListingAsync(Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}:sku"), new ProductReadFilter(null, ProductMainId: sku, IncludePendingApproval: true), [sku], cancellationToken, listed);
-        if (outcome != MarketplaceListingLookupOutcome.Found) return (outcome, false);
-        return await variantLinks.MoveToListedIdAsync(link, listed, cancellationToken) ? (outcome, true) : (MarketplaceListingLookupOutcome.Unknown, false);
+        var byStockCode = await AskListingAsync(Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}:sku"), new ProductReadFilter(null, ProductMainId: sku, IncludePendingApproval: true), [sku], cancellationToken, listed);
+        if (byStockCode == MarketplaceListingLookupOutcome.Found && await variantLinks.MoveToListedIdAsync(link, listed, cancellationToken)) return (byStockCode, true);
+        return (!cuts ? outcome : byStockCode == MarketplaceListingLookupOutcome.Found ? MarketplaceListingLookupOutcome.Unknown : byStockCode, false);
     }
 
     private async Task<string> LookUpByOwnCodeAsync(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, CancellationToken cancellationToken)

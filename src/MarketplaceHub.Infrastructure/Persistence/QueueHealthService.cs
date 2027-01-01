@@ -104,7 +104,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         {
             var code = LaneCode(definition.Name);
             var attempt = attempts.FirstOrDefault(row => row.Lane == definition.Name);
-            var depth = queue.Where(row => LaneOf(row.JobType, row.Priority) == definition.Name).ToArray();
+            // A job its workspace's own limit holds waits for that workspace's running jobs, not for a slot.
+            var depth = queue.Where(row => LaneOf(row.JobType, row.Priority) == definition.Name && (row.Running || byRule?.Invoke(row.TenantId, definition.Name) != true)).ToArray();
             var alert = alerts.GetValueOrDefault(definition.Name);
             var wait = waits.Where(row => row.Lane == definition.Name && (alert is null ? byRule?.Invoke(row.TenantId, row.Lane) != true : row.TenantId == alert.TenantId))
                 .OrderByDescending(row => row.Breached).ThenByDescending(row => Math.Max(row.OldestWaitSeconds ?? 0, row.RecentP95WaitSeconds ?? 0)).FirstOrDefault();
@@ -150,7 +151,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
                 WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL)
-            SELECT job."JobType" AS "JobType", job."Priority" AS "Priority", job."ConnectionId" AS "ConnectionId", (job."Status" = 'LEASED') AS "Running", count(*)::int AS "Count"
+            SELECT job."TenantId" AS "TenantId", job."JobType" AS "JobType", job."Priority" AS "Priority", job."ConnectionId" AS "ConnectionId", (job."Status" = 'LEASED') AS "Running", count(*)::int AS "Count"
             FROM integration.jobs job
             LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS job_group(job_type, lock_group)
               ON job_group.job_type = job."JobType"
@@ -165,10 +166,10 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                   AND NOT (job."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND job."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
                   AND NOT (job."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
                       AND coalesce(job."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" = 'TESTING' AND back."Status" = 'DISABLED'), false))))
-            GROUP BY 1, 2, 3, 4
+            GROUP BY 1, 2, 3, 4, 5
             """).ToListAsync(cancellationToken);
 
-    internal sealed record RunnableDepthRow(string JobType, int Priority, Guid? ConnectionId, bool Running, int Count);
+    internal sealed record RunnableDepthRow(Guid TenantId, string JobType, int Priority, Guid? ConnectionId, bool Running, int Count);
 
     // Queue phase 2, the dispatcher's census (LaneDispatcher): the type and priority of every queued job, across every tenant,
     // that a lease could take by time. A connection in a quota backoff waits for its end, which the due-time wake announces; a
@@ -445,9 +446,11 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     private static int PlatformRank(string platform) => Array.IndexOf(MarketplaceOrder, platform) is var index and >= 0 ? index : MarketplaceOrder.Length;
 
     // The targets the order block is judged by (plan of 27 Nov 2026): a delivered webhook is in the panel within 5 s (p95),
-    // a new order without one within 3 minutes (p95). Amber up to twice the target.
+    // a new order without one within 3 minutes (p95) at a store read every two minutes. A store whose new orders its package reads less often
+    // (package Küçük: every 8 minutes) is given the difference: reading at its set pace is not late. Amber up to twice the target.
     public const double WebhookProcessingTargetSeconds = 5;
     public const double PollingTargetSeconds = 180;
+    private const int PollingTargetPaceSeconds = 120;
 
     // Queue phase 0: from the marketplace's order time (OrderedAt) to the order's first save (CreatedAt), for orders first
     // stored in the last 24 hours. Left out: orders the marketplace dated more than 7 days before their save (a history or
@@ -464,10 +467,13 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                        CASE WHEN job."Id" IS NULL THEN NULL WHEN job."TriggerType" = 'webhook' THEN 'WEBHOOK' ELSE 'POLLING' END AS source,
                        greatest(0, EXTRACT(EPOCH FROM o."CreatedAt" - o."OrderedAt"))::double precision AS total,
                        CASE WHEN job."TriggerType" = 'webhook' THEN greatest(0, EXTRACT(EPOCH FROM job."CreatedAt" - o."OrderedAt"))::double precision END AS notice,
-                       CASE WHEN job."TriggerType" = 'webhook' THEN greatest(0, EXTRACT(EPOCH FROM o."CreatedAt" - job."CreatedAt"))::double precision END AS processing
+                       CASE WHEN job."TriggerType" = 'webhook' THEN greatest(0, EXTRACT(EPOCH FROM o."CreatedAt" - job."CreatedAt"))::double precision END AS processing,
+                       greatest(0, pace."IntervalSeconds" - {PollingTargetPaceSeconds})::double precision AS slower
                 FROM sales.orders o
                 JOIN integration.platform_connections connection ON connection."Id" = o."ConnectionId" AND connection."TenantId" = o."TenantId"
                 LEFT JOIN integration.jobs job ON job."Id" = o."CreatedByJobId" AND job."TenantId" = o."TenantId"
+                LEFT JOIN LATERAL (SELECT max(policy."IntervalSeconds") AS "IntervalSeconds" FROM integration.connection_sync_policies policy
+                    WHERE policy."TenantId" = o."TenantId" AND policy."ConnectionId" = o."ConnectionId" AND policy."ResourceType" = 'ORDERS') pace ON true
                 WHERE ({tenantId}::uuid IS NULL OR o."TenantId" = {tenantId}::uuid) AND o."CreatedAt" >= {since}
                   AND o."OrderedAt" >= o."CreatedAt" - interval '7 days'
                   AND (job."Id" IS NULL OR job."Priority" <> {JobPriorityPolicy.InitialDataSync}
@@ -475,7 +481,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             SELECT platform AS "PlatformCode", CASE WHEN GROUPING(source) = 1 THEN 'ALL' ELSE source END AS "Source", count(*)::int AS "Orders",
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY total) AS "P50", percentile_cont(0.95) WITHIN GROUP (ORDER BY total) AS "P95",
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY notice) AS "NoticeP50", percentile_cont(0.95) WITHIN GROUP (ORDER BY notice) AS "NoticeP95",
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY processing) AS "ProcessingP50", percentile_cont(0.95) WITHIN GROUP (ORDER BY processing) AS "ProcessingP95"
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY processing) AS "ProcessingP50", percentile_cont(0.95) WITHIN GROUP (ORDER BY processing) AS "ProcessingP95",
+                   percentile_cont(0.95) WITHIN GROUP (ORDER BY greatest(0, total - coalesce(slower, 0))) AS "AtPaceP95", coalesce(max(slower), 0) AS "Slower"
             FROM stored
             GROUP BY GROUPING SETS ((platform, source), (platform))
             """).ToListAsync(cancellationToken);
@@ -491,11 +498,12 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             foreach (var row in rows.Where(row => row.PlatformCode == platform && row.Source is "WEBHOOK" or "POLLING").OrderBy(row => row.Source == "WEBHOOK" ? 0 : 1))
             {
                 var webhook = row.Source == "WEBHOOK";
-                var target = webhook ? WebhookProcessingTargetSeconds : PollingTargetSeconds;
-                var judged = webhook ? row.ProcessingP95 : row.P95;
+                // Each order is judged by its own store's pace; the target shown is the slowest store's.
+                var target = webhook ? WebhookProcessingTargetSeconds : PollingTargetSeconds + row.Slower;
+                var status = webhook ? LatencyStatus(row.ProcessingP95, target) : LatencyStatus(row.AtPaceP95, PollingTargetSeconds);
                 result.Add(new OrderLatencyView(platform, row.Source!, row.Orders, Round(row.P50), Round(row.P95),
                     webhook ? Round(row.NoticeP50) : null, webhook ? Round(row.NoticeP95) : null, webhook ? Round(row.ProcessingP50) : null, webhook ? Round(row.ProcessingP95) : null,
-                    target, LatencyStatus(judged, target)));
+                    target, status));
             }
         }
         return result;
@@ -511,6 +519,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     private sealed record LaneAttemptRow(string Lane, int Attempts, double? AverageWaitSeconds, double? P95WaitSeconds,
         int CauseAttempts, double CauseWaitSeconds, double? LockSeconds, double? BackoffSeconds, double? QuotaHoldSeconds, double? SlotSeconds);
     private sealed record QuotaRow(Guid ConnectionId, string FirmName, string StoreName, string Key, int Requests, int Peak);
-    private sealed record LatencyRow(string PlatformCode, string? Source, int Orders, double? P50, double? P95, double? NoticeP50, double? NoticeP95, double? ProcessingP50, double? ProcessingP95);
+    private sealed record LatencyRow(string PlatformCode, string? Source, int Orders, double? P50, double? P95, double? NoticeP50, double? NoticeP95, double? ProcessingP50, double? ProcessingP95,
+        double? AtPaceP95, double Slower);
     private sealed record RunningRow(string JobType, int Priority, int Count);
 }

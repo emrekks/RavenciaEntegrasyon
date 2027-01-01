@@ -154,6 +154,21 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
         Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 2)], await ShopAsync(firm));
     }
 
+    // An import the package has no room for is told by that cause: nothing tries it again by itself.
+    [PostgreSqlFact]
+    public async Task AnImportThatDoesNotFitThePackageIsToldByItsCause()
+    {
+        var firm = await SeedFirmAsync();
+        var now = DateTimeOffset.UtcNow;
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, now);
+            Job(db, firm, MarketplaceJobTypes.ProductSync, JobStatus.Blocked, TenantQuotas.ReachedCode, Secret, now.AddHours(-1));
+        });
+        var line = Assert.Single((await JudgeAsync(firm)).Problems);
+        Assert.Equal((PlatformProblemKinds.ReadStopped, PlatformReadAreas.Products, TenantQuotas.ReachedCode), (line.Kind, line.Area, line.Code));
+    }
+
     [PostgreSqlFact]
     public async Task AComparisonWhoseRowsAreGoneTellsNothing()
     {

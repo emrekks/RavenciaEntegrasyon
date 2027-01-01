@@ -95,22 +95,23 @@ public sealed partial class InventoryService
     public async Task<PanelPriceFillPreview> PanelPriceFillPreviewAsync(Guid tenantId, CancellationToken cancellationToken) =>
         (await PanelPriceFillPlanAsync(tenantId, cancellationToken)).Preview;
 
-    private sealed record PanelPriceFillPlan(PanelPriceFillPreview Preview, IReadOnlyDictionary<Guid, (decimal ListPrice, decimal SalePrice)> Prices);
+    // WithoutVat: the variants whose model keeps the panel price without VAT.
+    private sealed record PanelPriceFillPlan(PanelPriceFillPreview Preview, IReadOnlyDictionary<Guid, (decimal ListPrice, decimal SalePrice)> Prices, IReadOnlySet<Guid> WithoutVat);
 
     private async Task<PanelPriceFillPlan> PanelPriceFillPlanAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var variants = await (from variant in db.ProductVariants.AsNoTracking()
-                              join card in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { card.TenantId, ProductId = card.Id }
+                              join card in EffectiveCatalog.Products(db) on new { variant.TenantId, variant.ProductId } equals new { card.TenantId, ProductId = card.Id }
                               where variant.TenantId == tenantId && !(variant.DefaultSalePrice > 0) && !(card.DefaultSalePrice > 0)
-                              select new { variant.Id, variant.Sku }).ToListAsync(cancellationToken);
+                              select new { variant.Id, variant.Sku, card.VatRate, card.VatInclusion }).ToListAsync(cancellationToken);
         var ids = variants.Select(x => x.Id).ToArray();
-        var offers = new List<(Guid OfferId, Guid VariantId, string PlatformCode, decimal ListPrice, decimal SalePrice, bool? Follows, string Status)>();
+        var offers = new List<(Guid OfferId, Guid VariantId, string PlatformCode, decimal ListPrice, decimal SalePrice, string VatInclusion, bool? Follows, string Status)>();
         foreach (var chunk in ids.Chunk(2_000))
             offers.AddRange((await (from offer in db.ChannelOffers.AsNoTracking()
                                     join connection in db.PlatformConnections.AsNoTracking() on new { offer.TenantId, Id = offer.ConnectionId } equals new { connection.TenantId, connection.Id }
                                     where offer.TenantId == tenantId && chunk.Contains(offer.VariantId)
-                                    select new { offer.Id, offer.VariantId, connection.PlatformCode, offer.ListPrice, offer.SalePrice, offer.FollowsPanelPrice, offer.Status }).ToListAsync(cancellationToken))
-                .Select(x => (x.Id, x.VariantId, x.PlatformCode, x.ListPrice, x.SalePrice, x.FollowsPanelPrice, x.Status)));
+                                    select new { offer.Id, offer.VariantId, connection.PlatformCode, offer.ListPrice, offer.SalePrice, offer.VatInclusion, offer.FollowsPanelPrice, offer.Status }).ToListAsync(cancellationToken))
+                .Select(x => (x.Id, x.VariantId, x.PlatformCode, x.ListPrice, x.SalePrice, x.VatInclusion, x.FollowsPanelPrice, x.Status)));
         var first = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.OfferId).First());
         int fillable = 0, zero = 0, withoutOffer = 0;
         var bySource = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -119,7 +120,9 @@ public sealed partial class InventoryService
         foreach (var variant in variants.OrderBy(x => x.Sku, StringComparer.Ordinal))
         {
             if (!first.TryGetValue(variant.Id, out var offer)) { withoutOffer++; continue; }
-            if (PanelPriceOfferPolicy.ImportedPanelPrices(offer.SalePrice, offer.ListPrice) is not { } price) { zero++; continue; }
+            // The price the customer pays there is what the panel price must come to, each kept with or without VAT in its own way.
+            decimal Paid(decimal stored) => ChannelOfferPricePolicy.IsVatExcluded(offer.VatInclusion) ? ChannelOfferPricePolicy.Outbound(stored, variant.VatRate, offer.VatInclusion, null) : stored;
+            if (PanelPriceOfferPolicy.ImportedPanelPrices(Paid(offer.SalePrice), Paid(offer.ListPrice), variant.VatRate, variant.VatInclusion) is not { } price) { zero++; continue; }
             fillable++;
             prices[variant.Id] = price;
             bySource[offer.PlatformCode] = bySource.GetValueOrDefault(offer.PlatformCode) + 1;
@@ -137,7 +140,8 @@ public sealed partial class InventoryService
                 var median = differences.Count % 2 == 1 ? differences[differences.Count / 2] : (differences[differences.Count / 2 - 1] + differences[differences.Count / 2]) / 2;
                 return new PanelPriceFillOfferChange(group.Key, differences.Count, differences.Sum(), median, differences.Max());
             }).ToList();
-        return new(new(variants.Count, fillable, zero, withoutOffer, bySource, sample, changes), prices);
+        return new(new(variants.Count, fillable, zero, withoutOffer, bySource, sample, changes), prices,
+            variants.Where(x => ChannelOfferPricePolicy.IsVatExcluded(x.VatInclusion)).Select(x => x.Id).ToHashSet());
     }
 
     // Owner decision of 18 Nov 2026: "Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur". Writes the previewed panel price
@@ -186,7 +190,8 @@ public sealed partial class InventoryService
         // with their price history; their send marks move with them, so nothing is queued or sent now.
         await db.SaveChangesAsync(cancellationToken);
         var repriced = await PanelPriceOffers.RepriceFollowersAsync(db, tenantId,
-            plan.Prices.ToDictionary(x => x.Key, x => new PanelPriceOffers.PanelPriceChange(x.Value.SalePrice, null, x.Value.ListPrice, null, false)),
+            plan.Prices.ToDictionary(x => x.Key, x => new PanelPriceOffers.PanelPriceChange(x.Value.SalePrice, null, x.Value.ListPrice, null, false,
+                PanelPriceOfferPolicy.PanelVatInclusion(plan.WithoutVat.Contains(x.Key) ? ChannelOfferPricePolicy.VatExcluded : null))),
             new HashSet<Guid>(), PanelPriceFillNote, $"USER:{userId:D}", now, cancellationToken, keepSendMarks: true);
         db.AuditLogs.Add(new AuditLog
         {

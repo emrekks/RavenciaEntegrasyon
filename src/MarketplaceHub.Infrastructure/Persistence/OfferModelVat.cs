@@ -31,7 +31,8 @@ internal static class OfferModelVat
     // Whether the price cannot be told: kept without VAT, and the rate to add is unknown.
     public static bool PriceUnknown(ChannelOffer offer, decimal? modelVatRate) => modelVatRate is null && ChannelOfferPricePolicy.IsVatExcluded(offer.VatInclusion);
 
-    public static ChannelOffer Copy(ChannelOffer offer, decimal listPrice, decimal salePrice, decimal? vatRate) => new()
+    // vatInclusion: how the price given is kept, where it is not the offer's own price.
+    public static ChannelOffer Copy(ChannelOffer offer, decimal listPrice, decimal salePrice, decimal? vatRate, string? vatInclusion = null) => new()
     {
         Id = offer.Id,
         TenantId = offer.TenantId,
@@ -41,7 +42,7 @@ internal static class OfferModelVat
         SalePrice = salePrice,
         Currency = offer.Currency,
         VatRate = vatRate,
-        VatInclusion = offer.VatInclusion,
+        VatInclusion = vatInclusion ?? offer.VatInclusion,
         RoundingMode = offer.RoundingMode,
         SafetyStock = offer.SafetyStock,
         Status = offer.Status,
@@ -58,5 +59,5 @@ internal static class OfferModelVat
     };
 }
 
-// What a send reads from a variant's card: the card's saved panel prices and its model's VAT rate.
-internal readonly record struct CardPanelPrice(decimal? Sale, decimal? List, decimal? VatRate = null);
+// What a send reads from a variant's card: the card's saved panel prices, and its model's VAT rate and whether the panel price holds the VAT.
+internal readonly record struct CardPanelPrice(decimal? Sale, decimal? List, decimal? VatRate = null, string? VatInclusion = null);

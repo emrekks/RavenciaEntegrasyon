@@ -378,7 +378,8 @@ public sealed record QuotaUsageView(string PlatformCode, string StoreName, strin
 // per marketplace. Source ALL (every order), WEBHOOK (stored by a webhook delivery's job) or POLLING (stored by a read); the
 // split is known only for orders stored by a worker job of this release. For WEBHOOK, NoticeP50/P95 is order time to the
 // delivery reaching us (the marketplace's delay) and ProcessingP50/P95 delivery to panel (ours). TargetSeconds and Status
-// (OK, WARN within twice the target, BAD) only on WEBHOOK (processing p95 against 5 s) and POLLING (total p95 against 180 s).
+// (OK, WARN within twice the target, BAD) only on WEBHOOK (processing p95 against 5 s) and POLLING (total p95 against 180 s, more
+// where a store's package reads its new orders less often than every two minutes).
 // Orders 0: no data ("Veri Yok"), every figure null.
 public sealed record OrderLatencyView(string PlatformCode, string Source, int Orders, double? P50Seconds, double? P95Seconds,
     double? NoticeP50Seconds = null, double? NoticeP95Seconds = null, double? ProcessingP50Seconds = null, double? ProcessingP95Seconds = null,
