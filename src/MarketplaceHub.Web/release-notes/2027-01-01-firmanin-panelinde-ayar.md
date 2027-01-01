@@ -14,4 +14,4 @@ Ayrıntı:
 - Fatura anahtarları, E-Faturam bağlantısı, kullanıcılar ve şifreler, mağaza eklemek ya da silmek de kapalı.
 - Kayıtlı API bilgileri görünmez, yalnız yenisi yazılabilir.
 - Değişiklik Yönet penceresindeki İşlem Geçmişi'ne senin adınla yazılır, firmaya bildirim gitmez.
-- Yeni bir mağaza ilk kez açılırsa firmaya mağaza açılışı ve ilk gönderim bildirimleri her zamanki gibi gelir.
+- Yeni bir mağaza açılırsa firmaya mağaza bağlandı ve ilk gönderim bildirimleri her zamanki gibi gelir.

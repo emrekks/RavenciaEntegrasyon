@@ -350,7 +350,9 @@ public sealed partial class SupportSessionPostgreSqlTests(ApiEndToEndFixture fix
 
     private async Task<(HttpClient Client, string Csrf, string[] Codes)> StartAsync()
     {
-        fixture.Host!.Services.GetRequiredService<IConfiguration>()[SupportSessionService.EnabledKey] = "true";
+        var configuration = fixture.Host!.Services.GetRequiredService<IConfiguration>();
+        // Each test starts without the writes another one allowed.
+        (configuration[SupportSessionService.EnabledKey], configuration["FeatureFlags:ExternalWrites"]) = ("true", "false");
         await InDb(db => Sessions(db).ExecuteUpdateAsync(set => set.SetProperty(row => row.State, SessionState.Revoked)));
         return await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
     }

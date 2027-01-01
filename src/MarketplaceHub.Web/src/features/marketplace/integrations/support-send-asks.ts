@@ -5,6 +5,7 @@ import type { Connection } from '../shared'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { inSupportView } from '../../../shared/support-view'
+import { firstSendWaits } from './connection-opening'
 import { readFullStockPreview } from './full-stock-flow'
 import { panelPriceOffersPath, panelPriceOffersQueryKey, type PanelPriceOfferPreview } from './panel-price-offers'
 
@@ -23,14 +24,14 @@ export const readPanelPriceOffers = (client: QueryClient, connectionId: string) 
   .catch(() => null)
 
 /**
- * A store that opens: a passive one reads and sends again; one that opens by itself does so with its first passed test
- * (saved keys and a corrected store number are tested too). Another test opens nothing.
+ * A store that opens: a passive one by hand; one not open yet (DRAFT, VERIFIED) by its next passed test (saved keys and a corrected
+ * store number are tested too). Of any other a test opens nothing. With its first send waiting the opening also switches Dış Yazma on.
  */
-export function beforeOpening(item: Pick<Connection, 'id' | 'opensItself'>, act: 'test' | 'activate', confirm: Confirm, client: QueryClient, go: () => void) {
-  if (!inSupportView() || act === 'test' && !item.opensItself) return go()
-  const message = item.opensItself
-    ? Promise.resolve('Bilgiler doğruysa mağaza kendiliğinden açılır: siparişleri okunur, Dış Yazma açılır ve okumalar bitince ilk fiyat ve stok gönderimi başlar.')
-    : readPanelPriceOffers(client, item.id).then(preview => `Siparişler ve iadeler yeniden okunur. Otomatik fiyat ve stok gönderimi açık bırakıldıysa o da sürer. ${automaticScopeText(preview)}`)
+export function beforeOpening(item: Pick<Connection, 'id' | 'status' | 'firstSendState'>, act: 'test' | 'activate', confirm: Confirm, client: QueryClient, go: () => void) {
+  if (!inSupportView() || act === 'test' && item.status !== 'DRAFT' && item.status !== 'VERIFIED') return go()
+  const message = firstSendWaits(item)
+    ? Promise.resolve('Bilgiler doğruysa mağaza açılır: siparişleri okunur, Dış Yazma açılır ve okumalar bitince ilk fiyat ve stok gönderimi başlar.')
+    : readPanelPriceOffers(client, item.id).then(preview => `Mağaza açılır, siparişler ve iadeler yeniden okunur. Otomatik fiyat ve stok gönderimi açık bırakıldıysa o da sürer. ${automaticScopeText(preview)}`)
   void message.then(text => confirm({ title: 'Firmanın Mağazası Açılsın mı?', message: text, confirmLabel: 'Aç' })).then(yes => { if (yes) go() })
 }
 
