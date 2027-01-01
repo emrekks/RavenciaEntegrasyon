@@ -570,7 +570,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         followersRepriced = 0;
         if (panelSavedBefore.Count > 0)
         {
-            // The panel price of a model kept without VAT goes to its offers as such; the offers of the others keep what they say.
+            // The panel price goes to its offers as the model keeps it, with or without VAT.
             var withoutVat = await PanelPriceOffers.CardsKeptWithoutVatAsync(db, tenantId, panelSavedBefore.Keys.Select(id => byId[id].ProductId), cancellationToken);
             var panelChanges = panelSavedBefore.ToDictionary(pair => pair.Key, pair => PanelPriceOffers.ChangeOf(byId[pair.Key], productById[byId[pair.Key].ProductId], pair.Value, withoutVat));
             var followers = await PanelPriceOffers.RepriceFollowersAsync(db, tenantId, panelChanges, repricedOffers.Select(offer => offer.Id).ToHashSet(), ImportReason, $"USER:{userId:D}", now, cancellationToken);

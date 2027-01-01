@@ -155,7 +155,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await StateNoRemoteInvoiceAsync(world);
             if (answer == "too-soon")
                 await using (var db = fixture.CreateContext())
-                    await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == oldId).ExecuteUpdateAsync(x => x.SetProperty(a => a.StartedAt, fixture.Now.AddMinutes(-3)));
+                    await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == oldId).ExecuteUpdateAsync(x => x.SetProperty(a => a.StartedAt, fixture.TimeProvider.GetUtcNow().AddMinutes(-3)));
             var stopped = await ConfirmOneAsync(world, await RowAsync(world), "second",
                 OldInvoiceIs(answer switch { "found" => ProviderSays("ACCEPTED"), "unreadable" => ProviderFails("EFATURAM_SERVER_ERROR"), _ => NotAtProvider }));
             Assert.Equal(("BLOCKED", (Guid?)oldId), (stopped.Status, stopped.InvoiceId));

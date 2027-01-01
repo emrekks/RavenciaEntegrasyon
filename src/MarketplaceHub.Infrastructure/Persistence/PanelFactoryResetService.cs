@@ -183,6 +183,8 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
                 // What came back to the queue, or into it, while the reset waited; the invoices of a stopped submission lose their job here too.
                 if (group == PanelFactoryResetInventory.Jobs && !chosenKeys.Contains(PanelFactoryResetInventory.Invoices.Key))
                 {
+                    // Read anew: an invoice marked above may have been sent again since.
+                    db.ChangeTracker.Clear();
                     await CancelWaitingJobsAsync(tenantId, jobId, chosen, timeProvider.GetUtcNow(), cancellationToken);
                     await WithdrawnInvoiceSubmits.MarkWithoutJobAsync(db, tenantId, timeProvider.GetUtcNow(), cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);

@@ -46,6 +46,12 @@ beforeEach(() => {
 })
 
 describe('savePriceCells', () => {
+  it('writes a panel price kept without VAT to the following offers as such, so the VAT is added when it is sent', async () => {
+    await savePriceCells([{ ...panelDraft(0), panelVatInclusion: 'EXCLUDED' }, panelDraft(1)])
+    const offers = singles.filter(call => call.path.startsWith('/channel-offers/'))
+    expect(offers.map(call => call.body.vatInclusion)).toEqual(['EXCLUDED', 'EXCLUDED', 'EXCLUDED', 'INCLUDED', 'INCLUDED', 'INCLUDED'])
+  })
+
   it('sends 24 panel prices with their 72 following offers in one request, in the window’s order', async () => {
     const drafts = Array.from({ length: 24 }, (_, index) => panelDraft(index))
     const results = await savePriceCells(drafts)

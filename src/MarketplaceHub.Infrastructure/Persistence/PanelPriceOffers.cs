@@ -285,9 +285,9 @@ internal static class PanelPriceOffers
         return repriced;
     }
 
-    // A variant's panel price as a file left it; only a card kept without VAT (CardsKeptWithoutVatAsync) says so to its offers.
+    // A variant's panel price as a file left it, kept with or without VAT as its model says (CardsKeptWithoutVatAsync).
     public static PanelPriceChange ChangeOf(ProductVariant variant, Product card, bool savedBefore, IReadOnlySet<Guid> withoutVat) =>
-        new(variant.DefaultSalePrice, card.DefaultSalePrice, variant.DefaultListPrice, card.DefaultListPrice, savedBefore, withoutVat.Contains(card.Id) ? ChannelOfferPricePolicy.VatExcluded : null);
+        new(variant.DefaultSalePrice, card.DefaultSalePrice, variant.DefaultListPrice, card.DefaultListPrice, savedBefore, PanelPriceOfferPolicy.PanelVatInclusion(withoutVat.Contains(card.Id) ? ChannelOfferPricePolicy.VatExcluded : null));
 
     // The cards whose model keeps its panel price without VAT (KDV Dahil mi: Hayır).
     public static async Task<HashSet<Guid>> CardsKeptWithoutVatAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> cardIds, CancellationToken cancellationToken)

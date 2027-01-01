@@ -21,6 +21,8 @@ export type PriceCellResult = { ok: true } | { ok: false; message: string; stale
 export type PriceCellDraft = {
   column: QuickPriceColumn; channels: ReadonlyArray<QuickPriceColumn>; switched: Readonly<Record<string, boolean>>; variant: Variant; connectionCount: number
   list: string; sale: string; loaded?: PriceTexts; offerCreateKey: string
+  // Whether the product's model keeps its panel price with VAT (KDV Dahil mi). Its followers hold that price the same way.
+  panelVatInclusion?: string | null
 }
 
 type OfferPriceWrite = { offerId: string; expectedVersion: number; command: ReturnType<typeof quickPriceBody> }
@@ -37,7 +39,7 @@ type PlannedCell =
   | { kind: 'create'; send: () => Promise<unknown> }
 
 // What one draft writes, decided before anything is sent, by the rules the window has always used.
-export function planPriceCell({ column, channels, switched, variant, connectionCount, list, sale, loaded, offerCreateKey }: PriceCellDraft): PlannedCell {
+export function planPriceCell({ column, channels, switched, variant, connectionCount, list, sale, loaded, offerCreateKey, panelVatInclusion }: PriceCellDraft): PlannedCell {
   const isPanel = column.id === PANEL_PRICE_CHOICE
   const target = isPanel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, connectionCount)
   if (target.kind === 'blocked') return { kind: 'done', result: { ok: false, message: target.reason, stale: false } }
@@ -51,7 +53,7 @@ export function planPriceCell({ column, channels, switched, variant, connectionC
     for (const write of panelFollowerWrites(variant, channels, prices, switched)) {
       if (write.kind === 'blocked') { followers.push({ label: write.column.label, sent: false, reason: write.reason }); continue }
       const command = quickPriceBody({ kind: 'update', offerId: write.offerId, offerVersion: write.offerVersion, offer: write.offer }, variant, { listPrice: write.listPrice, salePrice: write.salePrice }, quickPriceReason, true)
-      offers.push({ offerId: write.offerId, expectedVersion: write.offerVersion, command })
+      offers.push({ offerId: write.offerId, expectedVersion: write.offerVersion, command: panelVatInclusion ? { ...command, vatInclusion: panelVatInclusion } : command })
       followers.push({ label: write.column.label, sent: true })
     }
     return { kind: 'panel', followers, cell: { variantId: target.variantId, panelPrice: { expectedVersion: target.version, listPrice: prices.listPrice, salePrice: prices.salePrice }, offers } }

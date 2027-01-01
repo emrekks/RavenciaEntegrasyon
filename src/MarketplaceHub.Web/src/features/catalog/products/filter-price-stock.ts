@@ -92,7 +92,7 @@ export function planFilterPrices(items: readonly FilterVariantItem[], columns: r
     if (list < sale) { skipped.add('Liste fiyatı satış fiyatından küçük kalır', variant.sku); continue }
     if (same(sale, before.salePrice) && same(list, before.listPrice ?? before.salePrice)) { unchanged++; continue }
     const loaded = { list: priceFieldText(before.listPrice ?? before.salePrice), sale: priceFieldText(before.salePrice) }
-    const draft: PriceCellDraft = { column, channels: panel ? channels : [], switched: {}, variant, connectionCount: channels.length, list: priceFieldText(list), sale: priceFieldText(sale), loaded, offerCreateKey: offerKey(variant.id) }
+    const draft: PriceCellDraft = { column, channels: panel ? channels : [], switched: {}, variant, connectionCount: channels.length, list: priceFieldText(list), sale: priceFieldText(sale), loaded, offerCreateKey: offerKey(variant.id), panelVatInclusion: card.vatInclusion }
     cells.push({ cardId: card.id, sku: variant.sku, before, after: { listPrice: list, salePrice: sale }, draft })
     if (edit.operation === 'SET' && mirror && read.by.list == null && before.listPrice != null && list > before.listPrice) raised++
   }

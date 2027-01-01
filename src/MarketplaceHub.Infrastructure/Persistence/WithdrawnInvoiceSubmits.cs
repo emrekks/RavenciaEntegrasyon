@@ -10,6 +10,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // it stopped before the provider, so the owner can send it again himself; nothing sends it by itself.
 internal static class WithdrawnInvoiceSubmits
 {
+    // Before the release of 10 Oct 2026 a submission left its attempt only after E-Faturam answered, so one that died in between left none:
+    // for an invoice that old (with some days to spare) no attempt proves nothing.
+    private static readonly DateTimeOffset AttemptsSavedFirst = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
+
     // The caller saves. job: the cancelled submission, which was waiting, not running (a running one may have left its request behind).
     internal static async Task MarkAsync(AppDbContext db, IntegrationJob job, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -27,7 +31,7 @@ internal static class WithdrawnInvoiceSubmits
     private static async Task MarkAsync(AppDbContext db, Invoice invoice, Guid? cancelledJobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Another state has its own way on, and a code of its own already says why it stopped.
-        if (invoice.Status != InvoiceStatus.Submitting || invoice.LastErrorCode is not null) return;
+        if (invoice.Status != InvoiceStatus.Submitting || invoice.LastErrorCode is not null || invoice.CreatedAt < AttemptsSavedFirst) return;
         if (await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken)) return;
         var needle = invoice.Id.ToString();
         if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == invoice.TenantId && x.Id != cancelledJobId
