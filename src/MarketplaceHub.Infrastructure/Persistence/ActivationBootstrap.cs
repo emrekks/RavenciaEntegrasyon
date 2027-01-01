@@ -58,15 +58,16 @@ internal sealed class ActivationBootstrap(AppDbContext db, TimeProvider timeProv
     }
 
     // The first order read of the store as it is active now has succeeded: the activation's own, or a later Verileri Çek. One folded into
-    // another read (CoalescedCode) read nothing.
+    // another read (CoalescedCode) read nothing. Without an activation's read (Tam Sıfırlama deletes the store's jobs) any Verileri Çek counts:
+    // it came after the reset, and nothing else would ever let the first send go on.
     public static async Task<bool> OrdersReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var (activation, byHand) = ($"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connectionId:N}:", ManualReadWait.InitialSyncPrefix(connectionId));
         var reads = await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.ConnectionId == connectionId && (job.JobDedupKey.StartsWith(activation) || job.JobDedupKey.StartsWith(byHand)) && job.JobDedupKey.EndsWith(":orders"))
             .Select(job => new { job.JobDedupKey, job.CreatedAt, job.Status, job.LastErrorCode }).ToListAsync(cancellationToken);
-        var latestActivation = reads.Where(read => read.JobDedupKey.StartsWith(activation, StringComparison.Ordinal)).Select(read => (DateTimeOffset?)read.CreatedAt).Max();
-        return latestActivation is { } since && reads.Any(read => read.CreatedAt >= since && read.Status == JobStatus.Succeeded && read.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode);
+        var latestActivation = reads.Where(read => read.JobDedupKey.StartsWith(activation, StringComparison.Ordinal)).Select(read => read.CreatedAt).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        return reads.Any(read => read.CreatedAt >= latestActivation && read.Status == JobStatus.Succeeded && read.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode);
     }
 
     // The reads of an earlier opening that still wait: this opening queues every one of them again.

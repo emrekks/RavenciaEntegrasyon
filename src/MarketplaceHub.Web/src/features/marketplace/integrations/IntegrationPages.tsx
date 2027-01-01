@@ -451,7 +451,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
       } else if (enabled && groupKey === 'automatic-external-writes') {
         // Owner rule of 18 Nov 2026: the missing offers open at the panel price with the switch, sent nothing; the counts are the server's.
         const preview = await readPanelPriceOffers(client, id)
-        const accepted = await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: [automaticWritesBaselineMessage(externalWriteTo), 'Zamanlanmış Stok ve Fiyat Kontrolü, açıldıktan sonra hiç gitmemiş fiyatı kendiliğinden göndermez; onayınızı bekler.', ...panelPriceOfferNotice(preview), ...(inSupportView() ? [automaticScopeText(preview)] : [])].join(' '), confirmLabel: 'Aç ve Sonrakileri Gönder' })
+        const accepted = await confirm({ title: 'Otomatik Fiyat-Stok Gönderimi Açılsın mı?', message: [automaticWritesBaselineMessage(externalWriteTo), 'Zamanlanmış Stok ve Fiyat Kontrolü ise pazaryerindekinden farklı panel fiyatını onay beklemeden gönderir.', ...panelPriceOfferNotice(preview), ...(inSupportView() ? [automaticScopeText(preview)] : [])].join(' '), confirmLabel: 'Aç ve Sonrakileri Gönder' })
         if (!accepted) return
       }
       const latest = client.getQueryData<SyncPolicy[]>(queryKeys.syncPolicies(id))
