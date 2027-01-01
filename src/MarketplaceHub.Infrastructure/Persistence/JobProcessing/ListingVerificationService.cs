@@ -122,6 +122,12 @@ internal sealed class ListingVerificationService(
             return JobExecutionResult.SuccessWithNote("LISTING_VERIFY_ALREADY_RUNNING", "Bu bağlantının ürün doğrulama taraması zaten sürüyor; bu çalıştırma ona katıldı.");
         if (state.RunJobId != runJobId || state.StartedAt is null) state = state.Begin(runJobId, timeProvider.GetUtcNow());
         var observe = ListingVerificationPolicy.ObservesOnly(connection.PlatformCode, state.CompletedRuns);
+        // Counts only: does the colour and size Hepsiburada names for each listing fit the variant it is tied to. Before the run's first page:
+        // a job cut here starts again with nothing lost, one cut after the run's end would scan the store twice.
+        if (state.Pages == 0 && connection is { PlatformCode: PlatformCodes.Hepsiburada, Environment: "PRODUCTION" })
+            await HepsiburadaListingOptionCheck.TryRunAsync(db, products, step => Context(tenantId, connectionId, correlationId, $"{step}:{runJobId:N}"), tenantId, connectionId,
+                time => Cursor(tenantId, connectionId, HepsiburadaListingOptionCheck.Resource, time), timeProvider, cancellationToken);
+        if (db.Entry(cursor).State == EntityState.Detached) cursor = await Cursor(tenantId, connectionId, ListingVerificationPolicy.StateCursorResource, cancellationToken);
         var sliceStarted = timeProvider.GetUtcNow();
         var slicePages = 0;
         while (true)

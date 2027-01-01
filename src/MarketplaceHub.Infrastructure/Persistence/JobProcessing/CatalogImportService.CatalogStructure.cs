@@ -554,7 +554,7 @@ internal sealed partial class CatalogImportService
     // Field names only (never values): top-level keys plus the keys one level inside
     // objects and arrays of objects, e.g. "variants[]: sku, attributes". Shown in the report
     // so a mismatch between a marketplace response and the mapper is visible.
-    private static string[] TopLevelKeys(string rawJson)
+    internal static string[] TopLevelKeys(string rawJson)
     {
         try
         {

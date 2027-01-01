@@ -1203,6 +1203,9 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
   (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
+- **Hepsiburada'nın renk ve bedeni, bağlı varyantınkiyle aynı mı** (`HepsiburadaListingOptionCheck.cs` › `HepsiburadaListingOptionCheck`): ilan listesi renk ve beden
+  vermez, bağ satıcı stok koduna göre kurulur. Gece ürün doğrulama taramasının başında mağazanın Hepsiburada ürün listesi (özellik değerleriyle) okunur ve her bağlı
+  varyantın rengi ve bedeni karşılaştırılır. Yalnız sayar: sonuç bağlantının kaydında durur (`LISTING_OPTION_CHECK`), hiçbir bağı, fiyatı, stoğu değiştirmez, uyarı yazmaz.
 - Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
   **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
   Genel fiyatı olmayan beden başka pazaryerindeki **kendi** fiyatıyla ve o fiyatın "KDV dahil" bilgisiyle gider; hiç fiyatı olmayan
