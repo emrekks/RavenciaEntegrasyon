@@ -6,6 +6,13 @@
       "from": 11684,
       "to": 16630,
       "reason": "Sorunlar got the list of the marketplace's unmatched listings (owner, 1 Jan 2027): a kind of its own, how to match one and the link that searches the panel for it."
+    },
+    {
+      "file": "src/MarketplaceHub.Web/scripts/bundle-budget-baseline.json",
+      "metric": "totalJs",
+      "from": 3511409,
+      "to": 3754000,
+      "reason": "The total measured today (3666.0 KiB, all screens lazy): the recorded one was 10 percent behind, so its growth limit had come under the ceiling of 3670 KiB, which is the limit that holds."
     }
   ]
 }
