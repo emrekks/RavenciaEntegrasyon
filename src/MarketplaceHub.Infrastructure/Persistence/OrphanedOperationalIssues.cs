@@ -14,7 +14,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // SubjectGone: the thing its key names (a panel variant, a connection) is no longer in the database. ConditionCleared: the
 // guard the writer itself checks before it raises the warning no longer holds (the model product it named has its product
 // link; the listing check's observe-only runs are over). Nothing is inferred from age, from a missing field, or from a
-// guess that it is "probably fixed". Every rule names one issue code; a code without a rule here is never touched,
+// guess that it is "probably fixed". Every rule names one issue code (the one ByKey rule excepted: a price or stock refusal's code is the
+// marketplace's own sentence, so its key names it); a code without a rule here is never touched,
 // whatever its key looks like, and a new code stays out until a rule and its test are written. Warnings whose condition
 // only the marketplace's data can judge (a code clash over a listing's whole code set, a listing linked to the wrong panel
 // variant, a failed import, a colour PttAVM does not list for a variant that still exists) are left to their producers,
@@ -73,6 +74,18 @@ public static class OrphanedOperationalIssues
     // stock-order-consumption:{line:N}: the order line (the key's second part, nothing after it).
     private static readonly string ShortfallLine = $"""(CASE WHEN {Part(3)} = '' THEN {Uuid(Part(2))} END)""";
 
+    // The links a price or stock refusal's key names: by the barcode or the id the send used, or by the variant's own barcode where the link
+    // keeps none. starts_with, not LIKE: a code may hold "_" or "%".
+    private static readonly string RefusedCodeLink = $"""
+        l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND (
+          starts_with(i."DedupeKey", 'price-inventory:' || {Part(2)} || ':' || l."ExternalBarcode" || ':')
+          OR starts_with(i."DedupeKey", 'price-inventory:' || {Part(2)} || ':' || l."ExternalId" || ':')
+          OR starts_with(i."DedupeKey", 'price-inventory:' || {Part(2)} || ':' || l."ExternalSku" || ':')
+          OR l."ExternalBarcode" IS NULL AND EXISTS (SELECT 1 FROM catalog.product_variants v WHERE v."TenantId" = l."TenantId" AND v."Id" = l."VariantId"
+            AND starts_with(i."DedupeKey", 'price-inventory:' || {Part(2)} || ':' || v."Barcode" || ':')))
+        """;
+    private const string SilentLinks = $"'{MarketplaceVariantLinkHealth.Unlinked}', '{MarketplaceVariantLinkHealth.NotFound}'";
+
     private static string KeyStarts(params string[] prefixes) => "(" + string.Join(" OR ", prefixes.Select(prefix => $"""i."DedupeKey" LIKE '{prefix}%'""")) + ")";
 
     public const string MappingUnmatchedCode = "PRODUCT_MAPPING_UNMATCHED";
@@ -83,10 +96,14 @@ public static class OrphanedOperationalIssues
     public const string PttAvmCodeNotModelCode = "PTTAVM_PRODUCT_CODE_NOT_MODEL";
     public const string PttAvmProfileModelAmbiguousCode = "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS";
 
-    public sealed record Rule(string Name, string Code, string Reason, string Detail, string Where)
+    // The name the pass counts the price and stock refusals under: their own code is the marketplace's sentence, another one per record.
+    public const string PriceStockRefusedCode = "PRICE_INVENTORY_LINE_REFUSED";
+
+    // ByKey: the rule's records are told by their key and not by a code (Code is then only the name they are counted under).
+    public sealed record Rule(string Name, string Code, string Reason, string Detail, string Where, bool ByKey = false)
     {
         // The whole match of the rule, the same text in the pass and in the prediction query: its one code, its condition.
-        public string Match => $"""i."Code" = '{Code}' AND ({Where})""";
+        public string Match => ByKey ? $"({Where})" : $"""i."Code" = '{Code}' AND ({Where})""";
 
         // One bounded batch: the oldest open issues the rule matches (@tenant: one tenant, NULL: every tenant), resolved
         // with the reason and actor added to the summary; how many it resolved comes back. Built from constants only. EF
@@ -319,7 +336,22 @@ public static class OrphanedOperationalIssues
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree}
               AND (l."HealthStatus" IS NULL OR l."HealthStatus" NOT IN ('{MarketplaceVariantLinkHealth.Unlinked}', '{MarketplaceVariantLinkHealth.NotFound}', '{MarketplaceVariantLinkHealth.Rejected}')))
-            """)
+            """),
+        // price-inventory:{connection}:{code}:{reason}: a later send the marketplace takes closes the refusal (PriceStockLineIssues), but no
+        // send of any kind carries a code whose link is cut by the owner or not found there (MarketplaceVariantLinkHealth.SkipsPush; a
+        // twice-refused one still goes with a send for its variant alone, so its refusal stays). Live 1 Jan 2027: 31 refusals of 21 Dec.
+        // Every link the code names must be such a one, and there must be one: a code no link names is unknown and stays open. A send may
+        // also name the code by the listing row's own barcode (Hepsiburada always), so no variant still sent may keep it there. The records of
+        // an answer that was never read (unconfirmed, upload failed) share the key and close the same way. The missing
+        // listing keeps its own LISTING_MISSING record. "Not sent" records have their own closing and are left out.
+        new("refusal-link-gone", PriceStockRefusedCode, ConditionCleared, "bu kodun pazaryerindeki ilanı artık yok ya da eşleştirmesi kaldırıldı; panel bu koda fiyat ve stok göndermiyor.", $"""
+            {KeyStarts("price-inventory:")} AND i."Kind" IS NULL AND i."Code" <> '{PriceStockService.NotSentRowCode}' AND {Connection} IS NOT NULL
+            AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE {RefusedCodeLink} AND l."HealthStatus" IN ({SilentLinks}))
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE {RefusedCodeLink} AND (l."HealthStatus" IS NULL OR l."HealthStatus" NOT IN ({SilentLinks})))
+            AND NOT EXISTS (SELECT 1 FROM catalog.channel_listing_variants r JOIN catalog.channel_listing_profiles p ON p."TenantId" = r."TenantId" AND p."Id" = r."ProfileId"
+              WHERE r."TenantId" = i."TenantId" AND p."ConnectionId" = {Connection} AND starts_with(i."DedupeKey", 'price-inventory:' || {Part(2)} || ':' || r."ExternalBarcode" || ':')
+                AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = r."TenantId" AND l."ConnectionId" = p."ConnectionId" AND l."VariantId" = r."VariantId" AND l."HealthStatus" IN ({SilentLinks})))
+            """, ByKey: true)
     ];
 
     // An offer issue whose offer the send would take now (24 Nov 2026). The checks are the send's own C# functions
@@ -448,7 +480,7 @@ public static class OrphanedOperationalIssues
         return resolved;
     }
 
-    // The codes the pass may touch: every other code is left alone.
+    // The codes the pass may touch: every other code is left alone, but for the refusals told by their key (Rule.ByKey).
     public static IReadOnlySet<string> Codes { get; } = Rules.Select(rule => rule.Code).ToHashSet(StringComparer.Ordinal);
 
     // Resolves the open issues the rules match, of one tenant (null: every tenant), at most batchSize x maxBatches per rule;

@@ -394,6 +394,59 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
             ($"product-mapping-unmatched:{seed.N11.Id}:WRONG-L", "PRODUCT_MAPPING_UNMATCHED", "Pazar yeri varyantı WRONG-L daha önce başka bir panel varyantına bağlanmış; şimdiki eşleşme WRONG-L. Bağlantı değiştirilmedi · Kart."));
     }
 
+    // 1 Jan 2027: a price or stock refusal (its code is the marketplace's sentence) closes once no send carries the code any more: every
+    // link it names is cut by the owner or not found there. One code still linked, a twice-refused link (a send for the variant alone
+    // still goes), a code no link names, another connection's link and a "not sent" record keep theirs open.
+    [PostgreSqlFact]
+    public async Task ARefusalClosesOnceNoSendCarriesItsCode_AndStaysWhileOneMight()
+    {
+        const string Refused = "930112 tedarikçi id si ve barkod ile ürün bulunamadı";
+        Seed seed;
+        string Key(string code, string reason = Refused) => $"price-inventory:{seed.Trendyol.Id}:{code}:{reason}";
+        string[] closes, stays;
+        await using (var setup = fixture.CreateContext())
+        {
+            seed = await SeedAsync(setup);
+            void Link(PlatformConnection connection, ProductVariant variant, string externalId, string? barcode, string? health, string? sku = null) =>
+                setup.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = externalId, ExternalBarcode = barcode, ExternalSku = sku, HealthStatus = health, Version = 1 });
+            var gone = AddCard(setup, seed, "GONE");
+            Link(seed.Trendyol, gone.M, "1", "GONE_1", MarketplaceVariantLinkHealth.NotFound);
+            Link(seed.Trendyol, gone.L, "2", null, MarketplaceVariantLinkHealth.Unlinked);
+            // The same code is alive on another store: each store is judged by its own link.
+            Link(seed.N11, gone.M, "1", "GONE_1", null);
+            var live = AddCard(setup, seed, "LIVE");
+            Link(seed.Trendyol, live.M, "3", "LIVE1", null);
+            Link(seed.Trendyol, live.L, "4", "LIVE2", MarketplaceVariantLinkHealth.Rejected);
+            // One product code, two variants: one of them still goes.
+            var shared = AddCard(setup, seed, "SHARED");
+            Link(seed.Ptt, shared.M, "PTT-9:1", "S1", MarketplaceVariantLinkHealth.NotFound, "PTT-9");
+            Link(seed.Ptt, shared.L, "PTT-9:2", "S2", null, "PTT-9");
+            // A healthy variant whose listing row still holds the barcode of a cut link: its sends may go under that code.
+            var mixed = AddCard(setup, seed, "MIX");
+            Link(seed.Trendyol, mixed.M, "5", "MIX-OLD", MarketplaceVariantLinkHealth.NotFound);
+            Link(seed.Trendyol, mixed.L, "6", "MIX-NEW", null);
+            var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Trendyol.Id, ProductId = mixed.Card.Id, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 };
+            setup.ChannelListingProfiles.Add(profile);
+            setup.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ProfileId = profile.Id, VariantId = mixed.L.Id, ExternalBarcode = "MIX-OLD", DesiredStatus = "LIVE", ActualStatus = "LIVE" });
+            closes = [Key("GONE_1"), Key(gone.L.Barcode!, "REMOTE: bulunamadı")];
+            stays = [Key("MIX-OLD"), Key("LIVE1"), Key("LIVE2"), Key("GONEX1"), Key("UNKNOWN"), $"price-inventory:{seed.N11.Id}:GONE_1:{Refused}", $"price-inventory:{seed.Ptt.Id}:PTT-9:{Refused}"];
+            setup.OperationalIssues.AddRange(closes.Concat(stays).Select(key => Issue(seed, key, Refused)));
+            setup.OperationalIssues.Add(Issue(seed, Key("GONE_1", "PRICE_INVENTORY_NOT_SENT"), "PRICE_INVENTORY_NOT_SENT"));
+            await setup.SaveChangesAsync();
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(closes.Length, (await PredictAsync(db, seed.Tenant.Id)).Values.Sum());
+            var counts = await PassAsync(db, seed.Tenant.Id);
+            Assert.Equal([((OrphanedOperationalIssues.PriceStockRefusedCode, OrphanedOperationalIssues.ConditionCleared), closes.Length)], counts.Select(x => (x.Key, x.Value)));
+            Assert.Empty(await PassAsync(db, seed.Tenant.Id));
+        }
+        await using var check = fixture.CreateContext();
+        var stored = await IssuesAsync(check, seed.Tenant.Id);
+        Assert.All(closes, key => Assert.Equal(IssueStatus.Resolved, stored[key].Status));
+        Assert.All(stays.Append(Key("GONE_1", "PRICE_INVENTORY_NOT_SENT")), key => Assert.Equal(IssueStatus.Open, stored[key].Status));
+    }
+
     // Review finding 3: the update import of a Trendyol product that is linked failed. The product, its link (imported before
     // and also after the failure) and the connection exist: whether the failure still holds is the import's to say.
     [PostgreSqlFact]

@@ -362,7 +362,9 @@ _Son doğrulama: 9 Aralık 2026._
    stok kaydı olmalıdır; eksik varken tarama uyarıyı her turda yeniler, yaşından kapanmaz (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
    `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
-   kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   kapatır. Pazaryerinin fiyat ya da stok reddi (ve cevabı okunamayan gönderimin kaydı), kodun o mağazadaki bütün bağları kopuk (sahibin kaldırdığı) ya da bulunamadı
+   durumundaysa da kapanır: panel bu koda artık hiçbir gönderim yapmadığı için reddi başka bir şey kapatamaz (`refusal-link-gone`; iki kez
+   reddedilen kodun kaydı açık kalır, bulunamayan ilanın kendi kaydı ayrıca durur). Her kural tek bir sorun koduna bağlıdır (bu ret kuralı kaydın anahtarına bakar, çünkü kodu pazaryerinin cümlesidir); kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)

@@ -392,6 +392,8 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         public bool FailReturnPolls { get; set; }
         public List<RemoteOrder> Orders { get; } = [];
         public List<RemoteReturnClaim> Claims { get; } = [];
+        // The status the claims are listed under (Hepsiburada lists per status); null: the first read answers them.
+        public string? ClaimStatus { get; set; }
         public List<OrderPollWindow> OrderWindows { get; } = [];
         public List<ReturnPollWindow> ReturnWindows { get; } = [];
         public Dictionary<string, RemoteOrder> OrdersById { get; } = new(StringComparer.Ordinal);
@@ -412,7 +414,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         {
             ReturnWindows.Add(window);
             if (FailReturnPolls) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(Unavailable));
-            var items = ReturnWindows.Count == 1 ? Claims.ToList() : [];
+            var items = ClaimStatus is { } listedUnder ? window.Status == listedUnder ? Claims.ToList() : [] : ReturnWindows.Count == 1 ? Claims.ToList() : [];
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new(items, null, false)));
         }
 
