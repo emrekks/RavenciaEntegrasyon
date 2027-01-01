@@ -1,0 +1,11 @@
+{
+  "raises": [
+    {
+      "file": "src/MarketplaceHub.Web/scripts/bundle-budget-baseline.json",
+      "metric": "ProblemsView.js",
+      "from": 11684,
+      "to": 16630,
+      "reason": "Sorunlar got the list of the marketplace's unmatched listings (owner, 1 Jan 2027): a kind of its own, how to match one and the link that searches the panel for it."
+    }
+  ]
+}

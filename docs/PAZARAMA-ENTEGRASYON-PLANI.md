@@ -263,7 +263,7 @@ Paket: Pazarama'da durum kalem bazlı. Panelde **paket = Pazarama paketi**; pake
 - Onaylı liste → `APPROVED`; onaysız liste → `PENDING_APPROVAL` veya `REJECTED` (`waitingApproveExp` gerekçe); satışa kapalı (`productStatus=10`) → `ARCHIVED`.
 - Eşleme anahtarı barkod (`code`); SKU (`stockCode`) çapraz kontrol. `groupCode` → model kodu (varyant grubu).
 - Ürün listesi özellikleri ad/değer metni olarak verir; ayrıntı servisi GUID verir. Değer eşlemesi metin + GUID birlikte.
-- Mapping-only modunda N11 deseni: eşleşmeyenler `PRODUCT_MAPPING_UNMATCHED` sorunu, eşleşenlerde Pazarama fiyatıyla teklif tohumlanır.
+- Mapping-only modunda N11 deseni: eşleşmeyenler `PRODUCT_MAPPING_UNMATCHED` kaydı (bilgi, sorun sayılmaz), eşleşenlerde Pazarama fiyatıyla teklif tohumlanır.
 
 ## 7. Siparişleri eksiksiz okuma (kritik tasarım)
 

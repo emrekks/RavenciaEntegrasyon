@@ -25,11 +25,11 @@
 =18  Tables[JobReadSummary].Rows[0].Kind
 ~          "Kind": "PRODUCT",
 =7  Tables[JobReadSummary].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:05:19"
+~          "UpdatedAt": "T+00:05:20"
 =6  Tables[JobReadSummary].Rows[1].Kind
 ~          "Kind": "PRODUCT",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
-~          "UpdatedAt": "T+00:00:13"
+~          "UpdatedAt": "T+00:00:14"
 =10  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 =10  Tables[PlatformConnection].Rows[0].PlatformCode
@@ -55,7 +55,7 @@
 +        {
 +          "CompletedAt": null,
 +          "ConnectionId": "connection",
-+          "CreatedAt": "T+00:05:15",
++          "CreatedAt": "T+00:05:16",
 +          "Id": "id4",
 +          "JobId": "job-failing",
 +          "NextCursor": null,
@@ -64,7 +64,7 @@
 +          "ReceivedProducts": 0,
 +          "TenantId": "tenant",
 +          "TotalProducts": null,
-+          "UpdatedAt": "T+00:05:15",
++          "UpdatedAt": "T+00:05:16",
 +          "Version": 1
 +        }
 +      ]
@@ -72,16 +72,16 @@
 +    {
 =7  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id5",
-~          "LastAttemptAt": "T+00:05:14",
+~          "LastAttemptAt": "T+00:05:15",
 =1  Tables[SyncCursor].Rows[0].LastCursorAdvancedAt
 ~          "LastCursorAdvancedAt": "T+00:00:00",
 =2  Tables[SyncCursor].Rows[0].LastErrorAt
-~          "LastErrorAt": "T+00:05:18",
+~          "LastErrorAt": "T+00:05:19",
 ~          "LastFailedCount": 1,
 =1  Tables[SyncCursor].Rows[0].LastModifiedWatermark
 ~          "LastModifiedWatermark": "T-00:00:58",
 =6  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:00:12",
+~          "LastSuccessAt": "T+00:00:13",
 =2  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "PRODUCTS",
 =1  Tables[SyncCursor].Rows[0].Version
