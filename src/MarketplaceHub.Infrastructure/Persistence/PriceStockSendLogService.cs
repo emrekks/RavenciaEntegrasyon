@@ -81,7 +81,7 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
         }
         if (request.Standing is { Length: > 0 } refused)
         {
-            var standing = await PlatformTenantFacts.StandingRefusalsAsync(db, tenantId, refused, TimeProvider.System.GetUtcNow(), cancellationToken);
+            var standing = await ShopWork.StandingRefusalsAsync(db, tenantId, refused, TimeProvider.System.GetUtcNow(), cancellationToken);
             if (standing.Length == 0) return null;
             query = query.Where(x => standing.Contains(x.Id));
         }

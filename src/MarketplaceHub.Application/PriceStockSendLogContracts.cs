@@ -179,7 +179,7 @@ public static class PriceStockSendLogPolicy
 
 // The log list: newest first (oldest first with OldestFirst), at most Limit rows (default 50, max 100); After is the
 // NextCursor of the previous page in the same order. Standing: PRICE_REJECTED, STOCK_REJECTED or PRICE_STOCK_REJECTED for
-// only the refusals that still stand, one line per size (what Sorunlar and the Admin Paneli count).
+// only the refusals that still stand, one line per size (what Sorunlar counts).
 public sealed record PriceStockSendLogQuery(int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, Guid? ConnectionId = null,
     DateTimeOffset? From = null, DateTimeOffset? To = null, string? Search = null, IReadOnlyList<string>? Results = null, IReadOnlyList<string>? Triggers = null,
     bool OldestFirst = false, IReadOnlyList<Guid>? JobIds = null, string? Standing = null)

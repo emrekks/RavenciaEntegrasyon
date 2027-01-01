@@ -152,6 +152,7 @@ internal sealed class ListingVerificationService(
             // A Hepsiburada listing the panel created itself whose approval was never read gets its link from the read that sees it
             // (OwnCreatedListingLinks), before the page's links are marked seen so it is marked with them.
             if (!observe) await OwnCreatedListingLinks.LinkAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, fetchedAt, cancellationToken);
+            if (!observe) await VariantLinkBookkeeping.FillTypedLinkCodesAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, cancellationToken);
             // An observing run records only when a code was seen; it heals nothing.
             await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt, recordsCreated: OwnCreatedListingLinks.Supports(connection.PlatformCode));
             if (connection.PlatformCode == PlatformCodes.PttAvm)

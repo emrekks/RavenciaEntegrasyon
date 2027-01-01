@@ -88,6 +88,8 @@ internal sealed class MarketplaceComparisonJob(
             foreach (var _ in page.Items) run.TrackReceived(changed: false);
             if (page.HasMore && string.IsNullOrWhiteSpace(page.NextCursor))
                 throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak sonraki sayfa imleci boş döndü.");
+            // Before the page is compared: a typed code whose stock code is filled here is no longer one the send leaves out.
+            await VariantLinkBookkeeping.FillTypedLinkCodesAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, cancellationToken);
             var read = await RecordPage(tenantId, connection, comparison, fields, page.Items, cancellationToken);
             // A list read by position whose total moved between two pages moved under the read: a listing may be skipped.
             if (MarketplaceComparisonPolicy.ReadByPosition(connection.PlatformCode) && MarketplaceComparisonPolicy.TotalMoved(comparison.PagesRead, comparison.TotalListings, page.TotalCount))
@@ -106,7 +108,7 @@ internal sealed class MarketplaceComparisonJob(
             // cut has left nothing behind.
             same!.Flush(db, timeProvider.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
-            // The sale state the page names goes onto the links it names, as the listing verification records it; nothing else of a link.
+            // The sale state the page names goes onto the links it names, as the listing verification records it.
             if (MarketplaceComparisonPolicy.RecordsSaleState(connection.PlatformCode))
                 await VariantLinkBookkeeping.RecordSaleStatesOnly(db, tenantId, connectionId, page.Items, fetchedAt, cancellationToken);
             slicePages++;

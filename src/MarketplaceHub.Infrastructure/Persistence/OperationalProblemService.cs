@@ -99,17 +99,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
     public Task<OperationalProblemCountsView> CountsAsync(Guid tenantId, CancellationToken cancellationToken) => OperationalProblems.CountsAsync(db, tenantId, cancellationToken);
 
     // The unreadable orders and returns are left out: their own link, for the owner and the administrators, stands beside the list.
-    private static readonly string[] ElsewhereKinds =
-        [PlatformProblemKinds.PriceStockRejected, PlatformProblemKinds.PriceRejected, PlatformProblemKinds.StockRejected, PlatformProblemKinds.StockDifference, PlatformProblemKinds.InvoiceProblem];
-
-    public async Task<IReadOnlyList<ProblemElsewhereView>> ElsewhereAsync(Guid tenantId, CancellationToken cancellationToken)
-    {
-        var tenant = await db.Tenants.AsNoTracking().SingleAsync(row => row.Id == tenantId, cancellationToken);
-        var judged = await PlatformTenantProblems.ReadAsync(db, tenant, null, TimeProvider.System.GetUtcNow(), cancellationToken, countOnly: true);
-        return [.. judged.Problems.Where(problem => ElsewhereKinds.Contains(problem.Kind) && problem.ConnectionId is not null)
-            .Select(problem => (Problem: problem, Text: PlatformTenantNotices.Of(problem.Kind, problem.ConnectionId, problem.PlatformCode, problem.Count, problem.Code)!))
-            .Select(row => new ProblemElsewhereView(row.Problem.Kind, row.Problem.ConnectionId!.Value, row.Problem.PlatformCode!, row.Text.Title, row.Problem.Count, row.Problem.Since, row.Text.Href))];
-    }
+    public Task<IReadOnlyList<ProblemElsewhereView>> ElsewhereAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        ShopWork.ReadAsync(db, tenantId, TimeProvider.System.GetUtcNow(), cancellationToken);
 
     public async Task<OperationalProblemsView> ListAsync(Guid tenantId, OperationalProblemQuery request, CancellationToken cancellationToken)
     {

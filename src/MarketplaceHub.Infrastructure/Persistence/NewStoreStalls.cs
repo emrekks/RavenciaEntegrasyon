@@ -5,10 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // What a firm's store still lacks after the time each step takes (owner, 31 Dec 2026: no new store may stay half set up without the
-// installation noticing): it did not open, its first reads or its products did not come in, linked variants have no offer, the first send did
+// installation noticing): it did not open, its first reads did not come in, linked variants have no offer, the first send did
 // not start or left variants out, Trendyol's webhook was not set up. The Admin Paneli's bell tells it once a store, step and week
 // (TenantHealthReader). The opening, the first reads and the webhook are judged for the store's first two weeks, the sending for as long as
-// it is on: what its owner switched off is no stall. Orders that are not read once the first read is over: OrderReadStalls. Read only.
+// it is on: what its owner switched off is no stall. Nor is what waits for its own people: products not
+// imported or matched yet, a first send that one of them starts (owner, 1 Jan 2027: the shop's work is told in its own panel alone). Orders that are not read once the first read is over: OrderReadStalls. Read only.
 internal static class NewStoreStalls
 {
     public sealed record Stall(PlatformConnection Store, string Step, int Count = 0);
@@ -17,10 +18,6 @@ internal static class NewStoreStalls
     public static readonly TimeSpan OpensWithin = TimeSpan.FromHours(2);
     // Trendyol's brand list alone takes up to an hour and starts over with a release.
     public static readonly TimeSpan ReadsWithin = TimeSpan.FromHours(4);
-    // The import and the mapping are started by a person.
-    public static readonly TimeSpan MappedWithin = TimeSpan.FromHours(24);
-    // A product read that just ended leads the first send on with the next pass.
-    public static readonly TimeSpan ReadEndsWithin = TimeSpan.FromHours(2);
     // The catch-up pass runs every 15 minutes, and may read the store's prices first (LateOfferPrices).
     public static readonly TimeSpan OffersWithin = TimeSpan.FromHours(3);
     public static readonly TimeSpan SendStartsWithin = TimeSpan.FromHours(2);
@@ -29,7 +26,6 @@ internal static class NewStoreStalls
     private const int MostUnsent = 500;
 
     private static readonly string[] Writes = [MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock];
-    private static readonly string[] ProductReads = [MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.ShopifyProductSync, MarketplaceJobTypes.HepsiburadaProductSync, MarketplaceJobTypes.CatalogStructureImport];
     private static readonly JobStatus[] Open = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
     private static readonly JobStatus[] Failed = [JobStatus.Dead, JobStatus.Blocked, JobStatus.ManualReview];
 
@@ -56,7 +52,7 @@ internal static class NewStoreStalls
                 if (!(LastOpening(reads) > now - OffersWithin) && await SendsSinceAsync(db, store, cancellationToken) is not null && await WithoutOfferAsync(db, store, now, cancellationToken) is > 0 and var missing)
                     stalls.Add(new(store, NewStoreSetupSteps.Offers, missing));
             }
-            else if (await FirstSendAsync(db, store, LastOpening(reads) is { } opened && !(connected > opened) ? opened : connected, now, cancellationToken) is { } step) stalls.Add(new(store, step));
+            else if (store is { FirstSendState: FirstSendStates.Scheduled or FirstSendStates.Starting, FirstSendAt: { } at } && now - at > SendStartsWithin) stalls.Add(new(store, NewStoreSetupSteps.FirstSend));
         }
         return stalls;
 
@@ -122,23 +118,6 @@ internal static class NewStoreStalls
         var newest = reads.Where(read => read.Version >= 0).Select(read => read.Version).DefaultIfEmpty(-1).Max();
         return newest >= 0 && reads.Any(read => read.Version == newest && (Failed.Contains(read.Status) || Open.Contains(read.Status) && now - read.CreatedAt > ReadsWithin)
             && !reads.Any(again => again.Version < 0 && again.Step == read.Step && again.Status == JobStatus.Succeeded && again.CreatedAt >= read.CreatedAt));
-    }
-
-    // opened: connected, or active again since; null: a store from before that was never opened here, so it is an old one.
-    private static async Task<string?> FirstSendAsync(AppDbContext db, PlatformConnection store, DateTimeOffset? opened, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        switch (store)
-        {
-            case { FirstSendState: FirstSendStates.Scheduled, FirstSendAt: null }: return NewStoreSetupSteps.Approval;
-            case { FirstSendState: FirstSendStates.Scheduled or FirstSendStates.Starting, FirstSendAt: { } at }: return now - at > SendStartsWithin ? NewStoreSetupSteps.FirstSend : null;
-            case { FirstSendState: FirstSendStates.Orders or FirstSendStates.Products } when now - (opened ?? DateTimeOffset.MinValue) > MappedWithin:
-                // While the products are read, or after its sending was switched on, a store that was ready waits here again.
-                var (day, moment, target) = (now - MappedWithin, now - ReadEndsWithin, store.Id.ToString("D"));
-                if (await db.AuditLogs.AsNoTracking().AnyAsync(row => row.TenantId == store.TenantId && row.TargetId == target && row.Action == ConnectionSyncPolicies.WriteSwitchedAuditAction && row.CreatedAt > day, cancellationToken)) return null;
-                return await db.IntegrationJobs.AsNoTracking().AnyAsync(job => job.TenantId == store.TenantId && job.ConnectionId == store.Id && ProductReads.Contains(job.JobType)
-                    && (job.CreatedAt > moment || job.CompletedAt > moment || Open.Contains(job.Status) && job.CreatedAt > day), cancellationToken) ? null : NewStoreSetupSteps.Products;
-            default: return null;
-        }
     }
 
     // Since when both automatic writes are on; null: one is off. Rows from before the panel kept that time are old.

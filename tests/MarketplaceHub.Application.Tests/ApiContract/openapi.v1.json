@@ -49912,9 +49912,7 @@
           "returns",
           "products",
           "stockSent",
-          "stockRejected",
           "priceSent",
-          "priceRejected",
           "invoices"
         ],
         "type": "object",
@@ -49942,15 +49940,7 @@
             "type": "integer",
             "format": "int32"
           },
-          "stockRejected": {
-            "type": "integer",
-            "format": "int32"
-          },
           "priceSent": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "priceRejected": {
             "type": "integer",
             "format": "int32"
           },

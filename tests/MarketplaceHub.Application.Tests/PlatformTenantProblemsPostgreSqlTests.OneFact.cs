@@ -8,7 +8,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The administrator's line is the fact the workspace's own screens show, and what is not known is never shown as fine.
+// The line of the workspace's own panel is the fact its other screens show, and the administrator's line is a fact too.
 public sealed partial class PlatformTenantProblemsPostgreSqlTests
 {
     // Faturalar's own rules: an order that needs no invoice is left out only when none was issued, and a mark holds for the situation it was made for.
@@ -33,8 +33,9 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             billing.Sale("marked-old-found", InvoiceStatus.Rejected, mark: refused, oldFound: true);
             billing.Sale("marked-old-known", InvoiceStatus.Rejected, mark: refused + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix, oldFound: true);
         });
-        var line = Assert.Single((await JudgeAsync(firm)).Problems);
-        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 3, null), (line.Kind, line.Count, line.Code));
+        var line = Assert.Single(await ElsewhereAsync(firm));
+        Assert.Equal((ShopWorkKinds.InvoiceProblem, 3, "Trendyol: 3 Faturada Sorun"), (line.Kind, line.Count, line.Title));
+        Assert.Empty((await JudgeAsync(firm)).Problems);
     }
 
     // Invoices that were issued and only wait for a cancellation or a return invoice are not told as failed ones.
@@ -47,17 +48,14 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             Reads(db, firm, DateTimeOffset.UtcNow);
             new Billing(db, firm).Sale("returned-issued", InvoiceStatus.AdjustmentRequired, issued: true, returned: true);
         });
-        var judged = await JudgeAsync(firm);
-        var line = Assert.Single(judged.Problems);
-        Assert.Equal((PlatformProblemKinds.InvoiceProblem, 1, PlatformProblemCodes.ToCorrect), (line.Kind, line.Count, line.Code));
-        Assert.Contains("Düzeltme Bekliyor", line.Notice!.Title, StringComparison.Ordinal);
-        Assert.Equal((PlatformCellStates.ToCorrect, 1), (judged.Stores[0].Cells!.Invoices.State, judged.Stores[0].Cells!.Invoices.Count));
+        var line = Assert.Single(await ElsewhereAsync(firm));
+        Assert.Equal((ShopWorkKinds.InvoiceProblem, 1, "Trendyol: 1 Fatura Düzeltme Bekliyor", "/invoices?tab=REVIEW&platforms=TRENDYOL"), (line.Kind, line.Count, line.Title, line.Href));
     }
 
     // A refusal is over when the panel sends that listing nothing any more or wants what the marketplace holds. The workspace's own Sorunlar tab and its
-    // send log tell the same ones as the window.
+    // send log tell the same ones.
     [PostgreSqlFact]
-    public async Task ARefusalThatSaysNothingOfTodayIsNotCounted_AndTheFirmsOwnScreensShowTheSameOnes()
+    public async Task ARefusalThatSaysNothingOfTodayIsNotCounted_AndTheFirmsScreensShowTheSameOnes()
     {
         var firm = await SeedFirmAsync();
         var now = DateTimeOffset.UtcNow;
@@ -82,16 +80,13 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             }
         });
         Guid[] standing = [sizes[0], sizes[4], sizes[7], sizes[8], sizes[9]];
-        var line = Assert.Single((await JudgeAsync(firm)).Problems);
-        Assert.Equal((PlatformProblemKinds.StockRejected, standing.Length), (line.Kind, line.Count));
-
         await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm.Tenant);
-        var elsewhere = Assert.Single(await scope.ServiceProvider.GetRequiredService<IOperationalProblemService>().ElsewhereAsync(firm.Tenant, CancellationToken.None));
-        Assert.Equal((line.Kind, line.Count, "Trendyol: 5 Stok Reddedildi", $"/jobs?sekme=loglar&kayit=gonderimler&ret=STOCK_REJECTED&magaza={firm.Store:D}"), (elsewhere.Kind, elsewhere.Count, elsewhere.Title, elsewhere.Href));
+        var line = Assert.Single(await ElsewhereAsync(firm));
+        Assert.Equal((ShopWorkKinds.StockRejected, standing.Length, "Trendyol: 5 Stok Reddedildi", $"/jobs?sekme=loglar&kayit=gonderimler&ret=STOCK_REJECTED&magaza={firm.Store:D}"), (line.Kind, line.Count, line.Title, line.Href));
         var log = scope.ServiceProvider.GetRequiredService<IPriceStockSendLogService>();
         Assert.Equal(standing.Order(), (await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(ConnectionId: firm.Store, Standing: line.Kind), CancellationToken.None)).Value!.Items.Select(row => row.VariantId).Order());
         Assert.Equal(standing.Length, Assert.Single((await log.CountsAsync(firm.Tenant, new PriceStockSendLogQuery(ConnectionId: firm.Store, Standing: line.Kind), CancellationToken.None)).Value!).Count);
-        Assert.Empty((await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(Standing: PlatformProblemKinds.PriceRejected), CancellationToken.None)).Value!.Items);
+        Assert.Empty((await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(Standing: ShopWorkKinds.PriceRejected), CancellationToken.None)).Value!.Items);
         Assert.Equal(sizes.Length + 1, (await log.PageAsync(firm.Tenant, new PriceStockSendLogQuery(), CancellationToken.None)).Value!.Items.Count);
     }
 
@@ -120,37 +115,26 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
         UpdatedAt = at
     });
 
-    // A refused size takes only the failure of its own send with it, and the workspace's "Görüldü" takes both.
+    // Trendyol's refusal for the price alone says nothing of the stock, and the workspace's "Görüldü" on the send takes its refusals off. Of the sends, the
+    // administrator has the one that died, not the one the marketplace refused.
     [PostgreSqlFact]
-    public async Task ARefusedSizeHidesNoOtherFailedSend_AndASendMarkedAsSeenIsNotTold()
+    public async Task ARefusalIsToldForItsOwnValue_UntilItsSendIsMarkedAsSeen()
     {
         var firm = await SeedFirmAsync();
         var now = DateTimeOffset.UtcNow;
-        var (partly, mixed) = (Guid.Empty, Guid.Empty);
+        var partly = Guid.Empty;
         await InFirm(firm, db =>
         {
             Reads(db, firm, now);
-            var sizes = Enumerable.Range(0, 4).Select(index => Variant(db, firm.Tenant, $"S{index}")).ToArray();
             partly = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", Secret, now.AddHours(-3));
-            Sent(db, firm, sizes[0], now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly);
-            // Trendyol refused this one for its price alone.
-            Sent(db, firm, sizes[1], now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly, code: TrendyolPriceRefusal.Code);
-        });
-        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
-
-        await InFirm(firm, db =>
-        {
+            Sent(db, firm, Variant(db, firm.Tenant, "S0"), now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly);
+            Sent(db, firm, Variant(db, firm.Tenant, "S1"), now.AddHours(-3), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), job: partly, code: TrendyolPriceRefusal.Code);
             Failed(db, firm, MarketplaceJobTypes.PriceInventorySync, "TRENDYOL_TIMEOUT", now.AddHours(-2));
-            // One line refused, one without an answer: the send is told too.
-            mixed = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE", Secret, now.AddHours(-1));
-            Sent(db, firm, Variant(db, firm.Tenant, "S4"), now.AddHours(-1), PriceStockSendResults.Rejected, price: (100, 90), job: mixed);
-            Sent(db, firm, Variant(db, firm.Tenant, "S5"), now.AddHours(-1), PriceStockSendResults.Unknown, price: (100, 90), job: mixed);
         });
-        Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 1), ("SENDS_FAILED", 2)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
-
-        await InFirm(firm, db => db.IntegrationJobAcknowledgements.AddRange(new[] { partly, mixed }.Select(job =>
-            new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, JobId = job, AcknowledgedByUserId = firm.Owner, AcknowledgedAt = now })));
+        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], await ShopAsync(firm));
         Assert.Equal([("SENDS_FAILED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+        await InFirm(firm, db => db.IntegrationJobAcknowledgements.Add(new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, JobId = partly, AcknowledgedByUserId = firm.Owner, AcknowledgedAt = now }));
+        Assert.Empty(await ShopAsync(firm));
     }
 
     // Pazarama takes price and stock in two requests and names the one it refused.
@@ -165,46 +149,18 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests
             foreach (var (size, code) in new[] { ("S0", PazaramaBatchMapper.PriceRejected), ("S1", PazaramaBatchMapper.PriceRejected), ("S2", PazaramaBatchMapper.StockRejected) })
                 Sent(db, firm, Variant(db, firm.Tenant, size), now.AddHours(-1), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: code);
         });
-        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+        Assert.Equal([("PRICE_REJECTED", 2), ("STOCK_REJECTED", 1)], await ShopAsync(firm));
         await InFirm(firm, db => Sent(db, firm, Variant(db, firm.Tenant, "S3"), now.AddHours(-1), PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: PazaramaBatchMapper.PriceAndStockRejected));
-        Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 2)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
+        Assert.Equal([("PRICE_REJECTED", 3), ("STOCK_REJECTED", 2)], await ShopAsync(firm));
     }
 
-    // Refused at the value the marketplace already held: no changed value to tell it by, so its send is told, until the size is taken.
     [PostgreSqlFact]
-    public async Task ARefusedLineThatChangedNothingLeavesItsSendTold_UntilTheSizeIsTaken()
+    public async Task AComparisonWhoseRowsAreGoneTellsNothing()
     {
         var firm = await SeedFirmAsync();
         var now = DateTimeOffset.UtcNow;
-        var same = Guid.Empty;
-        await InFirm(firm, db =>
-        {
-            Reads(db, firm, now);
-            var send = Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", Secret, now.AddHours(-2));
-            same = Variant(db, firm.Tenant, "S1");
-            Sent(db, firm, Variant(db, firm.Tenant, "S0"), now.AddHours(-2), PriceStockSendResults.Rejected, price: (100, 90), job: send);
-            Sent(db, firm, same, now.AddHours(-2), PriceStockSendResults.Rejected, stock: (5, 5), price: (100, 100), job: send);
-        });
-        Assert.Equal([("PRICE_REJECTED", 1), ("SENDS_FAILED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
-        await InFirm(firm, db => Sent(db, firm, same, now.AddHours(-1), PriceStockSendResults.Unchanged, stock: (5, 5), price: (100, 100)));
-        Assert.Equal([("PRICE_REJECTED", 1)], (await JudgeAsync(firm)).Problems.Select(line => (line.Kind, line.Count)));
-    }
-
-    [PostgreSqlTheory]
-    [InlineData(9, PlatformCellStates.Unknown)]
-    [InlineData(0, PlatformCellStates.Ok)]
-    public async Task AComparisonWhoseRowsAreGoneIsNotKnown_UnlessNothingDiffered(int different, string expected)
-    {
-        var firm = await SeedFirmAsync();
-        var now = DateTimeOffset.UtcNow;
-        await InFirm(firm, db =>
-        {
-            Reads(db, firm, now);
-            Comparison(db, firm, now.AddHours(-4), different, purged: now.AddHours(-1));
-        });
-        var judged = await JudgeAsync(firm);
-        Assert.Empty(judged.Problems);
-        Assert.Equal(expected, judged.Stores[0].Cells!.Stock.State);
+        await InFirm(firm, db => Comparison(db, firm, now.AddHours(-4), 9, purged: now.AddHours(-1)));
+        Assert.Empty(await ShopAsync(firm));
     }
 
     // The invoice provider reads nothing: its own last test decides. A try that waits says that the marketplace is silent only when it was. A silent
