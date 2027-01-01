@@ -252,7 +252,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
             row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
             quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
-            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
+            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PriceNotSentNote(connection.PlatformCode, row.Offer, row.Variant, cards) : null));
         return BuildStep.Continue;
     }
 

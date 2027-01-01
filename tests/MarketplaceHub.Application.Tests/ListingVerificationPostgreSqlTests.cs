@@ -632,7 +632,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         await Press(seed, seed.Missed.Id);
         var port = new ScriptedProductPort
         {
-            Script = (filter, _) => filter.ProductMainId != "LV-MISSED" ? Page([]) : answer switch
+            Script = (filter, _) => filter.Sku != "LV-MISSED" ? Page([]) : answer switch
             {
                 "gone" => Page([]),
                 "error" => AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new AdapterError(AdapterErrorClass.TransientNetwork, "TIMEOUT", "timeout", null, null, null)),
@@ -642,7 +642,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         };
 
         var result = await RunLookupJob(seed, port);
-        Assert.Equal(["HBV0000OLD1", "LV-MISSED"], port.LookupFilters.Select(filter => filter.ProductMainId));
+        Assert.Equal(["HBV0000OLD1", "LV-MISSED"], port.LookupFilters.Select(filter => filter.ProductMainId ?? filter.Sku));
         Assert.Contains(answer switch { "relisted" => "1 varyant bulundu, bağlı.", "gone" => "bağlantısı koparıldı.", _ => "net yanıt gelmedi" }, result.ErrorSummary);
         var link = await LinkOf(seed, seed.Missed.Id);
         Assert.Equal((health, externalId, "LV-MISSED"), (link.HealthStatus, link.ExternalId, link.ExternalSku));
@@ -662,13 +662,19 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
     [InlineData("gone", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
     [InlineData("twice", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
     [InlineData("taken", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("anothers-code", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("another-barcode", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
     public async Task A_refused_send_finds_a_hepsiburada_listing_opened_again_under_a_new_code(string answer, string? health, string externalId)
     {
         var seed = await Seed("HEPSIBURADA");
+        // Matched by hand, a link can carry the stock code of another panel variant: the listing of that code is the other one's.
+        var asked = answer == "anothers-code" ? seed.Seen.Sku : "LV-MISSED";
         await using (var db = fixture.CreateContext())
         {
             await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000OLD1").SetProperty(x => x.ExternalSku, "LV-MISSED"));
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000OLD1").SetProperty(x => x.ExternalSku, asked).SetProperty(x => x.ExternalBarcode, answer == "another-barcode" ? "869999999999" : "869100000002"));
+            if (answer == "anothers-code")
+                await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Seen.Id).ExecuteDeleteAsync();
             if (answer == "taken")
                 await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Seen.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000NEW1"));
             await db.ChannelOffers.Where(x => x.ConnectionId == seed.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, "SENT").SetProperty(x => x.LastSentCode, "HBV0000OLD1"));
@@ -677,17 +683,17 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         RemoteCatalogProduct Listed(string hbSku)
         {
             var product = Remote("Ürün", "869100000002");
-            return product with { Variants = [product.Variants[0] with { ExternalVariantId = hbSku, Sku = "LV-MISSED" }] };
+            return product with { Variants = [product.Variants[0] with { ExternalVariantId = hbSku, Sku = asked }] };
         }
         var port = new ScriptedProductPort
         {
-            Script = (filter, _) => filter.ProductMainId != "LV-MISSED" || answer == "gone" ? Page([]) : Page(answer == "twice" ? [Listed("HBV0000NEW1"), Listed("HBV0000NEW2")] : [Listed("HBV0000NEW1")])
+            Script = (filter, _) => filter.Sku != asked || answer == "gone" ? Page([]) : Page(answer == "twice" ? [Listed("HBV0000NEW1"), Listed("HBV0000NEW2")] : [Listed("HBV0000NEW1")])
         };
 
         Assert.True((await RunLookupJob(seed, port)).Succeeded);
-        Assert.Equal(["HBV0000OLD1", "LV-MISSED"], port.LookupFilters.Select(filter => filter.ProductMainId));
+        Assert.Equal(["HBV0000OLD1", asked], port.LookupFilters.Select(filter => filter.ProductMainId ?? filter.Sku));
         var link = await LinkOf(seed, seed.Missed.Id);
-        Assert.Equal((health, externalId, "LV-MISSED"), (link.HealthStatus, link.ExternalId, link.ExternalSku));
+        Assert.Equal((health, externalId, asked), (link.HealthStatus, link.ExternalId, link.ExternalSku));
         Assert.Equal(0, lastFallbacks);
         await using var read = fixture.CreateContext();
         Assert.All(await read.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).ToListAsync(),
@@ -1419,7 +1425,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
 
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(filter.Barcode) && string.IsNullOrWhiteSpace(filter.ProductMainId))
+            if (string.IsNullOrWhiteSpace(filter.Barcode) && string.IsNullOrWhiteSpace(filter.ProductMainId) && string.IsNullOrWhiteSpace(filter.Sku))
             {
                 ScanLimits.Add(page.Limit);
                 return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(Catalog, null, false, Catalog.Count)));

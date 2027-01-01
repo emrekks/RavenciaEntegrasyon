@@ -62,15 +62,20 @@ internal sealed class VariantLinkBookkeeping(
 
     // The marketplace does not hold the link's own id but lists the seller's stock code under another one (Hepsiburada: a listing opened
     // again): the link moves to it as above, changes only (the caller saves, ChannelOfferSendMarks.SettleAsync right before). False: the
-    // read names no single id for the stock code, or another link holds it, so nothing is certain.
+    // read names no single id for the stock code, another link holds it, or the code is another product's (a link matched by hand can carry
+    // one: another variant's own stock code, another link's, or a listing of another barcode), so nothing is certain.
     internal async Task<bool> MoveToListedIdAsync(MarketplaceVariantLink link, IReadOnlyList<RemoteCatalogProduct> listed, CancellationToken cancellationToken)
     {
         if (link.ExternalSku?.Trim() is not { Length: > 0 } sku || !OwnCreatedListingLinks.UniqueListings(listed).TryGetValue(sku, out var listedId)) return false;
         var id = Short(listedId, 256);
         if (await ExternalIdTaken(link.TenantId, link.ConnectionId, id, link.Id, cancellationToken)) return false;
-        var remote = listed.SelectMany(product => product.Variants).First(variant => variant.ExternalVariantId?.Trim() == listedId);
+        var barcode = listed.SelectMany(product => product.Variants).First(variant => variant.ExternalVariantId?.Trim() == listedId).Barcode?.Trim();
+        if (barcode is { Length: > 0 } && link.ExternalBarcode?.Trim() is { Length: > 0 } known && !string.Equals(barcode, known, StringComparison.OrdinalIgnoreCase)) return false;
+        var normalized = CatalogText.Normalize(sku);
+        if (await db.ProductVariants.AnyAsync(x => x.TenantId == link.TenantId && x.Id != link.VariantId && x.SkuNormalized == normalized, cancellationToken)
+            || await db.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == link.TenantId && x.ConnectionId == link.ConnectionId && x.Id != link.Id && x.ExternalSku == sku, cancellationToken)) return false;
         link.ExternalId = id;
-        link.ExternalBarcode = string.IsNullOrWhiteSpace(remote.Barcode) ? link.ExternalBarcode : Short(remote.Barcode.Trim(), 160);
+        if (barcode is { Length: > 0 }) link.ExternalBarcode = Short(barcode, 160);
         return true;
     }
 

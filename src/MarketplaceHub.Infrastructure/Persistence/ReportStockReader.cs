@@ -87,12 +87,13 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
             x.OptionSignature, x.Status == ProductStatus.Active, x.CostPrice, x.VatRate, x.OnHand, x.Available, x.CreatedAt,
             x.PanelPrice is not null ? Paid(x.PanelPrice, x.VatRate, x.VatInclusion)
                 : firstOfferPrice.GetValueOrDefault(x.Id) is { } first ? Paid(first.SalePrice, x.VatRate, first.VatInclusion) : null, x.FamilyId)).ToList();
-        var vatRates = variantRows.ToDictionary(x => x.Id, x => x.VatRate);
+        // An offer that follows the panel price keeps it as the model does (PriceInventoryComposer.PricedInForce).
+        var models = variantRows.ToDictionary(x => x.Id, x => (x.VatRate, Panel: x.PanelPrice is > 0 ? x.VatInclusion : null));
         var offers = (await db.ChannelOffers.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && allowedIds.Contains(x.ConnectionId))
-                .Select(x => new { x.VariantId, x.ConnectionId, x.SalePrice, x.VatInclusion, x.Currency, x.Status })
+                .Select(x => new { x.VariantId, x.ConnectionId, x.SalePrice, x.VatInclusion, x.FollowsPanelPrice, x.Currency, x.Status })
                 .ToListAsync(cancellationToken))
-            .Select(x => new ReportStockOfferRow(x.VariantId, x.ConnectionId, Paid(x.SalePrice, vatRates.GetValueOrDefault(x.VariantId), x.VatInclusion) ?? 0m, x.Currency, x.Status)).ToList();
+            .Select(x => new ReportStockOfferRow(x.VariantId, x.ConnectionId, Paid(x.SalePrice, models.GetValueOrDefault(x.VariantId).VatRate, (x.FollowsPanelPrice != false ? models.GetValueOrDefault(x.VariantId).Panel : null) ?? x.VatInclusion) ?? 0m, x.Currency, x.Status)).ToList();
 
         var periodSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(period.From, period.To, period.CurrentStart, period.CurrentEnd), timezone, cancellationToken);
         var recentSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(recent.From, recent.To, recent.CurrentStart, recent.CurrentEnd), timezone, cancellationToken);

@@ -384,7 +384,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
                     row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown,
                     SafetyStock: row.Offer.SafetyStock,
-                    PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
+                    PriceNote: !priceKnown ? PriceNotSentNote(PlatformCodes.N11, row.Offer, row.Variant, cards) : null));
                 continue;
             }
             if (force)
@@ -398,7 +398,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, row.Inventory.ProjectionVersion)); continue; }
             lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
-                PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
+                PriceNote: !priceKnown ? PriceNotSentNote(PlatformCodes.N11, row.Offer, row.Variant, cards) : null));
         }
         observations?.Decided(lines, settled.Select(x => x.OfferId));
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
@@ -499,7 +499,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             }
             lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock,
-                PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null), sendsPrice, stockChanged));
+                PriceNote: !priceKnown ? PriceNotSentNote(PlatformCodes.Pazarama, row.Offer, row.Variant, cards) : null), sendsPrice, stockChanged));
         }
         observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId));
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
@@ -646,11 +646,15 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal static bool StandardOfferRefused(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         !string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase)
         || string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && !OutboundInForce(platformCode, offer, variant, cards, 0m, 0m).Known
-            && !OfferModelVat.PriceUnknown(offer, cards.GetValueOrDefault(variant.ProductId).VatRate);
+            && !PriceVatUnknown(platformCode, offer, variant, cards);
+
+    // Whether the price in force is kept without VAT and its model has no rate to add: unknown, not 0.
+    internal static bool PriceVatUnknown(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
+        OfferModelVat.PriceUnknown(PricedInForce(platformCode, offer, variant, cards) ?? offer, cards.GetValueOrDefault(variant.ProductId).VatRate);
 
     // Why a line goes with its stock alone: no price in force, or a price without VAT whose model has no rate to add.
-    internal static string PriceNotSentNote(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
-        OfferModelVat.PriceUnknown(offer, cards.GetValueOrDefault(variant.ProductId).VatRate) ? PanelPriceOfferPolicy.PriceVatUnknownNote : PanelPriceOfferPolicy.PriceNotSentNote;
+    internal static string PriceNotSentNote(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
+        PriceVatUnknown(platformCode, offer, variant, cards) ? PanelPriceOfferPolicy.PriceVatUnknownNote : PanelPriceOfferPolicy.PriceNotSentNote;
 
     // The prices that leave the panel: VAT added for an offer kept without VAT, two decimals. A send gives the offer with its
     // model's rate (PricedInForce, OfferModelVat.Of); on the stored row these are the values of its price mark alone.

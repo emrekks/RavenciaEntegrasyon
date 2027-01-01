@@ -354,6 +354,30 @@ public sealed class ConnectionOpeningPostgreSqlTests(ApiEndToEndFixture fixture)
         finally { await CleanupAsync(); }
     }
 
+    // Tam Sıfırlama in the hour before the first send takes the store's orders and products with its jobs: both are read again first.
+    [PostgreSqlFact]
+    public async Task A_store_reset_before_its_first_send_waits_for_its_orders_again()
+    {
+        try
+        {
+            using var host = Host(new());
+            using var panel = await SignInAsync(host);
+            var id = await ConnectAsync(panel);
+            await SeedProductsAsync(id);
+            async Task<string?> StateAsync() { await AdvanceAsync(host, id); return (await StoreAsync(id)).FirstSendState; }
+            await EndOrdersAsync(id);
+            await ReadProductsAsync(id);
+            await AdvanceAsync(host, id);
+            Assert.Equal(FirstSendStates.Scheduled, await StateAsync());
+
+            await ExecuteAsync($"DELETE FROM integration.jobs WHERE \"ConnectionId\" = {id}");
+            Assert.Equal(FirstSendStates.Orders, await StateAsync());
+            await ReadProductsAsync(id);
+            Assert.Equal(FirstSendStates.Orders, await StateAsync());
+        }
+        finally { await CleanupAsync(); }
+    }
+
     // A price below half or above twice what the store asks now: found with the reading or in the hour after it, only the owner starts the send.
     [PostgreSqlTheory]
     [InlineData(1001, false)]

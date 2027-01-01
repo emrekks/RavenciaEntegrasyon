@@ -613,7 +613,7 @@ internal sealed class ListingVerificationService(
         if (observes && !cuts || outcome != MarketplaceListingLookupOutcome.NotFound || ListingVerificationPolicy.LookupKey(platform, link) is not { } asked
             || ListingVerificationPolicy.StockCodeLookup(platform, link, asked.Code) is not { } sku) return (outcome, false);
         var listed = new List<RemoteCatalogProduct>();
-        var byStockCode = await AskListingAsync(Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}:sku"), new ProductReadFilter(null, ProductMainId: sku, IncludePendingApproval: true), [sku], cancellationToken, listed);
+        var byStockCode = await AskListingAsync(Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}:sku"), new ProductReadFilter(null, Sku: sku, IncludePendingApproval: true), [sku], cancellationToken, listed);
         if (byStockCode == MarketplaceListingLookupOutcome.Found && await variantLinks.MoveToListedIdAsync(link, listed, cancellationToken)) return (byStockCode, true);
         return (!cuts ? outcome : byStockCode == MarketplaceListingLookupOutcome.Found ? MarketplaceListingLookupOutcome.Unknown : byStockCode, false);
     }

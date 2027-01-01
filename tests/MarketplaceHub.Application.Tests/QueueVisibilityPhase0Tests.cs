@@ -420,6 +420,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
         await cleanup.JobAttempts.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.IntegrationOutboxEvents.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+        await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.PlatformConnections.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.Tenants.Where(x => x.Id == tenantId).ExecuteDeleteAsync();
     }

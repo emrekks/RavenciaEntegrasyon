@@ -449,6 +449,20 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(sent, PriceInventoryComposer.OutboundSalePrice(inForce));
     }
 
+    // A followed panel price kept without VAT, its model without a rate: the price is unknown, so the line is not refused and its stock goes alone,
+    // whatever form the offer's row has.
+    [Fact]
+    public void AFollowedPriceWithoutVatAndRateHoldsNoStockBack()
+    {
+        var (card, now) = (Guid.CreateVersion7(), DateTimeOffset.UtcNow);
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), ProductId = card, Sku = "V", SkuNormalized = "V", ModelCode = "V", OptionSignature = "", DefaultSalePrice = 1000m, CreatedAt = now, UpdatedAt = now };
+        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = variant.TenantId, ConnectionId = Guid.CreateVersion7(), VariantId = variant.Id, ListPrice = 1000m, SalePrice = 1000m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = true, PriceVersion = 1, Version = 1 };
+        var cards = new Dictionary<Guid, CardPanelPrice> { [card] = new(null, null, null, "EXCLUDED") };
+        Assert.False(PriceInventoryComposer.OutboundInForce("TRENDYOL", offer, variant, cards, 0m, 0m).Known);
+        Assert.False(PriceInventoryComposer.StandardOfferRefused("TRENDYOL", offer, variant, cards));
+        Assert.Equal(PanelPriceOfferPolicy.PriceVatUnknownNote, PriceInventoryComposer.PriceNotSentNote("N11", offer, variant, cards));
+    }
+
     // Owner decision of 18 Nov 2026: the fill writes only the empty panel prices, pulls the offers with Özel Fiyat off to
     // them (price history, send marks moved), sends nothing and queues nothing; the counted preview must still hold; a
     // second run fills nothing; another tenant is untouched. The price reaches the marketplace with the next stock send.

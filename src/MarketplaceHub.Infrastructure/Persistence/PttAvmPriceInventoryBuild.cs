@@ -297,7 +297,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             if (PttAvmPriceRefused(row.Offer, salePrice))
             {
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID",
-                        OfferModelVat.PriceUnknown(row.Offer, cards.GetValueOrDefault(row.Variant.ProductId).VatRate)
+                        PriceVatUnknown(PlatformCodes.PttAvm, row.Offer, row.Variant, cards)
                             ? OfferModelVat.PttAvmHeldMessage(row.Variant.Sku, group.Count() > 1)
                             : PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
                 productRefused = true;

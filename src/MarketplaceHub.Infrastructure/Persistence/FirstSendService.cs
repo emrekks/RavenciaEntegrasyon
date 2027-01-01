@@ -83,7 +83,10 @@ public sealed class FirstSendService(AppDbContext db, IFullStockReconcileService
         }
         if (!await ProductsReadAsync(connection, cancellationToken))
         {
-            (connection.FirstSendState, connection.FirstSendAt) = (FirstSendStates.Products, null);
+            // A store reset after its orders were read (Tam Sıfırlama) has neither list any more: it waits for its orders again.
+            var ordersRead = await ActivationBootstrap.OrdersReadAsync(db, connection.TenantId, connection.Id, cancellationToken);
+            (connection.FirstSendState, connection.FirstSendAt) = (ordersRead ? FirstSendStates.Products : FirstSendStates.Orders, null);
+            if (!ordersRead) return;
             await MatchAsync(connection, now, cancellationToken);
             return;
         }

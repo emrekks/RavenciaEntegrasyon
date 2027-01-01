@@ -262,7 +262,7 @@ public sealed partial class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIs
         db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = cardId, ExternalId = "1523", ExternalCode = "MZ300", Version = 1 });
         await db.SaveChangesAsync();
         await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
-        await db.ChannelOffers.Where(x => x.ConnectionId == connectionId && x.VariantId == variants[0].Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatInclusion, "EXCLUDED"));
+        await db.ChannelOffers.Where(x => x.ConnectionId == connectionId && x.VariantId == variants[0].Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatInclusion, "EXCLUDED").SetProperty(x => x.FollowsPanelPrice, false));
 
         var composer = new PriceInventoryComposer(db);
         var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true }, CancellationToken.None);

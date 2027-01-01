@@ -128,9 +128,14 @@ public sealed partial class InventoryService
             bySource[offer.PlatformCode] = bySource.GetValueOrDefault(offer.PlatformCode) + 1;
             if (sample.Count < MaxPanelPriceDifferences) sample.Add(new(variant.Id, variant.Sku, offer.PlatformCode, price.ListPrice, price.SalePrice));
         }
-        // The offers the fill pulls to the new panel price (Özel Fiyat off, active), per marketplace.
+        // The offers the fill pulls to the new panel price (Özel Fiyat off, active), per marketplace, in what the customer pays.
+        var models = variants.ToDictionary(x => x.Id, x => (x.VatRate, x.VatInclusion));
+        decimal Customer(Guid variantId, decimal stored, string? kept) =>
+            ChannelOfferPricePolicy.IsVatExcluded(kept) && models[variantId].VatRate is { } rate ? ChannelOfferPricePolicy.Outbound(stored, rate, kept, null) : stored;
         var changes = offers.Where(x => x.Status == "ACTIVE" && x.Follows != false && prices.ContainsKey(x.VariantId))
-            .Select(x => (x.PlatformCode, Panel: PanelPriceOfferPolicy.PanelPrices(x.PlatformCode, prices[x.VariantId].SalePrice, null, prices[x.VariantId].ListPrice, null), x.ListPrice, x.SalePrice))
+            .Select(x => (x.PlatformCode, Panel: PanelPriceOfferPolicy.PanelPrices(x.PlatformCode, prices[x.VariantId].SalePrice, null, prices[x.VariantId].ListPrice, null) is { } panel
+                    ? (ListPrice: Customer(x.VariantId, panel.ListPrice, models[x.VariantId].VatInclusion), SalePrice: Customer(x.VariantId, panel.SalePrice, models[x.VariantId].VatInclusion)) : ((decimal ListPrice, decimal SalePrice)?)null,
+                ListPrice: Customer(x.VariantId, x.ListPrice, x.VatInclusion), SalePrice: Customer(x.VariantId, x.SalePrice, x.VatInclusion)))
             .Where(x => x.Panel is { } panel && (panel.SalePrice != x.SalePrice || panel.ListPrice != x.ListPrice))
             .GroupBy(x => x.PlatformCode)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
