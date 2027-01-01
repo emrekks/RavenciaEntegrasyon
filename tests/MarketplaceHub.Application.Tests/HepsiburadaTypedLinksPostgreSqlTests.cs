@@ -105,6 +105,26 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal((MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped), (outcomes["HB0"], outcomes["HB3"]));
     }
 
+    // One stock code with a blank in it, or carried by two lines, makes Hepsiburada's whole upload refused: such a code stays out.
+    [PostgreSqlTheory]
+    [InlineData("SB 0", "SB-2", null, "SB-2")]
+    [InlineData("SB-2", "sb-2", null, null)]
+    [InlineData("SB-1", "SB-2", null, "SB-2")]
+    public async Task AStockCodeThatWouldStopTheWholeUpload_IsNotFilled(string first, string second, string? firstFilled, string? secondFilled)
+    {
+        var seed = await SeedAsync("card");
+        await TypeAsync(seed, [2, 1, 0, 3]);
+        await using var db = fixture.CreateContext();
+        // Listing 1's link already holds the stock code SB-1.
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId && x.ExternalId == "HB1").ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalSku, "SB-1"));
+
+        await VariantLinkBookkeeping.FillTypedLinkCodesAsync(db, seed.TenantId, seed.ConnectionId, PlatformCodes.Hepsiburada,
+            [OwnCreatedListingLinksTests.Product(false, OwnCreatedListingLinksTests.Variant(first, "HB0"), OwnCreatedListingLinksTests.Variant(second, "HB2"))], CancellationToken.None);
+
+        var links = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.ExternalId, x => x.ExternalSku);
+        Assert.Equal((firstFilled, secondFilled), (links["HB0"], links["HB2"]));
+    }
+
     // An active offer of every variant, never sent, and a stock of its own: 10, 11, 12, 13.
     private async Task OfferAsync(Seed seed)
     {
