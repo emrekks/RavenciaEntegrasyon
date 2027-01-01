@@ -59,6 +59,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var item = await db.InventoryItems.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
+        item ??= (await MissingMainStock.OpenAsync(db, tenantId, [variantId], cancellationToken)).GetValueOrDefault(variantId);
         if (item is null) return NotFound<InventoryItemView>();
         var target = decimal.Round(command.OnHand, 4, MidpointRounding.ToEven);
         var sku = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.Id == item.VariantId).Select(x => x.Sku).SingleAsync(cancellationToken);

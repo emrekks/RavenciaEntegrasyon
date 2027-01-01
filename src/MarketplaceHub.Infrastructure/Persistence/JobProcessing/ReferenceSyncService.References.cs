@@ -253,8 +253,10 @@ internal sealed partial class ReferenceSyncService
                 || !ReferenceMappingRevalidationPolicy.CanRevalidate(resourceType, previous, current))
                 continue;
 
+            // VerifiedAt stays the time the value was chosen: of two values of one colour the newest choice is sent, and a renewed list
+            // that gave every mapping the same time let an older choice win (scan 1 Jan 2027).
             mapping.SnapshotId = currentSnapshot.Id;
-            mapping.VerifiedAt = now;
+            mapping.VerifiedAt ??= now;
             mapping.BumpVersion();
         }
     }

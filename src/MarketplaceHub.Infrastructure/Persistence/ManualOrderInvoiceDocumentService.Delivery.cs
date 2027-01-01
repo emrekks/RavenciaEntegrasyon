@@ -64,9 +64,10 @@ public sealed partial class ManualOrderInvoiceDocumentService
                         && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
                     .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
                 if (activeJob is { } activeId) { jobs.Add(activeId); continue; }
-                // A cancelled job sent nothing and will not run again: its queued state does not hold the document back. A run that was already
+                // A cancelled job, or one stopped by a closed store or switch, sent nothing and will not run again, and one the retention removed
+                // is long over: its queued state does not hold the document back (a send writes STARTED first). A run that was already
                 // under way saves the state with the version it read, and fails on the bump below before it sends.
-                if (state.Status == "QUEUED" && !await LastDeliveryJobCancelledAsync(tenantId, state.IdempotencyKey, cancellationToken))
+                if (state.Status == "QUEUED" && !await LastDeliveryJobSentNothingAsync(tenantId, state.IdempotencyKey, cancellationToken))
                     return ServiceResult<QueuedDeliveries>.Fail("MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "İletim işi başladı ancak durumu kesinleşmedi; yeni bir iletim oluşturulmadı.", 409);
             }
             if (state is null)
@@ -143,8 +144,11 @@ public sealed partial class ManualOrderInvoiceDocumentService
         return ServiceResult<QueuedDeliveries>.Ok(new(document.Id, jobs, inspectionOnlyCount));
     }
 
-    private async Task<bool> LastDeliveryJobCancelledAsync(Guid tenantId, string effectKey, CancellationToken cancellationToken) =>
-        await db.IntegrationJobs.AsNoTracking()
+    private async Task<bool> LastDeliveryJobSentNothingAsync(Guid tenantId, string effectKey, CancellationToken cancellationToken)
+    {
+        var last = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery && x.EffectIdempotencyKey == effectKey)
-            .OrderByDescending(x => x.CreatedAt).Select(x => (JobStatus?)x.Status).FirstOrDefaultAsync(cancellationToken) == JobStatus.Cancelled;
+            .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Status, x.LastErrorCode }).FirstOrDefaultAsync(cancellationToken);
+        return last is null || last.Status == JobStatus.Cancelled || last.Status == JobStatus.Blocked && OpenJobFailures.SettingBlockCodes.Contains(last.LastErrorCode);
+    }
 }

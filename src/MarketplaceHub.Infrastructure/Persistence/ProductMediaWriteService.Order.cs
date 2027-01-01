@@ -24,7 +24,10 @@ public sealed partial class ProductMediaWriteService
                 && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == variant.ProductId)
                     || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == variant.ProductId
                         && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId
-                            && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified))))),
+                            && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified)))
+                    || db.ProductVariants.Any(sold => sold.TenantId == tenantId && sold.ProductId == variant.ProductId
+                        && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == sold.Id
+                            && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified)))))),
             cancellationToken);
 
     public async Task<ServiceResult<Reordered>> ReorderByUrlAsync(Guid tenantId, Guid productId, IReadOnlyList<string>? urlsInOrder, CancellationToken cancellationToken)

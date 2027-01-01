@@ -50,21 +50,25 @@ public static class OperationalIssueAlerts
 
     private sealed record Entry(Guid TenantId, IReadOnlyList<Candidate> Issues, string Title, string Message, string Severity, string? PlatformCode, string? StoreName);
 
+    private static IQueryable<Candidate> Candidates(IQueryable<OperationalIssue> issues) =>
+        issues.Select(x => new Candidate(x.Id, x.TenantId!.Value, x.ConnectionId, x.Kind!, x.Summary, x.OpenCount, x.ReopenedAt != null));
+
     // Returns how many notification rows were written (summary rows included).
     public static async Task<int> RaiseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utcNow = now.ToUniversalTime();
         var offerSince = utcNow - OfferWindow;
         var offer = OperationalIssueKinds.OfferUnsendable;
-        var candidates = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueAlerts.RaiseAsync", "PlatformConnection@OperationalIssueAlerts.RaiseAsync").AsNoTracking().OfOpenTenants(db).Where(SeenMarks.IssueUnseen)
+        var waiting = db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueAlerts.RaiseAsync", "PlatformConnection@OperationalIssueAlerts.RaiseAsync").AsNoTracking().OfOpenTenants(db).Where(SeenMarks.IssueUnseen)
             .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.NotifiedOpenCount < x.OpenCount
                 && (x.Kind != offer || (x.ReopenedAt ?? x.FirstSeenAt) > offerSince)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")))
-            .OrderBy(x => x.LastSeenAt).ThenBy(x => x.Id)
-            .Take(MaximumPerPass)
-            .Select(x => new Candidate(x.Id, x.TenantId!.Value, x.ConnectionId, x.Kind!, x.Summary, x.OpenCount, x.ReopenedAt != null))
-            .ToListAsync(cancellationToken);
-        if (candidates.Count == 0) return 0;
+            .OrderBy(x => x.LastSeenAt).ThenBy(x => x.Id);
+        var candidates = await Candidates(waiting.Where(x => x.Kind != offer).Take(MaximumPerPass)).ToListAsync(cancellationToken);
+        // An announced offer writes no count and waits here until its two days are over, so the offers have their own limit, taken after the
+        // announced ones are left out: 500 of them kept every other problem of every shop from being announced (scan 1 Jan 2027).
+        var offers = await waiting.Where(x => x.Kind == offer).Select(x => new { x.Id, x.OpenCount }).ToListAsync(cancellationToken);
+        if (candidates.Count == 0 && offers.Count == 0) return 0;
         // The problems the bell's rows of the last week announced, and those of the last day (the quiet time).
         var kept = utcNow - PanelNotificationPolicy.Retention;
         var rows = await db.PanelNotifications.AcrossTenants("PanelNotification@OperationalIssueAlerts.RaiseAsync").AsNoTracking()
@@ -80,7 +84,9 @@ public static class OperationalIssueAlerts
                 if (row.CreatedAt > utcNow - Cooldown && Guid.TryParseExact(token.Split(':')[0], "N", out var id)) rangRecently.Add(id);
             }
         // An offer already announced for this open is left as it is (nothing is written for it).
-        candidates = candidates.Where(x => !(x.Kind == offer && announced.Contains(x.Token))).ToList();
+        var newOffers = offers.Where(x => !announced.Contains(Token(x.Id, x.OpenCount))).Take(MaximumPerPass).Select(x => x.Id).ToArray();
+        if (newOffers.Length > 0) candidates.AddRange(await Candidates(waiting.Where(x => newOffers.Contains(x.Id))).ToListAsync(cancellationToken));
+        if (candidates.Count == 0) return 0;
         var silent = candidates.Where(x => rangRecently.Contains(x.Id)).ToList();
         var ringing = candidates.Where(x => !rangRecently.Contains(x.Id)).ToList();
         var connectionIds = ringing.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();

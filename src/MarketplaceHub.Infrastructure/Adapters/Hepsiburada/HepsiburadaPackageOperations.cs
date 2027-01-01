@@ -217,10 +217,13 @@ public sealed partial class HepsiburadaHttpClient
             var entries = LabelEntries(body) ?? [];
             if (entries.Length == 0) return null;
             if (format is "PDF" or "PNG" or "JPG" && entries.Length > 1) return null;
-            if (format == "BASE64ZPL") return System.Text.Encoding.ASCII.GetBytes(string.Join(string.Empty, entries));
-            if (format == "ZPL")
-                return System.Text.Encoding.UTF8.GetBytes(string.Join('\n', entries.Select(entry =>
+            // Each parcel is decoded before they are joined: base64 texts put end to end are no base64 where one carries padding.
+            if (format is "ZPL" or "BASE64ZPL")
+            {
+                var joined = System.Text.Encoding.UTF8.GetBytes(string.Join('\n', entries.Select(entry =>
                     entry.TrimStart().StartsWith("^XA", StringComparison.Ordinal) ? entry : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(entry)))));
+                return format == "ZPL" ? joined : System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(joined));
+            }
             return Convert.FromBase64String(entries[0]);
         }
         catch (Exception exception) when (exception is JsonException or FormatException)

@@ -48,7 +48,9 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // refused "Bu ürün satıcının envanterinde mevcut değil") is left out like an unlinked one, with its own reason.
         var notOpen = links.Where(link => ListingNotOpen(link, applied.Contains(link.VariantId))).Select(link => link.VariantId).ToHashSet();
         var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
-        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.HepsiburadaNarrow);
+        // The stock code Hepsiburada lists the variant under, where it is not the panel's (as the price and stock send).
+        var listedSkus = links.Where(link => !string.IsNullOrWhiteSpace(link.ExternalSku)).ToDictionary(link => link.VariantId, link => link.ExternalSku!.Trim());
+        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.HepsiburadaNarrow, listedSkus);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
         var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen);
@@ -63,7 +65,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             // Teslimat Süresi: the listing's own override, else the product card's days (as Trendyol's deliveryDuration).
             var listingDays = await db.ChannelListingProfiles.AsNoTracking().Where(profile => profile.TenantId == tenantId && profile.Id == draft.ProfileId).Select(profile => profile.DeliveryTimeDays).SingleOrDefaultAsync(cancellationToken);
             var productDays = await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Id == productId).Select(product => product.DeliveryDays).SingleOrDefaultAsync(cancellationToken);
-            dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
+            dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], listedSkus.GetValueOrDefault(variant.VariantId, variant.Sku))), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
         }
         // The package stayed behind for a required attribute and the card has no delivery time: both reasons are the answer.
         if (payloadJson is null && dispatchJson is null && held is not null) return gaps.Refusal("Hepsiburada", whole: true, RequiredAttributeGaps.DeliveryEmptyMessage);
@@ -85,7 +87,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     // named in Unlinked, and the others still go (owner, 1 Dec 2026). A card none of whose variants is linked has
     // nothing to update and is refused. sourcePayloadJson: the publication composer's rows, one per card variant. narrow: the picked fields that go alone (NarrowItem); null is the whole package.
     internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus,
-        ProductContentParts? narrow = null)
+        ProductContentParts? narrow = null, IReadOnlyDictionary<Guid, string>? listedSkus = null)
     {
         bool Linked(PublicationVariantDraft variant) => hbSkus.TryGetValue(variant.VariantId, out var hbSku) && !string.IsNullOrWhiteSpace(hbSku);
         var linked = variants.Where(Linked).ToList();
@@ -118,7 +120,8 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             if (!sourceBySku.TryGetValue(variant.Sku, out var sourceItem))
                 return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_SKU_MISMATCH", "Hepsiburada güncellemesindeki bir stok kodu paneldeki varyantla eşleşmiyor; stok kodlarını kontrol edip yeniden deneyin.", 422);
             var attributes = ReadAttributes(sourceItem);
-            var item = narrow is null ? UpdateItem(hbSkus[variant.VariantId], variant.Sku, attributes) : NarrowItem(hbSkus[variant.VariantId], variant.Sku, attributes, narrow);
+            var listedSku = listedSkus?.GetValueOrDefault(variant.VariantId) ?? variant.Sku;
+            var item = narrow is null ? UpdateItem(hbSkus[variant.VariantId], listedSku, attributes) : NarrowItem(hbSkus[variant.VariantId], listedSku, attributes, narrow);
             if (narrow is { Title: true } && !item.ContainsKey("productName") || narrow is { Description: true } && !item.ContainsKey("productDescription"))
                 return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_TEXT_REQUIRED", $"'{variant.Sku}' için Hepsiburada'ya gidecek ürün adı ya da açıklama boş; boş değer Hepsiburada'dakini silebileceği için gönderilmedi.", 422);
             if (narrow is { Images: true } && !item.ContainsKey("image1"))

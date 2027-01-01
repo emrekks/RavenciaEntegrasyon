@@ -738,7 +738,8 @@ Nasıl çalışır:
   (ertesi gecenin zamanını geçmeden); worker gönderim sürerken çökerse deneme, başladıktan 2 saat 5 dakika sonra yeniden yapılır
   (`OffsiteBackupRules.DeadRunAfter`); panelde
   "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez; şifreleme anahtarı değiştiyse yeni anahtarla yeniden gönderilir,
-  eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Kaçan bir zaman worker açılınca yapılır.
+  eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Ürün görselleri yeniden
+  yüklenmez: değişiklikten önce gönderilenleri yalnız eski anahtar açar, eski anahtar bu yüzden hep saklanır (`SyncMediaAsync`). Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →
   `/var/lib/marketplacehub/backups:ro`), dosyaları açıp sağlama toplamlarını doğrular, aynı açık dosyalardan tar →
   `age` (uygulama imajındaki dağıtım paketi, BSD-3) → Drive API'nin sürdürülebilir (resumable) yüklemesiyle akıtır;

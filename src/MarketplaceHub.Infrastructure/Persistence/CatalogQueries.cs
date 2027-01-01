@@ -34,11 +34,16 @@ internal static class CatalogQueries
         return result;
     }
 
+    // A card of a store whose data is hidden leaves the list, unless another open store sells it: by the card's own link, or by a variant's
+    // alone (a card published to Shopify, the second colour of an n11 listing).
     internal static IQueryable<CatalogCard> VisibleProducts(AppDbContext db, Guid tenantId) => EffectiveCatalog.Products(db).Where(product =>
         product.TenantId == tenantId
         && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id)
             || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
-                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))
+            || db.ProductVariants.Any(sold => sold.TenantId == tenantId && sold.ProductId == product.Id
+                && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == sold.Id
+                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))))));
 
     internal static Task<List<Guid>> ProductFamilyProductIdsAsync(AppDbContext db, Guid tenantId, Product product, CancellationToken cancellationToken) =>
         ProductFamilyProductIdsAsync(db, tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);

@@ -126,6 +126,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         var variantIds = chunk.Select(row => row.VariantId).Distinct().ToArray();
         var items = await db.InventoryItems.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToListAsync(cancellationToken);
         var byVariant = items.ToDictionary(x => x.VariantId);
+        foreach (var (variantId, opened) in await MissingMainStock.OpenAsync(db, tenantId, [.. variantIds.Where(id => !byVariant.ContainsKey(id))], cancellationToken)) byVariant[variantId] = opened;
         // The reserved units are read for the items a row may change (the single write reads them only then).
         var changing = chunk.Where(row => !replays.ContainsKey(row.Key) && byVariant.TryGetValue(row.VariantId, out var item) && item.OnHand != Round(row.Command.OnHand))
             .Select(row => byVariant[row.VariantId].Id).Distinct().ToArray();
