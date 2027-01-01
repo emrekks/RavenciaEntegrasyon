@@ -10,6 +10,7 @@ import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { type AppearanceSection, type SettingsGlyphState, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
+import { messageOf } from '../../../shared/message-of'
 
 function SettingsSwatches({ palette, large = false }: { palette: AppearancePalette; large?: boolean }) {
   return <span className={`ss-sws${large ? ' is-lg' : ''}`} aria-hidden="true">{[palette.bg, palette.surface, palette.primary, palette.accent].map((color, index) => <i key={index} style={{ backgroundColor: color }} />)}</span>
@@ -130,7 +131,7 @@ function AppearanceSettingsForm({ appearance, section, onStatus }: { appearance:
       await (overwrite ? appearance.overwrite() : appearance.save(appearance.draft))
       succeed('Görünüm ayarları hesabınıza kaydedildi.')
     } catch (reason) {
-      fail(reason instanceof Error ? reason.message : 'Görünüm ayarları kaydedilemedi.')
+      fail(messageOf(reason, 'Görünüm ayarları kaydedilemedi.'))
     } finally {
       setBusy(false)
     }
@@ -185,7 +186,7 @@ function AppearanceSettingsForm({ appearance, section, onStatus }: { appearance:
       setNewThemeName('')
       succeed(`“${profile.name}” renk teması kaydedildi.`)
     } catch (reason) {
-      fail(reason instanceof Error ? reason.message : 'Renk teması kaydedilemedi.')
+      fail(messageOf(reason, 'Renk teması kaydedilemedi.'))
     } finally {
       setBusy(false)
     }
@@ -211,7 +212,7 @@ function AppearanceSettingsForm({ appearance, section, onStatus }: { appearance:
       if (wasSelected) pick(mode, matchingColorThemeId({ colors, colorThemes: saved.colorThemes.filter(item => item.id !== theme.id) }, mode))
       succeed(`“${theme.name}” renk teması silindi.`)
     } catch (reason) {
-      fail(reason instanceof Error ? reason.message : 'Renk teması silinemedi.')
+      fail(messageOf(reason, 'Renk teması silinemedi.'))
     } finally {
       setBusy(false)
       setThemeToDelete(null)

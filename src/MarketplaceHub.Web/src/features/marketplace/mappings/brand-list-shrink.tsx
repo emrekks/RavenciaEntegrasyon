@@ -8,6 +8,7 @@ import { formatDateTime } from '../../../shared/format-date'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { brandReferenceKey } from './brand-reference'
 import './brand-list-shrink.css'
+import { messageOf } from '../../../shared/message-of'
 
 export type BrandListShrink = NonNullable<ApiAnswer<'getReferenceDataBrandsShrink'>>
 
@@ -31,7 +32,7 @@ export function ShrinkCard<Shrink extends ListShrink>({ title, shrink, approvalP
   const revoke = useMutation({
     mutationFn: () => hubApi<Shrink>(approvalPath, { method: 'DELETE' }),
     onSuccess: value => { onChange(value); setToast({ kind: 'success', message: revokedText }) },
-    onError: error => setToast({ kind: 'error', message: error instanceof Error ? error.message : 'Onay geri alınamadı.' })
+    onError: error => setToast({ kind: 'error', message: messageOf(error, 'Onay geri alınamadı.') })
   })
   // Past its 48 hours an approval counts for nothing on the server: the notice asks for a new one.
   const live = isLiveShrinkApproval(shrink)

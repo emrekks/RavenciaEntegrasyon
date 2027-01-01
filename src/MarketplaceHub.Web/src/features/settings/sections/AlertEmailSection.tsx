@@ -9,6 +9,7 @@ import { useIsHostWorkspace } from '../../host-workspace'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { ReauthInputs, reauthBody, reauthReady } from '../../../shared/reauth'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
+import { messageOf } from '../../../shared/message-of'
 
 const maximumAlertRecipients = 5
 
@@ -68,7 +69,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
       setOwnPassword('')
       setNotice({ kind: 'success', message: isHost ? 'Alarm e-postası ayarları kaydedildi. Sunucu sonraki alarmda bu ayarları kullanır.' : 'Alarm e-postası ayarları kaydedildi. Sonraki uyarı bu ayarlarla gönderilir.' })
     } catch (reason) {
-      setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Alarm e-postası ayarları kaydedilemedi.' })
+      setNotice({ kind: 'error', message: messageOf(reason, 'Alarm e-postası ayarları kaydedilemedi.') })
     } finally { setBusy(null); setFactor('') }
   }
   async function sendTest() {
@@ -77,7 +78,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
       const result = await hubApi<ApiAnswer<'postSettingsAlertEmailTest'>>('/settings/alert-email/test', { method: 'POST' })
       setTestResult({ kind: 'done', message: `Test e-postası gönderildi: ${result.recipients.join(', ')}. Gelen kutusunu (ve spam klasörünü) kontrol edin.` })
     } catch (reason) {
-      setTestResult({ kind: 'bad', message: reason instanceof Error ? reason.message : 'Test e-postası gönderilemedi.' })
+      setTestResult({ kind: 'bad', message: messageOf(reason, 'Test e-postası gönderilemedi.') })
     } finally { setBusy(null) }
   }
 

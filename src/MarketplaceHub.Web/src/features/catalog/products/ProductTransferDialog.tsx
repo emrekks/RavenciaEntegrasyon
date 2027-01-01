@@ -18,6 +18,7 @@ import { PanelPriceFillPanel } from './PanelPriceFillPanel'
 import { StockSkips, StockUncompared } from './ProductTransferStockSkips'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { READONLY_EXPORT_NOTE, useIsReadOnlyRole, useLacksElevatedRole } from '../../elevated-role'
+import { messageOf } from '../../../shared/message-of'
 
 export type ProductTransferField = 'TITLE' | 'DESCRIPTION' | 'BRAND' | 'BARCODE' | 'MODEL_CODE' | 'PANEL_PRICES' | 'VAT' | 'COST' | 'DESI' | 'STOCK' | 'PRICES'
 export type ProductTransferOutcome = 'UPDATE' | 'UNCHANGED' | 'SKIPPED' | 'UNMATCHED' | 'AMBIGUOUS' | 'ERROR'
@@ -502,7 +503,7 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
     <StockUncompared rows={preview.stockUncompared} />
     {clearParts.length > 0 && <p className="pci-note" role="note">{clearParts.join(', ')} silinecek.</p>}
     {problemCount > 0 && <p className="pci-note" role="note">Eşleşmeyen, belirsiz ve hatalı satırlar kaydedilmez. Düzeltmek için dosyayı değiştirip yeniden yükleyin; diğer satırları şimdi kaydedebilirsiniz.</p>}
-    {error ? <p className="pci-error" role="alert">{error instanceof Error ? error.message : 'Değişiklikler kaydedilemedi.'}</p> : null}
+    {error ? <p className="pci-error" role="alert">{messageOf(error, 'Değişiklikler kaydedilemedi.')}</p> : null}
     {preview.rows.length === 0 ? <p className="pci-empty">Seçtiğiniz alanlarda dolu satır yok; kaydedilecek bir şey bulunmadı.</p> : <div className="pci-tblwrap"><table className="pci-tbl">
       <thead><tr>
         <th scope="col">Satır</th><th scope="col">Ürün</th>

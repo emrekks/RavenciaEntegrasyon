@@ -94,6 +94,7 @@ import { OldInvoiceModal } from './OldInvoiceModal'
 import { InvoiceDetailAddresses, InvoiceRecipientSection } from './InvoiceRecipientParts'
 import { BuyerTypeTag } from '../marketplace/orders/order-row-marks'
 import { InvoiceManualConfirmationModal } from './InvoiceManualConfirmationModal'
+import { messageOf } from '../../shared/message-of'
 export function InvoicesPage() {
   // İncelenecekler (owner, 29 Nov 2026): every row that needs the owner's eyes (InvoiceReviewPolicy), opened by its card too;
   // Gizlenenler sits in "Diğer" so the strip keeps it on one line at 1280 px.
@@ -161,7 +162,7 @@ export function InvoicesPage() {
       setMessage(`#${item.orderNumber} nolu siparişin faturası pazaryerinde doğrulandı ve tamamlandı olarak işaretlendi.`, 'success', invoiceOrderContext(item, 'Fatura Tamamlandı Olarak İşaretlendi', 'Fatura doğrulama'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Fatura tamamlandı olarak işaretlenemedi.', 'error', invoiceOrderContext(item, 'Fatura Tamamlandı Olarak İşaretlenemedi', 'Fatura doğrulama', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Fatura tamamlandı olarak işaretlenemedi.'), 'error', invoiceOrderContext(item, 'Fatura Tamamlandı Olarak İşaretlenemedi', 'Fatura doğrulama', error))
   })
   const replaceInvoice = useMutation({
     mutationFn: async (item: InvoiceWorkspace) => hubApi<ApiAnswer<'postInvoiceWorkspaceOrdersByOrderIdReplaceCancelledInvoice'>>(`/invoice-workspace/orders/${item.orderId}/replace-cancelled-invoice`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } }),
@@ -170,7 +171,7 @@ export function InvoicesPage() {
         item.invoiceCreationEnabled ? ' Yeni fatura kesebilirsiniz.' : ''}`, 'success', invoiceOrderContext(item, 'Eski Fatura Kapatıldı', 'İptal edilen faturayı değiştirme'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Eski fatura kapatılamadı.', 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Eski fatura kapatılamadı.'), 'error', invoiceOrderContext(item, 'Eski Fatura Kapatılamadı', 'İptal edilen faturayı değiştirme', error))
   })
   const noRemoteInvoice = useNoRemoteInvoice(setMessage, item => setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true }), item => { void openInvoicePreview([item], true) })
   // "Tekrar Gönder" of an issued invoice: its document fetch (when missing) and its delivery; no new invoice.
@@ -185,7 +186,7 @@ export function InvoicesPage() {
       if (result?.jobId) followJobs([{ jobId: result.jobId, platformName: notificationPlatformName(item.platformCode) ?? 'Pazaryeri', what: `#${item.orderNumber} faturası` }], invoiceOrderContext(item, '', 'Fatura iletimini yeniden deneme'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), ...invoiceCopies().map(queryKey => client.invalidateQueries({ queryKey })), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Yeniden deneme sıraya alınamadı.', 'error', invoiceOrderContext(item, 'Yeniden Deneme Başlatılamadı', 'Fatura iletimini yeniden deneme', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Yeniden deneme sıraya alınamadı.'), 'error', invoiceOrderContext(item, 'Yeniden Deneme Başlatılamadı', 'Fatura iletimini yeniden deneme', error))
   })
   // İadeler (owner, 1 Dec 2026): "İadeler'e Taşı" / "Geri Al" of a returned order without an invoice (a list placement only).
   const returnMove = useMutation({
@@ -194,7 +195,7 @@ export function InvoicesPage() {
       setMessage(variables.undo ? 'Sipariş İadeler’den geri alındı; Fatura Bekliyor listesinde.' : 'Sipariş İadeler’e taşındı.', 'success', { title: variables.undo ? 'Geri Alındı' : 'İadeler’e Taşındı', operation: 'İadeler' })
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
-    onError: (error, variables) => setMessage(error instanceof Error ? error.message : 'Sipariş taşınamadı.', 'error', { title: variables.undo ? 'Geri Alınamadı' : 'Taşınamadı', operation: 'İadeler' })
+    onError: (error, variables) => setMessage(messageOf(error, 'Sipariş taşınamadı.'), 'error', { title: variables.undo ? 'Geri Alınamadı' : 'Taşınamadı', operation: 'İadeler' })
   })
   // Manual documents whose delivery was queued from this page: "Platforma ilet" stays off for them until the page reloads.
   const [queuedManualDocuments, setQueuedManualDocuments] = useState<Set<string>>(() => new Set())
@@ -214,7 +215,7 @@ export function InvoicesPage() {
       followJobs((result.jobIds ?? []).map(jobId => ({ jobId, platformName: notificationPlatformName(item.platformCode) ?? 'Pazaryeri', what: `#${item.orderNumber} manuel faturası` })), invoiceOrderContext(item, '', 'Manuel fatura iletimi'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Manuel fatura iletimi kuyruğa alınamadı.', 'error', invoiceOrderContext(item, 'Manuel Fatura İletilemedi', 'Manuel fatura iletimi', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Manuel fatura iletimi kuyruğa alınamadı.'), 'error', invoiceOrderContext(item, 'Manuel Fatura İletilemedi', 'Manuel fatura iletimi', error))
   })
   const orderStatusSync = useMutation({
     mutationFn: async (item: InvoiceWorkspace) => {
@@ -234,7 +235,7 @@ export function InvoicesPage() {
       setMessage('Pazaryerindeki sipariş durumu yenileme kuyruğuna alındı.', 'info', invoiceOrderContext(item, 'Sipariş Durumu Yenileniyor', 'Sipariş durumu yenileme'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Sipariş durumu pazaryerinden yenilenemedi.', 'error', invoiceOrderContext(item, 'Sipariş Durumu Yenilenemedi', 'Sipariş durumu yenileme', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Sipariş durumu pazaryerinden yenilenemedi.'), 'error', invoiceOrderContext(item, 'Sipariş Durumu Yenilenemedi', 'Sipariş durumu yenileme', error))
   })
   const canSyncOrder = (item: InvoiceWorkspace) => Boolean(item.marketplaceConnectionId && item.externalOrderId?.trim() && connections.data?.items.some(connection => connection.id === item.marketplaceConnectionId && ['ACTIVE', 'VERIFIED'].includes(connection.status)))
   const invoiceReconcile = useMutation({
@@ -250,7 +251,7 @@ export function InvoicesPage() {
       else setMessage('Fatura durumu kontrolü sürüyor; sayfayı biraz sonra yenileyin.', 'info')
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Pazaryeri fatura kontrolü kuyruğa alınamadı.', 'error', invoiceOrderContext(item, 'Fatura Durumu Kontrol Edilemedi', 'Fatura durumu kontrolü', error))
+    onError: (error, item) => setMessage(messageOf(error, 'Pazaryeri fatura kontrolü kuyruğa alınamadı.'), 'error', invoiceOrderContext(item, 'Fatura Durumu Kontrol Edilemedi', 'Fatura durumu kontrolü', error))
   })
   const serverPageNumber = query.data?.pageNumber
   // Only a real answer clamps the page: the previous page kept while the next one loads still names its own number.
@@ -288,7 +289,7 @@ export function InvoicesPage() {
           const existing = await hubApi<InvoiceDetail>(`/invoices/${item.invoiceId}`)
           targets.push({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: existing.providerConnectionId })
         } catch (error) {
-          setMessage(error instanceof Error ? error.message : 'Mevcut fatura bilgileri okunamadı.', 'error')
+          setMessage(messageOf(error, 'Mevcut fatura bilgileri okunamadı.'), 'error')
         }
         continue
       }
@@ -506,7 +507,7 @@ function InvoiceWorkspaceBulkStatusModal({ items, onClose, onFeedback }: { items
       })
       onClose()
     },
-    onError: error => onFeedback(error instanceof Error ? error.message : 'Fatura durumları güncellenemedi.', 'error')
+    onError: error => onFeedback(messageOf(error, 'Fatura durumları güncellenemedi.'), 'error')
   })
   const reopenNote = status === 'PENDING' ? invoiceReopenNote(items.map(item => item.platformCode)) : null
   const single = items.length === 1 ? items[0] : null
@@ -530,7 +531,7 @@ function InvoiceWorkspaceUploadModal({ item, onClose, onFeedback }: { item: Invo
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), ...invoiceCopies().map(queryKey => client.invalidateQueries({ queryKey }))])
       onClose()
     },
-    onError: error => { const errorMessage = error instanceof Error ? error.message : 'Manuel fatura belgesi kaydedilemedi.'; setMessage(errorMessage); onFeedback(errorMessage, 'error') }
+    onError: error => { const errorMessage = messageOf(error, 'Manuel fatura belgesi kaydedilemedi.'); setMessage(errorMessage); onFeedback(errorMessage, 'error') }
   })
   function choose(selected: File | undefined) { if (selected) { setFile(selected); setInvoiceUrl(''); setMessage('') } }
   const hasOneSource = Boolean(file) !== Boolean(invoiceUrl.trim())
@@ -585,12 +586,12 @@ export function InvoiceDetailPage() {
       if (jobId && variables.action !== 'VALIDATE') followJobs([{ jobId, platformName: variables.action === 'SUBMIT' || variables.action === 'CANCEL' ? platformDisplayNames.TRENDYOL_EFATURAM : 'Pazaryeri', what }], { operation: what, subject: { kind: 'invoice', id: variables.invoice.id, label: variables.invoice.invoiceNumber ?? `#${variables.invoice.orderNumber} faturası` } },
         ['SUBMIT', 'DELIVER', 'RETRY_DELIVERY'].includes(variables.action) ? invoiceRunFollow : undefined)
     },
-    onError: error => setNotice(error instanceof Error ? error.message : 'İşlem başarısız.', 'error')
+    onError: error => setNotice(messageOf(error, 'İşlem başarısız.'), 'error')
   })
   const upload = useMutation({
     mutationFn: (file: File) => { const form = new FormData(); form.append('file', file); return sendInvoiceDocumentUpload(id, file, key => hubApi<ApiAnswer<'postInvoicesByIdDocumentsManual'>>(`/invoices/${id}/documents/manual`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: form })) },
     onSuccess: async result => { setNotice(result.duplicate ? 'Bu fatura belgesi zaten güvenli arşivde bulunuyor.' : 'Fatura belgesi güvenli özel arşive yüklendi. Belge henüz pazaryerine veya E‑Faturam’a iletilmedi.', 'success'); setUploadFile(null); await Promise.all(invoiceCopies(id).map(queryKey => client.invalidateQueries({ queryKey }))) },
-    onError: error => setNotice(error instanceof Error ? error.message : 'Fatura belgesi yüklenemedi.', 'error')
+    onError: error => setNotice(messageOf(error, 'Fatura belgesi yüklenemedi.'), 'error')
   })
   if (query.isLoading) return <section className="content"><Busy /></section>; if (query.isError || !query.data) return <section className="content"><ErrorBox error={query.error} onRetry={() => void query.refetch()} /></section>; const invoice = query.data
   const detailStatus = invoiceAwaitsProviderAnswer(invoice.status, invoice.lastErrorCode) ? providerAnswerAwaitedStatus : invoice.status

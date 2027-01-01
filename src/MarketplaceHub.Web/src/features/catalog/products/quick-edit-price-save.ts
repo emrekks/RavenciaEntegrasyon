@@ -4,6 +4,7 @@ import { isStaleStockError } from '../variant-stock-set'
 import { bulkWriteError, sendVariantBulkRows, type BulkWriteResult, type VariantBulkRow } from '../variant-bulk-write'
 import { inlinePrices, PANEL_PRICE_CHOICE, panelFollowerWrites, panelPriceTarget, quickPriceBody, quickPriceTarget, type QuickPriceColumn } from '../quick-price-edit'
 import type { Variant } from '../shared'
+import { messageOf } from '../../../shared/message-of'
 
 // The price drafts of one Toplu Düzenleme Kaydet. Each draft is a cell: the panel price and the offers of the marketplaces
 // that follow it, or one marketplace's own offer. Owner report 15 Dec 2026: 24 sale prices over six marketplaces were 162
@@ -61,7 +62,7 @@ export function planPriceCell({ column, channels, switched, variant, connectionC
   return { kind: 'create', send: () => sendWithVersionedIdempotencyKey(offerCreateKey, key => hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) })) }
 }
 
-const refused = (error: unknown): PriceCellResult => ({ ok: false, message: `kaydedilmedi: ${error instanceof Error ? error.message : 'beklenmeyen hata.'}`, stale: isStaleStockError(error) })
+const refused = (error: unknown): PriceCellResult => ({ ok: false, message: `kaydedilmedi: ${messageOf(error, 'beklenmeyen hata.')}`, stale: isStaleStockError(error) })
 
 function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>, answer: CellResult): PriceCellResult {
   if (planned.kind === 'offer') {

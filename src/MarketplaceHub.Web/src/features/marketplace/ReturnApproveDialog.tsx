@@ -15,6 +15,7 @@ import { finalizedWithFor, finalizedWithLabels, type FinalizedWith } from './ret
 import { ReturnFinalizedWithChoice } from './ReturnFinalizedWithChoice'
 import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
 import { queryKeys } from '../../shared/api/query-keys'
+import { messageOf } from '../../shared/message-of'
 
 export type ReturnApproveRow = {
   id: string
@@ -159,7 +160,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
       onClose()
     },
     onError: reason => {
-      const message = reason instanceof Error ? reason.message : 'İade kararı başlatılamadı.'
+      const message = messageOf(reason, 'İade kararı başlatılamadı.')
       const open = openDecisionEnding(reason)
       onDone(`${order.orderNumber} siparişinin iade kabul kararı${open ?? ` ${marketplaceName}’a iletilemedi`}: ${message}`, open ? 'info' : 'error', [
         { label: 'Sipariş', value: `${order.orderNumber}, ${order.customer}` },

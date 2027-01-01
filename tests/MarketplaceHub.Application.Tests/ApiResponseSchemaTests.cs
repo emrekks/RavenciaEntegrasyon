@@ -144,6 +144,7 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{id}", $"/api/v1/connections/{connectionId}");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{id}/sync-policies", $"/api/v1/connections/{connectionId}/sync-policies");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{id}/capabilities", $"/api/v1/connections/{connectionId}/capabilities");
+            await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{id}/deep-delete", $"/api/v1/connections/{connectionId}/deep-delete");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{id}/full-reset", $"/api/v1/connections/{connectionId}/full-reset");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections/{connectionId}/catalog-structure-runs", $"/api/v1/connections/{connectionId}/catalog-structure-runs");
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/connections/{connectionId}/attribute-defaults", $"/api/v1/connections/{connectionId}/attribute-defaults");

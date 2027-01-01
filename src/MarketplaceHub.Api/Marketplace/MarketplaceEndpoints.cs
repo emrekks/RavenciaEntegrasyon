@@ -142,6 +142,9 @@ public static partial class MarketplaceEndpoints
             if (!TryIfMatch(http, out var version, out var failure)) return failure!;
             return Accepted(await service.EnqueueInitialDataSyncAsync(tenant.TenantId, id, http.Request.Headers["Idempotency-Key"].ToString(), version, http.TraceIdentifier, http.RequestAborted));
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
+        api.MapGet("/connections/{id:guid}/deep-delete", async (Guid id, HttpContext http, IOperationalDataMaintenanceService service) => Tenant(http) is { } tenant
+            ? Result(await service.DeletePreviewAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<ConnectionDeletePreviewView>();
         api.MapPost("/connections/{id:guid}/deep-delete", DeepDeleteConnectionAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<OperationalDataResetView>().IfMatch();
         api.MapGet("/connections/{id:guid}/full-reset", async (Guid id, HttpContext http, IOperationalDataMaintenanceService service) => Tenant(http) is { } tenant
             ? Result(await service.FullResetAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))

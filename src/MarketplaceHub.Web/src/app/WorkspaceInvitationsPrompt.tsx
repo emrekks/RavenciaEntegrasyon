@@ -10,6 +10,7 @@ import { formatIstanbul } from '../shared/format-date'
 import { notPersonalField } from '../shared/not-personal-field'
 import { RrIcon, RrModal } from '../shared/ui/rr-components'
 import { missingCodeMessage, userRoleLabel } from '../features/settings/user-management'
+import { messageOf } from '../shared/message-of'
 
 type Invitation = ApiAnswer<'getAuthInvitations'>[number]
 type Accepted = ApiAnswer<'postAuthInvitationsByIdAccept'>
@@ -33,7 +34,7 @@ export function WorkspaceInvitationsPrompt({ invitations, onClose, onSignOut }: 
       await hubApi(`/auth/invitations/${invitation.id}/decline`, { method: 'POST' })
       await client.invalidateQueries({ queryKey: queryKeys.myInvitations() })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Davet yanıtlanamadı.')
+      setError(messageOf(reason, 'Davet yanıtlanamadı.'))
       await client.invalidateQueries({ queryKey: queryKeys.myInvitations() })
     } finally {
       setBusy(null)

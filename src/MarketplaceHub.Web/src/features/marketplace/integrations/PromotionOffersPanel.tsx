@@ -16,6 +16,7 @@ import { EmptyState } from '../../../shared/components/EmptyState'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { parseTrNumber } from '../../../shared/tr-number'
 import { useIsReadOnlyRole } from '../../elevated-role'
+import { messageOf } from '../../../shared/message-of'
 // One formatter per format, made once: toLocaleString with options builds a new Intl.NumberFormat on every call, and
 // the tariff table formats thousands of amounts per render.
 const twoDecimals = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -139,7 +140,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
       })
       await client.invalidateQueries({ queryKey: queryKeys.promotionOffers(connectionId) })
     },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya yüklenemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Dosya yüklenemedi.') })
   })
   const remove = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdPromotionOffersByKind'>>(
@@ -147,7 +148,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
       { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey('promotion-offer-delete') } }
     ),
     onSuccess: async () => { setMessage({ kind: 'success', text: 'Dosya silindi.' }); await client.invalidateQueries({ queryKey: queryKeys.promotionOffers(connectionId) }) },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya silinemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Dosya silinemedi.') })
   })
   const choose = (file: File | undefined) => {
     // One file at a time: a second one dropped meanwhile would go up beside it.

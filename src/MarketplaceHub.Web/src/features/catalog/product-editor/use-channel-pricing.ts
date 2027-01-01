@@ -26,6 +26,7 @@ import type { PlatformUpdateResult } from './use-platform-update'
 import { parseEditorNumber } from './editor-number'
 import { channelFieldKey, readCountField, readMoneyField } from './seeded-fields'
 import { priceFieldText } from '../quick-price-edit'
+import { messageOf } from '../../../shared/message-of'
 
 export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult) {
   const {
@@ -192,7 +193,7 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
     } catch (reason) {
       // The prices written before the failure are this editor's own: counted, and never taken for another operation's change.
       const written = savedCount ? ` ${savedCount} fiyat kaydedildi, kalan ${targets.length - savedCount} fiyat kaydedilmedi.` : ''
-      showFeedback(savedCount ? 'Platform Fiyatları Kısmen Kaydedildi' : 'Platform Fiyatları Kaydedilemedi', (reason instanceof Error ? reason.message : 'Pazaryeri varyant fiyatları kaydedilemedi.') + written, 'error')
+      showFeedback(savedCount ? 'Platform Fiyatları Kısmen Kaydedildi' : 'Platform Fiyatları Kaydedilemedi', messageOf(reason, 'Pazaryeri varyant fiyatları kaydedilemedi.') + written, 'error')
       // The offers written before the failure changed the product's lists: they are read again.
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })]).catch(() => undefined)
       if (savedCount) adoptOwnProductWrite((await productToEdit.refetch()).data)

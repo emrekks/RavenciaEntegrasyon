@@ -54,6 +54,7 @@ import { sendToMarketplaces } from './editor-marketplace-sends'
 import { refusalFixAction } from '../category-fields-fix'
 import { PUBLISH_STEP } from './editor-steps'
 import { submitHeld } from './readiness-checking'
+import { messageOf } from '../../../shared/message-of'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
   const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, checkingPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
@@ -172,7 +173,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       let draftMissing = '', emptyAttributesHint: string | undefined
       let rows: VariantDraft[]
       if (saveDraft) {
-        try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = reason instanceof Error ? reason.message : '' }
+        try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = messageOf(reason, '') }
         // Empty delivery days are saved as 1, so they are not among what is still missing.
         if (!form.deliveryDays.trim()) draftMissing = draftMissing.replace(deliveryDaysIssue, '').trim()
         if (vatRateIssue) draftMissing = `${vatRateIssue} ${draftMissing}`.trim()
@@ -381,7 +382,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         setVariantRows(current => restoreRemovedVariantRows(current, refusedRows))
         setRemovedVariantIds([]); setRemovedVariantRows([])
       }
-      const reasonMessage = reason instanceof Error ? reason.message : 'Kayıt tamamlanamadı.'
+      const reasonMessage = messageOf(reason, 'Kayıt tamamlanamadı.')
       const message = variantDeleteRefused ? `${reasonMessage} ${VARIANT_DELETE_REFUSED_HINT}` : reasonMessage
       const feedbackMessage = productCreated ? mediaStep ? `Ürün bilgileri kaydedildi ancak görseller kaydedilemedi: ${message} Görselleri kontrol edip Kaydet'e yeniden basın.` : `Ürün kaydedildi ancak sonraki işlem tamamlanamadı: ${message}` : message
       setError(reason); setNotice(feedbackMessage)

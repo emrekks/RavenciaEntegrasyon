@@ -154,8 +154,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // "Eski Faturayı Kullan": the comparison names the buyer of two invoices, for those who may decide on it.
             "invoice-workspace" when last == "old-invoice" => ElevatedRoles,
             // A connection's Tam Sıfırlama counts and progress are for those who may run it (Ayarlar › Veri lists every
-            // connection with them).
-            "connections" when last == "full-reset" => ElevatedRoles,
+            // connection with them); so is the count Bağlantıyı Sil shows.
+            "connections" when last is "full-reset" or "deep-delete" => ElevatedRoles,
             // Stok ve Fiyat Kontrolü: its runs, schedule and the Excel list of what a run would send (owner and administrators).
             "connections" when IsFullStockReconcile(segments) => ElevatedRoles,
             // Who gets the operator alerts, and from which account, is for the owner and administrators.

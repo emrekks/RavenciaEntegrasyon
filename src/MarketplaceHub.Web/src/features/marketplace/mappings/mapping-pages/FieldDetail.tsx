@@ -18,6 +18,7 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, isOptionAttribute, ValueDraftContext, FieldListMarksContext, valueCollator } from './mapping-shared'
 import { AttributeValueMappingEditor } from './ValueMappingEditors'
 import { fieldChoiceFailureMessage, fieldChoiceSteps, type FieldChoiceStep } from './field-choice'
+import { messageOf } from '../../../../shared/message-of'
 
 export function ProductBrandField({ remote, required, platformLabel, footerHint, onNext }: { remote: ReferenceItem; required: boolean; platformLabel: string; footerHint: string; onNext?: () => void }) {
   return <>
@@ -152,7 +153,7 @@ export function FieldDetail({
       if (source) { onNotice(`${remote.name} artık her ürünün ${productFieldLabel(source)} bilgisiyle gönderilecek.`, 'success'); return }
       onNotice(localId ? `${remote.name} eşlemesi kaydedildi.` : `${remote.name} eşlemesi kaldırıldı.`, 'success')
     } catch (reason) {
-      onNotice(fieldChoiceFailureMessage(currentStep, newSourceSaved, reason instanceof Error ? reason.message : 'Özellik eşlemesi kaydedilemedi.'), 'error')
+      onNotice(fieldChoiceFailureMessage(currentStep, newSourceSaved, messageOf(reason, 'Özellik eşlemesi kaydedilemedi.')), 'error')
     } finally {
       await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) })
       await client.invalidateQueries({ queryKey: queryKeys.attributeDefaults(connectionId) })

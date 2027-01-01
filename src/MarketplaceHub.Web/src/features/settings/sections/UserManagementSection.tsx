@@ -30,6 +30,7 @@ import { OneTimePasswordModal, type OneTimePassword } from './OneTimePasswordMod
 import { isFinishedEarlier, newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { type SettingsIconName, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, ReauthFields, SettingsError, SettingsCallout } from '../settings-ui'
+import { messageOf } from '../../../shared/message-of'
 
 type UserDialog = { kind: 'add' } | { kind: 'manage'; userId: string }
 
@@ -142,7 +143,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       }
       // The server may have used the code up, and a code works once: the next try needs a fresh one.
       setFactor('')
-      setError(reason instanceof Error ? reason.message : 'Kullanıcı eklenemedi.')
+      setError(messageOf(reason, 'Kullanıcı eklenemedi.'))
     } finally { setBusy(false) }
   }
 
@@ -153,7 +154,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       await client.invalidateQueries({ queryKey: queryKeys.managedUsers() })
       setNotice({ kind: 'success', message: `${invitation.email} için davet geri çekildi.` })
     } catch (reason) {
-      setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Davet geri çekilemedi.' })
+      setNotice({ kind: 'error', message: messageOf(reason, 'Davet geri çekilemedi.') })
     } finally { setWithdrawing(null) }
   }
 
@@ -186,7 +187,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       setDialog(null); setStep(null); setPassword(''); setFactor('')
     } catch (reason) {
       setFactor('')
-      setError(reason instanceof Error ? reason.message : 'İşlem tamamlanamadı.')
+      setError(messageOf(reason, 'İşlem tamamlanamadı.'))
     } finally { setBusy(false) }
   }
 

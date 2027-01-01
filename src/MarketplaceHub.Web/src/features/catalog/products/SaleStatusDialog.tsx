@@ -14,6 +14,7 @@ import { saleChanges, saleRow, saleRowUnchosen, saleSendLabel } from './sale-flo
 import type { SaleStore } from './sale-request'
 import type { BulkScope } from './bulk-actions'
 import './sale-status.css'
+import { messageOf } from '../../../shared/message-of'
 
 // scope: over a filter (the list head's Toplu İşlemler) the line under the title says so.
 type Props = { productIds: string[]; close?: boolean; platformCode?: string; scope?: BulkScope; onClose: () => void; onQueued: (queued: QueuedSale[], close: boolean) => void }
@@ -57,7 +58,7 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, scope
         const job = await requestSale(productIds, store, close, windowId.current)
         queued.current.push({ jobId: job.jobId, store, label: `${saleChanges(store, close).toLocaleString('tr-TR')} model` })
       } catch (error) {
-        refused[store.connectionId] = error instanceof Error ? error.message : 'İstek gönderilemedi.'
+        refused[store.connectionId] = messageOf(error, 'İstek gönderilemedi.')
       }
     }
     setSending(false)

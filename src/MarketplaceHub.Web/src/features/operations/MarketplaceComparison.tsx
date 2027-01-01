@@ -16,6 +16,7 @@ import {
   type ComparisonOption, type ComparisonRun, type ComparisonRunPage, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
+import { messageOf } from '../../shared/message-of'
 
 // İşlem Takibi › Pazaryeri Karşılaştırması (owner, 30 Nov 2026): a comparison the owner starts here by hand. It reads the
 // chosen marketplace's listings once in the background and compares the chosen fields with what the panel would send
@@ -170,7 +171,7 @@ export function StartComparisonDialog({ onClose, onStarted, productIds }: { onCl
       const started = await sendWindowRequest('marketplace-comparison', windowId.current, body, key => hubApi<ComparisonStarted>('/marketplace-comparisons', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
       await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
       onStarted(started)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Karşılaştırma başlatılamadı.') } finally { setSending(false) }
+    } catch (reason) { setError(messageOf(reason, 'Karşılaştırma başlatılamadı.')) } finally { setSending(false) }
   }
   const foot = <>
     <span className="rr-note" role="status">{error}</span>

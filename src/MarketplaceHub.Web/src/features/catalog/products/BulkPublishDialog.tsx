@@ -25,6 +25,7 @@ import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { BulkScope } from './bulk-actions'
+import { messageOf } from '../../../shared/message-of'
 
 export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean; settledJobIds?: string[] }
 
@@ -133,7 +134,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
         setProgress(plan.chunks.slice(0, index + 1).reduce((count, item) => count + item.productIds.length, 0))
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Yayın işleri oluşturulamadı.')
+      setError(messageOf(reason, 'Yayın işleri oluşturulamadı.'))
       // Nothing sent yet: the popup stays as it was and Yayınla starts again; otherwise the rest can be sent.
       if (index === 0) { setResult(null); planRef.current = null }
       else setResumeAt(index)

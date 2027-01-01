@@ -11,6 +11,7 @@ import { dative } from '../../shared/job-outcome'
 import './attribute-defaults-panel.css'
 import { queryKeys } from '../../shared/api/query-keys'
 import { notPersonalField } from '../../shared/not-personal-field'
+import { messageOf } from '../../shared/message-of'
 
 type RemoteAttribute = { externalId: string; name: string; isActive: boolean; isRequired?: boolean | null; allowsCustomValue?: boolean | null }
 export type AttributeDefault = { externalAttributeId: string; attributeName: string; externalValueId: string | null; valueName: string | null; customValue: string | null; sourceField?: string | null; version: number }
@@ -78,7 +79,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
       onNotice(`“${selected.name}” için varsayılan kaydedildi. Değeri boş kalan ürünlerde ${dative(platformLabel)} bu değer gönderilecek.`, 'success')
       reset()
     } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : 'Varsayılan kaydedilemedi.', 'error')
+      onNotice(messageOf(reason, 'Varsayılan kaydedilemedi.'), 'error')
     } finally { setBusy(false) }
   }
 
@@ -97,7 +98,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
       await client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) })
       onNotice(`“${item.attributeName}” varsayılanı kaldırıldı.`, 'success')
     } catch (reason) {
-      onNotice(reason instanceof Error ? reason.message : 'Varsayılan kaldırılamadı.', 'error')
+      onNotice(messageOf(reason, 'Varsayılan kaldırılamadı.'), 'error')
     } finally { setBusy(false) }
   }
 

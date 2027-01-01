@@ -8,6 +8,7 @@ import { newIdempotencyKey } from '../../shared/idempotency'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatCount, formatNumber, formatPercent, formatTl, trNumber } from './report-format'
 import { queryKeys } from '../../shared/api/query-keys'
+import { messageOf } from '../../shared/message-of'
 
 // Trendyol's product ads report the seller uploads ("Ürün Reklamları Raporum", GET /reports/ad-report). Every figure is a
 // campaign's total since it started, as of the export: it is never the selected period's figure and is never mixed with
@@ -73,7 +74,7 @@ export function AdReportModal({ open, onClose, data, error, onRetry }: { open: b
       setMessage({ kind: result.warnings.length ? 'info' : 'success', text: `${formatCount(result.report.campaigns.length)} kampanya yüklendi; rapor zamanı ${when(result.report.exportedAt)}.`, warnings: result.warnings })
       await client.invalidateQueries({ queryKey: adReportQuery.queryKey })
     },
-    onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya yüklenemedi.' })
+    onError: reason => setMessage({ kind: 'error', text: messageOf(reason, 'Dosya yüklenemedi.') })
   })
   const choose = (file: File | undefined) => {
     if (!file) return

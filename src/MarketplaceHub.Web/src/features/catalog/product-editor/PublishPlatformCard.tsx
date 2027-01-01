@@ -43,6 +43,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { PublicationStatus, PublicationJobDetail } from './editor-types'
 import { publishPlatformName } from './editor-helpers'
 import { useCategoryFieldsFixRequests } from '../category-fields-fix'
+import { messageOf } from '../../../shared/message-of'
 
 // Opens the issue tooltip upwards when it would be clipped by the bottom of the viewport.
 // A card with no publication record of its own (matched by an import, or never sent) is refreshed by looking the
@@ -546,7 +547,7 @@ export function usePublicationJobInline(jobId: string | null | undefined, produc
         client.invalidateQueries({ queryKey })
       ])
     },
-    onError: reason => notify.onCancelFailed(reason instanceof Error ? reason.message : 'bilinmeyen hata.')
+    onError: reason => notify.onCancelFailed(messageOf(reason, 'bilinmeyen hata.'))
   })
   return { view: enabled ? publicationJobInline(job.data?.job) : { state: 'hidden' as const }, cancel, jobType: enabled ? job.data?.job.jobType ?? null : null }
 }
@@ -577,7 +578,7 @@ export function useCardRefreshJob(jobId: string | null, onSettled: (job: Publica
       client.setQueryData(queryKey, result)
       notify.onCancelled()
     },
-    onError: reason => notify.onCancelFailed(reason instanceof Error ? reason.message : 'bilinmeyen hata.')
+    onError: reason => notify.onCancelFailed(messageOf(reason, 'bilinmeyen hata.'))
   })
   return { running, cancel }
 }
