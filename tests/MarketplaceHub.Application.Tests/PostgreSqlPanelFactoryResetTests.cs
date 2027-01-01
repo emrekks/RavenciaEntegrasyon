@@ -174,6 +174,59 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         }
     }
 
+    // Owner, 1 Jan 2027: emptying other data leaves the invoice that waits to be sent waiting; emptying the job list itself ends the job, and the
+    // invoice says it stopped before E-Faturam, so the owner can send it again.
+    [PostgreSqlTheory]
+    [InlineData("QUESTIONS", false)]
+    [InlineData("JOBS", true)]
+    public async Task PanelCategoryReset_LeavesAWaitingInvoiceSubmission_OrMarksItsInvoice(string category, bool ends)
+    {
+        var a = NewSeed("pc-inv");
+        try
+        {
+            await SeedAsync(a);
+            var invoiceId = a.OtherInvoice.Id;
+            Guid submitId, readId;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, InvoiceStatus.Submitting).SetProperty(x => x.LastErrorCode, (string?)null)
+                    .SetProperty(x => x.ExternalReference, (string?)null).SetProperty(x => x.EttnUuid, (string?)null).SetProperty(x => x.InvoiceNumber, (string?)null));
+                await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == invoiceId).ExecuteDeleteAsync();
+                var submit = Job(a.Tenant.Id, a.Other.Id, InvoicingJobTypes.InvoiceSubmit, JobStatus.Pending);
+                submit.PayloadJson = JsonSerializer.Serialize(new { invoiceId });
+                var read = Job(a.Tenant.Id, a.Other.Id, MarketplaceJobTypes.OrderSync, JobStatus.Pending);
+                db.IntegrationJobs.AddRange(submit, read);
+                await db.SaveChangesAsync();
+                (submitId, readId) = (submit.Id, read.Id);
+            }
+            Guid jobId;
+            await using (var db = fixture.CreateContext())
+            {
+                var asked = await NewPanelService(db).RequestAsync(a.Tenant.Id, Guid.CreateVersion7(), null, new PanelFactoryResetCommand("Verileri sil", [category]), "corr", CancellationToken.None);
+                Assert.True(asked.Succeeded, asked.Error?.Message);
+                jobId = asked.Value!.Job!.JobId;
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(ends ? JobStatus.Cancelled : JobStatus.Pending, await db.IntegrationJobs.Where(x => x.Id == submitId).Select(x => x.Status).SingleAsync());
+                Assert.Equal(JobStatus.Cancelled, await db.IntegrationJobs.Where(x => x.Id == readId).Select(x => x.Status).SingleAsync());
+                await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(x => x.SetProperty(j => j.Status, JobStatus.Leased));
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                var result = await NewPanelService(db).RunAsync(a.Tenant.Id, jobId, job.PayloadJson, CancellationToken.None);
+                Assert.True(result.Succeeded, result.ErrorSummary);
+            }
+            await using var after = fixture.CreateContext();
+            Assert.Equal(ends ? [] : [JobStatus.Pending], await after.IntegrationJobs.Where(x => x.Id == submitId).Select(x => x.Status).ToListAsync());
+            var invoice = await after.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+            Assert.Equal((InvoiceStatus.Submitting, ends ? InvoiceSubmissionOutcomePolicy.WithdrawnCode : null), (invoice.Status, invoice.LastErrorCode));
+        }
+        finally
+        {
+            await DeletePanelExtrasAsync(a.Tenant.Id);
+            await DeleteTenantAsync(a.Tenant.Id);
+        }
+    }
+
     // VERITABANI-DAGITIM-16: the connection keys restrict, so Eski Bağlantı Kayıtları removes a deleted connection's tariffs
     // and report files itself, even without Promotions; an open connection's stay. A deleted connection whose orders stay
     // (Siparişler not chosen) is kept, and the job note says so instead of a plain success.

@@ -20,6 +20,7 @@ internal static class ReportOrderProfit
 
         var commission = new Dictionary<Guid, decimal>();
         var settled = new HashSet<Guid>();
+        var returnRecorded = new HashSet<Guid>();
         var fees = new Dictionary<(Guid Order, string Category), decimal>();
         var domesticFee = new Dictionary<Guid, decimal>();
         // The fees that are the order's share of a payout's invoice: the total is Trendyol's, the share is worked out here.
@@ -35,6 +36,7 @@ internal static class ReportOrderProfit
                 if (ReportCosts.IsCommissionInvoice(row)) continue;
                 if (OrderOf(row.ConnectionId, row.OrderNumber) is not { } orderId) continue;
                 if (row.Source == TrendyolFinanceRequestContract.Settlements) settled.Add(orderId);
+                if (ReportCommissionRefunds.IsReturn(row)) returnRecorded.Add(orderId);
                 var category = TrendyolFinanceCategorizer.Charged(row.Source, row.RequestedType, row.Category, row.Debt, row.Credit);
                 var charged = row.Source == TrendyolFinanceRequestContract.Settlements
                     ? TrendyolFinanceCategorizer.CommissionCost(row.RequestedType, row.CommissionAmount, row.Debt, row.Credit)
@@ -92,10 +94,13 @@ internal static class ReportOrderProfit
             // ReportBuilder.Facts); until then the estimate from the rate on the order. Without either it is unknown
             // (Komisyon Eksik), never 0.
             var settledCommission = settled.Contains(id) && commission.ContainsKey(id);
-            var realCommission = settledCommission || order.RealCommission;
-            decimal? orderCommission = settledCommission ? MoneyRounding.Round(commission[id]) : lineCommission is { } estimatedCommission ? MoneyRounding.Round(estimatedCommission) : null;
+            // An accepted return not on the statement yet: the commission of the part still sold, as an estimate (ReportCommissionRefunds).
+            var refundAwaited = settledCommission && order.RefundAwaited && !returnRecorded.Contains(id);
+            var realCommission = settledCommission && !refundAwaited || order.RealCommission;
+            decimal? orderCommission = settledCommission ? MoneyRounding.Round(commission[id] * (refundAwaited ? ReportCommissionRefunds.KeptShare(order.Lines) : 1m)) : lineCommission is { } estimatedCommission ? MoneyRounding.Round(estimatedCommission) : null;
             costs.Add(new("commission", orderCommission is null ? "Komisyon Eksik" : realCommission ? "Gerçek Komisyon" : "Tahmini Komisyon", orderCommission, !realCommission,
                 orderCommission is null ? "Siparişte komisyon oranı yok ve mağazanın bu dönemde oranı bilinen satışı yok; komisyon ve kâr hesaplanamadı"
+                : refundAwaited || order.RecordedRefundAwaited ? ReportCommissionRefunds.Detail
                 : settledCommission ? "Trendyol cari hesabından"
                 : realCommission ? ReportMarketplaceCommissions.SourceLabel(order.PlatformCode)
                 : OwnStoreCostTexts.Commission(order.Lines, own) is { } typedCommission ? typedCommission

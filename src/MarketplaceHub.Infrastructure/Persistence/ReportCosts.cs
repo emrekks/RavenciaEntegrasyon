@@ -202,6 +202,8 @@ internal static class ReportCosts
         private readonly Dictionary<string, LineTotal> covered = new(StringComparer.Ordinal);
         private readonly Dictionary<Guid, decimal> realCommission = new();
         private readonly HashSet<Guid> settled = new();
+        // The orders whose return Trendyol's statement recorded (ReportCommissionRefunds).
+        private readonly HashSet<Guid> returnRecorded = new();
         // The period's orders with a service fee or withholding tax record of their own (a share of their payout's
         // invoice, ReportFeeAllocation), whose fee is then not estimated, and the VAT-bearing service fee of those records.
         private readonly HashSet<(Guid Order, string Category)> linkedFees = new();
@@ -261,6 +263,7 @@ internal static class ReportCosts
                 }
 
                 if (row.Source == TrendyolFinanceRequestContract.Settlements) settled.Add(order);
+                if (ReportCommissionRefunds.IsReturn(row)) returnRecorded.Add(order);
                 if (category != MarketplaceFinanceCategories.Commission) Line(category).Add(amount);
                 if (charged)
                 {
@@ -433,21 +436,27 @@ internal static class ReportCosts
             // The commission is real where the marketplace's own record charged it: Trendyol's settled orders (above) and the
             // Hepsiburada, n11 and Pazarama orders whose finance records were read (their lines carry it, ReportBuilder.Facts);
             // the rest is estimated.
-            bool Real(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) || order.RealCommission;
+            // A settled order whose accepted return the statement does not show yet counts as an estimate: its commission for the part still sold.
+            bool Awaited(ReportBuilder.OrderFact order) => order.RefundAwaited && settled.Contains(order.Order.Id) && !returnRecorded.Contains(order.Order.Id);
+            bool Settled(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) && !Awaited(order);
+            bool Real(ReportBuilder.OrderFact order) => Settled(order) || order.RealCommission;
+            decimal Expected(ReportBuilder.OrderFact order) => Awaited(order)
+                ? MoneyRounding.Round(realCommission.GetValueOrDefault(order.Order.Id) * ReportCommissionRefunds.KeptShare(order.Lines)) : Estimated(order);
             decimal RealAmount(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) ? realCommission.GetValueOrDefault(order.Order.Id) : Estimated(order);
-            var settledFacts = orders.Where(order => settled.Contains(order.Order.Id)).ToList();
+            var settledFacts = orders.Where(Settled).ToList();
             var realFacts = orders.Where(Real).ToList();
             var trendyolReal = MoneyRounding.Round(settledFacts.Sum(order => realCommission.GetValueOrDefault(order.Order.Id)));
             var real = MoneyRounding.Round(realFacts.Sum(RealAmount));
             var estimatedSettled = MoneyRounding.Round(realFacts.Sum(order => settled.Contains(order.Order.Id) ? Estimated(order) : order.EstimatedCommission ?? 0m));
-            var estimatedOther = MoneyRounding.Round(orders.Where(order => !Real(order)).Sum(Estimated));
+            var estimatedOther = MoneyRounding.Round(orders.Where(order => !Real(order)).Sum(Expected));
             var commissionView = new ReportRealCommissionView(real, realFacts.Count, estimatedSettled, estimatedOther, real + estimatedOther,
-                orders.Count(order => !Real(order) && CommissionUnknown(order)),
-                orders.Count(order => !Real(order) && order.Lines.Any(line => line.TypedCommission)) is > 0 and var typedRate ? typedRate : null);
+                orders.Count(order => !Real(order) && !Awaited(order) && CommissionUnknown(order)),
+                orders.Count(order => !Real(order) && !Awaited(order) && order.Lines.Any(line => line.TypedCommission)) is > 0 and var typedRate ? typedRate : null);
             var settledFinanceOrders = financeOrders.Count(order => settled.Contains(order.Order.Id));
 
             // Trendyol's orders not settled yet, on its commission line as an estimate (the profit takes commissionView).
-            var trendyolEstimate = financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated);
+            var trendyolEstimate = financeOrders.Where(order => !Settled(order)).Sum(Expected);
+            foreach (var order in financeOrders.Where(Awaited)) Line(MarketplaceFinanceCategories.Commission).Replace(realCommission.GetValueOrDefault(order.Order.Id));
             if (trendyolEstimate != 0m) Line(MarketplaceFinanceCategories.Commission).Estimate(trendyolEstimate);
             var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
                 .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
@@ -467,7 +476,7 @@ internal static class ReportCosts
                 {
                     var own = orders.Where(order => order.Order.ConnectionId == channel.Id).ToList();
                     var channelReal = MoneyRounding.Round(own.Where(Real).Sum(RealAmount));
-                    var channelEstimate = MoneyRounding.Round(own.Where(order => !Real(order)).Sum(Estimated));
+                    var channelEstimate = MoneyRounding.Round(own.Where(order => !Real(order)).Sum(Expected));
                     var amounts = MarketplaceFinanceCategories.Costs.Where(category => category != MarketplaceFinanceCategories.Commission && channelCosts.ContainsKey((channel.Id, category)))
                         .Select(category => new ReportCostAmountView(category, MoneyRounding.Round(channelCosts[(channel.Id, category)])))
                         .ToList();
@@ -718,6 +727,13 @@ internal static class ReportCosts
         {
             Amount += amount;
             Estimated += amount;
+        }
+
+        // A recorded amount an estimate stands in for.
+        public void Replace(decimal recorded)
+        {
+            Amount -= recorded;
+            Linked -= recorded;
         }
 
         public void Add(decimal amount)

@@ -606,6 +606,67 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
         }
     }
 
+    // Owner, 1 Jan 2027: a passive person whose account another workspace has too is not opened by Etkinleştir alone. He gets an invitation,
+    // and comes back with its code, in the role he has here by then.
+    [PostgreSqlFact]
+    public async Task EnablingAPersonOfAnotherWorkspaceToo_InvitesHimBack()
+    {
+        var email = $"passive-um-{fixture.Run}@example.invalid";
+        var (personId, _) = await CreateAccountElsewhereAsync(email, "Öteki Firma");
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = personId, Role = MembershipRole.Operations, Status = RecordStatus.Disabled, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+        async Task<(RecordStatus, MembershipRole)> HereAsync()
+        {
+            await using var scope = fixture.Host!.Services.CreateAsyncScope();
+            var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantMemberships.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.UserId == personId);
+            return (row.Status, row.Role);
+        }
+
+        string code;
+        var (admin, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
+        using (admin)
+        using (signIn)
+        {
+            HttpRequestMessage Enable(string password) => ApiTestHost.Json(HttpMethod.Put, $"{Base}/{personId}/status", csrf, new { active = true, password });
+            using (var wrong = await admin.SendAsync(Enable("not-the-password")))
+                Assert.False(wrong.IsSuccessStatusCode);
+            using (var enable = await admin.SendAsync(Enable(ApiEndToEndFixture.Password)))
+            {
+                Assert.Equal(HttpStatusCode.OK, enable.StatusCode);
+                code = (await enable.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("invitationCode").GetString()!;
+            }
+            Assert.Equal((RecordStatus.Disabled, MembershipRole.Operations), await HereAsync());
+            using (var twice = await admin.SendAsync(Enable(ApiEndToEndFixture.Password)))
+                Assert.Equal("INVITATION_PENDING", (await ApiTestHost.ProblemAsync(twice)).GetProperty("code").GetString());
+            using (var role = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Base}/{personId}/role", csrf, new { role = "READONLY", password = ApiEndToEndFixture.Password })))
+                Assert.Equal(HttpStatusCode.NoContent, role.StatusCode);
+
+            var invitationId = await InvitationIdAsync(personId);
+            var (person, personCsrf, personSignIn) = await SignInAsAsync(email);
+            using (person)
+            using (personSignIn)
+            {
+                HttpRequestMessage Accept(string typed) => ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/invitations/{invitationId}/accept", personCsrf, new { code = typed });
+                using (var wrong = await person.SendAsync(Accept("AAAA-AAAA")))
+                    Assert.Equal("INVITATION_CODE_WRONG", (await ApiTestHost.ProblemAsync(wrong)).GetProperty("code").GetString());
+                Assert.Equal(RecordStatus.Disabled, (await HereAsync()).Item1);
+                using (var accept = await person.SendAsync(Accept(code)))
+                    Assert.Equal(HttpStatusCode.OK, accept.StatusCode);
+            }
+            Assert.Equal((RecordStatus.Active, MembershipRole.ReadOnly), await HereAsync());
+
+            // Pasife Al takes an older invitation with it, so accepting one can never undo it.
+            using (var disable = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Base}/{personId}/status", csrf, new { active = false, password = ApiEndToEndFixture.Password })))
+                Assert.Equal(HttpStatusCode.NoContent, disable.StatusCode);
+            await using var scope = fixture.Host!.Services.CreateAsyncScope();
+            Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantInvitations.AnyAsync(x => x.TenantId == fixture.TenantId && x.UserId == personId));
+        }
+    }
+
     // Reddet removes the invitation and adds nothing; Geri Çek removes it from the inviter's side; an administrator cannot
     // withdraw an invitation to the owner role, and such an invitation is no owner: it adds no membership at all.
     [PostgreSqlFact]

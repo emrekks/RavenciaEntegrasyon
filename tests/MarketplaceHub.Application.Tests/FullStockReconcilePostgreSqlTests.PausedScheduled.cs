@@ -213,13 +213,28 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.True(issue.NotifiedOpenCount < issue.OpenCount);
     }
 
+    // A new store's first send (MANUAL, asked for by nobody) that pauses by itself ends like the schedule's, and the daily check goes on
+    // (owner, 1 Jan 2027): it held every later check back until somebody closed it.
+    [PostgreSqlFact]
+    public async Task ANewStoresFirstSend_PausedByItself_EndsToo()
+    {
+        var (seed, _, _, runId) = await PausedDeepRunAsync();
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ManualTrigger));
+        seed.Run.Clock.Advance(TimeSpan.FromHours(1));
+        Assert.Null(await CycleAsync(seed));
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+        Assert.Equal(FullStockReconcileCycles.Hourly, (await CycleAsync(seed))!.Cycle);
+        Assert.Equal(FullStockReconcilePolicy.Cancelled, (await RunOfAsync(seed, runId)).Status);
+    }
+
     // A run the owner started that paused by itself waits for him too, and is a problem at once.
     [PostgreSqlFact]
     public async Task ARunTheOwnerStarted_PausedByItself_IsNotEnded_ButIsAProblem()
     {
         var (seed, _, _, runId) = await PausedDeepRunAsync();
         await using (var db = fixture.CreateContext())
-            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ManualTrigger));
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ManualTrigger).SetProperty(x => x.RequestedByUserId, Guid.CreateVersion7()));
         seed.Run.Clock.Advance(TimeSpan.FromHours(3));
         Assert.Null(await CycleAsync(seed));
         Assert.Equal(FullStockReconcilePolicy.Paused, (await RunOfAsync(seed, runId)).Status);

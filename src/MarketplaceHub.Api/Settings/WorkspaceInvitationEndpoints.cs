@@ -85,14 +85,20 @@ public static class WorkspaceInvitationEndpoints
         if (await db.TenantInvitations.AcrossTenants("TenantInvitation@WorkspaceInvitationEndpoints.AcceptAsync").Where(x => x.Id == invitation.Id && x.UserId == session.UserId && x.DeclinedAt == null && x.ExpiresAt > now)
             .ExecuteDeleteAsync(http.RequestAborted) != 1)
             return NotFound();
-        // A membership made meanwhile (an earlier one, active or disabled) is left as it is: accepting never re-enables it.
+        // A passive membership opens again: Etkinleştir sent the invitation for it (UserManagementEndpoints.ChangeStatusAsync), and Pasife Al removes
+        // every older one. An active one made meanwhile is left as it is.
         var earlier = await db.TenantMemberships.AcrossTenants("TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync").Where(x => x.TenantId == invitation.TenantId && x.UserId == session.UserId)
-            .Select(x => (RecordStatus?)x.Status).SingleOrDefaultAsync(http.RequestAborted);
+            .SingleOrDefaultAsync(http.RequestAborted);
         if (earlier is null)
             db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = invitation.TenantId, UserId = session.UserId, Role = invitation.Role, CreatedAt = now, UpdatedAt = now });
+        else if (earlier.Status != RecordStatus.Active)
+        {
+            (earlier.Status, earlier.Role, earlier.UpdatedAt) = (RecordStatus.Active, invitation.Role, now);
+            earlier.BumpVersion();
+        }
         Audit(db, http, invitation, session.UserId, UserManagementEndpoints.InvitationAccepted, now);
         // Signed in without a workspace (PendingInvitations): the session goes on in this one.
-        if (earlier is null or RecordStatus.Active) session.TenantId ??= invitation.TenantId;
+        session.TenantId ??= invitation.TenantId;
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.Ok(new InvitationAcceptedView(tenant.Id, tenant.DisplayName));

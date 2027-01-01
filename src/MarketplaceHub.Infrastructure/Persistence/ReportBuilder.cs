@@ -36,7 +36,11 @@ internal sealed record ReportInput(
     // What an order costs each own store (Shopify); a store that is not here entered none and its costs are unknown.
     IReadOnlyDictionary<Guid, StoreOrderCosts>? StoreCosts = null,
     // The figures the shop typed for its marketplace stores (OwnStoreCosts); a store that is not here has the panel's estimates.
-    IReadOnlyDictionary<Guid, OwnStoreCosts>? OwnCosts = null)
+    IReadOnlyDictionary<Guid, OwnStoreCosts>? OwnCosts = null,
+    // The Hepsiburada, n11 and Pazarama orders whose records already give a commission back (ReportCommissionRefunds).
+    IReadOnlySet<Guid>? RefundedCommissions = null,
+    // The moment the report is made, for the days a commission refund is waited for; null waits for none.
+    DateTimeOffset? Now = null)
 {
     // What the shop typed for the store, as every page of the period takes it: a Trendyol store whose statement is not read yet is costed
     // without it, since the sales report leaves such a store's costs out altogether (ReportCosts) and the order profit must agree.
@@ -147,6 +151,8 @@ internal sealed class ReportClaimRow
     public Guid OrderId { get; init; }
     public Guid ConnectionId { get; init; }
     public ReturnClaimStatus Status { get; init; }
+    // When the marketplace accepted the return: its own date, or an accepted claim's last change where it gave none.
+    public DateTimeOffset? AcceptedAt { get; init; }
     public string? ReasonCode { get; init; }
     public string? ReasonText { get; init; }
 }
@@ -467,6 +473,7 @@ internal static class ReportBuilder
         var linesByOrder = input.Lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
         var claimsByOrder = input.Claims.Where(x => !x.Exchange && x.Status is not (ReturnClaimStatus.Rejected or ReturnClaimStatus.Cancelled))
             .GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.Count());
+        var awaiting = ReportCommissionRefunds.Awaiting(input);
         var orders = new List<OrderFact>();
         var cancelled = new List<CancelledFact>();
         var salePackages = TrendyolPlatformFee.SalePackages(input);
@@ -518,12 +525,15 @@ internal static class ReportBuilder
             // them by what each line kept (paid unit price × kept units: the net is what was left after the returns, so a
             // returned unit carries none of it, scan C-9). Pazarama sends no commission on the order at all (live: 625 − 75 commission − 5.68
             // withholding − 112.33 cargo − 8.28 fee = 423.71, its allowance). The estimate is kept beside it.
+            // A return accepted in the last 30 days whose refund is not recorded yet: the net above still holds the returned part.
+            var refundAwaited = back > 0m && awaiting.Contains(order.Id) && input.RefundedCommissions?.Contains(order.Id) != true;
             decimal? estimate = null;
-            var real = false;
+            var (real, recorded) = (false, false);
             if (isTry && ReportMarketplaceCommissions.ReadsOrderCommission(platform) && input.OrderCommissions is { } read && read.TryGetValue(order.Id, out var net))
             {
                 estimate = lines.Any(fact => fact.Commission is not null) ? lines.Sum(fact => fact.Commission ?? 0m) : null;
-                real = true;
+                (real, recorded) = (!refundAwaited, true);
+                if (refundAwaited) net *= ReportCommissionRefunds.KeptShare(lines);
                 var basis = lines.Sum(fact => fact.KeptAmount);
                 lines = lines.Select(fact => fact with
                 {
@@ -538,8 +548,9 @@ internal static class ReportBuilder
             var city = extras is null || !domestic ? null : ReportBuckets.Province(extras.CityName, extras.City, extras.ShippingCity, extras.Province);
             var district = extras is null || city is null ? null : ReportBuckets.District(extras.DistrictName, extras.District, extras.ShippingDistrict, extras.Town, extras.ShippingTown);
             orders.Add(new(order, platform, currency, day, city, district, extras?.CustomerKey, isTry ? order.Amount : 0m, isTry ? back : 0m, isTry ? kept : 0m, lines,
-                claimsByOrder.GetValueOrDefault(order.Id), country, isTry ? backList : 0m, real, estimate,
-                [.. salePackages(order).Select(TrendyolPlatformFee.Of(extras?.SameDaySnapshot, order.StoreFrontCode, order.OrderedAt).Of)]));
+                claimsByOrder.GetValueOrDefault(order.Id), country, isTry ? backList : 0m, real, real ? estimate : null,
+                [.. salePackages(order).Select(TrendyolPlatformFee.Of(extras?.SameDaySnapshot, order.StoreFrontCode, order.OrderedAt).Of)])
+            { RefundAwaited = refundAwaited, RecordedRefundAwaited = refundAwaited && recorded });
         }
         return (orders, cancelled);
     }
@@ -956,6 +967,13 @@ internal static class ReportBuilder
         bool RealCommission = false, decimal? EstimatedCommission = null, IReadOnlyList<TrendyolSameDay>? FeePackages = null)
     {
         // Each sale package's standing to Trendyol's platform service fee (TrendyolPlatformFee); one plain package when not told.
+        // A return of it was accepted in the last 30 days and no record of this marketplace gives its commission back yet; for Trendyol the
+        // statement is asked where it is read (ReportCosts, ReportOrderProfit).
+        public bool RefundAwaited { get; init; }
+
+        // The lines carry the recorded commission of a Hepsiburada, n11 or Pazarama order less the part such a return will give back.
+        public bool RecordedRefundAwaited { get; init; }
+
         public IReadOnlyList<TrendyolSameDay> PackageFees => FeePackages ?? [TrendyolSameDay.Unmarked];
     }
 

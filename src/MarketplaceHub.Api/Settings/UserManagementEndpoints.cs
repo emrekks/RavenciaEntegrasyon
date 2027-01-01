@@ -23,7 +23,8 @@ namespace MarketplaceHub.Api.Settings;
 //                                                        code (API-GUVENLIK-6, InvitationCode)
 //   DELETE /api/v1/settings/users/invitations/{id}       Daveti Geri Çek: the pending invitation is removed
 //   PUT  /api/v1/settings/users/{id}/role                change the role in this workspace
-//   PUT  /api/v1/settings/users/{id}/status              Pasife Al / Etkinleştir (the membership in this workspace)
+//   PUT  /api/v1/settings/users/{id}/status              Pasife Al / Etkinleştir (the membership in this workspace); an account of another
+//                                                       workspace too is invited back instead (200 with the code)
 //   POST /api/v1/settings/users/{id}/password-reset      a new one-time password, sessions ended
 //   POST /api/v1/settings/users/{id}/mfa-reset           authenticator and recovery codes removed, sessions ended
 //   POST /api/v1/settings/users/{id}/sessions/revoke     Oturumları Kapat
@@ -67,7 +68,7 @@ public static class UserManagementEndpoints
         group.MapPost("", CreateAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireIdempotencyKey().Produces<AddedBody>();
         group.MapDelete("/invitations/{invitationId:guid}", WithdrawInvitationAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent(WriteReasons.Removes).Produces(StatusCodes.Status204NoContent);
         group.MapPut("/{id:guid}/role", ChangeRoleAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the role the body names").Produces(StatusCodes.Status204NoContent);
-        group.MapPut("/{id:guid}/status", ChangeStatusAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the active state the body names").Produces(StatusCodes.Status204NoContent);
+        group.MapPut("/{id:guid}/status", ChangeStatusAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the active state the body names; a second invitation is refused (409 INVITATION_PENDING)").Produces<AddedBody>().Produces(StatusCodes.Status204NoContent);
         group.MapPost("/{id:guid}/password-reset", ResetPasswordAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
             .NotIdempotent("each call issues a new one-time temporary password and ends the user's sessions").Produces<TemporaryPasswordView>();
         group.MapPost("/{id:guid}/mfa-reset", ResetMfaAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("clears the user's second factor; a repeat finds it cleared").Produces(StatusCodes.Status204NoContent);
@@ -169,26 +170,7 @@ public static class UserManagementEndpoints
                 return Conflict("USER_ALREADY_MEMBER", "Bu e-posta adresiyle bir kullanıcı bu çalışma alanında zaten var.");
             // API-GUVENLIK-6 (owner decision 16 Nov 2026): an existing account is invited, never added. The invitation grants
             // nothing until the person accepts it after signing in (WorkspaceInvitationEndpoints).
-            var invitation = await db.TenantInvitations.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.UserId == existing.Id, http.RequestAborted);
-            // A declined invitation answers like a pending one for TenantInvitation.DeclineQuiet: the inviter does not learn
-            // it was declined, and the invited person is not asked again at every sign-in.
-            if (invitation is not null && (invitation.DeclinedAt is { } declined ? declined > now - TenantInvitation.DeclineQuiet : invitation.ExpiresAt > now))
-                return Conflict("INVITATION_PENDING", "Bu e-posta adresine bu çalışma alanından gönderilmiş, yanıt bekleyen bir davet var.");
-            // An invitation that still runs has its place already.
-            if (invitation is null || invitation.ExpiresAt <= now)
-                if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } noPlace) return Conflict(TenantQuotas.ReachedCode, noPlace);
-            if (invitation is null)
-            {
-                invitation = new TenantInvitation { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, UserId = existing.Id, Email = email, DisplayName = displayName };
-                db.TenantInvitations.Add(invitation);
-            }
-            // An expired (or long-declined) invitation is renewed in place: the same row, a new role, name and period.
-            invitation.Role = role; invitation.Email = email; invitation.DisplayName = displayName; invitation.InvitedByUserId = tenant.UserId;
-            invitation.CreatedAt = now; invitation.ExpiresAt = now.Add(TenantInvitation.Lifetime); invitation.DeclinedAt = null;
-            Audit(db, http, tenant, Invited, existing.Id, $"role={RoleWire(role)}; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", now);
-            try { await db.SaveChangesAsync(http.RequestAborted); }
-            catch (DbUpdateException) { return Conflict("USER_ADD_FAILED", "Kullanıcı şu anda eklenemedi; listeyi yenileyip yeniden deneyin."); }
-            return AddedResponse(null, InvitationCode.Of(hasher, invitation));
+            return await InviteAsync(existing.Id, email, displayName, role, tenant, http, db, hasher, now);
         }
 
         if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
@@ -206,6 +188,32 @@ public static class UserManagementEndpoints
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return AddedResponse(temporary);
+    }
+
+    // The invitation of an account that exists already: a new one, or its expired or long-declined row renewed in place. The caller holds the
+    // users' quota (TenantQuotas.HoldAsync) and has asked for the password again.
+    private static async Task<IResult> InviteAsync(Guid userId, string email, string displayName, MembershipRole role, TenantContext tenant, HttpContext http, AppDbContext db, TokenHasher hasher, DateTimeOffset now)
+    {
+        var invitation = await db.TenantInvitations.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.UserId == userId, http.RequestAborted);
+        // A declined invitation answers like a pending one for TenantInvitation.DeclineQuiet: the inviter does not learn
+        // it was declined, and the invited person is not asked again at every sign-in.
+        if (invitation is not null && (invitation.DeclinedAt is { } declined ? declined > now - TenantInvitation.DeclineQuiet : invitation.ExpiresAt > now))
+            return Conflict("INVITATION_PENDING", "Bu e-posta adresine bu çalışma alanından gönderilmiş, yanıt bekleyen bir davet var.");
+        // An invitation that still runs has its place already.
+        if (invitation is null || invitation.ExpiresAt <= now)
+            if (await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } noPlace) return Conflict(TenantQuotas.ReachedCode, noPlace);
+        if (invitation is null)
+        {
+            invitation = new TenantInvitation { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, UserId = userId, Email = email, DisplayName = displayName };
+            db.TenantInvitations.Add(invitation);
+        }
+        // An expired (or long-declined) invitation is renewed in place: the same row, a new role, name and period.
+        invitation.Role = role; invitation.Email = email; invitation.DisplayName = displayName; invitation.InvitedByUserId = tenant.UserId;
+        invitation.CreatedAt = now; invitation.ExpiresAt = now.Add(TenantInvitation.Lifetime); invitation.DeclinedAt = null;
+        Audit(db, http, tenant, Invited, userId, $"role={RoleWire(role)}; invitation={invitation.Id:D}; expires={invitation.ExpiresAt:O}", now);
+        try { await db.SaveChangesAsync(http.RequestAborted); }
+        catch (DbUpdateException) { return Conflict("USER_ADD_FAILED", "Kullanıcı şu anda eklenemedi; listeyi yenileyip yeniden deneyin."); }
+        return AddedResponse(null, InvitationCode.Of(hasher, invitation));
     }
 
     // API-GUVENLIK-6: adding a user answers in one shape whether the e-mail was new or an existing account was invited:
@@ -235,6 +243,8 @@ public static class UserManagementEndpoints
         var now = time.GetUtcNow();
         var previous = membership.Role;
         membership.Role = role; membership.UpdatedAt = now; membership.BumpVersion();
+        // A passive person who was asked to accept again comes back in the role he has now.
+        await db.TenantInvitations.Where(x => x.TenantId == tenant.TenantId && x.UserId == membership.UserId).ExecuteUpdateAsync(x => x.SetProperty(i => i.Role, role), http.RequestAborted);
         var revoked = UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, previous, role) ? await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted) : default;
         Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}; {revoked}", now);
         // Security review 16 Nov 2026: invitations the user can no longer give stop with the demotion. Below the elevated
@@ -259,6 +269,16 @@ public static class UserManagementEndpoints
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
         await using var place = request.Active ? await TenantQuotas.HoldAsync(db, tenant.TenantId, TenantQuotaKind.Users, http.RequestAborted) : null;
+        // An account with a membership anywhere else, active or not, is not opened here by this workspace alone: while it was passive here, that
+        // other workspace could have reset its password (SharedAccountAsync counted no active membership), and whoever did would come in as the
+        // person. He accepts with the invitation's code, as when he was added (owner, 1 Jan 2027).
+        if (request.Active && await SharedAccountAsync(membership, db, http, activeOnly: false))
+        {
+            if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusedInvitation) return refusedInvitation;
+            return await users.FindByIdAsync(membership.UserId.ToString()) is { Email: { Length: > 0 } email } person
+                ? await InviteAsync(person.Id, email, person.DisplayName, membership.Role, tenant, http, db, hasher, time.GetUtcNow())
+                : ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
+        }
         if (request.Active && await TenantQuotas.RefusalAsync(db, tenant.TenantId, TenantQuotaKind.Users, 1, http.RequestAborted) is { } full) return Conflict(TenantQuotas.ReachedCode, full);
         // Without a working membership the account that manages every workspace could not sign in at all, and nobody but that other owner could undo it.
         if (!request.Active && await securityPolicy.IsPlatformAdministratorsLastWorkspaceAsync(membership.UserId, tenant.TenantId, http.RequestAborted))
@@ -276,6 +296,8 @@ public static class UserManagementEndpoints
         Audit(db, http, tenant, request.Active ? Enabled : Disabled, membership.UserId, request.Active ? "membership-active" : $"membership-disabled; {revoked}", now);
         // Security review 16 Nov 2026: a deactivated user's outstanding invitations stop with them.
         if (!request.Active) await WithdrawInvitationsOfAsync(db, http, tenant, membership.UserId, ownerOnly: false, "inviter-disabled", now);
+        // Accepting one opens the membership again (WorkspaceInvitationEndpoints), so none older than this may stay.
+        if (!request.Active) await db.TenantInvitations.Where(x => x.TenantId == tenant.TenantId && x.UserId == membership.UserId).ExecuteDeleteAsync(http.RequestAborted);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.NoContent();
@@ -386,8 +408,9 @@ public static class UserManagementEndpoints
         !await db.TenantMemberships.AnyAsync(x => x.TenantId == membership.TenantId && x.UserId != membership.UserId && x.Role == MembershipRole.Owner && x.Status == RecordStatus.Active
             && db.Users.Any(user => user.Id == x.UserId && user.Status == "ACTIVE"), http.RequestAborted);
 
-    private static Task<bool> SharedAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
-        db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.SharedAccountAsync").AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
+    private static Task<bool> SharedAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http, bool activeOnly = true) =>
+        db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.SharedAccountAsync")
+            .AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && (!activeOnly || x.Status == RecordStatus.Active), http.RequestAborted);
 
     // Sessions in this workspace, and those still before a workspace was chosen, with the phones they registered. A session keeps its
     // workspace for life, so the user's sessions and phones in another workspace stay.

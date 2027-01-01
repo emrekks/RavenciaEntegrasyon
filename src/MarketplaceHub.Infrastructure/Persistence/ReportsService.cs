@@ -122,10 +122,12 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         await reads.AllAsync();
 
         var input = new ReportInput(current, granularity, timezone, allowed, orders.Result, orderExtras.Result, lines.Result, lineExtras.Result, claims.Result, packages.Result,
-            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result, ownCosts.Result);
+            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result, ownCosts.Result,
+            charged.Result?.Refunded, timeProvider.GetUtcNow());
         var previousInput = new ReportInput(previous, granularity, timezone, allowed, previousOrders.Result, previousOrderExtras.Result, previousLines.Result,
             previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCharged.Result?.Commissions,
-            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result, ownCosts.Result);
+            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result, ownCosts.Result,
+            previousCharged.Result?.Refunded, timeProvider.GetUtcNow());
         var stockVariants = ReportBuilder.StockCandidates(input);
         var stock = stockVariants.Length == 0
             ? new Dictionary<Guid, decimal>()
@@ -304,7 +306,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             await FinanceAsync(tenantId, allowed, orders, current, cancellationToken),
             charged?.Commissions,
             new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges,
-            await StoreCostsAsync(tenantId, allowed, cancellationToken), await OwnCostsAsync(tenantId, allowedIds, cancellationToken));
+            await StoreCostsAsync(tenantId, allowed, cancellationToken), await OwnCostsAsync(tenantId, allowedIds, cancellationToken), charged?.Refunded, timeProvider.GetUtcNow());
     }
 
     // Fiyat Hesapla's hints: each live store's commission, cargo and service fee on the clothing orders of the last 60
@@ -507,6 +509,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                           OrderId = claim.OrderId,
                           ConnectionId = claim.ConnectionId,
                           Status = claim.Status,
+                          AcceptedAt = claim.DecidedAt ?? (claim.Status == ReturnClaimStatus.Approved || claim.Status == ReturnClaimStatus.Completed ? claim.LastRemoteModifiedAt : null),
                           ReasonCode = claim.ReasonCode,
                           ReasonText = claim.ReasonText
                       })
@@ -655,7 +658,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     // period, and those dated in the period that belong to no order the panel knows (fees, withholding tax, a record of
     // an order never imported). A record of an order of another period is left to that period. Cargo invoice lines
     // follow the same rule, by their order or by their invoice's date. Null when the report has no such store.
-    private sealed record MarketplaceRecords(Dictionary<Guid, decimal> Commissions, Dictionary<Guid, ReportOrderCharges> Charges);
+    private sealed record MarketplaceRecords(Dictionary<Guid, decimal> Commissions, Dictionary<Guid, ReportOrderCharges> Charges, HashSet<Guid> Refunded);
 
     // The real commission, cargo, service fee and withholding tax of the period's Hepsiburada, n11 and Pazarama orders from
     // their marketplace's own finance records (ReportMarketplaceCommissions, ReportMarketplaceCharges): Hepsiburada's commission records by order number or package number, n11's
@@ -690,7 +693,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var activeLines = lines.Where(line => line.OrderedQuantity - line.CancelledQuantity > 0).GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.Count());
         var keyed = own.Select(order => new ReportMarketplaceCommissions.Order(order.Id, order.ConnectionId, platforms[order.ConnectionId], order.OrderNumber,
             activeLines.GetValueOrDefault(order.Id), packagesByOrder.GetValueOrDefault(order.Id) ?? [])).ToList();
-        return new(ReportMarketplaceCommissions.ByOrder(keyed, records), ReportMarketplaceCharges.ByOrder(keyed, records));
+        return new(ReportMarketplaceCommissions.ByOrder(keyed, records), ReportMarketplaceCharges.ByOrder(keyed, records), ReportCommissionRefunds.Refunded(keyed, records));
     }
 
     // The unit desi learned from every billed Trendyol shipping parcel of the tenant's last year, whatever stores the

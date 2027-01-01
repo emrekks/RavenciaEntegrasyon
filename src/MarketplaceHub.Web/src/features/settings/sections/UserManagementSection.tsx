@@ -164,9 +164,14 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
     setBusy(true); setError('')
     const reauth = reauthBody(password, factor)
     const base = `/settings/users/${managed.id}`
+    let invited: string | null = null
     try {
       if (step === 'role') await hubApi(`${base}/role`, { method: 'PUT', body: JSON.stringify({ role, ...reauth }) })
-      else if (step === 'disable' || step === 'enable') await hubApi(`${base}/status`, { method: 'PUT', body: JSON.stringify({ active: step === 'enable', ...reauth }) })
+      else if (step === 'disable' || step === 'enable') {
+        // An account of another workspace too is invited back instead of opened (the answer then carries the code).
+        const answer = await hubApi<ApiAnswer<'putSettingsUsersByIdStatus'> | undefined>(`${base}/status`, { method: 'PUT', body: JSON.stringify({ active: step === 'enable', ...reauth }) })
+        invited = answer?.invitationCode ?? null
+      }
       else if (step === 'mfa-reset') await hubApi(`${base}/mfa-reset`, { method: 'POST', body: JSON.stringify(reauth) })
       else if (step === 'sessions') await hubApi(`${base}/sessions/revoke`, { method: 'POST', body: JSON.stringify(reauth) })
       else {
@@ -181,7 +186,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         'mfa-reset': `${managed.displayName} için iki adımlı doğrulama sıfırlandı.`,
         sessions: `${managed.displayName} için açık oturumlar kapatıldı.`,
         disable: `${managed.displayName} pasife alındı.`,
-        enable: `${managed.displayName} etkinleştirildi.`
+        enable: invited ? invitationSentMessage(managed.email, managed.role, invited) : `${managed.displayName} etkinleştirildi.`
       }
       if (done[step]) setNotice({ kind: 'success', message: done[step] })
       setDialog(null); setStep(null); setPassword(''); setFactor('')

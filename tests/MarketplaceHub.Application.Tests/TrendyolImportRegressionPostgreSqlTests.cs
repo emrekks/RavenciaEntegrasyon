@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests;
 // (f680abdd1, 1bdfac872). Trendyol lists one content (contentId) per colour, all under the model's productMainId; the
 // import opens one panel card per content, every variant carrying the productMainId as its model code (the family).
 [Collection("postgres-integration")]
-public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string ModelCode = "MZ051BYC";
     private const string BrandExternalId = "456";
