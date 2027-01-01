@@ -78,16 +78,6 @@ function CategoryMappingWorkspace() {
     const timeout = window.setTimeout(() => setNotice('', 'info'), kind === 'info' ? 7000 : 5500)
     return () => window.clearTimeout(timeout)
   }, [notice, mappingConnection, setNotice])
-  useEffect(() => {
-    if (!advancedOpen) return
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      setAdvancedOpen(false)
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [advancedOpen])
   const connections = useQuery(connectionQueries.list<Connection>())
   useEffect(() => {
     if (!connections.data || autoSelectedConnectionPlatform.current) return

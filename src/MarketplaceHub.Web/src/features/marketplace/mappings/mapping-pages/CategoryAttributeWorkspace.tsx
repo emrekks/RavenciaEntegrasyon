@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { CollapsibleLibrary } from '../CollapsibleLibrary'
-import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, loadAllPages } from '../../../../shared/api'
@@ -37,6 +37,7 @@ import { OptionMappingCard, WebColorMappingCard } from './ValueMappingEditors'
 import { notPersonalField } from '../../../../shared/not-personal-field'
 import { inSupportView } from '../../../../shared/support-view'
 import { messageOf } from '../../../../shared/message-of'
+import { DraftLeaveDialog } from '../../../../shared/draft-edits'
 
 type CategoryRequirementView = { attributeId: string; isRequired: boolean; allowsCustomValue: boolean; displayOrder: number; role: 'ATTRIBUTE' | 'OPTION'; attribute: LocalAttribute }
 type AttributeRequirementCommand = { attributeId: string; isRequired: boolean; allowsCustomValue: boolean; displayOrder: number; role: 'ATTRIBUTE' | 'OPTION' }
@@ -61,8 +62,17 @@ const conflictsEmptyState = (unread: string) => unread === 'loading' ? <Busy tex
   ? <EmptyState icon="alert" title="Eşlemeler Okunamadı">Gözden geçirilecek eşleme olup olmadığı bilinmiyor.</EmptyState>
   : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>
 
+// The workspace tells the window around it whether value choices wait for Kaydet: they live in the workspace and go with the window.
+const UnsavedDraftsContext = createContext<(unsaved: boolean) => void>(() => undefined)
+
 export function CategoryAttributeWorkspaceModal({ onClose, description = 'Pazaryeri alanlarını panel özellikleriyle eşleyin ve değer eşlemelerini tamamlayın.', children }: { onClose: () => void; description?: string; children: ReactNode }) {
-  return <div className="workspace-modal-backdrop mapping-advanced-backdrop" role="presentation" onMouseDown={onClose}><DialogSurface as="section" onClose={onClose} className="workspace-modal mapping-advanced-modal" aria-labelledby="mapping-advanced-title" onMouseDown={event => event.stopPropagation()}><header><div><p className="eyebrow">Kategori Çalışma Alanı</p><h2 id="mapping-advanced-title">Kategori Alanları ve Değerleri{description && <TitleHint label="Kategori Alanları ve Değerleri">{description}</TitleHint>}</h2></div><button type="button" className="modal-close" onClick={onClose} aria-label="Kategori çalışma alanını kapat"><UiIcon name="close" /></button></header><div className="mapping-advanced-modal-body"><section className="mapping-popup-content">{children}</section></div></DialogSurface></div>
+  const [unsaved, setUnsaved] = useState(false)
+  const [asking, setAsking] = useState(false)
+  // Every way of closing (outside click, Escape, the cross) comes through here.
+  const close = () => { if (unsaved) setAsking(true); else onClose() }
+  return <UnsavedDraftsContext.Provider value={setUnsaved}><div className="workspace-modal-backdrop mapping-advanced-backdrop" role="presentation" onMouseDown={close}><DialogSurface as="section" onClose={close} className="workspace-modal mapping-advanced-modal" aria-labelledby="mapping-advanced-title" onMouseDown={event => event.stopPropagation()}><header><div><p className="eyebrow">Kategori Çalışma Alanı</p><h2 id="mapping-advanced-title">Kategori Alanları ve Değerleri{description && <TitleHint label="Kategori Alanları ve Değerleri">{description}</TitleHint>}</h2></div><button type="button" className="modal-close" onClick={close} aria-label="Kategori çalışma alanını kapat"><UiIcon name="close" /></button></header><div className="mapping-advanced-modal-body"><section className="mapping-popup-content">{children}</section></div></DialogSurface></div>
+    {asking && <DraftLeaveDialog onStay={() => setAsking(false)} onLeave={onClose} />}
+  </UnsavedDraftsContext.Provider>
 }
 // The same window opened from a product's publish card: the product's category on one store, the field of the pressed gap
 // chosen, the product's gaps marked (`focus`). It sits in the page's main area (the window's styles are scoped there).
@@ -692,6 +702,8 @@ function useValueDraftStore(connectionId: string, onNotice: NoticeSetter): Value
   const [generation, setGeneration] = useState(0)
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
+  const reportUnsaved = useContext(UnsavedDraftsContext)
+  useEffect(() => { reportUnsaved(drafts.size > 0); return () => reportUnsaved(false) }, [drafts, reportUnsaved])
   const put = useCallback((draft: ValueDraft) => setDrafts(current => new Map(current).set(draft.valueScope, draft)), [])
   const drop = useCallback((valueScope: string) => setDrafts(current => { if (!current.has(valueScope)) return current; const next = new Map(current); next.delete(valueScope); return next }), [])
   const saveAll = useCallback(async () => {

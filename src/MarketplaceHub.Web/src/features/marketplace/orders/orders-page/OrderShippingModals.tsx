@@ -357,7 +357,7 @@ export function SingleOrderSyncModal({ activeConnection: activeConnections, onCl
         headers: { 'Idempotency-Key': newIdempotencyKey() },
         body: JSON.stringify({ externalOrderId: syncMode === 'single' ? trimmed : null, full: syncMode === 'changes' && fullScan, packageNumber: packageLookup ? packageNumber.trim() : null })
       })))
-      onSuccess(selectedConnections.length, trimmed)
+      onSuccess(selectedConnections.length, syncMode === 'single' ? trimmed : '')
       onClose()
     } catch (err) {
       setErrorMsg(messageOf(err, 'Sipariş aktarımı başlatılamadı. Seçili bağlantıların durumunu kontrol edin.'))

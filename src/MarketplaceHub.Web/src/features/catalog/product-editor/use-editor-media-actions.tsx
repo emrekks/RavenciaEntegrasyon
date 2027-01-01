@@ -1,6 +1,6 @@
 // The Görseller strip: adding files, the size chart, reordering (also by touch), removing own and family pictures.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { mediaImageKey, mediaRefsEqual, mediaUrlsInPreferredOrder, reorderItems } from '../product-media-editor'
@@ -31,6 +31,7 @@ import { messageOf } from '../../../shared/message-of'
 
 export function useEditorMediaActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult) {
   const { editProductId, client, duplicateProductId, copyRemovedMedia, setNotice, submitting, form, setVariantRows, initializedEditProductKey, mediaFiles, setMediaFiles, setDeletingProductMediaKey, mediaRemovalConfirmation, setMediaRemovalConfirmation, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, setFamilyMediaOrder, setFamilyMediaOrderDirty, setDraggedMedia, setDragOverMedia, setMediaStripOrder, sizeChartUrl, setSizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, setSizeChartPicking, chartKey, requestBaseline, adjustBaseline, mediaFileInputRef, initialEditMediaUrl, initialEditVariantMediaRefs, showFeedback, updateField, mediaTouch, suppressMediaClick, editorDirty, productToEdit, mediaUrls, adoptOwnProductWrite, standOnOwnWrite, visibleMediaUrls, mediaStrip, familyOnlyMediaItems, hasMediaTiles } = c
+  const { variantRows, familyMediaOrder } = c
   // A WebP, or a JPEG/PNG over 6 MB, is turned into a JPEG here (product-image-file.ts) instead of being refused.
   async function handleMediaFiles(files: File[]) {
     const accepted: File[] = []
@@ -155,6 +156,10 @@ export function useEditorMediaActions(c: EditorProps & EditorStateResult & Edito
     try { window.history.replaceState(historyStateWithCopyRemovedMedia(window.history.state, copyRemovedMedia.current), '') } catch { /* the in-memory list still holds */ }
     if (!editorDirty) requestBaseline()
   }
+  // What "Tümünü Temizle" took away, for the Geri Al it offers (only when it also removes family pictures). It holds while
+  // removals wait: a save or a reseed empties them and drops it.
+  const beforeClear = useRef<{ urls: string[]; files: typeof mediaFiles; order: string[]; refs: Map<string, string[]>; sizeChart: string | null } | null>(null)
+  useEffect(() => { if (!pendingFamilyMediaRemovals.length) beforeClear.current = null }, [pendingFamilyMediaRemovals.length])
   // On the edit page the strip also shows the same model's other colours; clearing them is asked first, since Kaydet
   // removes them from those products too.
   function clearAllMedia(confirmed = false) {
@@ -163,7 +168,10 @@ export function useEditorMediaActions(c: EditorProps & EditorStateResult & Edito
       setMediaRemovalConfirmation({ kind: 'all', ownCount: mediaUrls.length + mediaFiles.length, familyItems: plan.removable, keptCount: plan.keptCount })
       return
     }
-    if (plan.removable.length) setPendingFamilyMediaRemovals(current => withPendingFamilyMediaRemovals(current, plan.removable))
+    if (plan.removable.length) {
+      setPendingFamilyMediaRemovals(current => withPendingFamilyMediaRemovals(current, plan.removable))
+      beforeClear.current ??= { urls: mediaUrls, files: mediaFiles, order: familyMediaOrder, refs: new Map(variantRows.map(row => [row.key, row.mediaRefs])), sizeChart: sizeChartUrl }
+    }
     const ownCount = mediaUrls.length + mediaFiles.length
     rememberCopyRemovedMedia(mediaUrls)
     setMediaFiles([])
@@ -271,10 +279,18 @@ export function useEditorMediaActions(c: EditorProps & EditorStateResult & Edito
   function undoPendingFamilyMediaRemovals() {
     const count = pendingFamilyMediaRemovals.length
     setPendingFamilyMediaRemovals([])
-    if (sizeChartBeforeFamilyRemoval.current) {
-      setSizeChartUrl(sizeChartBeforeFamilyRemoval.current)
-      sizeChartBeforeFamilyRemoval.current = null
+    const cleared = beforeClear.current
+    beforeClear.current = null
+    // Back comes what the clear took; what was added, assigned or marked since stays.
+    if (cleared) {
+      updateField('mediaUrls', [...cleared.urls, ...mediaUrls.filter(url => !cleared.urls.includes(url))].join('\n'))
+      setMediaFiles(current => [...cleared.files, ...current.filter(file => !cleared.files.some(item => item.id === file.id))])
+      setFamilyMediaOrder(current => [...cleared.order, ...current.filter(url => !cleared.order.includes(url))])
+      setVariantRows(rows => rows.map(row => row.mediaRefs.length ? row : { ...row, mediaRefs: cleared.refs.get(row.key) ?? row.mediaRefs }))
     }
+    const sizeChart = cleared?.sizeChart ?? sizeChartBeforeFamilyRemoval.current
+    if (sizeChart && !sizeChartUrl) setSizeChartUrl(sizeChart)
+    sizeChartBeforeFamilyRemoval.current = null
     if (count) showFeedback('Aile Görselleri Geri Alındı', `${count} renk ailesi görseli şeride geri getirildi.`, 'info')
   }
   function confirmMediaRemoval() {

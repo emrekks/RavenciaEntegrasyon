@@ -2,7 +2,7 @@ import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
-import { newIdempotencyKey } from '../../../../shared/idempotency'
+import { answeredUnderKey, newIdempotencyKey } from '../../../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../../../shared/hooks/useCanSendInvoices'
 import { statusLabel } from '../../../../shared/status-labels'
 import { RrBadge, RrError, RrIcon, RrImagePreview, RrLoading, RrModal, titleTr } from '../../../../shared/ui/rr-components'
@@ -246,7 +246,11 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
         client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() })
       ])
     },
-    onError: error => { const errorMessage = messageOf(error, 'Manuel fatura belgesi kaydedilemedi.'); setMessage(errorMessage); onFeedback(errorMessage, 'error') }
+    onError: error => {
+      const errorMessage = messageOf(error, 'Manuel fatura belgesi kaydedilemedi.'); setMessage(errorMessage); onFeedback(errorMessage, 'error')
+      // A refusal is stored under its key and would be replayed: the next press needs a new one. A lost answer or a server error keeps the key.
+      if (answeredUnderKey(error) && (error as unknown as { status: number }).status < 500) renewDocumentKey()
+    }
   })
   const deliverDocument = useMutation({
     mutationFn: async () => {
@@ -269,7 +273,8 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
     },
     onError: error => { const errorMessage = messageOf(error, 'Manuel fatura iletimi kuyruğa alınamadı.'); setMessage(errorMessage); onFeedback(errorMessage, 'error') }
   })
-  function changed() { setSavedDocumentId(null); setMessage(''); setDocumentRequestKey(`manual-invoice-document:${item.id}:${newIdempotencyKey()}`) }
+  function renewDocumentKey() { setDocumentRequestKey(`manual-invoice-document:${item.id}:${newIdempotencyKey()}`) }
+  function changed() { setSavedDocumentId(null); setMessage(''); renewDocumentKey() }
   function choose(selected: File | undefined) { if (selected) { setFile(selected); setInvoiceUrl(''); changed() } }
   const hasOneSource = Boolean(file) !== Boolean(invoiceUrl.trim())
   const busy = saveDocument.isPending || deliverDocument.isPending

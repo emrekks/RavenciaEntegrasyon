@@ -95,6 +95,12 @@ import { InvoiceDetailAddresses, InvoiceRecipientSection } from './InvoiceRecipi
 import { BuyerTypeTag } from '../marketplace/orders/order-row-marks'
 import { InvoiceManualConfirmationModal } from './InvoiceManualConfirmationModal'
 import { messageOf } from '../../shared/message-of'
+// The filters an address names; one it does not name is at its default.
+function invoiceListFromUrl(params: URLSearchParams) {
+  const platforms = readUrlList(params, 'platforms')
+  return { tab: resolveInvoiceTab(params.get('tab')), q: readUrlText(params, 'q'), platforms: platforms.length ? platforms : null,
+    shipment: readUrlText(params, 'shipment', 'ALL'), from: readUrlText(params, 'from'), to: readUrlText(params, 'to'), page: readUrlNumber(params, 'page', 1) }
+}
 export function InvoicesPage() {
   // İncelenecekler (owner, 29 Nov 2026): every row that needs the owner's eyes (InvoiceReviewPolicy), opened by its card too;
   // Gizlenenler sits in "Diğer" so the strip keeps it on one line at 1280 px.
@@ -103,7 +109,7 @@ export function InvoicesPage() {
   // pending tab reads "Fatura Bekleyen" (its card's name and the owner's "Fatura Bekliyor bölümü") so every tab fits in the
   // row at 1181 px without "Diğer" (measured: 863 of 883 px in the compact look).
   const tabs = [['ALL', 'Tümü'], ['UNINVOICED', 'Fatura Bekleyen'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], ['REVIEW', 'İncelenecekler'], [cancelledTab, 'İptaller'], [returnsTab, 'İadeler']] as const
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)
   const client = useQueryClient(); const [search, setSearch] = useState(() => readUrlText(searchParams, 'q')); const [searchFilter, setSearchFilter] = useState(() => readUrlText(searchParams, 'q')); const [sortOrder, setSortOrder] = useState(() => initialSort('invoices', allInvoiceSortValues, 'INVOICE_DESC')); const [tab, setTab] = useState(initialTab); const sortForTab = invoiceSortForTab(tab, sortOrder); const [selectedPlatforms, setSelectedPlatforms] = useState<string[] | null>(() => readUrlList(searchParams, 'platforms').length ? readUrlList(searchParams, 'platforms') : null); const [shipmentStatusFilter, setShipmentStatusFilter] = useState(() => readUrlText(searchParams, 'shipment', 'ALL')); const [cargoFilter, setCargoFilter] = useState('ALL'); const [invoiceStatusFilter, setInvoiceStatusFilter] = useState('ALL'); const [invoiceActionFilter, setInvoiceActionFilter] = useState<'ALL' | 'CREATABLE' | 'NOT_CREATABLE'>('ALL'); const [dateFrom, setDateFrom] = useState(() => readUrlText(searchParams, 'from')); const [dateTo, setDateTo] = useState(() => readUrlText(searchParams, 'to')); const [message, setMessageState] = useState(''); const [messageKind, setMessageKind] = useState<InvoiceNoticeKind>('info'); const [pageSize, setPageSizeState] = useState(() => readUrlNumber(searchParams, 'size', storedPageSize('invoices', [20, 50, 100, 200], 20), [20, 50, 100, 200])); const setPageSize = useCallback((size: number) => { rememberPageSize('invoices', size); setPageSizeState(size) }, []); const [pageNumber, setPageNumber] = useState(() => readUrlNumber(searchParams, 'page', 1)); const [selectedSnapshot, setSelectedItem] = useState<InvoiceWorkspace | null>(null); const [shopifyStatusItem, setShopifyStatusItem] = useState<InvoiceWorkspace | null>(null); const [manualStatusBatch, setManualStatusBatch] = useState<InvoiceWorkspace[] | null>(null); const [manualUploadItem, setManualUploadItem] = useState<InvoiceWorkspace | null>(null)
@@ -120,10 +126,6 @@ export function InvoicesPage() {
   function applyCardFilters() { setSearchFilter(search.trim()); setSelectedPlatforms(platformDraft?.length ? platformDraft : null); setDateFrom(draftFrom); setDateTo(draftTo); rememberSort('invoices', sortDraft); setSortOrder(sortDraft) }
   function pickPlatformsNow(next: string[]) { const value = next.length ? next : null; setPlatformDraft(value); setSelectedPlatforms(value) }
   function clearFilters() { setSearch(''); setSearchFilter(''); setPlatformDraft(null); setSelectedPlatforms(null); setShipmentStatusFilter('ALL'); setCargoFilter('ALL'); setInvoiceStatusFilter('ALL'); setInvoiceActionFilter('ALL'); setDraftFrom(''); setDraftTo(''); setDateFrom(''); setDateTo('') }
-  useEffect(() => { setTab(initialTab) }, [initialTab])
-  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler; the page's own
-  const requestedSearch = searchParams.get('q') ?? '' // applied search coming back from the address is not one (letters typed since would be lost)
-  useChangeEffect(requestedSearch, () => { if (requestedSearch === searchFilter) return; setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
   const [messageTitle, setMessageTitle] = useState<string | undefined>()
   function setMessage(value: string, kind: InvoiceNoticeKind = 'info', context?: NotificationContext) { setMessageState(value); setMessageKind(kind); setMessageTitle(context?.title); if (value && kind !== 'pending') appendNotification({ ...context, message: value, kind }) }
   useEffect(() => {
@@ -353,7 +355,12 @@ export function InvoicesPage() {
   useEffect(() => { if (selectionMode && selectedCount === 0) setSelectionMode(false) }, [selectionMode, selectedCount])
   // Not for the values the page opened with: a page restored from the address stays.
   useChangeEffect(JSON.stringify([searchFilter, sortForTab, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, pageSize]), () => setPageNumber(1))
-  useListUrlSync({ q: searchFilter, platforms: selectedPlatforms, shipment: shipmentStatusFilter, from: dateFrom, to: dateTo, size: pageSize, page: pageNumber }, { shipment: 'ALL', size: 20, page: 1 })
+  // A link (a bell notice's "Faturaya Git", the menu, Back) opens what its address says: a filter the address does not name goes back to its default, as on Siparişler.
+  // The tab is written by the same hook: a tab picked by hand is the page's own write and keeps the filters.
+  const openLink = (params: URLSearchParams) => { const list = invoiceListFromUrl(params); setTab(list.tab); setSearch(list.q); setSearchFilter(list.q); setSelectedPlatforms(list.platforms); setPlatformDraft(list.platforms); setPageNumber(list.page)
+    setShipmentStatusFilter(list.shipment); setCargoFilter('ALL'); setInvoiceStatusFilter('ALL'); setInvoiceActionFilter('ALL'); setDateFrom(list.from); setDraftFrom(list.from); setDateTo(list.to); setDraftTo(list.to)
+  }
+  useListUrlSync({ tab, q: searchFilter, platforms: selectedPlatforms, shipment: shipmentStatusFilter, from: dateFrom, to: dateTo, size: pageSize, page: pageNumber }, { tab: resolveInvoiceTab(null), shipment: 'ALL', size: 20, page: 1 }, openLink)
   // Another tab or filter shows other rows: the phone selection mode closes with the emptied selection.
   useEffect(() => { setSelectionMode(false) }, [searchFilter, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo])
   const metricSource = useMetricSource()
@@ -364,7 +371,6 @@ export function InvoicesPage() {
     // "Fatura Durumu" lists the values of the open tab (İncelenecekler its reasons): another tab starts without one.
     if (nextTab !== tab) setInvoiceStatusFilter('ALL')
     setTab(nextTab)
-    setSearchParams(current => { const params = new URLSearchParams(current); params.set('tab', nextTab); return params }, { replace: true })
   }
   // A summary card opens its tab (the same selectTab the strip calls); when the strip is off screen it scrolls into view.
   function metricTab(value: string) {
