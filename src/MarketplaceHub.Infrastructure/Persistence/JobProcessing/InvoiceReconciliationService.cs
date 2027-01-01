@@ -586,6 +586,7 @@ internal sealed partial class InvoiceReconciliationService(
                 && package.ConnectionId == connectionId
                 && package.OrderId == order.Id
                 && package.Status != ShipmentPackageStatus.Cancelled
+                && package.RawStatus != ShipmentPackageSupersession.FulfilledRemainderRawStatus
                 && (package.MarketplaceInvoiceStatus != MarketplaceInvoiceStatus.Invoiced
                     || db.Invoices.Any(invoice => invoice.TenantId == tenantId
                         && invoice.OrderId == order.Id

@@ -44,7 +44,7 @@ const fixture = vi.hoisted(() => {
     ...variant, id: `v-${size}`, sku: `RYP006-${size}`, barcode: `RYP006000${size}`, optionSignature: `Beden:${size}`, options: { Beden: size },
     platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: `o-${size}`, offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: own && own + 50, ownSalePrice: own, ...state.offers[`o-${size}`] }]
   })
-  const state = { waiting: {} as Record<string, number | null>, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }>, offers: {} as Record<string, Record<string, unknown>>, offerWrites: [] as Array<[string, unknown, unknown]> }
+  const state = { read: null as Promise<void> | null, reads: 0, save: null as Promise<void> | null, follows: [] as string[], waiting: {} as Record<string, number | null>, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }>, offers: {} as Record<string, Record<string, unknown>>, offerWrites: [] as Array<[string, unknown, unknown]> }
   const product = () => (
     {
       id: 'p1',
@@ -80,6 +80,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     fixture.state.requests++
     // A save that has not answered yet.
     if (path !== '/products/publication-readiness' && fixture.state.holdWrites && init?.method && init.method !== 'GET') return new Promise(() => undefined)
+    if (path === '/products/p1' && init?.method === 'PATCH' && fixture.state.save) await fixture.state.save
     // A product write is checked against the version it names, as the server does (If-Match).
     if (path === '/products/p1' && init?.method === 'PATCH') {
       const ifMatch = new Headers(init.headers).get('If-Match')
@@ -97,6 +98,8 @@ vi.mock('../../../shared/api', async importOriginal => {
       fixture.state.offers[id] = { ...offer, offerVersion }
       return { id, version: offerVersion, currency: 'TRY', ...offer }
     }
+    if (path === '/channel-offers/panel-price-follow') fixture.state.follows.push(String(init?.body))
+    if (path === '/products/p1' && fixture.state.read && (init?.method ?? 'GET') === 'GET') { fixture.state.reads++; await fixture.state.read }
     if (path === '/products/p1') return fixture.product()
     if (path.startsWith('/catalog/categories/c1/attribute-requirements')) return []
     if (path.startsWith('/products/p1/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
@@ -129,6 +132,10 @@ let client: QueryClient
 
 beforeEach(() => {
   fixture.state.version = 1
+  fixture.state.read = null
+  fixture.state.reads = 0
+  fixture.state.save = null
+  fixture.state.follows = []
   fixture.state.holdWrites = false
   fixture.state.description = 'x'
   fixture.state.status = 'ACTIVE'
@@ -339,6 +346,78 @@ it('a price written in Platform Fiyatları beside an unsaved edit turns the stor
     expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
     expect(fixture.state.offers['o-S']).toMatchObject({ salePrice: 95, followsPanelPrice: false })
   } finally { fixture.state.waiting = {} }
+})
+
+// Review, 1 Jan 2027: the form takes the written prices once the product is read again. Kaydet or the Özel Fiyat window in between worked
+// from the switches of before the write and sent the panel price over the own one.
+describe('while the product is read again after a price written in Platform Fiyatları', () => {
+  const named = (text: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === text)!
+  const press = async (button: HTMLButtonElement) => { act(() => button.click()); await settle(2) }
+  const pricesWindow = () => document.querySelector<HTMLElement>('.variant-platform-pricing-modal')
+  const save = () => act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(container.querySelector<HTMLButtonElement>('button[data-submit-intent="save"]')!) })
+  const ownPriceOn = () => container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.checked
+  const ownPriceSummary = () => container.querySelector('.marketplace-pricing-open small')?.textContent
+  beforeEach(() => { fixture.state.waiting = { S: null, M: null }; Element.prototype.scrollIntoView ??= () => undefined })
+  afterEach(() => { fixture.state.waiting = {} })
+
+  // A title typed and left unsaved, 95 written for S; the read of the product after it waits for the returned calls.
+  async function writeOwnPrice() {
+    await openEditor()
+    setValue(container.querySelector<HTMLInputElement>('.product-title-field input')!, 'Yeni Ad')
+    await settle(2)
+    await press(container.querySelector<HTMLButtonElement>('.variant-platform-status-summary')!)
+    const sale = () => document.querySelector<HTMLInputElement>('.variant-platform-pricing-modal input[aria-label="Beden: S Trendyol satış fiyatı"]')
+    await until(sale, 'the Platform Fiyatları window')
+    setValue(sale()!, '95')
+    await press(named('Kaydet', pricesWindow()!.querySelector('footer')!))
+    let answer = { now: () => undefined as void, fail: () => undefined as void }
+    fixture.state.read = new Promise<void>((resolve, reject) => { answer = { now: resolve, fail: () => reject(new Error('Bağlantı koptu.')) } })
+    fixture.state.read.catch(() => undefined)
+    // Not settled: the held read keeps the client busy.
+    act(() => named('Onayla ve Kaydet').click())
+    await until(() => fixture.state.reads > 0, 'the product read again')
+    expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
+    return answer
+  }
+
+  it('keeps its window open, so the Özel Fiyat window opens on the new prices and Vazgeç leaves them', async () => {
+    const answer = await writeOwnPrice()
+    expect(named('Vazgeç', pricesWindow()!).disabled).toBe(true)
+    await act(async () => { answer.now() })
+    await settle()
+    expect(pricesWindow()).toBeNull()
+    await openPriceWindow()
+    expect(ownPriceOn()).toBe(true)
+    await press(named('Vazgeç', container.querySelector('.channel-pricing-modal')!))
+    await save()
+    await settle()
+    expect(fixture.state.patches).toHaveLength(1)
+    expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
+  })
+
+  it('a Kaydet sent before the read answers leaves the own price', async () => {
+    const answer = await writeOwnPrice()
+    let saved = () => undefined as void
+    fixture.state.save = new Promise<void>(resolve => { saved = resolve })
+    await save()
+    await act(async () => { answer.now() })
+    await until(() => ownPriceSummary()?.includes('özel fiyatla'), 'the own price taken into the form')
+    await act(async () => { saved() })
+    await settle()
+    expect(fixture.state.patches).toHaveLength(1)
+    expect(fixture.state.follows).toEqual([])
+    expect(fixture.state.offerWrites).toEqual([['o-S', 95, false]])
+  })
+
+  it('a read that fails takes the prices from the answers of the write', async () => {
+    const answer = await writeOwnPrice()
+    await act(async () => { answer.fail() })
+    await settle()
+    fixture.state.read = null
+    expect(pricesWindow()).toBeNull()
+    await openPriceWindow()
+    expect(ownPriceOn()).toBe(true)
+  })
 })
 
 // L40-1: on a one-variant product the row's price is what is sold; section 2's boxes changed only the card's own default.

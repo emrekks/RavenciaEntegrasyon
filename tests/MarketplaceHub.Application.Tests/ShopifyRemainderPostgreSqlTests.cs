@@ -69,6 +69,37 @@ public sealed class ShopifyRemainderPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal("SHIPPED", (await StateAsync(order)).Status);
     }
 
+    // The same event read again: an order partly sent before the panel cleared sent lines from the remainder is put right by its next read.
+    [PostgreSqlFact]
+    public async Task ALineSentEarlier_LeavesTheRemainderWithItsNextRead_ButNotWhenTheReadCouldNotNameEveryLine()
+    {
+        var order = await SeedAsync();
+        await ReadAsync(order, 1, Unfulfilled(1, ("1", 1m), ("2", 1m)));
+        await ReadAsync(order, 2, Fulfilled("f1", "SHIPPED", 2, ("1", 1m)), Unfulfilled(2, ("2", 1m)));
+        await using (var db = fixture.CreateContext())
+        {
+            var packageId = await db.ShipmentPackages.Where(x => x.TenantId == order.TenantId && x.ExternalPackageId == Remainder).Select(x => x.Id).SingleAsync();
+            Assert.Equal(1, await db.PackageLineAllocations.Where(x => x.PackageId == packageId && x.AllocatedQuantity == 0m).ExecuteUpdateAsync(set => set.SetProperty(x => x.AllocatedQuantity, 1m)));
+        }
+        Assert.False((await StateAsync(order)).Invoiceable);
+
+        await ReadAsync(order, 2, Fulfilled("f1", "SHIPPED", 2, ("1", 1m)), Unfulfilled(2, ("2", 1m)) with { UnreadableLineCount = 1 });
+        Assert.False((await StateAsync(order)).Invoiceable);
+
+        await ReadAsync(order, 2, Fulfilled("f1", "SHIPPED", 2, ("1", 1m)), Unfulfilled(2, ("2", 1m)));
+        Assert.Equal(("NEW", 2, true), await StateAsync(order));
+    }
+
+    // Shopify names only a cancelled fulfillment: the remainder is the order's one package left and stays.
+    [PostgreSqlFact]
+    public async Task ARemainderIsNotSetAsideBesideCancelledPackagesOnly()
+    {
+        var order = await SeedAsync();
+        await ReadAsync(order, 1, Unfulfilled(1, ("1", 1m), ("2", 1m)));
+        await ReadAsync(order, 2, Fulfilled("f1", "CANCELLED", 2, ("1", 1m), ("2", 1m)));
+        Assert.Equal((ShipmentPackageStatus.New, "UNFULFILLED"), await RemainderAsync(order));
+    }
+
     private static RemotePackage Unfulfilled(int hour, params (string Line, decimal Quantity)[] lines) =>
         new(Remainder, null, "UNFULFILLED", Ordered.AddHours(hour), null, null, [.. lines.Select(line => new RemotePackageAllocation(line.Line, line.Quantity, 0m, 0m, 0m, 0m))]);
 

@@ -305,8 +305,8 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     // An order of two packages whose one delivery job stopped on the first package's confirmation: once that is confirmed, the second package
-    // has no delivery row and no job. The recovery sends it on its own; an invoice past the 14 days, a passive marketplace (writes off) and a
-    // package with a job of its own stay as they are.
+    // has no delivery row and no job. The recovery sends it on its own; a passive marketplace (writes off), a package whose last job was refused
+    // and one with a job waiting stay as they are, and an invoice past the 14 days goes to review unsent.
     [PostgreSqlFact]
     public async Task Recovery_ThePackageADeliveryNeverReached_GetsAJobOfItsOwn_OnceTheFirstIsConfirmed()
     {
@@ -338,7 +338,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using (var db = fixture.CreateContext()) await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.IssuedAt, now.AddDays(-15)));
             await DueScanAsync(world, now, OpenWrites);
             Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
-            await using (var db = fixture.CreateContext()) await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.IssuedAt, now.AddHours(-1)));
+            var old = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted), (old.Status, old.LastErrorCode));
+            await using (var db = fixture.CreateContext())
+                await db.Invoices.Where(row => row.Id == invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(row => row.IssuedAt, now.AddHours(-1))
+                    .SetProperty(row => row.Status, InvoiceStatus.MarketplacePending).SetProperty(row => row.LastErrorCode, (string?)null).SetProperty(row => row.UpdatedAt, now.AddHours(-1)));
+
+            // Its last job was refused: the owner sends it.
+            var refused = DeliveryJob(world, invoice.Id, JobStatus.Blocked, now.AddMinutes(-30));
+            await using (var db = fixture.CreateContext()) { db.IntegrationJobs.Add(refused); await db.SaveChangesAsync(); }
+            await DueScanAsync(world, now, OpenWrites);
+            Assert.Equal(refused.Id, Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Id);
+            await using (var db = fixture.CreateContext()) await db.IntegrationJobs.Where(job => job.Id == refused.Id).ExecuteDeleteAsync();
 
             AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
             var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));

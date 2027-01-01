@@ -130,14 +130,9 @@ internal sealed partial class OrderReadService
             // used to take the least lately read orders first; an order the marketplace no longer finds is never updated,
             // so a batch of them stayed at the head of the list and the orders behind it were not read again. The cursor
             // keeps the last order id read and the scan wraps to the first order when the list ends.
+            var openPackages = OpenPackages(db.ShipmentPackages, tenantId, connectionId);
             var openOrderIds = db.Orders.AsNoTracking()
-                .Where(order => order.TenantId == tenantId
-                    && db.ShipmentPackages.Any(package => package.TenantId == tenantId
-                        && package.ConnectionId == connectionId
-                        && package.OrderId == order.Id
-                        && package.Status != ShipmentPackageStatus.Delivered
-                        && package.Status != ShipmentPackageStatus.Cancelled
-                        && package.Status != ShipmentPackageStatus.Returned))
+                .Where(order => order.TenantId == tenantId && openPackages.Any(package => package.OrderId == order.Id))
                 .Select(order => order.ExternalOrderId)
                 .Distinct();
             var lastSeenOrderId = HepsiburadaLifecycleLastSeen(cursor.OpaqueCursor);

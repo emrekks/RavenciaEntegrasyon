@@ -1286,7 +1286,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - Aynı kartın aynı mağazaya giden yayını, güncellemesi ya da arşiv işi sürerken **yeni güncelleme alınmaz** (yayındaki kural): "Ürün için
   devam eden bir yayın, güncelleme ya da onay kontrolü var" der, süren iş yarıda kesilmez ve sonucu okunur. Aynı içerikteki istek süren işi
   gösterir (`CatalogPublicationService.cs` › `HasRunningProductWriteAsync`).
-- Yeni güncelleme, gönderdiği bedenlerin önceki ret kaydını siler; sonucu yalnız kendi cevabı belirler
+- Yeni güncelleme, gönderdiği bedenlerin önceki ret kaydını siler; sonucu yalnız kendi cevabı belirler (Shopify ve PttAVM'de böyle bir ret kaydı tutulmaz)
   (`CatalogPublicationService.cs` › `EnqueueProductUpdateCoreAsync`).
 - Pencere alanları: Ürün Bilgileri (Ürün Adı, Açıklama, Görseller, Kategori Özellikleri, Garanti Süresi), Kargo ve Teslimat
   (Desi, Teslimat Süresi), Satış Bilgileri (Fiyat, Stok, KDV Oranı). **Kaydet** seçimi saklar, **Gönder** saklar ve gönderir.

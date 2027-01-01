@@ -4,7 +4,7 @@ import { hubApi } from '../../../shared/api'
 import { channelTakesListPrice, typedOfferPriceChoice } from '../quick-price-edit'
 import { openedOwnPrices } from '../own-price-amount'
 import { editorVatRateIssue } from '../product-editor-state'
-import { emptyChannelPricingDraft, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
+import { emptyChannelPricingDraft, productWithSavedOffers, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type SavedOfferPlace, type StagedOfferPrices } from './marketplace-channel-pricing'
 import { VariantPlatformStatus } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
@@ -149,7 +149,14 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
     }
     setVariantPlatformPricingSaving(true)
     const writtenTo = [...new Set(targets.map(target => target.platform.connectionId!))]
-    let savedCount = 0
+    const savedOffers: SavedOfferPlace[] = []
+    // The window stays open, with the page behind it out of reach, until the form holds what was written: a Kaydet or an Özel Fiyat
+    // window opened in between worked from the switches of before the write and sent the panel price over the new one (review 1 Jan 2027).
+    const takeWritten = async () => {
+      const read = await productToEdit.refetch()
+      // A read that failed answers with the product of before the write: what the server answered each price with stands in for it.
+      adoptOwnProductWrite(read.isError && read.data ? productWithSavedOffers(read.data, savedOffers) : read.data, writtenTo)
+    }
     try {
       for (const target of targets) {
         const { listPrice, salePrice } = target.draft
@@ -181,23 +188,22 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
         }
         // Each written offer goes into the rows at once, so a later failure does not lose its new version.
         setVariantRows(rows => rowsWithSavedOffer(rows, target.row.key, connectionId, saved))
-        savedCount++
+        savedOffers.push({ variantId: target.row.key, connectionId, offer: saved })
       }
-      setVariantPlatformPricing(null)
-      const message = `${savedCount} varyant platform fiyatı kaydedildi.`
-      setNotice(message); showFeedback('Platform Fiyatları Kaydedildi', message, 'success')
       await client.invalidateQueries({ queryKey: queryKeys.products() })
-      if (editProductId) {
-        await client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })
-        adoptOwnProductWrite((await productToEdit.refetch()).data, writtenTo)
-      }
+      await client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })
+      await takeWritten()
+      setVariantPlatformPricing(null)
+      const message = `${savedOffers.length} varyant platform fiyatı kaydedildi.`
+      setNotice(message); showFeedback('Platform Fiyatları Kaydedildi', message, 'success')
     } catch (reason) {
       // The prices written before the failure are this editor's own: counted, and never taken for another operation's change.
+      const savedCount = savedOffers.length
       const written = savedCount ? ` ${savedCount} fiyat kaydedildi, kalan ${targets.length - savedCount} fiyat kaydedilmedi.` : ''
       showFeedback(savedCount ? 'Platform Fiyatları Kısmen Kaydedildi' : 'Platform Fiyatları Kaydedilemedi', messageOf(reason, 'Pazaryeri varyant fiyatları kaydedilemedi.') + written, 'error')
       // The offers written before the failure changed the product's lists: they are read again.
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })]).catch(() => undefined)
-      if (savedCount) adoptOwnProductWrite((await productToEdit.refetch()).data, writtenTo)
+      if (savedCount) await takeWritten()
     } finally {
       setVariantPlatformPricingSaving(false)
     }

@@ -255,6 +255,8 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     const taken = channelPricingAfterOwnWrite(editorCustomChannelPrices(savedVariantRows(product), product), written, { channelPricing: shownChannelPricing.current, base: channelPricingBase.current, opened: initialCustomChannelIds.current })
     if (!Object.keys(taken).length) return
     channelPricingBase.current = { ...channelPricingBase.current, ...taken }
+    // A baseline taken later (the Web Color's) starts from these prices: without the new ones they would read as unsaved.
+    if (savedPricesAtFill.current) savedPricesAtFill.current = { ...savedPricesAtFill.current, ...taken }
     initialCustomChannelIds.current = new Set([...initialCustomChannelIds.current, ...Object.keys(taken)])
     seedChannelFields(taken)
     setChannelPricing(current => ({ ...current, ...taken }))

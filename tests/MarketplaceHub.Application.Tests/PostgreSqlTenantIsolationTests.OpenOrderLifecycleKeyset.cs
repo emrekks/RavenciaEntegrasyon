@@ -18,13 +18,14 @@ public sealed partial class PostgreSqlTenantIsolationTests
         var (tenant, connection, _) = await SeedReadGuardConnectionAsync("isleyici5-keyset", "SHOPIFY", "ORDER_LIFECYCLE");
         await using (var seedDb = fixture.CreateContext())
         {
-            for (var index = 0; index < 30; index++)
+            // The last order is a Shopify order sent in full: its remainder, still New, does not keep it in the scan.
+            for (var index = 0; index < 31; index++)
             {
                 var orderId = Guid.CreateVersion7();
                 seedDb.Orders.Add(NewInvoiceTestOrder(tenant.Id, connection.Id, orderId, $"k-{index:00}", isReturnClaim: false, fixture.Now));
                 var package = NewInvoiceTestPackage(tenant.Id, connection.Id, orderId, Guid.CreateVersion7(), $"k-package-{index:00}", fixture.Now);
                 package.Status = ShipmentPackageStatus.New;
-                package.RawStatus = "New";
+                package.RawStatus = index == 30 ? ShipmentPackageSupersession.FulfilledRemainderRawStatus : "New";
                 seedDb.ShipmentPackages.Add(package);
             }
             await seedDb.SaveChangesAsync();

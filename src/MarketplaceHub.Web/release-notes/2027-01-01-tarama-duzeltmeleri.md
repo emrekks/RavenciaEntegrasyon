@@ -2,7 +2,7 @@ Kategori: Siparişler
 Tür: Düzeltme
 Başlık: Çok Paketli Siparişler, Özel Fiyat ve Güncelleme Sonucu Düzeldi
 
-Genel taramada bulunan altı hata düzeldi.
+Genel taramada bulunan hatalardan önemli olanlar düzeldi.
 
 Ayrıntı:
 - Çok paketli siparişte satırdaki etiket ve takip numarası, gönderilmeyi bekleyen paketin.

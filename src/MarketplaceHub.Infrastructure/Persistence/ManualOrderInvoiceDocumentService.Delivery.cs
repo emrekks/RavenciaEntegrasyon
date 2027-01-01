@@ -16,7 +16,8 @@ public sealed partial class ManualOrderInvoiceDocumentService
         var document = await db.ManualOrderInvoiceDocuments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (document is null) return ServiceResult<QueuedDeliveries>.Fail("RESOURCE_NOT_FOUND", "Manuel fatura belgesi bulunamadı.", 404);
         if (document.Status != "ACTIVE") return ServiceResult<QueuedDeliveries>.Fail("MANUAL_INVOICE_DOCUMENT_NOT_CURRENT", "Yalnız siparişin güncel manuel fatura belgesi iletilebilir.", 409);
-        var packages = await db.ShipmentPackages.AsNoTracking()
+        // As an issued invoice's delivery (DeliveryTargetPackages): a package another one replaced takes no link.
+        var packages = await MarketplaceSalesService.CurrentShipmentPackages(db)
             .Where(x => x.TenantId == tenantId && x.OrderId == document.OrderId && x.Status != ShipmentPackageStatus.Cancelled)
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (packages.Count == 0) return ServiceResult<QueuedDeliveries>.Fail("INVOICE_PACKAGE_REQUIRED", "Siparişte etkin bir paket bulunamadı.", 422);

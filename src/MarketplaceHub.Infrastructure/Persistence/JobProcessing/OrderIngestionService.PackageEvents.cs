@@ -248,7 +248,20 @@ internal sealed partial class OrderIngestionService
         // order read that brought the other lines found the event already recorded.
         if (package is not null && !remotePackage.IsStatusObservation)
             run.InsertedCount += AddMissingLineAllocations(tenantId, package, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
+        if (package is not null) ClearLinesTheRemainderLost(upsert, read, package);
         return true;
+    }
+
+    // Shopify's remainder names only the lines it still holds: a line that went out since keeps no quantity in it, or the whole-order invoice
+    // counted it in the remainder and in its fulfillment. A line the read could not name may still be there, so such a read clears nothing.
+    private void ClearLinesTheRemainderLost(OrderUpsert upsert, PackageRead read, ShipmentPackage package)
+    {
+        if (!upsert.IsShopify || read.Remote.IsStatusObservation || read.Remote.UnreadableLineCount > 0 || !ShipmentPackageSupersession.IsShopifyRemainder(package.ExternalPackageId)) return;
+        var held = upsert.AllocationsByKey.Values.Where(allocation => allocation.PackageId == package.Id && (allocation.AllocatedQuantity != 0 || allocation.CancelledQuantity != 0))
+            .Select(allocation => allocation.OrderLineId).Distinct().ToList();
+        foreach (var lineId in held)
+            if (upsert.ExternalLineIdsById.TryGetValue(lineId, out var externalLineId) && read.Observation.Allocations.All(allocation => allocation.ExternalLineId != externalLineId))
+                UpsertLineAllocation(upsert.TenantId, package.Id, lineId, read.EventId, 0, 0, 0, 0, 0, upsert.AllocationsByKey);
     }
 
     // An event refused before, or a Created read taken before the marketplace applied the panel's picking: only cargo
@@ -369,12 +382,7 @@ internal sealed partial class OrderIngestionService
                 if (lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) && safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)
                     && UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey))
                     run.InsertedCount++;
-            // Shopify's remainder names only the lines it still holds: a line that went out since keeps no quantity in it, or the
-            // whole-order invoice counted it in the remainder and in its fulfillment.
-            if (upsert.IsShopify && !remotePackage.IsStatusObservation && ShipmentPackageSupersession.IsShopifyRemainder(package.ExternalPackageId))
-                foreach (var lineId in allocationsByKey.Values.Where(allocation => allocation.PackageId == package.Id && (allocation.AllocatedQuantity != 0 || allocation.CancelledQuantity != 0)).Select(allocation => allocation.OrderLineId).Distinct().ToList())
-                    if (upsert.ExternalLineIdsById.TryGetValue(lineId, out var externalLineId) && packageObservation.Allocations.All(allocation => allocation.ExternalLineId != externalLineId))
-                        UpsertLineAllocation(tenantId, package.Id, lineId, eventId, 0, 0, 0, 0, 0, allocationsByKey);
+            ClearLinesTheRemainderLost(upsert, read, package);
         }
         // A Hepsiburada package first seen through a status observation (a webhook, a shipping list) was stored
         // without lines; a detailed read of it brings them even when its status time is older than that observation.

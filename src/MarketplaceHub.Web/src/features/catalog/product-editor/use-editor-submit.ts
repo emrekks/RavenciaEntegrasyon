@@ -156,6 +156,9 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const mediaProgress = newMediaStepProgress()
     const { uploadedMediaFileIds, storedUrlByFileId, writtenVariantMediaIds } = mediaProgress
     let submittedRows: VariantDraft[] = []
+    // The marketplaces whose Özel Fiyat switch is as the editor opened it: their variants keep their own stored choice (O1). Read with the
+    // switches this press sends, before anything is awaited: a later reading could belong to newer switches.
+    const customBefore = new Set(initialCustomChannelIds.current)
     try {
       // A picture assignment still being saved on its own goes first (WEB-SAYFALAR-9): the save then starts from the
       // product it left, instead of racing it.
@@ -267,8 +270,6 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         hints.push(`Trendyol: ${trendyolMixedColours.join(', ')} bedenleri farklı görsellerle atanmış; Trendyol bir rengin bedenlerini tek görsel listesiyle tutar, bu renklerin güncellemesi reddedilebilir.`)
       const stockResult = await runStockStep(rows, product.variants)
       if (stockResult.warning) warnings.push(stockResult.warning)
-      // The marketplaces whose Özel Fiyat switch is as the editor opened it: their variants keep their own stored choice (O1).
-      const customBefore = new Set(initialCustomChannelIds.current)
       const connectionPlatformName = (connectionId: string) => publishPlatformName(connections.data?.items.find(item => item.id === connectionId)?.platformCode ?? 'Pazaryeri')
       const sentOfferIds = offerConnectionIdsFor(platformUpdate, targetConnectionIds, connectionItems)
       const typedPriceIds = typedOwnPriceConnectionIds({ connections: connectionItems, channelPricing, variantChannelPricing, channelPriceEdited })

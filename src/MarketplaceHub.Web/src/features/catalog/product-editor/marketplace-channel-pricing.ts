@@ -91,6 +91,13 @@ export function rowsWithSavedOffer<R extends {
   })
 }
 
+// The product as the offers just written left it, for a form whose own re-read of it failed.
+export type SavedOfferPlace = { variantId: string; connectionId: string; offer: SavedChannelOffer }
+export function productWithSavedOffers<P extends { variants: Array<{ id: string; platformStatuses?: VariantPlatformStatus[] | null }> }>(product: P, saved: readonly SavedOfferPlace[]): P {
+  const variants = saved.reduce((rows, { variantId, connectionId, offer }) => rowsWithSavedOffer(rows, variantId, connectionId, offer), product.variants.map(variant => ({ ...variant, key: variant.id })))
+  return { ...product, variants }
+}
+
 // The Idempotency-Key of a new offer's POST, kept per (variant, marketplace) slot: a resend of the same price after a
 // lost answer reuses it (the offer is created once), a different price gets a new key (the server refuses one key
 // with another body). The caller forgets the slot once the server answered.

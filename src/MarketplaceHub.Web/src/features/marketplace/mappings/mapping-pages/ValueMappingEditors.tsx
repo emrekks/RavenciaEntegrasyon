@@ -113,7 +113,7 @@ function WebColorValueMappingEditor({ connectionId, categoryScope, attribute, ex
   // Sorted once per list, not on every tick of a colour box (one shared collator instead of localeCompare per pair).
   const localValues = useMemo(() => (attribute.values?.filter(item => item.isActive) ?? []).slice().sort((left, right) => valueCollator.compare(left.value, right.value)), [attribute.values]); const remoteValues = useMemo(() => (references.data?.items.filter(item => item.isActive) ?? []).slice().sort((left, right) => valueCollator.compare(left.name, right.name)), [references.data]); const mappingByLocal = new Map((mappings.data ?? []).map(item => [item.localId, item]))
   // Before paint, so the rows do not show unmapped for a moment once the mappings are in.
-  // Without a draft, and after Kaydet, the saved pairs. Over a draft the pairs saved meanwhile (Tüm Değerleri Eşle, another
+  // Without a draft, and after Kaydet, the saved pairs as they are. Over a draft the pairs saved meanwhile (Tüm Değerleri Eşle, another
   // window) come in for every colour the user has not changed, as in the other value tables (rebaseSelections): left out,
   // the window's Kaydet read them as removed by hand and deleted them.
   const generation = store?.generation ?? 0
@@ -122,7 +122,8 @@ function WebColorValueMappingEditor({ connectionId, categoryScope, attribute, ex
     if (!mappings.data) return
     const from = baseline.current; const next = groupSavedSelections(mappings.data); const drafted = draftedRef.current
     baseline.current = next
-    setSelections(current => webColorSelectionsFromDraft(drafted ? rebaseSelections(webColorDraftSelections(current), from, next) : next))
+    if (drafted) setSelections(current => webColorSelectionsFromDraft(rebaseSelections(webColorDraftSelections(current), from, next)))
+    else setSelections(Object.fromEntries(mappings.data.map(item => [item.localId, item.externalId])))
   }, [mappings.data, generation])
   const put = store?.put; const drop = store?.drop
   useEffect(() => {
