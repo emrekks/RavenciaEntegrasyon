@@ -2,7 +2,7 @@
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 383 sha 022EF053E782731E
+statements 383 sha 6551110C2F211481
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -215,7 +215,7 @@ statements 186 sha 65FC615687221CBC
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 291 sha 2F9A6C6670F9711A
+statements 291 sha 8B9B6A28E2B9C88A
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -251,7 +251,7 @@ statements 291 sha 2F9A6C6670F9711A
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 290 sha 1E69FBAD67A46482
+statements 290 sha 0D1C6356B0BCBB2B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 783644CAEC187258

@@ -68,7 +68,7 @@ statements 170 sha 60E900311CB9AC3A
 payload {"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0~
-statements 198 sha C2B4773CEF404895
+statements 198 sha AD05D33DAF502EA7
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

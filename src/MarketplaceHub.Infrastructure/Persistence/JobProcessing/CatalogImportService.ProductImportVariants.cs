@@ -573,10 +573,11 @@ internal sealed partial class CatalogImportService
         // A store with a safety stock shows less than the panel holds: its number is the panel's own less that stock, so reading it back took
         // the safety stock off on every pull (10, 8, 6). Where it is the very number the panel expects there, it says nothing new and the
         // panel stock stays (owner, 1 Jan 2027).
-        var safetyStock = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == inventory.VariantId)?.SafetyStock
-            ?? await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == inventory.VariantId).Select(x => x.SafetyStock).FirstOrDefaultAsync(cancellationToken);
-        if (safetyStock <= 0) return target;
-        var expected = PanelStockExpectation.Quantity(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken) ?? "", inventory.Available - movedAfter - reservedAfter, safetyStock);
+        // The offer is read as the price step reads it, which then finds it here.
+        var offer = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == inventory.VariantId)
+            ?? await db.ChannelOffers.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == inventory.VariantId, cancellationToken);
+        if (offer?.SafetyStock is not > 0) return target;
+        var expected = PanelStockExpectation.Quantity(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken) ?? "", inventory.Available - movedAfter - reservedAfter, offer.SafetyStock);
         return expected == decimal.Floor(Math.Max(0m, remoteQuantity)) ? inventory.OnHand : target;
     }
 
