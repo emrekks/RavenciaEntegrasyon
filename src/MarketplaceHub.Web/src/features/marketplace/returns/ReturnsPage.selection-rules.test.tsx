@@ -2,7 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, type, waitFor, settleWhileBusy } from '../../../test/render'
+import { byText, cleanup, click, render, type, waitFor, settleWhileBusy } from '../../../test/render'
 import { listSelectionRules, selectionEvents, type SelectionEvent } from '../../../test/list-selection-rules'
 
 // WEB-SAYFALAR-11: İadeler's bulk selection (Aksiyon Bekleyen tab) against the shared table (src/test/list-selection-rules.ts).
@@ -31,6 +31,7 @@ vi.mock('../../../shared/api', async importOriginal => ({
       if (params.get('after') === 'next-1') return { items: [claim('21')], nextCursor: null, hasMore: false, totalCount: 41 }
       return { items: [claim('1'), ...(api.withSecond ? [claim('2')] : [])], nextCursor: 'next-1', hasMore: true, totalCount: 41 }
     }
+    if (/^\/returns\/\d+$/u.test(path)) return { ...claim(path.split('/').at(-1)!), allowedActions: ['APPROVE', 'REJECT'] }
     return []
   }),
   loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') ? [{ id: 'c', platformCode: 'TRENDYOL', status: 'ACTIVE' }] : [], nextCursor: null, hasMore: false }))
@@ -110,6 +111,24 @@ const events: Record<SelectionEvent, () => Promise<void>> = {
     expect(box('2')).toBeNull()
   }
 }
+
+describe('the bulk decision window', () => {
+  const press = async (text: string, root: ParentNode = document.body) => { click(byText(root, 'button', text)); await settle() }
+  it('keeps the picked returns on Vazgeç and empties the selection only when the decision is sent', async () => {
+    act(() => box('2')!.click())
+    await press('Onayla', host.querySelector('.rr-bulk')!)
+    await press('Vazgeç', document.querySelector('[role="dialog"]')!)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(barText()).toContain('1 iade seçildi')
+    expect(box('2')!.checked).toBe(true)
+    await press('Onayla', host.querySelector('.rr-bulk')!)
+    await press('1 İadeyi Onayla')
+    await press('Onayla', [...document.querySelectorAll('[role="dialog"]')].at(-1)!)
+    await waitFor(() => api.paths.includes('/returns/bulk-actions'))
+    await settle()
+    expect(barText()).toBe('')
+  })
+})
 
 describe('İadeler bulk selection (WEB-SAYFALAR-11 table)', () => {
   it.each(selectionEvents)('%s', async event => {

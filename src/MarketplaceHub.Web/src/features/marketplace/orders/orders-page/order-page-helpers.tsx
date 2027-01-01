@@ -34,6 +34,8 @@ const newestFirst = (left: Shipment, right: Shipment) => new Date(right.statusOc
 export const packagesInPlace = (packages: Shipment[], platformCode: string) =>
   [...packages].sort((left, right) => packagePlace(left, platformCode) - packagePlace(right, platformCode) || newestFirst(left, right))
 
+/** A wholly cancelled order takes part in no bulk action and its label is not printed; a partly cancelled one still ships. */
+export const isCancelledOrder = (item: { derivedStatus?: string } | undefined) => item?.derivedStatus?.toUpperCase() === 'CANCELLED'
 // The label button skips exchange shipments: the panel prints the first package's label only.
 export const isLabelPrintable = (item: Order) => !isMicroExportLabelBlocked(item) && !item.exchangeResend?.packageId
 export function bulkLabelTitle(orders: Order[]) {

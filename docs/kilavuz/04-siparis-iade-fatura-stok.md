@@ -142,7 +142,8 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz; Fatura Bekliyor, Fatura Takibi kapalı mağazanın siparişlerini getirmez); Fatura Türü (Bireysel,
 Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Sayfa açıkken basılan bir bağlantı (bildirim) kendi listesini açar; önceki sekme, arama ve süzgeçler
-kalmaz (`list-url-state.ts` › `useListUrlSync`). Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
+kalmaz (`list-url-state.ts` › `useListUrlSync`); İadeler, Faturalar ve Ürünler'de de böyledir. Açık duran son sayfa boşalırsa liste kendiliğinden
+artık son olan sayfaya geçer (`useCursorPager.ts` › `useLeaveEmptyPage`; İadeler'de de). Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
 **Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal (Vergi No Yok)", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
@@ -192,6 +193,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   yerine yenisi açılmış kayda, hangi pakette olursa olsun, bakılmaz (`LabelInvoiceGate.cs` › `BlockReasonsAsync`).
   İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
   yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
+  Toplu baskıda yazı, tekli baskıdaki gibi kutusuna sığdırılır. Yine de sığmayan varsa pencere "Sığmayan Yazı" uyarısında siparişi ve bloğu yazar.
+  Seçildikten sonra iptal edilen sipariş (ayrıntısı yazdırmadan önce yeniden okunur) "İptal Edildi, Etiketi Basılmaz" diye adıyla yazılır ve basılmaz;
+  kısmen iptal edilen basılır (`OrderShippingModals.tsx` › `ShippingLabelBatchModal`). İptal edilen sipariş seçim çubuğundaki sayıdan ve öteki toplu işlemlerden de çıkar.
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
 - **Kargoya Verildi Olarak İşaretle** / **İşareti Kaldır** (yalnız Sahip ve Yönetici; diğer rollerde görünmez, sunucu 403
   `PERMISSION_DENIED` verir): kargoya verildiği pazaryerinden okunamayan yeniden gönderimi elle kapatır. **Pazaryerine hiçbir şey
@@ -321,6 +325,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
   reddedin"); her talep ayrı istek. Seçili bir iadenin ayrıntısı okunamazsa toplu onay gönderilmez; pencere hangi iade olduğunu yazar ve **Yeniden Dene** sunar.
+  Pencereyi **Vazgeç** ile ya da çarpıdan kapatmak seçimi bozmaz; seçim ancak karar gönderilince boşalır.
 
 **Stoğa geri alma** — iki ayrı yol:
 
@@ -889,7 +894,7 @@ Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `Aut
 hiç girmez ve Bekleyen Stok ve Fiyat Gönderimi çalışmaz (`StockProjectionOutbox.cs` › `StockProjectionOutbox`). Bekleyen Stok ve Fiyat Gönderimi ilk kez gidecek fiyatı da gönderir (2.5). Her gece ayrıca Stok ve Fiyat Kontrolü (gece turu) çalışır
 (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5; `FullStockReconcileContracts.cs` › `DefaultTime`); gece
 çalışması da ilk kez gidecek fiyatı gönderir; yalnız fiyat koruması aşılırsa fiyatları tutup sahibe sorar.
-Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Üründen elle başlatılan gönderim (Platformlarda Güncelle)
+Kapalıyken yapılan değişiklikler, politika sonradan açıldığı anda gönderilmez; pazaryerinde farklı kalan stok ve fiyatı ilk zamanlanmış kontrol gönderir (2.5). Üründen elle başlatılan gönderim (Platformlarda Güncelle)
 bu politikalara bakmaz; yalnız genel dış yazma anahtarı karar verir (`InventoryService.cs` › `EnqueueProductPriceInventorySyncAsync`).
 
 ## 4.6 Ürün Soruları

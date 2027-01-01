@@ -1,0 +1,21 @@
+Kategori: Genel
+Tür: Düzeltme
+Başlık: Toplu Etiket Yazısı, İptal Siparişler ve Liste Bağlantıları
+
+Toplu etiket baskısında yazı, tekli baskıdaki gibi kutusuna sığar.
+İptal edilen siparişin etiketi toplu baskıdan kendiliğinden çıkar.
+İadeler ve Ürünler'de basılan bağlantı kendi listesini açar.
+
+Ayrıntı:
+Genel taramada bulunan hatalar düzeldi. Pazaryerine giden fiyat, stok, sipariş ve fatura bilgisinde bir şey değişmedi.
+
+- Siparişler, Etiketleri Yazdır: yazı büyüklüğü tekli baskıyla aynı. Yine de sığmayan yazı varsa pencere hangi siparişte ve hangi blokta olduğunu yazar.
+- Siparişler: seçtikten sonra iptal olan sipariş seçim sayısından ve toplu işlemlerden çıkar; etiket penceresi onu adıyla yazar ve basmaz. Kısmen iptal edilen sipariş basılır.
+- Siparişler, Etiketleri Yazdır: pencere A4 basarken Sticker demiyor.
+- Kargo Ayarları, Etiket Tasarımı: Alan seçimi yalnız barkod bloklarında çıkar ve bloğun başlığını da değiştirir. Kısa bir blok etiketin en altına konabilir.
+- İadeler ve Ürünler: sayfa açıkken basılan bir bağlantı önceki süzgeçleri bırakır ve kendi listesini açar.
+- Siparişler ve İadeler: açık duran son sayfa boşalırsa liste artık son olan sayfaya geçer.
+- İadeler: toplu karar penceresinde Vazgeç seçimi bozmaz.
+- Raporlar, Satış Haritası: ülkesi okunamayan sipariş sayısı haritanın altında yazar.
+- Genel Bakış, Entegrasyon Durumu: Açıkta Kalan sayısına basınca açılan liste görülen işleri göstermez; liste ile sayı tutar.
+- Entegrasyonlar: otomatik fiyat ve stok gönderimini açma onayı, ilk zamanlanmış kontrolün farklı olanları göndereceğini açıkça yazar. Komisyon tarifesi silinince öteki tarife ilk sayfasından açılır.
