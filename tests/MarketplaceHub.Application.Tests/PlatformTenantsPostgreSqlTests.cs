@@ -38,8 +38,8 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
             var body = await client.GetStringAsync($"{Tenants}/{other.Tenant}");
             Assert.DoesNotContain("SECRET-BUYER", body, StringComparison.Ordinal);
             var detail = JsonDocument.Parse(body).RootElement;
-            // The failures its own people have not settled, the store whose last test failed, and nobody who owns it.
-            Assert.Equal([("STORE_TEST_FAILED", 1, "OTHER"), ("OWNER_MISSING", 1, null), ("WORK_FAILED", 4, "OTHER")],
+            // The work that died (one that awaits review is its own people's), the store whose last test failed, and nobody who owns it.
+            Assert.Equal([("STORE_TEST_FAILED", 1, "OTHER"), ("OWNER_MISSING", 1, null), ("WORK_FAILED", 2, "RATE_LIMITED")],
                 detail.GetProperty("problems").EnumerateArray().Select(line => (line.GetProperty("kind").GetString()!, line.GetProperty("count").GetInt32(), line.GetProperty("code").GetString())));
             Assert.Equal(0, detail.GetProperty("history").GetArrayLength());
             Assert.Equal(("TRENDYOL", "WORKING"), (detail.GetProperty("stores")[0].GetProperty("platformCode").GetString(), detail.GetProperty("stores")[0].GetProperty("state").GetString()));

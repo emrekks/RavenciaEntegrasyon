@@ -51,8 +51,8 @@ export function dayLines(today: StoreDay): Line[] {
     ['İade', some(today.returns, 'yeni iade', 'Yeni iade yok')],
     ...(today.questions == null ? [] : [['Soru', some(today.questions, 'yeni soru', 'Yeni soru yok')] satisfies Line]),
     ['Ürün', some(today.products, 'ürün gönderimi yapıldı', 'Gönderilen yok')],
-    ['Stok', some(today.stockSent - today.stockRejected, 'beden gönderildi', noSend)],
-    ['Fiyat', some(today.priceSent - today.priceRejected, 'fiyat gönderildi', noSend)],
+    ['Stok', some(today.stockSent, 'beden gönderildi', noSend)],
+    ['Fiyat', some(today.priceSent, 'fiyat gönderildi', noSend)],
     ['Fatura', some(today.invoices, 'fatura iletildi', 'İletilen yok')]
   ]
 }

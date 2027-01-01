@@ -43,6 +43,7 @@ const areas: Record<string, [title: string, what: string]> = {
 function reason(code: string | null | undefined, store: string) {
   if (!code || code === 'OTHER') return ''
   if (/(^|_)(CREDENTIALS?_(REJECTED|INVALID)|REJECTED_CREDENTIALS|AUTHENTICATION_FAILED)$/.test(code)) return ` ${store} o sırada anahtarı kabul etmiyordu.`
+  if (/(^|_)(ACCESS_DENIED|ACCESS_FORBIDDEN|SCOPE_DENIED|OPERATION_FORBIDDEN|SHOP_NOT_PERMITTED)$/.test(code)) return ` ${store} bu anahtarla o işleme izin vermiyordu.`
   return code === 'NO_ANSWER' ? ` ${store} yanıt vermedi.` : code === 'RATE_LIMITED' ? ` ${store} istek sınırına takıldı.` : code === 'REQUEST_REFUSED' ? ` ${store} isteği kabul etmedi.` : ` Hata kodu: ${code}.`
 }
 
@@ -101,11 +102,11 @@ export function problemText(problem: TenantProblem, stores: readonly TenantStore
       ? { title: 'Dosya Alanı Doldu', why: `Paketindeki ${n} GB dosya alanının hepsi dolu. Yeni resim ve belge yüklenemez.`, todo: biggerPackage }
       : { title: 'Ürün Sınırı Doldu', why: `Paketindeki ${n} ürünün hepsi kullanılıyor. Yeni ürün eklenemez.`, todo: biggerPackage }
     case 'PANEL_FAULT': return { title: 'Panel Hatası', why: `Panelin kendi hatası yüzünden ${n} iş durdu.`, todo: 'Ekrandan çözülmez, yazılımın düzeltilmesi gerekir.' }
-    case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi bütün denemeleri bitince durdu.${why}`, todo: inProblems }
-    case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi bütün denemeleri bitince durdu.${why}`, todo: inProblems }
+    case 'SENDS_FAILED': return { title: 'Stok ve Fiyat Gönderilemedi', why: `${store} mağazasına ${n} stok ve fiyat gönderimi tamamlanamadan durdu.${why}`, todo: inProblems }
+    case 'PRODUCT_SEND_FAILED': return { title: `${n} Ürün Gönderilemedi`, why: `${store} mağazasına ${n} ürün gönderimi tamamlanamadan durdu.${why}`, todo: inProblems }
     case 'ORDERS_UNREADABLE': return { title: `${n} Sipariş İçeri Alınamadı`, why: `${store} siparişi geldi ama panele alınamadı.`, todo: 'Nedeni firmanın panelinde, Okunamayan Siparişler’de yazıyor.' }
     case 'RETURNS_UNREADABLE': return { title: `${n} İade İçeri Alınamadı`, why: `${store} iadesi geldi ama panele alınamadı.`, todo: 'Nedeni firmanın panelinde, Okunamayan İadeler’de yazıyor.' }
-    case 'WORK_FAILED': return { title: `${n} İş Tamamlanamadı`, why: `${n} iş bütün denemeleri bitince durdu.${why}`, todo: inProblems }
+    case 'WORK_FAILED': return { title: `${n} İş Tamamlanamadı`, why: `${n} iş tamamlanamadan durdu.${why}`, todo: inProblems }
     default: return { title: problem.kind, why: `${n} kayıt.${why}`, todo: 'Bu satırın açıklaması için sayfayı yenile.' }
   }
 }

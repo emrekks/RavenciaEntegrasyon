@@ -4,6 +4,7 @@ using System.Text.Json;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -115,7 +116,8 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             Reads(db, firm, now.AddHours(-7));
             Failed(db, firm, MarketplaceJobTypes.OrderSync, "TRENDYOL_CREDENTIALS_REJECTED", now.AddHours(-6));
             Failed(db, firm, MarketplaceJobTypes.ReturnSync, "TRENDYOL_CREDENTIALS_REJECTED", now.AddHours(-6));
-            Failed(db, firm, MarketplaceJobTypes.PriceInventorySync, "TRENDYOL_CREDENTIALS_REJECTED", now.AddHours(-5));
+            // As a send ends: a refused key is not tried again (JobExecutionResult.FromError).
+            Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, "TRENDYOL_CREDENTIALS_REJECTED", Secret, now.AddHours(-5));
         });
         var refused = await JudgeAsync(firm);
         var line = Assert.Single(refused.Problems);
@@ -131,6 +133,28 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         // The send that stopped of the key still waits: nothing sends it again by itself.
         Assert.Equal((PlatformProblemKinds.SendsFailed, 1), (Assert.Single(passed.Problems).Kind, passed.Problems[0].Count));
         Assert.Equal((PlatformStoreStates.Working, PlatformCellStates.Failed), (passed.Stores[0].State, passed.Stores[0].Cells!.Stock.State));
+    }
+
+    // Blocked or awaiting review: the panel's own fault, and a permission its key lacks, are the administrator's; what was refused for its content is not.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, "DATABASE_DUPLICATE_KEY", PlatformProblemKinds.SendsFailed, null)]
+    [InlineData(MarketplaceJobTypes.ProductUpdate, JobStatus.ManualReview, "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", PlatformProblemKinds.ProductSendFailed, null)]
+    [InlineData(MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, "SHOPIFY_ACCESS_DENIED", PlatformProblemKinds.SendsFailed, "ACCESS_DENIED")]
+    [InlineData(MarketplaceJobTypes.ProductUpdate, JobStatus.Blocked, "PRODUCT_PAYLOAD_INVALID", null, null)]
+    [InlineData(MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, "F3_JOB_REJECTED", null, null)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, JobStatus.Dead, "EFATURAM_TIMEOUT", null, null)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, JobStatus.ManualReview, "UNEXPECTED_JOB_STATE", PlatformProblemKinds.WorkFailed, null)]
+    public async Task AStoppedWorkIsTheAdministratorsOnlyWhereThePanelOrTheKeyStoppedIt(string type, JobStatus status, string code, string? kind, string? told)
+    {
+        var firm = await SeedFirmAsync();
+        await InFirm(firm, db =>
+        {
+            Reads(db, firm, DateTimeOffset.UtcNow);
+            Job(db, firm, type, status, code, Secret, DateTimeOffset.UtcNow.AddMinutes(-3));
+        });
+        var problems = (await JudgeAsync(firm)).Problems;
+        Assert.Equal(kind is null ? [] : [kind], problems.Select(problem => problem.Kind));
+        if (told is not null) Assert.Equal(told, problems[0].Code);
     }
 
     [PostgreSqlFact]
@@ -290,6 +314,10 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             Sent(db, firm, second, today.AddTicks(20), PriceStockSendResults.Applied, stock: (5, 3));
             Sent(db, firm, Variant(db, firm.Tenant, "S2"), today, PriceStockSendResults.Submitted, stock: (5, 4), price: (100, 90));
             Sent(db, firm, Variant(db, firm.Tenant, "S3"), today, PriceStockSendResults.Unknown, stock: (5, 4));
+            // Taken and refused later: what it took of the day is told.
+            Sent(db, firm, Variant(db, firm.Tenant, "S5"), today, PriceStockSendResults.Applied, price: (100, 90));
+            // Pazarama's answer to one request with both: the stock was written, the price refused.
+            Sent(db, firm, Variant(db, firm.Tenant, "S6"), today, PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: PazaramaBatchMapper.PriceRejected);
             // Refused by Trendyol for its price: its stock was neither written nor refused.
             Sent(db, firm, Variant(db, firm.Tenant, "S4"), today, PriceStockSendResults.Rejected, stock: (5, 4), price: (100, 90), code: TrendyolPriceRefusal.Code);
             Succeeded(db, firm, MarketplaceJobTypes.ProductUpdate, today);
@@ -299,7 +327,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         using (client)
         {
             var day = await client.GetFromJsonAsync<JsonElement>($"{Tenants}/{firm.Tenant}/stores/{firm.Store}/today");
-            Assert.Equal([0, 0, 2, 1, 2, 0, 2, 2, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "stockRejected", "priceSent", "priceRejected", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
+            Assert.Equal([0, 0, 2, 1, 3, 1, 0], new[] { "orders", "returns", "questions", "products", "stockSent", "priceSent", "invoices" }.Select(name => day.GetProperty(name).GetInt32()));
             using var foreign = await client.GetAsync($"{Tenants}/{firm.Tenant}/stores/{other.Store}/today");
             Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         }
@@ -326,10 +354,12 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         return (await scope.ServiceProvider.GetRequiredService<PlatformTenantService>().DetailAsync(firm.Tenant, default))!;
     }
 
+    private static readonly string[] ShopWorkNames = [ShopWorkKinds.PriceRejected, ShopWorkKinds.StockRejected, ShopWorkKinds.PriceStockRejected, ShopWorkKinds.StockDifference, ShopWorkKinds.InvoiceProblem];
+
     // What the workspace's own panel tells of the shop's work, beside its Sorunlar list. The Admin Paneli has none of it.
     private async Task<IEnumerable<(string Kind, int Count)>> ShopAsync(Firm firm)
     {
-        Assert.DoesNotContain((await JudgeAsync(firm)).Problems, line => !PlatformProblemKinds.All.Contains(line.Kind));
+        Assert.DoesNotContain((await JudgeAsync(firm)).Problems, line => ShopWorkNames.Contains(line.Kind));
         return (await ElsewhereAsync(firm)).Select(line => (line.Kind, line.Count));
     }
 

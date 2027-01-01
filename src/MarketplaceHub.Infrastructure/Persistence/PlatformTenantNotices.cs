@@ -52,7 +52,7 @@ public static class PlatformTenantNotices
             PlatformProblemKinds.ReturnsUnreadable => new($"{count} İade İçeri Alınamadı", $"{store} mağazanızda {count} iade panele alınamadı. Nedenini ve yapılacağı Okunamayan İadeler'de görün.", "RETURN", "/returns/unreadable"),
             PlatformProblemKinds.SendsFailed => new($"{store}: Stok ve Fiyat Gönderimi Tamamlanamadı", $"{store} mağazanıza {count} stok ve fiyat gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
             PlatformProblemKinds.ProductSendFailed => new($"{store}: {count} Ürün Gönderimi Tamamlanamadı", $"{store} mağazanıza {count} ürün gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.WorkFailed => new($"{count} İş Tamamlanamadı", $"{count} iş bütün denemeleri bitince durdu. Nedenini Sorunlar'da görün.", "JOB", problems),
+            PlatformProblemKinds.WorkFailed => new($"{count} İş Tamamlanamadı", $"{count} iş tamamlanamadan durdu. Nedenini Sorunlar'da görün.", "JOB", problems),
             _ => null
         };
     }

@@ -34,7 +34,7 @@ const storesWell = [
   working('s-n11', 'N11', 'n11', [at('09:26'), at('09:18'), at('09:24'), at('2026-10-16 11:00'), at('09:26'), at('2026-10-19 19:05'), at('09:02')]),
   working('s-ty', 'TRENDYOL', 'Trendyol', [at('09:28'), at('09:24'), at('09:27'), at('09:05'), at('09:28'), at('08:40'), at('09:12')]),
 ]
-const today = { orders: 38, returns: 3, questions: 5, products: 0, stockSent: 214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
+const today = { orders: 38, returns: 3, questions: 5, products: 0, stockSent: 214, priceSent: 28, invoices: 35 }
 const detail = {
   tenant: items[1],
   owners: [{ userId: 'u-ece', displayName: 'Ece Kara', email: 'ece@adamoda.example', lockedOut: true, passwordChangePending: false, mfaEnabled: true, lastLoginAt: ist('2026-10-19 18:40') }],

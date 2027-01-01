@@ -51,6 +51,6 @@ it('says that a marketplace is silent only when it was, and that a failed try ma
 })
 
 it('writes of the day only what the marketplace took', () => {
-  const day = { orders: 0, returns: 0, questions: null, products: 0, stockSent: 5, stockRejected: 2, priceSent: 4, priceRejected: 4, invoices: 0 }
+  const day = { orders: 0, returns: 0, questions: null, products: 0, stockSent: 3, priceSent: 0, invoices: 0 }
   expect(dayLines(day).filter(([label]) => ['Stok', 'Fiyat'].includes(label))).toEqual([['Stok', '3 beden gönderildi'], ['Fiyat', 'Tamamlanan gönderim yok']])
 })
