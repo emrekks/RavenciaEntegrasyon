@@ -6,10 +6,7 @@ SELECT
   count(*) FILTER (WHERE kind = 'typed') AS typed,
   count(*) FILTER (WHERE kind = 'untouched') AS untouched,
   count(*) FILTER (WHERE kind = 'typed_code_hbcv') AS typed_code_hbcv,
-  count(*) FILTER (WHERE kind = 'typed_code_hbv') AS typed_code_hbv,
-  count(*) FILTER (WHERE kind = 'typed_code_hbc_other') AS typed_code_hbc_other,
   count(*) FILTER (WHERE kind = 'untouched_code_hbcv') AS untouched_code_hbcv,
-  count(*) FILTER (WHERE kind = 'untouched_code_hbv') AS untouched_code_hbv,
   count(*) FILTER (WHERE kind = 'typed_code_on_two_variants') AS typed_code_on_two_variants,
   count(*) FILTER (WHERE kind = 'typed_has_seller_code') AS typed_has_seller_code,
   count(*) FILTER (WHERE kind = 'typed_seen_since') AS typed_seen_since,
@@ -17,12 +14,8 @@ SELECT
   count(*) FILTER (WHERE kind = 'typed_panel_twin') AS typed_panel_twin,
   count(*) FILTER (WHERE kind = 'runs_before') AS runs_before,
   count(*) FILTER (WHERE kind = 'runs_before_with_rows') AS runs_before_with_rows,
-  count(*) FILTER (WHERE kind = 'runs_during') AS runs_during,
-  count(*) FILTER (WHERE kind = 'runs_during_with_rows') AS runs_during_with_rows,
   count(*) FILTER (WHERE kind = 'runs_after') AS runs_after,
   count(*) FILTER (WHERE kind = 'runs_after_with_rows') AS runs_after_with_rows,
-  count(*) FILTER (WHERE kind = 'runs_nightly_read') AS runs_nightly_read,
-  count(*) FILTER (WHERE kind = 'runs_nightly_verify') AS runs_nightly_verify,
   count(*) FILTER (WHERE kind = 'runs_offer_prices') AS runs_offer_prices,
   count(*) FILTER (WHERE kind = 'runs_manual') AS runs_manual,
   count(*) FILTER (WHERE kind = 'after_total_listingsread') AS after_total_listingsread,
@@ -55,8 +48,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'typed_after_skipped') AS typed_after_skipped,
   count(*) FILTER (WHERE kind = 'typed_after_unreadable') AS typed_after_unreadable,
   count(*) FILTER (WHERE kind = 'typed_after_passive_offer') AS typed_after_passive_offer,
-  count(*) FILTER (WHERE kind = 'typed_after_second_listing') AS typed_after_second_listing,
-  count(*) FILTER (WHERE kind = 'typed_after_not_approved') AS typed_after_not_approved,
   count(*) FILTER (WHERE kind = 'untouched_after_listed_same_variant') AS untouched_after_listed_same_variant,
   count(*) FILTER (WHERE kind = 'untouched_after_listed_other_variant') AS untouched_after_listed_other_variant,
   count(*) FILTER (WHERE kind = 'untouched_after_listed_unmatched') AS untouched_after_listed_unmatched,
@@ -67,8 +58,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'untouched_after_skipped') AS untouched_after_skipped,
   count(*) FILTER (WHERE kind = 'untouched_after_unreadable') AS untouched_after_unreadable,
   count(*) FILTER (WHERE kind = 'untouched_after_passive_offer') AS untouched_after_passive_offer,
-  count(*) FILTER (WHERE kind = 'untouched_after_second_listing') AS untouched_after_second_listing,
-  count(*) FILTER (WHERE kind = 'untouched_after_not_approved') AS untouched_after_not_approved,
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_seller_code_same') AS typed_before_unmatched_seller_code_same,
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_barcode_same') AS typed_before_unmatched_barcode_same,
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_barcode_missing') AS typed_before_unmatched_barcode_missing,
@@ -77,14 +66,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_size_known') AS typed_before_unmatched_size_known,
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_size_same') AS typed_before_unmatched_size_same,
   count(*) FILTER (WHERE kind = 'typed_before_unmatched_colour_same') AS typed_before_unmatched_colour_same,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_seller_code_same') AS typed_after_unmatched_seller_code_same,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_barcode_same') AS typed_after_unmatched_barcode_same,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_barcode_missing') AS typed_after_unmatched_barcode_missing,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_codes_name_another_variant') AS typed_after_unmatched_codes_name_another_variant,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_codes_name_none') AS typed_after_unmatched_codes_name_none,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_size_known') AS typed_after_unmatched_size_known,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_size_same') AS typed_after_unmatched_size_same,
-  count(*) FILTER (WHERE kind = 'typed_after_unmatched_colour_same') AS typed_after_unmatched_colour_same,
   count(*) FILTER (WHERE kind = 'typed_before_other_same_options') AS typed_before_other_same_options,
   count(*) FILTER (WHERE kind = 'typed_before_other_same_model') AS typed_before_other_same_model,
   count(*) FILTER (WHERE kind = 'typed_before_other_same_product') AS typed_before_other_same_product,
@@ -92,14 +73,10 @@ SELECT
   count(*) FILTER (WHERE kind = 'typed_had_no_code_read') AS typed_had_no_code_read,
   count(*) FILTER (WHERE kind = 'typed_old_code_now_on_another_variant') AS typed_old_code_now_on_another_variant,
   count(*) FILTER (WHERE kind = 'typed_old_code_now_on_none') AS typed_old_code_now_on_none,
-  count(*) FILTER (WHERE kind = 'typed_old_code_still_listed_unmatched') AS typed_old_code_still_listed_unmatched,
   count(*) FILTER (WHERE kind = 'typed_old_code_hbcv') AS typed_old_code_hbcv,
-  count(*) FILTER (WHERE kind = 'typed_old_code_hbv') AS typed_old_code_hbv,
   count(*) FILTER (WHERE kind = 'after_listing_no_variant') AS after_listing_no_variant,
   count(*) FILTER (WHERE kind = 'after_listing_no_variant_in_stock') AS after_listing_no_variant_in_stock,
   count(*) FILTER (WHERE kind = 'before_listing_no_variant') AS before_listing_no_variant,
-  count(*) FILTER (WHERE kind = 'typed_note') AS typed_note,
-  count(*) FILTER (WHERE kind = 'typed_note_names_variant') AS typed_note_names_variant,
   count(*) FILTER (WHERE kind = 'typed_offer_active') AS typed_offer_active,
   count(*) FILTER (WHERE kind = 'typed_offer_not_active') AS typed_offer_not_active,
   count(*) FILTER (WHERE kind = 'typed_offer_none') AS typed_offer_none,
@@ -129,7 +106,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'order_untouched_codes') AS order_untouched_codes,
   count(*) FILTER (WHERE kind = 'order_code_no_link') AS order_code_no_link,
   count(*) FILTER (WHERE kind = 'order_lines_since') AS order_lines_since,
-  count(*) FILTER (WHERE kind = 'order_lines_since_no_variant') AS order_lines_since_no_variant,
   count(*) FILTER (WHERE kind = 'stock_moves_since') AS stock_moves_since,
   count(*) FILTER (WHERE kind = 'stock_moves_since_older_order') AS stock_moves_since_older_order,
   count(*) FILTER (WHERE kind = 'stock_moves_since_out') AS stock_moves_since_out,
@@ -143,9 +119,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'pair_other_side_typed_too') AS pair_other_side_typed_too,
   count(*) FILTER (WHERE kind = 'pair_models') AS pair_models,
   count(*) FILTER (WHERE kind = 'pair_variant_changed_that_evening') AS pair_variant_changed_that_evening,
-  count(*) FILTER (WHERE kind = 'typed_code_order_is_list_order') AS typed_code_order_is_list_order,
-  count(*) FILTER (WHERE kind = 'typed_code_order_is_stock_code_order') AS typed_code_order_is_stock_code_order,
-  count(*) FILTER (WHERE kind = 'typed_code_order_is_size_order') AS typed_code_order_is_size_order,
   count(*) FILTER (WHERE kind = 'typed_models') AS typed_models,
   count(*) FILTER (WHERE kind = 'pair_order') AS pair_order,
   count(*) FILTER (WHERE kind = 'pair_order_attributes') AS pair_order_attributes,
@@ -154,9 +127,6 @@ SELECT
   count(*) FILTER (WHERE kind = 'pair_order_title_colour_read') AS pair_order_title_colour_read,
   count(*) FILTER (WHERE kind = 'pair_order_title_colour_typed') AS pair_order_title_colour_typed,
   count(*) FILTER (WHERE kind = 'pair_order_title_colour_silent') AS pair_order_title_colour_silent,
-  count(*) FILTER (WHERE kind = 'pair_order_title_size_read') AS pair_order_title_size_read,
-  count(*) FILTER (WHERE kind = 'pair_order_title_size_typed') AS pair_order_title_size_typed,
-  count(*) FILTER (WHERE kind = 'pair_order_title_size_silent') AS pair_order_title_size_silent,
   count(*) FILTER (WHERE kind = 'pair_order_record_colour_read') AS pair_order_record_colour_read,
   count(*) FILTER (WHERE kind = 'pair_order_record_colour_typed') AS pair_order_record_colour_typed,
   count(*) FILTER (WHERE kind = 'pair_order_record_colour_silent') AS pair_order_record_colour_silent,
@@ -165,18 +135,28 @@ SELECT
   count(*) FILTER (WHERE kind = 'pair_order_record_size_silent') AS pair_order_record_size_silent,
   count(*) FILTER (WHERE kind = 'untouched_order') AS untouched_order,
   count(*) FILTER (WHERE kind = 'untouched_order_title_colour_own') AS untouched_order_title_colour_own,
-  count(*) FILTER (WHERE kind = 'untouched_order_title_size_own') AS untouched_order_title_size_own,
   count(*) FILTER (WHERE kind = 'untouched_order_raw_colour_own') AS untouched_order_raw_colour_own,
   count(*) FILTER (WHERE kind = 'untouched_order_raw_size_own') AS untouched_order_raw_size_own,
   count(*) FILTER (WHERE kind = 'added_order') AS added_order,
   count(*) FILTER (WHERE kind = 'added_order_title_colour_own') AS added_order_title_colour_own,
-  count(*) FILTER (WHERE kind = 'added_order_title_size_own') AS added_order_title_size_own,
   count(*) FILTER (WHERE kind = 'added_order_raw_colour_own') AS added_order_raw_colour_own,
   count(*) FILTER (WHERE kind = 'added_order_raw_size_own') AS added_order_raw_size_own,
   count(*) FILTER (WHERE kind = 'stock_moves_since_order_stock_baseline') AS stock_moves_since_order_stock_baseline,
   count(*) FILTER (WHERE kind = 'stock_moves_since_order_received') AS stock_moves_since_order_received,
   count(*) FILTER (WHERE kind = 'stock_moves_since_not_zero') AS stock_moves_since_not_zero,
-  count(*) FILTER (WHERE kind = 'order_typed_open') AS order_typed_open
+  count(*) FILTER (WHERE kind = 'order_typed_open') AS order_typed_open,
+  count(*) FILTER (WHERE kind = 'pair_order_moved_stock') AS pair_order_moved_stock,
+  count(*) FILTER (WHERE kind = 'pair_order_took_stock') AS pair_order_took_stock,
+  count(*) FILTER (WHERE kind = 'pair_order_units_taken') AS pair_order_units_taken,
+  count(*) FILTER (WHERE kind = 'pair_order_not_finished') AS pair_order_not_finished,
+  count(*) FILTER (WHERE kind = 'pair_order_cancelled') AS pair_order_cancelled,
+  count(*) FILTER (WHERE kind = 'pair_order_last_3_days') AS pair_order_last_3_days,
+  count(*) FILTER (WHERE kind = 'pair_codes_ordered') AS pair_codes_ordered,
+  count(*) FILTER (WHERE kind = 'pair_codes_confirmed_by_order') AS pair_codes_confirmed_by_order,
+  count(*) FILTER (WHERE kind = 'pair_models_ordered') AS pair_models_ordered,
+  count(*) FILTER (WHERE kind = 'pair_codes_in_ordered_models') AS pair_codes_in_ordered_models,
+  count(*) FILTER (WHERE kind = 'variants_no_hepsiburada_link') AS variants_no_hepsiburada_link,
+  count(*) FILTER (WHERE kind = 'variants_link_lost') AS variants_link_lost
 FROM (
   WITH seen AS MATERIALIZED (SELECT u."ConnectionId", CASE WHEN u."CreatedAt" > (SELECT max(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED') THEN 'after' WHEN u."CreatedAt" < (SELECT min(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED') THEN 'before' ELSE 'during' END AS part, u."Id" AS run, r."Outcome", r."VariantId", upper(btrim(r."ExternalCode")) AS code, r."Sku", r."Barcode", r."Size", r."Colour", r."MarketplaceValue" FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" JOIN catalog.marketplace_comparison_rows r ON r."TenantId" = u."TenantId" AND r."RunId" = u."Id" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' UNION ALL SELECT u."ConnectionId", CASE WHEN u."CreatedAt" > (SELECT max(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED') THEN 'after' WHEN u."CreatedAt" < (SELECT min(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED') THEN 'before' ELSE 'during' END AS part, u."Id", 'SAME', CAST(x.x[1] AS uuid), upper(btrim(x.x[2])), NULL, NULL, NULL, NULL, x.x[3] FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" JOIN catalog.marketplace_comparison_same_pages p ON p."TenantId" = u."TenantId" AND p."RunId" = u."Id" CROSS JOIN LATERAL regexp_matches(p."Entries", '"v":"([0-9a-f-]+)","r":-?[0-9]+,"c":(?:"([^"]*)"|null),"m":(?:"([^"]*)"|null)', 'g') AS x(x) WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA'),
   links AS MATERIALIZED (SELECT k.* FROM catalog.marketplace_variant_links k JOIN integration.platform_connections c ON c."TenantId" = k."TenantId" AND c."Id" = k."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA'),
@@ -188,13 +168,7 @@ FROM (
   UNION ALL
   SELECT 'typed_code_hbcv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND upper(btrim(k."ExternalId")) LIKE 'HBCV%'
   UNION ALL
-  SELECT 'typed_code_hbv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND upper(btrim(k."ExternalId")) LIKE 'HBV%'
-  UNION ALL
-  SELECT 'typed_code_hbc_other' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND upper(btrim(k."ExternalId")) LIKE 'HBC%' AND upper(btrim(k."ExternalId")) NOT LIKE 'HBCV%'
-  UNION ALL
   SELECT 'untouched_code_hbcv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND upper(btrim(k."ExternalId")) LIKE 'HBCV%'
-  UNION ALL
-  SELECT 'untouched_code_hbv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND upper(btrim(k."ExternalId")) LIKE 'HBV%'
   UNION ALL
   SELECT 'typed_code_on_two_variants' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links z WHERE z."TenantId" = k."TenantId" AND z."ConnectionId" = k."ConnectionId" AND z."Id" <> k."Id" AND upper(btrim(z."ExternalId")) = upper(btrim(k."ExternalId")))
   UNION ALL
@@ -210,17 +184,9 @@ FROM (
   UNION ALL
   SELECT 'runs_before_with_rows' AS kind FROM (SELECT DISTINCT s.run FROM seen AS s WHERE s.part = 'before') AS once
   UNION ALL
-  SELECT 'runs_during' AS kind FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND NOT (u."CreatedAt" < (SELECT min(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED')) AND NOT (u."CreatedAt" > (SELECT max(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED'))
-  UNION ALL
-  SELECT 'runs_during_with_rows' AS kind FROM (SELECT DISTINCT s.run FROM seen AS s WHERE s.part = 'during') AS once
-  UNION ALL
   SELECT 'runs_after' AS kind FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND u."CreatedAt" > (SELECT max(m."HealthChangedAt") FROM catalog.marketplace_variant_links m WHERE m."TenantId" = c."TenantId" AND m."ConnectionId" = c."Id" AND m."HealthStatus" = 'UNVERIFIED')
   UNION ALL
   SELECT 'runs_after_with_rows' AS kind FROM (SELECT DISTINCT s.run FROM seen AS s WHERE s.part = 'after') AS once
-  UNION ALL
-  SELECT 'runs_nightly_read' AS kind FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND u."Purpose" = 'NIGHTLY_READ'
-  UNION ALL
-  SELECT 'runs_nightly_verify' AS kind FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND u."Purpose" = 'NIGHTLY_VERIFY'
   UNION ALL
   SELECT 'runs_offer_prices' AS kind FROM catalog.marketplace_comparison_runs u JOIN integration.platform_connections c ON c."TenantId" = u."TenantId" AND c."Id" = u."ConnectionId" WHERE c."TenantId" <> (SELECT b."TenantId" FROM iam.bootstrap_state b WHERE b."Key" = 'initial-owner') AND c."Status" <> 'DELETED' AND c."PlatformCode" = 'HEPSIBURADA' AND u."Purpose" = 'OFFER_PRICES'
   UNION ALL
@@ -286,10 +252,6 @@ FROM (
   UNION ALL
   SELECT 'typed_after_passive_offer' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'PASSIVE_OFFER')
   UNION ALL
-  SELECT 'typed_after_second_listing' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'SECOND_LISTING')
-  UNION ALL
-  SELECT 'typed_after_not_approved' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'NOT_APPROVED')
-  UNION ALL
   SELECT 'untouched_after_listed_same_variant' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."VariantId" = k."VariantId" AND s."Outcome" NOT IN ('MISSING', 'UNMATCHED'))
   UNION ALL
   SELECT 'untouched_after_listed_other_variant' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."VariantId" <> k."VariantId" AND s."Outcome" NOT IN ('MISSING', 'UNMATCHED'))
@@ -310,10 +272,6 @@ FROM (
   UNION ALL
   SELECT 'untouched_after_passive_offer' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'PASSIVE_OFFER')
   UNION ALL
-  SELECT 'untouched_after_second_listing' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'SECOND_LISTING')
-  UNION ALL
-  SELECT 'untouched_after_not_approved' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s."VariantId" = k."VariantId" AND s."Outcome" = 'NOT_APPROVED')
-  UNION ALL
   SELECT 'typed_before_unmatched_seller_code_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Sku")) = upper(btrim(v."Sku")) OR upper(btrim(s."Sku")) = upper(btrim(v."Barcode"))))
   UNION ALL
   SELECT 'typed_before_unmatched_barcode_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Barcode")) = upper(btrim(v."Barcode")) OR upper(btrim(s."Barcode")) = upper(btrim(v."Sku"))))
@@ -330,22 +288,6 @@ FROM (
   UNION ALL
   SELECT 'typed_before_unmatched_colour_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND position(upper(btrim(s."Colour")) IN upper(v."OptionSignature")) > 0)
   UNION ALL
-  SELECT 'typed_after_unmatched_seller_code_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Sku")) = upper(btrim(v."Sku")) OR upper(btrim(s."Sku")) = upper(btrim(v."Barcode"))))
-  UNION ALL
-  SELECT 'typed_after_unmatched_barcode_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Barcode")) = upper(btrim(v."Barcode")) OR upper(btrim(s."Barcode")) = upper(btrim(v."Sku"))))
-  UNION ALL
-  SELECT 'typed_after_unmatched_barcode_missing' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND s."Barcode" IS NULL)
-  UNION ALL
-  SELECT 'typed_after_unmatched_codes_name_another_variant' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Sku")) = upper(btrim(v."Sku")) OR upper(btrim(s."Sku")) = upper(btrim(v."Barcode"))) IS NOT TRUE AND (upper(btrim(s."Barcode")) = upper(btrim(v."Barcode")) OR upper(btrim(s."Barcode")) = upper(btrim(v."Sku"))) IS NOT TRUE AND EXISTS (SELECT 1 FROM catalog.product_variants y WHERE y."TenantId" = v."TenantId" AND y."Id" <> v."Id" AND (upper(btrim(y."Sku")) IN (upper(btrim(s."Sku")), upper(btrim(s."Barcode"))) OR upper(btrim(y."Barcode")) IN (upper(btrim(s."Sku")), upper(btrim(s."Barcode"))))))
-  UNION ALL
-  SELECT 'typed_after_unmatched_codes_name_none' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND (upper(btrim(s."Sku")) = upper(btrim(v."Sku")) OR upper(btrim(s."Sku")) = upper(btrim(v."Barcode"))) IS NOT TRUE AND (upper(btrim(s."Barcode")) = upper(btrim(v."Barcode")) OR upper(btrim(s."Barcode")) = upper(btrim(v."Sku"))) IS NOT TRUE AND NOT EXISTS (SELECT 1 FROM catalog.product_variants y WHERE y."TenantId" = v."TenantId" AND y."Id" <> v."Id" AND (upper(btrim(y."Sku")) IN (upper(btrim(s."Sku")), upper(btrim(s."Barcode"))) OR upper(btrim(y."Barcode")) IN (upper(btrim(s."Sku")), upper(btrim(s."Barcode"))))))
-  UNION ALL
-  SELECT 'typed_after_unmatched_size_known' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND s."Size" IS NOT NULL)
-  UNION ALL
-  SELECT 'typed_after_unmatched_size_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND position(upper(btrim(s."Size")) IN upper(v."OptionSignature")) > 0)
-  UNION ALL
-  SELECT 'typed_after_unmatched_colour_same' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'after' AND s.code = upper(btrim(k."ExternalId")) AND s."Outcome" = 'UNMATCHED' AND position(upper(btrim(s."Colour")) IN upper(v."OptionSignature")) > 0)
-  UNION ALL
   SELECT 'typed_before_other_same_options' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s.code = upper(btrim(k."ExternalId")) AND s."VariantId" <> k."VariantId" AND s."Outcome" NOT IN ('MISSING', 'UNMATCHED') AND EXISTS (SELECT 1 FROM catalog.product_variants y WHERE y."TenantId" = v."TenantId" AND y."Id" = s."VariantId" AND y."OptionSignature" = v."OptionSignature"))
   UNION ALL
   SELECT 'typed_before_other_same_model' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s.code = upper(btrim(k."ExternalId")) AND s."VariantId" <> k."VariantId" AND s."Outcome" NOT IN ('MISSING', 'UNMATCHED') AND EXISTS (SELECT 1 FROM catalog.product_variants y WHERE y."TenantId" = v."TenantId" AND y."Id" = s."VariantId" AND y."ModelCode" = v."ModelCode"))
@@ -360,21 +302,13 @@ FROM (
   UNION ALL
   SELECT 'typed_old_code_now_on_none' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s."VariantId" = k."VariantId" AND s."Outcome" NOT IN ('SECOND_LISTING') AND s.code <> upper(btrim(k."ExternalId")) AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links z WHERE z."TenantId" = k."TenantId" AND z."ConnectionId" = k."ConnectionId" AND upper(btrim(z."ExternalId")) = s.code AND z."VariantId" <> k."VariantId"))
   UNION ALL
-  SELECT 'typed_old_code_still_listed_unmatched' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s."VariantId" = k."VariantId" AND s."Outcome" NOT IN ('SECOND_LISTING') AND s.code <> upper(btrim(k."ExternalId")) AND EXISTS (SELECT 1 FROM seen AS a WHERE a."ConnectionId" = k."ConnectionId" AND a.part = 'after' AND a.code = s.code AND a."Outcome" = 'UNMATCHED'))
-  UNION ALL
   SELECT 'typed_old_code_hbcv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s."VariantId" = k."VariantId" AND s."Outcome" NOT IN ('SECOND_LISTING') AND s.code <> upper(btrim(k."ExternalId")) AND s.code LIKE 'HBCV%')
-  UNION ALL
-  SELECT 'typed_old_code_hbv' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM seen AS s WHERE s."ConnectionId" = k."ConnectionId" AND s.part = 'before' AND s."VariantId" = k."VariantId" AND s."Outcome" NOT IN ('SECOND_LISTING') AND s.code <> upper(btrim(k."ExternalId")) AND s.code LIKE 'HBV%')
   UNION ALL
   SELECT 'after_listing_no_variant' AS kind FROM (SELECT DISTINCT s."ConnectionId", s.code FROM seen AS s WHERE s.part = 'after' AND s."Outcome" = 'UNMATCHED') AS once
   UNION ALL
   SELECT 'after_listing_no_variant_in_stock' AS kind FROM (SELECT DISTINCT s."ConnectionId", s.code FROM seen AS s WHERE s.part = 'after' AND s."Outcome" = 'UNMATCHED' AND s."MarketplaceValue" NOT IN ('0', '0.0000')) AS once
   UNION ALL
   SELECT 'before_listing_no_variant' AS kind FROM (SELECT DISTINCT s."ConnectionId", s.code FROM seen AS s WHERE s.part = 'before' AND s."Outcome" = 'UNMATCHED') AS once
-  UNION ALL
-  SELECT 'typed_note' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM ops.operational_issues i WHERE i."TenantId" = k."TenantId" AND upper(i."DedupeKey") = upper('product-mapping-unmatched:' || CAST(k."ConnectionId" AS text) || ':' || btrim(k."ExternalId")))
-  UNION ALL
-  SELECT 'typed_note_names_variant' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM ops.operational_issues i WHERE i."TenantId" = k."TenantId" AND upper(i."DedupeKey") = upper('product-mapping-unmatched:' || CAST(k."ConnectionId" AS text) || ':' || btrim(k."ExternalId")) AND (position(v."Sku" IN i."Summary") > 0 OR position(v."Barcode" IN i."Summary") > 0))
   UNION ALL
   SELECT 'typed_offer_active' AS kind FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND EXISTS (SELECT 1 FROM inventory.channel_offers f WHERE f."TenantId" = k."TenantId" AND f."ConnectionId" = k."ConnectionId" AND f."VariantId" = k."VariantId" AND f."Status" = 'ACTIVE')
   UNION ALL
@@ -434,8 +368,6 @@ FROM (
   UNION ALL
   SELECT 'order_lines_since' AS kind FROM lines AS l WHERE l."CreatedAt" > l.typed_from
   UNION ALL
-  SELECT 'order_lines_since_no_variant' AS kind FROM lines AS l WHERE l."CreatedAt" > l.typed_from AND l."VariantId" IS NULL
-  UNION ALL
   SELECT 'stock_moves_since' AS kind FROM inventory.stock_ledger_entries e JOIN lines AS l ON l."TenantId" = e."TenantId" AND e."SourceId" = CAST(l."Id" AS text) WHERE e."SourceType" = 'ORDER_LINE' AND e."RecordedAt" > l.typed_from
   UNION ALL
   SELECT 'stock_moves_since_older_order' AS kind FROM inventory.stock_ledger_entries e JOIN lines AS l ON l."TenantId" = e."TenantId" AND e."SourceId" = CAST(l."Id" AS text) WHERE e."SourceType" = 'ORDER_LINE' AND e."RecordedAt" > l.typed_from AND l."CreatedAt" < l.typed_from
@@ -462,12 +394,6 @@ FROM (
   UNION ALL
   SELECT 'pair_variant_changed_that_evening' AS kind FROM pairs q WHERE q.vu > q.at - interval '2 hours'
   UNION ALL
-  SELECT 'typed_code_order_is_list_order' AS kind FROM (SELECT row_number() OVER (PARTITION BY v."ModelCode" ORDER BY v."SortOrder", v."Id") AS a, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(v."Sku")) AS b, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1), (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1)) AS d, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(btrim(k."ExternalId"))) AS n FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED') AS z WHERE z.a = z.n
-  UNION ALL
-  SELECT 'typed_code_order_is_stock_code_order' AS kind FROM (SELECT row_number() OVER (PARTITION BY v."ModelCode" ORDER BY v."SortOrder", v."Id") AS a, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(v."Sku")) AS b, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1), (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1)) AS d, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(btrim(k."ExternalId"))) AS n FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED') AS z WHERE z.b = z.n
-  UNION ALL
-  SELECT 'typed_code_order_is_size_order' AS kind FROM (SELECT row_number() OVER (PARTITION BY v."ModelCode" ORDER BY v."SortOrder", v."Id") AS a, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(v."Sku")) AS b, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1), (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1)) AS d, row_number() OVER (PARTITION BY v."ModelCode" ORDER BY upper(btrim(k."ExternalId"))) AS n FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED') AS z WHERE z.d = z.n
-  UNION ALL
   SELECT 'typed_models' AS kind FROM (SELECT DISTINCT v."ModelCode" FROM links k JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED') AS once
   UNION ALL
   SELECT 'pair_order' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w
@@ -483,12 +409,6 @@ FROM (
   SELECT 'pair_order_title_colour_typed' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vc <> w.xc AND position(w.vc IN w.title) > 0 AND NOT position(w.xc IN w.title) > 0
   UNION ALL
   SELECT 'pair_order_title_colour_silent' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vc <> w.xc AND NOT position(w.vc IN w.title) > 0 AND NOT position(w.xc IN w.title) > 0
-  UNION ALL
-  SELECT 'pair_order_title_size_read' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vs <> w.xs AND (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.xs || ' %') AND NOT (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.vs || ' %')
-  UNION ALL
-  SELECT 'pair_order_title_size_typed' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vs <> w.xs AND (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.vs || ' %') AND NOT (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.xs || ' %')
-  UNION ALL
-  SELECT 'pair_order_title_size_silent' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vs <> w.xs AND NOT (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.vs || ' %') AND NOT (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.xs || ' %')
   UNION ALL
   SELECT 'pair_order_record_colour_read' AS kind FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.vc <> w.xc AND position(w.xc IN w.raw) > 0 AND NOT position(w.vc IN w.raw) > 0
   UNION ALL
@@ -506,8 +426,6 @@ FROM (
   UNION ALL
   SELECT 'untouched_order_title_colour_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL) AS w WHERE position(w.c IN w.title) > 0
   UNION ALL
-  SELECT 'untouched_order_title_size_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL) AS w WHERE (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.s || ' %')
-  UNION ALL
   SELECT 'untouched_order_raw_colour_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL) AS w WHERE position(w.c IN w.raw) > 0
   UNION ALL
   SELECT 'untouched_order_raw_size_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" IS NULL) AS w WHERE (' ' || translate(w.raw, '",:-/()', '        ') || ' ') LIKE ('% ' || w.s || ' %')
@@ -515,8 +433,6 @@ FROM (
   SELECT 'added_order' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND NOT EXISTS (SELECT 1 FROM pairs q WHERE q."Id" = k."Id")) AS w WHERE true
   UNION ALL
   SELECT 'added_order_title_colour_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND NOT EXISTS (SELECT 1 FROM pairs q WHERE q."Id" = k."Id")) AS w WHERE position(w.c IN w.title) > 0
-  UNION ALL
-  SELECT 'added_order_title_size_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND NOT EXISTS (SELECT 1 FROM pairs q WHERE q."Id" = k."Id")) AS w WHERE (' ' || translate(w.title, '",:-/()', '        ') || ' ') LIKE ('% ' || w.s || ' %')
   UNION ALL
   SELECT 'added_order_raw_colour_own' AS kind FROM (SELECT upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) LIKE '%RENK%' OR upper(split_part(p, ': ', 1)) LIKE '%COLO%' LIMIT 1) AS c, (SELECT upper(btrim(split_part(p, ': ', 2))) FROM unnest(string_to_array(v."OptionSignature", ' | ')) AS p WHERE upper(split_part(p, ': ', 1)) NOT LIKE '%RENK%' AND upper(split_part(p, ': ', 1)) NOT LIKE '%COLO%' LIMIT 1) AS s FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code JOIN catalog.product_variants v ON v."TenantId" = k."TenantId" AND v."Id" = k."VariantId" WHERE k."HealthStatus" = 'UNVERIFIED' AND NOT EXISTS (SELECT 1 FROM pairs q WHERE q."Id" = k."Id")) AS w WHERE position(w.c IN w.raw) > 0
   UNION ALL
@@ -529,4 +445,28 @@ FROM (
   SELECT 'stock_moves_since_not_zero' AS kind FROM inventory.stock_ledger_entries e JOIN lines AS l ON l."TenantId" = e."TenantId" AND e."SourceId" = CAST(l."Id" AS text) WHERE e."SourceType" = 'ORDER_LINE' AND e."RecordedAt" > l.typed_from AND e."QuantityDelta" <> 0
   UNION ALL
   SELECT 'order_typed_open' AS kind FROM lines l JOIN links k ON k."ConnectionId" = l."ConnectionId" AND upper(btrim(k."ExternalId")) = l.code WHERE k."HealthStatus" = 'UNVERIFIED' AND l.state NOT IN ('DELIVERED', 'CANCELLED', 'RETURNED', 'SHIPPED', 'RETURN_IN_TRANSIT', 'UNDELIVERED')
+  UNION ALL
+  SELECT 'pair_order_moved_stock' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.moves > 0
+  UNION ALL
+  SELECT 'pair_order_took_stock' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.moves > 0 AND w.taken > 0
+  UNION ALL
+  SELECT 'pair_order_units_taken' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w CROSS JOIN LATERAL generate_series(1, CAST(w.taken AS integer)) AS one(n) WHERE w.moves > 0
+  UNION ALL
+  SELECT 'pair_order_not_finished' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.state NOT IN ('DELIVERED', 'CANCELLED', 'RETURNED', 'UNDELIVERED')
+  UNION ALL
+  SELECT 'pair_order_cancelled' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w.state = 'CANCELLED'
+  UNION ALL
+  SELECT 'pair_order_last_3_days' AS kind FROM (SELECT l."Id", l."TenantId", l.state, l."OrderedAt", l."CreatedAt", l."ConnectionId", (SELECT -sum(e."QuantityDelta") FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text)) AS taken, (SELECT count(*) FROM inventory.stock_ledger_entries e WHERE e."TenantId" = l."TenantId" AND e."SourceType" = 'ORDER_LINE' AND e."SourceId" = CAST(l."Id" AS text) AND e."MovementType" <> 'ORDER_STOCK_BASELINE') AS moves FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE w."OrderedAt" > now() - interval '3 days'
+  UNION ALL
+  SELECT 'pair_codes_ordered' AS kind FROM (SELECT DISTINCT w.code FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w) AS once
+  UNION ALL
+  SELECT 'pair_codes_confirmed_by_order' AS kind FROM (SELECT DISTINCT w.code FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE (w.vs <> w.xs AND (' ' || translate(w.raw, '",:-/()', '        ') || ' ') LIKE ('% ' || w.vs || ' %')) OR (w.vc <> w.xc AND (position(w.vc IN w.raw) > 0 OR position(w.vc IN w.title) > 0))) AS once
+  UNION ALL
+  SELECT 'pair_models_ordered' AS kind FROM (SELECT DISTINCT w.model FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w) AS once
+  UNION ALL
+  SELECT 'pair_codes_in_ordered_models' AS kind FROM pairs g WHERE g.model IN (SELECT w.model FROM (SELECT q.*, l."Barcode", upper(l."TitleSnapshot") AS title, upper(l.raw) AS raw, l."VariantId" FROM lines l JOIN pairs q ON q."ConnectionId" = l."ConnectionId" AND q.code = l.code) AS w WHERE (w.vs <> w.xs AND (' ' || translate(w.raw, '",:-/()', '        ') || ' ') LIKE ('% ' || w.vs || ' %')) OR (w.vc <> w.xc AND (position(w.vc IN w.raw) > 0 OR position(w.vc IN w.title) > 0)))
+  UNION ALL
+  SELECT 'variants_no_hepsiburada_link' AS kind FROM catalog.product_variants v WHERE v."Status" <> 'Archived' AND v."TenantId" IN (SELECT k."TenantId" FROM links k) AND NOT EXISTS (SELECT 1 FROM links k WHERE k."TenantId" = v."TenantId" AND k."VariantId" = v."Id")
+  UNION ALL
+  SELECT 'variants_link_lost' AS kind FROM (SELECT DISTINCT s."ConnectionId", s."VariantId" FROM seen s WHERE s.part = 'before' AND s."Outcome" NOT IN ('MISSING', 'UNMATCHED') AND s."VariantId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM links k WHERE k."ConnectionId" = s."ConnectionId" AND k."VariantId" = s."VariantId")) AS once
 ) AS counted;
