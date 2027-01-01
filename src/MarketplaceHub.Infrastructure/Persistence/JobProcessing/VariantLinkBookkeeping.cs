@@ -158,6 +158,38 @@ internal sealed class VariantLinkBookkeeping(
         link.SaleStateReadAt = state is null ? null : fetchedAt;
     }
 
+    // A Hepsiburada code typed by hand carries the hbSku alone, and a price/stock send needs the seller's stock code beside it: it left such
+    // a variant out without a word, although the nightly verification had confirmed the code (live 1 Jan 2027: 454 links of one store). Any
+    // read that lists the hbSku fills what the link lacks, the stock code and who keeps the stock, as an import does (RecordVariantLinkCodes).
+    // Only an empty field is filled, so no address changes and no offer is unsent; a page that names one hbSku with two stock codes fills
+    // nothing, nor is a link the owner removed touched.
+    internal static async Task FillTypedLinkCodesAsync(AppDbContext db, Guid tenantId, Guid connectionId, string? platformCode, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken)
+    {
+        if (!OwnCreatedListingLinks.Supports(platformCode)) return;
+        var listed = page.SelectMany(product => product.Variants)
+            // An answer without the stock code stands in with the hbSku (HepsiburadaJsonMapper): that is no code to send by.
+            .Where(variant => HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(variant.ExternalVariantId) && variant.Sku?.Trim() is { Length: > 0 } sku
+                && !string.Equals(sku, variant.ExternalVariantId.Trim(), StringComparison.OrdinalIgnoreCase))
+            .GroupBy(variant => Short(variant.ExternalVariantId.Trim(), 256), StringComparer.Ordinal)
+            .Where(group => group.Select(variant => variant.Sku!.Trim()).Distinct(StringComparer.Ordinal).Count() == 1)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        if (listed.Count == 0) return;
+        var ids = listed.Keys.ToArray();
+        var links = await db.MarketplaceVariantLinks
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalSku == null && ids.Contains(x.ExternalId) && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
+            .ToListAsync(cancellationToken);
+        if (links.Count == 0) return;
+        foreach (var link in links)
+        {
+            var variant = listed[link.ExternalId];
+            link.ExternalSku = Short(variant.Sku!.Trim(), 160);
+            link.FulfilledByMarketplace ??= variant.FulfilledByMarketplace;
+            link.BumpVersion();
+        }
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private static async Task RecordVariantSaleStates(IQueryable<MarketplaceVariantLink> seen, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
     {
         // A product on the pending-approval list says nothing about the sale of an approved listing of the same code
