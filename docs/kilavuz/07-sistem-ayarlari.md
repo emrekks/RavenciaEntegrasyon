@@ -337,6 +337,8 @@ _Son doğrulama: 9 Aralık 2026._
      Takibine Git**; (2) Google Drive yedeği durduğunda (Google yetkisi geçersiz ya da gönderim art arda başarısız) —
      **Ayarlara Git** (Admin Paneli › Sunucu › Yedek); kurulumun yöneticisinde bu, kendi zilinde değil Admin Paneli'nin zilindedir (7.5). Aynı çalışma
      alanında Admin Paneli olmayan kişi bildirimi bağlantısız görür; bildirim kurulumun yöneticisine haber vermesini söyler. Art arda başarısız okuma artık dikkat bildirimi değil, operasyonel sorundur (aşağıda). Neden ortadan kalkınca kendiliğinden kaybolur; temizlenen bildirim, sorun yeniden başlamadıkça çıkmaz.
+   - **Eşleşmeyen ürün bildirimi** ("N11: 12 Ürün Eşleşmedi"): çekim ya da Ürün Eşleme bitince mağaza başına tek satır, Bilgiler sekmesinde; aynı sorunları
+     tek tek çalmaz (3. bölüm, Ürün Eşleme; `UnmatchedListingNoticePolicy.cs` › `UnmatchedListingNoticePolicy`).
 2. **Operasyonel sorunlar** (sunucuda kayıtlı sorunlar; Açık / Kabul Edildi / Çözüldü): zilin kendi geçmişinden ayrıdır; zil her sorunu açıldığında bir kez haber verir
    (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
@@ -350,7 +352,7 @@ _Son doğrulama: 9 Aralık 2026._
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
-   pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
+   pazaryeri ürününün ya da varyantının bağlantısı kuruldu ya da ilanın bir modele bağlı olduğu kesinleşti (renk kartları aynı modelin); rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
    kartında Web Color seçildi, eksik renk panele eklendi
    ya da varyant, Web Color alanı olan ve varyantın bağlı olduğu her pazaryerinde yayında: `WebColorIssues.cs` › `ResolveSettledAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
    artık bulunan ve varyanta (ya da ürün kartının ortak özelliklerine) atanmış değer, düzeltilen ya da değiştirilen kategori eşleştirmesi, kodu

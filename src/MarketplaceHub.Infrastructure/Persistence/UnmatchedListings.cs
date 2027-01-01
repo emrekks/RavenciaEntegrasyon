@@ -18,12 +18,16 @@ internal static class UnmatchedListings
     public static IQueryable<OperationalIssue> Records(AppDbContext db, Guid tenantId) =>
         db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Kind == null && x.Code == OrphanedOperationalIssues.MappingUnmatchedCode);
 
+    // The records of the listings that have a link by now.
+    public static Task CloseTiedAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        OrphanedOperationalIssues.ResolveAsync(db, tenantId, now, CloseBatch, CloseBatches, OrphanedOperationalIssues.ImportActor, cancellationToken,
+            onlyCode: OrphanedOperationalIssues.MappingUnmatchedCode);
+
     // The end of a store's product pull. What got its link in this run (or by hand since) closes first, so the number told is the
     // list's own. None left: the row an earlier run wrote is read.
     public static async Task TellAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await OrphanedOperationalIssues.ResolveAsync(db, tenantId, now, CloseBatch, CloseBatches, OrphanedOperationalIssues.ImportActor, cancellationToken,
-            onlyCode: OrphanedOperationalIssues.MappingUnmatchedCode);
+        await CloseTiedAsync(db, tenantId, now, cancellationToken);
         var count = await OtherIssueConnections.Of(Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved), [connection.Id]).CountAsync(cancellationToken);
         var key = UnmatchedListingNoticePolicy.Key(connection.Id);
         if (count == 0)

@@ -179,7 +179,10 @@ export function ProblemsList({ connectionId, start, onOpenJob, links }: { connec
         <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={undoUnlink}>Geri Al</button>
       </p>
     }
-    {kind === UNMATCHED_KIND && <p className="rr-lead">Bunlar sorun sayılmaz. Eşlemek istediğin ürünün kartını aç, Pazaryeri Kodları’na pazaryerindeki kodunu yaz.</p>}
+    {kind === UNMATCHED_KIND && <p className="rr-lead md-lead">
+      Bunlar sorun sayılmaz. Eşlemek için: Hepsiburada ve Shopify’da ürün kartındaki Pazaryeri Kodları’na kodunu yaz;
+      ötekilerde stok kodunu ya da barkodu pazaryerindekiyle aynı yapıp Ürünler’de Eşleştirmeyi Dene’ye bas.
+    </p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
       <div className="md-wrap">
         <table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>

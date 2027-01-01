@@ -115,6 +115,29 @@ public sealed class HepsiburadaTypedLinksPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.NotNull((await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).ReadAt);
     }
 
+    // The code written on the product card takes the listing off the list at once; the others stay.
+    [PostgreSqlFact]
+    public async Task ACodeWrittenOnTheCard_TakesItsListingOffTheList()
+    {
+        var seed = await SeedAsync("listing");
+        await TypeAsync(seed, [null, null, null, null]);
+        await using (var setup = fixture.CreateContext()) await setup.MarketplaceProductLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        await PullAsync(seed, Mapping, stockCode: "OTHER");
+
+        await using (var db = fixture.CreateContext())
+        {
+            var productId = await db.ProductVariants.AsNoTracking().Where(x => x.Id == seed.Variants[1]).Select(x => x.ProductId).SingleAsync();
+            var saved = await new ProductMarketplaceCodesService(db, fixture.TimeProvider)
+                .UpdateProductMarketplaceCodesAsync(seed.TenantId, productId, new([new(seed.Variants[1], seed.ConnectionId, "HB0")]), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+
+        await using var check = fixture.CreateContext();
+        var records = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.DedupeKey, x => x.Status);
+        Assert.Equal(4, records.Count);
+        Assert.All(records, record => Assert.Equal(record.Key.EndsWith(":HB0", StringComparison.Ordinal) ? IssueStatus.Resolved : IssueStatus.Open, record.Value));
+    }
+
     // A listing a person tied by hand is matched, whatever its stock code says: Ürün Eşleme says nothing of it.
     [PostgreSqlTheory]
     [InlineData("SB")]

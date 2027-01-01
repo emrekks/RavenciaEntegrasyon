@@ -466,6 +466,14 @@ describe('the result of a send in the bell', () => {
     expect(readNotificationHistory()[0]).toMatchObject({ kind: 'warning', title: 'Hepsiburada: 4 Fiyat Reddedildi', href: '/jobs?sekme=loglar' })
   })
 
+  // "unmatched-listings:" (UnmatchedListings): one line per store, information and never an error.
+  it('takes the count of listings Ürün Eşleme found no product for, as information', () => {
+    const href = '/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri=N11', title = 'N11: 12 Ürün Eşleşmedi'
+    const message = '12 ürün panelde eşleşmedi (her beden ayrı sayılır). Bu bir sorun değil, bilgidir: hangileri olduğuna listeden bakıp istediğini eşleyebilirsin.'
+    expect(syncNewOrderNotices([{ ...told, clientKey: 'unmatched-listings:c1', severity: 'INFO', title, message, href, actionLabel: 'Listeyi Aç', platformCode: 'N11', payload: JSON.stringify({ operation: 'Ürün Eşleme', connectionId: 'c1' }) }])).toBe(true)
+    expect(readNotificationHistory()[0]).toMatchObject({ kind: 'info', title, message, href, actionLabel: 'Listeyi Aç', operation: 'Ürün Eşleme' })
+  })
+
   // What the installation's administrator is told of the other firms ("platform:") is the Admin Paneli's own (app/AdminNotices.tsx).
   it('leaves the notices about the other firms to the Admin Paneli', () => {
     const row = { ...told, clientKey: 'platform:orders:t1:20261229', severity: 'ERROR' as const, title: 'Siparişler Okunmuyor', href: '/admin?firma=t1', platformCode: null, storeName: null, payload: null }
