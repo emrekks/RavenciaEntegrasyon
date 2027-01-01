@@ -102,7 +102,7 @@ describe('first-visit budget', () => {
 })
 
 describe('chunk budgets kept beside it', () => {
-  const baseline = { totalJs: 3413074, chunks: { 'job-outcome.js': [7389], 'ReportsPage.js': [200187] } }
+  const baseline = { totalJs: 3511409, chunks: { 'job-outcome.js': [7389], 'ReportsPage.js': [200187] } }
 
   it('still fails a lazy chunk over its headroom (job-outcome 11.3 KiB > 11.2 KiB, 50487278711)', () => {
     const verdict = judgeChunks(measureChunks([{ name: 'job-outcome-AbCdEfGh.js', bytes: 11530 }, { name: 'index-AbCdEfGh.js', bytes: 1000 }]), baseline)
@@ -129,14 +129,14 @@ describe('chunk budgets kept beside it', () => {
     expect(recordBaseline({ totalJs: 90000, chunks: {} }, recorded).totalJs).toBe(90000)
   })
 
-  it('still fails all JavaScript over the ceiling by 0.3 KiB (3665.3 KiB > 3665.0 KiB), lazy chunks included', () => {
+  it('still fails all JavaScript over the ceiling by 0.3 KiB (3670.3 KiB > 3670.0 KiB), lazy chunks included', () => {
     const lazy = 320 * kibBytes
     const verdict = judgeChunks(measureChunks([
       { name: 'ReportsPage-AbCdEfGh.js', bytes: 200187 },
       { name: 'rest-AbCdEfGh.js', bytes: totalJsCeilingBytes - 200187 + 308 - 10 * lazy },
       ...Array.from({ length: 10 }, (_, index) => ({ name: `page${index}-AbCdEfGh.js`, bytes: lazy }))
     ]), baseline)
-    expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3665.3 KiB > 3665.0 KiB.'])
+    expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3670.3 KiB > 3670.0 KiB.'])
   })
 
   it('holds the main stylesheet close to its size today (451.6 KiB of 460 KiB)', () => {
