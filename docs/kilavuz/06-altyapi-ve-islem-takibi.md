@@ -315,9 +315,6 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
   İnceleme Bekliyor durumundaki bir fiyat-stok işi, aynı bağlantıda aynı ürün, barkod ve alan için sonradan başarılı gönderimler onu tamamen
   karşılıyorsa İptal Edildi olur (`SUPERSEDED_BY_LATER_SEND`, düz bir notla). İnceleme işinde işin kendi kabul edilen satırları sayılır, kalan
   her satır sonradan kabul edilmiş olmalıdır; kısmen karşılanan iş açık kalır. Fatura işleri bu kuralın dışındadır.
-- **Yerini yeni iş alan işin kapanması** (`ReplacedJobClosing.cs`): çağrı yapmadan, yerini aynı değişikliği taşıyan yeni bir iş aldığı için
-  duran ürün ve fiyat-stok işi (`JobLeaseService.cs` › `SupersededStopCodes`) İptal Edildi olur; Engellendi kalmış eskileri de zamanlayıcının
-  her turunda aynı duruma geçer. Kodu, açıklaması ve bitiş zamanı değişmez, hiçbir şey gönderilmez.
 - **Sonradan başarılı yayınla kapanma** (`PublicationJobSupersession.cs`): Engellendi ya da İnceleme Bekliyor durumundaki bir ürün yayını ya da
   onay kontrolü, aynı kartın aynı mağazadaki sonraki yayını ya da onay kontrolü başarılı olunca İptal Edildi olur
   (`SUPERSEDED_BY_LATER_SUCCESS`). Ürünü pazaryerinde bulamadan ya da yeni bir şey öğrenmeden biten kontrol başarı sayılmaz, eski hatayı kapatmaz.

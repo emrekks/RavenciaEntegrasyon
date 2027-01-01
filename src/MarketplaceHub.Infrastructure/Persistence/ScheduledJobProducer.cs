@@ -40,14 +40,12 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         // Old failures a later success answers leave the job queue and the review counts, each pass on its own (one failing
         // never stops the others): publishes and approvals a later one of the same profile replaced; product writes a later
         // write of the same type and product replaced; price/stock sends whose every line and field later successful sends of
-        // the connection confirmed (ARC-020: nothing is sent, no value changes); jobs that stopped because a newer one carries
-        // their change. Invoice jobs are never touched.
+        // the connection confirmed (ARC-020: nothing is sent, no value changes). Invoice jobs are never touched.
         foreach (var close in new Func<Task<int>>[]
                  {
                      () => PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
                      () => ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
                      () => PriceInventoryJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
-                     () => ReplacedJobClosing.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
                      // Not a closing: a card left waiting for approval with nothing to settle it gets its check (a read only).
                      () => ApprovalCheckQueue.QueueMissingAsync(db, timeProvider.GetUtcNow(), cancellationToken)
                  })

@@ -49,7 +49,8 @@ public sealed class AdapterReadEdgePostgreSqlTests(PostgreSqlTenantIsolationFixt
     public async Task AnOldOrdersClaimIsNamedWhileItWaitsAndItsRecordClosesOnceSettled()
     {
         var (tenantId, connectionId) = await SeedAsync("HEPSIBURADA");
-        RemoteReturnClaim Claim(string id) => new(id, $"order-{id}", "x", null, null, null, Now.AddDays(-1), [], "{}", OrderCreatedAt: Now.AddDays(-45));
+        string? resolvedWith = null;
+        RemoteReturnClaim Claim(string id) => new(id, $"order-{id}", "x", null, null, null, Now.AddDays(-1), [], "{}", OrderCreatedAt: Now.AddDays(-45), ResolvedWith: resolvedWith);
         try
         {
             async Task ReadAsync(string status, params string[] ids)
@@ -69,6 +70,11 @@ public sealed class AdapterReadEdgePostgreSqlTests(PostgreSqlTenantIsolationFixt
             Assert.Equal([("claim-1", IssueStatus.Open), ("claim-2", IssueStatus.Open)], await IssuesAsync());
 
             await ReadAsync("Refunded", "claim-1", "claim-3");
+            Assert.Equal([("claim-1", IssueStatus.Resolved), ("claim-2", IssueStatus.Open)], await IssuesAsync());
+
+            // Closed as an exchange: the new product is still to be sent.
+            resolvedWith = ReturnCustomerRequestPolicy.Change;
+            await ReadAsync("Accepted", "claim-2");
             Assert.Equal([("claim-1", IssueStatus.Resolved), ("claim-2", IssueStatus.Open)], await IssuesAsync());
         }
         finally { await DeleteAsync(tenantId); }

@@ -222,7 +222,7 @@ internal sealed partial class ReturnReadService
                     // nothing left to answer, so its record closes (1 Jan 2027: a store connected with settled claims of old orders
                     // kept a record for each of them for a month).
                     TrackSkipped();
-                    if (HepsiburadaReturnHistoryPolicy.IsSettled(status))
+                    if (HepsiburadaReturnHistoryPolicy.IsSettled(status, claim.ResolvedWith))
                     {
                         await ResolveIssue(tenantId, $"hepsiburada-return-outside-history:{connectionId}:{Short(claim.ExternalClaimId, 120)}", cancellationToken);
                         continue;

@@ -32,7 +32,7 @@ internal static class RawSqlTenantInventory
         new(P + "OfferWriteModel.cs", "id", 6,
             "Jobs, send lines and offers named by the ids of one send, read before with its tenant; the two inserts carry the tenant in their column list, built from the model."),
         new(P + "OperationalIssueRetentionService.cs", "all", 1, "Closes the settled return warnings of every tenant; a warning is compared with its own tenant's return."),
-        new(P + "OrphanedOperationalIssues.cs", "tenant", 22, "The rules' conditions on the warning i: each looks for rows of i's own tenant."),
+        new(P + "OrphanedOperationalIssues.cs", "tenant", 24, "The rules' conditions on the warning i: each looks for rows of i's own tenant."),
         new(P + "OrphanedOperationalIssues.cs", "all", 3, "The pass itself, over every tenant's warnings with each compared with its own tenant's rows, and the two read-only reports a person runs by hand."),
         new(P + "PanelFactoryResetService.cs", "tenant", 3, "The table's name is filled in; the filter beside it begins with the tenant, and the file check compares with the file's own tenant."),
         new(P + "PlatformBlocks.cs", "all", 4, "A marketplace that blocks the server's address blocks every workspace: a refusal puts a wait on the others' stores (ids and times, no row of theirs is read out), unless the marketplace answers any workspace's jobs meanwhile (a yes or no), and the installation's own workspace is told which marketplace does it."),

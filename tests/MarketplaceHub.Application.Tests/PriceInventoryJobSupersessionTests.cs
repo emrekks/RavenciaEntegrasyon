@@ -265,41 +265,6 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
         Assert.Single(await verify.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == w.Tenant.Id && x.ResourceType == "jobs").ToListAsync());
     }
 
-    // 1 Jan 2027: a job that stopped because a newer one carries its change ends cancelled, also one blocked before that rule existed. It
-    // keeps its code, its words and its end time; a refused one, and a replaced code on a job that is not blocked, stay.
-    [PostgreSqlFact]
-    public async Task A_blocked_job_a_newer_one_replaced_is_closed_with_its_own_words_and_a_refused_one_stays()
-    {
-        var w = NewWorld("pi-replaced");
-        var stranger = NewWorld("pi-replaced-other");
-        var now = fixture.Now;
-        var replaced = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "PRICE_INVENTORY_SUPERSEDED", now.AddDays(-17), [(w.OfferA, "A")]);
-        replaced.LastErrorSummary = "Değerler gönderilmeden değişti.";
-        var silent = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "PRODUCT_UPDATE_SUPERSEDED", now.AddDays(-17), [(w.OfferB, "B")]);
-        silent.LastErrorSummary = null;
-        var refused = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", now.AddDays(-17), [(w.OfferA, "A")]);
-        var review = Job(w.Tenant.Id, w.Connection.Id, JobStatus.ManualReview, "PRICE_INVENTORY_SUPERSEDED", now.AddDays(-17), [(w.OfferA, "A")]);
-        var theirs = Job(stranger.Tenant.Id, stranger.Connection.Id, JobStatus.Blocked, "PRICE_INVENTORY_SUPERSEDED", now.AddDays(-17), [(stranger.OfferA, "A")]);
-        await SeedAsync(w, replaced, silent, refused, review);
-        await SeedAsync(stranger, theirs);
-
-        async Task<int> SweepAsync()
-        {
-            await using var db = fixture.CreateContext();
-            return await ReplacedJobClosing.CloseAsync(db, now, CancellationToken.None, w.Tenant.Id);
-        }
-        Assert.Equal(2, await SweepAsync());
-
-        var closed = await ReadAsync(replaced.Id);
-        Assert.Equal((JobStatus.Cancelled, "PRICE_INVENTORY_SUPERSEDED", "Değerler gönderilmeden değişti."), (closed.Status, closed.LastErrorCode, closed.LastErrorSummary));
-        Assert.Equal(replaced.CompletedAt!.Value.UtcTicks / 10, closed.CompletedAt!.Value.UtcTicks / 10);
-        Assert.Equal((JobStatus.Cancelled, "PRODUCT_UPDATE_SUPERSEDED"), ((await ReadAsync(silent.Id)).Status, (await ReadAsync(silent.Id)).LastErrorCode));
-        Assert.Equal(JobStatus.Blocked, (await ReadAsync(refused.Id)).Status);
-        Assert.Equal(JobStatus.ManualReview, (await ReadAsync(review.Id)).Status);
-        Assert.Equal(JobStatus.Blocked, (await ReadAsync(theirs.Id)).Status);
-        Assert.Equal(0, await SweepAsync());
-    }
-
     [PostgreSqlFact]
     public async Task Another_scope_another_connection_a_failed_later_job_or_an_unchanged_answer_closes_nothing()
     {

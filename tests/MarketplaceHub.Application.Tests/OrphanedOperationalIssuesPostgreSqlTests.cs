@@ -421,8 +421,15 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
             var shared = AddCard(setup, seed, "SHARED");
             Link(seed.Ptt, shared.M, "PTT-9:1", "S1", MarketplaceVariantLinkHealth.NotFound, "PTT-9");
             Link(seed.Ptt, shared.L, "PTT-9:2", "S2", null, "PTT-9");
+            // A healthy variant whose listing row still holds the barcode of a cut link: its sends may go under that code.
+            var mixed = AddCard(setup, seed, "MIX");
+            Link(seed.Trendyol, mixed.M, "5", "MIX-OLD", MarketplaceVariantLinkHealth.NotFound);
+            Link(seed.Trendyol, mixed.L, "6", "MIX-NEW", null);
+            var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Trendyol.Id, ProductId = mixed.Card.Id, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 };
+            setup.ChannelListingProfiles.Add(profile);
+            setup.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ProfileId = profile.Id, VariantId = mixed.L.Id, ExternalBarcode = "MIX-OLD", DesiredStatus = "LIVE", ActualStatus = "LIVE" });
             closes = [Key("GONE_1"), Key(gone.L.Barcode!, "REMOTE: bulunamadı")];
-            stays = [Key("LIVE1"), Key("LIVE2"), Key("GONEX1"), Key("UNKNOWN"), $"price-inventory:{seed.N11.Id}:GONE_1:{Refused}", $"price-inventory:{seed.Ptt.Id}:PTT-9:{Refused}"];
+            stays = [Key("MIX-OLD"), Key("LIVE1"), Key("LIVE2"), Key("GONEX1"), Key("UNKNOWN"), $"price-inventory:{seed.N11.Id}:GONE_1:{Refused}", $"price-inventory:{seed.Ptt.Id}:PTT-9:{Refused}"];
             setup.OperationalIssues.AddRange(closes.Concat(stays).Select(key => Issue(seed, key, Refused)));
             setup.OperationalIssues.Add(Issue(seed, Key("GONE_1", "PRICE_INVENTORY_NOT_SENT"), "PRICE_INVENTORY_NOT_SENT"));
             await setup.SaveChangesAsync();

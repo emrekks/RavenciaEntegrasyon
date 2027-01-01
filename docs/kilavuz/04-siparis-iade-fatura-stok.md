@@ -291,7 +291,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   30 dk'ya uzar; 10 dakikadan sık okuma yoktur. Açık İade Takibi yalnız açık talep varken iş açar
   (`ScheduledJobProducer.cs` › `OpenReturnClaimsExistAsync`). Hepsiburada'da siparişi 30 günden eski olan (ya da tarihi bilinmeyen) ve panelde bulunmayan talep
   panele alınmaz; cevap bekleyebilecek durumdaysa bir sorun kaydıyla adı verilir, Hepsiburada onu sonuçlanmış (kabul, ret, para iadesi, iptal)
-  listeleyince kayıt kapanır (`HepsiburadaReturnHistoryPolicy` › `ImportsClaim`, `IsSettled`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
+  listeleyince kayıt kapanır; değişimle kapanan talebin kaydı, yeni ürün gönderileceği için açık kalır (`HepsiburadaReturnHistoryPolicy` › `ImportsClaim`, `IsSettled`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
 
 **Karar: onay ve ret**
 

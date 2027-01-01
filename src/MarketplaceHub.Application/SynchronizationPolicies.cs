@@ -1,3 +1,5 @@
+using MarketplaceHub.Domain;
+
 namespace MarketplaceHub.Application;
 
 public static class TrendyolOrderHistoryPolicy
@@ -182,8 +184,10 @@ public static class HepsiburadaReturnHistoryPolicy
     public static bool ImportsClaim(DateTimeOffset? orderCreatedAt, DateTimeOffset anchor, bool orderStored) =>
         orderStored || IsOrderWithinReturnHistory(orderCreatedAt, anchor);
 
-    // The statuses that end a claim: nothing is left for the store to answer. Every other one (also one not known here) may wait for it.
-    public static bool IsSettled(string claimStatus) => claimStatus is "Accepted" or "Rejected" or "Refunded" or "Cancelled";
+    // Nothing is left for the store to do on the claim. Every other status (also one not known here) may wait for its answer, and a claim
+    // closed as an exchange still waits for the new product to be sent.
+    public static bool IsSettled(string claimStatus, string? resolvedWith) =>
+        claimStatus is "Rejected" or "Refunded" or "Cancelled" || claimStatus is "Accepted" && resolvedWith != ReturnCustomerRequestPolicy.Change;
 
     // Hepsiburada's status-change filter misses claims in a pass of minutes (23 Oct 2026: claim 318000001, opened on
     // 19 Oct and waiting for an answer, was never listed by an incremental pass while full passes find claims), so an
