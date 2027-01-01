@@ -17,6 +17,7 @@ import type { VariantMediaAutoSaveResult } from './use-variant-media-autosave'
 import type { EditorViewResult } from './use-editor-view'
 import type { AttributeActionsResult } from './use-attribute-actions'
 import type { VariantActionsResult } from './use-variant-actions'
+import { messageOf } from '../../../shared/message-of'
 
 export function useVariantCodeActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult) {
   const {
@@ -107,7 +108,7 @@ export function useVariantCodeActions(c: EditorProps & EditorStateResult & Edito
         skipped = plan.skipped
         operationToasts.dismiss('variant-code-scan')
       } catch (reason) {
-        const message = reason instanceof Error ? reason.message : 'Kodlar kontrol edilemedi.'
+        const message = messageOf(reason, 'Kodlar kontrol edilemedi.')
         setNotice(message); showFeedback('Kodlar Kontrol Edilemedi', `${message} Kod üretilmedi.`, 'error', { key: 'variant-code-scan' })
         return
       }

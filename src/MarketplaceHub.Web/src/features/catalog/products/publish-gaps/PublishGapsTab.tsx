@@ -27,6 +27,7 @@ import { fieldFocus } from './field-focus'
 import type { ConnectionGap, FieldMappingGap, GapModel, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
+import { messageOf } from '../../../../shared/message-of'
 
 const FieldFillWindow = lazyPage(() => import('./FieldFillWindow'))
 const VariantImageWindow = lazyPage(() => import('./VariantImageWindow'))
@@ -98,7 +99,7 @@ export default function PublishGapsTab({ active, readiness, connections, product
       const product = await client.fetchQuery({ queryKey: queryKeys.product(id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsById'>>(`/products/${id}`, { signal }), staleTime: 0, retry: false })
       setImageRead(null)
       setAssigning({ gap, product })
-    } catch (reason) { setImageRead({ key: gap.key, error: `Ürün okunamadı: ${reason instanceof Error ? reason.message : 'bağlantı hatası'}` }) }
+    } catch (reason) { setImageRead({ key: gap.key, error: `Ürün okunamadı: ${messageOf(reason, 'bağlantı hatası')}` }) }
   }
 
   if (!active) return null

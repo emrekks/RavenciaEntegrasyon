@@ -20,6 +20,7 @@ import { TenantStores } from './TenantStores'
 import { whenText } from './tenant-problem-text'
 import { asOwn, isProblem, problemKey, retryingText, solversText } from './tenant-problems'
 import { eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
+import { messageOf } from '../../shared/message-of'
 
 type Step = { kind: 'enter' } | { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner } | ProblemStep
 
@@ -141,7 +142,7 @@ export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPass
     } catch (failure) {
       // The server may have used the code up, and a code works once: the next try needs a fresh one.
       setFactor('')
-      setError(failure instanceof Error ? failure.message : 'İşlem tamamlanamadı.')
+      setError(messageOf(failure, 'İşlem tamamlanamadı.'))
       // Changed by somebody else meanwhile: the window shows it as it is now, and the next try is written over that.
       if (failure instanceof ApiRequestError && [409, 412].includes(failure.status)) await Promise.all([client.invalidateQueries({ queryKey: queryKeys.platformTenants() }), client.invalidateQueries({ queryKey: queryKeys.platformTenant(row.id) })])
     } finally { setBusy(false) }

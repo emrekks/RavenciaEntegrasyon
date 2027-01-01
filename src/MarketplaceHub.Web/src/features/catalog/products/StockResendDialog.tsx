@@ -23,6 +23,7 @@ import {
   type PairChange, type StockResendJobResult, type StockResendMode, type StockResendPreview, type StockResendQueued, type StockResendRow
 } from './stock-resend'
 import './stock-resend.css'
+import { messageOf } from '../../../shared/message-of'
 
 // settledJobIds: the jobs it tells (every one, once all settled), so the server does not tell them a second time.
 export type StockResendNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settledJobIds: string[] }
@@ -115,7 +116,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
       setSkipped(queued.skipped)
       setFollowed(queued.jobs.map(job => ({ jobId: job.jobId, name: job.displayName, platformCode: job.platformCode, lineCount: job.lineCount, result: null })))
     } catch (reason) {
-      setSendError(reason instanceof Error ? reason.message : 'Gönderim başlatılamadı.')
+      setSendError(messageOf(reason, 'Gönderim başlatılamadı.'))
     } finally {
       sendLock.release()
       setSending(false)

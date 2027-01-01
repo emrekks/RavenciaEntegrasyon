@@ -10,6 +10,7 @@ import type { OneTimePassword } from '../settings/sections/OneTimePasswordModal'
 import { ReauthFields, SettingsError, SettingsIcon } from '../settings/settings-ui'
 import { isEmailAddress, reauthBody } from '../settings/user-management'
 import { isShortName, shortNameFrom, type OwnerGiven } from './platform-tenants'
+import { messageOf } from '../../shared/message-of'
 
 const invited = (email: string, code: string | null) =>
   `${email} adresinin hesabı zaten var; Sahip daveti gönderildi. ${code ? `Davet kodu ${code}: kodu kişiye siz iletin. ` : ''}Kişi kendi hesabıyla girip bu kodla kabul edince çalışma alanı onun olur.`
@@ -54,7 +55,7 @@ export function NewTenantWindow({ tenant, onClose, onDone, onPassword }: { tenan
       }
       // The server may have used the code up, and a code works once: the next try needs a fresh one.
       setFactor('')
-      setError(failure instanceof Error ? failure.message : 'İşlem tamamlanamadı.')
+      setError(messageOf(failure, 'İşlem tamamlanamadı.'))
     } finally { setBusy(false) }
   }
 

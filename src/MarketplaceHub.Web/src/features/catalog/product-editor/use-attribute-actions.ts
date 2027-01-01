@@ -20,6 +20,7 @@ import type { EditorSeedResult } from './use-editor-seed'
 import type { VariantRowDragResult } from './use-variant-row-drag'
 import type { VariantMediaAutoSaveResult } from './use-variant-media-autosave'
 import type { EditorViewResult } from './use-editor-view'
+import { messageOf } from '../../../shared/message-of'
 
 export function useAttributeActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult) {
   const {
@@ -79,7 +80,7 @@ export function useAttributeActions(c: EditorProps & EditorStateResult & EditorM
       if (created && !(attributeSelections[requirement.attributeId] ?? []).includes(created.id)) toggleAttributeValue(requirement.attributeId, created.id)
       showFeedback('Değer Eklendi', `“${value}” ${requirement.attribute.name} seçeneklerine eklendi ve seçildi. Pazaryeri eşleştirmesini Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden yapabilirsiniz.`, 'success')
     } catch (reason) {
-      showFeedback('Değer Eklenemedi', reason instanceof Error ? reason.message : 'Değer eklenemedi.', 'error')
+      showFeedback('Değer Eklenemedi', messageOf(reason, 'Değer eklenemedi.'), 'error')
     } finally {
       setAddingOptionValueFor(null)
     }

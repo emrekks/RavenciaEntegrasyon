@@ -18,6 +18,7 @@ import { type ProductUpdateRequest, type PublicationStatus, type SavedListingPro
 import { productSaveToastKey, republishListingProfileBody } from './editor-helpers'
 import type { EditorStateResult } from './use-editor-state'
 import type { EditorDataResult } from './use-editor-data'
+import { messageOf } from '../../../shared/message-of'
 
 export type MarketplaceSends = {
   publicationConnectionIds: string[]
@@ -113,7 +114,7 @@ export async function sendToMarketplaces({
               update.queued.productInformation = true
               await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(card.productId, connectionId) })
             } catch (reason) {
-              const failure = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
+              const failure = messageOf(reason, 'Güncelleme işi oluşturulamadı.')
               familyFailures.set(failure, [...(familyFailures.get(failure) ?? []), cardName])
               attributesRefused ||= reason instanceof ApiRequestError && Boolean(reason.code?.startsWith('REQUIRED_ATTRIBUTE_'))
             }
@@ -214,7 +215,7 @@ export async function sendToMarketplaces({
           // The variants the server left out (no price, barcode, pictures of a new colour …), each with its reason.
           if (publicationJob?.skippedVariants?.length) outcome.skippedVariants = [...(outcome.skippedVariants ?? []), ...publicationJob.skippedVariants]
         } catch (reason) {
-          const failure = reason instanceof Error ? reason.message : 'Yayın işi oluşturulamadı.'
+          const failure = messageOf(reason, 'Yayın işi oluşturulamadı.')
           familyFailures.set(failure, [...(familyFailures.get(failure) ?? []), familyIndex])
           const fix = outcome.fix ? null : categoryFieldsFixFrom(reason, connectionId)
           if (fix) outcome.fix = fix

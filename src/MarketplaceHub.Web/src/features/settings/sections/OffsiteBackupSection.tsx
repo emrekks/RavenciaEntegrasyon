@@ -15,6 +15,7 @@ import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsLeaveGuard, SettingsSwitch, mfaErrorMessage, ReauthFields, SettingsError, SettingsCallout } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
 import { isNativeApp } from '../../../shared/native-app'
+import { messageOf } from '../../../shared/message-of'
 
 // Admin Paneli › Sunucu › Yedek (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
 // backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive once a night. The owner's own Google OAuth
@@ -162,7 +163,7 @@ export function OffsiteBackupSection() {
       await hubApi<ApiAnswer<'postSettingsOffsiteBackupTest'>>('/settings/offsite-backup/test', { method: 'POST' })
       setActionResult({ kind: 'done', message: 'Bağlantı çalışıyor: Google yetkisi geçerli ve Drive klasörü hazır.' })
     } catch (reason) {
-      setActionResult({ kind: 'bad', message: reason instanceof Error ? reason.message : 'Bağlantı denenemedi.' })
+      setActionResult({ kind: 'bad', message: messageOf(reason, 'Bağlantı denenemedi.') })
     } finally {
       setBusy(null)
       void client.invalidateQueries({ queryKey: queryKeys.offsiteBackup() })
@@ -175,7 +176,7 @@ export function OffsiteBackupSection() {
       setAskedAt(Date.now())
       setActionResult({ kind: 'done', message: 'Gönderim sıraya alındı; bir dakika içinde başlar. Durum burada güncellenir.' })
     } catch (reason) {
-      setActionResult({ kind: 'bad', message: reason instanceof Error ? reason.message : 'Gönderim başlatılamadı.' })
+      setActionResult({ kind: 'bad', message: messageOf(reason, 'Gönderim başlatılamadı.') })
     } finally {
       setBusy(null)
       void client.invalidateQueries({ queryKey: queryKeys.offsiteBackup() })

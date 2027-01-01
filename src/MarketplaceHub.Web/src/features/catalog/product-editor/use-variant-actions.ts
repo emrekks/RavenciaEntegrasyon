@@ -24,6 +24,7 @@ import type { EditorViewResult } from './use-editor-view'
 import type { AttributeActionsResult } from './use-attribute-actions'
 import { editorCount } from './editor-number'
 import { priceInputNumber } from './card-prices'
+import { messageOf } from '../../../shared/message-of'
 
 const VARIANT_PICTURES_TOAST_KEY = 'editor-variant-pictures'
 
@@ -173,7 +174,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
         : editProductId ? `${addedCount} yeni varyant satırı eklendi; kayıtlı satırlar değişmedi.` : `${generated.length} varyant satırı hazırlandı.`
       setNotice(`${message}${returnedText}`); showFeedback('Varyantlar Hazırlandı', `${message}${returnedText}`, 'success')
       return true
-    } catch (reason) { const message = reason instanceof Error ? reason.message : 'Varyantlar oluşturulamadı.'; setNotice(message); showFeedback('Varyantlar Oluşturulamadı', message, 'error'); return false }
+    } catch (reason) { const message = messageOf(reason, 'Varyantlar oluşturulamadı.'); setNotice(message); showFeedback('Varyantlar Oluşturulamadı', message, 'error'); return false }
   }
   function clearVariants() {
     const persistedIds = new Set(productToEdit.data?.variants.map(variant => variant.id) ?? [])

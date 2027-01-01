@@ -23,6 +23,7 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { useMappingNotificationConnection, type LocalAttribute, type ReferenceItem, type ReferenceData, type CatalogMapping, isPanelColorAttributeName, removeValueQuestion, ValueDraftContext, valueCollator } from './mapping-shared'
 import { notPersonalField } from '../../../../shared/not-personal-field'
 import { inSupportView } from '../../../../shared/support-view'
+import { messageOf } from '../../../../shared/message-of'
 
 function MappingValueModal({ open, title, description, onClose, children }: { open: boolean; title: string; description: string; onClose: () => void; children: ReactNode }) {
   const displayedDescription = description.startsWith('Panel değerlerini mevcut Trendyol seçeneklerine eşleyin.')
@@ -39,11 +40,11 @@ export function OptionMappingCard({ connectionId, categoryScope, snapshotId, loc
       if (!externalId) throw new Error('Trendyol seçenek karşılığını seçin.')
       await hubApi<CatalogMapping>(`/mappings/attributes/${localAttribute.id}`, { method: 'PUT', headers: existingMapping ? { 'If-Match': `"v${existingMapping.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: categoryScope, externalId, status: 'VERIFIED', role: 'OPTION' }) })
       onNotice(`${localAttribute.name} seçenek eşlemesi kaydedildi.`, 'success'); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) })
-    } catch (reason) { onNotice(reason instanceof Error ? reason.message : 'Seçenek eşlemesi kaydedilemedi.', 'error') }
+    } catch (reason) { onNotice(messageOf(reason, 'Seçenek eşlemesi kaydedilemedi.'), 'error') }
   }
   async function remove() {
     if (!existingMapping) return
-    try { await hubApi<boolean>(`/mappings/attributes/${localAttribute.id}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(existingMapping.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${existingMapping.version}"` } }); setExternalId(''); onNotice(`${localAttribute.name} seçenek eşlemesi kaldırıldı.`, 'success'); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) }) } catch (reason) { onNotice(reason instanceof Error ? reason.message : 'Seçenek eşlemesi kaldırılamadı.', 'error') }
+    try { await hubApi<boolean>(`/mappings/attributes/${localAttribute.id}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(existingMapping.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${existingMapping.version}"` } }); setExternalId(''); onNotice(`${localAttribute.name} seçenek eşlemesi kaldırıldı.`, 'success'); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) }) } catch (reason) { onNotice(messageOf(reason, 'Seçenek eşlemesi kaldırılamadı.'), 'error') }
   }
   const mapped = !!existingMapping && existingMapping.externalId === externalId
   const isColorOption = isPanelColorAttributeName(localAttribute.name)
@@ -67,11 +68,11 @@ export function WebColorMappingCard({ connectionId, categoryScope, snapshotId, l
       if (!localId) throw new Error('Web Color için panel özelliğini seçin.')
       await hubApi<CatalogMapping>(`/mappings/attributes/${localId}`, { method: 'PUT', headers: currentMapping ? { 'If-Match': `"v${currentMapping.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: categoryScope, externalId: remoteAttribute.externalId, status: 'VERIFIED', role: 'ATTRIBUTE' }) })
       onNotice(`${selectedAttribute.name} → Trendyol Web Color eşlemesi kaydedildi.`, 'success'); setShowValues(true); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) })
-    } catch (reason) { onNotice(reason instanceof Error ? reason.message : 'Web Color eşlemesi kaydedilemedi.', 'error') }
+    } catch (reason) { onNotice(messageOf(reason, 'Web Color eşlemesi kaydedilemedi.'), 'error') }
   }
   async function remove() {
     if (!currentMapping) return
-    try { await hubApi<boolean>(`/mappings/attributes/${currentMapping.localId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(currentMapping.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${currentMapping.version}"` } }); setShowValues(false); onNotice('Panel Renk → Trendyol Web Color eşlemesi kaldırıldı.', 'success'); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) }) } catch (reason) { onNotice(reason instanceof Error ? reason.message : 'Web Color eşlemesi kaldırılamadı.', 'error') }
+    try { await hubApi<boolean>(`/mappings/attributes/${currentMapping.localId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(currentMapping.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${currentMapping.version}"` } }); setShowValues(false); onNotice('Panel Renk → Trendyol Web Color eşlemesi kaldırıldı.', 'success'); await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) }) } catch (reason) { onNotice(messageOf(reason, 'Web Color eşlemesi kaldırılamadı.'), 'error') }
   }
   return <>
     <div className="cm-form">
@@ -99,7 +100,7 @@ function WebColorValueMappingEditor({ connectionId, categoryScope, attribute, ex
   draftedRef.current = store?.drafts.has(valueScope) === true
   const references = useQuery(valueListQuery<ReferenceData>(connectionId, categoryScope, externalAttributeId))
   const mappings = useQuery(valueMappingsQuery<CatalogMapping[]>(connectionId, valueScope))
-  const sync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/reference-sync-jobs?resourceType=ATTRIBUTE_VALUES&parentExternalId=${encodeURIComponent(valueScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: () => setNotice('Web Color değerleri salt-okunur eşitleme kuyruğuna alındı.', 'info'), onError: reason => setNotice(reason instanceof Error ? reason.message : 'Web Color değerleri eşitlenemedi.', 'error') })
+  const sync = useMutation({ mutationFn: () => hubApi(`/connections/${connectionId}/reference-sync-jobs?resourceType=ATTRIBUTE_VALUES&parentExternalId=${encodeURIComponent(valueScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: () => setNotice('Web Color değerleri salt-okunur eşitleme kuyruğuna alındı.', 'info'), onError: reason => setNotice(messageOf(reason, 'Web Color değerleri eşitlenemedi.'), 'error') })
   const mappingConnection = useMappingNotificationConnection(connectionId)
   useEffect(() => {
     if (!notice) return
@@ -183,7 +184,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
   // Names the panel values carry on the other marketplaces: extra hints for the suggestions.
   const nameHints = useQuery({ queryKey: queryKeys.marketplaceNameHints(attribute.id, connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsNameHints'>>(`/mappings/name-hints?attributeId=${encodeURIComponent(attribute.id)}&connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 5 * 60_000, enabled: !customPanelColorValues && !marketplaceAllowsFreeText })
   const usedValues = useQuery({ queryKey: queryKeys.attributeUsedValues(attribute.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getCatalogAttributesByIdUsedValues'>>(`/catalog/attributes/${attribute.id}/used-values`, { signal }), retry: false, staleTime: 60_000, enabled: !customPanelColorValues && !marketplaceAllowsFreeText })
-  const sync = useMutation({ mutationFn: () => hubApi<ApiAnswer<'postConnectionsByConnectionIdReferenceSyncJobs'>>(`/connections/${connectionId}/reference-sync-jobs?resourceType=ATTRIBUTE_VALUES&parentExternalId=${encodeURIComponent(valueScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: result => { setSyncJobId(result.jobId); setNotice(`${platformLabel} değer listesi salt-okunur olarak eşitleniyor…`, 'info') }, onError: reason => setNotice(reason instanceof Error ? reason.message : 'Değer eşitleme başlatılamadı.', 'error') })
+  const sync = useMutation({ mutationFn: () => hubApi<ApiAnswer<'postConnectionsByConnectionIdReferenceSyncJobs'>>(`/connections/${connectionId}/reference-sync-jobs?resourceType=ATTRIBUTE_VALUES&parentExternalId=${encodeURIComponent(valueScope)}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }), onSuccess: result => { setSyncJobId(result.jobId); setNotice(`${platformLabel} değer listesi salt-okunur olarak eşitleniyor…`, 'info') }, onError: reason => setNotice(messageOf(reason, 'Değer eşitleme başlatılamadı.'), 'error') })
   const syncJob = useQuery({ queryKey: queryKeys.referenceValueSyncJob(syncJobId), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${syncJobId}`, { cache: 'no-store', signal }), enabled: Boolean(syncJobId), refetchInterval: query => referenceSyncJobPollInterval(query.state.data?.job.status, query.state.status === 'error'), refetchIntervalInBackground: true, retry: 1 })
   const syncBusy = sync.isPending || Boolean(syncJobId)
   const startValueSync = sync.mutate
@@ -334,7 +335,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
       setQuickValueOpen(false)
       setNotice(`${values.length} değer “${attribute.name}” özelliğine eklendi.`, 'success')
     } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : 'Değer eklenemedi.', 'error')
+      setNotice(messageOf(reason, 'Değer eklenemedi.'), 'error')
     } finally { setQuickValueSaving(false) }
   }
   async function createMissingPanelValues() {
@@ -351,7 +352,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
       await client.invalidateQueries({ queryKey: queryKeys.attributes() })
       setNotice(`${missingPanelValues.length} panel değeri oluşturuldu. Şimdi “Birebir eşleşenleri eşle” düğmesini kullanabilirsiniz.`, 'success')
     } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : 'Eksik panel değerleri oluşturulamadı.', 'error')
+      setNotice(messageOf(reason, 'Eksik panel değerleri oluşturulamadı.'), 'error')
     } finally { setQuickValueSaving(false) }
   }
   async function updateQuickValue(valueId: string, nextValue: string, sortOrder: number) {
@@ -372,7 +373,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
       setEditingQuickValue(null)
       setNotice('Değer güncellendi.', 'success')
     } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : 'Değer güncellenemedi.', 'error')
+      setNotice(messageOf(reason, 'Değer güncellenemedi.'), 'error')
     } finally { setQuickValueSaving(false) }
   }
   async function removeQuickValue(valueId: string, value: string) {
@@ -384,7 +385,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
       setEditingQuickValue(null)
       setNotice('Değer kaldırıldı.', 'success')
     } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : 'Değer kaldırılamadı.', 'error')
+      setNotice(messageOf(reason, 'Değer kaldırılamadı.'), 'error')
     } finally { setQuickValueSaving(false) }
   }
   async function mapDirectMatchingValues() {

@@ -35,6 +35,7 @@ import { SecurityPolicyCard } from './sections/SecurityPolicySection'
 import { AppLockSection } from './sections/AppLockSection'
 import type { Me } from '../../shared/api'
 import { inSupportView } from '../../shared/support-view'
+import { messageOf } from '../../shared/message-of'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
 type SessionConfirmation = { action: 'revoke' | 'revoke-others' | 'delete' | 'delete-closed'; sessionId?: string }
@@ -206,7 +207,7 @@ function SettingsSections() {
       // The marketplaces were reset and the catalog cleanup was refused: both said in one notice.
       if (resetIds.length) { stopped(reason, true); return }
       if (isReauthRefusal(reason)) setResetFactor('')
-      fail(reason instanceof Error ? reason.message : 'Seçili veriler sıfırlanamadı.')
+      fail(messageOf(reason, 'Seçili veriler sıfırlanamadı.'))
     } finally { setResetBusy(false) }
   }
 
@@ -242,7 +243,7 @@ function SettingsSections() {
       await (overwrite ? shippingSettings.overwrite() : shippingSettings.save(labelSettings))
       succeed('Kargo etiketi ayarları hesaba kaydedildi.')
     } catch (reason) {
-      fail(reason instanceof Error ? reason.message : 'Kargo etiketi ayarları kaydedilemedi.')
+      fail(messageOf(reason, 'Kargo etiketi ayarları kaydedilemedi.'))
     } finally { setLabelSaving(false) }
   }
 

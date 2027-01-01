@@ -10,6 +10,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { Modal } from '../../../shared/components'
 import { ReauthInputs, reauthBody, reauthReady } from '../../../shared/reauth'
 import { SettingsIcon, SettingsError, SettingsCard, SettingsOnOff } from '../settings-ui'
+import { messageOf } from '../../../shared/message-of'
 
 type SecurityPolicy = ApiAnswer<'getSettingsSecurityPolicy'>
 
@@ -49,7 +50,7 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
       setTarget(null)
     } catch (reason) {
       setFactor('')
-      setError(reason instanceof Error ? reason.message : 'Ayar kaydedilemedi.')
+      setError(messageOf(reason, 'Ayar kaydedilemedi.'))
     } finally { setBusy(false) }
   }
 

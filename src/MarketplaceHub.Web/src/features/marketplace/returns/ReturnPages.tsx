@@ -66,6 +66,7 @@ import { trNumberInput } from '../../../shared/tr-number'
 import { isNativeApp } from '../../../shared/native-app'
 import { printHtml } from '../../../shared/native-windows'
 import { usePrint } from '../use-print'
+import { messageOf } from '../../../shared/message-of'
 
 // Empty text of the tabs that list a special state, instead of the generic "sync the returns" line.
 const tabEmptyCopy: Record<string, [string, string]> = {
@@ -388,7 +389,7 @@ function ReturnDecisionActions({ item, onNotice, onComplete, selectedLineIds: co
     const body = new FormData(); body.set('file', file)
     // The rejection waits for the files still on their way, or it would be sent without them.
     setUploading(count => count + 1)
-    try { const asset = await hubApi<ApiAnswer<'postFilesReturnEvidence'>>('/files/return-evidence', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }); setEvidence(files => files.some(kept => kept.id === asset.id) ? files : [...files, { id: asset.id, name: file.name }]); notifyReturn(onNotice, 'İade kanıtı güvenli depoya yüklendi.', 'success') } catch (error) { notifyReturn(onNotice, error instanceof Error ? error.message : 'Kanıt yüklenemedi.', 'error') } finally { setUploading(count => count - 1) }
+    try { const asset = await hubApi<ApiAnswer<'postFilesReturnEvidence'>>('/files/return-evidence', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }); setEvidence(files => files.some(kept => kept.id === asset.id) ? files : [...files, { id: asset.id, name: file.name }]); notifyReturn(onNotice, 'İade kanıtı güvenli depoya yüklendi.', 'success') } catch (error) { notifyReturn(onNotice, messageOf(error, 'Kanıt yüklenemedi.'), 'error') } finally { setUploading(count => count - 1) }
   }
   const decisionActions = item.allowedActions.filter(value => value === 'APPROVE' || value === 'REJECT' || value === 'PREAPPROVAL_CONFIRM')
   const decisionLabel = (value: string) => value === 'PREAPPROVAL_CONFIRM' ? 'İnceleme İçin Geri Gönder' : value === 'APPROVE' ? 'Onayla' : value === 'REJECT' ? 'Reddet' : titleTr(statusLabel(value))
@@ -499,7 +500,7 @@ export function ReturnsPage() {
   if (nextCursor && !query.isPlaceholderData) pager.rememberCursor(pageNumber + 1, nextCursor)
   const connections = useQuery(connectionQueries.list<Connection>())
   const returnConnections = activeReturnSyncConnections(connections.data?.items ?? [])
-  const sync = useMutation({ mutationFn: () => enqueueReturnSyncs(returnConnections, connection => hubApi(`/connections/${connection.id}/return-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } })), onSuccess: async result => { notifyReturn(handleNotice, result.failed ? `${result.succeeded} bağlantıda iade eşitlemesi kuyruğa alındı; ${result.failed} bağlantıda başlatılamadı.` : `${result.succeeded} bağlantıda iade eşitlemesi kuyruğa alındı. İş tamamlandığında tüm iadeler otomatik yenilenir.`, result.failed ? 'error' : 'info'); await client.invalidateQueries({ queryKey: queryKeys.returns() }) }, onError: value => notifyReturn(handleNotice, value instanceof Error ? value.message : 'İade eşitlemesi başlatılamadı.', 'error') })
+  const sync = useMutation({ mutationFn: () => enqueueReturnSyncs(returnConnections, connection => hubApi(`/connections/${connection.id}/return-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() } })), onSuccess: async result => { notifyReturn(handleNotice, result.failed ? `${result.succeeded} bağlantıda iade eşitlemesi kuyruğa alındı; ${result.failed} bağlantıda başlatılamadı.` : `${result.succeeded} bağlantıda iade eşitlemesi kuyruğa alındı. İş tamamlandığında tüm iadeler otomatik yenilenir.`, result.failed ? 'error' : 'info'); await client.invalidateQueries({ queryKey: queryKeys.returns() }) }, onError: value => notifyReturn(handleNotice, messageOf(value, 'İade eşitlemesi başlatılamadı.'), 'error') })
   // Another tab, filter or page size starts the bulk selection empty; a page change keeps it (owner, 16 Nov 2026,
   // WEB-SAYFALAR-11): the returns picked on other pages count and are decided with the rest, from the copy taken when
   // they were picked; the decision sends each claim's version, so one changed since is refused with its own message.

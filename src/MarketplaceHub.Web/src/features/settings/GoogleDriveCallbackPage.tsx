@@ -5,6 +5,7 @@ import { hubApi } from '../../shared/api'
 import { LoadingState } from '../../shared/components'
 import { clearFirstRun, firstRunPending, readGoogleCallback, type OffsiteBackupView } from './offsite-backup'
 import { queryKeys } from '../../shared/api/query-keys'
+import { messageOf } from '../../shared/message-of'
 
 // Google sends the person back here (the redirect URI registered in the owner's OAuth client) after "Google ile Bağlan".
 // The code and state go to the server with this session and its CSRF token, which checks that the state is the one this
@@ -30,7 +31,7 @@ export function GoogleDriveCallbackPage() {
           .catch(() => { clearFirstRun(); done('success', `Google Drive bağlandı${account}. İlk yedek başlatılamadı; “Şimdi Gönder”e basın.`) })
       })
       // A refused or failed connection starts no first copy: the flag goes, so a later plain connect does not send one.
-      .catch((reason: unknown) => { clearFirstRun(); done('error', reason instanceof Error ? reason.message : 'Google Drive bağlanamadı.') })
+      .catch((reason: unknown) => { clearFirstRun(); done('error', messageOf(reason, 'Google Drive bağlanamadı.')) })
   }, [client, location.search, navigate])
   return <section className="content"><LoadingState>Google Drive bağlanıyor…</LoadingState></section>
 }

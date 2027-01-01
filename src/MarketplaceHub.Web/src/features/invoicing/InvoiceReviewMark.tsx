@@ -8,6 +8,7 @@ import { Modal, UiIcon } from '../../shared/components'
 import { RowTip } from '../../shared/components/RowTip'
 import { formatIstanbul } from '../../shared/format-date'
 import { reviewMarkConfirmationText, reviewReasonLabel } from './invoice-review-copy'
+import { messageOf } from '../../shared/message-of'
 
 // Faturalar › İncelenecekler: "Çözüldü Olarak İşaretle" (one row or the selected ones) and "İşareti Kaldır". The owner's
 // statement only: the invoice, its retries and anything sent to E-Faturam or a marketplace stay as they are.
@@ -42,7 +43,7 @@ export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { 
       await invalidate()
       onDone()
     },
-    onError: error => onFeedback(error instanceof Error ? error.message : 'Satırlar işaretlenemedi.', 'error')
+    onError: error => onFeedback(messageOf(error, 'Satırlar işaretlenemedi.'), 'error')
   })
   const single = rows.length === 1 ? rows[0] : null
   return <Modal open title="Çözüldü Olarak İşaretle" className="invoice-confirm-modal invoice-review-mark-modal" onClose={onClose}
@@ -66,7 +67,7 @@ export function useClearReviewMarks(onFeedback: Feedback) {
       { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-clear') }, body: JSON.stringify({ packageIds }) }
     ),
     onSuccess: async result => { onFeedback(`${result.cleared} satırın işareti kaldırıldı; satır yeniden İncelenecekler'de.`, 'info'); await invalidate() },
-    onError: error => onFeedback(error instanceof Error ? error.message : 'İşaret kaldırılamadı.', 'error')
+    onError: error => onFeedback(messageOf(error, 'İşaret kaldırılamadı.'), 'error')
   })
 }
 

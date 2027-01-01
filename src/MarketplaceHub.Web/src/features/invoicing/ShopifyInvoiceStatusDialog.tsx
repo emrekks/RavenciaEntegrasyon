@@ -4,6 +4,7 @@ import { PanelSelect } from '../../shared/PanelSelect'
 import { RrIcon, RrModal } from '../../shared/ui/rr-components'
 import { handSetInvoiceStatus, handSetInvoiceStatusNote, setManualInvoiceStatus, type ManualInvoiceStatus } from './manual-invoice-status'
 import { queryKeys } from '../../shared/api/query-keys'
+import { messageOf } from '../../shared/message-of'
 
 // The one "Fatura Durumunu Değiştir" window for a Shopify order, opened from the invoice page and the orders page
 // (audit W13). It only records the status by hand: no invoice is issued and nothing is sent to Shopify. "Faturası
@@ -33,7 +34,7 @@ export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualI
       onClose()
     },
     onError: error => {
-      const errorMessage = error instanceof Error ? error.message : 'Fatura durumu güncellenemedi.'
+      const errorMessage = messageOf(error, 'Fatura durumu güncellenemedi.')
       setMessage(errorMessage)
       onFeedback(errorMessage, 'error')
     }

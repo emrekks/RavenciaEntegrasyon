@@ -16,6 +16,7 @@ import { FilterBulkFilters } from './FilterBulkFilters'
 import { groupByFamily } from './product-family-key'
 import { MegaPanel, PhoneSheet, focusFirstBulkItem, megaFootText } from './ProductSelectionBar'
 import './filter-bulk.css'
+import { messageOf } from '../../../shared/message-of'
 
 type Props = FilterBulkOptions & {
   id: string
@@ -56,7 +57,7 @@ export function FilterBulkPanel({ id, active, filterKey, phone, wrap, trigger, o
     }, (error: unknown) => {
       if (abort.signal.aborted) return
       setRead({ key: filterKey, value: null })
-      latest.current.notify('Ürünler Okunamadı', error instanceof Error ? error.message : 'Filtredeki ürünler okunamadı.', 'error')
+      latest.current.notify('Ürünler Okunamadı', messageOf(error, 'Filtredeki ürünler okunamadı.'), 'error')
     }).finally(() => { if (!abort.signal.aborted) latest.current.onBusy(false) })
     return () => abort.abort()
   }, [active, filterKey])

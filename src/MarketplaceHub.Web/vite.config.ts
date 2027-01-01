@@ -95,7 +95,7 @@ export default defineConfig(({ mode }) => {
             if (id.includes('/node_modules/dompurify/')) return 'vendor-sanitize'
             // Small modules the shell and many screens share. Left alone they become chunks under 1 KiB, which are not
             // precompressed (scripts/precompress-assets.mjs); together they are.
-            if (/\/src\/shared\/(?:native-app|storage-scope|local-storage|support-view|focus)\.ts$/.test(id) || id.includes('vite/preload-helper')) return 'browser-shell'
+            if (/\/src\/shared\/(?:native-app|storage-scope|local-storage|support-view|focus|message-of)\.ts$/.test(id) || id.includes('vite/preload-helper')) return 'browser-shell'
             return undefined
           },
         },

@@ -3,6 +3,7 @@ import { Button, UiIcon } from '../../shared/components'
 import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { ApiRequestError, hubFile } from '../../shared/api'
 import { saveCancelled, saveFile } from '../../shared/save-file'
+import { messageOf } from '../../shared/message-of'
 
 // The paging and the Excel download the job detail's two lists share (Gidenler ve Değişenler, Çekilen Kayıtlar):
 // 25 rows a page, the shared pager with "1–25 / N kayıt", and the file the server writes for the current search and filter.
@@ -25,7 +26,7 @@ export function ExcelExportButton({ path, query, fallbackName, disabled }: { pat
       const file = await hubFile(`${path}${params.size ? `?${params}` : ''}`)
       await saveFile(file.blob, file.fileName ?? fallbackName)
     } catch (reason) {
-      if (!saveCancelled(reason)) setError(reason instanceof ApiRequestError && reason.code === 'JOB_EXPORT_TOO_LARGE' ? tooLarge : reason instanceof Error ? reason.message : 'Dosya indirilemedi.')
+      if (!saveCancelled(reason)) setError(reason instanceof ApiRequestError && reason.code === 'JOB_EXPORT_TOO_LARGE' ? tooLarge : messageOf(reason, 'Dosya indirilemedi.'))
     } finally { setBusy(false) }
   }
   return <span className="jc-export">

@@ -14,6 +14,7 @@ import type { ChannelPricingDraft, StagedOfferPrices } from './marketplace-chann
 import type { Product } from '../shared'
 import type { ProductUpdateRequest, VariantDraft } from './editor-types'
 import type { EditorForm } from './editor-form'
+import { messageOf } from '../../../shared/message-of'
 
 type Connection = { id: string; platformCode: string }
 
@@ -181,7 +182,7 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
         await hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(offerCommand) })
       }
     } catch (reason) {
-      const said = reason instanceof Error ? reason.message : 'Fiyat yazılamadı.'
+      const said = messageOf(reason, 'Fiyat yazılamadı.')
       const conflict = reason instanceof ApiRequestError && (reason.status === 409 || reason.status === 412)
       const message = conflict
         ? offerChangedMeanwhileMessage(row.sku, input.connectionPlatformName(connectionId))

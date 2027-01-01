@@ -2,6 +2,7 @@
 // page's own "Verileri sil" confirmation as the gate. The server runs each reset as a job; this follows the job.
 import { resendLeftOpen } from '../../shared/idempotency'
 import { connectionFullResetRunning, type ConnectionFullResetView } from '../marketplace/connection-data-reset'
+import { messageOf } from '../../shared/message-of'
 
 export type BulkResetConnection = { id: string; displayName: string; version: number }
 export type BulkResetProgress =
@@ -90,7 +91,7 @@ export async function runMarketplaceResets(connections: BulkResetConnection[], d
     } catch (reason) {
       // A read that failed, or a start without an answer, says nothing about the reset itself.
       if (outcomeUnknown) deps.onProgress(connection.id, { state: 'unknown', message: resetUnwatchedText })
-      else deps.onProgress(connection.id, { state: 'failed', message: reason instanceof Error ? reason.message : 'Sıfırlama tamamlanamadı.' })
+      else deps.onProgress(connection.id, { state: 'failed', message: messageOf(reason, 'Sıfırlama tamamlanamadı.') })
       return false
     }
   }

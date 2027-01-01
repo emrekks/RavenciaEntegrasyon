@@ -36,6 +36,7 @@ import { QuickEditCards, buildMatrix, cardLayout, matrixCellKey, type MatrixLine
 import './quick-edit-matrix.css'
 import { DraftLeaveDialog, DraftSaveBar, autoSendNote, draftKindNoun, draftKindOf, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
 import { MarketplaceConnection, Product, Variant, compareLabelsAlphabetically, compareOptionValues, compareVariantOptionSignatures, formatCatalogOptionLabel, isVariantOptionName, preferredColorOption, variantColorKey, variantOptionEntries } from '../shared'
+import { messageOf } from '../../../shared/message-of'
 
 function compareVariantItemsAlphabetically(left: { variant: { optionSignature?: string | null; sku: string } }, right: { variant: { optionSignature?: string | null; sku: string } }) {
   const leftLabel = (left.variant.optionSignature || left.variant.sku).trim()
@@ -389,7 +390,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           nextPrice.push([priceKey(variant.id, column.id), { list: priceFieldText(prices.listPrice), sale: priceFieldText(prices.salePrice) }, freshPriceTexts(item, column.id)])
           if (prices.saleDefaulted) saleDefaulted.push({ sku: variant.sku, currency: variant.currency || 'TRY' })
         } catch (error) {
-          failures.push({ sku: variant.sku, message: `fiyat: ${error instanceof Error ? error.message : 'uygulanamadı'}` })
+          failures.push({ sku: variant.sku, message: `fiyat: ${messageOf(error, 'uygulanamadı')}` })
         }
       }
       if (stockRequested && amount != null) {
@@ -440,7 +441,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           setCustomOverrides(current => ({ ...current, [connectionId]: false }))
           followDone.push(connectionId); followSaved += 1; switched[connectionId] = false
         } catch (error) {
-          const message = error instanceof Error ? error.message : 'beklenmeyen hata.'
+          const message = messageOf(error, 'beklenmeyen hata.')
           errors[`f:${connectionId}`] = message; failures.push({ sku: channelColumns.find(column => column.id === connectionId)?.label ?? 'Pazaryeri', message: `Özel Fiyat seçimi kaydedilemedi: ${message}` })
         }
       }

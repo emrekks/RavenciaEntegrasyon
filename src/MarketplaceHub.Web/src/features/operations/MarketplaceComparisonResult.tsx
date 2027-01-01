@@ -48,6 +48,7 @@ import {
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun
 } from './marketplace-comparison'
 import './marketplace-comparison-result.css'
+import { messageOf } from '../../shared/message-of'
 
 // The result screen of a comparison (grouped table, chips, filters). Its own chunk and stylesheet: the run list, the start
 // window and the Ürünler entry load without it.
@@ -103,7 +104,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
     } catch (reason) {
       cancelSent.current = false
       setCancelling(false)
-      setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.')
+      setCancelError(messageOf(reason, 'Karşılaştırma durdurulamadı.'))
     }
   }
   const toggle = (key: string) => setOpened(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })

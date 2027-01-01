@@ -18,6 +18,7 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { printPage } from '../../../../shared/native-windows'
 import { usePrint } from '../../use-print'
 import { type ProductImagePreview, type IntegrationFeedbackHandler, addressDataText } from './order-page-helpers'
+import { messageOf } from '../../../../shared/message-of'
 
 
 export function ProductImagePreviewModal({ preview, onClose }: { preview: ProductImagePreview; onClose: () => void }) {
@@ -245,7 +246,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
         client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() })
       ])
     },
-    onError: error => { const errorMessage = error instanceof Error ? error.message : 'Manuel fatura belgesi kaydedilemedi.'; setMessage(errorMessage); onFeedback(errorMessage, 'error') }
+    onError: error => { const errorMessage = messageOf(error, 'Manuel fatura belgesi kaydedilemedi.'); setMessage(errorMessage); onFeedback(errorMessage, 'error') }
   })
   const deliverDocument = useMutation({
     mutationFn: async () => {
@@ -266,7 +267,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
       onFeedback(notice, 'info')
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
-    onError: error => { const errorMessage = error instanceof Error ? error.message : 'Manuel fatura iletimi kuyruğa alınamadı.'; setMessage(errorMessage); onFeedback(errorMessage, 'error') }
+    onError: error => { const errorMessage = messageOf(error, 'Manuel fatura iletimi kuyruğa alınamadı.'); setMessage(errorMessage); onFeedback(errorMessage, 'error') }
   })
   function changed() { setSavedDocumentId(null); setMessage(''); setDocumentRequestKey(`manual-invoice-document:${item.id}:${newIdempotencyKey()}`) }
   function choose(selected: File | undefined) { if (selected) { setFile(selected); setInvoiceUrl(''); changed() } }

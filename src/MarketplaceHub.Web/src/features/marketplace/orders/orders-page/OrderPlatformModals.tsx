@@ -16,6 +16,7 @@ import { Connection, Order, OrderLine, displayOrderNumber, orderDisplayShipment,
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { type IntegrationFeedbackHandler, customerDisplayName } from './order-page-helpers'
 import { formFieldText, notPersonalField } from '../../../../shared/not-personal-field'
+import { messageOf } from '../../../../shared/message-of'
 
 // An optional package field left empty is sent as null, so Hepsiburada's request leaves it out.
 function optionalText(value: string | null) {
@@ -67,7 +68,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
       }))
       onCreated(result.packageNumber)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Hepsiburada paketi oluşturulamadı.')
+      setError(messageOf(reason, 'Hepsiburada paketi oluşturulamadı.'))
     } finally {
       setSaving(false)
     }
@@ -231,7 +232,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
     // The server names the refused rows and columns; they stay in the window, next to the file.
     onError: reason => {
       setResult(null)
-      setFileError(reason instanceof Error ? reason.message : 'Shopify CSV aktarımı tamamlanamadı.')
+      setFileError(messageOf(reason, 'Shopify CSV aktarımı tamamlanamadı.'))
       onFeedback('Shopify CSV dosyası aktarılamadı; nedeni pencerede yazıyor.', 'error')
     },
     onMutate: () => setFileError('')
@@ -327,7 +328,7 @@ export function ShopifyOrderStatusModal({ item, onClose, onFeedback }: { item: O
       await client.invalidateQueries({ queryKey: queryKeys.orders() })
       onClose()
     },
-    onError: reason => onFeedback(reason instanceof Error ? reason.message : 'Shopify sipariş durumu güncellenemedi.', 'error')
+    onError: reason => onFeedback(messageOf(reason, 'Shopify sipariş durumu güncellenemedi.'), 'error')
   })
   return <RrModal crumb="Shopify"
     title="Sipariş Durumunu Değiştir"
@@ -384,7 +385,7 @@ export function ShopifyBulkStatusModal({ kind, items, onClose, onFeedback, onUpd
             }
             results[index] = { item, ok: true }
           } catch (error) {
-            results[index] = { item, ok: false, error: error instanceof Error ? error.message : 'İstek başarısız oldu.' }
+            results[index] = { item, ok: false, error: messageOf(error, 'İstek başarısız oldu.') }
           }
         }
       }

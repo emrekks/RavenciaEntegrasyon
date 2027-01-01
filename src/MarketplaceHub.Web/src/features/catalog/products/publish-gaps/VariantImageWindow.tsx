@@ -9,6 +9,7 @@ import { saveVariantMedia, updateVariantMediaAssignmentDraft, variantMediaAssign
 import { count, ofThem } from './gap-texts'
 import { firstValueToFill, gapImageWrites, valueRows, variantLabel, type GapImageOutcome } from './gap-images'
 import type { VariantImageGap } from './gap-types'
+import { messageOf } from '../../../../shared/message-of'
 
 const hint = 'Görselini değiştirdiğiniz değerin bütün varyantları seçtiğiniz görselleri alır; dokunmadığınız değerler değişmez. Hepsi tek seferde kaydedilir.'
 
@@ -34,7 +35,7 @@ export default function VariantImageWindow({ gap, product, onSaved, onClose }: {
     setSaving(true)
     const failures: GapImageOutcome['failures'] = []
     for (const { request, row } of writes) {
-      try { await saveVariantMedia(product, request) } catch (reason) { failures.push({ label: variantLabel(row), message: reason instanceof Error ? reason.message : 'Görsel ataması kaydedilemedi.' }) }
+      try { await saveVariantMedia(product, request) } catch (reason) { failures.push({ label: variantLabel(row), message: messageOf(reason, 'Görsel ataması kaydedilemedi.') }) }
     }
     onSaved({ written: writes.length - failures.length, failures })
     onClose()

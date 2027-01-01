@@ -6,6 +6,7 @@ import { Busy, DialogSurface, TitleHint, UiIcon } from '../../../shared/componen
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { platformLogoSource } from '../../../shared/platform-logos'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { messageOf } from '../../../shared/message-of'
 
 export type MarketplaceCodeConnection = { connectionId: string; platformCode: string; displayName: string }
 export type MarketplaceCodes = ApiAnswer<'getProductsByIdMarketplaceCodes'>
@@ -100,7 +101,7 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
     onError: reason => {
       const fields = reason instanceof ApiRequestError ? reason.fieldErrors ?? {} : {}
       setCellErrors(Object.fromEntries(Object.entries(fields).map(([key, messages]) => [key, messages[0] ?? ''])))
-      setStatus({ kind: 'error', message: reason instanceof Error ? reason.message : 'Kodlar kaydedilemedi.' })
+      setStatus({ kind: 'error', message: messageOf(reason, 'Kodlar kaydedilemedi.') })
     }
   })
   const connections = data?.connections ?? []
