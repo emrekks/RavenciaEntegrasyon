@@ -37,7 +37,7 @@ internal static class PriceStockRefusals
     // Less the lines that say nothing of today: the panel sends that listing nothing any more (its offer is off, the link was cut or lost, or the marketplace
     // archived or barred it: ListingSendHold, as every send asks), or it wants the very value the marketplace is known to hold, so nothing is left to send. A
     // read since that saw another value there says it does not hold it.
-    internal static async Task<IReadOnlyList<PlatformTenantFacts.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PlatformTenantFacts.RejectionRow> rows, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<ShopWork.RejectionRow>> StandingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<ShopWork.RejectionRow> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0) return rows;
         var (stores, variants) = (rows.Select(row => row.ConnectionId).Distinct().ToArray(), rows.Select(row => row.VariantId).Distinct().ToArray());
@@ -47,7 +47,7 @@ internal static class PriceStockRefusals
             .Select(offer => new { offer.ConnectionId, offer.VariantId }).ToListAsync(cancellationToken)).Select(offer => (offer.ConnectionId, offer.VariantId)).ToHashSet();
         var states = (await db.OfferWriteStates.AsNoTracking().Where(state => state.TenantId == tenantId && stores.Contains(state.ConnectionId) && variants.Contains(state.VariantId)).ToListAsync(cancellationToken))
             .ToDictionary(state => (state.ConnectionId, state.VariantId));
-        bool Stands(PlatformTenantFacts.RejectionRow row)
+        bool Stands(ShopWork.RejectionRow row)
         {
             var key = (row.ConnectionId, row.VariantId);
             var link = links.GetValueOrDefault(key);

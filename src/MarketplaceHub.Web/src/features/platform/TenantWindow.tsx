@@ -18,7 +18,7 @@ import { PackagePart, TenantPackageWindow } from './TenantPackage'
 import { NoticePreview, TenantProblems, type ProblemStep } from './TenantProblems'
 import { TenantStores } from './TenantStores'
 import { whenText } from './tenant-problem-text'
-import { asOwn, isProblem, problemKey, retryingText, solversText } from './tenant-problems'
+import { isProblem, problemKey, retryingText, solversText } from './tenant-problems'
 import { eventLabel, isClosed, tenantState, type TenantDetail, type TenantOwner, type TenantRow } from './platform-tenants'
 
 type Step = { kind: 'enter' } | { kind: 'rename' } | { kind: 'close' } | { kind: 'reopen' } | { kind: 'delete' } | { kind: 'keep' } | { kind: 'password' | 'mfa'; owner: TenantOwner } | ProblemStep
@@ -177,7 +177,7 @@ export function TenantWindow({ row, canDelete, canEnter, onClose, onDone, onPass
       <SettingsError>{error}</SettingsError>
     </form> : <>
       <div className="pt-state tw-head"><span className={`ss-tag${calm ? '' : state.tone}`}><SettingsGlyph state={state.glyph} />{calm ? 'Sorun Yok' : state.label}</span>
-        <span className="ss-faint">{problems.length > 0 ? solversText(row.own ? asOwn(problems) : problems) : calm && detail ? allWell(detail) : state.hint}</span>
+        <span className="ss-faint">{problems.length > 0 ? solversText(problems) : calm && detail ? allWell(detail) : state.hint}</span>
         {row.closedAt && <span className="ss-faint">Kapanış: {formatSettingsDate(row.closedAt)}</span>}
         {!['DELETION_WAITS', 'DELETING', 'DELETED'].includes(row.state) && <span className="tw-head-acts">
           {canEnter && !row.own && !isClosed(row.state) && <button type="button" className="ss-btn is-xs is-primary" onClick={() => choose({ kind: 'enter' })}>Paneline Gir</button>}
@@ -204,7 +204,7 @@ type DetailProps = {
 }
 
 function TenantDetailView({ detail, own, onReset, onStep, onName, onPackage }: DetailProps) {
-  const problems = own ? asOwn(detail.problems.filter(isProblem)) : detail.problems.filter(isProblem)
+  const problems = detail.problems.filter(isProblem)
   const history = <Part title="İşlem Geçmişi" empty={detail.history.length === 0 && 'Admin Paneli’nden henüz işlem yapılmadı.'}>
     {detail.history.map(entry => <div key={`${entry.action}-${entry.at}`}>
       <SettingsGlyph state="done" /><span><span className="pt-name">{eventLabel(entry.action)}</span>{entry.reason && <span className="pt-sub">{entry.reason}</span>}</span>

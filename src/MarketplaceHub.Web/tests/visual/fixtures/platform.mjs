@@ -7,7 +7,7 @@ const row = (id, code, displayName, extra = {}) => ({
 })
 const items = [
   row('t-own', 'ravencia', 'Ravencia Moda', { own: true, ownerName: 'Deniz Yılmaz', ownerEmail: 'deniz@example.com', stores: 6, lastLoginAt: ist('2026-10-20 09:02'), lastOrderReadAt: ist('2026-10-20 09:28'), waitingJobs: 14, createdAt: ist('2026-01-05 10:00') }),
-  row('t-ada', 'ada-moda', 'Ada Moda', { packageName: 'Orta', ownerName: 'Ece Kara', ownerEmail: 'ece@adamoda.example', stores: 3, problems: 5, lastLoginAt: ist('2026-10-19 18:40'), lastOrderReadAt: ist('2026-10-20 09:27'), waitingJobs: 5 }),
+  row('t-ada', 'ada-moda', 'Ada Moda', { packageName: 'Orta', ownerName: 'Ece Kara', ownerEmail: 'ece@adamoda.example', stores: 3, problems: 4, lastLoginAt: ist('2026-10-19 18:40'), lastOrderReadAt: ist('2026-10-20 09:27'), waitingJobs: 5 }),
   row('t-kuzey', 'kuzey-giyim', 'Kuzey Giyim', { packageName: 'Küçük', state: 'READING_ORDERS', ownerName: 'Mert Aydın', ownerEmail: 'mert@kuzey.example', stores: 2, lastLoginAt: ist('2026-10-20 08:55'), lastOrderReadAt: ist('2026-10-12 21:10'), waitingJobs: 31 }),
   row('t-lale', 'lale-butik', 'Lale Butik', { packageName: 'Orta', state: 'CLOSED', ownerName: 'Selin Demir', ownerEmail: 'selin@lale.example', stores: 1, lastLoginAt: ist('2026-10-02 11:20'), lastOrderReadAt: ist('2026-10-03 09:58'), closedAt: ist('2026-10-03 10:00') }),
 ]
@@ -22,11 +22,10 @@ const problems = [
   problem('KEY_REJECTED', 'ADMIN', { ...at11, since: ist('2026-10-19 02:14'), notice: { title: 'N11 Anahtarı Yenilenmeli', message: "N11 kayıtlı anahtarınızı artık kabul etmiyor; bu mağazada aktarım çalışmıyor. Yeni anahtarı N11 panelinizden alıp Entegrasyonlar'da girin.", sentAt: null } }),
   problem('ORDERS_STALLED', 'ADMIN', { connectionId: 's-ty', platformCode: 'TRENDYOL', storeName: 'Ada Moda Trendyol', since: ist('2026-10-20 07:52') }),
   problem('OWNER_LOCKED', 'ADMIN', { ownerUserId: 'u-ece', ownerName: 'Ece Kara', since: ist('2026-10-20 09:26'), until: ist('2026-10-20 09:41') }),
-  problem('PRICE_REJECTED', 'FIRM', { ...atHb, count: 4, since: ist('2026-10-20 08:40'), notice: { title: 'Hepsiburada: 4 Fiyat Reddedildi', message: "Hepsiburada 4 bedenin fiyatını kabul etmedi; orada eski fiyat duruyor. Nedenini Loglar'da görüp fiyatı düzeltin.", sentAt: null } }),
-  problem('STOCK_DIFFERENCE', 'FIRM', { ...atHb, count: 20, since: ist('2026-10-20 06:10'), notice: { title: 'Hepsiburada: 20 Bedende Stok Farkı', message: "Hepsiburada mağazanızda 20 bedenin stoğu paneldekinden farklı. Farkı Pazaryeri Karşılaştırması'nda görüp gönderin.", sentAt: ist('2026-10-20 08:15') } }),
+  problem('SENDS_FAILED', 'ADMIN', { ...atHb, count: 2, since: ist('2026-10-20 06:10'), code: 'NO_ANSWER', notice: { title: 'Hepsiburada: Stok ve Fiyat Gönderimi Tamamlanamadı', message: "Hepsiburada mağazanıza 2 stok ve fiyat gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", sentAt: ist('2026-10-20 08:15') } }),
 ]
 const stores = [
-  working('s-hb', 'HEPSIBURADA', 'Ada Moda Hepsiburada', [at('09:27'), at('09:20'), at('09:25'), at('2026-10-19 17:30'), at('09:26', 'DIFFERENT', 20), at('08:40', 'REJECTED', 4), at('09:10')]),
+  working('s-hb', 'HEPSIBURADA', 'Ada Moda Hepsiburada', [at('09:27'), at('09:20'), at('09:25'), at('2026-10-19 17:30'), at('09:26', 'FAILED', 2), at('08:40', 'FAILED', 2), at('09:10')]),
   { id: 's-n11', platformCode: 'N11', displayName: 'Ada Moda n11', state: 'KEY_REJECTED', since: ist('2026-10-19 02:14'), cells: null },
   working('s-ty', 'TRENDYOL', 'Ada Moda Trendyol', [at('07:46', 'STOPPED', 1), at('09:24'), at('09:27'), at('09:05'), at('09:28'), at('08:40'), at('09:12')]),
 ]

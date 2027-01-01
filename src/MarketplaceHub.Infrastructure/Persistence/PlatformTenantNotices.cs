@@ -16,7 +16,7 @@ public static class PlatformTenantNotices
     internal static string KeyOf(string kind, Guid? connectionId) => $"{PanelNotificationPolicy.AdminRequestKeyPrefix}{kind}:{(connectionId is { } id ? id.ToString("N") : "-")}:";
 
     // Null: the workspace has nothing to do about it, or it is told in another way.
-    internal static Text? Of(string kind, Guid? connectionId, string? platformCode, int count, string? code = null)
+    internal static Text? Of(string kind, Guid? connectionId, string? platformCode, int count)
     {
         var provider = platformCode is not null && !OrderReadStallPolicy.MarketplacePlatforms.Contains(platformCode);
         var store = provider ? "Trendyol E-Faturam" : MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
@@ -35,9 +35,7 @@ public static class PlatformTenantNotices
                     $"{store} bu hesapla bazı işlemlere izin vermiyor. Hesabın yetkisini açın, sonra Entegrasyonlar'da Bağlantıyı Test Et'e basın.", "CONNECTION", Connection("magaza")),
                 _ => null
             };
-        // The two lists open on what the line counts: the refusals that stand, the invoices that wait to be looked at.
         const string problems = "/jobs?sekme=sorunlar";
-        string sends = $"/jobs?sekme=loglar&kayit=gonderimler&ret={kind}&magaza={connectionId:D}", invoices = $"/invoices?tab=REVIEW&platforms={platformCode}";
         return kind switch
         {
             PlatformProblemKinds.KeyRejected => new($"{store} Anahtarı Yenilenmeli",
@@ -52,21 +50,9 @@ public static class PlatformTenantNotices
                 "Mağazalarınızın siparişleri okunamadığı için stok, fiyat ve ürün gönderimi başlamadı. Entegrasyonlar'da bağlantılarınızı kontrol edin.", "CONNECTION", "/integrations"),
             PlatformProblemKinds.OrdersUnreadable => new($"{count} Sipariş İçeri Alınamadı", $"{store} mağazanızda {count} sipariş panele alınamadı. Nedenini ve yapılacağı Okunamayan Siparişler'de görün.", "ORDER", "/orders/unreadable"),
             PlatformProblemKinds.ReturnsUnreadable => new($"{count} İade İçeri Alınamadı", $"{store} mağazanızda {count} iade panele alınamadı. Nedenini ve yapılacağı Okunamayan İadeler'de görün.", "RETURN", "/returns/unreadable"),
-            PlatformProblemKinds.PriceRejected => new($"{store}: {count} Fiyat Reddedildi", $"{store} {count} bedenin fiyatını kabul etmedi; orada eski fiyat duruyor. Nedenini Loglar'da görüp fiyatı düzeltin.", "PRODUCT", sends),
-            PlatformProblemKinds.StockRejected => new($"{store}: {count} Stok Reddedildi", $"{store} {count} bedenin stoğunu kabul etmedi; orada eski stok duruyor. Nedenini Loglar'da görün.", "PRODUCT", sends),
-            PlatformProblemKinds.PriceStockRejected => new($"{store}: {count} Fiyat ve Stok Reddedildi", $"{store} {count} bedenin fiyatını ve stoğunu kabul etmedi; orada eskileri duruyor. Nedenini Loglar'da görün.", "PRODUCT", sends),
             PlatformProblemKinds.SendsFailed => new($"{store}: Stok ve Fiyat Gönderimi Tamamlanamadı", $"{store} mağazanıza {count} stok ve fiyat gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.StockDifference => new($"{store}: {count} Bedende Stok Farkı",
-                $"{store} mağazanızda {count} bedenin stoğu paneldekinden farklı. Farkı Pazaryeri Karşılaştırması'nda görüp gönderin.", "PRODUCT", "/jobs?sekme=pazaryeri-karsilastirma"),
             PlatformProblemKinds.ProductSendFailed => new($"{store}: {count} Ürün Gönderimi Tamamlanamadı", $"{store} mağazanıza {count} ürün gönderimi tamamlanamadı. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.InvoiceProblem when code == PlatformProblemCodes.ToCorrect => new($"{store}: {count} Fatura Düzeltme Bekliyor",
-                $"{store} siparişlerinizde {count} fatura, iptal ya da iadeden önce kesilmiş. Faturayı iptal edin ya da iade faturası kesin, sonra Faturalar'da çözüldü olarak işaretleyin.", "INVOICE", invoices),
-            PlatformProblemKinds.InvoiceProblem => new($"{store}: {count} Faturada Sorun", $"{store} siparişlerinizden {count} fatura kesilemedi, pazaryerine iletilemedi ya da düzeltme bekliyor. Faturalar'da görün.", "INVOICE", invoices),
-            PlatformProblemKinds.ListingMissing => new($"{store}: {count} İlan Bulunamadı", $"{store} mağazanızda {count} ürünün ilanı bulunamadı; stok ve fiyatı gitmiyor. Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.OfferUnsendable => new($"{store}: {count} Ürün Gönderilemiyor", $"{count} ürünün stok ve fiyatı {store} mağazanıza gönderilemiyor. Nedenini Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.OrderLineUnmatched => new($"{count} Sipariş Satırı Eşleşmedi", $"{store} siparişlerinizde {count} satır paneldeki bir ürünle eşleşmedi; stoğu düşmedi. Sorunlar'da eşleştirin.", "ORDER", problems),
-            PlatformProblemKinds.StockShortfall => new($"{count} Üründe Stok Yetersiz", $"{count} üründe elinizdekinden çok satış var. Sorunlar'da görün.", "PRODUCT", problems),
-            PlatformProblemKinds.WorkFailed => new($"{count} İş Tamamlanamadı", $"{count} iş tamamlanamadı ve sizden karar bekliyor. Sorunlar'da görün.", "JOB", problems),
+            PlatformProblemKinds.WorkFailed => new($"{count} İş Tamamlanamadı", $"{count} iş bütün denemeleri bitince durdu. Nedenini Sorunlar'da görün.", "JOB", problems),
             _ => null
         };
     }

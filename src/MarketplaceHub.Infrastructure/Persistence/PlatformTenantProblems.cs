@@ -57,7 +57,7 @@ internal static class PlatformTenantProblems
         public void Add(string kind, StoreRow? store, DateTimeOffset? since, int count = 1, string? code = null, string? area = null, OwnerRow? owner = null, DateTimeOffset? until = null)
         {
             // The installation's own workspace is not told by its own administrator: he opens the page of his own panel that shows it.
-            var text = PlatformTenantNotices.Of(kind, store?.Id, store?.PlatformCode, count, code);
+            var text = PlatformTenantNotices.Of(kind, store?.Id, store?.PlatformCode, count);
             var notice = text is null || facts.IsHost ? null : new PlatformTenantProblemNotice(text.Title, text.Message, sent.TryGetValue(PlatformTenantNotices.KeyOf(kind, store?.Id), out var at) ? at : null);
             // Of a try that waits, only whether the marketplace was silent matters.
             var told = kind == PlatformProblemKinds.Retrying && ApiHealthSignalPolicy.IsRemoteSide(code) ? PlatformProblemCodes.NoAnswer : PlatformProblemCodes.Told(code);
@@ -121,11 +121,11 @@ internal static class PlatformTenantProblems
             }
         if (!store.IsStore) return;
         if (whole.State == PlatformStoreStates.Working) Reads(facts, store, found);
-        Sends(facts, store, whole.State, found);
-        if (whole.State == PlatformStoreStates.Working && facts.Matrix.TryGetValue(store.Id, out var row) && !found.Lines.Any(line => line.ConnectionId == store.Id && line.Solver == PlatformProblemSolvers.Admin)
+        if (whole.State == PlatformStoreStates.Working && facts.Matrix.TryGetValue(store.Id, out var row) && !found.Lines.Any(line => line.ConnectionId == store.Id)
             && row.Cells.Values.Where(cell => cell.State == "warn" && cell.NextAttemptAt is not null).ToList() is { Count: > 0 } waiting)
             found.Add(PlatformProblemKinds.Retrying, store, waiting.Min(cell => cell.LastProblemAt),
                 code: (waiting.Find(cell => ApiHealthSignalPolicy.IsRemoteSide(cell.RetryCode)) ?? waiting[0]).RetryCode);
+        Sends(facts, store, whole.State, found);
     }
 
     private static void Reads(PlatformTenantFacts facts, StoreRow store, Found found)
@@ -161,27 +161,9 @@ internal static class PlatformTenantProblems
 
     private static void Sends(PlatformTenantFacts facts, StoreRow store, string state, Found found)
     {
-        var refused = facts.Rejections.Where(row => row.ConnectionId == store.Id).ToList();
-        var stock = refused.Where(row => row.Stock).Select(row => row.VariantId).ToHashSet();
-        var price = refused.Where(row => row.Price).Select(row => row.VariantId).ToHashSet();
-        void Refused(string kind, IReadOnlyCollection<Guid> variants, IEnumerable<RejectionRow> rows)
-        {
-            if (variants.Count > 0) found.Add(kind, store, rows.Min(row => row.At), variants.Count, rows.OrderByDescending(row => row.At).First().Code);
-        }
-        if (stock.Count > 0 && stock.SetEquals(price)) Refused(PlatformProblemKinds.PriceStockRejected, stock, refused);
-        else
-        {
-            Refused(PlatformProblemKinds.PriceRejected, price, refused.Where(row => row.Price));
-            Refused(PlatformProblemKinds.StockRejected, stock, refused.Where(row => row.Stock));
-        }
-        // A size whose new stock was refused differs because of that.
-        if (facts.Differences.FirstOrDefault(row => row.ConnectionId == store.Id) is { Variants: { } sizes } difference && sizes.Count(variant => !stock.Contains(variant)) is > 0 and var different)
-            found.Add(PlatformProblemKinds.StockDifference, store, difference.ReadAt, different);
-        // While the key is refused, a send it stopped is the key's line; once it works again, what stopped then still waits. A send that ended because its
-        // lines were refused is told by those lines.
+        // While the key is refused, a send it stopped is the key's line; once it works again, what died then still waits.
         var failures = facts.Failures.Where(failure => failure.ConnectionId == store.Id && !failure.Wall
-            && !(state == PlatformStoreStates.KeyRejected && PlatformProblemCodes.RefusalOf(failure.Code) == PlatformRefusal.Credentials)
-            && !(failure.RefusedJobId is { } job && facts.RefusalToldJobs.Contains(job))).ToList();
+            && !(state == PlatformStoreStates.KeyRejected && PlatformProblemCodes.RefusalOf(failure.Code) == PlatformRefusal.Credentials)).ToList();
         void Failed(string kind, List<FailureRow> rows)
         {
             if (rows.Count > 0) found.Add(kind, store, rows.Min(row => row.First), rows.Sum(row => row.Count), Newest(rows));
@@ -189,13 +171,11 @@ internal static class PlatformTenantProblems
         Failed(PlatformProblemKinds.SendsFailed, [.. failures.Where(failure => PriceStockJobs.Contains(failure.JobType))]);
         Failed(PlatformProblemKinds.ProductSendFailed, [.. failures.Where(failure => ProductJobs.Contains(failure.JobType))]);
         Failed(PlatformProblemKinds.WorkFailed, [.. failures.Where(IsOtherWork)]);
-        foreach (var issue in facts.Issues.Where(issue => issue.ConnectionId == store.Id)) found.Add(issue.Kind, store, issue.First, issue.Count);
         if (facts.UnreadOrders.FirstOrDefault(row => row.ConnectionId == store.Id) is { } orders) found.Add(PlatformProblemKinds.OrdersUnreadable, store, orders.First, orders.Count);
         if (facts.UnreadReturns.FirstOrDefault(row => row.ConnectionId == store.Id) is { } returns) found.Add(PlatformProblemKinds.ReturnsUnreadable, store, returns.First, returns.Count);
-        if (facts.Invoices.FirstOrDefault(row => row.ConnectionId == store.Id) is { } invoices) found.Add(PlatformProblemKinds.InvoiceProblem, store, invoices.First, invoices.Count, invoices.ToCorrect ? PlatformProblemCodes.ToCorrect : null);
     }
 
-    // Not a read, a send, or an invoice's work: an invoice is counted by what became of it.
+    // Not a read, a send, or an invoice's work: what became of an invoice is the shop's to see (ShopWork).
     private static bool IsOtherWork(FailureRow failure) => PlatformReadAreas.Of(failure.JobType) is null && !PriceStockJobs.Contains(failure.JobType) && !ProductJobs.Contains(failure.JobType)
         && !InvoicingJobTypes.All.Contains(failure.JobType);
 
@@ -206,7 +186,6 @@ internal static class PlatformTenantProblems
         if (facts.Tenant.SendHeldSince is { } held && facts.Now - held > HeldTooLong) found.Add(PlatformProblemKinds.SendsHeld, null, held);
         var own = facts.Failures.Where(failure => failure.ConnectionId is null && !failure.Wall && IsOtherWork(failure)).ToList();
         if (own.Count > 0) found.Add(PlatformProblemKinds.WorkFailed, null, own.Min(failure => failure.First), own.Sum(failure => failure.Count), Newest(own));
-        foreach (var issue in facts.Issues.Where(issue => issue.ConnectionId is null)) found.Add(issue.Kind, null, issue.First, issue.Count);
         if (facts.IsHost) return;
         foreach (var owner in facts.Owners)
         {
@@ -233,8 +212,6 @@ internal static class PlatformTenantProblems
             foreach (var (about, state) in rules) if (mine.FirstOrDefault(about) is { } problem) return new(at, state, problem.Count);
             return new(at, PlatformCellStates.Ok, 0);
         }
-        // A read that found differences which cannot be named any more: not known, not fine.
-        PlatformStoreCell StockCell(PlatformStoreCell cell) => cell.State == PlatformCellStates.Ok && facts.Differences.Any(row => row.ConnectionId == store.Id && row.Variants is null) ? cell with { State = PlatformCellStates.Unknown } : cell;
         static Func<PlatformTenantProblem, bool> Is(params string[] kinds) => problem => kinds.Contains(problem.Kind);
         static Func<PlatformTenantProblem, bool> Stopped(string area) => problem => problem.Area == area;
         var failed = (Is(PlatformProblemKinds.SendsFailed), PlatformCellStates.Failed);
@@ -244,9 +221,7 @@ internal static class PlatformTenantProblems
             Cell(cells?["returns"].LastSuccessAt, (Stopped(PlatformReadAreas.Returns), PlatformCellStates.Stopped), (Is(PlatformProblemKinds.ReturnsUnreadable), PlatformCellStates.Unreadable)),
             Cell(facts.QuestionReads.GetValueOrDefault(store.Id), (Stopped(PlatformReadAreas.Questions), PlatformCellStates.Stopped)),
             Cell(cells?["products"].LastSuccessAt, (Stopped(PlatformReadAreas.Products), PlatformCellStates.Stopped), (Is(PlatformProblemKinds.ProductSendFailed), PlatformCellStates.Failed)),
-            StockCell(Cell(sent?.Stock, (Is(PlatformProblemKinds.StockRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), (Is(PlatformProblemKinds.StockDifference), PlatformCellStates.Different), failed)),
-            Cell(sent?.Price, (Is(PlatformProblemKinds.PriceRejected, PlatformProblemKinds.PriceStockRejected), PlatformCellStates.Rejected), failed),
-            Cell(facts.Delivered.GetValueOrDefault(store.Id), (problem => problem.Code == PlatformProblemCodes.ToCorrect, PlatformCellStates.ToCorrect), (Is(PlatformProblemKinds.InvoiceProblem), PlatformCellStates.Failed))));
+            Cell(sent?.Stock, failed), Cell(sent?.Price, failed), Cell(facts.Delivered.GetValueOrDefault(store.Id))));
     }
 
     private static string? Newest(IEnumerable<FailureRow> rows) => rows.OrderByDescending(row => row.Last).First().Code;

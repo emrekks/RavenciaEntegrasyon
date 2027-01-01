@@ -22,7 +22,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
     private static readonly string[] CellNames = ["orders", "returns", "questions", "products", "stock", "price", "invoices"];
 
     [PostgreSqlFact]
-    public async Task EachProblemIsOneLine_WithItsSolverItsCountAndNoText_AndTheListAgrees()
+    public async Task EachProblemIsOneLine_WithItsSolverItsCountAndNoText_TheListAgrees_AndTheShopsOwnWorkIsInItsPanelAlone()
     {
         var firm = await SeedFirmAsync();
         var other = await SeedFirmAsync();
@@ -48,6 +48,10 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             Failed(db, firm, MarketplaceJobTypes.QuestionSync, "REMOTE_TIMEOUT", now.AddHours(-6));
             db.MarketplaceQuestionSyncStates.Add(new MarketplaceQuestionSyncState { TenantId = firm.Tenant, ConnectionId = firm.Store, LastSuccessAt = now.AddMinutes(-9) });
             Failed(db, firm, MarketplaceJobTypes.ProductUpdate, $"{Secret} ürününüz reddedildi", now.AddHours(-1));
+            // Work that waits for the shop's decision: a product the marketplace refused, a send of refused prices, and a size sold more than there is.
+            Job(db, firm, MarketplaceJobTypes.ProductUpdate, JobStatus.ManualReview, "TEST_REFUSED", Secret, now.AddHours(-1));
+            Job(db, firm, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", Secret, now.AddHours(-1));
+            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, ConnectionId = firm.Store, Kind = OperationalIssueKinds.StockShortfall, Code = "TEST", DedupeKey = $"window-{firm.Store:N}", Summary = Secret, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now });
             db.OrderQuarantine.Add(new OrderQuarantineEntry { Id = Guid.CreateVersion7(), TenantId = firm.Tenant, ConnectionId = firm.Store, PlatformCode = "TRENDYOL", ExternalOrderId = Secret, ReasonCode = "TEST", Status = OrderQuarantinePolicy.NeedsReview, FirstSeenAt = now.AddHours(-2), LastSeenAt = now });
         });
         await InFirm(other, db =>
@@ -61,20 +65,21 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             var body = await client.GetStringAsync($"{Tenants}/{firm.Tenant}");
             Assert.DoesNotContain("SECRET-BUYER", body, StringComparison.Ordinal);
             var detail = JsonDocument.Parse(body).RootElement;
-            Assert.Equal([("READ_STOPPED", "ADMIN", 1, "REFERENCE"), ("ORDERS_UNREADABLE", "FIRM", 1, null), ("PRICE_REJECTED", "FIRM", 2, null), ("STOCK_DIFFERENCE", "FIRM", 2, null), ("PRODUCT_SEND_FAILED", "FIRM", 1, null)],
+            Assert.Equal([("READ_STOPPED", "ADMIN", 1, "REFERENCE"), ("ORDERS_UNREADABLE", "ADMIN", 1, null), ("PRODUCT_SEND_FAILED", "ADMIN", 1, null)],
                 Problems(detail).Select(line => (Text(line, "kind")!, Text(line, "solver")!, line.GetProperty("count").GetInt32(), Text(line, "area"))));
             Assert.Equal("NO_ANSWER", Text(Problems(detail)[0], "code"));
-            Assert.Equal("OTHER", Text(Problems(detail)[4], "code"));
-            Assert.Equal(["UNREADABLE", "OK", "OK", "FAILED", "DIFFERENT", "REJECTED", "OK"], Cells(detail).Select(cell => Text(cell, "state")));
+            Assert.Equal("OTHER", Text(Problems(detail)[2], "code"));
+            Assert.Equal(["UNREADABLE", "OK", "OK", "FAILED", "OK", "OK", "OK"], Cells(detail).Select(cell => Text(cell, "state")));
             // Never read is not known, and no time.
             Assert.Equal([true, false, true, false, true, true, false], Cells(detail).Select(cell => cell.GetProperty("at").ValueKind != JsonValueKind.Null));
 
-            var theirs = await DetailAsync(client, other);
-            Assert.Equal([("STOCK_REJECTED", 1)], Problems(theirs).Select(line => (Text(line, "kind")!, line.GetProperty("count").GetInt32())));
+            Assert.Empty(Problems(await DetailAsync(client, other)));
             // The list counts the same.
             var rows = (await client.GetFromJsonAsync<JsonElement>(Tenants)).GetProperty("items").EnumerateArray().ToDictionary(row => row.GetProperty("id").GetGuid(), row => row.GetProperty("problems").GetInt32());
-            Assert.Equal((5, 1), (rows[firm.Tenant], rows[other.Tenant]));
+            Assert.Equal((3, 0), (rows[firm.Tenant], rows[other.Tenant]));
         }
+        Assert.Equal([(ShopWorkKinds.PriceRejected, 2), (ShopWorkKinds.StockDifference, 2)], await ShopAsync(firm));
+        Assert.Equal([(ShopWorkKinds.StockRejected, 1)], await ShopAsync(other));
     }
 
     // His own workspace is not told by himself: each line leads to the page of his own panel that shows the same thing.
@@ -90,10 +95,10 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             await InFirm(firm, db =>
             {
                 Reads(db, firm, DateTimeOffset.UtcNow.AddMinutes(-5));
-                Sent(db, firm, Variant(db, firm.Tenant, $"H{firm.Store:N}"[..12]), DateTimeOffset.UtcNow.AddHours(-3), PriceStockSendResults.Rejected, price: (100, 90));
+                Failed(db, firm, MarketplaceJobTypes.PriceInventorySync, "TRENDYOL_TIMEOUT", DateTimeOffset.UtcNow.AddHours(-3));
             });
         var mine = Assert.Single((await JudgeAsync(own)).Problems, line => line.ConnectionId == store.Id);
-        Assert.Equal((PlatformProblemKinds.PriceRejected, $"/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza={store.Id:D}", null), (mine.Kind, mine.Href, mine.Notice));
+        Assert.Equal((PlatformProblemKinds.SendsFailed, "/jobs?sekme=sorunlar", null), (mine.Kind, mine.Href, mine.Notice));
         var theirs = Assert.Single((await JudgeAsync(other)).Problems);
         Assert.Null(theirs.Href);
         Assert.NotNull(theirs.Notice);
@@ -139,7 +144,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
                 Store(firm.Tenant, "PAZARAMA", ConnectionStatus.Draft, "CONNECTION_USED_ELSEWHERE"), Store(firm.Tenant, "PTTAVM", ConnectionStatus.Draft, "PTTAVM_TIMEOUT"));
         });
         var judged = await JudgeAsync(firm);
-        Assert.Equal([("STORE_UNTESTED", "ADMIN"), ("STORE_ELSEWHERE", "FIRM"), ("RETRYING", "ITSELF")], judged.Problems.Select(line => (line.Kind, line.Solver)));
+        Assert.Equal([("STORE_UNTESTED", "ADMIN"), ("STORE_ELSEWHERE", "ADMIN"), ("RETRYING", "ITSELF")], judged.Problems.Select(line => (line.Kind, line.Solver)));
         // What passes by itself is no problem to count.
         Assert.Equal(2, judged.Tenant.Problems);
         Assert.Equal([("HEPSIBURADA", "UNTESTED"), ("N11", "OFF"), ("PAZARAMA", "ELSEWHERE"), ("PTTAVM", "TESTING"), ("TRENDYOL", "WORKING")], judged.Stores.Select(store => (store.PlatformCode, store.State)));
@@ -223,6 +228,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         {
             Reads(db, firm, now);
             Sent(db, firm, Variant(db, firm.Tenant, "S0"), now.AddHours(-1), PriceStockSendResults.Rejected, price: (100, 90));
+            Failed(db, firm, MarketplaceJobTypes.PriceInventorySync, "TRENDYOL_TIMEOUT", now.AddHours(-1));
             Failed(db, firm, MarketplaceJobTypes.ReferenceSync, "REMOTE_TIMEOUT", now.AddHours(-1));
             administrator = Member(db, firm.Tenant, MembershipRole.Administrator);
             viewer = Member(db, firm.Tenant, MembershipRole.Operations);
@@ -231,13 +237,15 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         using (client)
         {
             var path = $"{firm.Tenant}/notices";
-            var preview = Problems(await DetailAsync(client, firm)).Single(line => Text(line, "kind") == "PRICE_REJECTED").GetProperty("notice");
+            var preview = Problems(await DetailAsync(client, firm)).Single(line => Text(line, "kind") == "SENDS_FAILED").GetProperty("notice");
             Assert.Equal(JsonValueKind.Null, preview.GetProperty("sentAt").ValueKind);
-            var body = new { kind = "PRICE_REJECTED", connectionId = firm.Store };
-            Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await PostAsync(client, csrf, path, new { kind = "ANYTHING" }));
+            var body = new { kind = "SENDS_FAILED", connectionId = firm.Store };
+            // The shop's own work is not told from here.
+            foreach (var kind in new[] { "ANYTHING", ShopWorkKinds.PriceRejected })
+                Assert.Equal((HttpStatusCode.BadRequest, "INVALID_REQUEST"), await PostAsync(client, csrf, path, new { kind, connectionId = firm.Store }));
             // What the administrator solves himself, what does not stand, and another workspace's store.
             Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_PROBLEM_OVER"), await PostAsync(client, csrf, path, new { kind = "READ_STOPPED", connectionId = firm.Store }));
-            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_PROBLEM_OVER"), await PostAsync(client, csrf, path, new { kind = "STOCK_REJECTED", connectionId = firm.Store }));
+            Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_PROBLEM_OVER"), await PostAsync(client, csrf, path, new { kind = "PRODUCT_SEND_FAILED", connectionId = firm.Store }));
             Assert.Equal((HttpStatusCode.Conflict, "PLATFORM_TENANT_PROBLEM_OVER"), await PostAsync(client, csrf, $"{other.Tenant}/notices", body));
             Assert.Equal((HttpStatusCode.NotFound, "PLATFORM_TENANT_NOT_FOUND"), await PostAsync(client, csrf, $"{Guid.CreateVersion7()}/notices", body));
             Assert.Empty(await BellAsync(firm.Tenant, firm.Owner));
@@ -247,12 +255,12 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
             foreach (var person in new[] { firm.Owner, administrator })
             {
                 var told = Assert.Single(await BellAsync(firm.Tenant, person));
-                Assert.Equal((Text(preview, "title"), Text(preview, "message"), $"/jobs?sekme=loglar&kayit=gonderimler&ret=PRICE_REJECTED&magaza={firm.Store:D}", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
+                Assert.Equal((Text(preview, "title"), Text(preview, "message"), "/jobs?sekme=sorunlar", PlatformTenantNotices.ActionLabel), (told.Title, told.Message, told.Href, told.ActionLabel));
                 Assert.True(PanelNotificationPolicy.IsServerKey(told.ClientKey));
             }
             Assert.Empty(await BellAsync(firm.Tenant, viewer));
             var detail = await DetailAsync(client, firm);
-            Assert.NotEqual(JsonValueKind.Null, Problems(detail).Single(line => Text(line, "kind") == "PRICE_REJECTED").GetProperty("notice").GetProperty("sentAt").ValueKind);
+            Assert.NotEqual(JsonValueKind.Null, Problems(detail).Single(line => Text(line, "kind") == "SENDS_FAILED").GetProperty("notice").GetProperty("sentAt").ValueKind);
             Assert.Equal((TenantLifecycleService.NotifiedAction, Text(preview, "title")), (Text(detail.GetProperty("history")[0], "action"), Text(detail.GetProperty("history")[0], "reason")));
 
             await using (var scope = fixture.Host!.Services.CreateAsyncScope())
@@ -300,7 +308,7 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
         using (signIn)
         {
             using (var read = await owner.GetAsync($"{Tenants}/{firm.Tenant}/stores/{firm.Store}/today")) Assert.Equal(HttpStatusCode.Forbidden, read.StatusCode);
-            Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PostAsync(owner, csrf, $"{firm.Tenant}/notices", new { kind = "PRICE_REJECTED", connectionId = firm.Store }));
+            Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PostAsync(owner, csrf, $"{firm.Tenant}/notices", new { kind = "SENDS_FAILED", connectionId = firm.Store }));
             Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PostAsync(owner, csrf, $"{firm.Tenant}/owners/{firm.Owner}/unlock", new { reason = "x", password = ApiEndToEndFixture.Password }));
         }
     }
@@ -316,6 +324,19 @@ public sealed partial class PlatformTenantProblemsPostgreSqlTests(ApiEndToEndFix
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         return (await scope.ServiceProvider.GetRequiredService<PlatformTenantService>().DetailAsync(firm.Tenant, default))!;
+    }
+
+    // What the workspace's own panel tells of the shop's work, beside its Sorunlar list. The Admin Paneli has none of it.
+    private async Task<IEnumerable<(string Kind, int Count)>> ShopAsync(Firm firm)
+    {
+        Assert.DoesNotContain((await JudgeAsync(firm)).Problems, line => !PlatformProblemKinds.All.Contains(line.Kind));
+        return (await ElsewhereAsync(firm)).Select(line => (line.Kind, line.Count));
+    }
+
+    private async Task<IReadOnlyList<ProblemElsewhereView>> ElsewhereAsync(Firm firm)
+    {
+        await using var scope = fixture.Host!.Services.GetRequiredService<IServiceScopeFactory>().CreateTenantScope(firm.Tenant);
+        return await scope.ServiceProvider.GetRequiredService<IOperationalProblemService>().ElsewhereAsync(firm.Tenant, CancellationToken.None);
     }
 
     private async Task<IReadOnlyList<PanelNotificationView>> BellAsync(Guid tenant, Guid person)

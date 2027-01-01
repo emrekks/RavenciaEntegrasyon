@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { listed, partOf, sinceLine, suffixed, whenText } from './tenant-problem-text'
-import { cellText, problemText, retryingText, solversText, type TenantProblem, type TenantStore } from './tenant-problems'
+import { problemText, retryingText, solversText, type TenantProblem } from './tenant-problems'
 import { dayLines } from './TenantStores'
 
 // 09:30 in Istanbul.
@@ -25,16 +25,15 @@ it('counts a part of a number as it is read', () => {
 const problem = (kind: string, solver: string, extra: Partial<TenantProblem> = {}) => ({ kind, solver, count: 1, ...extra }) as TenantProblem
 
 it('says who solves them', () => {
-  const [mine, firm, software] = [problem('OWNER_MISSING', 'ADMIN'), problem('PRICE_REJECTED', 'FIRM'), problem('PANEL_FAULT', 'SOFTWARE')]
-  expect([[mine, mine], [firm], [software], [mine, mine, mine, firm, firm], [firm, firm, software]].map(solversText))
-    .toEqual(['Sen çözersin.', 'Firma çözer.', 'Yazılımın kendi hatası.', '3’ünü sen, 2’sini firma çözer.', '2’sini firma çözer. 1’i yazılımın kendi hatası.'])
+  const [mine, software] = [problem('OWNER_MISSING', 'ADMIN'), problem('PANEL_FAULT', 'SOFTWARE')]
+  expect([[mine, mine], [software], [mine, mine, mine, software]].map(solversText)).toEqual(['Sen çözersin.', 'Yazılımın kendi hatası.', '3’ünü sen çözersin, 1’i yazılımın kendi hatası.'])
 })
 
 it('names the read that stopped and the sort of its failure, and keeps an unknown kind readable', () => {
   const stopped = problem('READ_STOPPED', 'ADMIN', { connectionId: 'c1', platformCode: 'TRENDYOL', area: 'RETURNS', code: 'NO_ANSWER' })
   expect(problemText(stopped, [], now)).toMatchObject({ title: 'İade Okuması Durdu', why: 'İadeler Trendyol mağazasından okunamadı. Trendyol yanıt vermedi.' })
   expect(problemText(problem('OWNER_LOCKED', 'ADMIN', { until: '2026-10-20T06:41:00Z' }), [], now).todo).toBe('Kilidi aç ya da bekle, 09:41’de kendiliğinden açılır.')
-  expect(problemText(problem('NEW_KIND', 'FIRM', { count: 3 }), [], now).title).toBe('NEW_KIND')
+  expect(problemText(problem('NEW_KIND', 'ADMIN', { count: 3 }), [], now).title).toBe('NEW_KIND')
 })
 
 it('speaks of the invoice provider as an account, not as a store', () => {
@@ -48,13 +47,10 @@ it('says that a marketplace is silent only when it was, and that a failed try ma
   const waiting = (code: string) => retryingText(problem('RETRYING', 'ITSELF', { connectionId: 'c1', platformCode: 'N11', code }), [])
   expect([waiting('NO_ANSWER'), waiting('OTHER')]).toEqual(['N11 şu an yanıt vermiyor, panel kendiliğinden yeniden deniyor.', 'N11 için bekleyen bir iş var, panel kendiliğinden yeniden deniyor.'])
   expect(problemText(problem('OWNER_LOCKED', 'ADMIN', { ownerName: 'Ece Kara' }), [], now).why).toBe('Ece Kara hesabına bir ağdan art arda yanlış parola ya da kod girildi. Deneyen kendisi olmayabilir.')
-  expect(problemText(problem('SENDS_FAILED', 'FIRM', { connectionId: 'c1', platformCode: 'N11', code: 'N11_CREDENTIALS_REJECTED' }), [], now).why).toContain('N11 o sırada anahtarı kabul etmiyordu.')
+  expect(problemText(problem('SENDS_FAILED', 'ADMIN', { connectionId: 'c1', platformCode: 'N11', code: 'N11_CREDENTIALS_REJECTED' }), [], now).why).toContain('N11 o sırada anahtarı kabul etmiyordu.')
 })
 
-it('shows a difference that is not known as not known', () => {
-  const stock = { at: '2026-10-20T06:28:00Z', state: 'UNKNOWN', count: 0 }
-  expect(cellText(stock, now)).toEqual({ text: '—', bad: false })
-  const day = { orders: 0, returns: 0, questions: null, products: 0, stockSent: 0, stockRejected: 0, priceSent: 0, priceRejected: 0, invoices: 0 }
-  expect(dayLines(day, { cells: { stock } } as unknown as TenantStore).filter(([label]) => ['Stok', 'Fiyat'].includes(label)))
-    .toEqual([['Stok', 'Tamamlanan gönderim yok, fark olup olmadığı bilinmiyor', false], ['Fiyat', 'Tamamlanan gönderim yok', false]])
+it('writes of the day only what the marketplace took', () => {
+  const day = { orders: 0, returns: 0, questions: null, products: 0, stockSent: 5, stockRejected: 2, priceSent: 4, priceRejected: 4, invoices: 0 }
+  expect(dayLines(day).filter(([label]) => ['Stok', 'Fiyat'].includes(label))).toEqual([['Stok', '3 beden gönderildi'], ['Fiyat', 'Tamamlanan gönderim yok']])
 })

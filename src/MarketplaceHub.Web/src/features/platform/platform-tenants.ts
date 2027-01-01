@@ -19,7 +19,7 @@ export function tenantState(row: Pick<TenantRow, 'state' | 'problems'>): { label
   if (row.state === 'DELETING') return { label: 'Siliniyor', tone: ' is-bad', glyph: 'pending', hint: 'Kayıtları, dosyaları ve kullanıcıları siliniyor.' }
   if (row.state === 'DELETED') return { label: 'Silindi', tone: '', glyph: 'none', hint: 'Kayıtları, dosyaları ve kullanıcıları silindi; adı ve işlem geçmişi kaldı.' }
   // The same count as the window's Dikkat İsteyenler (PlatformTenantProblems.Judged.Count).
-  if (row.problems > 0) return { label: `${row.problems.toLocaleString('tr-TR')} Sorun`, tone: ' is-bad', glyph: 'bad', hint: 'Yönet’e basınca sorunlar ve kimin çözeceği görünür.' }
+  if (row.problems > 0) return { label: `${row.problems.toLocaleString('tr-TR')} Sorun`, tone: ' is-bad', glyph: 'bad', hint: 'Yönet’e basınca sorunlar ve ne yapılacağı görünür.' }
   if (row.state === 'READING_ORDERS') return { label: 'Siparişler Okunuyor', tone: ' is-warn', glyph: 'pending', hint: 'Yeni açıldı. Mağazalarının siparişleri okununca stok, fiyat ve ürün gönderimi başlar.' }
   return { label: 'Açık', tone: ' is-ok', glyph: 'done' }
 }
