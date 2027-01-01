@@ -61,6 +61,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const monitor: ApiAnswer<'getPriceStockMonitor'> = { generatedAt: at, connections: [] }
   const fullStock: ApiAnswer<'getConnectionsFullStockReconcile'> = []
   const fullReset: ApiAnswer<'getConnectionsByIdFullReset'> = { items: [{ scope: 'ORDERS', count: 3 }], keptProducts: 0, job: null }
+  const deletePreview: ApiAnswer<'getConnectionsByIdDeepDelete'> = { removedProducts: 4, keptProducts: 1648 }
   const security: ApiAnswer<'getAuthSecurityStatus'> = { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false }
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -82,6 +83,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (path === '/connections/c1/panel-price-offers') return priceOffers
       if (path === '/connections/c1/write-permission') return writePermission
       if (path === '/connections/c1/full-reset') return fullReset
+      if (path === '/connections/c1/deep-delete') return deletePreview
       if (path === '/price-stock-monitor') return monitor
       if (path === '/auth/security-status') return security
       if (path === '/connections/full-stock-reconcile?connectionId=c1') return fullStock
@@ -402,6 +404,7 @@ describe('IntegrationsPage filters (W16)', () => {
     await settle()
     expect(document.body.textContent).toContain('Bağlantı; sipariş, iade, fatura, ürün sorusu, eşleştirme, komisyon tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlarıyla kalıcı olarak silinir.')
     expect(document.body.textContent).toContain('Finans ve hakediş hareketleri silinmez.')
+    expect(document.body.textContent).toContain('Bağlı 1.652 üründen 4 tanesi silinecek, 1.648 tanesi kalacak.')
   })
 
   it('asks for the connection name above the field and starts the reset when it is typed in any case', async () => {

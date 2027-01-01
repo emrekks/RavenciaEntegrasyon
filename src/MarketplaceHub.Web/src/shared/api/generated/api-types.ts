@@ -788,6 +788,11 @@ export type ConnectionCheckView = {
   retriesItself: boolean
 }
 
+export type ConnectionDeletePreviewView = {
+  removedProducts: number
+  keptProducts: number
+}
+
 export type ConnectionFullResetJobView = {
   jobId: string
   status: string
@@ -7849,6 +7854,19 @@ export interface ApiOperations {
     status: 200
     response: StoreCostFiguresView
     errorStatus: 400 | 401 | 404 | 429 | 500
+  }
+  getConnectionsByIdDeepDelete: {
+    method: "GET"
+    path: "/api/v1/connections/{id}/deep-delete"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: ConnectionDeletePreviewView
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
   getConnectionsByIdFirstSend: {
     method: "GET"

@@ -224,6 +224,10 @@ public sealed record OperationalDataResetView(
     // (a failed call, or Hepsiburada's hand registration), saying what the seller still has to do there.
     string? WebhookNotice = null);
 
+// Bağlantıyı Sil before it runs: the products that go (linked to this connection alone) and the linked ones that stay
+// because another connection still has them or one of their variants.
+public sealed record ConnectionDeletePreviewView(int RemovedProducts, int KeptProducts);
+
 // What a reset would remove, scope by scope, shown before it runs.
 public sealed record DataResetCountView(string Scope, int Count);
 
@@ -240,6 +244,7 @@ public interface IOperationalDataMaintenanceService
     Task<ServiceResult<ConnectionFullResetView>> RequestFullResetAsync(Guid tenantId, Guid actorUserId, Guid connectionId, long expectedVersion, FullResetConnectionCommand command, string correlationId, CancellationToken cancellationToken);
     // The reset job's work (ConnectionFullResetJobHandler); jobId is the running job, which stays.
     Task<JobOutcome> RunFullResetAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken);
+    Task<ServiceResult<ConnectionDeletePreviewView>> DeletePreviewAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<OperationalDataResetView>> DeleteConnectionAsync(Guid tenantId, Guid actorUserId, Guid connectionId, long expectedVersion, DeleteConnectionCommand command, string correlationId, CancellationToken cancellationToken);
 }
 

@@ -919,7 +919,7 @@ eşitleme kuralları, fatura kuralları) bir sıfırlamada asla silinmez (10).
 | Eşleme şablonları, varsayılan özellik değerleri (Platform Varsayılanları) | **Silinir** (sahip kararı 12 Kas 2026, `OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | Silinir (`ConnectionLeftovers.cs` › `PurgeAsync`) |
 | Komisyon tarifeleri, promosyon ve reklam dosyaları | Silinir (`OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | Silinir (`ConnectionLeftovers.cs` › `PurgeAsync`) |
 | Finans hareketleri, kargo faturası kalemleri, hakediş/ödeme kayıtları | Silinir (`OperationalDataMaintenanceService.FullReset.cs` › `RunFullResetAsync`) | **Kalır**; bu kayıtlar bağlantıyı andığı sürece bağlantı satırı ayarsız ve anahtarsız bir "mezar taşı" olarak durur (`ConnectionLeftovers.cs` › `ConnectionLeftovers`, `PurgeAsync`) |
-| Ürünler | Yalnız bu bağlantıdan içe aktarılıp başka bağlantıda kullanılmayanlar; ortak ya da panelde oluşturulan ürün kalır, yalnız bağı gider | Bağlantının ürünleri; başka bağlantıda da bağı olan ürün kalır (`OperationalDataMaintenanceService.cs` › `DeleteProductsAsync`) |
+| Ürünler | Yalnız bu bağlantıdan içe aktarılıp başka bağlantıda kullanılmayanlar; ortak ya da panelde oluşturulan ürün kalır, yalnız bağı gider | Bağlantının ürünleri; başka bağlantıda da bağı olan ürün kalır, orada yalnız bir bedeninin bağı olsa bile (`OperationalDataMaintenanceService.cs` › `DeleteProductsAsync`) |
 | Kimlik bilgileri, Dış Yazma ve Fatura Oluşturma seçimleri, eşitleme akışları, Stok ve Fiyat Kontrolü zamanı, stok kuralları, webhook aboneliği | **Korunur** (`ConnectionDataInventory.cs` › `Kept`) | Silinir; bağlantı listeden kalkar |
 | Stok | Siparişlerin düşürdüğü stok geri eklenmez; yeniden çekilen sipariş ikinci kez düşürmez | Silinen siparişlerin stoğu geri eklenmez |
 | Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa ya da yarım kalmış bir webhook açma isteği varsa not gösterilir (2.6); başka yazma yok |
@@ -930,8 +930,10 @@ eşitleme kuralları, fatura kuralları) bir sıfırlamada asla silinmez (10).
   görünür — **aynı siparişe ikinci fatura kesilmemeli** (`ConnectionFullResetPanel.tsx` › `ConnectionFullResetPanel`).
 - **Bağlantıyı Sil onay metni** artık bunu söyler: sipariş, iade, fatura, ürün sorusu, eşleştirme, komisyon
   tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlar silinir; yalnız
-  bu mağazada olan ürünler gider, başka pazaryerinde de olan kalır; finans ve hakediş hareketleri silinmez; kesilmiş mali
-  fatura varsa bağlantı silinmez (`IntegrationPages.tsx` › `ReferenceConnectionCard`).
+  bu mağazada olan ürünler stok ve fiyatlarıyla gider, başka mağazada da satılan ürün stoğu ve oradaki eşleştirmesiyle
+  kalır; finans ve hakediş hareketleri silinmez; kesilmiş mali fatura varsa bağlantı silinmez. Pencere silinecek ve kalacak
+  ürün sayısını onaydan önce yazar, sayım bitmeden onay açılmaz (`IntegrationPages.tsx` › `ReferenceConnectionCard`;
+  `OperationalDataMaintenanceService.cs` › `DeletePreviewAsync`).
 - Bağlantıyı Sil'de ayarların hemen silinmesi bir hata yüzünden yarım kalırsa saatlik temizlik tamamlar
   (`LeftoverSweep.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
 - Verileri Sıfırla penceresindeki kapsam satırları (Siparişler, Faturalar, Eşleştirmeler, İşlem Takibi Kayıtları …) yalnız

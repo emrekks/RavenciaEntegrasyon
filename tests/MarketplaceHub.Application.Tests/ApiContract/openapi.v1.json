@@ -7356,6 +7356,53 @@
       }
     },
     "/api/v1/connections/{id}/deep-delete": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsByIdDeepDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionDeletePreviewView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
       "post": {
         "tags": [
           "connections"
@@ -35907,6 +35954,23 @@
           },
           "retriesItself": {
             "type": "boolean"
+          }
+        }
+      },
+      "ConnectionDeletePreviewView": {
+        "required": [
+          "removedProducts",
+          "keptProducts"
+        ],
+        "type": "object",
+        "properties": {
+          "removedProducts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keptProducts": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

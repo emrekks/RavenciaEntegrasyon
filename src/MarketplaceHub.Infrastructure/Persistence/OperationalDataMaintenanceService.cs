@@ -12,6 +12,18 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
 {
     private static readonly HashSet<string> ConnectionDeleteScopes = new(StringComparer.Ordinal) { "PRODUCTS", "ORDERS", "RETURNS", "INVOICES" };
 
+    public async Task<ServiceResult<ConnectionDeletePreviewView>> DeletePreviewAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken))
+            return ServiceResult<ConnectionDeletePreviewView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
+        var removed = await RemovedProductCountAsync(tenantId, connectionId, importedOnly: false, cancellationToken);
+        var linked = await db.Products.CountAsync(x => x.TenantId == tenantId
+            && (db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == x.Id && link.ConnectionId == connectionId)
+                || db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.ProductId == x.Id
+                    && db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == variant.Id && link.ConnectionId == connectionId))), cancellationToken);
+        return ServiceResult<ConnectionDeletePreviewView>.Ok(new(removed, linked - removed));
+    }
+
     public async Task<ServiceResult<OperationalDataResetView>> DeleteConnectionAsync(Guid tenantId, Guid actorUserId, Guid connectionId, long expectedVersion, DeleteConnectionCommand command, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken);
@@ -74,7 +86,10 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         // connection's keys are gone nothing could remove it any more.
         var webhookNotice = await CloseMarketplaceWebhookAsync(connection, correlationId, cancellationToken);
         var scopes = new HashSet<string>(ConnectionDeleteScopes, StringComparer.Ordinal);
-        var counts = await CountsAsync(tenantId, connectionId, scopes, cancellationToken);
+        var counts = await CountsAsync(tenantId, connectionId, scopes, cancellationToken) with
+        {
+            Products = await RemovedProductCountAsync(tenantId, connectionId, importedOnly: false, cancellationToken)
+        };
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await BeginFilePurgeAsync(cancellationToken);
         await DeleteReturnsAsync(tenantId, connectionId, cancellationToken);
@@ -241,6 +256,9 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
     // owner decision). The link of a product an import created is written with the product, so both ids (version 7)
     // carry the same moment; a product older than its link was there before, and an id without a time keeps the product.
     // (The link's LastImportedAt does not tell them apart: a sync that matches a panel product by barcode sets it too.)
+    // Either way a product another connection still sells stays, and its link there may be on the variants only: that is
+    // all a listing holding several of the panel's colour cards, a product published to Shopify or a typed code writes
+    // (1 Jan 2027: Bağlantıyı Sil asked for the product link alone). RemovedProductCountAsync counts this selection.
     private async Task DeleteProductsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken, bool importedOnly = false)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
@@ -249,7 +267,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         INSERT INTO purge_products SELECT p."Id" FROM catalog.products p WHERE p."TenantId"={{tenantId}} AND (CAST({{connectionId}} AS uuid) IS NULL OR (EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId"={{tenantId}} AND l."ProductId"=p."Id" AND l."ConnectionId"={{connectionId}}
                 AND (NOT {{importedOnly}} OR abs(extract(epoch FROM uuid_extract_timestamp(p."Id") - uuid_extract_timestamp(l."Id"))) <= {{ImportedProductLinkSeconds}}))
             AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_product_links other_link WHERE other_link."TenantId"={{tenantId}} AND other_link."ProductId"=p."Id" AND other_link."ConnectionId"<> {{connectionId}})
-            AND NOT ({{importedOnly}} AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links other_variant JOIN catalog.product_variants v ON v."TenantId"=other_variant."TenantId" AND v."Id"=other_variant."VariantId" WHERE other_variant."TenantId"={{tenantId}} AND v."ProductId"=p."Id" AND other_variant."ConnectionId"<> {{connectionId}}))));
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links other_variant JOIN catalog.product_variants v ON v."TenantId"=other_variant."TenantId" AND v."Id"=other_variant."VariantId" WHERE other_variant."TenantId"={{tenantId}} AND v."ProductId"=p."Id" AND other_variant."ConnectionId"<> {{connectionId}})));
         UPDATE sales.order_lines SET "VariantId"=NULL WHERE "TenantId"={{tenantId}} AND "VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_products p ON p."Id"=v."ProductId" WHERE v."TenantId"={{tenantId}});
         DELETE FROM inventory.channel_price_history h USING inventory.channel_offers o, catalog.product_variants v, purge_products p WHERE h."TenantId"={{tenantId}} AND h."OfferId"=o."Id" AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
         DELETE FROM inventory.channel_offers o USING catalog.product_variants v, purge_products p WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
