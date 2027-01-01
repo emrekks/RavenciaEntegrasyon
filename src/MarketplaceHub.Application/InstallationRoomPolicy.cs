@@ -81,9 +81,7 @@ public static class InstallationRoomPolicy
         {
             NewStoreSetupSteps.Opening => "bağlantı iki saattir açılamadı.",
             NewStoreSetupSteps.Reads => "ilk okuma (siparişler, iadeler ya da listeler) bitmedi ya da durdu.",
-            NewStoreSetupSteps.Products => "ürünler bir gündür okunup eşleşmedi; stok ve fiyat gönderimi bu yüzden başlamadı.",
             NewStoreSetupSteps.Offers => $"eşleşmiş {Sizes(count)} varyantın stok ve fiyat gönderimi açılmadı.",
-            NewStoreSetupSteps.Approval => "ilk gönderim sahibini bekliyor: fiyatı yarıya inen ya da ikiye katlanan ürün var.",
             NewStoreSetupSteps.FirstSend => "ilk stok ve fiyat gönderimi zamanı geçtiği hâlde başlamadı.",
             NewStoreSetupSteps.Unsent => $"{Sizes(count)} varyantın stoğu ve fiyatı bir gündür gitmedi.",
             _ => "anlık sipariş bildirimi açılamadı; siparişler yalnız zamanlı okumayla geliyor."
@@ -105,9 +103,7 @@ public static class NewStoreSetupSteps
 {
     public const string Opening = "OPENING";
     public const string Reads = "READS";
-    public const string Products = "PRODUCTS";
     public const string Offers = "OFFERS";
-    public const string Approval = "APPROVAL";
     public const string FirstSend = "FIRST_SEND";
     public const string Unsent = "UNSENT";
     public const string Webhook = "WEBHOOK";

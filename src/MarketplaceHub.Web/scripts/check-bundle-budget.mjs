@@ -44,7 +44,8 @@ const largestChunkMaximumBytes = 350 * 1024
 // 28 Dec 2026, 3560 to 3600: the packages and read paces of Admin Paneli (3568.4 KiB measured), in the lazy page only the platform administrator loads; the first-visit budget is unchanged.
 // 30 Dec 2026, 3600 to 3650: the store's own cost figures (3605.8 KiB measured) and a workspace's package and contact cards (3606.5 KiB measured), both in lazy chunks; the first-visit budget is unchanged.
 // 31 Dec 2026, 3650 to 3665: the firm window of Admin Paneli (3652.6 KiB measured), in the lazy chunk only the administrator loads; the first-visit budget is unchanged.
-export const totalJsCeilingBytes = 3665 * 1024
+// 1 Jan 2027, 3665 to 3670: the list of unmatched listings in Sorunlar (3665.9 KiB measured), in the lazy chunk of İşlem Takibi; the first-visit budget is unchanged.
+export const totalJsCeilingBytes = 3670 * 1024
 
 export const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 

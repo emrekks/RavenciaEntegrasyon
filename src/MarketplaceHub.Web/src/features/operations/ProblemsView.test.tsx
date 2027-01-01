@@ -22,11 +22,11 @@ let root: Root
 beforeEach(() => { hubPoll.mockReset(); hubApi.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-async function mount(node: React.ReactNode, role: string) {
+async function mount(node: React.ReactNode, role: string, address = '/') {
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(queryKeys.me(), { role })
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[address]}>{node}</MemoryRouter></QueryClientProvider>) })
   await settleWhileBusy(client, 5, 10)
 }
 
@@ -165,6 +165,20 @@ describe('İşlem Takibi › Sorunlar', () => {
     const row = document.body.querySelector<HTMLTableRowElement>('.md-tbl tbody tr')!
     expect(row.cells[1].textContent).toBe('Diğer')
     expect(row.querySelectorAll('.md-act button, .md-act a')).toHaveLength(0)
+  })
+
+  // Owner, 1 Jan 2027: a listing the panel has no product for is information. The bell's link opens the store's list; each row leads to the card its code is typed on.
+  it('opens the unmatched listings of a store from the bell, as information', async () => {
+    const listing = (patch: Record<string, unknown>) => problem({ kind: 'UNMATCHED_LISTING', platformCode: 'N11', subject: null, lastJobId: null, errorCode: null, productTitle: 'Saten Etek', modelCode: 'EST26', headline: 'Stok kodu EST26-S, barkod yok. Panelde aynı stok kodu, barkod veya model kodu yok.', ...patch })
+    hubPoll.mockResolvedValue(page([listing({ id: 'u1' }), listing({ id: 'u2', productTitle: null, modelCode: null, headline: 'Pazar yeri ürününün varyantları panelde 2 ayrı ürüne düştü.' })]))
+    await mount(<ProblemsView />, 'OWNER', '/jobs?sekme=sorunlar&tur=eslesmeyen&pazaryeri=N11')
+    expect(hubPoll.mock.calls.map(call => String(call[0])).filter(path => path.includes('kind=UNMATCHED_LISTING') && path.includes('platform=N11'))).not.toEqual([])
+    expect(container.textContent).toContain('Bunlar sorun sayılmaz.')
+    const rows = Array.from(container.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
+    expect(rows.map(row => [row.cells[1].textContent, row.querySelector('.pb-what b')?.textContent, row.querySelector('.pb-cell-state')?.textContent])).toEqual([
+      ['Eşleşmeyen Ürün', 'Saten Etek', 'Eşleşmedi'], ['Eşleşmeyen Ürün', 'Ürün', 'Eşleşmedi']
+    ])
+    expect(rows.map(row => Array.from(row.querySelectorAll('.md-act a, .md-act button'), act => [act.textContent, act.getAttribute('href')]))).toEqual([[['Panelde Ara', '/products?q=EST26']], []])
   })
 
   // Owner, 24 Dec 2026 ("Tek Satırda Toplansın"): MZ048 Siyah's three sizes with one error were three rows.

@@ -175,9 +175,9 @@ internal static class PlatformTenantProblems
         if (facts.UnreadReturns.FirstOrDefault(row => row.ConnectionId == store.Id) is { } returns) found.Add(PlatformProblemKinds.ReturnsUnreadable, store, returns.First, returns.Count);
     }
 
-    // Not a read, a send, or an invoice's work: what became of an invoice is the shop's to see (ShopWork).
+    // Not a read or a send. What became of an invoice is the shop's to see (ShopWork), unless the panel itself broke at it.
     private static bool IsOtherWork(FailureRow failure) => PlatformReadAreas.Of(failure.JobType) is null && !PriceStockJobs.Contains(failure.JobType) && !ProductJobs.Contains(failure.JobType)
-        && !InvoicingJobTypes.All.Contains(failure.JobType);
+        && (!InvoicingJobTypes.All.Contains(failure.JobType) || PlatformProblemCodes.IsPanelFault(failure.Code));
 
     private static void Workspace(PlatformTenantFacts facts, ISignInBlocks? blocks, Found found)
     {

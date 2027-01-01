@@ -80,24 +80,26 @@ internal sealed class PlatformTenantFacts
     }
 
     // Of the failures the workspace's own İşlem Takibi still counts, those that are the panel's to look at, by store, work and code: a read that stopped, a
-    // work that died after its last try, and what the wall between workspaces refused. One that waits for a decision of its people is theirs alone.
-    private static Task<List<FailureRow>> FailuresAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    // work that died after its last try, one stopped by the store's key or permission or by the panel's own fault, and what the wall between workspaces
+    // refused. Any other that is blocked or awaits review was refused for what it asked, or waits for a decision of its people: theirs alone.
+    private static async Task<List<FailureRow>> FailuresAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
         var reads = PlatformReadAreas.JobTypes;
-        return OpenJobFailures.Query(db, tenantId)
+        var rows = await OpenJobFailures.Query(db, tenantId)
             .Select(job => new
             {
                 job.ConnectionId,
                 job.JobType,
                 job.LastErrorCode,
-                job.Status,
+                Died = job.Status == JobStatus.Dead,
                 Wall = job.LastErrorSummary != null && (job.LastErrorSummary.Contains("TENANT_WRITE_REFUSED") || job.LastErrorSummary.Contains("TENANT_SCOPE_MISSING")),
                 At = job.CompletedAt ?? job.CreatedAt
             })
-            .Where(job => job.Status == JobStatus.Dead || job.Wall || reads.Contains(job.JobType))
-            .GroupBy(job => new { job.ConnectionId, job.JobType, job.LastErrorCode, job.Wall })
-            .Select(group => new FailureRow(group.Key.ConnectionId, group.Key.JobType, group.Key.LastErrorCode, group.Key.Wall, group.Count(), group.Min(job => job.At), group.Max(job => job.At)))
+            .GroupBy(job => new { job.ConnectionId, job.JobType, job.LastErrorCode, job.Wall, job.Died })
+            .Select(group => new { group.Key.Died, Row = new FailureRow(group.Key.ConnectionId, group.Key.JobType, group.Key.LastErrorCode, group.Key.Wall, group.Count(), group.Min(job => job.At), group.Max(job => job.At)) })
             .ToListAsync(cancellationToken);
+        return [.. rows.Where(row => row.Died || row.Row.Wall || reads.Contains(row.Row.JobType) || PlatformProblemCodes.IsPanelFault(row.Row.Code)
+            || PlatformProblemCodes.RefusalOf(row.Row.Code) is PlatformRefusal.Credentials or PlatformRefusal.Access).Select(row => row.Row)];
     }
 
     private static async Task<IReadOnlyDictionary<(Guid, string), DateTimeOffset>> LaterReadsAsync(AppDbContext db, Guid tenantId, List<FailureRow> failures, DateTimeOffset now, CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -27,7 +28,8 @@ public static class PlatformProblemKinds
     // An order or a return the marketplace gave and the panel could not take in.
     public const string OrdersUnreadable = "ORDERS_UNREADABLE";
     public const string ReturnsUnreadable = "RETURNS_UNREADABLE";
-    // Work that died after its last try: a price and stock send, a product send, anything else. What waits for a decision of the workspace's people is not it.
+    // Work that died after its last try, or that the store's key, its permission or the panel's own fault stopped: a price and stock send, a product send,
+    // anything else. What the marketplace refused for its content, or waits for a decision of the workspace's people, is not it.
     public const string SendsFailed = "SENDS_FAILED";
     public const string ProductSendFailed = "PRODUCT_SEND_FAILED";
     public const string WorkFailed = "WORK_FAILED";
@@ -105,11 +107,17 @@ public enum PlatformRefusal { None, Credentials, Access, Elsewhere, Passing, Oth
 public static class PlatformProblemCodes
 {
     public const string Other = "OTHER";
-    // The marketplace gave no answer, refused by its quota, or refused the request: told by the code's ending on every marketplace.
-    public const string NoAnswer = "NO_ANSWER", RateLimited = "RATE_LIMITED", Refused = "REQUEST_REFUSED";
+    // The marketplace gave no answer, refused by its quota, refused the request, the permission or the key: told by the code's ending on every marketplace.
+    public const string NoAnswer = "NO_ANSWER", RateLimited = "RATE_LIMITED", Refused = "REQUEST_REFUSED", AccessDenied = "ACCESS_DENIED", CredentialsRejected = "CREDENTIALS_REJECTED";
     private static readonly string[] CredentialEndings = ["_REJECTED_CREDENTIALS", "_CREDENTIALS_REJECTED", "_CREDENTIAL_REJECTED", "_CREDENTIALS_INVALID", "_CREDENTIAL_INVALID", "_CREDENTIALS_FORMAT_INVALID",
         "_AUTHENTICATION_FAILED", "_ACCESS_TOKEN_REJECTED"];
     private static readonly string[] AccessEndings = ["_ACCESS_DENIED", "_ACCESS_FORBIDDEN", "_SCOPE_DENIED", "_OPERATION_FORBIDDEN", "_SHOP_NOT_PERMITTED", "_REQUIRED_READ_SCOPE", "_REQUIRED_READ_CAPABILITY"];
+
+    // The panel's own doing, whoever's store it is: a row it could not write, a state or a body it did not expect of itself, an answer it could not read.
+    private static readonly string[] PanelFaults = [JobConflictPolicy.DuplicateInsert, "DATABASE_CONSTRAINT_VIOLATION", "UNEXPECTED_JOB_STATE", "INVALID_JOB_STATE", "UNSUPPORTED_JOB_TYPE", "UNHANDLED_EXECUTION_FAILURE",
+        "PRICE_INVENTORY_PAYLOAD_INVALID", "STOCK_PROJECTION_PAYLOAD_INVALID"];
+    private static readonly string[] PanelFaultEndings = ["_CONTRACT_INVALID", "_CONTRACT", "_JSON_INVALID", "_SOAP_INVALID", "_RESPONSE_NOT_JSON", "_CURSOR_INVALID", "_PHASE_INVALID"];
+    internal static bool IsPanelFault(string? code) => !string.IsNullOrWhiteSpace(code) && (PanelFaults.Contains(code) || Ends(code, PanelFaultEndings));
 
     // A code the panel has a sentence for is told as it is, one it can only sort by its ending as that sort; anything else is OTHER: a marketplace
     // that answers without a code leaves its own text in that column.
@@ -118,14 +126,14 @@ public static class PlatformProblemCodes
         if (string.IsNullOrWhiteSpace(stored)) return null;
         var code = stored.Trim();
         return JobErrorMessages.Messages.ContainsKey(code) ? code : ApiHealthSignalPolicy.IsRemoteSide(code) ? NoAnswer : ApiHealthSignalPolicy.IsRateLimited(code) ? RateLimited
-            : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Other;
+            : code.EndsWith("_REQUEST_REJECTED", StringComparison.Ordinal) ? Refused : Ends(code, AccessEndings) ? AccessDenied : Ends(code, CredentialEndings) ? CredentialsRejected : Other;
     }
 
     public static PlatformRefusal RefusalOf(string? code, string? errorClass = null) =>
         string.IsNullOrWhiteSpace(code) ? PlatformRefusal.None
         : code == StoreClaims.UsedElsewhereCode ? PlatformRefusal.Elsewhere
-        : Ends(code, AccessEndings) || code == "ACCESS_DENIED" ? PlatformRefusal.Access
-        : Ends(code, CredentialEndings) || code == "CREDENTIALS_REJECTED" || ConnectionRetestPolicy.IsAuthRefusalClass(errorClass) ? PlatformRefusal.Credentials
+        : Ends(code, AccessEndings) || code == AccessDenied ? PlatformRefusal.Access
+        : Ends(code, CredentialEndings) || code == CredentialsRejected || ConnectionRetestPolicy.IsAuthRefusalClass(errorClass) ? PlatformRefusal.Credentials
         : (string.IsNullOrWhiteSpace(errorClass) ? ConnectionRetestPolicy.IsTransient(code) : ConnectionRetestPolicy.IsTransientClass(errorClass)) ? PlatformRefusal.Passing
         : PlatformRefusal.Other;
 

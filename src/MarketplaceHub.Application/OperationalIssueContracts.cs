@@ -85,7 +85,7 @@ public sealed record OperationalProblemsView(IReadOnlyList<OperationalProblemVie
 public sealed record OperationalProblemQuery(string? Tab, string? Platform, string? Kind, Guid? ConnectionId, int Page, int PageSize);
 
 // What waits on another screen and is not in the count above: refused prices and stocks (the send log), stock differences (the comparison) and invoices
-// (Faturalar), as the Admin Paneli's window of the workspace counts them. Title names the store and the number; Href opens the list it counts.
+// (Faturalar). The Admin Paneli has none of it: it is the shop's work (ShopWork). Title names the store and the number; Href opens the list it counts.
 public sealed record ProblemElsewhereView(string Kind, Guid ConnectionId, string PlatformCode, string Title, int Count, DateTimeOffset? Since, string Href);
 
 public interface IOperationalProblemService

@@ -69,7 +69,7 @@ const stores = [
   { id: 'c2', platformCode: 'HEPSIBURADA', displayName: 'Ada Hepsiburada', state: 'WORKING', since: null, cells: { orders: cell(), returns: cell('STOPPED'), questions: cell('OK', 0, null), products: cell(), stock: cell('FAILED', 4), price: cell(), invoices: cell() } },
   { id: 'c1', platformCode: 'N11', displayName: 'Ada n11', state: 'KEY_REJECTED', since: '2026-10-16T06:28:00Z', cells: null }
 ]
-const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, stockRejected: 0, priceSent: 32, priceRejected: 4, invoices: 35 }
+const day = { orders: 38, returns: 0, questions: null, products: 0, stockSent: 1214, priceSent: 28, invoices: 35 }
 
 beforeEach(() => { Object.assign(server, { refusal: null, disk: 41.3, openingEnabled: true, deletionEnabled: true, supportEnabled: true, state: 'ACTIVE', name: 'Ada Moda', version: 5, ownerMfa: true, contact: { text: null, version: 0 }, sent: [], problems, ownProblems: [], stores, day, read: [], answer: null }) })
 afterEach(cleanup)

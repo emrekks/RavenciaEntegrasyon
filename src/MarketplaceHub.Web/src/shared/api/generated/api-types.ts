@@ -3738,9 +3738,7 @@ export type PlatformStoreDayView = {
   questions?: null | number
   products: number
   stockSent: number
-  stockRejected: number
   priceSent: number
-  priceRejected: number
   invoices: number
 }
 

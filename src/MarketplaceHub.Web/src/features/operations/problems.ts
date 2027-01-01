@@ -15,6 +15,10 @@ export const PROBLEM_KINDS = [
 ] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
+/** The marketplace's listings the panel has no product for: information with a list of its own, counted nowhere (owner, 1 Jan 2027). */
+export const UNMATCHED_KIND = 'UNMATCHED_LISTING'
+/** A record nothing is done on in this list: its writer keeps its state. */
+export const isListedOnly = (kind: string) => kind === OTHER_KIND || kind === UNMATCHED_KIND
 const KIND_NAMES: Record<string, string> = {
   JOB_FAILED: 'Tamamlanamayan İş',
   JOB_PARTIAL: 'İnceleme Bekleyen İş',
@@ -37,6 +41,7 @@ const KIND_NAMES: Record<string, string> = {
   STOCK_SHORTFALL: 'Stok',
   // A sale whose code no panel variant answers, so nothing left the stock: one record per code of a store, its subject the code.
   ORDER_LINE_UNMATCHED: 'Eşleşmeyen Satış',
+  UNMATCHED_LISTING: 'Eşleşmeyen Ürün',
   OTHER: 'Diğer'
 }
 export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
@@ -60,6 +65,7 @@ export const unsaidModelCode = (code: string | null | undefined, ...said: Array<
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */
 export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'productTitle' | 'variantLabel' | 'sku'> & { modelCode?: string | null }) {
   if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
+  if (problem.kind === UNMATCHED_KIND && !problem.sku) return problem.productTitle ?? 'Ürün'
   if (problem.productTitle || problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') {
     const model = unsaidModelCode(problem.modelCode, problem.productTitle, problem.sku)
     return [problem.productTitle ?? 'Ürün', model, problem.variantLabel, problem.sku].filter(Boolean).join(', ')
@@ -85,14 +91,14 @@ export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 
     ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
     : problem.kind === 'RECONCILE_OPEN_DIFF' || problem.kind === 'RECONCILE_CAPPED'
     ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif`
-    : ['LISTING_MISSING', 'OFFER_UNSENDABLE', 'READ_STALLED', 'RECONCILE_STALLED', 'STOCK_SHORTFALL', 'ORDER_LINE_UNMATCHED', OTHER_KIND].includes(problem.kind)
+    : ['LISTING_MISSING', 'OFFER_UNSENDABLE', 'READ_STALLED', 'RECONCILE_STALLED', 'STOCK_SHORTFALL', 'ORDER_LINE_UNMATCHED', OTHER_KIND, UNMATCHED_KIND].includes(problem.kind)
     ? null
     : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
   return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(', ')
 }
 
 /** The row's state word: open (new or reopened), seen, or how it closed. */
-export function problemState(problem: Pick<Problem, 'status' | 'acknowledgedAt' | 'reopenedAt' | 'resolutionKind'>): { label: string; tone: 'danger' | 'warning' | 'neutral' | 'success' } {
+export function problemState(problem: Pick<Problem, 'status' | 'acknowledgedAt' | 'reopenedAt' | 'resolutionKind'> & { kind?: string }): { label: string; tone: 'danger' | 'warning' | 'neutral' | 'success' } {
   if (
     problem.status === 'Resolved'
   ) return problem.resolutionKind === 'USER' ? {
@@ -105,6 +111,7 @@ export function problemState(problem: Pick<Problem, 'status' | 'acknowledgedAt' 
     label: 'Kendiliğinden Kapandı',
     tone: 'success'
   }
+  if (problem.kind === UNMATCHED_KIND) return { label: 'Eşleşmedi', tone: 'neutral' }
   if (problem.acknowledgedAt) return { label: 'Görüldü', tone: 'neutral' }
   return problem.reopenedAt ? { label: 'Yeniden Açıldı', tone: 'danger' } : { label: 'Açık', tone: 'warning' }
 }
