@@ -87,9 +87,11 @@ public sealed class InvoiceBillingRulesTests
         Assert.Equal(expected, InvoiceBillingRules.MayHaveIssued.Compile()(new InvoiceSubmissionAttempt { RequestHash = "h", Outcome = outcome, ErrorCode = code }));
 
     [Fact]
-    public void The_pre_provider_refusals_are_the_twelve_listed_codes()
+    public void The_pre_provider_refusals_are_the_thirteen_listed_codes()
     {
-        Assert.Equal(12, InvoiceBillingRules.PreProviderRefusalCodes.Count);
+        // The thirteenth (owner, 1 Jan 2027): a submission cancelled while it waited, which WithdrawnInvoiceSubmits proves never left.
+        Assert.Contains(InvoiceSubmissionOutcomePolicy.WithdrawnCode, InvoiceBillingRules.PreProviderRefusalCodes);
+        Assert.Equal(13, InvoiceBillingRules.PreProviderRefusalCodes.Count);
         Assert.Contains("EFATURAM_GATEWAY_BLOCKED", InvoiceBillingRules.PreProviderRefusalCodes);
         Assert.Contains(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, InvoiceBillingRules.PreProviderRefusalCodes);
         Assert.DoesNotContain("EFATURAM_REQUEST_REJECTED", InvoiceBillingRules.PreProviderRefusalCodes);

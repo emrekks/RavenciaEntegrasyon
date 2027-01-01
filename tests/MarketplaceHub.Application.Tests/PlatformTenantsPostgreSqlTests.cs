@@ -98,7 +98,14 @@ public sealed class PlatformTenantsPostgreSqlTests(ApiEndToEndFixture fixture) :
                 return response.IsSuccessStatusCode ? null : (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString();
             }
             Assert.Null(await SetAsync(false));
+            // He works in another workspace too, so Etkinleştir only invites him (owner, 1 Jan 2027); here he has accepted.
             Assert.Null(await SetAsync(true));
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            {
+                var back = scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantMemberships.Where(row => row.TenantId == fixture.TenantId && row.UserId == administrator);
+                Assert.Equal(RecordStatus.Disabled, await back.Select(row => row.Status).SingleAsync());
+                await back.ExecuteUpdateAsync(set => set.SetProperty(row => row.Status, RecordStatus.Active));
+            }
             await using (var scope = fixture.Host!.Services.CreateAsyncScope())
                 await scope.ServiceProvider.GetRequiredService<AppDbContext>().Tenants.Where(tenant => tenant.Id == home.Tenant).ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Status, RecordStatus.Disabled));
             Assert.Equal("USER_IS_PLATFORM_ADMINISTRATOR", await SetAsync(false));
