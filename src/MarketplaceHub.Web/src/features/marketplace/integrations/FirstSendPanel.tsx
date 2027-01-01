@@ -71,7 +71,7 @@ export function FirstSendPanel({ item, storeTo, onFeedback, onSwitchOff, switchi
       .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{count(value)}</dd></div>)}</dl>}
     {changes?.items?.length ? <Items items={changes.items} more={changes.moreItems} /> : null}
     <div className="first-send-foot">
-      <button data-write type="button" className="secondary" disabled={busy} onClick={onSwitchOff}>Otomatik Gönderimi Kapat</button>
+      <button data-write="setting" type="button" className="secondary" disabled={busy} onClick={onSwitchOff}>Otomatik Gönderimi Kapat</button>
       {ready && <button data-write type="button" disabled={busy || !preview.data} onClick={() => start.mutate()}>{start.isPending ? 'Başlatılıyor…' : 'Hemen Başlat'}</button>}
     </div>
   </section>

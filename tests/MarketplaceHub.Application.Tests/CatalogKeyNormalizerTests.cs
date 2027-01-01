@@ -90,12 +90,13 @@ public sealed class CatalogKeyNormalizerTests
     }
 
     // A Shopify Variant ID is kept as its number whether it is typed, pasted as a gid or as an admin link; a Hepsiburada
-    // SKU is kept as typed; an empty code means no link.
+    // SKU is kept in capitals, as Hepsiburada writes it; an empty code means no link.
     [Theory]
     [InlineData("SHOPIFY", "44791234567890", "44791234567890")]
     [InlineData("SHOPIFY", " gid://shopify/ProductVariant/44791234567890 ", "44791234567890")]
     [InlineData("SHOPIFY", "https://admin.shopify.com/store/ravencia/products/8301/variants/44791234567890?x=1", "44791234567890")]
     [InlineData("HEPSIBURADA", " HBCV0000HANLRA ", "HBCV0000HANLRA")]
+    [InlineData("HEPSIBURADA", "hbcv0000hanlra", "HBCV0000HANLRA")]
     [InlineData("HEPSIBURADA", "", null)]
     public void MarketplaceCode_ReadsWhatIsTyped(string platform, string typed, string? expected)
     {

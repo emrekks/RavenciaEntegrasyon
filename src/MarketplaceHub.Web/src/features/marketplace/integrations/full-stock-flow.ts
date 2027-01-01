@@ -7,6 +7,11 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { fullStockFlow, reopenedSchedule, type FullStockFlow, type FullStockOverview } from './full-stock-reconcile'
 
+type FullStockPreview = ApiAnswer<'postConnectionsFullStockReconcilePreview'>
+/** What a full send of the connection would send now (a read: nothing is stored or sent). */
+export const readFullStockPreview = (connectionId: string, signal?: AbortSignal) =>
+  hubApi<FullStockPreview>('/connections/full-stock-reconcile/preview', { method: 'POST', read: true, body: JSON.stringify({ connectionIds: [connectionId] }), signal })
+
 export type FullStockFlowState = { item: FullStockOverview; flow: FullStockFlow; saving: boolean; setEnabled: (enabled: boolean) => Promise<unknown> }
 
 /** The connection's full reconciliation as a flow; null while it is read, for a role that may not see it, or on an error. */

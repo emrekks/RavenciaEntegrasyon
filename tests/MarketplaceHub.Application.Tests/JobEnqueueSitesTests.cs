@@ -41,12 +41,13 @@ public sealed partial class JobEnqueueSitesTests
         // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch).
         // 62 since the owner may ask about a product's broken links from its mark (LostLinkLookupService, 25 Dec 2026).
         // 66 since a store connected where the panel has products matches them itself (FirstSendService, 31 Dec 2026).
-        Assert.Equal(66, JobEnqueueSites.All.Count);
+        // 67 since a package an invoice delivery never reached is sent by the invoice scan (InvoiceDueScan.QueueMissedPackages, 1 Jan 2027).
+        Assert.Equal(67, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),
                 $"{site.Location}: today {site.PriorityToday}, policy {JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)}, table says identical={site.AutoFillIdentical}");
-        // Auto-fill would change 27 sites, so the factory keeps taking the priority from the request.
-        Assert.Equal(27, JobEnqueueSites.All.Count(site => !site.AutoFillIdentical));
+        // Auto-fill would change 28 sites, so the factory keeps taking the priority from the request.
+        Assert.Equal(28, JobEnqueueSites.All.Count(site => !site.AutoFillIdentical));
     }
 
     [Fact]

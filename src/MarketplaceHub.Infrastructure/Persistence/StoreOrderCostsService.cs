@@ -60,6 +60,6 @@ public sealed class StoreOrderCostsService(AppDbContext db, ConnectionAuditTrail
         return command.CardPercent + command.PlatformPercent >= 100m ? ("platformPercent", "Kart ve Shopify kesintisinin toplamı %100’den küçük olmalı.") : null;
     }
 
-    private static string Text(StoreOrderCosts costs) => string.Create(Turkish,
+    internal static string Text(StoreOrderCosts costs) => string.Create(Turkish,
         $"kargo {costs.Cargo:0.##} ₺, kart %{costs.CardPercent:0.##} + {costs.CardFixed:0.##} ₺, Shopify %{costs.PlatformPercent:0.##}, iade kargosu {(costs.PaysReturnCargo ? "mağazada" : "müşteride")}");
 }

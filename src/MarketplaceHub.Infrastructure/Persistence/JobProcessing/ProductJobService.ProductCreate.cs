@@ -220,12 +220,13 @@ internal sealed partial class ProductJobService
             // published again at once instead of reading live until the nightly verification.
             if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
             {
+                // A card matched to a product the panel did not open never had that handle: nothing was deleted, and its links
+                // (an import's, or variant ids typed by hand) stay.
+                if (payload.MatchedOutsidePanel)
+                    return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", error.Code, await ShopifyMatchedCard.KeepAsync(db, profile, error.Code, cancellationToken), cancellationToken, payload.PayloadHash);
                 var missingListings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
-                var missingVariantIds = missingListings.Select(x => x.VariantId).ToArray();
-                var missingStates = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && missingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
-                var reset = await ResetMissingPublication(tenantId, connectionId, profile, missingListings, missingStates, payload.PayloadHash, job.Id, cancellationToken);
-                if (reset.Kind == JobCompletionKind.Retry) return reset;
-                return JobExecutionResult.Blocked(error.Code, "Shopify'da bu kartın ürünü yok (Shopify'dan silinmiş); paneldeki Shopify bağları kaldırıldı. Ürünü Platformlarda Yayınla ile yeniden gönderebilirsiniz.");
+                var reset = await ResetMissingPublication(tenantId, connectionId, profile, missingListings, await ShopifyMatchedCard.StatesAsync(db, profile, missingListings, cancellationToken), payload.PayloadHash, job.Id, cancellationToken);
+                return reset.Kind == JobCompletionKind.Retry ? reset : JobExecutionResult.Blocked(error.Code, ShopifyMatchedCard.DeletedMessage);
             }
             // The variant send's dry run: the request was built and checked, nothing was written.
             if (isPttAvmFamily && error.Code == PttAvmProductPayloadRules.DryRunCode)

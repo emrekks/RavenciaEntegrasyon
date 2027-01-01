@@ -87,11 +87,13 @@ function AuthStateGlyph() {
 }
 
 /** The settings warning for the code the last test left (refused credentials or access, and any other), with when it was last seen. */
-export function ConnectionAuthAlert({ item, detail, onTest, testing = false, compact = false }: { item: AuthAlertConnection; detail?: string | null; onTest?: () => void; testing?: boolean; compact?: boolean }) {
+export function ConnectionAuthAlert({ item, detail, onTest, testing = false, compact = false, write = 'setting' }: {
+  item: AuthAlertConnection; detail?: string | null; onTest?: () => void; testing?: boolean; compact?: boolean; write?: true | 'setting'
+}) {
   const problem = connectionProblem(item.lastErrorCode)
   if (!problem) return null
   const seenAt = item.lastErrorAt ?? item.lastTestedAt
-  const testButton = onTest && <button data-write type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
+  const testButton = onTest && <button data-write={write} type="button" className="secondary connection-auth-alert-test" onClick={onTest} disabled={testing}>{testing ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>
   const presentation = presentationOf(item, problem)
   // The platform's own hint is shown when it says more than the bare error code.
   const hint = detail && detail !== item.lastErrorCode ? detail : null

@@ -18,17 +18,35 @@ beforeEach(() => {
 })
 afterEach(() => { stop(); setSupportView(null); setStorageScope(null, null); vi.unstubAllGlobals() })
 
-const refused = { status: 403, code: 'SUPPORT_VIEW_ONLY', message: 'Firmanın panelinde yalnız görebilirsin; işlemi firma yapar.' }
+const refused = { status: 403, code: 'SUPPORT_VIEW_ONLY', message: 'Mağazanın işini firma yapar; burada yalnız panel ayarlarını değiştirebilirsin.' }
 
-it('sends no write of any kind from a firm\'s panel, and says so', async () => {
+it('sends no write of the shop\'s own work from a firm\'s panel, and says so', async () => {
   await expect(hubApi('/orders/o1/process', { method: 'POST', body: '{}' })).rejects.toMatchObject(refused)
-  await expect(hubApi('/settings/appearance', { method: 'PUT', body: '{}' })).rejects.toMatchObject(refused)
   await expect(hubApi('/products/p1', { method: 'DELETE' })).rejects.toMatchObject(refused)
   await expect(hubApi('/invoices/i1/upload', { method: 'POST', body: new FormData() })).rejects.toMatchObject(refused)
   await expect(hubFile('/reports/export', { method: 'POST', body: '{}' })).rejects.toMatchObject(refused)
   await expect(api('/change-password', { method: 'POST', body: '{}' })).rejects.toMatchObject(refused)
   expect(sent).toEqual([])
-  expect(told).toHaveBeenCalledTimes(6)
+  expect(told).toHaveBeenCalledTimes(5)
+})
+
+it('sends the panel\'s settings and nothing near them', async () => {
+  const open = [
+    'PATCH /connections/c1', 'PUT /connections/c1/active', 'PUT /connections/c1/credential', 'POST /connections/c1/test-jobs', 'PUT /connections/c1/external-write-group',
+    'PUT /connections/c1/sync-policies/ORDERS', 'PUT /connections/c1/cost-figures', 'PUT /connections/c1/order-costs', 'PUT /connections/c1/full-stock-reconcile/schedule',
+    'PUT /settings/appearance', 'PUT /settings/shipping-label', 'PUT /settings/shipping-label-templates'
+  ]
+  for (const item of open) { const [method, path] = item.split(' '); await hubApi(path, { method, body: '{}' }) }
+  expect(sent.filter(item => !item.endsWith('/csrf'))).toEqual(open.map(item => item.replace(' ', ' /api/v1')))
+  expect(told).not.toHaveBeenCalled()
+  sent = []
+  const closed = [
+    'PUT /connections/c1/sync-policies/ORDER_INVOICE_RECONCILIATION', 'POST /connections/c1/sync-policies/ORDERS/runs', 'POST /connections', 'DELETE /connections/c1', 'POST /connections/c1/deep-delete',
+    'POST /connections/c1/initial-data-sync-jobs', 'POST /connections/c1/panel-price-offers', 'POST /connections/c1/instant-notifications', 'PUT /connections/c1/credential/x', 'DELETE /settings/appearance',
+    'PUT /settings/security-policy', 'POST /connections/full-stock-reconcile/runs', 'PATCH /connections/c1/orders', 'POST /orders/o1/cancel'
+  ]
+  for (const item of closed) { const [method, path] = item.split(' '); await expect(hubApi(path, { method, body: '{}' })).rejects.toMatchObject(refused) }
+  expect(sent).toEqual([])
 })
 
 it('sends reads, a POST that only reads, the way back and the sign-out', async () => {

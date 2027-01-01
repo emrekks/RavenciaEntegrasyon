@@ -127,7 +127,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Aynı tarayıcının sekmeleri tek oturumu paylaşır. Panelin her isteği ekrandaki firmayı ve kişiyi söyler (`client.ts` › `screenAccountHeader`);
   başka sekmede başka bir hesapla ya da firmayla giriş yapıldıysa sunucu eski sekmenin isteğini okumadan ve yazmadan reddeder (`ScreenAccount.cs` › `Matches`)
   ve o sekmede **Başka Hesap Açıldı** penceresi çıkar: yeniden giriş yapan kaldığı yerden sürer, **Açık Hesaba Geç** sayfayı açık hesapla yeniler.
-- Yönetici Admin Paneli'nden bir firmanın paneline girdiyse (7.5, **Paneline Gir**) her ekranın üstünde turuncu şerit durur (`SupportStrip.tsx`): firmanın adı, kalan süre ve **Kendi Panelime Dön**. Yalnız bakılır: işlem yapan düğmeler kilitlidir. Süre dolunca firmanın sayfası kapanır ve Admin Paneli baştan yüklenir. Kendi panelinin açık kalan öteki sekmeleri o sırada **Firma Paneli Açık** diye bekler (`SessionElsewhere.tsx`), dönünce kaldıkları yerden sürer.
+- Yönetici Admin Paneli'nden bir firmanın paneline girdiyse (7.5, **Paneline Gir**) her ekranın üstünde turuncu şerit durur (`SupportStrip.tsx`): firmanın adı, kalan süre ve **Kendi Panelime Dön**. Panel ayarları değiştirilebilir, mağazanın işleri salt okunurdur: öteki işlem düğmeleri kilitlidir. Süre dolunca firmanın sayfası kapanır ve Admin Paneli baştan yüklenir. Kendi panelinin açık kalan öteki sekmeleri o sırada **Firma Paneli Açık** diye bekler (`SessionElsewhere.tsx`), dönünce kaldıkları yerden sürer.
 - **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
   (`sign-out.ts` › `takeSignOutFailure`).
 - Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye

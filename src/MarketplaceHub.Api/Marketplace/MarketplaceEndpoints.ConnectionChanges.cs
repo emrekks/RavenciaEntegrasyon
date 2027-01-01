@@ -16,6 +16,13 @@ public static partial class MarketplaceEndpoints
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
         var before = await service.GetAsync(tenant.TenantId, id, http.RequestAborted);
+        // The platform administrator in the firm's panel: the invoice switches stay the firm's (SupportSettings).
+        if (SupportSessionMiddleware.IsSupport(http))
+        {
+            if (before.Value is { } seen && (command.InvoiceCreationEnabled is { } creates && creates != seen.InvoiceCreationEnabled || command.InvoiceTrackingEnabled is { } tracks && tracks != seen.InvoiceTrackingEnabled))
+                return Problem(http, new(SupportSessionMiddleware.RefusedCode, SupportSessionMiddleware.RefusedMessage, StatusCodes.Status403Forbidden));
+            command = command with { InvoiceCreationEnabled = null, InvoiceTrackingEnabled = null };
+        }
         var result = await service.UpdateAsync(tenant.TenantId, id, version, command, http.RequestAborted, RoleAuthorizationMiddleware.IsElevated(tenant.Role));
         if (result is { Succeeded: true, Value: { } after } && before.Value is { } old && ConnectionAuditTrail.SettingChanges(old, after) is { Length: > 0 } changes)
             await audit.RecordAsync(tenant.TenantId, tenant.UserId, ConnectionAuditTrail.SettingsChanged, id, changes, http.TraceIdentifier, CancellationToken.None);
