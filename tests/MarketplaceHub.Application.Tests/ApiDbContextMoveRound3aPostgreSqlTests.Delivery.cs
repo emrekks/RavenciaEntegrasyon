@@ -147,6 +147,10 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
             state = await WithDbAsync(db => db.ManualOrderInvoiceDeliveryStates.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id));
             Assert.Equal(("QUEUED", (string?)null, 2L), (state.Status, state.ErrorCode, state.Version));
             Assert.Equal(2, await WithDbAsync(db => db.IntegrationJobs.CountAsync(x => x.TenantId == fixture.TenantId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery)));
+            // The earlier job, put back under the document's key as a failed one: "Tekrar Gönder" on it would send beside the newer job.
+            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.EffectIdempotencyKey, packageKey)));
+            var old = await CallAsync(owner, csrf, HttpMethod.Post, $"/api/v1/jobs/{job.Id:D}/retry");
+            Assert.Equal((HttpStatusCode.Conflict, "JOB_NOT_RETRYABLE"), (old.Status, old.Code));
 
             // A state confirmed for every package: nothing is queued and the answer says so.
             await WithDbAsync(async db =>

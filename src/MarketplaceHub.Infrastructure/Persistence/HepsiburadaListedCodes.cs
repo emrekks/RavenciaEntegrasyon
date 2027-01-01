@@ -14,13 +14,14 @@ internal static class HepsiburadaListedCodes
             .Where(group => group.Key.Any(char.IsWhiteSpace) || group.Select(row => row.VariantId).Distinct().Count() > 1)
             .SelectMany(group => group.Select(row => row.VariantId))];
 
-    // The same over the whole store: a send of one variant alone meets the other listing of its code too, as the store's full pass does.
+    // The same over the store's links a send would go by (an HB code, a health that lets it out, an active offer): a send of one variant alone
+    // meets the other listing of its code too, as the store's full pass does.
     internal static async Task<HashSet<Guid>> UnsendableAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<(Guid VariantId, string? Code)> rows, CancellationToken cancellationToken)
     {
         var codes = rows.Where(row => !string.IsNullOrWhiteSpace(row.Code)).Select(row => row.Code!.Trim().ToUpperInvariant()).Distinct().ToArray();
         if (codes.Length == 0) return [];
         var held = await db.MarketplaceVariantLinks.AsNoTracking()
-            .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ExternalSku != null && codes.Contains(link.ExternalSku.Trim().ToUpper())
+            .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ExternalId.StartsWith("HB") && link.ExternalSku != null && codes.Contains(link.ExternalSku.Trim().ToUpper())
                 && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && link.HealthStatus != MarketplaceVariantLinkHealth.ListingPending
                 && link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked && link.HealthStatus != MarketplaceVariantLinkHealth.Rejected
                 && db.ChannelOffers.Any(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.VariantId == link.VariantId && offer.Status == "ACTIVE"))

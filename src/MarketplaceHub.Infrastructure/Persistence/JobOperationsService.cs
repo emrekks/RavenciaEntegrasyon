@@ -219,6 +219,11 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (await AnotherProductWriteRunsAsync(job, cancellationToken))
             return ServiceResult<JobDetailView>.Fail(CatalogPublicationService.PublicationWriteInProgressCode, CatalogPublicationService.PublicationWriteInProgressMessage, 409);
 
+        // A manual invoice document a newer job took over is that job's: running the old one beside it could send the document twice.
+        if (job.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery && await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenantId && x.JobType == job.JobType
+            && x.Id != job.Id && x.EffectIdempotencyKey == job.EffectIdempotencyKey && x.CreatedAt > job.CreatedAt && x.Status != JobStatus.Cancelled, cancellationToken))
+            return ServiceResult<JobDetailView>.Fail("JOB_NOT_RETRYABLE", "Bu belge sonradan yeniden iletime alındı; sonucu yeni iletim işinde.", 409);
+
         // A new card carries the price and stock of the day it was published; after a closing of the workspace it is published again instead.
         if (job.JobType == MarketplaceJobTypes.ProductCreate && !TenantReopening.AwaitsAnswer(job)
             && await db.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.ClosedAt >= job.CreatedAt, cancellationToken))

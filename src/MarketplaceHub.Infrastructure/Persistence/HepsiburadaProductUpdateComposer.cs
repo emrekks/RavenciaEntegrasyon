@@ -150,7 +150,8 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         return refusedUnknown && !everLive;
     }
 
-    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken, IReadOnlySet<Guid>? notOpen = null, IReadOnlySet<Guid>? badCode = null)
+    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken,
+        IReadOnlySet<Guid>? notOpen = null, IReadOnlySet<Guid>? badCode = null)
     {
         var ids = unlinked.Select(variant => variant.VariantId).ToArray();
         var rows = await (from assignment in db.VariantOptionValues.AsNoTracking()

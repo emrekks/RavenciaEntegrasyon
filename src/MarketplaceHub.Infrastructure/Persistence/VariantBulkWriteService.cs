@@ -162,7 +162,8 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         // A row opened for a stock that was then refused is not kept (MissingMainStock).
         var kept = opened.Where(pair => chunk.Any(row => row.VariantId == pair.Key && written[row.Index].Status == 200)).ToList();
         foreach (var refused in opened.Except(kept)) db.Entry(refused.Value).State = EntityState.Detached;
-        if (changes.Count == 0 && kept.Count > 0) await db.SaveChangesAsync(cancellationToken);
+        // Saved first: closing the shortfall notices looks the model up through the saved stock rows.
+        if (kept.Count > 0) await db.SaveChangesAsync(cancellationToken);
         if (changes.Count > 0)
         {
             await StockMovementWriter.CloseShortfallNoticesAsync(db, tenantId, changedItems, now, cancellationToken);

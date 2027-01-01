@@ -59,6 +59,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     {
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var item = await db.InventoryItems.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
+        var opens = item is null;
         item ??= (await MissingMainStock.OpenAsync(db, tenantId, [variantId], cancellationToken)).GetValueOrDefault(variantId);
         if (item is null) return NotFound<InventoryItemView>();
         var target = decimal.Round(command.OnHand, 4, MidpointRounding.ToEven);
@@ -75,6 +76,8 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         item.Reserved = await db.StockReservations.Where(x => x.TenantId == tenantId && x.InventoryItemId == item.Id && x.Status == ReservationStatus.Active).SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;
         var now = timeProvider.GetUtcNow();
         var change = StockMovementWriter.SetOnHand(db, item, target, ManualSource(userId, command.Reason, command.SourceEventId, idempotencyKey, correlationId, now), $"manual:{command.SourceEventId.Trim()}");
+        // Saved first: closing the shortfall notices looks the model up through the saved stock row.
+        if (opens) await db.SaveChangesAsync(cancellationToken);
         await StockMovementWriter.CloseShortfallNoticesAsync(db, tenantId, [item.Id], now, cancellationToken);
         await StockProjectionOutbox.EnqueueAsync(db, tenantId, [change], now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

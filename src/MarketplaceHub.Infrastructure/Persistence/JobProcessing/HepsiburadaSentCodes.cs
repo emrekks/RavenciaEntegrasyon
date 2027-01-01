@@ -32,8 +32,10 @@ internal sealed class HepsiburadaSentCodes
     // The listing an answer's line names by the stock code sent or the HB code.
     internal ChannelListingVariant? ListingOf(IReadOnlyList<ChannelListingVariant> listings, string key)
     {
-        var hbSku = _hbSkuBySentCode.GetValueOrDefault(key.Trim(), key.Trim());
-        return listings.FirstOrDefault(x => Same(HbSku(x.VariantId), hbSku)) ?? listings.FirstOrDefault(x => Same(x.ExternalSku, key));
+        var sent = _hbSkuBySentCode.TryGetValue(key.Trim(), out var hbSku);
+        var linked = listings.FirstOrDefault(x => Same(HbSku(x.VariantId), sent ? hbSku! : key));
+        // A code the request carried is never read as a panel code: that would name another variant once its link has changed.
+        return linked ?? (sent ? null : listings.FirstOrDefault(x => Same(x.ExternalSku, key)));
     }
 
     private static string? Text(JsonElement item, string name) =>
