@@ -132,6 +132,8 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
                 return sent.Json.GetProperty("jobIds")[0].GetGuid();
             }
             var third = await SendAgainAfter(second, OpenJobFailures.SettingBlockCodes[0]);
+            // The stopped job's place is taken: "Tekrar Gönder" on it would send the document a second time.
+            Assert.Equal(JobStatus.Cancelled, await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == second).Select(x => x.Status).SingleAsync()));
             await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == job.Id || x.Id == second || x.Id == third).ExecuteUpdateAsync(u => u.SetProperty(x => x.EffectIdempotencyKey, x => "removed:" + x.Id)));
             var afterRetention = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));
             Assert.Equal(HttpStatusCode.Accepted, afterRetention.Status);

@@ -45,7 +45,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
         var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, composer, cancellationToken);
-        var unsendableCodes = isHepsiburada ? HepsiburadaUnsendableCodes([.. rows.Select(row => (row.Variant.Id, row.MerchantSku, row.HepsiburadaSku))]) : [];
+        var unsendableCodes = isHepsiburada ? await HepsiburadaListedCodes.UnsendableAsync(db, tenantId, connectionId, [.. rows.Select(row => (row.Variant.Id, row.MerchantSku))], cancellationToken) : [];
         var context = new StandardRowContext(scope, isHepsiburada, isTrendyol, cards, refusedPrices, model, lines, settled, unsendableCodes);
         foreach (var row in rows)
         {
@@ -155,16 +155,6 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         return StageOutcome.Continue(new StandardRows(rows, missingInventory));
     }
 
-    // Hepsiburada's upload takes codes without a space, each once (HepsiburadaHttpClient.ValidPriceInventoryPayload), and is refused whole for
-    // one that breaks it: 499 sound listings stopped with it (scan 1 Jan 2027). Both of two listings with one code stay out: which one the
-    // upload would write is not known.
-    internal static HashSet<Guid> HepsiburadaUnsendableCodes(IReadOnlyCollection<(Guid VariantId, string? MerchantSku, string? HepsiburadaSku)> rows)
-    {
-        static IEnumerable<Guid> Repeated(IEnumerable<(Guid VariantId, string? Code)> codes) => codes.Where(row => !string.IsNullOrWhiteSpace(row.Code))
-            .GroupBy(row => row.Code!.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Key.Any(char.IsWhiteSpace) || group.Count() > 1).SelectMany(group => group.Select(row => row.VariantId));
-        return [.. Repeated(rows.Select(row => (row.VariantId, row.MerchantSku))), .. Repeated(rows.Select(row => (row.VariantId, row.HepsiburadaSku)))];
-    }
-
     // One row of a Trendyol, Hepsiburada or Shopify build: a line added, the row settled or left out (Skip), or the build refused
     // (Stop, a send from the panel only).
     private BuildStep StandardLine(StandardRowContext context, GenericPriceInventoryRow row)
@@ -195,7 +185,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         }
         if (context.UnsendableCodes.Contains(row.Variant.Id))
         {
-            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_CODE_INVALID",
+            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, PriceStockOfferIssueCodes.HepsiburadaListingCodeInvalid,
                 $"'{row.Variant.Sku}' varyantının Hepsiburada'daki satıcı stok kodunda boşluk var ya da aynı kod başka bir ilanda da kullanılıyor; fiyatı ve stoğu gönderilmedi. Kodu Hepsiburada'da düzeltin.", 409) is { } refused)
                 return BuildStep.Stop(refused);
             return BuildStep.Skip;

@@ -175,7 +175,7 @@ Kutular, kayıt sayıları okunana kadar seçilemez.
 | | Müşteri Soruları | Sorular ve soru eşitleme durumu |
 | | Soru Cevap Şablonları | Hazır cevaplar |
 | | Finans, Hakediş ve Kargo Faturaları | Finans hareketleri, hakediş siparişleri, kargo faturası kalemleri, finans eşitleme durumu |
-| Katalog | Stok ve Fiyatlar | Stok kalemleri ve hareketleri, rezervasyonlar, kanal teklifleri ve fiyatları, fiyat geçmişi |
+| Katalog | Stok ve Fiyatlar | Stok kalemleri ve hareketleri, rezervasyonlar, kanal teklifleri ve fiyatları, fiyat geçmişi. Sonra elle yazılan stok, varyantın stok kaydını yeniden açar (`MissingMainStock.cs` › `OpenAsync`) |
 | | Ürün Seçenekleri | Seçenek grupları, değerleri, varyant bağları |
 | | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, etiket atamaları (etiket adları kalır), beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
 | | Kategori Özellikleri | Özellik başlıkları ve değerleri, kategori gereksinimleri, özellik/değer eşlemeleri, eşleme şablonları |

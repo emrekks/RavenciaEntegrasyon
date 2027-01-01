@@ -932,7 +932,8 @@ eşitleme kuralları, fatura kuralları) bir sıfırlamada asla silinmez (10).
   tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlar silinir; yalnız
   bu mağazada olan ürünler stok ve fiyatlarıyla gider, başka mağazada da satılan ürün stoğu ve oradaki eşleştirmesiyle
   kalır; finans ve hakediş hareketleri silinmez; kesilmiş mali fatura varsa bağlantı silinmez. Pencere silinecek ve kalacak
-  ürün sayısını onaydan önce yazar, sayılamazsa onay açılmaz (`IntegrationPages.tsx` › `ReferenceConnectionCard`;
+  ürün sayısını onaydan önce yazar, sayılamazsa onay açılmaz. Silinen siparişlerin stoğu geri eklenmez; aynı mağaza yeniden
+  eklenirse henüz kargolanmamış siparişleri stoktan bir kez daha düşülür, pencere bunu da yazar (`IntegrationPages.tsx` › `ReferenceConnectionCard`;
   `OperationalDataMaintenanceService.cs` › `DeletePreviewAsync`).
 - Bağlantıyı Sil'de ayarların hemen silinmesi bir hata yüzünden yarım kalırsa saatlik temizlik tamamlar
   (`LeftoverSweep.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).

@@ -732,7 +732,9 @@ olur; reddedilen kayıt `REPLACED` olarak kenara çekilir (listelerde, sayaçlar
 sağlayıcı kodu kalır, denetim satırı `INVOICE_SET_ASIDE_AFTER_BUYER_REJECTION` yazılır). **Reddedilmiş faturanın yerine manuel belge
 eklemek yalnız Sahip ve Yönetici'ye açıktır** (`PERMISSION_DENIED`; menü öğesi diğer rollerde pasiftir); diğer manuel belgeler fatura
 rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolicy`; `BuyerRejectedInvoices.cs` › `BuyerRejectedInvoices`;
-`invoicing/pages.tsx` › `InvoiceReferenceActionsMenu`).
+`invoicing/pages.tsx` › `InvoiceReferenceActionsMenu`). İletimi mağaza kapalıyken ya da yazma anahtarı kapalıyken duran belge yeniden iletilebilir:
+duran iş iptal edilir, yerini yenisi alır; sonucu belirsiz iletim yeniden başlatılmaz (`ManualOrderInvoiceDocumentService.Delivery.cs` ›
+`ReleaseLastDeliveryJobAsync`).
 
 **İptal ve link kaldırma**
 

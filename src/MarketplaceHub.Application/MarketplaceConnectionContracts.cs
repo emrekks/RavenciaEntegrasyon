@@ -301,12 +301,15 @@ public static class PriceStockOfferIssueCodes
 {
     public const string ChannelOfferInvalid = "CHANNEL_OFFER_INVALID";
     public const string HepsiburadaListingLinkRequired = "HEPSIBURADA_LISTING_LINK_REQUIRED";
+    // The stock code Hepsiburada lists the variant under has a space or stands on another listing too: its upload would refuse the whole file.
+    public const string HepsiburadaListingCodeInvalid = "HEPSIBURADA_LISTING_CODE_INVALID";
     public const string PazaramaBarcodeInvalid = "PAZARAMA_BARCODE_INVALID";
     // A PttAVM product with variants whose product code the panel does not hold: one issue per product, on its first variant.
     public const string PttAvmProductCodeMissing = "PTTAVM_PRODUCT_CODE_MISSING";
     // Two variants of a PttAVM product would go under one colour and size, so the product stays out: one issue, on the first of the two.
     public const string PttAvmVariantNameRepeated = "PTTAVM_VARIANT_NAME_REPEATED";
-    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing, PttAvmVariantNameRepeated];
+    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, HepsiburadaListingCodeInvalid, PazaramaBarcodeInvalid, PttAvmProductCodeMissing,
+        PttAvmVariantNameRepeated];
     public static bool IsOfferProblem(string? code) => code is not null && All.Contains(code);
 }
 

@@ -34,6 +34,9 @@ public static class JobVariantResultPolicy
     public const string HepsiburadaNotListedCode = "HEPSIBURADA_VARIANT_NOT_LISTED";
     public const string HepsiburadaNotListedReason = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin.";
 
+    // The stock code Hepsiburada lists the variant under cannot go in its file (PriceStockOfferIssueCodes.HepsiburadaListingCodeInvalid).
+    public const string HepsiburadaListingCodeInvalidReason = "Hepsiburada'daki satıcı stok kodunda boşluk var ya da aynı kod iki varyantta; güncellenmedi. Kodu Hepsiburada'da düzeltin.";
+
     // A Hepsiburada variant with an HB code from the catalog match whose listing (the merchant's offer) was never seen
     // open: the update service answers "Bu ürün satıcının envanterinde mevcut değil", so it is not sent (1 Dec 2026).
     public const string HepsiburadaListingNotOpenCode = "HEPSIBURADA_LISTING_NOT_OPEN";

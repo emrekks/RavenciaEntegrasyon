@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -67,7 +68,7 @@ public sealed partial class ManualOrderInvoiceDocumentService
                 // A cancelled job, or one stopped by a closed store or switch, sent nothing and will not run again, and one the retention removed
                 // is long over: its queued state does not hold the document back (a send writes STARTED first). A run that was already
                 // under way saves the state with the version it read, and fails on the bump below before it sends.
-                if (state.Status == "QUEUED" && !await LastDeliveryJobSentNothingAsync(tenantId, state.IdempotencyKey, cancellationToken))
+                if (state.Status == "QUEUED" && !await ReleaseLastDeliveryJobAsync(tenantId, state.IdempotencyKey, now, cancellationToken))
                     return ServiceResult<QueuedDeliveries>.Fail("MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "İletim işi başladı ancak durumu kesinleşmedi; yeni bir iletim oluşturulmadı.", 409);
             }
             if (state is null)
@@ -144,11 +145,16 @@ public sealed partial class ManualOrderInvoiceDocumentService
         return ServiceResult<QueuedDeliveries>.Ok(new(document.Id, jobs, inspectionOnlyCount));
     }
 
-    private async Task<bool> LastDeliveryJobSentNothingAsync(Guid tenantId, string effectKey, CancellationToken cancellationToken)
+    // Whether the document's last job sent nothing and never will. A stopped one is cancelled with this write: "Tekrar Gönder" on it in İşlem
+    // Takibi would otherwise send the document beside the new job.
+    private async Task<bool> ReleaseLastDeliveryJobAsync(Guid tenantId, string effectKey, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var last = await db.IntegrationJobs.AsNoTracking()
+        var last = await db.IntegrationJobs
             .Where(x => x.TenantId == tenantId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery && x.EffectIdempotencyKey == effectKey)
-            .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Status, x.LastErrorCode }).FirstOrDefaultAsync(cancellationToken);
-        return last is null || last.Status == JobStatus.Cancelled || last.Status == JobStatus.Blocked && OpenJobFailures.SettingBlockCodes.Contains(last.LastErrorCode);
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+        if (last is null || last.Status == JobStatus.Cancelled) return true;
+        if (last.Status != JobStatus.Blocked || !OpenJobFailures.SettingBlockCodes.Contains(last.LastErrorCode)) return false;
+        JobStateMachine.Cancel(db, last, now, null, "Fatura belgesi yeniden iletime alındı; bu işlemin yerini yenisi aldı.", JobEvent.Publish);
+        return true;
     }
 }

@@ -14,6 +14,7 @@ const inlineReasonMax = 40
 /** The short wording of the server's skipped-variant codes (JobVariantResultPolicy); the full sentence stays in the detail. */
 const skippedReasons: Record<string, { short: string; hint?: string }> = {
   HEPSIBURADA_VARIANT_NOT_LISTED: { short: "Hepsiburada'da henüz yok", hint: 'Önce Yayınla ile gönderin' },
+  HEPSIBURADA_LISTING_CODE_INVALID: { short: 'satıcı stok kodu boşluklu ya da iki varyantta' },
   HEPSIBURADA_LISTING_NOT_OPEN: { short: 'ilan henüz açılmadı' }
 }
 

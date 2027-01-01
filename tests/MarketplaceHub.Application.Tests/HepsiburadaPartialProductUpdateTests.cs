@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
@@ -73,9 +74,22 @@ public sealed class HepsiburadaPartialProductUpdateTests
         Assert.Equal([("HBV1", "SKU-02"), ("HBV2", "SKU-01"), ("HBV3", "SKU-03")], items.Select(item => (item!["hbSku"]!.GetValue<string>(), item["merchantSku"]!.GetValue<string>())));
 
         // The fields Hepsiburada approved are kept for the variant that was sent, not for the one whose panel code reads the same.
-        MarketplaceKnownListingValueStore.Listing[] listings = [new(V1, null, "SKU-01", "SKU-02"), new(V2, null, "SKU-02", "SKU-01"), new(V3, null, "SKU-03")];
+        MarketplaceKnownListingValueStore.Listing[] listings = [new(V1, null, "SKU-01", "HBV1"), new(V2, null, "SKU-02", "HBV2"), new(V3, null, "SKU-03", "HBV3")];
         RemoteOperationLine[] lines = [new("SKU-01", true, "HBV1", null, false, "UPDATE_APPROVED") { ApprovedFields = ["NAME"] }];
         Assert.Equal(V1, Assert.Single(MarketplaceKnownListingValueStore.Accepted("HEPSIBURADA", "CONTENT", payload, lines, listings)).VariantId);
+
+        // So is a refused line of the dispatch time, named by the stock code sent or by the HB code.
+        ChannelListingVariant[] rows = [.. Variants.Take(3).Select(variant => new ChannelListingVariant { VariantId = variant.VariantId, ExternalSku = variant.Sku, DesiredStatus = "LIVE", ActualStatus = "LIVE" })];
+        var codes = new HepsiburadaSentCodes(links, HepsiburadaProductUpdateComposer.DispatchTimePayload("M1", [("HBV1", "SKU-02"), ("HBV2", "SKU-01"), ("HBV3", "SKU-03")], 2));
+        Assert.Equal([V2, V1, V3, V1], new[] { "SKU-01", "sku-02", "SKU-03", "hbv1" }.Select(key => codes.ListingOf(rows, key)!.VariantId));
+        Assert.Null(codes.ListingOf(rows, "SKU-99"));
+    }
+
+    // A file with one code twice, or with a space in one, is refused whole: those variants stay out, the others go.
+    [Fact]
+    public void CodesHepsiburadasFileCannotCarry_AreNamed()
+    {
+        Assert.Equal([V2, V3, V4], HepsiburadaListedCodes.Unsendable([(V1, "A"), (V1, "a"), (V2, "B C"), (V3, "D"), (V4, " d "), (Guid.NewGuid(), null), (Guid.NewGuid(), "")]).Order());
     }
 
     [Fact]

@@ -65,6 +65,8 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var sku = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.Id == item.VariantId).Select(x => x.Sku).SingleAsync(cancellationToken);
         if (ManualStockSets.AlreadyThere(command, item.OnHand))
         {
+            // A count typed as 0 keeps the row opened for it.
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<InventoryItemView>.Ok(Map(item, sku));
         }

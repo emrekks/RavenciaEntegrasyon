@@ -47,13 +47,18 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // A code whose listing was never seen open (live 1 Dec 2026: RYP003T04/11/12, matched in the catalog, every update
         // refused "Bu ürün satıcının envanterinde mevcut değil") is left out like an unlinked one, with its own reason.
         var notOpen = links.Where(link => ListingNotOpen(link, applied.Contains(link.VariantId))).Select(link => link.VariantId).ToHashSet();
-        var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
         // The stock code Hepsiburada lists the variant under, where it is not the panel's (as the price and stock send).
         var listedSkus = links.Where(link => !string.IsNullOrWhiteSpace(link.ExternalSku)).ToDictionary(link => link.VariantId, link => link.ExternalSku!.Trim());
+        // A code the file cannot carry leaves its own variant out, not the card.
+        var open = draft.Variants.Where(variant => links.Any(link => link.VariantId == variant.VariantId && !notOpen.Contains(link.VariantId)));
+        var badCode = HepsiburadaListedCodes.Unsendable(open.Select(variant => (variant.VariantId, (string?)listedSkus.GetValueOrDefault(variant.VariantId, variant.Sku))));
+        var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId) && !badCode.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
+        if (remoteLinks.Count == 0 && badCode.Count > 0)
+            return ServiceResult<ProductUpdateDraft>.Fail(PriceStockOfferIssueCodes.HepsiburadaListingCodeInvalid, JobVariantResultPolicy.HepsiburadaListingCodeInvalidReason, 409);
         var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.HepsiburadaNarrow, listedSkus);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
-        var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen);
+        var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen, badCode);
 
         var noItems = "{\"items\":[]}";
         var empty = "{}";
@@ -145,7 +150,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         return refusedUnknown && !everLive;
     }
 
-    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken, IReadOnlySet<Guid>? notOpen = null)
+    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken, IReadOnlySet<Guid>? notOpen = null, IReadOnlySet<Guid>? badCode = null)
     {
         var ids = unlinked.Select(variant => variant.VariantId).ToArray();
         var rows = await (from assignment in db.VariantOptionValues.AsNoTracking()
@@ -157,7 +162,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
                           select new { assignment.VariantId, option.SortOrder, option.Label, Value = value.Label })
             .ToListAsync(cancellationToken);
         var options = rows.GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => OptionsLabel(group.Select(row => (row.SortOrder, row.Label, row.Value))));
-        return [.. unlinked.Select(variant => notOpen?.Contains(variant.VariantId) == true
+        return [.. unlinked.Select(variant => badCode?.Contains(variant.VariantId) == true
+            ? new ProductUpdateSkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId),
+                PriceStockOfferIssueCodes.HepsiburadaListingCodeInvalid, JobVariantResultPolicy.HepsiburadaListingCodeInvalidReason)
+            : notOpen?.Contains(variant.VariantId) == true
             ? new ProductUpdateSkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId), JobVariantResultPolicy.HepsiburadaListingNotOpenCode, JobVariantResultPolicy.HepsiburadaListingNotOpenReason)
             : SkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId)))];
     }

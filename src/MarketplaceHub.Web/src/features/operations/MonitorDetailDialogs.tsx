@@ -23,6 +23,7 @@ type Attempts = ApiAnswer<'getApiHealthSignalsByConnectionIdAttempts'>
 const REASONS: Record<string, string> = {
   CHANNEL_OFFER_INVALID: 'Fiyat, KDV ya da teklif bilgisi eksik',
   HEPSIBURADA_LISTING_LINK_REQUIRED: 'Hepsiburada ilan bağlantısı gerekli',
+  HEPSIBURADA_LISTING_CODE_INVALID: 'Hepsiburada satıcı stok kodu boşluklu ya da iki ilanda',
   PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz',
   PTTAVM_PRODUCT_CODE_MISSING: 'PttAVM ürün kodu eksik',
   PTTAVM_VARIANT_NAME_REPEATED: 'PttAVM adı iki seçenekte aynı'

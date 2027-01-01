@@ -428,6 +428,11 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
             using var response = await client.SendAsync(request);
             return (int)response.StatusCode;
         }
+        // Typed over a stock the screen read before: refused, and no row at 0 stays behind to be sent to the stores.
+        Assert.Equal(409, await Set(ids[0], 7m, 5m));
+        var (stale, _) = await PostBulkAsync(client, csrf, new { reason = StockReason, rows = new[] { new { variantId = ids[1], stock = new { onHand = 8m, expectedOnHand = 5m } } } }, $"bulk-writes:{Guid.NewGuid():N}");
+        Assert.Equal(409, stale[0].GetProperty("stock").GetProperty("status").GetInt32());
+        await using (var db = NewContext()) Assert.False(await db.InventoryItems.AnyAsync(x => ids.Contains(x.VariantId)));
         Assert.Equal((200, 404), (await Set(ids[0], 7m, 0m), await Set(Guid.NewGuid(), 7m, 0m)));
         var body = new { reason = StockReason, rows = new[] { new { variantId = ids[1], stock = new { onHand = 8m, expectedOnHand = 0m } }, new { variantId = ids[2], stock = new { onHand = 9m, expectedOnHand = 0m } } } };
         var (rows, _) = await PostBulkAsync(client, csrf, body, $"bulk-writes:{Guid.NewGuid():N}");

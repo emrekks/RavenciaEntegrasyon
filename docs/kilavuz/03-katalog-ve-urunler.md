@@ -557,7 +557,8 @@ yazar:
 - diğerleri bugün hangi renklerdeyse orada kalır; atama olmadan hiçbir şey taşınmaz.
 - Kutucuk altındaki ad görselin gideceği renktir ("Siyah", "Tüm Renkler"). Kutucuktaki × kayıtlı görseli **modelin tüm
   renklerinden hemen** kaldırır; aile görselinin ×'i Kaydet'te kaldırır ve **Geri Al** çıkar.
-- Başlık düğmeleri: **Beden Tablosu Seç**, **İşareti Kaldır**, **Tümünü Temizle**. Yükleme: JPEG ya da PNG, sürükleyerek
+- Başlık düğmeleri: **Beden Tablosu Seç**, **İşareti Kaldır**, **Tümünü Temizle** (bildirimindeki **Geri Al** yeni yüklenenleri, renk
+  atamalarını, sırayı ve beden tablosunu da getirir). Yükleme: JPEG ya da PNG, sürükleyerek
   sıralama.
 
 **Varyant görselleri**: satırdaki görsel simgesi **Varyant Görsellerini Seç** penceresini açar; sayı, varyantın
@@ -708,7 +709,8 @@ hata olduysa kırmızıdır. Yalnız **Eşleşmeler** seçilirse değer eşlemel
 
 Panel kategorisi, markası ve özellik değerinin çarpısı kaldırmadan önce sorar.
 
-**Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
+**Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"; kaydedilmemiş değer varken nasıl kapatılırsa
+kapatılsın önce sorar):
 
 | Düğme | Ne yapar |
 |---|---|
@@ -1224,6 +1226,9 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   Fiyat Kontrolü'nün saatlik ve gece okuması (`VariantLinkBookkeeping.cs` › `FillTypedLinkCodesAsync`; ürün içe aktarma da yazar). Yalnız boş alan dolar: yazılı kod,
   varyant ve gönderilmiş işareti değişmez; koparılmış bağa dokunulmaz. Satıcı stok kodu dönmeyen, içinde boşluk olan
   ya da iki ilanda birden görünen kod yazılmaz: Hepsiburada öyle bir satırda bütün gönderimi reddeder.
+- Hepsiburada'nın ilanı panelden başka bir satıcı stok koduyla tuttuğu varyantta fiyat, stok, ürün bilgisi ve teslimat süresi o kodla gider. Kodunda boşluk
+  olan ya da kodu mağazada iki varyantta duran ilan gönderime alınmaz, ötekiler gider: fiyat ve stokta Sorunlar'a yazılır, Platformlarda Güncelle'de
+  atlanan varyant olarak nedeniyle görünür (`HepsiburadaListedCodes.cs` › `UnsendableAsync`, `HEPSIBURADA_LISTING_CODE_INVALID`).
 - **Hepsiburada'nın renk ve bedeni, bağlı varyantınkiyle aynı mı** (`HepsiburadaListingOptionCheck.cs` › `HepsiburadaListingOptionCheck`): ilan listesi renk ve beden
   vermez, bağ satıcı stok koduna göre kurulur. Gece ürün doğrulama taramasının başında mağazanın Hepsiburada ürün listesi (özellik değerleriyle) okunur ve her bağlı
   varyantın rengi ve bedeni karşılaştırılır. Yalnız sayar: sonuç bağlantının kaydında durur (`LISTING_OPTION_CHECK`), hiçbir bağı, fiyatı, stoğu değiştirmez, uyarı yazmaz.

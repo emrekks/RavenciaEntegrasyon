@@ -151,6 +151,7 @@ internal static class FullStockReconcileRuns
         StockResendPolicy.PttAvmDraftSiblingCode => StockResendPolicy.PttAvmDraftSiblingMessage,
         "CHANNEL_OFFER_INVALID" => "Teklifin fiyatı, para birimi ya da kodu pazaryerinin kabul etmediği biçimde.",
         "HEPSIBURADA_LISTING_LINK_REQUIRED" => "Hepsiburada SKU eşleşmesi eksik.",
+        PriceStockOfferIssueCodes.HepsiburadaListingCodeInvalid => "Hepsiburada'daki satıcı stok kodunda boşluk var ya da kod iki ilanda.",
         "PAZARAMA_BARCODE_INVALID" => "Pazarama barkodu boş ya da çok uzun.",
         PriceStockOfferIssueCodes.PttAvmProductCodeMissing => "PttAVM ürün kodu panelde kayıtlı değil.",
         PriceStockOfferIssueCodes.PttAvmVariantNameRepeated => "PttAVM'de iki seçeneğin renk ve beden adı aynı.",

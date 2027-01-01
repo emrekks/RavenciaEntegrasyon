@@ -295,6 +295,13 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.True(built.Succeeded, built.Error?.Message);
         Assert.Equal(["HBC-1"], built.Value!.Lines.Select(line => line.MerchantSku));
         Assert.Equal(cards[1..].Select(card => (card.Variant.Id, "HEPSIBURADA_LISTING_CODE_INVALID")).OrderBy(x => x.Id), composer.InvalidOffers.Select(x => (x.VariantId, x.Code)).OrderBy(x => x.VariantId));
+        Assert.True(PriceStockOfferIssueCodes.IsOfferProblem("HEPSIBURADA_LISTING_CODE_INVALID"));
+
+        // A stock change of one of the two alone meets the other listing of its code too.
+        var single = new PriceInventoryComposer(db);
+        var alone = await single.BuildAsync(tenant.Id, hepsiburada.Id, new() { Automatic = true, VariantId = cards[2].Variant.Id }, CancellationToken.None);
+        Assert.False(alone.Succeeded);
+        Assert.Equal(cards[2].Variant.Id, Assert.Single(single.InvalidOffers).VariantId);
     }
 
     // K2: a candidate whose offer cannot be sent no longer stops the reconcile scan.

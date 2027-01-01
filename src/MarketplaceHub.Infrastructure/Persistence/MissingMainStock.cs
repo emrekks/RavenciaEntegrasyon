@@ -7,8 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // every stock typed in the panel was refused with "Kayıt bulunamadı" and only an import could bring the row back (scan 1 Jan 2027).
 internal static class MissingMainStock
 {
-    // The rows opened at 0, by variant; a variant that is not the tenant's or is archived gets none. Saved in the caller's transaction: two
-    // writes at once meet at the unique index, and the caller runs the later one again.
+    // The rows opened at 0, by variant; a variant that is not the tenant's or is archived gets none. They are saved with the caller's own
+    // change: a refused one leaves no row behind (a row at 0 nobody typed would be sent to the stores as their stock).
     internal static async Task<Dictionary<Guid, InventoryItem>> OpenAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
         if (variantIds.Count == 0) return [];
@@ -19,7 +19,6 @@ internal static class MissingMainStock
         // Version 2: a row at version 1 with no stock is one nobody typed yet, which an import fills with the marketplace's count.
         var opened = known.ToDictionary(id => id, id => new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = id, LocationCode = "MAIN", Version = 2 });
         db.InventoryItems.AddRange(opened.Values);
-        await db.SaveChangesAsync(cancellationToken);
         return opened;
     }
 }

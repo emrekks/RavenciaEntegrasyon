@@ -1,31 +1,43 @@
+using System.Text.Json;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The codes a product update carried for each variant (HepsiburadaProductUpdateComposer): the HB code and the stock code Hepsiburada lists the
-// variant under, kept on its link where it is not the panel's.
+// Which variant a product update's request and answer speak of (HepsiburadaProductUpdateComposer). The stock code sent is the one Hepsiburada
+// lists the variant under: it can be another variant's code in the panel, and can have changed since. So it is read through the HB code that
+// went beside it in the request.
 internal sealed class HepsiburadaSentCodes
 {
-    private readonly Dictionary<Guid, (string HbSku, string? ListedSku)> _byVariant;
+    private readonly Dictionary<Guid, string> _hbSkuByVariant;
+    private readonly Dictionary<string, string> _hbSkuBySentCode = new(StringComparer.OrdinalIgnoreCase);
 
-    private HepsiburadaSentCodes(Dictionary<Guid, (string HbSku, string? ListedSku)> byVariant) => _byVariant = byVariant;
-
-    internal static async Task<HepsiburadaSentCodes> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken)
+    internal HepsiburadaSentCodes(Dictionary<Guid, string> hbSkuByVariant, string? requestJson)
     {
-        var links = await db.MarketplaceVariantLinks.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId))
-            .Select(x => new { x.VariantId, x.ExternalId, x.ExternalSku })
-            .ToListAsync(cancellationToken);
-        return new(links.ToDictionary(x => x.VariantId, x => (x.ExternalId, x.ExternalSku)));
+        _hbSkuByVariant = hbSkuByVariant;
+        if (string.IsNullOrWhiteSpace(requestJson)) return;
+        using var request = JsonDocument.Parse(requestJson);
+        if (request.RootElement.ValueKind != JsonValueKind.Object || !request.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) return;
+        foreach (var item in items.EnumerateArray())
+            if (Text(item, "merchantSku") is { } sent && (Text(item, "hepsiburadaSku") ?? Text(item, "hbSku")) is { } hbSku) _hbSkuBySentCode.TryAdd(sent, hbSku);
     }
 
-    internal string? ListedSku(Guid variantId) => _byVariant.GetValueOrDefault(variantId).ListedSku;
+    internal static async Task<HepsiburadaSentCodes> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] variantIds, string? requestJson, CancellationToken cancellationToken) =>
+        new(await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId))
+            .ToDictionaryAsync(x => x.VariantId, x => x.ExternalId, cancellationToken), requestJson);
 
-    // The listing an answer's line names. A listed code can be another variant's code in the panel, so the codes sent are read first.
-    internal ChannelListingVariant? ListingOf(IReadOnlyList<ChannelListingVariant> listings, string? key) =>
-        listings.FirstOrDefault(x => _byVariant.TryGetValue(x.VariantId, out var sent) && (Same(sent.ListedSku, key) || Same(sent.HbSku, key)))
-        ?? listings.FirstOrDefault(x => Same(x.ExternalSku, key));
+    internal string? HbSku(Guid variantId) => _hbSkuByVariant.GetValueOrDefault(variantId);
 
-    private static bool Same(string? left, string? right) => !string.IsNullOrWhiteSpace(left) && string.Equals(left.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+    // The listing an answer's line names by the stock code sent or the HB code.
+    internal ChannelListingVariant? ListingOf(IReadOnlyList<ChannelListingVariant> listings, string key)
+    {
+        var hbSku = _hbSkuBySentCode.GetValueOrDefault(key.Trim(), key.Trim());
+        return listings.FirstOrDefault(x => Same(HbSku(x.VariantId), hbSku)) ?? listings.FirstOrDefault(x => Same(x.ExternalSku, key));
+    }
+
+    private static string? Text(JsonElement item, string name) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } text ? text : null;
+
+    private static bool Same(string? left, string right) => string.Equals(left?.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
 }

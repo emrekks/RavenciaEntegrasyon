@@ -108,8 +108,8 @@ public static class MarketplaceKnownListingValueStore
 
     // Accepted send --------------------------------------------------------------------------------------------------------
 
-    // ListedSku: the stock code Hepsiburada lists the variant under, where its link keeps one; the request carried it.
-    public sealed record Listing(Guid VariantId, string? Barcode, string? Sku, string? ListedSku = null);
+    // HbSku: the variant's HB code, which every Hepsiburada item carries; its stock code can be another variant's in the panel.
+    public sealed record Listing(Guid VariantId, string? Barcode, string? Sku, string? HbSku = null);
 
     // The fields one request carried for each variant whose batch line came back accepted. part: the request (UNAPPROVED,
     // CONTENT, VARIANTS, DELIVERY). Trendyol's lines name a barcode, or a contentId for a content request turned per
@@ -151,9 +151,9 @@ public static class MarketplaceKnownListingValueStore
                 .ToDictionary(group => group.Key, group => group.Single().ApprovedFields!.ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
             foreach (var item in items)
             {
-                var sku = Text(item, "merchantSku");
-                if (string.IsNullOrWhiteSpace(sku)) continue;
-                var listing = listings.Where(x => string.Equals((string.IsNullOrWhiteSpace(x.ListedSku) ? x.Sku : x.ListedSku)?.Trim(), sku.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+                var (hbSku, sku) = (Text(item, "hbSku")?.Trim(), Text(item, "merchantSku")?.Trim());
+                var listing = listings.Where(x => !string.IsNullOrWhiteSpace(x.HbSku) ? string.Equals(x.HbSku.Trim(), hbSku, StringComparison.OrdinalIgnoreCase)
+                    : !string.IsNullOrEmpty(sku) && string.Equals(x.Sku?.Trim(), sku, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (listing.Count != 1 || listing[0].Sku?.Trim() is not { Length: > 0 } stockCode || !approved.TryGetValue(stockCode, out var fields)) continue;
                 var read = ReadItem(item);
                 Add(listing[0].VariantId, read with

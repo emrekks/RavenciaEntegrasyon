@@ -244,7 +244,7 @@ internal sealed partial class ProductJobService
                     JobExecutionResult.ManualReview("HEPSIBURADA_DISPATCH_TIME_UNCONFIRMED",
                         "Hepsiburada teslimat süresi yüklemesi hata verdi; adı geçmeyen listing'lerin sonucu belirsiz.", payload.ExternalOperationId),
                     cancellationToken, notSent);
-            var codes = await HepsiburadaSentCodes.ReadAsync(db, tenantId, connectionId, variantIds, cancellationToken);
+            var codes = await HepsiburadaSentCodes.ReadAsync(db, tenantId, connectionId, variantIds, UpdatePayload(payload, phase), cancellationToken);
             foreach (var line in failed)
             {
                 var listing = codes.ListingOf(listings, line.ExternalKey);
@@ -300,9 +300,9 @@ internal sealed partial class ProductJobService
         ProductUpdateJobPayload payload, IEnumerable<RemoteOperationLine> lines, IReadOnlyList<ChannelListingVariant> listings,
         DateTimeOffset acceptedAt, CancellationToken cancellationToken)
     {
-        var codes = await HepsiburadaSentCodes.ReadAsync(db, tenantId, connectionId, [.. listings.Select(listing => listing.VariantId)], cancellationToken);
+        var codes = await HepsiburadaSentCodes.ReadAsync(db, tenantId, connectionId, [.. listings.Select(listing => listing.VariantId)], null, cancellationToken);
         var writes = MarketplaceKnownListingValueStore.Accepted(platformCode, TrendyolUpdateGroups.Part(phase), UpdatePayload(payload, phase), lines,
-            [.. listings.Select(listing => new MarketplaceKnownListingValueStore.Listing(listing.VariantId, listing.ExternalBarcode, listing.ExternalSku, codes.ListedSku(listing.VariantId)))], payload.ContentNotFoundBarcodes);
+            [.. listings.Select(listing => new MarketplaceKnownListingValueStore.Listing(listing.VariantId, listing.ExternalBarcode, listing.ExternalSku, codes.HbSku(listing.VariantId)))], payload.ContentNotFoundBarcodes);
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
     }
 
