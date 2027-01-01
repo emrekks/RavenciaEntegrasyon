@@ -29,7 +29,7 @@ import { Connection, Order, OrderAddress, Shipment, displayOrderNumber, orderDis
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { printPage } from '../../../../shared/native-windows'
 import { usePrint } from '../../use-print'
-import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, RrHintCheck } from './order-page-helpers'
+import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, isCancelledOrder, RrHintCheck } from './order-page-helpers'
 import { messageOf } from '../../../../shared/message-of'
 
 // The label's address when the structured fields are missing: one part a line, as the label prints it.
@@ -144,6 +144,14 @@ export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item
     {errorMsg && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{errorMsg}</span></div>}
   </RrModal>
 }
+// The names of the blocks whose text is cut (the surface reports their ids).
+const cutBlockNames = (ids: string[], settings: ShippingLabelSettings, format: ShippingLabelFormat) => settings.layout[format].filter(block => ids.includes(block.id))
+  .map(block => shippingLabelBlockCatalog.find(entry => entry.kind === block.kind && block.kind !== 'custom')?.label ?? block.title).join(', ')
+const CutTextNotice = ({ where }: { where: string }) => <div className="rr-callout rr-screen-only" role="status">
+  <RrIcon name="alert" />
+  <span><b>Sığmayan Yazı:</b> {where} yazının bir kısmı kesiliyor. Sistem Ayarları › Etiket Tasarımı’ndan bloğu büyütün ya da yazı boyutunu küçültün.</span>
+</div>
+
 export function ShippingLabelModal({
   item,
   settings,
@@ -151,7 +159,8 @@ export function ShippingLabelModal({
   onClose,
   onPrinted,
   inline = false,
-  detail: suppliedDetail
+  detail: suppliedDetail,
+  onOverflow
 }: {
   item: Order;
   settings: ShippingLabelSettings;
@@ -159,7 +168,8 @@ export function ShippingLabelModal({
   onClose: () => void;
   onPrinted?: () => void;
   inline?: boolean;
-  detail?: OrderLabelDetail
+  detail?: OrderLabelDetail;
+  onOverflow?: (blockIds: string[]) => void
 }) {
   const client = useQueryClient()
   const [overflowing, setOverflowing] = useState<string[]>([])
@@ -186,15 +196,13 @@ export function ShippingLabelModal({
   }
   // A package without its own number scans as the order number, as before.
   const barcodes = { trackingNumber, packageNumber: packageNumber || item.orderNumber }
-  const labelSurface = <ShippingLabelSurface settings={settings} format={format} values={values} barcodes={barcodes} onOverflow={inline ? undefined : setOverflowing} />
+  const labelSurface = <ShippingLabelSurface settings={settings} format={format} values={values} barcodes={barcodes} onOverflow={onOverflow ?? setOverflowing} />
   if (inline) return labelSurface
   // A label whose printing did not start is not recorded as printed.
   const printLabel = async () => { if (await print(printPage)) await recordShippingLabelsPrinted([item.id], format, () => onPrinted?.(), client) }
   const detailReady = Boolean(detail)
   const size = shippingLabelSizeMm(format, settings)
-  const blockNames = overflowing.map(id => settings.layout[
-    format
-  ].find(block => block.id === id)).filter(block => block != null).map(block => shippingLabelBlockCatalog.find(entry => entry.kind === block.kind && block.kind !== 'custom')?.label ?? block.title)
+  const cut = cutBlockNames(overflowing, settings, format)
   return <RrModal crumb="Yazdırma Önizlemesi"
     title={
     format === 'a4' ? 'A4 Kargo Etiketi' : 'Sticker Kargo Etiketi'
@@ -220,13 +228,7 @@ export function ShippingLabelModal({
   }>
     {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
-    {
-      blockNames.length > 0 && <div className="rr-callout rr-screen-only"
-        role="status">
-        <RrIcon name="alert" />
-        <span><b>Sığmayan Yazı:</b> {blockNames.join(', ')} bloğunda yazının bir kısmı kesiliyor. Sistem Ayarları › Etiket Tasarımı’ndan bloğu büyütün ya da yazı boyutunu küçültün.</span>
-      </div>
-    }
+    {cut && <CutTextNotice where={`${cut} bloğunda`} />}
     {
       detailQuery.isError && !detailReady ? <RrError error={
         detailQuery.error
@@ -243,20 +245,25 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
   const client = useQueryClient()
   // Each selected order's detail is read (a few at a time) for the personal fields the labels print.
   const ids = items.map(item => item.id)
-  const batchPages = shippingLabelPages(items, format, settings)
+  const [overflowing, setOverflowing] = useState<Record<string, string[]>>({})
   // WEB-ALTYAPI-5: the server's first-print time (labelPrintedAt) counts on every computer; this device's list, read once
   // for the window, covers a print whose server call failed (label-printed.ts).
   const printedHere = new Set(loadPrintedShippingLabels())
   const details = useQuery({ queryKey: queryKeys.orderLabelDetails(ids), queryFn: ({ signal }) => loadOrderLabelDetails(ids, id => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${id}`, { signal })), staleTime: 30_000 })
   const { print, printNotice } = usePrint()
+  // An order cancelled after it was picked, as its freshly read detail says, leaves the print: its parcel must not be sent.
+  const cancelled = items.filter(item => isCancelledOrder(details.data?.get(item.id)))
+  const printable = items.filter(item => !cancelled.includes(item))
+  const batchPages = shippingLabelPages(printable, format, settings)
+  const cut = printable.flatMap(item => { const names = cutBlockNames(overflowing[item.id] ?? [], settings, format); return names ? [`${displayOrderNumber(item.orderNumber)}: ${names}`] : [] })
   async function printLabels() {
-    if (!details.data || !await print(printPage)) return
-    await recordShippingLabelsPrinted(ids, format, onPrinted, client)
+    if (!await print(printPage)) return
+    await recordShippingLabelsPrinted(printable.map(item => item.id), format, onPrinted, client)
   }
   return <RrModal crumb="Toplu Yazdırma"
-    title="Kargo Stickerlarını Yazdır"
+    title={format === 'a4' ? 'A4 Kargo Etiketlerini Yazdır' : 'Kargo Stickerlarını Yazdır'}
     desc={
-    `${items.length} etiket, takip numarası bulunan seçili paketler`
+    `${printable.length} etiket, takip numarası bulunan seçili paketler`
   }
     size="md"
     layerClass="shipping-label-backdrop"
@@ -268,17 +275,19 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
   }
     foot={
     <>
-      <span className="rr-note">{details.data ? `${items.length} etiket yazdırılmaya hazır.` : details.isError ? 'Alıcı bilgileri alınamadı.' : 'Alıcı bilgileri yükleniyor…'}</span>
+      <span className="rr-note">{details.data ? `${printable.length} etiket yazdırılmaya hazır.` : details.isError ? 'Alıcı bilgileri alınamadı.' : 'Alıcı bilgileri yükleniyor…'}</span>
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button data-write type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={() => void printLabels()}><RrIcon name="print" />Yazdır</button>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={!details.data || details.isFetching || !printable.length} onClick={() => void printLabels()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
     {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
     {details.isError && <RrError error={details.error} onRetry={() => void details.refetch()} />}
+    {cancelled.length > 0 && <div className="rr-callout rr-screen-only" role="status"><RrIcon name="info" /><span><b>İptal Edildi, Etiketi Basılmaz:</b> {cancelled.map(item => displayOrderNumber(item.orderNumber)).join(', ')}</span></div>}
+    {cut.length > 0 && <CutTextNotice where={`${cut.length} etikette (${cut.slice(0, 3).join('; ')}${cut.length > 3 ? `; ve ${cut.length - 3} sipariş daha` : ''})`} />}
     <div className="rr-sum rr-screen-only">
       {
-        items.map(item => {
+        printable.map(item => {
           const shipment = orderDisplayShipment(item);
           return <div key={
             item.id
@@ -294,7 +303,7 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
       }
     </div>
     {
-      details.data && <div className="shipping-label-batch-preview rr-print-only">
+      details.data && <div className="shipping-label-batch-preview" aria-hidden="true">
         {
           batchPages.pages.map((
             page,
@@ -306,7 +315,8 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
             style={
             { '--labels-across': batchPages.across } as CSSProperties
           }>
-            {page.map(item => <ShippingLabelModal key={item.id} item={item} settings={settings} format={format} onClose={onClose} inline detail={details.data.get(item.id)} />)}
+            {page.map(item => <ShippingLabelModal key={item.id} item={item} settings={settings} format={format} onClose={onClose} inline detail={details.data.get(item.id)}
+              onOverflow={blocks => setOverflowing(current => ({ ...current, [item.id]: blocks }))} />)}
           </div>)
         }
       </div>

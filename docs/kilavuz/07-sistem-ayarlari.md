@@ -287,7 +287,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Etiket Tasarımı**: sürükle-bırak tasarım alanı. Bloklar: Takip Barkodu, Teslimat Adresi, Paket / Sipariş Bilgileri, Paket
   Barkodu, Gönderici ve Kargo Bilgileri, Özel İçerik Bloğu. Blok ayarları: hizalama, başlık biçimi, satırda 1–3 alan, çerçeve,
   yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme (köşe tutamacıyla derece derece, düğmelerle 90°). Klavye: Tab ile blok seçilir, oklarla taşınır
-  (Shift ile 5 kat). **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
+  (Shift ile 5 kat). Özelliklerin **Barkod** sekmesi yalnız barkod bloklarında dolar: **Alan**, bloğu Takip Barkodu ile Paket Barkodu arasında çevirir, elle
+  yazılmamış başlığı da onunla değişir. **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
   Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır);
   hesabın kargo ayarları sunucudan okunamadıysa kaydetme sunulmaz, ekrandaki geçici ayarlar hesaba yazılmaz.
 - **Kenar durum**: **Şablon Kaydet** ile kaydedilen tasarım şablonları **hesaba** kaydedilir (hesap başına tek liste,

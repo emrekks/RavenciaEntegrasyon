@@ -384,10 +384,7 @@
   .workspace-modal > footer { display: flex; justify-content: flex-end; gap: var(--rv-space-2); padding: var(--rv-space-4) var(--rv-space-6); border-top: 1px solid var(--rv-color-border); }
   .shipping-label-modal { width: min(920px, 100%); max-height: min(960px, calc(100dvh - 32px - var(--rv-support-top, 0px))); }
   .shipping-label-preview-wrap { display: grid; min-height: 0; place-items: center; overflow: auto; padding: var(--rv-space-6); background: var(--rv-color-bg); }
-  .workspace-modal > footer.shipping-label-modal-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--rv-space-3); }
-  .shipping-label-modal-actions > span { min-width: 0; color: var(--rv-color-muted); font-size: var(--rv-font-size-sm); }
   .shipping-label-batch-modal { width: min(1180px, 100%); }
-  .shipping-label-batch-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); min-height: 0; gap: var(--rv-space-5); overflow: auto; padding: var(--rv-space-6); background: var(--rv-color-bg); }
   .modal-close { display: inline-grid; width: 36px; height: 36px; place-items: center; padding: 0; color: var(--rv-color-muted); background: transparent; border: 1px solid transparent; border-radius: var(--rv-radius-md); }
   .modal-close:hover { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
 }
@@ -1364,10 +1361,7 @@
   .sessions li > :last-child { grid-column: 2; justify-self: start; }
   .workspace-modal-backdrop { padding: var(--rv-space-2); }
   .workspace-modal > header, .workspace-modal > footer { padding-inline: var(--rv-space-4); }
-  .shipping-label-preview-wrap, .shipping-label-batch-preview { padding: var(--rv-space-4); }
-  .shipping-label-modal-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .shipping-label-modal-actions > span { grid-column: 1 / -1; }
-  .shipping-label-batch-preview { grid-template-columns: 1fr; }
+  .shipping-label-preview-wrap { padding: var(--rv-space-4); }
   .rv-modal-body, .rv-drawer-body { padding: var(--rv-space-4); }
   .rv-auth-header { min-height: 70px; padding-top: 16px; }
   .rv-auth-stage { padding-top: 32px; padding-bottom: 24px; }
@@ -1391,7 +1385,7 @@
   .shipping-label-backdrop { position: static; display: block; padding: 0; background: transparent; }
   .shipping-label-modal { display: block; width: auto; max-height: none; overflow: visible; border: 0; box-shadow: none; }
   .shipping-label-modal > header, .shipping-label-modal > footer { display: none; }
-  .shipping-label-preview-wrap, .shipping-label-batch-preview { display: block; padding: 0; overflow: visible; background: transparent; }
+  .shipping-label-preview-wrap { display: block; padding: 0; overflow: visible; background: transparent; }
 }
 
 @media (max-width: 480px) {

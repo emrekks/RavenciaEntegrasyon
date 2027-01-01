@@ -3,7 +3,7 @@
 import type { Order, OrderAddress } from '../shared'
 
 // shipmentAddressJson is the delivery snapshot as the marketplace sent it (the order detail returns it whole).
-export type OrderLabelDetail = { id: string; customerName: string; customerEmail: string | null; shipmentAddress?: OrderAddress | null; shipmentAddressJson?: string | null }
+export type OrderLabelDetail = { id: string; derivedStatus?: string; customerName: string; customerEmail: string | null; shipmentAddress?: OrderAddress | null; shipmentAddressJson?: string | null }
 export type LabelPersonalData = { customerName: string; shipmentAddress: OrderAddress | null; customerEmail: string }
 
 // Detail requests run a few at a time so a large batch does not flood the API.

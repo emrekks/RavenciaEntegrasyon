@@ -261,8 +261,9 @@ function safeBlock(raw: unknown, index: number): ShippingLabelBlock | null {
   // down the side), so its box is not cut to the paper as an upright block's is.
   const turned = rotation % 180 !== 0
   const position = rawPosition && typeof rawPosition === 'object' ? {
+    // Up to the paper less the smallest block (8 wide, 5 high), so a thin block may lie on the bottom edge.
     x: boundedNumber(rawPosition.x, fallbackPosition.x, turned ? -50 : 0, 92),
-    y: boundedNumber(rawPosition.y, fallbackPosition.y, turned ? -50 : 0, 92),
+    y: boundedNumber(rawPosition.y, fallbackPosition.y, turned ? -50 : 0, 95),
     width: boundedNumber(rawPosition.width, fallbackPosition.width, 8, 100),
     height: boundedNumber(rawPosition.height, fallbackPosition.height, 5, 100)
   } : fallbackPosition

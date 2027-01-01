@@ -17,7 +17,7 @@ import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { readWaitingPanels, settle } from './settle.mjs'
 import { moreContracts } from './css-contracts-more.mjs'
-import { labelPrintContract } from './label-print.mjs'
+import { labelBatchPrintContract, labelPrintContract } from './label-print.mjs'
 import { labelTwinsContract } from './label-barcode-twins.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
@@ -565,6 +565,7 @@ const contracts = [
   },
   ...moreContracts(distribution),
   labelPrintContract,
+  labelBatchPrintContract,
   labelTwinsContract,
 ]
 

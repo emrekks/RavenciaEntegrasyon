@@ -69,3 +69,61 @@ export const labelPrintContract = {
     { name: 'etiket baskıda görünmez', css: '@media print { .shipping-label-print-surface * { visibility: hidden !important; } }', on: ['sticker'], expect: /ilk sayfa boş/ },
   ],
 }
+
+// Toplu Yazdırma: the labels of the bulk window are laid out out of sight, so Yazıyı Kutuya Sığdır fits them as it fits the single label.
+const longBuyer = {
+  customerName: 'Örnekoğlu Uzunsoyadlı Denemekaraosmanoğlu', customerEmail: null, derivedStatus: 'NEW',
+  shipmentAddress: { fullName: null, fullAddress: 'Örnek Mahallesi Çok Uzun Deneme Bulvarı Uzatılmış Test Sokağı Numara 123 Blok B Kat 14 Daire 56 Büyük Deneme Sitesi Arkası',
+    address1: null, address2: null, neighborhood: null, district: 'Deneme İlçesi', city: 'Örnek İl', postalCode: null, countryCode: 'TR', isDeliveryPoint: false, deliveryPointType: null },
+}
+const batchState = (format, size, perPage) => {
+  const [[endpoint, answer]] = labelSettings(format)
+  return { name: format, path: '/orders', width: 1280, height: 800, ready: 'main .rr-orders tbody tr', size, perPage,
+    api: [[endpoint, { ...answer, settings: { ...answer.settings, a4LabelsPerPage: perPage } }], ['GET ^/orders/([0-9a-f-]{36})$', ({ match }) => ({ id: match[1], ...longBuyer })]] }
+}
+const textSizes = page => page.evaluate(() => [...document.querySelectorAll('.shipping-label-print-surface')].map(sheet => [...sheet.querySelectorAll('.lbl-body')].map(body => `${body.dataset.blockId} ${getComputedStyle(body).fontSize}`).join(', ')))
+
+export const labelBatchPrintContract = {
+  id: 'label-batch-print',
+  note: 'Toplu etiket baskısı: yazı boyutları tek baskıyla aynıdır, her sayfada doğru sayıda etiket basılır, etiketler ekranda yer tutmaz ve ekran okuyucuya görünmez',
+  states: [batchState('sticker', [100, 100], 1), batchState('a4', [210, 297], 2)],
+  async measure(page, { size, perPage }) {
+    const found = []
+    await openLabelWindow(page)
+    const [single] = await textSizes(page)
+    await page.locator('.shipping-label-modal').getByRole('button', { name: 'Vazgeç' }).click()
+    await page.getByRole('checkbox', { name: 'Sayfadaki siparişleri seç' }).check()
+    await page.getByRole('button', { name: /^Etiketleri Yazdır/ }).first().click()
+    await openBatchReady(page)
+    const labels = await textSizes(page)
+    if (labels.length < 2) found.push(`toplu pencerede ${labels.length} etiket var; en az 2 olmalı`)
+    for (const other of labels.filter(label => label !== single)) found.push(`toplu baskının yazı boyutu tek baskıdan farklı (${other}; tek: ${single})`)
+    const screen = await page.evaluate(() => {
+      const box = document.querySelector('.shipping-label-batch-preview')
+      const body = box.closest('.rr-m-body')
+      const before = [body.scrollHeight, body.scrollWidth, document.documentElement.scrollWidth]
+      const style = getComputedStyle(box).visibility
+      box.style.display = 'none'
+      const after = [body.scrollHeight, body.scrollWidth, document.documentElement.scrollWidth]
+      box.style.display = ''
+      return { style, moved: before.join() !== after.join() }
+    })
+    if (screen.style !== 'hidden') found.push('etiketler ekranda görünüyor')
+    if (screen.moved) found.push('etiketler ekranda yer tutuyor')
+    await page.emulateMedia({ media: 'print' })
+    const { pages, sizes, fonts } = pdfSummary(await page.pdf({ preferCSSPageSize: true, printBackground: true }))
+    const wanted = Math.ceil(labels.length / perPage)
+    if (pages !== wanted || !fonts) found.push(`${labels.length} etiket ${pages} sayfa basılıyor (${fonts} yazı tipi); ${wanted} sayfa olmalı`)
+    if (sizes.some(item => item.join('x') !== size.join('x'))) found.push(`sayfalar ${sizes.map(item => item.join(' x ')).join(', ')} mm; ${size.join(' x ')} mm olmalı`)
+    return { found, data: null }
+  },
+  seeded: [
+    { name: 'etiketler ekranda hiç yerleşmez (display: none), yazı sığdırılmaz', css: '@media screen { .shipping-label-batch-preview { display: none !important; } }', on: ['sticker', 'a4'], expect: /yazı boyutu tek baskıdan farklı/ },
+    { name: 'etiketler pencerede yer tutar', css: '@media screen { .shipping-label-batch-preview { position: static !important; width: auto !important; height: auto !important; contain: none !important; } }', on: ['sticker'], expect: /yer tutuyor/ },
+  ],
+}
+
+async function openBatchReady(page) {
+  await page.waitForFunction(() => document.querySelector('.shipping-label-batch-modal .rr-primary')?.hasAttribute('disabled') === false)
+  await page.locator('.shipping-label-batch-preview .shipping-label-print-surface').first().waitFor({ state: 'attached' })
+}

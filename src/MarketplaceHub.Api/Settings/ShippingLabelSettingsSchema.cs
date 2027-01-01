@@ -73,8 +73,9 @@ public static class ShippingLabelSettingsSchema
             var box = new JsonObject();
             // A block turned a quarter is placed by its turned outline, so its own box may start left of or above the
             // paper (a barcode running down the side); the panel keeps an upright block's box on the paper.
+            // The far limits leave room for the smallest block (8 wide, 5 high), the same in shipping-label.ts.
             if (Number(position, "x") is { } x) box["x"] = Clamp(x, -50, 92);
-            if (Number(position, "y") is { } y) box["y"] = Clamp(y, -50, 92);
+            if (Number(position, "y") is { } y) box["y"] = Clamp(y, -50, 95);
             if (Number(position, "width") is { } boxWidth) box["width"] = Clamp(boxWidth, 8, 100);
             if (Number(position, "height") is { } boxHeight) box["height"] = Clamp(boxHeight, 5, 100);
             block["position"] = box;

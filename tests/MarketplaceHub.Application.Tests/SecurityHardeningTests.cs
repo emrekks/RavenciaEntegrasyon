@@ -485,7 +485,7 @@ public sealed class ShippingLabelSettingsSchemaTests
     {
         using var document = JsonDocument.Parse("""
             {"senderName":"Ravencia","stickerWidthMm":9000,"sectionGapMm":-3,"a4LabelsPerPage":3,"defaultFormat":"poster","showA4Button":false,
-             "injected":"<script>","layout":{"a4":[{"kind":"address","fields":["address","address","password"],"align":"middle","inline":true,"position":{"x":500,"y":-1,"width":1,"height":50},"extra":1},"sender",{"kind":"orderInfo","inline":"yes","captionStyle":"beside","fieldsPerRow":2,"boxed":true,"uppercase":"yes","fitText":false,"barcodeText":"no","position":{"x":-80}},{"kind":"sender","captionStyle":"sideways","fieldsPerRow":7},7],"other":[]}}
+             "injected":"<script>","layout":{"a4":[{"kind":"address","fields":["address","address","password"],"align":"middle","inline":true,"position":{"x":500,"y":-1,"width":1,"height":50},"extra":1},"sender",{"kind":"orderInfo","inline":"yes","captionStyle":"beside","fieldsPerRow":2,"boxed":true,"uppercase":"yes","fitText":false,"barcodeText":"no","position":{"x":-80,"y":500}},{"kind":"sender","captionStyle":"sideways","fieldsPerRow":7},7],"other":[]}}
             """);
 
         var normalized = ShippingLabelSettingsSchema.Normalize(document.RootElement);
@@ -506,6 +506,8 @@ public sealed class ShippingLabelSettingsSchemaTests
         Assert.False(blocks[2]!["fitText"]!.GetValue<bool>());
         Assert.Null(blocks[2]!["barcodeText"]);
         Assert.Equal(-50, blocks[2]!["position"]!["x"]!.GetValue<double>());
+        // A short block may stand lower than 92 percent of the height, as the panel's designer lets it (shipping-label.ts).
+        Assert.Equal(95, blocks[2]!["position"]!["y"]!.GetValue<double>());
         Assert.Null(blocks[3]!["captionStyle"]);
         Assert.Null(blocks[3]!["fieldsPerRow"]);
         Assert.Equal("left", blocks[0]!["align"]!.GetValue<string>());
