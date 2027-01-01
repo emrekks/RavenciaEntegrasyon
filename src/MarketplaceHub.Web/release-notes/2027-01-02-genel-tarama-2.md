@@ -7,7 +7,7 @@ Toplu etiket baskısında yazı, tekli baskıdaki gibi kutusuna sığar.
 İadeler ve Ürünler'de basılan bağlantı kendi listesini açar.
 
 Ayrıntı:
-Genel taramada bulunan hatalar düzeldi. Pazaryerine giden fiyat, stok, sipariş ve fatura bilgisinde bir şey değişmedi.
+Genel taramada bulunan hatalar düzeldi. Fiyatların, stokların ve faturaların aynı kalır.
 
 - Siparişler, Etiketleri Yazdır: yazı büyüklüğü tekli baskıyla aynı. Yine de sığmayan yazı varsa pencere hangi siparişte ve hangi blokta olduğunu yazar.
 - Siparişler: seçtikten sonra iptal olan sipariş seçim sayısından ve toplu işlemlerden çıkar; etiket penceresi onu adıyla yazar ve basmaz. Kısmen iptal edilen sipariş basılır.
@@ -19,3 +19,7 @@ Genel taramada bulunan hatalar düzeldi. Pazaryerine giden fiyat, stok, sipariş
 - Raporlar, Satış Haritası: ülkesi okunamayan sipariş sayısı haritanın altında yazar.
 - Genel Bakış, Entegrasyon Durumu: Açıkta Kalan sayısına basınca açılan liste görülen işleri göstermez; liste ile sayı tutar.
 - Entegrasyonlar: otomatik fiyat ve stok gönderimini açma onayı, ilk zamanlanmış kontrolün farklı olanları göndereceğini açıkça yazar. Komisyon tarifesi silinince öteki tarife ilk sayfasından açılır.
+- Ürünler, Hepsiburada: ilan yeni bir numarayla yeniden açıldıysa panel onu stok kodundan kendisi bulur, fiyatı ve stoğu yeniden gider. Stok kodu başka bir ürününse dokunmaz.
+- Raporlar: yurt dışı siparişin iadesinde kesilmeyen dönüş kargosu masraf yazılmaz.
+- İşlem Takibi, API Sağlık: reddedilen Trendyol, Hepsiburada ve Pazarama anahtarı artık görünür. Kapalı mağaza ve iadesi olmayan mağaza gecikmiş sayılmaz.
+- KDV'siz tutulan panel fiyatı, panel fiyatını izleyen mağazaya KDV'si eklenmiş gider; Stok raporu da onu KDV'li sayar.
