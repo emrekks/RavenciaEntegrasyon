@@ -188,6 +188,58 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         Assert.Equal(Start + TimeSpan.FromSeconds(3), core.NextRetry(Start + TimeSpan.FromSeconds(1)));
     }
 
+    // 2 Jan 2027: 9 000 price sends, each over before the next lease, kept yazma below its reservation at every decision; the
+    // returns waited 8 and the questions 17 minutes with most slots free. A lane with work and room is served within a bounded
+    // number of leases, and at most every second lease is given out of turn.
+    [Fact]
+    public void AnEndlessQueueOfShortWritesDoesNotKeepTheOtherLanesWaiting()
+    {
+        var core = new DispatcherCore(DefaultLanes());
+        foreach (var lane in new[] { 0, 1, 4, 5, 7, 8, 10 })
+        {
+            var (epoch, _) = core.BeginLease(lane);
+            core.LeaseFoundNothing(lane, epoch, Start);
+        }
+        // yazma, acil, iade and arka-plan have work; only yazma's jobs end at once.
+        var served = new List<int>();
+        for (var lease = 0; lease < 200; lease++)
+        {
+            var lane = core.Next(Start);
+            served.Add(lane);
+            core.BeginLease(lane);
+            core.Leased(lane);
+            if (lane == 2) core.Ended(lane, null, Start);
+            Assert.Null(core.Violation());
+        }
+        foreach (var lane in new[] { 3, 6, 9 }) Assert.InRange(served.IndexOf(lane), 0, DispatcherCore.DefaultPatience + (2 * 11));
+        Assert.DoesNotContain(Enumerable.Range(1, served.Count - 1), index => served[index] != 2 && served[index - 1] != 2);
+        // arka-plan is bulk work: nothing beyond its share of 2 while shorter work waits.
+        Assert.Equal(2, served.Count(lane => lane == 9));
+        // A user action that comes now waits for one lease more at most.
+        core.Notify(0);
+        core.BeginLease(core.Next(Start));
+        var second = core.LeasingLane == 0;
+        if (!second)
+        {
+            core.Leased(core.LeasingLane);
+            second = core.Next(Start) == 0;
+        }
+        Assert.True(second);
+    }
+
+    // The safety census is read in the end although a lane is always Ready: only it frees a lane held by a store whose job ended
+    // in the other worker copy.
+    [Fact]
+    public void AnOverdueSafetyCensusGoesBeforeTheNextLease()
+    {
+        var core = new DispatcherCore(DefaultLanes());
+        Assert.Equal(DispatcherCore.StepKind.Lease, core.Plan(Start, safetyDue: true, censusAllowed: true).Kind);
+        Assert.Equal(DispatcherCore.StepKind.Census, core.Plan(Start, safetyDue: true, censusAllowed: true, censusOverdue: true).Kind);
+        Assert.Equal(DispatcherCore.StepKind.Lease, core.Plan(Start, safetyDue: true, censusAllowed: false, censusOverdue: true).Kind);
+        core.BeginLease(2);
+        Assert.Equal(DispatcherCore.StepKind.Wait, core.Plan(Start, safetyDue: true, censusAllowed: true, censusOverdue: true).Kind);
+    }
+
     private static DispatcherCore.LaneCensus[] Census(int lanes, params (int Lane, DispatcherCore.LaneCensus Census)[] rows)
     {
         var result = Enumerable.Repeat(DispatcherCore.LaneCensus.Empty, lanes).ToArray();
@@ -301,6 +353,9 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
     // to the core a deferred job is a job held by its own store (the census names that store, HeldBy), the case the store-held
     // census below explores; its predicate itself is the lease's and the census's SQL, checked against PostgreSQL in
     // DispatcherPostgreSqlTests.
+    // Walked twice: with every event and no patience limit (the tiers alone), and with arrivals and job ends only and a patience of 1, where
+    // a lane passed over goes out of turn: a higher tier may be chosen then, and only then (never a bulk lane beyond its share),
+    // and a safety tick that is overdue is read before the next lease.
     private const int Cap = 1;
     private static readonly DispatcherCore.LaneConfig[] SmallLanes = [new("U", 1, 0), new("O", 1, 0), new("C", 0, 1), new("G", 0, 1, Bulk: true)];
     private static readonly Dictionary<char, Guid> Stores = new() { ['a'] = new Guid("00000000-0000-0000-0000-00000000000a"), ['b'] = new Guid("00000000-0000-0000-0000-00000000000b") };
@@ -311,6 +366,8 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
     private sealed class State
     {
         public required DispatcherCore Core;
+        public required int Patience;
+        public bool Patient => Patience < int.MaxValue;
         public List<Job> Queued = [];
         public List<Job> Running = [];
         public int NextId;
@@ -333,6 +390,7 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         public State Copy() => new()
         {
             Core = Core.Clone(),
+            Patience = Patience,
             Queued = [.. Queued],
             Running = [.. Running],
             NextId = NextId,
@@ -354,7 +412,8 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         public string Key()
         {
             string Stores(IEnumerable<Guid> stores) => string.Concat(stores.Select(store => store == DispatcherCoreTests.Stores['a'] ? "a" : "b").Order(StringComparer.Ordinal));
-            var lanes = string.Join(",", Enumerable.Range(0, SmallLanes.Length).Select(lane => $"{Core.Running(lane)}{Core.Hint(lane)}{Stores(Core.BlockedOnStores(lane))}{(Core.BackingOff(lane, Now) ? "b" : "")}"));
+            var lanes = string.Join(",", Enumerable.Range(0, SmallLanes.Length).Select(lane => $"{Core.Running(lane)}{Core.Hint(lane)}{Stores(Core.BlockedOnStores(lane))}{(Core.BackingOff(lane, Now) ? "b" : "")}{(Patient ? Math.Min(Core.PassedOver(lane), 3) : 0)}"))
+                + (Patient && Core.ServedOutOfTurn ? "t" : "");
             var queued = string.Join(",", Queued.Select(job => $"{job.Lane}{job.Store}"));
             var running = string.Join(",", Running.Select(job => $"{job.Lane}{job.Store}").Order(StringComparer.Ordinal));
             var lease = LeaseLane < 0 ? "-" : $"{LeaseLane}{(Core.Epoch(LeaseLane) == LeaseEpoch ? "=" : "!")}{(LeaseTaken ? LeaseResult is null ? "n" : $"{LeaseResult.Lane}{LeaseResult.Store}" : "?")}";
@@ -472,7 +531,14 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
             yield return ("census-end", next);
             yield break;
         }
-        var (kind, lane) = state.Core.Plan(state.Now, state.SafetyDue, censusAllowed: true);
+        // An overdue safety tick is explored beside one that is only due (the first step stays the lease: CheckNoBusyLoop).
+        foreach (var overdue in state.Patient && state.SafetyDue && state.Core.Next(state.Now) >= 0 ? new[] { false, true } : [false])
+            foreach (var step in PlannedSteps(state, overdue)) yield return step;
+    }
+
+    private static IEnumerable<(string Name, State Next)> PlannedSteps(State state, bool censusOverdue)
+    {
+        var (kind, lane) = state.Core.Plan(state.Now, state.SafetyDue, censusAllowed: true, censusOverdue);
         if (kind == DispatcherCore.StepKind.Lease)
             foreach (var atStart in new[] { true, false })
             {
@@ -514,7 +580,8 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         if (state.LeaseLane < 0 && core.Next(state.Now) is var chosen and >= 0)
         {
             int Tier(int lane) => core.Running(lane) < SmallLanes[lane].Reserved ? 0 : core.Running(lane) - SmallLanes[lane].Reserved < SmallLanes[lane].Share ? 1 : SmallLanes[lane].Bulk ? 3 : 2;
-            for (var lane = 0; lane < SmallLanes.Length; lane++)
+            var outOfTurn = core.PassedOver(chosen) >= state.Patience && !core.ServedOutOfTurn && Tier(chosen) < 3;
+            for (var lane = 0; lane < SmallLanes.Length && !outOfTurn; lane++)
                 if (core.Hint(lane) == DispatcherCore.LaneHint.Ready && !core.BackingOff(lane, state.Now) && core.HasRoom(lane))
                     if (Tier(chosen) > Tier(lane)) Assert.Fail($"lane {chosen} chosen over lane {lane} of a lower tier: {where}");
         }
@@ -565,10 +632,12 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         Assert.Fail($"jobs {string.Join(",", probe.Queued.Select(job => $"{job.Lane}{job.Store}"))} never ran: {where}");
     }
 
-    [Fact]
-    public void EveryInterleavingKeepsTheSlotsTheReservationsAndTheCapAndRunsEveryJob()
+    [Theory]
+    [InlineData(int.MaxValue, 2, 1)]
+    [InlineData(1, 2, 0)]
+    public void EveryInterleavingKeepsTheSlotsTheReservationsAndTheCapAndRunsEveryJob(int patience, int arrivals, int others)
     {
-        var start = new State { Core = new DispatcherCore(SmallLanes) };
+        var start = new State { Core = new DispatcherCore(SmallLanes, patience), Patience = patience, ArrivalsLeft = arrivals, RequeuesLeft = others, FailuresLeft = others, FreedLeft = others };
         var seen = new HashSet<string> { start.Key() };
         var queue = new Queue<(State State, string Path)>();
         queue.Enqueue((start, ""));

@@ -163,6 +163,20 @@ internal static class ReplayStreams
         return new ReplayStream("Mağaza Seli (50 İş)", builder.Jobs);
     }
 
+    // A bulk price change of 2 Jan 2027: three thousand dispatch jobs of eight stores at once, each over before the next lease, while
+    // every store's return, question and invoice reads come due beside its steady work.
+    public static ReplayStream ShortWriteFlood(int seed)
+    {
+        var builder = new Builder(seed);
+        Steady(builder, 8, TimeSpan.FromMinutes(20));
+        for (var index = 0; index < 3_000; index++)
+            builder.Add(TimeSpan.FromSeconds(60) + TimeSpan.FromMilliseconds(index), MarketplaceJobTypes.StockProjectionDispatch, 2, "t0", $"c{index % 8}", Platforms[index % 8 % Platforms.Length].Platform, builder.Seconds(0.01, 0.04));
+        for (var store = 0; store < 8; store++)
+            foreach (var (type, priority) in new[] { (MarketplaceJobTypes.ReturnSync, 2), (MarketplaceJobTypes.QuestionSync, 2), (MarketplaceJobTypes.OrderInvoiceReconciliation, 3) })
+                builder.Add(TimeSpan.FromSeconds(75 + store), type, priority, "t0", $"c{store}", Platforms[store % Platforms.Length].Platform, builder.Seconds(0.5, 4));
+        return new ReplayStream("Kısa Gönderim Seli (3.000 İş)", builder.Jobs);
+    }
+
     // Three Trendyol stores' background reads are held for their full quota for ten minutes.
     public static ReplayStream QuotaHeld(int seed)
     {

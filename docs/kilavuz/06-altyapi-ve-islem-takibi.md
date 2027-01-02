@@ -729,7 +729,11 @@ _Son doğrulama: 9 Aralık 2026._
   - **Karar tek yerde** (`DispatcherCore.Decide`, saf ve deterministik). Boş slot sırayla: ayrılmış/asgarisinin altındaki
     şeride; sonra payının altındaki şeride; sonra payının ötesindeki kısa iş şeridine (Kullanıcı, Webhook, Yazma, Elle
     Başlatılan Okuma, Sipariş, Durum, İade); en son toplu ve uzun şeritlere (Toplu İşler, Katalog, Arka Plan, İlk Çekim).
-    Aynı basamakta payının en az ötesinde çalışan şerit, eşitse tablo sırası. `LaneDispatcher` tek döngüdür ve **işleri tek
+    Aynı basamakta payının en az ötesinde çalışan şerit, eşitse tablo sırası. İşi ve yeri varken 20 kiralama boyunca
+    atlanan şerit sıradaki kiralamayı alır, ondan sonraki kiralama yine bu sırayla verilir (`DispatcherCore.Next`,
+    `DefaultPatience`): binlerce çok kısa fiyat-stok gönderimi iade, soru ve fatura okumalarını bekletemez. Ayrılmış slot
+    yine ödünç verilmez, payını aşan toplu iş yine en son gelir. Güvenlik sayımı da 20 sn gecikince kiralamaların önüne
+    geçer. `LaneDispatcher` tek döngüdür ve **işleri tek
     tek kiralar**; hangi işin kiralanacağı yine `JobLeaseService`'tedir (öncelik, mağazalar arası 15 dk öne alma, kilit
     grupları, kota geri çekilmesi ve bekletmesi, pazaryeri sınırları, mağaza sınırı).
   - **Mağaza sınırı** (`ConnectionCap` 3, `CappedLanes` = Katalog, Arka Plan, İlk Çekim): bir mağazanın bu üç şeritteki işleri

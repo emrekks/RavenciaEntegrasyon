@@ -337,6 +337,8 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                     $"with the cap and the deferral {deferred.Buffers} buffers, up to {deferred.JobsLoops} loops, {deferred.Milliseconds:0} ms; " +
                     $"census {census.Buffers} buffers, runnable scanned in up to {census.CteLoops.GetValueOrDefault("runnable")} loops, deferral set in up to {census.CteLoops.GetValueOrDefault("deferring_pairs")}, {census.Milliseconds:0} ms");
                 Assert.True(deferred.Buffers <= (plain.Buffers * 3) + 2_000, $"{state}: the lease with the deferral read {deferred.Buffers} buffers, without it {plain.Buffers}");
+                // The lane's due jobs are read from the table in one pass, then only from that step, however many stores wait.
+                Assert.True(plain.CteLoops.ContainsKey("due") && deferred.CteLoops.ContainsKey("due"), $"{state}: the lease read the due jobs again for every store");
                 // The deferral set is its own materialized step, scanned once (an inlined copy runs once per candidate or row).
                 Assert.True(deferred.CteLoops.TryGetValue("deferring_pairs", out var leaseLoops) && leaseLoops <= 1, $"{state}: the lease scanned the deferral set in {leaseLoops} loops (none: inlined)");
                 Assert.True(census.CteLoops.TryGetValue("deferring_pairs", out var censusLoops) && censusLoops <= 1, $"{state}: the census scanned the deferral set in {censusLoops} loops (none: inlined)");

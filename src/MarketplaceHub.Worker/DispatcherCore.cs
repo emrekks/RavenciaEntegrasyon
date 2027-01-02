@@ -15,6 +15,14 @@ namespace MarketplaceHub.Worker;
 // always gets its share of the shared slots before a lane beyond its share, short work gets the slots beyond the shares before
 // bulk work, and they spread evenly.
 //
+// No lane is passed over for ever (2 Jan 2027). Jobs are leased one at a time, so thousands of very short jobs of an early lane
+// keep it below its reservation at every decision: 9 000 price sends held the returns back for 8 and the questions for 17
+// minutes with most slots free. A lane with work and room that DefaultPatience leases went past is served next (the most
+// passed over first), then at least one lease follows the tiers again, so a user action waits for one lease more at most.
+// It still needs a slot it may use: no reservation is lent, and bulk work beyond its share keeps waiting for short work. In
+// the same way the safety census, once CensusOverdue late, is read although some lane is always Ready: only it frees a lane
+// held by a store whose job ended in the other worker copy.
+//
 // Hints (what the dispatcher knows of each lane's queue without reading it):
 //   Ready         a notification named a job of the lane, a job of it became due, its blocker ended, or its last lease found
 //                 a job: lease when there is room.
@@ -56,6 +64,9 @@ public sealed class DispatcherCore
     public static readonly TimeSpan MaximumFaultDelay = TimeSpan.FromSeconds(15);
     // A Blocked lane (held for a reason the census cannot name) is tried again at most this often.
     public static readonly TimeSpan RetrySpacing = TimeSpan.FromSeconds(1);
+    // Below the startup burst of ordinary work (at 5 the replay's order reads and status scans lost turns to slower work; at 20 every
+    // stream without a flood runs as it did), and a few seconds at a lease of 50 ms.
+    public const int DefaultPatience = 20;
 
     private readonly LaneConfig[] lanes;
     private readonly int[] running;
@@ -71,9 +82,14 @@ public sealed class DispatcherCore
     private readonly List<(long Sequence, Guid Connection)> endedStores = [];
     private long endedSequence;
     private int leasing = -1;
+    // How many leases went to other lanes while this one could have had one, and whether the last lease was given out of turn.
+    private readonly int[] passedOver;
+    private bool servedOutOfTurn;
+    private readonly int patience;
 
-    public DispatcherCore(IReadOnlyList<LaneConfig> lanes)
+    public DispatcherCore(IReadOnlyList<LaneConfig> lanes, int patience = DefaultPatience)
     {
+        this.patience = patience;
         this.lanes = [.. lanes.Select(lane => lane with { Reserved = Math.Max(0, lane.Reserved), Share = Math.Max(0, lane.Share) })];
         running = new int[this.lanes.Length];
         // At start nothing is known: every lane is read once (a job queued while the worker was down raised no notification).
@@ -83,6 +99,7 @@ public sealed class DispatcherCore
         retryAt = new DateTimeOffset[this.lanes.Length];
         lastEmpty = new DateTimeOffset[this.lanes.Length];
         faults = new int[this.lanes.Length];
+        passedOver = new int[this.lanes.Length];
         blockedOn = [.. this.lanes.Select(_ => new HashSet<Guid>())];
         Total = this.lanes.Sum(lane => lane.Reserved + lane.Share);
         SharedSlots = this.lanes.Sum(lane => lane.Share);
@@ -123,11 +140,7 @@ public sealed class DispatcherCore
         var bestExcess = int.MaxValue;
         for (var index = 0; index < lanes.Count; index++)
         {
-            if (!mayLease[index]) continue;
-            int tier;
-            if (running[index] < lanes[index].Reserved) tier = 0;
-            else if (!sharedFree) continue;
-            else tier = running[index] - lanes[index].Reserved < lanes[index].Share ? 1 : lanes[index].Bulk ? 3 : 2;
+            if (!mayLease[index] || TierOf(lanes[index], running[index], sharedFree) is not { } tier) continue;
             // Beyond their own slots (tier 2), the lane running the fewest jobs beyond them goes first, so the shared slots
             // spread over the lanes with work instead of filling up with the first one's.
             var excess = tier >= 2 ? running[index] - lanes[index].Reserved - lanes[index].Share : 0;
@@ -141,11 +154,29 @@ public sealed class DispatcherCore
         return best;
     }
 
+    // The lane's tier, null without room (its reservation is full and no shared slot is free).
+    private static int? TierOf(LaneConfig lane, int running, bool sharedFree) =>
+        running < lane.Reserved ? 0 : !sharedFree ? null : running - lane.Reserved < lane.Share ? 1 : lane.Bulk ? 3 : 2;
+
     // Whether the lane could start a job now (its reservation or a free shared slot), whatever its hint.
     public bool HasRoom(int lane) => running[lane] < lanes[lane].Reserved || SharedUsed < SharedSlots;
 
-    public int Next(DateTimeOffset now) =>
-        Decide(lanes, running, [.. Enumerable.Range(0, lanes.Length).Select(index => hints[index] == LaneHint.Ready && notBefore[index] <= now && retryAt[index] <= now)], leasing >= 0);
+    public int Next(DateTimeOffset now)
+    {
+        bool[] mayLease = [.. Enumerable.Range(0, lanes.Length).Select(index => hints[index] == LaneHint.Ready && notBefore[index] <= now && retryAt[index] <= now)];
+        var lane = Decide(lanes, running, mayLease, leasing >= 0);
+        if (lane < 0 || servedOutOfTurn) return lane;
+        var most = patience - 1;
+        for (var index = 0; index < lanes.Length; index++)
+            if (mayLease[index] && passedOver[index] > most && HasTurn(index)) (lane, most) = (index, passedOver[index]);
+        return lane;
+    }
+
+    // Whether the lane may be served out of turn and is counted as passed over: it has room and is not bulk work beyond its share.
+    private bool HasTurn(int lane) => TierOf(lanes[lane], running[lane], SharedUsed < SharedSlots) is < 3;
+
+    internal int PassedOver(int lane) => passedOver[lane];
+    internal bool ServedOutOfTurn => servedOutOfTurn;
 
     public enum StepKind
     {
@@ -155,9 +186,11 @@ public sealed class DispatcherCore
     }
 
     // The dispatcher's next step: lease for the lane Decide picks; else read the census when the safety tick is due or a lease
-    // found nothing (and a failed census's retry time has come: censusAllowed); else wait for a signal or a timer.
-    public (StepKind Kind, int Lane) Plan(DateTimeOffset now, bool safetyDue, bool censusAllowed)
+    // found nothing (and a failed census's retry time has come: censusAllowed); else wait for a signal or a timer. A safety tick
+    // that waited too long behind the leases (censusOverdue) goes before the next one.
+    public (StepKind Kind, int Lane) Plan(DateTimeOffset now, bool safetyDue, bool censusAllowed, bool censusOverdue = false)
     {
+        if (censusOverdue && censusAllowed && leasing < 0) return (StepKind.Census, -1);
         var lane = Next(now);
         if (lane >= 0) return (StepKind.Lease, lane);
         return (safetyDue || NeedsCensus) && censusAllowed && leasing < 0 ? (StepKind.Census, -1) : (StepKind.Wait, -1);
@@ -170,7 +203,7 @@ public sealed class DispatcherCore
     // A copy of the decision state (the exhaustive state test explores from it).
     internal DispatcherCore Clone()
     {
-        var copy = new DispatcherCore(lanes);
+        var copy = new DispatcherCore(lanes, patience);
         Array.Copy(running, copy.running, running.Length);
         Array.Copy(hints, copy.hints, hints.Length);
         Array.Copy(epochs, copy.epochs, epochs.Length);
@@ -182,6 +215,8 @@ public sealed class DispatcherCore
         copy.endedStores.AddRange(endedStores);
         copy.endedSequence = endedSequence;
         copy.leasing = leasing;
+        Array.Copy(passedOver, copy.passedOver, passedOver.Length);
+        copy.servedOutOfTurn = servedOutOfTurn;
         return copy;
     }
 
@@ -193,6 +228,10 @@ public sealed class DispatcherCore
     {
         if (leasing >= 0) throw new InvalidOperationException("A lease is already in flight.");
         leasing = lane;
+        servedOutOfTurn = !servedOutOfTurn && passedOver[lane] >= patience;
+        for (var index = 0; index < lanes.Length; index++)
+            if (index != lane && hints[index] == LaneHint.Ready && HasTurn(index)) passedOver[index]++;
+        passedOver[lane] = 0;
         return (epochs[lane], running[lane] >= lanes[lane].Reserved + lanes[lane].Share);
     }
 
@@ -297,6 +336,7 @@ public sealed class DispatcherCore
             {
                 hints[index] = LaneHint.Idle;
                 blockedOn[index].Clear();
+                passedOver[index] = 0;
                 continue;
             }
             if (census.HasFree)

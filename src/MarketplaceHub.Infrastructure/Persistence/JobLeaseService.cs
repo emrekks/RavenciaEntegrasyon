@@ -16,6 +16,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     internal const long CappedLeaseLockKey = 0x52564C4541534543L;
 
     internal static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
+    private static readonly string LockGroupOfType = System.Text.Json.JsonSerializer.Serialize(MarketplaceJobTypes.ProcessorJobTypes.Distinct().ToDictionary(type => type, MarketplaceSyncExecutionLock.GroupFor));
     internal static readonly string[] LockGroups = [.. MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor)];
 
     public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority,
@@ -155,12 +156,27 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 WHERE {sharedParkOn}
                   AND park."ParkedUntil" > {now}
                   AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED')),
+            -- The quota backoffs still running, read once: a probe of the table for every queued job was a seventh of a long queue's lease.
+            backing_off AS MATERIALIZED (
+                SELECT backoff."ConnectionId", backoff."LockGroup" FROM integration.connection_backoffs backoff WHERE backoff."Until" > {now}),
+            -- The lane's due jobs, read once with their lock group. MATERIALIZED: the tenants and connections below read these rows
+            -- again instead of the table, and a long queue costs one pass however many stores wait (2 Jan 2027: 9 000 queued
+            -- price sends made one lease read the queue once per store and match every row against the whole type list).
+            due AS MATERIALIZED (
+                SELECT due_job."Id", due_job."TenantId", due_job."ConnectionId", due_job."JobType", due_job."Priority", due_job."AvailableAt", due_job."CreatedAt",
+                       coalesce(due_job."LockGroup", {LockGroupOfType}::jsonb ->> due_job."JobType") AS lock_group
+                FROM integration.jobs due_job
+                WHERE due_job."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND due_job."AttemptCount" < due_job."MaxAttempts" AND due_job."AvailableAt" <= {now}
+                  AND due_job."TenantId" <> ALL({share.Waits}::uuid[]) AND (cardinality({share.Only}::uuid[]) = 0 OR due_job."TenantId" = ANY({share.Only}::uuid[]))
+                  AND ({minimumPriority}::int IS NULL OR due_job."Priority" >= {minimumPriority}::int) AND ({maximumPriority}::int IS NULL OR due_job."Priority" <= {maximumPriority}::int)
+                  AND ({onlyJobType}::text IS NULL OR due_job."JobType" = {onlyJobType}::text)
+                  AND (cardinality({includedJobTypes}::text[]) = 0 OR due_job."JobType" = ANY({includedJobTypes}::text[])) AND NOT (due_job."JobType" = ANY({excludedJobTypes}::text[]))
+                  AND ({onlyJobId}::uuid IS NULL OR due_job."Id" = {onlyJobId}::uuid)),
             -- One candidate owner per tenant, or per tenant and connection with connection fairness. A closed tenant (TenantGate) has none.
             queued_tenants AS (
-                SELECT DISTINCT queued."TenantId", CASE WHEN {fair} THEN queued."ConnectionId" END AS "ConnectionId"
-                FROM integration.jobs queued
-                WHERE queued."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND queued."AvailableAt" <= {now} AND queued."TenantId" <> ALL({share.Waits}::uuid[]) AND (cardinality({share.Only}::uuid[]) = 0 OR queued."TenantId" = ANY({share.Only}::uuid[]))
-                  AND NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = queued."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})),
+                SELECT DISTINCT due."TenantId", CASE WHEN {fair} THEN due."ConnectionId" END AS "ConnectionId"
+                FROM due
+                WHERE NOT EXISTS (SELECT 1 FROM iam.tenants closed_tenant WHERE closed_tenant."Id" = due."TenantId" AND closed_tenant."Status" = {TenantGate.ClosedStatus})),
             picks AS (
                 SELECT tenant_pick.*
                 FROM queued_tenants
@@ -174,11 +190,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                        -- With connection fairness only the first job of each lock group is a candidate: two slots woken together would otherwise take the
                        -- same connection's next job of a group the first slot is leasing (SKIP LOCKED), and that lease is deferred by the lock. Jobs without a group stand alone.
                        row_number() OVER (
-                           PARTITION BY coalesce(candidate."LockGroup", candidate_group.lock_group, candidate."Id"::text)
+                           PARTITION BY coalesce(candidate.lock_group, candidate."Id"::text)
                            ORDER BY candidate_rank.rank_priority ASC, candidate."AvailableAt" ASC, candidate."CreatedAt" ASC) AS group_rank
-                FROM integration.jobs candidate
-                LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS candidate_group(job_type, lock_group)
-                  ON candidate_group.job_type = candidate."JobType"
+                FROM due candidate
                 LEFT JOIN integration.platform_connections candidate_connection
                   ON {bulkOn} AND candidate_connection."Id" = candidate."ConnectionId"
                 CROSS JOIN LATERAL (SELECT CASE WHEN candidate."Priority" = {JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease)} -- the lease rank (JobPriorityPolicy.LeaseRank)
@@ -217,44 +231,27 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                                 AND ({maximumPriority}::int IS NULL OR running_platform."Priority" <= {maximumPriority}::int)
                                 AND (cardinality({includedJobTypes}::text[]) = 0 OR running_platform."JobType" = ANY({includedJobTypes}::text[]))
                                 AND NOT (running_platform."JobType" = ANY({excludedJobTypes}::text[]))))))
-                  AND candidate."Status" IN ('PENDING', 'RETRY_SCHEDULED')
-                  AND candidate."AttemptCount" < candidate."MaxAttempts"
-                  AND candidate."AvailableAt" <= {now}
-                  AND ({minimumPriority}::int IS NULL OR candidate."Priority" >= {minimumPriority}::int)
-                  AND ({maximumPriority}::int IS NULL OR candidate."Priority" <= {maximumPriority}::int)
-                  AND ({onlyJobType}::text IS NULL OR candidate."JobType" = {onlyJobType}::text)
-                  AND (cardinality({includedJobTypes}::text[]) = 0 OR candidate."JobType" = ANY({includedJobTypes}::text[]))
-                  AND NOT (candidate."JobType" = ANY({excludedJobTypes}::text[]))
                   -- A tenant being reopened (TenantReopening): no stock, price or product goes out while its hold lasts, and a store not back yet runs its test only.
                   AND NOT (candidate."JobType" = ANY({TenantReopening.HeldJobTypes}::text[]) AND candidate."TenantId" IN (SELECT held."Id" FROM iam.tenants held WHERE held."SendHeldSince" IS NOT NULL))
                   AND NOT (candidate."JobType" <> ALL({TenantReopening.TestJobTypes}::text[])
                       AND coalesce(candidate."ConnectionId" IN (SELECT back."Id" FROM integration.platform_connections back WHERE back."ReopenState" = 'TESTING' AND back."Status" = 'DISABLED'), false))
-                  AND ({onlyJobId}::uuid IS NULL OR candidate."Id" = {onlyJobId}::uuid)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM busy
-                      WHERE busy."ConnectionId" = candidate."ConnectionId"
-                        AND busy.lock_group = coalesce(candidate."LockGroup", candidate_group.lock_group))
+                  AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = candidate."ConnectionId" AND busy.lock_group = candidate.lock_group)
                   -- A connection + lock group that hit a marketplace quota waits until its backoff ends.
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM integration.connection_backoffs backoff
-                      WHERE backoff."ConnectionId" = candidate."ConnectionId"
-                        AND backoff."LockGroup" = coalesce(candidate."LockGroup", candidate_group.lock_group)
-                        AND backoff."Until" > {now})
+                  AND NOT EXISTS (SELECT 1 FROM backing_off WHERE backing_off."ConnectionId" = candidate."ConnectionId" AND backing_off."LockGroup" = candidate.lock_group)
                   -- Queue phase 2, per-store cap: a capped job waits while its connection already runs the cap's number of capped jobs.
+                  -- The full stores are read once; the rules are only matched for a job of one of them.
                   AND NOT ({capOn}
-                      AND candidate."ConnectionId" IS NOT NULL
+                      AND coalesce(candidate."ConnectionId" = ANY(ARRAY(SELECT capped_load."ConnectionId" FROM capped_load WHERE capped_load.running_count >= {cap})), false)
                       AND EXISTS (
                           SELECT 1 FROM unnest({capMinimums}::int[], {capMaximums}::int[], {capIncluded}::text[], {capExcluded}::text[]) AS rule(minimum, maximum, included, excluded)
                           WHERE candidate."Priority" BETWEEN rule.minimum AND rule.maximum
                             AND (rule.included = '' OR strpos(rule.included, '|' || candidate."JobType" || '|') > 0)
-                            AND strpos(rule.excluded, '|' || candidate."JobType" || '|') = 0)
-                      AND {cap} <= coalesce((SELECT capped_load.running_count FROM capped_load WHERE capped_load."ConnectionId" = candidate."ConnectionId"), 0))
+                            AND strpos(rule.excluded, '|' || candidate."JobType" || '|') = 0))
                   -- Queue phase 2, deferral: a job waits while its connection has a job queued ahead in its lock group
                   -- (deferring_pairs). The deferring lanes never take an ahead type, so the job is never its own ahead job.
                   AND NOT ({deferOn}
                       AND candidate."ConnectionId" IS NOT NULL
-                      AND (candidate."ConnectionId", coalesce(candidate."LockGroup", candidate_group.lock_group, ''))
+                      AND (candidate."ConnectionId", coalesce(candidate.lock_group, ''))
                           IN (SELECT deferring_pairs."ConnectionId", deferring_pairs.lock_group FROM deferring_pairs))
                   -- Quota-aware leasing: a job whose marketplace quota is full right now waits in the queue, not in a slot. Background work only
                   -- (never a user action, a new-order read, a webhook or a write), and never longer than the hold allows since the job became runnable.
@@ -275,7 +272,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                             AND (parked."Id" = candidate."Id"
                               OR (parked."ConnectionId" = candidate."ConnectionId"
                                   AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED')
-                                  AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(candidate."LockGroup", candidate_group.lock_group)
+                                  AND coalesce(parked."LockGroup", parked_group.lock_group) = candidate.lock_group
                                   AND (parked."Priority", parked."AvailableAt", parked."CreatedAt")
                                       <= (candidate."Priority", candidate."AvailableAt", candidate."CreatedAt")))))
                   -- Second worker A3: the same rule for the parks any worker copy recorded.
@@ -284,7 +281,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                           SELECT 1 FROM shared_parked
                           WHERE shared_parked."Id" = candidate."Id"
                              OR (shared_parked."ConnectionId" = candidate."ConnectionId"
-                                 AND shared_parked.lock_group = coalesce(candidate."LockGroup", candidate_group.lock_group)
+                                 AND shared_parked.lock_group = candidate.lock_group
                                  AND (shared_parked."Priority", shared_parked."AvailableAt", shared_parked."CreatedAt")
                                      <= (candidate."Priority", candidate."AvailableAt", candidate."CreatedAt"))))
                   -- Paneli Tamamen Sıfırla runs alone: from its request to its end nothing else of the tenant starts,

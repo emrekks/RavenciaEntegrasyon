@@ -309,6 +309,25 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
         Assert.True(problems.Count == 0, string.Join("; ", problems));
     }
 
+    // 2 Jan 2027: one lease at a time, so an endless queue of very short writes took every one of them and the returns, questions
+    // and invoice reads waited 8 to 17 minutes with slots free. They now start within fifteen seconds (150 s in this stream before), and the order reads, status
+    // scans and webhooks, which have slots of their own, wait no longer than before.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task ShortWritesByTheThousandsDoNotHoldTheOtherLanesBack(int workers)
+    {
+        foreach (var seed in ReplayStreams.Seeds.Take(2))
+        {
+            var result = await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.ShortWriteFlood(seed), new ReplayOptions(LeaseLatency: TimeSpan.FromMilliseconds(50)) { Workers = workers });
+            Assert.Equal(0, result.NotFinished);
+            var waits = ByWorkType(result, lockFree: true);
+            Report($"Kısa gönderim seli, {workers} kopya, tohum {seed}: " + string.Join(", ", waits.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key} {Seconds(pair.Value.P95)} / {Seconds(pair.Value.Max)}")));
+            foreach (var lane in waits.Keys.Where(lane => lane != DispatcherLanes.Writes))
+                Assert.True(waits[lane].Max <= TimeSpan.FromSeconds(15), $"{lane} waited {Seconds(waits[lane].Max)} s behind short writes (seed {seed})");
+        }
+    }
+
     [Fact]
     public async Task AnIdleWorkerReadsTheQueueLessOften()
     {

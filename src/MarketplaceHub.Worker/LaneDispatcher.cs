@@ -212,7 +212,7 @@ public sealed class LaneDispatcher
             // The short tick while a kullanici, webhook or yazma job waits for a blocker: their targets are 5 s.
             var dueAt = core.AnyWaiting(shortTickLanes) && lastSafetyCensus + options.ShortSafetyTick < nextSafetyCensus ? lastSafetyCensus + options.ShortSafetyTick : nextSafetyCensus;
             safety = now >= dueAt;
-            var (kind, planned) = core.Plan(now, safety, now >= censusRetryAt);
+            var (kind, planned) = core.Plan(now, safety, now >= censusRetryAt, censusOverdue: now >= lastSafetyCensus + options.SafetyTick + options.ShortSafetyTick);
             lane = kind == DispatcherCore.StepKind.Lease ? planned : -1;
             censusNow = kind == DispatcherCore.StepKind.Census;
             if (lane >= 0) (epoch, outsideShare) = core.BeginLease(lane);
