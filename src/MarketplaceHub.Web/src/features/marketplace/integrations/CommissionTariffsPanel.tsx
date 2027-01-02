@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -47,7 +47,7 @@ export {
   ownPriceValue
 } from './commission-tariffs/TariffPlan'
 export { type CommissionTariff, periodDays, periodName, weekTabLabel, type TariffBulk, ProductImage, type TariffFilter, noFilter, type TariffSort } from './commission-tariffs/tariff-helpers'
-export { nextSort, FilterField, FilterRange, FilterActions, filterEntries, filterHasValue, SheetScrim, SheetHead, PhoneSearch } from './commission-tariffs/TariffFilters'
+export { nextSort, ProductFilterForm, PhoneSearch } from './commission-tariffs/TariffFilters'
 
 // The marketplaces whose commission tariff export the panel reads (CommissionTariffPlatforms on the server).
 export const commissionTariffPlatforms = new Set(['TRENDYOL'])
@@ -127,6 +127,19 @@ export const tariffRowsQuery = (connectionId: string, tariffId: string, filter: 
 })
 
 
+// What an upload or a change of a tariff or promotion file came to, with the file's own warnings.
+type UploadNote = { kind: 'success' | 'error' | 'info' | 'warning'; text: string; warnings?: string[] }
+export function UploadMessage({ message }: { message: UploadNote | null }) {
+  return message && <div className={`commission-message is-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}>
+    <p>{message.text}</p>
+    {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+  </div>
+}
+// The hidden file field behind Dosya Seç; emptied after each pick so the same file can be picked again.
+export function TariffFileInput({ input, onChoose }: { input: RefObject<HTMLInputElement | null>; onChoose: (file: File | undefined) => void }) {
+  return <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { onChoose(event.target.files?.[0]); event.target.value = '' }} />
+}
+
 // Weekly commission tariffs the seller downloads from the marketplace and uploads here: they show what each price band
 // would leave, for picking prices. Reports take commission from order and finance records, never from these files
 // (guide 05, owner 13 Nov 2026). Nothing is sent to the marketplace.
@@ -139,7 +152,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<TariffFilter>(noFilter)
   const [page, setPage] = useState(0)
-  const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info' | 'warning'; text: string; warnings?: string[] } | null>(null)
+  const [message, setMessage] = useState<UploadNote | null>(null)
   // The days the next upload is valid for, and the file whose days are being changed.
   const [uploadDays, setUploadDays] = useState<ValidityDays>({ from: '', to: '' })
   const uploadProblem = validityProblem(uploadDays)
@@ -256,19 +269,9 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       <small className="commission-validity-note">Yeni dosya yüklenince önceki dosya ve satırları silinir; yürürlükteki başka haftanın tarifesi bitene kadar kalır.</small>
       <button type="button" className="secondary" disabled={upload.isPending || uploadProblem !== null} onClick={() => input.current?.click()}>Dosya Seç</button>
       {uploadProblem && <small className="commission-validity-hint">{uploadProblem}</small>}
-      <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
+      <TariffFileInput input={input} onChoose={choose} />
     </div>
-    {
-      message && <div className={
-        `commission-message is-${message.kind}`
-      }
-        role={
-        message.kind === 'error' ? 'alert' : 'status'
-      }>
-        <p>{message.text}</p>
-        {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
-      </div>
-    }
+    <UploadMessage message={message} />
 
     {tariffs.isLoading && <Busy />}
     {tariffs.isError && <ErrorBox error={tariffs.error} onRetry={() => void tariffs.refetch()} />}

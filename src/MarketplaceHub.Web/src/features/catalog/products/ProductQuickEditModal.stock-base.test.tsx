@@ -168,6 +168,9 @@ describe('quick edit stock against a stock that moves', () => {
     expect(server).toEqual({ S: 4, M: 6 })
     expect(results.at(-1)?.[1]).toContain('miktarı yeniden uygulayın')
     expect(box('S').value).toBe('4')
+    // M is saved and has lost its tick; S was not and keeps its own.
+    expect([...document.body.querySelectorAll('.rr-pc-row.rr-on input[data-mr]')].map(input => input.getAttribute('aria-label'))).toEqual(['SKU-S stok'])
+    await selectAll()
     await apply('Bu Kadar Çıkar', '1')
     expect(box('S').value).toBe('3')
   })

@@ -73,21 +73,40 @@ export function PhoneSearch({ value, onSearch }: { value: string; onSearch: (val
     onSearch={typed => { if (typed !== value) latest.current(typed) }} />
 }
 
-// Which products the list shows: the fields are typed first and applied with Filtrele (Enter too); Temizle
-// empties them and shows every product again.
-export function TariffFilters({ value, facets, onApply }: { value: TariffFilter; facets: { categories: string[]; brands: string[] } | undefined; onApply: (filter: TariffFilter) => void }) {
+// The fields every one of these filters has; a page's own column (a price band, an offered price) goes by the name `column` gives.
+type FormFields = Record<'name' | 'barcode' | 'model' | 'minStock' | 'maxStock' | 'category' | 'brand', string>
+  & Partial<Record<'minProfit' | 'maxProfit' | 'minShare' | 'maxShare' | 'search', string>>
+const choices = (items: string[], none: string) => [{ value: '', label: none }, ...items.map(item => ({ value: item, label: item }))]
+
+// Which products a list shows, for the tariff and the promotion pages alike: the fields are typed first and applied with Filtrele (Enter too);
+// Temizle empties them and shows every product again, and the phone's search box keeps its text.
+export function ProductFilterForm<F extends FormFields>({ value, empty, categories = [], brands = [], column, columns, countOwn, note, onApply }: {
+  value: F; empty: F; categories?: string[]; brands?: string[]
+  column: keyof F; columns: Array<{ value: string; label: string }>
+  // What of the page's own fields counts on the Filtre button, one entry per filter; READONLY has no column.
+  countOwn: (costHidden: boolean) => unknown[]
+  // Said when the file gave neither a category nor a brand.
+  note: string | false; onApply: (filter: F) => void
+}) {
   const [draft, setDraft] = useState(value)
-  // READONLY sees no cost or profit (CostProfitVisibility): the band and profit-range filters are not offered.
+  // READONLY sees no cost or profit (CostProfitVisibility): the column and profit-range filters are not offered.
   const costHidden = useIsReadOnlyRole()
-  const set = (key: keyof TariffFilter) => (event: { target: { value: string } }) => setDraft(current => ({ ...current, [key]: event.target.value }))
-  // On phones the fields stay closed behind a Filtre button (with the number of filters applied) and open as a block.
+  // On phones the fields stay closed behind a Filtre button (with the number of filters applied) and open as a sheet.
   const [open, setOpen] = useState(false)
-  const activeCount = [value.name, value.barcode, value.model, value.minStock || value.maxStock, value.category, value.brand,
-    costHidden ? '' : value.profitTier ? 'tier' : '', value.sort ?? ''].filter(Boolean).length
-  const apply = (event?: FormEvent) => { event?.preventDefault(); onApply(draft); setOpen(false) }
-  // Temizle empties the fields; the phone's search box keeps its text.
-  const clear = () => { setDraft(noFilter); onApply(value.search ? { ...noFilter, search: value.search } : noFilter); setOpen(false) }
-  const noFacts = facets !== undefined && facets.categories.length === 0 && facets.brands.length === 0
+  const put = (key: keyof F, text: string) => setDraft(current => ({ ...current, [key]: text }))
+  const activeCount = [value.name, value.barcode, value.model, value.minStock || value.maxStock, value.category, value.brand, ...countOwn(costHidden)].filter(Boolean).length
+  const send = (filter: F) => { onApply(filter); setOpen(false) }
+  const apply = (event?: FormEvent) => { event?.preventDefault(); send(draft) }
+  const clear = () => { setDraft(empty); send(value.search ? { ...empty, search: value.search } : empty) }
+  const text = (label: string, key: 'name' | 'barcode' | 'model') => <FilterField label={label}>
+    <SearchInput nativeClear value={draft[key]} onChange={event => put(key, event.target.value)} onSearch={() => apply()} />
+  </FilterField>
+  const pick = (label: string, key: 'category' | 'brand', items: string[]) => <FilterField label={label}>
+    <PanelSelect ariaLabel={label} value={draft[key]} disabled={!items.length} options={choices(items, 'Tümü')} onChange={next => put(key, next)} />
+  </FilterField>
+  const range = (label: string, inputMode: 'numeric' | 'decimal', min: 'minStock' | 'minProfit' | 'minShare', max: 'maxStock' | 'maxProfit' | 'maxShare') => <FilterRange label={label} inputMode={inputMode}
+    min={draft[min] ?? ''} max={draft[max] ?? ''} onMin={event => put(min, event.target.value)} onMax={event => put(max, event.target.value)}
+    minLabel={`En az ${label.toLocaleLowerCase('tr')}`} maxLabel={`En çok ${label.toLocaleLowerCase('tr')}`} />
   return <div className="commission-filter-wrap">
     <button type="button" className="secondary commission-filter-toggle" aria-expanded={open} onClick={() => setOpen(current => !current)}>
       <UiIcon name="filter" />Filtre{activeCount > 0 && <em>{activeCount}</em>}
@@ -95,63 +114,30 @@ export function TariffFilters({ value, facets, onApply }: { value: TariffFilter;
     {open && <SheetScrim onClose={() => setOpen(false)} />}
   <form className={`commission-filters is-collapsible${open ? ' is-open' : ''}`} onSubmit={apply} aria-label="Ürün filtreleri">
     <SheetHead title="Filtre" />
-    <FilterField label="Ürün Adı"><SearchInput nativeClear value={draft.name} onChange={set('name')} onSearch={() => apply()} /></FilterField>
-    <FilterField label="Barkod"><SearchInput nativeClear value={draft.barcode} onChange={set('barcode')} onSearch={() => apply()} /></FilterField>
-    <FilterField label="Model Kodu"><SearchInput nativeClear value={draft.model} onChange={set('model')} onSearch={() => apply()} /></FilterField>
-    <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
-    <FilterField label="Kategori">
-      <PanelSelect ariaLabel="Kategori"
-        value={
-        draft.category
-      }
-        disabled={
-        !facets?.categories.length
-      }
-        options={
-        [{ value: '', label: 'Tümü' }, ...(facets?.categories ?? []).map(item => ({ value: item, label: item }))]
-      }
-        onChange={
-        value => set('category')({ target: { value } })
-      } />
-    </FilterField>
-    <FilterField label="Marka">
-      <PanelSelect ariaLabel="Marka"
-        value={
-        draft.brand
-      }
-        disabled={
-        !facets?.brands.length
-      }
-        options={
-        [{ value: '', label: 'Tümü' }, ...(facets?.brands ?? []).map(item => ({ value: item, label: item }))]
-      }
-        onChange={
-        value => set('brand')({ target: { value } })
-      } />
-    </FilterField>
-    {
-      !costHidden && <FilterField label="Kolon Seçimi"
-        className="commission-filter-band">
-        <PanelSelect ariaLabel="Kolon Seçimi"
-          value={
-          String(draft.profitTier ?? '')
-        }
-          options={
-          [{ value: '', label: 'Seçilmedi' }, ...tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))]
-        }
-          onChange={
-          value => set('profitTier')({ target: { value } })
-        } />
-      </FilterField>
-    }
-    {!costHidden && draft.profitTier && <div className="commission-filter-profit">
-      <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit ?? ''} max={draft.maxProfit ?? ''} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
-      <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare ?? ''} max={draft.maxShare ?? ''} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
+    {text('Ürün Adı', 'name')}
+    {text('Barkod', 'barcode')}
+    {text('Model Kodu', 'model')}
+    {range('Stok', 'numeric', 'minStock', 'maxStock')}
+    {pick('Kategori', 'category', categories)}
+    {pick('Marka', 'brand', brands)}
+    {!costHidden && <FilterField label="Kolon Seçimi" className="commission-filter-band">
+      <PanelSelect ariaLabel="Kolon Seçimi" value={String(draft[column] ?? '')} options={[{ value: '', label: 'Seçilmedi' }, ...columns]} onChange={next => put(column, next)} />
+    </FilterField>}
+    {!costHidden && draft[column] && <div className="commission-filter-profit">
+      {range('Kâr Tutarı (₺)', 'decimal', 'minProfit', 'maxProfit')}
+      {range('Kâr Oranı (%)', 'decimal', 'minShare', 'maxShare')}
     </div>}
-    {noFacts && <p className="commission-filter-note">Kategori ve marka bu tarifede yok: tarife dosyası önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.</p>}
+    {note && !categories.length && !brands.length && <p className="commission-filter-note">{note}</p>}
     <FilterActions onClear={clear} canClear={filterHasValue(draft) || filterHasValue(value)} canApply={filterEntries(draft) !== filterEntries(value)} />
   </form>
   </div>
+}
+
+export function TariffFilters({ value, facets, onApply }: { value: TariffFilter; facets: { categories: string[]; brands: string[] } | undefined; onApply: (filter: TariffFilter) => void }) {
+  return <ProductFilterForm value={value} empty={noFilter} categories={facets?.categories} brands={facets?.brands} onApply={onApply}
+    column="profitTier" columns={tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))}
+    countOwn={costHidden => [!costHidden && value.profitTier, value.sort]}
+    note={facets !== undefined && 'Kategori ve marka bu tarifede yok: tarife dosyası önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.'} />
 }
 
 // A column's header with its order beside it: up (A–Z, low to high), down, then none. A band orders by what it leaves.

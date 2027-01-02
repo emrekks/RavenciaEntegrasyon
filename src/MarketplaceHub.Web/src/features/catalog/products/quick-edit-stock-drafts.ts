@@ -86,5 +86,5 @@ export function useStockDrafts(shownOf: (variantId: string) => number) {
     for (const item of failed) if (item.stale) savedStocks.delete(item.variantId)
     return { saved: result.saved, failed, dropped: askedAgain.size }
   }
-  return { save, entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
+  return { save, entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, together: edits.together, ...actions }
 }

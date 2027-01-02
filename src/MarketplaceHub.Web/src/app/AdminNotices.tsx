@@ -10,7 +10,7 @@ import { phoneShellQuery } from '../shared/phone-shell'
 import { adminNoticesPath, adminNoticesQuery, type AdminNotice } from './admin-panel'
 import { BellGlyph, BellKindIcon } from './BellKindIcon'
 import { useUndoOffer } from './hooks/useUndoOffer'
-import { DoubleCheck, UndoStrip } from './NotificationPanel'
+import { CenterLink, PanelHeading, UndoStrip } from './NotificationPanel'
 import { Line } from './NotificationRow'
 import { dayLabel } from './notification-stream'
 import { PushKindSwitches } from '../features/settings/sections/PushKindSwitches'
@@ -151,20 +151,15 @@ export function AdminNoticePanel({ onNavigate }: { onNavigate: (href: string) =>
     setLeaving(now => new Set([...now, ...keys]))
   }
   return <div className="rv-notification-panel">
-    <div className="rv-notification-history-heading">
-      <strong className="rv-notification-history-title">Bildirimler</strong>
-      <button type="button" role="switch" className="rv-notification-switch" aria-checked={unreadOnly} onClick={() => show(tab, !unreadOnly)}><span>Yalnız Okunmamış</span><i aria-hidden="true" /></button>
-      <button type="button" className="rv-notification-mark-all" onClick={readAll} disabled={unread.length === 0} title="Hepsini Okundu Yap" aria-label="Hepsini Okundu Yap"><DoubleCheck /></button>
-      <button type="button" className="rv-notification-clear" title="Okunmuşları Temizle" aria-label="Okunmuşları Temizle" disabled={clearable.length === 0}
-        onClick={() => remove(keysOf(clearable), `${clearable.length} okunmuş bildirim kaldırıldı.`)}><UiIcon name="trash" size={20} /></button>
-    </div>
+    <PanelHeading unreadOnly={unreadOnly} onUnreadOnly={() => show(tab, !unreadOnly)} onReadAll={readAll} noneUnread={unread.length === 0}
+      noneRead={clearable.length === 0} onClear={() => remove(keysOf(clearable), `${clearable.length} okunmuş bildirim kaldırıldı.`)} />
     <Tabs tab={tab} rowsOf={rowsOf} onChange={value => show(value, unreadOnly)} />
     <div ref={listRef} id="rv-admin-notice-rows" className="rv-notification-timeline" role="tabpanel" aria-label={current.label} tabIndex={-1}>
       <Stream key={tab} notices={unreadOnly ? rows.filter(row => !row.readAt || kept.has(row.key)) : rows} mark={mark} onOpen={onNavigate} onRemove={notice => remove([notice.key], 'Bildirim kaldırıldı.')}
         empty={!notices ? <NoList refusal={refusal} />
           : <><strong>{unreadOnly ? 'Okunmamış Bildirim Yok' : current.empty}</strong><p>{unreadOnly ? 'Hepsini görmek için Yalnız Okunmamış anahtarını kapatın.' : current.hint}</p></>} />
     </div>
-    <div className="rv-notification-center-link"><button type="button" className="rv-notification-go" onClick={() => onNavigate(adminNoticesPath)}><span>Tüm Bildirimler (Son 7 Gün)</span><UiIcon name="arrowRight" size={14} /></button></div>
+    <CenterLink onOpen={() => onNavigate(adminNoticesPath)} />
     {undo.text && <UndoStrip text={undo.text} onUndo={undo.undo} list={listRef} />}
   </div>
 }

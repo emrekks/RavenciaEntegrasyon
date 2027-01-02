@@ -10,8 +10,7 @@ import {
   Variant,
   VariantPlatformStatus,
   cleanOptionValue,
-  compareLabelsAlphabetically,
-  compareVariantOptionSignatures,
+  sortByVariant,
   formatCatalogOptionLabel,
   normalizeVariantOptionName,
   productPublicationMode,
@@ -49,12 +48,7 @@ export function seedVariantMediaRefs(variants: Variant[]) {
   })
 }
 export function sortVariantsAlphabetically<T extends { optionSignature?: string | null; sku: string }>(variants: T[]) {
-  return [...variants].sort((left, right) => {
-    const leftLabel = (left.optionSignature || left.sku).trim()
-    const rightLabel = (right.optionSignature || right.sku).trim()
-    return compareVariantOptionSignatures(leftLabel, rightLabel)
-      || compareLabelsAlphabetically(left.sku, right.sku)
-  })
+  return sortByVariant(variants, variant => variant)
 }
 const sameOrder = (left: Array<{ id: string }>, right: Array<{ id: string }>) => left.every((item, index) => item.id === right[index].id)
 // A saved product's rows as the editor opens them: in the order last saved there (dragged rows stay where they were put; owner,

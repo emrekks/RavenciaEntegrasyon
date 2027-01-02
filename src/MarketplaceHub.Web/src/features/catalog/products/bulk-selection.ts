@@ -13,10 +13,9 @@ type SelectionFacts = {
   cardCount: number
   elevatedDenied: boolean
   deleteDenied: boolean
-  // The selected records the list holds, and every connection: "Güncelle" stays off, saying why, while none of the
-  // selected products is on a store that takes an update (bulkPlatformUpdateMenuState).
+  // The selected records the list holds.
   records: readonly Product[]
-  connections: readonly MarketplaceConnection[]
+  updateMenu: BulkContext['updateMenu']
   activate: BulkStatusPlan
   archive: BulkStatusPlan
 }
@@ -46,13 +45,17 @@ export type FilterBulkOptions = {
 
 const counts = (plan: BulkStatusPlan) => ({ targets: plan.targetIds.length, already: plan.alreadyIds.length, drafts: plan.draftIds.length })
 
+// "Güncelle" stays off, saying why, while none of the selected products is on a store that takes an update. Worked out once a selection, not at
+// every render: a selection on no store is read to its last card.
+export const bulkUpdateMenu = (records: readonly Product[], connections: readonly MarketplaceConnection[]) => bulkPlatformUpdateMenuState(records, connections.filter(isProductUpdateConnection))
+
 export function bulkSelectionContext(facts: SelectionFacts, open: BulkHandlers): BulkContext {
   return {
     scope: facts.scope ?? 'selection',
     ids: facts.ids,
     cardCount: facts.cardCount,
     elevatedDenied: facts.elevatedDenied,
-    updateMenu: bulkPlatformUpdateMenuState(facts.records, facts.connections.filter(isProductUpdateConnection)),
+    updateMenu: facts.updateMenu,
     activate: counts(facts.activate),
     archive: counts(facts.archive),
     deleteDenied: facts.deleteDenied,

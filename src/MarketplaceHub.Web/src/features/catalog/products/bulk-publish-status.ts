@@ -61,7 +61,13 @@ const singleBucketTones: Record<BulkPublishStatusBucket, BulkPublishStatusTone> 
 }
 
 const normalizeCode = (code: string) => code.trim().toUpperCase()
-const normalizeName = (name: string) => name.trim().toLocaleLowerCase('tr-TR')
+// The stores' few names, asked about for every card, store and status of the list: each is worked out once.
+const normalizedNames = new Map<string, string>()
+function normalizeName(name: string) {
+  const known = normalizedNames.get(name) ?? name.trim().toLocaleLowerCase('tr-TR')
+  normalizedNames.set(name, known)
+  return known
+}
 
 // The list's product statuses carry the connection's display name and platform code, not its id. One entry with both
 // matching is this connection; none or several (two stores with the same name) leave the record unknown.

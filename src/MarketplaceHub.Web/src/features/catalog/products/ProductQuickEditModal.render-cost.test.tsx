@@ -10,10 +10,10 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 vi.mock('../shared', async importOriginal => {
   const original = await importOriginal<typeof import('../shared')>()
-  return { ...original, variantColorKey: vi.fn(original.variantColorKey), compareVariantOptionSignatures: vi.fn(original.compareVariantOptionSignatures) }
+  return { ...original, variantColorKey: vi.fn(original.variantColorKey), sortByVariant: vi.fn(original.sortByVariant) }
 })
 
-import { compareVariantOptionSignatures, variantColorKey } from '../shared'
+import { sortByVariant, variantColorKey } from '../shared'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import { testProduct, testVariant } from '../../../test/product'
 
@@ -56,7 +56,7 @@ it('reads the variants once, not on every tick or keystroke', async () => {
     root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal mode="stock" products={products} connections={[]} onClose={() => undefined} /></MemoryRouter></QueryClientProvider>)
   })
   expect(document.body.querySelectorAll('input[data-mr]')).toHaveLength(24)
-  vi.mocked(variantColorKey).mockClear(); vi.mocked(compareVariantOptionSignatures).mockClear()
+  vi.mocked(variantColorKey).mockClear(); vi.mocked(sortByVariant).mockClear()
 
   await act(async () => { document.body.querySelector<HTMLInputElement>('input[aria-label="Gri rengindeki tüm varyantları seç"]')!.click() })
   await act(async () => { document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!.click() })
@@ -70,5 +70,5 @@ it('reads the variants once, not on every tick or keystroke', async () => {
   // A colour and a size ticked together: the one variant where they meet.
   expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(1)
   expect(variantColorKey).not.toHaveBeenCalled()
-  expect(compareVariantOptionSignatures).not.toHaveBeenCalled()
+  expect(sortByVariant).not.toHaveBeenCalled()
 })

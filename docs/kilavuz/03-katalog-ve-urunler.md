@@ -300,7 +300,10 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
 **Hızlı Stok Güncelleme ve Toplu Düzenleme penceresi** (liste satırından ve seçim çubuğundaki Stok Düzenle, Fiyat Düzenle'den açılır; `ProductQuickEditModal.tsx` ›
 `ProductQuickEditModal`):
 yazılan değer Kaydet'e kadar taslaktır. Toplu uygulama satırı (işlem, değer, Uygula, Temizle) yalnız iki ve üzeri varyant seçiliyken
-alt bölümde açılır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
+alt bölümde açılır. Kaydet'ten sonra kaydedilen varyantların tiki kalkar (Uygula'nın değeri zaten aynı olanlar da); kaydedilemeyen
+varyant tiki ve taslağıyla kalır, değeri uygulanmadan işaretlenmiş olan da (`quick-edit-saved-ticks.ts` › `dropSaved`). 120'den çok varyantta
+yalnız ekranın yakınındaki satırlar çizilir (`use-near-blocks.ts` › `useNearBlocks`); seçim, Uygula ve Kaydet çizilmeyenleri de kapsar. Birden
+çok model toplu okunur (`quick-edit-read.ts` › `readQuickEditCards`). **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
 eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
 (`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
