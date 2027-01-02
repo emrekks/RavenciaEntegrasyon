@@ -311,6 +311,38 @@ public sealed class WorkspacePackagesPostgreSqlTests(ApiEndToEndFixture fixture)
         return (used.Stores, used.Products, used.Users, used.StorageBytes);
     }
 
+    // The limit counts the invoice provider's connection and a hidden store: the list, the firm's window and its own Paketim say that number.
+    [PostgreSqlFact]
+    public async Task TheAdministratorSeesTheStoresAsTheLimitCountsThem()
+    {
+        await fixture.AsHostAsync();
+        var other = await SeedAsync();
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var (platform, status) in new[] { ("TRENDYOL", ConnectionStatus.Active), (PlatformCodes.TrendyolEFaturam, ConnectionStatus.Active), ("PTTAVM", ConnectionStatus.Hidden), ("N11", ConnectionStatus.Deleted) })
+            db.PlatformConnections.Add(new PlatformConnection
+            {
+                Id = Guid.CreateVersion7(),
+                PublicId = Guid.CreateVersion7(),
+                TenantId = other,
+                PlatformCode = platform,
+                Environment = "PRODUCTION",
+                DisplayName = platform,
+                ExternalStoreId = $"count-{platform}-{other:N}",
+                Status = status,
+                SettingsJson = "{}",
+                ApiVersion = "v1"
+            });
+        await db.SaveChangesAsync();
+        var (client, _, _) = await PlatformTenantsPostgreSqlTests.AdministratorAsync(fixture);
+        using (client)
+        {
+            var detail = await DetailAsync(client, other);
+            var row = (await client.GetFromJsonAsync<JsonElement>(Tenants)).GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == other);
+            Assert.Equal((3, 3, 1), (row.GetProperty("stores").GetInt32(), Used(detail.GetProperty("package")).Stores, detail.GetProperty("stores").GetArrayLength()));
+        }
+    }
+
     // The package's own, so a save of something else leaves it; daily where the list cannot be read or does not hold it.
     private static async Task<string> FrequencyAsync(HttpClient client, Guid package)
     {

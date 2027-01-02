@@ -144,12 +144,13 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
     }
 
     // What the workspace runs with and how much of it is in use; null for the installation's own. It is asked in the workspace's own scope.
-    internal static async Task<TenantPackageView?> OfAsync(AppDbContext db, Tenant tenant, int stores, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<TenantPackageView?> OfAsync(AppDbContext db, Tenant tenant, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (await PackageOfAsync(db, tenant, cancellationToken) is not { } package) return null;
         var own = await TenantQuotas.OwnAsync(db, tenant.Id, cancellationToken);
         Task<long> Used(TenantQuotaKind kind) => TenantQuotas.UsedAsync(db, tenant.Id, kind, now, cancellationToken);
-        return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, (int)await Used(TenantQuotaKind.Products), (int)await Used(TenantQuotaKind.Users), await Used(TenantQuotaKind.Storage)), tenant.Version);
+        var (stores, products) = ((int)await Used(TenantQuotaKind.Stores), (int)await Used(TenantQuotaKind.Products));
+        return new(package.Id, package.Name, own, own.Over(package.Limits), new(stores, products, (int)await Used(TenantQuotaKind.Users), await Used(TenantQuotaKind.Storage)), tenant.Version);
     }
 
     // What a workspace is told of its own package (Ayarlar › Paketim); null: it has none. The stores are counted as the limit counts them, the
@@ -158,8 +159,7 @@ public sealed class WorkspacePackageService(AppDbContext db, IServiceScopeFactor
     {
         var now = timeProvider.GetUtcNow();
         if (await db.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken) is not { } tenant) return null;
-        var stores = (int)await TenantQuotas.UsedAsync(db, tenantId, TenantQuotaKind.Stores, now, cancellationToken);
-        if (await OfAsync(db, tenant, stores, now, cancellationToken) is not { Limits: var limits, Used: var used } package) return null;
+        if (await OfAsync(db, tenant, now, cancellationToken) is not { Limits: var limits, Used: var used } package) return null;
         return new(package.PackageName, new(used.Stores, limits.Stores), new(used.Products, limits.Products), new(used.Users, limits.Users), new(used.StorageBytes, TenantQuotas.Limit(limits, TenantQuotaKind.Storage)));
     }
 

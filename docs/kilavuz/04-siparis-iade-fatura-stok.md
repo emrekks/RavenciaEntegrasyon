@@ -195,7 +195,7 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
   Toplu baskıda yazı, tekli baskıdaki gibi kutusuna sığdırılır. Yine de sığmayan varsa pencere "Sığmayan Yazı" uyarısında siparişi ve bloğu yazar.
   Seçildikten sonra iptal edilen sipariş (ayrıntısı yazdırmadan önce yeniden okunur) "İptal Edildi, Etiketi Basılmaz" diye adıyla yazılır ve basılmaz;
-  kısmen iptal edilen basılır (`OrderShippingModals.tsx` › `ShippingLabelBatchModal`). İptal edilen sipariş seçim çubuğundaki sayıdan ve öteki toplu işlemlerden de çıkar.
+  kısmen iptal edilen basılır (`OrderShippingModals.tsx` › `ShippingLabelBatchModal`); tek etiket penceresi de aynı uyarıyı verir ve **Yazdır** kapanır. İptal edilen sipariş seçim çubuğundaki sayıdan ve öteki toplu işlemlerden de çıkar.
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
 - **Kargoya Verildi Olarak İşaretle** / **İşareti Kaldır** (yalnız Sahip ve Yönetici; diğer rollerde görünmez, sunucu 403
   `PERMISSION_DENIED` verir): kargoya verildiği pazaryerinden okunamayan yeniden gönderimi elle kapatır. **Pazaryerine hiçbir şey

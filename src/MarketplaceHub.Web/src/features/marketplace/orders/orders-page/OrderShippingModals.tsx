@@ -147,10 +147,11 @@ export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item
 // The names of the blocks whose text is cut (the surface reports their ids).
 const cutBlockNames = (ids: string[], settings: ShippingLabelSettings, format: ShippingLabelFormat) => settings.layout[format].filter(block => ids.includes(block.id))
   .map(block => shippingLabelBlockCatalog.find(entry => entry.kind === block.kind && block.kind !== 'custom')?.label ?? block.title).join(', ')
-const CutTextNotice = ({ where }: { where: string }) => <div className="rr-callout rr-screen-only" role="status">
-  <RrIcon name="alert" />
-  <span><b>Sığmayan Yazı:</b> {where} yazının bir kısmı kesiliyor. Sistem Ayarları › Etiket Tasarımı’ndan bloğu büyütün ya da yazı boyutunu küçültün.</span>
-</div>
+// On screen only, never on the label: a text that does not fit its block, and orders cancelled after they were picked.
+const LabelNotice = ({ icon, title, text }: { icon: 'alert' | 'info'; title: string; text: string }) => <div className="rr-callout rr-screen-only" role="status"><RrIcon name={icon} /><span><b>{title}:</b> {text}</span></div>
+const CutTextNotice = ({ where }: { where: string }) => <LabelNotice icon="alert" title="Sığmayan Yazı"
+  text={`${where} yazının bir kısmı kesiliyor. Sistem Ayarları › Etiket Tasarımı’ndan bloğu büyütün ya da yazı boyutunu küçültün.`} />
+const CancelledNotice = ({ items }: { items: Order[] }) => items.length > 0 && <LabelNotice icon="info" title="İptal Edildi, Etiketi Basılmaz" text={items.map(item => displayOrderNumber(item.orderNumber)).join(', ')} />
 
 export function ShippingLabelModal({
   item,
@@ -201,6 +202,8 @@ export function ShippingLabelModal({
   // A label whose printing did not start is not recorded as printed.
   const printLabel = async () => { if (await print(printPage)) await recordShippingLabelsPrinted([item.id], format, () => onPrinted?.(), client) }
   const detailReady = Boolean(detail)
+  // Cancelled since the list was read, as its freshly read detail says; an earlier read answers first, so Yazdır waits for the new one.
+  const cancelled = isCancelledOrder(detail)
   const size = shippingLabelSizeMm(format, settings)
   const cut = cutBlockNames(overflowing, settings, format)
   return <RrModal crumb="Yazdırma Önizlemesi"
@@ -223,11 +226,12 @@ export function ShippingLabelModal({
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button data-write type="button" className="rr-btn rr-primary" disabled={!detailReady} onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button>
+      <button data-write type="button" className="rr-btn rr-primary" disabled={!detail || detailQuery.isFetching || cancelled} onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
     {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
+    <CancelledNotice items={cancelled ? [item] : []} />
     {cut && <CutTextNotice where={`${cut} bloğunda`} />}
     {
       detailQuery.isError && !detailReady ? <RrError error={
@@ -283,7 +287,7 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
     {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
     {details.isError && <RrError error={details.error} onRetry={() => void details.refetch()} />}
-    {cancelled.length > 0 && <div className="rr-callout rr-screen-only" role="status"><RrIcon name="info" /><span><b>İptal Edildi, Etiketi Basılmaz:</b> {cancelled.map(item => displayOrderNumber(item.orderNumber)).join(', ')}</span></div>}
+    <CancelledNotice items={cancelled} />
     {cut.length > 0 && <CutTextNotice where={`${cut.length} etikette (${cut.slice(0, 3).join('; ')}${cut.length > 3 ? `; ve ${cut.length - 3} sipariş daha` : ''})`} />}
     <div className="rr-sum rr-screen-only">
       {

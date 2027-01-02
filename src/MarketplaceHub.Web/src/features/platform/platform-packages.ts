@@ -12,7 +12,7 @@ export type PackageList = Omit<Answer, 'items'> & { items: Package[] }
 export type CadenceRule = Answer['cadenceRules'][number]
 
 export const limitRows: ReadonlyArray<{ key: LimitKey; label: string; shortLabel?: string; unit?: string; hint: string }> = [
-  { key: 'stores', label: 'Mağaza', hint: 'Bağlayabileceği mağaza sayısı.' },
+  { key: 'stores', label: 'Mağaza', hint: 'Bağlayabileceği mağaza sayısı; fatura sağlayıcısı da sayılır.' },
   { key: 'products', label: 'Ürün', hint: 'Bir renk kartı bir üründür. Ürün aktarımı sınıra sığmıyorsa hiç başlamaz.' },
   { key: 'users', label: 'Kullanıcı', hint: 'Sahibi dahil, çalışma alanına girebilen kişi sayısı.' },
   { key: 'storageGb', label: 'Dosya Alanı', unit: 'GB', hint: 'Dolunca yalnız yeni görsel eklenemez; fatura, etiket ve iade kanıtı her zaman kaydedilir.' },

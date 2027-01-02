@@ -16,7 +16,7 @@ vi.mock('../../../../shared/api', async importOriginal => ({
 
 import { defaultShippingLabelSettings, type ShippingLabelFormat } from '../../../shipping'
 import type { Order } from '../../shared'
-import { ShippingLabelBatchModal } from './OrderShippingModals'
+import { ShippingLabelBatchModal, ShippingLabelModal } from './OrderShippingModals'
 
 const order = (id: string) => ({
   id, labelPrintedAt: null, orderNumber: `N-${id}`, derivedStatus: 'NEW', platformCode: 'TRENDYOL', customerName: 'Alıcı', cargoProviderName: 'Aras', cargoTrackingNumber: `T-${id}`,
@@ -69,6 +69,18 @@ describe('the bulk label window', () => {
     await act(async () => { printButton().click() })
     await waitFor(() => recordShippingLabelsPrinted.mock.calls.length === 1)
     expect(recordShippingLabelsPrinted).toHaveBeenCalledWith(['1', '3'], 'sticker', expect.any(Function), expect.any(QueryClient))
+  })
+
+  it('the single window prints no order cancelled meanwhile either, but a partly cancelled one', async () => {
+    fresh.status = { 2: 'CANCELLED', 3: 'PARTIALLY_CANCELLED' }
+    for (const [id, off] of [['2', true], ['3', false]] as const) {
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ShippingLabelModal item={order(id)} settings={defaultShippingLabelSettings} format="sticker" onClose={() => undefined} />
+      </QueryClientProvider>)
+      await waitFor(() => !body().includes('Alıcı bilgileri yükleniyor'))
+      expect([printButton().disabled, body().includes('İptal Edildi, Etiketi Basılmaz:')]).toEqual([off, off])
+      cleanup()
+    }
   })
 
   it('prints nothing when every picked order was cancelled', async () => {

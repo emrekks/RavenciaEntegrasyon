@@ -64,7 +64,7 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var hasher = scope.ServiceProvider.GetRequiredService<TokenHasher>();
         var invited = (await db.TenantInvitations.AsNoTracking().Where(invitation => invitation.TenantId == tenantId && invitation.Role == MembershipRole.Owner).OrderBy(invitation => invitation.CreatedAt).ToListAsync(cancellationToken))
             .Select(invitation => new PlatformTenantInvitedOwner(invitation.DisplayName, invitation.Email, invitation.CreatedAt, invitation.ExpiresAt, invitation.ExpiresAt <= now ? null : InvitationCode.Of(hasher, invitation))).ToList();
-        return new(row, await WorkspacePackageService.OfAsync(db, tenant, row.Stores, now, cancellationToken), owners, invited, judged.Problems, judged.Stores, history);
+        return new(row, await WorkspacePackageService.OfAsync(db, tenant, now, cancellationToken), owners, invited, judged.Problems, judged.Stores, history);
     }
 
     // Of another workspace only a code is told, never a sentence stored in its place.
@@ -136,7 +136,8 @@ public sealed partial class PlatformTenantService(IServiceScopeFactory scopes, T
         var members = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenantId && member.Status == RecordStatus.Active)
             .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new { member.Role, member.CreatedAt, user.DisplayName, user.Email, user.LastLoginAt }).ToListAsync(cancellationToken);
         var owner = members.Where(member => member.Role == MembershipRole.Owner).OrderBy(member => member.CreatedAt).FirstOrDefault();
-        var stores = await Stores(db, tenantId).CountAsync(cancellationToken);
+        // As the package's limit counts them, so the list, the window and the firm's own Paketim show one number.
+        var stores = (int)await TenantQuotas.UsedAsync(db, tenantId, TenantQuotaKind.Stores, default, cancellationToken);
         var lastOrderRead = await db.SyncCursors.AsNoTracking().Where(cursor => cursor.TenantId == tenantId && cursor.ResourceType == OrderReadStallPolicy.Resource).MaxAsync(cursor => cursor.LastSuccessAt, cancellationToken);
         // A job between two slices is running, not waiting.
         var waiting = await db.IntegrationJobs.AsNoTracking().CountAsync(job => job.TenantId == tenantId

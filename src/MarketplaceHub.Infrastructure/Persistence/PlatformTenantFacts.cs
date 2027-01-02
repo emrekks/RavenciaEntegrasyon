@@ -75,7 +75,7 @@ internal sealed class PlatformTenantFacts
             Owners = await db.TenantMemberships.AsNoTracking().Where(member => member.TenantId == tenant.Id && member.Role == MembershipRole.Owner && member.Status == RecordStatus.Active).OrderBy(member => member.CreatedAt)
                 .Join(db.Users.AsNoTracking(), member => member.UserId, user => user.Id, (member, user) => new OwnerRow(user.Id, user.DisplayName, user.LockoutEnd)).ToListAsync(cancellationToken),
             OwnerInvited = await db.TenantInvitations.AsNoTracking().AnyAsync(invitation => invitation.TenantId == tenant.Id && invitation.Role == MembershipRole.Owner && invitation.ExpiresAt > now, cancellationToken),
-            Package = await WorkspacePackageService.OfAsync(db, tenant, connections.Count(row => row.IsStore), now, cancellationToken)
+            Package = await WorkspacePackageService.OfAsync(db, tenant, now, cancellationToken)
         };
     }
 
