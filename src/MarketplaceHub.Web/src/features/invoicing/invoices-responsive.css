@@ -253,6 +253,8 @@
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-shipment { justify-content: flex-end !important; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-actions > * { width: 100%; min-width: 0; }
+  /* the note under the two buttons, over their whole width */
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-actions > .invoice-marketplace-note { order: 1; grid-column: 1 / -1; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > .invoice-reference-actions :is(button, a) { width: 100%; min-height: 36px; height: 36px; justify-content: center;
     border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page .invoice-reference-row > :is(.invoice-reference-products, .invoice-reference-status, .invoice-reference-shipment) { justify-self: stretch !important; width: auto !important; }

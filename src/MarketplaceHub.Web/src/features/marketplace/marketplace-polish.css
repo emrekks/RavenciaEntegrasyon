@@ -1,2 +1,2 @@
 /* Integration cards: the extra height of a short card goes to its middle section, not to the header. */
-.app-shell.stitch-shell main .integration-card.reference-integration-card { grid-template-rows: auto auto minmax(0, 1fr) auto; align-content: stretch; }
+.app-shell.stitch-shell main .integration-card.reference-integration-card { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); align-content: stretch; }

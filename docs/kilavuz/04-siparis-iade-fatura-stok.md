@@ -324,7 +324,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   (`ReturnDecisionService.Decisions.cs` › `UnresolvedDecisionAsync`).
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
-  reddedin"); her talep ayrı istek. Seçili bir iadenin ayrıntısı okunamazsa toplu onay gönderilmez; pencere hangi iade olduğunu yazar ve **Yeniden Dene** sunar.
+  reddedin"); her talep ayrı istek. Bir iade seçilince çubukta **Sayfadakileri Seç** durur (telefonda tablo başlığındaki kutu yoktur). Seçili bir iadenin ayrıntısı okunamazsa toplu onay gönderilmez; pencere hangi iade olduğunu yazar ve **Yeniden Dene** sunar.
   Pencereyi **Vazgeç** ile ya da çarpıdan kapatmak seçimi bozmaz; seçim ancak karar gönderilince boşalır.
 
 **Stoğa geri alma** — iki ayrı yol:

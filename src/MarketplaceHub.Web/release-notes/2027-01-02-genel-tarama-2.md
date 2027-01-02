@@ -23,3 +23,5 @@ Genel taramada bulunan hatalar düzeldi. Fiyatların, stokların ve faturaların
 - Raporlar: yurt dışı siparişin iadesinde kesilmeyen dönüş kargosu masraf yazılmaz.
 - İşlem Takibi, API Sağlık: reddedilen Trendyol, Hepsiburada ve Pazarama anahtarı artık görünür. Kapalı mağaza ve iadesi olmayan mağaza gecikmiş sayılmaz.
 - KDV'siz tutulan panel fiyatı, panel fiyatını izleyen mağazaya KDV'si eklenmiş gider; Stok raporu da onu KDV'li sayar.
+- Telefonda İadeler: bir iade seçince Sayfadakileri Seç çıkar; 50'den çok iade seçilince düğmelerin neden kapalı olduğu yazar.
+- Telefonda uzun pencere başlıkları kesilmez; Faturalar'da düğmeler yan yana kalır, dar ekranda entegrasyon kartı taşmaz.

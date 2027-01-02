@@ -93,7 +93,12 @@ internal sealed class ReportStockReader(AppDbContext db, TimeProvider timeProvid
                 .Where(x => x.TenantId == tenantId && allowedIds.Contains(x.ConnectionId))
                 .Select(x => new { x.VariantId, x.ConnectionId, x.SalePrice, x.VatInclusion, x.FollowsPanelPrice, x.Currency, x.Status })
                 .ToListAsync(cancellationToken))
-            .Select(x => new ReportStockOfferRow(x.VariantId, x.ConnectionId, Paid(x.SalePrice, models.GetValueOrDefault(x.VariantId).VatRate, (x.FollowsPanelPrice != false ? models.GetValueOrDefault(x.VariantId).Panel : null) ?? x.VatInclusion) ?? 0m, x.Currency, x.Status)).ToList();
+            .Select(x =>
+            {
+                var model = models.GetValueOrDefault(x.VariantId);
+                var form = (x.FollowsPanelPrice != false ? model.Panel : null) ?? x.VatInclusion;
+                return new ReportStockOfferRow(x.VariantId, x.ConnectionId, Paid(x.SalePrice, model.VatRate, form) ?? 0m, x.Currency, x.Status);
+            }).ToList();
 
         var periodSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(period.From, period.To, period.CurrentStart, period.CurrentEnd), timezone, cancellationToken);
         var recentSold = await owner.KeptUnitsAsync(tenantId, allowed, new ReportPeriod(recent.From, recent.To, recent.CurrentStart, recent.CurrentEnd), timezone, cancellationToken);
