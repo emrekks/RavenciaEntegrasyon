@@ -175,6 +175,7 @@ public static class ApiErrorCatalog
         new("PRODUCT_MEDIA_REORDER_INVALID", 422, "En fazla 1000 adet geçerli ürün görseli sıralanabilir."),
         new("PRODUCT_MEDIA_REORDER_STALE", 409, "Görsel listesi değişmiş. Sayfayı yenileyip sıralamayı tekrar yapın."),
         new("PRODUCT_MEDIA_SORT_INVALID", 422, "sortOrder 0-999 arasında olmalıdır."),
+        new("PRODUCT_MEDIA_TOO_MANY_PIXELS", 422, "Görsel en fazla 50 milyon piksel (yaklaşık 8600x5800) olabilir. Görseli küçültüp yeniden yükleyin."),
         new("PRODUCT_MEDIA_URL_CONFLICT", 409, "Bu URL farklı bir dosya sınıfında kayıtlı."),
         new("PRODUCT_MEDIA_URL_INVALID", 422, "Kalıcı, kullanıcı bilgisi içermeyen ve en fazla 512 karakterlik HTTPS görsel URL'si gereklidir."),
         new("PRODUCT_TRANSFER_EXTENSION_INVALID", 415, "Yalnız .xlsx ya da .csv dosyası kabul edilir."),

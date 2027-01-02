@@ -62,4 +62,25 @@ public sealed class ProductMediaRenditionFailureTests
         Assert.DoesNotContain("bozuk", transient, StringComparison.Ordinal);
         Assert.Contains("'SKU-1' için 2. görselin", transient, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_picture_over_the_pixel_limit_fails_for_good_and_existing_copies_are_kept()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-renditions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new ListLogger();
+            var renditions = new ProductMediaRenditions(root, logger);
+            var (tenant, asset) = (Guid.NewGuid(), Guid.NewGuid());
+            Task<byte[]> Large(CancellationToken _) => Task.FromResult(ProductMediaRenditionTests.PngHeader(10000, 6000));
+
+            Assert.Equal(RenditionOutcome.Failed, await renditions.EnsureMarketplaceOutcomeAsync(tenant, Guid.NewGuid(), Large, CancellationToken.None));
+            Assert.Contains("10000x6000", Assert.Single(logger.Entries).Exception!.Message, StringComparison.Ordinal);
+
+            // A picture that already has its copies is served from them; its original is not read again.
+            Assert.True(await renditions.TryEnsureEveryAsync(tenant, asset, _ => Task.FromResult(ProductMediaRenditionTests.Png(600, 900)), marketplace: true, CancellationToken.None));
+            Assert.True(await renditions.TryEnsureEveryAsync(tenant, asset, Large, marketplace: true, CancellationToken.None));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

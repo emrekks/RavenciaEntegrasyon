@@ -563,8 +563,10 @@ yazar:
 - Kutucuk altındaki ad görselin gideceği renktir ("Siyah", "Tüm Renkler"). Kutucuktaki × kayıtlı görseli **modelin tüm
   renklerinden hemen** kaldırır; aile görselinin ×'i Kaydet'te kaldırır ve **Geri Al** çıkar.
 - Başlık düğmeleri: **Beden Tablosu Seç**, **İşareti Kaldır**, **Tümünü Temizle** (bildirimindeki **Geri Al** yeni yüklenenleri, renk
-  atamalarını, sırayı ve beden tablosunu da getirir). Yükleme: JPEG ya da PNG, sürükleyerek
-  sıralama.
+  atamalarını, sırayı ve beden tablosunu da getirir). Yükleme: JPEG ya da PNG, en çok 6 MB
+  ve 50 milyon piksel (yaklaşık 8600x5800; 16 bit renkli görselde yarısı). Daha çok pikselli görsel kaydedilmez, Kaydet nedenini ve
+  küçültüp yeniden yüklemeyi yazar (`ProductMediaRenditions.cs` › `MaxPixels`); bağlantıyla eklenen görselin yalnız adresi saklanır,
+  bu sınır ona uygulanmaz. Sıralama sürükleyerek.
 
 **Varyant görselleri**: satırdaki görsel simgesi **Varyant Görsellerini Seç** penceresini açar; sayı, varyantın
 pazaryerine gideceği listedir. Atamasız varyant kartın galerisiyle gider (yalnız başka renklere atanmış görseller hariç).

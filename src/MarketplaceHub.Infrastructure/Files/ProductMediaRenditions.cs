@@ -26,6 +26,9 @@ public sealed class ProductMediaRenditions
     public const int MarketplaceRenderVersion = 1;
     // "m1800v1": the marketplace copy's file and tag suffix.
     public static readonly string MarketplaceCopyName = $"m{MarketplaceLongEdge}v{MarketplaceRenderVersion}";
+    // A product picture may have at most 50 million pixels (about 8600x5800); one with 16-bit colour counts double. The
+    // upload refuses a larger one and no copy is made of it (OversizeOf).
+    public const long MaxPixels = 50_000_000;
     // A 4-core host: at most two pictures are decoded at once in the process (every instance shares the gate), each on
     // one libvips thread.
     private static readonly SemaphoreSlim Gate = new(2, 2);
@@ -157,17 +160,33 @@ public sealed class ProductMediaRenditions
         return flat.JpegsaveBuffer(q: 90, optimizeCoding: true, interlace: false, keep: Enums.ForeignKeep.None);
     }
 
+    // The size of a picture over the pixel limit, read from its header by the library that would decode it; null for a
+    // picture within the limit and for one whose header cannot be read (the render then says why it fails).
+    public static (int Width, int Height)? OversizeOf(byte[] source)
+    {
+        _ = Configured.Value;
+        try
+        {
+            using var header = Image.NewFromBuffer(source);
+            var pixels = (long)header.Width * header.Height * (header.Format == Enums.BandFormat.Uchar ? 1 : 2);
+            return pixels > MaxPixels ? (header.Width, header.Height) : null;
+        }
+        catch (VipsException) { return null; }
+    }
+
     // The libvips settings below are process-wide and applied once, by whoever comes first. The size chart calls this before
     // it opens the SVG loader again, so a later first rendition can never block that loader between the chart's unblock and
     // its load (a chart then failed as AI_IMAGE_INVALID, and the test of a refused size flaked when both started together).
     internal static void EnsureLibraryConfigured() => _ = Configured.Value;
 
-    // Only photos: the size chart opens libvips' SVG loader for its own drawing, never for an uploaded file.
+    // Only photos within the pixel limit: the size chart opens libvips' SVG loader for its own drawing, never for an
+    // uploaded file.
     private static void RefuseUntrusted(byte[] source)
     {
         _ = Configured.Value;
         var loader = Image.FindLoadBuffer(source);
         if (loader is null || loader.Contains("Svg", StringComparison.OrdinalIgnoreCase)) throw new VipsException($"Product media rendition refuses this source ({loader ?? "unknown"}).");
+        if (OversizeOf(source) is { } size) throw new VipsException($"Product media rendition refuses a picture of {size.Width}x{size.Height}: over {MaxPixels} pixels.");
     }
 
     private static bool Configure()

@@ -70,7 +70,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/products' && init?.method === 'POST') return fixture.product
     if (path === '/files/product-media' && init?.method === 'POST') {
       fixture.uploads += 1
-      if (fixture.uploads === 2) throw new Error('upload failed')
+      if (fixture.uploads === 2) throw new original.ApiRequestError('Görsel çok büyük. Görseli küçültüp yeniden yükleyin.', 422, 'PRODUCT_MEDIA_TOO_MANY_PIXELS')
       return { fileAssetId: `a${fixture.uploads}` }
     }
     if (path === '/products/p9') return fixture.product
@@ -152,6 +152,8 @@ describe('new product media after a failed upload', () => {
     // The product was created, upload 1 went through, upload 2 failed and upload 3 was never tried.
     expect(fixture.calls.filter(call => call === 'POST /products')).toHaveLength(1)
     expect(fixture.calls.filter(call => call === 'POST /files/product-media')).toHaveLength(2)
+    // The server's own reason is what the owner reads.
+    expect(`${document.body.textContent} ${Object.values({ ...localStorage }).join(' ')}`).toContain('Görsel çok büyük. Görseli küçültüp yeniden yükleyin.')
     // The editor moved to the product's page: the two files not stored are still queued there, as unsaved changes.
     expect(where.path).toBe('/products/p9')
     expect(container.querySelectorAll('figure[data-media-kind="file"]').length).toBe(2)

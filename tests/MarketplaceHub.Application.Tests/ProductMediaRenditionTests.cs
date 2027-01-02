@@ -22,6 +22,26 @@ public sealed class ProductMediaRenditionTests
         return image.PngsaveBuffer();
     }
 
+    // A PNG that says its size and colour depth but carries no picture rows: what is read from the header alone.
+    internal static byte[] PngHeader(int width, int height, int bits = 8)
+    {
+        static byte[] Chunk(string type, byte[] data)
+        {
+            byte[] body = [.. System.Text.Encoding.ASCII.GetBytes(type), .. data];
+            var crc = uint.MaxValue;
+            foreach (var value in body)
+            {
+                crc ^= value;
+                for (var bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+            }
+            return [.. BigEndian((uint)data.Length), .. body, .. BigEndian(~crc)];
+        }
+        static byte[] BigEndian(uint value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+        using var rows = new MemoryStream();
+        using (var packed = new System.IO.Compression.ZLibStream(rows, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true)) packed.Write(new byte[64]);
+        return [137, 80, 78, 71, 13, 10, 26, 10, .. Chunk("IHDR", [.. BigEndian((uint)width), .. BigEndian((uint)height), (byte)bits, 2, 0, 0, 0]), .. Chunk("IDAT", rows.ToArray()), .. Chunk("IEND", [])];
+    }
+
     // The directives, sorted: the client reorders the header when it parses it.
     internal static string[] CacheControl(HttpResponseMessage response) =>
         [.. Header(response, "Cache-Control").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)];
@@ -47,6 +67,24 @@ public sealed class ProductMediaRenditionTests
     [InlineData("168abc", null)]
     public void Only_the_two_thumbnail_widths_are_served_anything_else_is_the_original(string? query, int? expected) =>
         Assert.Equal(expected, ProductMediaRenditions.RequestedWidth(query));
+
+    [Theory]
+    [InlineData(10000, 5000, 8, false)]
+    [InlineData(10000, 5001, 8, true)]
+    [InlineData(8064, 6048, 8, false)]
+    [InlineData(5000, 5000, 16, false)]
+    [InlineData(5000, 5001, 16, true)]
+    public void A_picture_has_at_most_50_million_pixels_and_16_bit_colour_counts_double(int width, int height, int bits, bool over) =>
+        Assert.Equal(over ? (width, height) : ((int, int)?)null, ProductMediaRenditions.OversizeOf(PngHeader(width, height, bits)));
+
+    [Fact]
+    public void No_copy_is_made_of_a_picture_over_the_limit_and_an_unreadable_one_is_not_called_too_large()
+    {
+        var large = PngHeader(10000, 6000);
+        Assert.Contains("10000x6000", Assert.Throws<VipsException>(() => ProductMediaRenditions.Render(large, 168)).Message, StringComparison.Ordinal);
+        Assert.Contains("10000x6000", Assert.Throws<VipsException>(() => ProductMediaRenditions.RenderMarketplaceJpeg(large)).Message, StringComparison.Ordinal);
+        Assert.Null(ProductMediaRenditions.OversizeOf([0xFF, 0xD8, 0xFF, 1, 2, 3]));
+    }
 
     [Fact]
     public void A_copy_fits_its_2_by_3_box_keeps_the_aspect_and_never_grows()
@@ -267,9 +305,9 @@ public sealed class ProductMediaRenditionTests
 [Collection("postgres-integration")]
 public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live, bool jpeg = false, byte[]? jpegBytes = null)
+    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live, bool jpeg = false, byte[]? jpegBytes = null, byte[]? pngBytes = null)
     {
-        var bytes = jpegBytes ?? ProductMediaRenditionTests.Png(1024, 1536);
+        var bytes = jpegBytes ?? pngBytes ?? ProductMediaRenditionTests.Png(1024, 1536);
         jpeg |= jpegBytes is not null;
         if (jpeg && jpegBytes is null)
         {
@@ -575,6 +613,23 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         Assert.Equal(0, second.Generated);
         Assert.Equal(first.Checked, second.Checked);
         Assert.Equal(written, File.GetLastWriteTimeUtc(((FileStream)copy).Name));
+    }
+
+    [PostgreSqlFact]
+    public async Task The_backfill_goes_on_after_a_picture_over_the_pixel_limit()
+    {
+        var (older, _) = await SeedAsync(live: false);
+        var (large, _) = await SeedAsync(live: false, pngBytes: ProductMediaRenditionTests.PngHeader(10000, 6000));
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var renditions = scope.ServiceProvider.GetRequiredService<ProductMediaRenditions>();
+
+        var outcome = await ProductMediaRenditionBackfill.RunAsync(db, scope.ServiceProvider.GetRequiredService<IPrivateFileStorage>(), renditions, TimeSpan.Zero, TimeProvider.System, CancellationToken.None);
+
+        Assert.True(outcome.Failed >= 1);
+        Assert.False(renditions.HasMarketplace(fixture.TenantId, large));
+        Assert.True(renditions.HasAll(fixture.TenantId, older));
+        Assert.True(renditions.HasMarketplace(fixture.TenantId, older));
     }
 
     // A picture stored before the marketplace copy existed has its thumbnails only: the fill gives it the copy and leaves

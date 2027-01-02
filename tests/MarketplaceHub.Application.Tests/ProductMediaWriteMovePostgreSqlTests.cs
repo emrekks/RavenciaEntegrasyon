@@ -229,6 +229,31 @@ public sealed class ProductMediaWriteMovePostgreSqlTests(ApiEndToEndFixture fixt
         await AssertStoredFileThenRowsAsync((await NewCardAsync(family, "Yazma sırası")).Product);
     }
 
+    // A picture over the pixel limit is refused with the limit and what to do; neither a file nor a row is left behind.
+    [PostgreSqlFact]
+    public async Task Upload_RefusesAPictureOverThePixelLimitBeforeStoringIt()
+    {
+        var (card, _) = await NewCardAsync(await NewFamilyAsync(), "Büyük görsel");
+        var (client, csrf) = await AdminAsync();
+        using (client)
+        {
+            var large = ProductMediaRenditionTests.PngHeader(10000, 6000);
+            using var response = await client.SendAsync(Upload(csrf, card.Id, large, sortOrder: "0"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            var problem = await ApiTestHost.ProblemAsync(response);
+            Assert.Equal("PRODUCT_MEDIA_TOO_MANY_PIXELS", problem.GetProperty("code").GetString());
+            var title = problem.GetProperty("title").GetString()!;
+            Assert.Contains("10000x6000", title, StringComparison.Ordinal);
+            Assert.Contains("50 milyon piksel", title, StringComparison.Ordinal);
+            Assert.Contains("küçültüp yeniden yükleyin", title, StringComparison.Ordinal);
+
+            var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(large));
+            Assert.Equal(0, await WithDbAsync(db => db.FileAssets.AsNoTracking().CountAsync(x => x.TenantId == fixture.TenantId && x.Sha256 == sha)));
+            Assert.Equal("", await SnapAsync(card));
+            Assert.Equal(1, await VersionAsync(card));
+        }
+    }
+
     // The order of the writes, which the answer and the rows cannot show: the bytes are staged, the file row is saved, only
     // then does the file get its final name, and the picture row comes last. The service is run directly with a storage
     // and a context that note each step.

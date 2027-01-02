@@ -42,6 +42,10 @@ public sealed partial class ProductMediaWriteService(AppDbContext db, IPrivateFi
     public async Task<ServiceResult<ProductMedia>> AddUploadAsync(Guid tenantId, Guid productId, Guid? variantId, byte[] bytes, string contentType, string fileName,
         int sortOrder, string? requestedRole, string? altText, CancellationToken cancellationToken)
     {
+        // Before anything is stored: no copy is made of a picture over the pixel limit, so it is refused here.
+        if (ProductMediaRenditions.OversizeOf(bytes) is { } size)
+            return ServiceResult<ProductMedia>.Fail("PRODUCT_MEDIA_TOO_MANY_PIXELS", $"Görsel çok büyük: {size.Width}x{size.Height} piksel. En fazla 50 milyon piksel (yaklaşık 8600x5800) olabilir, "
+                + "16 bit renkli görselde bunun yarısı. Görseli küçültüp yeniden yükleyin.", 422);
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
         var asset = await FindUploadedAssetAsync(tenantId, hash, cancellationToken);
         if (asset is null)
