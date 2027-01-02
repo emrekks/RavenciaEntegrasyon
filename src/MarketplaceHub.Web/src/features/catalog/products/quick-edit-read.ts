@@ -1,5 +1,6 @@
 import { hubApi } from '../../../shared/api'
 import { productViewsReader } from '../product-views'
+import { recordBatcher } from '../record-batcher'
 import type { Product } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { productFamilyKey } from './product-family-key'
@@ -16,8 +17,10 @@ export function readQuickEditCards(ids: readonly string[], signal: AbortSignal, 
   const alone = (id: string) => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal })
   if (new Set(ids.map(familyOf)).size < 2) return loadQuickEditProducts(ids, alone, pageCopyOf, familyOf)
   const together = productViewsReader(modelsPerRequest, requestsAtOnce)
-  signal.addEventListener('abort', together.stop, { once: true })
-  return loadQuickEditProducts(ids, id => together(id).catch(error => { if (signal.aborted) throw error; return alone(id) }), pageCopyOf, familyOf, ids.length)
+  // Every model waits for its answer at once; what the shared read does not answer goes one by one, no more of them side by side than without it.
+  const single = recordBatcher(async ([id]) => { const product = await alone(id); return () => product }, 1, requestsAtOnce)
+  signal.addEventListener('abort', () => { together.stop(); single.stop() }, { once: true })
+  return loadQuickEditProducts(ids, id => together(id).catch(error => { if (signal.aborted) throw error; return single.ask(id) }), pageCopyOf, familyOf, ids.length)
 }
 
 /** The window's query. Megabytes for 2.000 variants: never kept for a reload (the window is gone then), and not compared field by field with the last read. */

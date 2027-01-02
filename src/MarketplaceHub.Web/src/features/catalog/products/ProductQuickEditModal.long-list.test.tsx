@@ -151,6 +151,31 @@ describe('the ticks after Kaydet', () => {
     expect(ticked()).toEqual([row('m0-Siyah-S')])
   })
 
+  it('leave the colour ticked for the next values a colour: a size narrows it, and only those variants are written', async () => {
+    await open(2); await tick('Gri')
+    await apply('450')
+    await tick('Siyah')
+    await save()
+    expect(ticked()).toHaveLength(10)
+    await click(all<HTMLInputElement>('.rr-pc-chips input[aria-label="M bedenindeki tüm varyantları seç"]')[0])
+    writes = []
+    await apply('300')
+    await save()
+    expect(writes).toEqual([{ id: 'm0-Siyah-M', sale: 300 }, { id: 'm1-Siyah-M', sale: 300 }])
+    expect(ticked()).toHaveLength(0)
+  })
+
+  it('stay on a variant whose draft was taken back before Kaydet', async () => {
+    await open(1); await tick('Gri')
+    await apply('450')
+    const box = row('m0-Gri-M').querySelector<HTMLInputElement>('input.rr-mx-in')!
+    await act(async () => { box.focus(); box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(draftCount()).toBe(4)
+    await save()
+    expect(writes.map(write => write.id)).not.toContain('m0-Gri-M')
+    expect(ticked()).toEqual([row('m0-Gri-M')])
+  })
+
   it('stay when nothing was saved: Uygula alone, and Vazgeç', async () => {
     await open(1); await tick('Gri')
     await apply('450')

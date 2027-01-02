@@ -17,9 +17,10 @@ const prices = (products: Product[]) => products.map(product => [product.id, pro
 let lost: ReadonlySet<string> = new Set()
 let viewsFail = false
 let calls: string[] = []
+let running = 0; let most = 0
 
 beforeEach(() => {
-  lost = new Set(); viewsFail = false; calls = []
+  lost = new Set(); viewsFail = false; calls = []; running = 0; most = 0
   vi.mocked(hubApi).mockImplementation((async (path: string, init?: RequestInit) => {
     calls.push(path)
     if (path === '/products/views') {
@@ -28,6 +29,7 @@ beforeEach(() => {
       return { items: asked.map(id => card(id, 200)), siblings: asked.flatMap(id => family(Number(id[1])).filter(other => other !== id).map(other => ({ productId: other, variants: own(other, 200) }))) }
     }
     const id = path.split('/').pop()!
+    most = Math.max(most, ++running); await new Promise(resolve => setTimeout(resolve, 1)); running -= 1
     if (lost.has(id)) throw new Error('not found')
     return card(id, 200, family(Number(id[1])).flatMap(other => own(other, 200)))
   }) as typeof hubApi)
@@ -49,6 +51,7 @@ it('reads one model by its id', async () => {
 it('asks by id for what the shared read did not answer, and keeps the page copy only of a card nobody answers', async () => {
   viewsFail = true
   expect(prices(await read(ids))).toEqual(ids.map(id => [id, [200]]))
+  expect(most).toBe(6)
   viewsFail = false; lost = new Set(['m1-a', 'm1-b'])
   expect(prices(await read(ids))).toEqual(ids.map(id => [id, [lost.has(id) ? 100 : 200]]))
 })

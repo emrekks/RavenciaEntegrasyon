@@ -8,6 +8,8 @@ import { costText, readCost } from './quick-edit-cost'
 import { adjustPrice, readAdjustment } from './quick-price-adjust'
 import type { PriceOperation } from './quick-price-operations'
 import { messageOf } from '../../../shared/message-of'
+// Loaded with it: Kaydet needs both, the window itself neither.
+export { dropSavedTicks } from './quick-edit-saved-ticks'
 
 // Toplu Düzenleme's Maliyet, the two actions that are needed only when pressed (loaded then, like quick-price-adjust): Uygula
 // turns the typed value into cell drafts, Kaydet writes the drafts. The panel's cost only: nothing goes to a marketplace.

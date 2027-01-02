@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dropSaved, emptySelection, headState, pickVariants, selectedIds, selectsNothing, tickAll, tickHead, type MatrixSelection, type SelectableCell } from './quick-edit-selection'
+import { emptySelection, headState, pickVariants, selectedIds, selectsNothing, tickAll, tickHead, type MatrixSelection, type SelectableCell } from './quick-edit-selection'
+import { dropSaved } from './quick-edit-saved-ticks'
 
 // Bordo, Gri and Haki in L, XL and 4XL; Kahve has no 4XL.
 const cells: SelectableCell[] = ['Bordo', 'Gri', 'Haki', 'Kahve'].flatMap(color => ['L', 'XL', '4XL'].filter(size => color !== 'Kahve' || size !== '4XL').map(size => ({ id: `${color}-${size}`, color, size })))
@@ -109,16 +110,41 @@ describe('the colour × size selection', () => {
     expect(ids(run(pick('Haki-XL'), color('Bordo'), size('L')))).toEqual(['Bordo-L', 'Haki-XL'])
   })
 
-  it('lets go of the saved variants and keeps the rest as single ticks', () => {
-    const all = cells.map(cell => cell.id)
-    const everything = tickAll(cells, true)
-    expect(dropSaved(cells, everything, new Set(all))).toEqual(emptySelection)
-    expect(dropSaved(cells, everything, new Set())).toBe(everything)
-    const colour = tickHead(cells, emptySelection, 'color', cells[0].color, true); const own = selectedIds(cells, colour)
-    const left = dropSaved(cells, colour, new Set([own[0], 'not ticked']))
-    expect(selectedIds(cells, left)).toEqual(own.slice(1))
-    // The next size ticked adds to them; the saved one stays out unless the size takes it.
-    const other = cells.find(cell => cell.size !== cells[0].size)!.size
-    expect(selectedIds(cells, tickHead(cells, left, 'size', other, true))).not.toContain(own[0])
+  describe('after a Kaydet', () => {
+    const drop = (selection: MatrixSelection, ...saved: string[]) => dropSaved(cells, selection, new Set(saved))
+
+    it('lets go of everything once all of it was saved, and of nothing when none of it was', () => {
+      const everything = run(all())
+      expect(drop(everything, ...cells.map(cell => cell.id))).toEqual(emptySelection)
+      expect(drop(everything)).toBe(everything)
+      expect(drop(run(color('Bordo'), size('L')), 'Bordo-L')).toEqual(emptySelection)
+    })
+
+    it('keeps the colour ticked for the next ones a colour: a size ticked after it narrows it', () => {
+      const next = drop(run(color('Gri'), color('Bordo')), ...row('Gri'))
+      expect(next).toEqual(run(color('Bordo')))
+      expect(ids(size('L')(next))).toEqual(['Bordo-L'])
+      const both = drop(run(color('Gri'), color('Bordo'), size('L'), size('XL')), 'Gri-L', 'Gri-XL')
+      expect(both).toEqual(run(color('Bordo'), size('L'), size('XL')))
+    })
+
+    it('keeps a partly saved colour as single ticks, beside a colour still whole', () => {
+      const next = drop(run(color('Gri'), color('Bordo')), 'Gri-L')
+      expect(ids(next)).toEqual([...row('Bordo'), 'Gri-4XL', 'Gri-XL'].sort())
+      expect([next.color, next.size]).toEqual([['Bordo'], []])
+      expect(ids(drop(run(color('Gri')), 'Gri-L', 'not ticked'))).toEqual(['Gri-4XL', 'Gri-XL'])
+    })
+
+    it('leaves exactly what was ticked and not saved, whatever was ticked and however', () => {
+      let seed = 7
+      const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * below) }
+      const any = <T,>(list: readonly T[]) => list[random(list.length)]
+      for (let round = 0; round < 2000; round++) {
+        const steps = Array.from({ length: 1 + random(6) }, (): Step => any([() => color(any(['Bordo', 'Gri', 'Haki', 'Kahve']), random(4) > 0), () => size(any(['L', 'XL', '4XL']), random(4) > 0), () => pick(any(cells).id, random(3) > 0), () => all()])())
+        const before = run(...steps); const part = random(3)
+        const saved = new Set(cells.filter(cell => part === 0 ? cell.color === 'Gri' : part === 1 ? random(2) : random(4)).map(cell => cell.id))
+        expect(ids(dropSaved(cells, before, saved))).toEqual(ids(before).filter(id => !saved.has(id)))
+      }
+    })
   })
 })

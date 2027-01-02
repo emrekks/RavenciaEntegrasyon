@@ -301,7 +301,7 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
 `ProductQuickEditModal`):
 yazılan değer Kaydet'e kadar taslaktır. Toplu uygulama satırı (işlem, değer, Uygula, Temizle) yalnız iki ve üzeri varyant seçiliyken
 alt bölümde açılır. Kaydet'ten sonra kaydedilen varyantların tiki kalkar (Uygula'nın değeri zaten aynı olanlar da); kaydedilemeyen
-varyant tiki ve taslağıyla kalır, değeri uygulanmadan işaretlenmiş olan da (`quick-edit-selection.ts` › `dropSaved`). 120'den çok varyantta
+varyant tiki ve taslağıyla kalır, değeri uygulanmadan işaretlenmiş olan da (`quick-edit-saved-ticks.ts` › `dropSaved`). 120'den çok varyantta
 yalnız ekranın yakınındaki satırlar çizilir (`use-near-blocks.ts` › `useNearBlocks`); seçim, Uygula ve Kaydet çizilmeyenleri de kapsar. Birden
 çok model toplu okunur (`quick-edit-read.ts` › `readQuickEditCards`). **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
 eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
