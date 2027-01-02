@@ -19,9 +19,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // may count cards the editor does not show) would flip the value between editor saves and nightly scans. The desi and
 // the size chart are always the cards'.
 // KATALOG-14 phase D2 (owner, 16 Nov 2026): the name and the description are no longer voted on. They move to the
-// model only when every colour holds one value (Unanimous; the name without its colour word); otherwise the model keeps
+// model only when every colour holds one value (the name without its colour word); otherwise the model keeps
 // its own and every colour whose text is not the model's keeps that text as its override (products.TitleOverride /
-// DescriptionOverride, OverridesOf). The cards keep their copies (dual write), so readers (EffectiveCatalog) and the
+// DescriptionOverride). The cards keep their copies (dual write), so readers (EffectiveCatalog) and the
 // marketplaces see the same text as before. The warning now names only what has no per-colour value: category, VAT,
 // warranty, delivery days and the category attributes.
 // Timing: inside a caller's transaction the refresh still runs right after its commit (AppDbContext.DeferModelValues),
@@ -194,13 +194,6 @@ public static class ProductModelValues
     // same one (the name compared without its colour word), and stay as the model holds them otherwise; no majority
     // moves them. A colour whose own text is not what the model gives it keeps that text as its override, so no colour's
     // text is ever changed or lost (the cards keep their copies too).
-    internal static bool Unanimous(IReadOnlyList<Card> cards, Func<Card, string> key) => cards.Select(key).Distinct(StringComparer.Ordinal).Count() == 1;
-
-    // The override a colour should hold: its own text where the model's (the name with the colour's word) is not that text.
-    internal static (string? Title, string? Description) OverridesOf(Card card, string modelTitle, string? modelTitleColor, string modelDescription) =>
-        (card.Title == ProductFamilySharedFields.TitleFor(modelTitle, modelTitleColor, card.Color) ? null : card.Title,
-         card.Description == modelDescription ? null : card.Description);
-
     // No refresh writes any of the eight model fields (KATALOG-14 phase D5b review, 17 Nov 2026).
     private static Target? Compute(Snapshot snapshot, ProductModel model)
     {

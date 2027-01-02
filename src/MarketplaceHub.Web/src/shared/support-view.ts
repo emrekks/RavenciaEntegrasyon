@@ -34,7 +34,6 @@ export function setSupportView(view: SupportView | null | undefined) {
   document.title = next ? `${next.tenantName} | Ravencia` : ownTitle
 }
 
-export const supportView = () => current
 /** True while this page shows a firm's panel to the administrator; it stays as it is until the page is left. */
 export const inSupportView = () => current !== null
 

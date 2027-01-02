@@ -19,6 +19,11 @@ public sealed class ApiHealthSignalPolicyTests
     [InlineData("PAZARAMA_SCOPE_DENIED", true)]
     [InlineData("SHOPIFY_ACCESS_DENIED", true)]
     [InlineData("CREDENTIALS_REJECTED", true)]
+    [InlineData("SHOPIFY_CREDENTIAL_INVALID", true)]
+    [InlineData("SHOPIFY_APP_NOT_FOUND", true)]
+    [InlineData("HEPSIBURADA_PRODUCT_UPDATE_AUTH_REJECTED", true)]
+    [InlineData("EFATURAM_ACCESS_TOKEN_REJECTED", true)]
+    [InlineData("EFATURAM_OPERATION_FORBIDDEN", true)]
     [InlineData("PAZARAMA_TOKEN_INVALID", false)]
     [InlineData("N11_REQUEST_REJECTED", false)]
     public void AuthRefusal_IsEveryMarketplacesRefusalOfTheKey(string code, bool expected) =>

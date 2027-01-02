@@ -177,12 +177,11 @@ export function rekeySavedVariantRows<T extends { key: string; sku: string }>(ro
 
 // Turkey's VAT rates since 10 July 2023 (8 and 18 became 10 and 20); 0 is for exempt goods.
 export const TURKISH_VAT_RATES = ['0', '1', '8', '10', '20']
-export const DEFAULT_VAT_RATE = '10'
 
 type VatSource = { vatRate?: number | null; vatInclusion?: string | null }
 // KDV Oranı and KDV Dahil mi as the editor opens a saved product: its model's. A model without a rate opens with the
 // field empty and the save asks for it: neither an offer's rate nor a usual one is put there for the user. (A new
-// product's form starts at DEFAULT_VAT_RATE, editor-form.ts.)
+// product's form starts at 10, editor-form.ts.)
 export function editorVat(product: VatSource): { vatRate: string; vatIncluded: string } {
   return { vatRate: product.vatRate == null ? '' : String(product.vatRate), vatIncluded: product.vatInclusion === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED' }
 }

@@ -65,8 +65,9 @@ public static class ApiHealthSignalPolicy
     public const double LagFaultFactor = 10;
 
     // How each marketplace's refusal of the key or of its permission is named: Trendyol's 401/403 is REMOTE_AUTHENTICATION_FAILED, Hepsiburada's
-    // 403 _ACCESS_FORBIDDEN, Pazarama's _SCOPE_DENIED. Wider than ConnectionRetestPolicy.IsAuthRefusal, which decides only what is tested again.
-    private static readonly string[] AuthRefusals = ["CREDENTIALS_REJECTED", "ACCESS_DENIED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SCOPE_DENIED", "SHOP_NOT_PERMITTED"];
+    // 403 _ACCESS_FORBIDDEN, Pazarama's _SCOPE_DENIED, Shopify's _CREDENTIAL_INVALID (a changed Client Secret) and _APP_NOT_FOUND. Wider than ConnectionRetestPolicy.IsAuthRefusal, which decides only what is tested again.
+    private static readonly string[] AuthRefusals = ["CREDENTIALS_REJECTED", "ACCESS_DENIED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "SCOPE_DENIED", "SHOP_NOT_PERMITTED",
+        "CREDENTIAL_INVALID", "APP_NOT_FOUND", "AUTH_REJECTED", "ACCESS_TOKEN_REJECTED", "OPERATION_FORBIDDEN"];
 
     /// <summary>The same codes for a database filter (LIKE); <see cref="IsAuthRefusal"/> has the last word.</summary>
     public static string[] AuthRefusalPatterns { get; } = [.. AuthRefusals.Select(ending => "%" + ending)];

@@ -18,8 +18,6 @@ import { UnreadablePage } from '../orders/UnreadablePage'
 
 type Page = ApiAnswer<'getReturnQuarantine'>
 
-export const unreadableReturnsPath = '/returns/unreadable'
-
 export function UnreadableReturnsPage() {
   const client = useQueryClient()
   const [includeResolved, setIncludeResolved] = useState(false)

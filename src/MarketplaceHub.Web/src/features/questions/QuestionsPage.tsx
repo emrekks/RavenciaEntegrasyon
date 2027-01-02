@@ -28,6 +28,7 @@ import { viewTabLabel } from '../../shared/view-tabs'
 import { formatIstanbul, istanbulDateKey, istanbulDayBoundary, toDateTimeLocal } from '../../shared/format-date'
 import { scopedStorageKey } from '../../shared/storage-scope'
 import { useDismissable } from '../../shared/hooks/useDismissable'
+import { useLeaveEmptyPage } from '../../shared/list/useCursorPager'
 import { lockPageScroll } from '../../shared/hooks/useScrollLock'
 import { useMenuFlip } from '../../shared/hooks/useMenuFlip'
 import { PanelSelect } from '../../shared/PanelSelect'
@@ -238,6 +239,7 @@ export function QuestionsPage() {
   // Questions arrive from the marketplaces every few minutes, so the inbox and its counts read the local copy every two
   // minutes (sync states every minute) instead of keeping the server busy.
   const questions = useQuery({ queryKey: queryKeys.questions(tab, status, connectionId, dateFrom, dateTo, search, sort, page), queryFn: ({ signal }) => hubPoll<QuestionListPage>(`/questions?${filters.toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 120_000, staleTime: 10_000 })
+  useLeaveEmptyPage({ page, setPage }, 50, questions)
   // A count is keyed by the exact request it makes, so the tab's waiting count and the unfiltered status count (the same
   // request when no filter is set) share one cache entry and one request instead of two.
   const countPath = (countKind: string, countStatus: QuestionStatus, scoped: boolean) => {

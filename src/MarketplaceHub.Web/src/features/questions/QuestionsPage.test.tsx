@@ -63,6 +63,7 @@ vi.mock('../../shared/api', () => ({
       const rowStatus = status === 'WAITING' && ['ANSWER_SUBMITTED', 'REJECTED'].includes(row.status) ? row.status : statusByFilter[status ?? 'WAITING']
       if (apiState.listFails && params.get('limit') === '50') throw new Error('Sunucu yanıt vermedi')
       if (apiState.emptyList && params.get('limit') === '50') return { items: [], page: 1, limit: 50, totalCount: 0 }
+      if (apiState.totalCount > 1 && requestedPage(params) > Math.ceil(apiState.totalCount / 50)) return { items: [], page: requestedPage(params), limit: 50, totalCount: apiState.totalCount }
       return { items: [{ ...row, status: rowStatus }], page: requestedPage(params), limit: Number(params.get('limit') ?? params.get('pageSize') ?? 50), totalCount: apiState.totalCount }
     }
     throw new Error(`Test API fixture does not handle ${method} ${path}`)
@@ -587,6 +588,18 @@ describe('QuestionsPage workspace flows', () => {
     await settle()
     expect(container.querySelector('.rv-questions-pagination')?.textContent).toContain('Sayfa 1 / 3')
     expect(button('Önceki').disabled).toBe(true)
+  })
+
+  it('goes to the last page that still has questions when the one shown empties', async () => {
+    apiState.totalCount = 51
+    await renderPage()
+    act(() => button('Sonraki').click())
+    await settle()
+    expect(requestedPage(lastQuestionRequest())).toBe(2)
+    apiState.totalCount = 50
+    await act(async () => { await client.invalidateQueries() })
+    await settle()
+    expect(container.querySelectorAll('.qi-item')).toHaveLength(1)
   })
 })
 

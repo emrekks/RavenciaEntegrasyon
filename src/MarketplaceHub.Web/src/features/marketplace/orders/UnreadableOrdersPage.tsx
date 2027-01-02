@@ -21,8 +21,6 @@ type Page = ApiAnswer<'getOrderQuarantine'>
 type Entry = Page['items'][number]
 type Notice = { kind: 'success' | 'error' | 'info'; message: string }
 
-export const unreadableOrdersPath = '/orders/unreadable'
-
 const tone = (status: string): 'bad' | 'ok' | 'warn' | 'info' =>
   status === 'RESOLVED' ? 'ok' : status === 'EXHAUSTED' || status === 'NEEDS_REVIEW' ? 'bad' : status === 'REREAD_REQUESTED' ? 'info' : 'warn'
 
