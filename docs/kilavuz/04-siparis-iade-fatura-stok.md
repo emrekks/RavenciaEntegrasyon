@@ -310,6 +310,8 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Kanıt** ("Kanıt (PDF/JPEG/PNG, En Fazla 10 MiB)"): Hepsiburada ve N11'de istenmez; diğerlerinde ret nedeni kanıt
   istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer. Dosya yüklenirken gönder düğmesi "Yükleniyor…" yazar ve kapalıdır.
   Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister. Yüklenen her dosya adıyla görünür ve adına basılarak kaldırılır; yalnız kalanlar gönderilir.
+  Bir firmanın son 24 saatte yükleyip hiçbir iade kararıyla göndermediği kanıtlar en çok 1 GB olabilir; sunucunun diskinde 5 GB'tan az boş yer
+  kalacaksa da yeni kanıt alınmaz. Yükleme nedenini yazar, karara bağlanmış kanıt sayılmaz (`ReturnEvidenceStore.cs` › `RefusalAsync`).
 - **Sonucu belli olmayan karar**: pazaryerinin yanıtı kesinleşmediyse bildirim "Doğrulanıyor" der, pencere kapanır ve panel sonucu kendisi okur; hiç cevap gelmediyse, sunucunun süresi yetmediyse ya da önceki karar daha sonuçlanmadıysa "Sonucu Bilinmiyor" der.
   "İletilemedi" yalnız kesin rette yazar (`return-decision-outcome.ts` › `openDecisionEnding`).
 - **N11 reddi**: 41 numaralı neden ("İade Ürün Mağazaya Ulaşmadı") dışında "Geri Gönderim Kargo Firması" ve "Geri Gönderim

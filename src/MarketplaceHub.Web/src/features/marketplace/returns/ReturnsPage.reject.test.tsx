@@ -11,10 +11,10 @@ const claim = {
   customerName: 'Alıcı', orderedAt: '2026-10-10T08:00:00Z', orderAmount: 100, currency: 'TRY', cargoProviderName: 'Aras Kargo', cargoTrackingNumber: null, primaryImageUrl: null, productCount: 1, primaryBarcode: null,
   lines: [], packageNumber: null, invoiceStatus: 'FATURA_BILINMIYOR', grossAmount: 100, discountAmount: 0, isMicroExport: false, connectionId: 'c', platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', returnAmounts: null, rowKey: null
 }
-const api = vi.hoisted(() => ({ uploads: 0, decisions: [] as Array<{ evidenceAssetIds: string[] }>, failure: null as Error | null, held: null as Promise<void> | null }))
+const api = vi.hoisted(() => ({ uploads: 0, decisions: [] as Array<{ evidenceAssetIds: string[] }>, failure: null as Error | null, uploadFailure: null as Error | null, held: null as Promise<void> | null }))
 vi.mock('../../../shared/api', async importOriginal => {
   const hubApi = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/files/return-evidence') { if (api.held) await api.held; return { id: `asset-${++api.uploads}` } }
+    if (path === '/files/return-evidence') { if (api.held) await api.held; if (api.uploadFailure) throw api.uploadFailure; return { id: `asset-${++api.uploads}` } }
     if (path === '/returns/r1/actions') { api.decisions.push(JSON.parse(String(init!.body))); if (api.failure) throw api.failure; return { ...claim, status: 'REJECTED' } }
     if (path === '/returns/r1/rejection-reasons') return [{ id: '1', name: 'Kusurlu', evidenceRequired: true }]
     if (path === '/returns/r1') return { ...claim, lines: [line], allowedActions: ['APPROVE', 'REJECT'], externalWritesEnabled: true, decisionPending: false, wholeClaimDecision: false, rejectNeedsReturnShipment: false, customerRequest: null }
@@ -27,7 +27,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ReturnsPage } from './ReturnPages'
 
-beforeEach(() => { api.uploads = 0; api.decisions = []; api.failure = null; api.held = null; localStorage.clear() })
+beforeEach(() => { api.uploads = 0; api.decisions = []; api.failure = null; api.uploadFailure = null; api.held = null; localStorage.clear() })
 afterEach(cleanup)
 
 const press = (selector: string, text: string) => act(async () => { byText<HTMLButtonElement>(document.body, selector, text).click() })
@@ -65,6 +65,17 @@ describe('rejecting a return', () => {
     expect(document.body.textContent).toContain('1 kanıt hazır')
     await send()
     expect(api.decisions.map(decision => decision.evidenceAssetIds)).toEqual([['asset-2']])
+  })
+
+  it('shows why the server did not take an evidence file', async () => {
+    const reason = 'Yüklediğiniz kanıtları iade kararıyla gönderin ya da 24 saat sonra yeniden deneyin.'
+    api.uploadFailure = new ApiRequestError(reason, 409, 'EVIDENCE_UNATTACHED_LIMIT')
+    await openReject()
+    const input = document.querySelector<HTMLInputElement>('.rr-drop input[type="file"]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'kanit.png', { type: 'image/png' })] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    await waitFor(() => Object.values({ ...localStorage }).join(' ').includes(reason))
+    expect(kept()).toEqual([])
   })
 
   it('holds the send while a file is still uploading', async () => {

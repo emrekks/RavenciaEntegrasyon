@@ -25,7 +25,9 @@ public static partial class MarketplaceEndpoints
         var mimeType = DetectEvidenceMimeType(bytes);
         if (mimeType is null) return Problem(http, new("EVIDENCE_TYPE_UNSUPPORTED", "Yalnız gerçek PDF, JPEG veya PNG iade kanıtı kabul edilir.", 415));
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
-        var asset = await evidence.SaveAsync(tenant.TenantId, bytes, mimeType, hash, Path.GetFileName(file.FileName), maximumBytes, http.RequestAborted);
+        var saved = await evidence.SaveAsync(tenant.TenantId, bytes, mimeType, hash, Path.GetFileName(file.FileName), maximumBytes, http.RequestAborted);
+        if (!saved.Succeeded) return Problem(http, saved.Error!);
+        var asset = saved.Value!;
         return Results.Created($"/api/v1/files/return-evidence/{asset.Id:D}", new { asset.Id, asset.MimeType, asset.SizeBytes, asset.Sha256 });
     }
 
