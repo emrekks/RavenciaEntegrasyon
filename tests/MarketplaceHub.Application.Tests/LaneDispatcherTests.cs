@@ -344,6 +344,44 @@ public sealed class LaneDispatcherTests(ITestOutputHelper output)
         pump.Drain();
     });
 
+    // An overdue safety census goes ahead of the leases, and no lease runs while it does: one that always runs into its timeout (10 s)
+    // may do so once a minute at most, also when the listener asks for a census every second.
+    [Fact]
+    public void ACensusThatKeepsTimingOutDoesNotStopTheLeasesOfABusyLane() => Pumped((pump, clock) =>
+    {
+        int leased = 0, timeouts = 0;
+        var dispatcher = new LaneDispatcher([new LaneDispatcher.Lane(Fast, 1, 0), new LaneDispatcher.Lane(Held, 0, 3)], clock,
+            async (lane, _, _) =>
+            {
+                await clock.Delay(TimeSpan.FromMilliseconds(50));
+                if (lane.Definition != Fast) return null;
+                leased++;
+                return Job("FAST_JOB");
+            },
+            async token =>
+            {
+                var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (token.Register(() => never.TrySetCanceled(token))) await never.Task;
+                return [];
+            },
+            (_, _) => Task.CompletedTask,
+            (_, _) => timeouts++,
+            new LaneDispatcher.Options(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10), [], TimeSpan.FromSeconds(5)),
+            clock.WaitAsync);
+        using var stopping = new CancellationTokenSource();
+        _ = dispatcher.RunAsync(stopping.Token);
+        for (var second = 0; second < 300; second++)
+        {
+            RunFor(pump, clock, TimeSpan.FromSeconds(1));
+            dispatcher.CensusSoon();
+        }
+        output.WriteLine($"{leased} leases, {timeouts} censuses timed out");
+        Assert.InRange(timeouts, 1, 6);
+        Assert.True(leased > 4500, $"{leased} leases of about 6 000");
+        stopping.Cancel();
+        pump.Drain();
+    });
+
     // C2: a turn that throws (here the wait itself) is logged and the loop goes on: the next notified job still starts.
     [Fact]
     public void ATurnThatThrowsDoesNotStopTheLoop() => Pumped((pump, clock) =>

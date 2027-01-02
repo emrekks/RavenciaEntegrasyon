@@ -57,6 +57,8 @@ public sealed class LaneDispatcher
     private DateTimeOffset lastSafetyCensus;
     private DateTimeOffset censusRetryAt;
     private int censusFaults;
+    private DateTimeOffset censusMayGoFirstAt;
+    private static readonly TimeSpan FailedCensusPause = TimeSpan.FromMinutes(1);
     private long lastTurnTicks;
 
     // lease(lane, outsideShare, token): lease one job of the lane (null: none); outsideShare goes on its attempt row (Borrowed).
@@ -212,7 +214,7 @@ public sealed class LaneDispatcher
             // The short tick while a kullanici, webhook or yazma job waits for a blocker: their targets are 5 s.
             var dueAt = core.AnyWaiting(shortTickLanes) && lastSafetyCensus + options.ShortSafetyTick < nextSafetyCensus ? lastSafetyCensus + options.ShortSafetyTick : nextSafetyCensus;
             safety = now >= dueAt;
-            var (kind, planned) = core.Plan(now, safety, now >= censusRetryAt, censusOverdue: now >= lastSafetyCensus + options.SafetyTick + options.ShortSafetyTick);
+            var (kind, planned) = core.Plan(now, safety, now >= censusRetryAt, censusOverdue: now >= censusMayGoFirstAt && now >= lastSafetyCensus + options.SafetyTick + options.ShortSafetyTick);
             lane = kind == DispatcherCore.StepKind.Lease ? planned : -1;
             censusNow = kind == DispatcherCore.StepKind.Census;
             if (lane >= 0) (epoch, outsideShare) = core.BeginLease(lane);
@@ -319,6 +321,8 @@ public sealed class LaneDispatcher
             {
                 censusFaults = Math.Min(censusFaults + 1, 16);
                 censusRetryAt = clock.GetUtcNow() + TimeSpan.FromTicks(Math.Min(DispatcherCore.MaximumFaultDelay.Ticks, DispatcherCore.FirstFaultDelay.Ticks << (censusFaults - 1)));
+                // A census that fails may take the whole timeout, and no lease runs meanwhile: it goes ahead of the leases again only after this pause.
+                censusMayGoFirstAt = clock.GetUtcNow() + FailedCensusPause;
             }
             onFailure("census", exception);
             return;
@@ -335,6 +339,7 @@ public sealed class LaneDispatcher
         {
             Censuses++;
             censusFaults = 0;
+            censusMayGoFirstAt = default;
             censusRetryAt = default;
             var now = clock.GetUtcNow();
             core.ApplyCensus([.. Enumerable.Range(0, lanes.Length).Select(index => new DispatcherCore.LaneCensus(free[index], held[index]))], start, safety, now);

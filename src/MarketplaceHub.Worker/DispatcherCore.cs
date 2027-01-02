@@ -18,10 +18,13 @@ namespace MarketplaceHub.Worker;
 // No lane is passed over for ever (2 Jan 2027). Jobs are leased one at a time, so thousands of very short jobs of an early lane
 // keep it below its reservation at every decision: 9 000 price sends held the returns back for 8 and the questions for 17
 // minutes with most slots free. A lane with work and room that DefaultPatience leases went past is served next (the most
-// passed over first), then at least one lease follows the tiers again, so a user action waits for one lease more at most.
-// It still needs a slot it may use: no reservation is lent, and bulk work beyond its share keeps waiting for short work. In
-// the same way the safety census, once CensusOverdue late, is read although some lane is always Ready: only it frees a lane
-// held by a store whose job ended in the other worker copy.
+// passed over first), then at least one lease follows the tiers again: at most every other lease goes out of turn.
+// It still needs a slot it may use: no reservation is lent, and bulk work beyond its share keeps waiting for short work. A
+// lane of short work beyond its share counts like one below it, so during such a flood it may take a shared slot before
+// every lane has its share: acil has no slots of its own, and a person waits for what it reads (with a longer patience
+// while another lane was below its share the replay's acil waited 16 instead of 4 s).
+// In the same way an overdue safety census (Plan) is read although some lane is always Ready: only it frees a lane held by
+// a store whose job ended in the other worker copy.
 //
 // Hints (what the dispatcher knows of each lane's queue without reading it):
 //   Ready         a notification named a job of the lane, a job of it became due, its blocker ended, or its last lease found
@@ -82,7 +85,7 @@ public sealed class DispatcherCore
     private readonly List<(long Sequence, Guid Connection)> endedStores = [];
     private long endedSequence;
     private int leasing = -1;
-    // How many leases went to other lanes while this one could have had one, and whether the last lease was given out of turn.
+    // How many leases went to other lanes while this one had work and room, and whether the last lease was given out of turn.
     private readonly int[] passedOver;
     private bool servedOutOfTurn;
     private readonly int patience;

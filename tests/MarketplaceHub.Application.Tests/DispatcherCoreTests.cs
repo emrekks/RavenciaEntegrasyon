@@ -215,7 +215,7 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         Assert.DoesNotContain(Enumerable.Range(1, served.Count - 1), index => served[index] != 2 && served[index - 1] != 2);
         // arka-plan is bulk work: nothing beyond its share of 2 while shorter work waits.
         Assert.Equal(2, served.Count(lane => lane == 9));
-        // A user action that comes now waits for one lease more at most.
+        // One user action that comes now waits for one lease more at most.
         core.Notify(0);
         core.BeginLease(core.Next(Start));
         var second = core.LeasingLane == 0;

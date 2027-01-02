@@ -732,9 +732,9 @@ _Son doğrulama: 9 Aralık 2026._
     Aynı basamakta payının en az ötesinde çalışan şerit, eşitse tablo sırası. İşi ve yeri varken 20 kiralama boyunca
     atlanan şerit sıradaki kiralamayı alır, ondan sonraki kiralama yine bu sırayla verilir (`DispatcherCore.Next`,
     `DefaultPatience`): binlerce çok kısa fiyat-stok gönderimi iade, soru ve fatura okumalarını bekletemez. Ayrılmış slot
-    yine ödünç verilmez, payını aşan toplu iş yine en son gelir. Güvenlik sayımı da 20 sn gecikince kiralamaların önüne
-    geçer. `LaneDispatcher` tek döngüdür ve **işleri tek
-    tek kiralar**; hangi işin kiralanacağı yine `JobLeaseService`'tedir (öncelik, mağazalar arası 15 dk öne alma, kilit
+    yine ödünç verilmez, payını aşan toplu iş yine en son gelir; payını aşan kısa iş ise atlanınca, başka bir şerit payının
+    altındayken de sıra alabilir. Güvenlik sayımı sonuncusunun üstünden 20 sn geçince kiralamaların önüne geçer; hata
+    verdiyse bunu ancak bir dakika sonra yeniden yapar. `LaneDispatcher` tek döngüdür ve **işleri tek tek kiralar**; hangi işin kiralanacağı yine `JobLeaseService`'tedir (öncelik, mağazalar arası 15 dk öne alma, kilit
     grupları, kota geri çekilmesi ve bekletmesi, pazaryeri sınırları, mağaza sınırı).
   - **Mağaza sınırı** (`ConnectionCap` 3, `CappedLanes` = Katalog, Arka Plan, İlk Çekim): bir mağazanın bu üç şeritteki işleri
     **birlikte** sayılır; mağaza aynı anda en çok 3 yığın işi çalıştırır. Sipariş, durum, iade, webhook, yazma, toplu ve
