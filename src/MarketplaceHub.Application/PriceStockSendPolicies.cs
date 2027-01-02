@@ -130,10 +130,13 @@ public enum OrderFreshnessDecision { Send, SendAfterTimeout, Wait }
 // notification within seconds, while its scheduled read is only an eight-minute safety net. For it the change is
 // covered once the notifications have had time to arrive (WebhookDeliveryGrace) and every notification received so far
 // has been ingested; the scheduled read still covers it too, whichever comes first.
+// A decrease to 0 does not wait (OrderFreshnessWait.SoldOutAsync): an order not read yet can only make the true stock lower, and a
+// 0 raises no marketplace's number. Every other change waits; a store without notifications in a slow package waits up to its
+// read interval (8 minutes in the smallest one).
 // Residual window: an order placed on the marketplace after that read started and before the send arrives is not in the
 // sent number. The marketplace already took it off its own stock, so it shows one unit too many until the next read
-// (or its notification) takes it off the panel and the following send corrects it (one order-read interval, 2-3
-// minutes; seconds with webhooks).
+// (or its notification) takes it off the panel and the following send corrects it (one order-read interval;
+// seconds with webhooks).
 public static class OrderFreshnessGatePolicy
 {
     public const string OrderReadCursor = "ORDERS_HOT";

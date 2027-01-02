@@ -360,7 +360,7 @@ internal sealed partial class PriceStockService(
         if (blocked is not null) return blocked;
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
-        if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
+        if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken, variantId) is { } wait) return wait;
         var origin = await StockDispatchOrigin.ReadAsync(db, tenantId, sourceEventId, jobId, cancellationToken);
         try
         {
@@ -427,12 +427,13 @@ internal sealed partial class PriceStockService(
     }
 
     // Owner decision C (OrderFreshnessWait): a send waits for the order read that covers its change. The job's own creation time is
-    // the change's time: the outbox queues it in the same save as the change.
-    private async Task<JobExecutionResult?> OrderFreshnessWaitAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken)
+    // the change's time: the outbox queues it in the same save as the change. variantId: a dispatch's variant; its decrease to 0 goes now.
+    private async Task<JobExecutionResult?> OrderFreshnessWaitAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken, Guid? variantId = null)
     {
         if (jobId is not { } id) return null;
         var changedAt = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => (DateTimeOffset?)x.CreatedAt).SingleOrDefaultAsync(cancellationToken);
         return await OrderFreshnessWait.WaitsAsync(db, configuration, timeProvider, tenantId, connectionId, changedAt, cancellationToken)
+            && !(variantId is { } variant && await OrderFreshnessWait.SoldOutAsync(db, tenantId, connectionId, variant, id, cancellationToken))
             ? JobExecutionResult.Deferred(OrderFreshnessGatePolicy.WaitCode, OrderFreshnessGatePolicy.WaitMessage, OrderFreshnessGatePolicy.RecheckDelay)
             : null;
     }

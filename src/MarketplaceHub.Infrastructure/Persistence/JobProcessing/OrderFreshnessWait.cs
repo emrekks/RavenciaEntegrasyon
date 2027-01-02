@@ -32,4 +32,21 @@ internal static class OrderFreshnessWait
         }
         return decision == OrderFreshnessDecision.Wait;
     }
+
+    // A change that took the variant down to nothing to sell in the store need not wait: an order not read yet can only make the true stock
+    // lower, and a 0 never raises what the marketplace shows. Waiting left a sold last piece on sale in the other stores for the
+    // whole read interval. Only for the dispatch of a decrease, with the quantity the send itself would carry. PTT AVM waits as before:
+    // its send may carry the product's other variants, whose numbers are not 0.
+    public static async Task<bool> SoldOutAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, Guid jobId, CancellationToken cancellationToken)
+    {
+        var priority = await StockDispatchOrigin.Job(db, tenantId, jobId).Select(x => (int?)x.Priority).SingleOrDefaultAsync(cancellationToken);
+        if (priority is not { } queuedAt || !StockDecreaseFirst.IsDecrease(StockDecreaseFirst.TierOf(queuedAt))) return false;
+        var stock = await (from offer in db.ChannelOffers.AsNoTracking()
+                           join connection in db.PlatformConnections.AsNoTracking() on new { offer.TenantId, Id = offer.ConnectionId } equals new { connection.TenantId, connection.Id }
+                           join inventory in db.InventoryItems.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId }
+                           where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.VariantId == variantId && inventory.LocationCode == "MAIN"
+                           select new { connection.PlatformCode, inventory.Available, offer.SafetyStock }).FirstOrDefaultAsync(cancellationToken);
+        // No stock row: nothing is known to be 0.
+        return stock is not null && !FullStockReconcileRuns.IsPttAvm(stock.PlatformCode) && PanelStockExpectation.Quantity(stock.PlatformCode, stock.Available, stock.SafetyStock) == 0;
+    }
 }

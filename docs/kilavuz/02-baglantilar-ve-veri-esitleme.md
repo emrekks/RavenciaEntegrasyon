@@ -679,7 +679,8 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). PttAVM'de varyantlı
+  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). Stoğu o mağazada 0'a indiren azalış beklemez, hemen gider: 0 hiçbir
+  pazaryerinde sayıyı yükseltmez (`OrderFreshnessWait.cs` › `SoldOutAsync`); PttAVM bekler, çünkü oraya ürünün öteki seçenekleri de gidebilir. PttAVM'de varyantlı
   bir ürünün ürün kodu panelde yoksa değişikliği sessizce geçilmez: ürün başına bir sorun kaydı açılır ve değişiklik bekler
   (`PriceStockOfferIssueCodes.PttAvmProductCodeMissing`); ürünü taşıyan ilk gönderim kaydı kapatır.
   Ürün kodunu onay kontrolü açma isteğinden yazar; kodsuz kalan bağa, PttAVM listesi ile panelin başarılı açma isteği
