@@ -17,13 +17,22 @@ export function reorderItems<T>(items: T[], sourceIndex: number, targetIndex: nu
   return next
 }
 
+// The form compares every picture with every other on each render; an address is taken apart once (an opening form spent a quarter of
+// a second here on a phone).
+const keys = new Map<string, string>()
+
 export function mediaImageKey(value: string): string {
-  const candidate = value.trim()
+  const known = keys.get(value)
+  if (known !== undefined) return known
+  let address = value.trim()
   try {
-    const url = new URL(candidate)
-    if (url.protocol === 'https:') return `${url.origin}${url.pathname.replace(/\/+$/u, '')}`.toLocaleLowerCase('en-US')
+    const url = new URL(address)
+    if (url.protocol === 'https:') address = url.origin + url.pathname
   } catch { /* Stored media uses a same-origin relative path. */ }
-  return candidate.replace(/\/+$/u, '').toLocaleLowerCase('en-US')
+  const key = address.replace(/\/+$/u, '').toLocaleLowerCase('en-US')
+  if (keys.size > 5000) keys.clear()
+  keys.set(value, key)
+  return key
 }
 
 export function uniqueMediaUrls(urls: string[]): string[] {

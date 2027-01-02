@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../../shared/idempotency'
 import { setManualInvoiceStatus, type ManualInvoiceStatus } from '../../../invoicing/manual-invoice-status'
-import { shopifyInvoiceStatusHint, shopifyUploadedNote } from '../../../invoicing/ShopifyInvoiceStatusDialog'
+import { shopifyInvoiceStatusHint, ShopifyUploadedNote } from '../../../invoicing/ShopifyInvoiceStatusDialog'
 import { statusLabel } from '../../../../shared/status-labels'
 import { RrIcon, RrLogo, RrModal, RrThumb, titleTr } from '../../../../shared/ui/rr-components'
 import { orderStatusLabel } from '../../order-status-tabs'
@@ -454,6 +454,6 @@ export function ShopifyBulkStatusModal({ kind, items, onClose, onFeedback, onUpd
         isInvoice ? [{ value: 'PENDING', label: 'Fatura Bekliyor' }, { value: 'UPLOADED', label: 'Faturası Yüklendi' }] : shopifyOrderStatuses.map(value => ({ value: value as string, label: titleTr(statusLabel(value)) }))
       } />
     </label>
-    {isInvoice && status === 'UPLOADED' && <div className="rr-callout" role="status"><RrIcon name="info" /><span>{shopifyUploadedNote}</span></div>}
+    {isInvoice && status === 'UPLOADED' && <ShopifyUploadedNote />}
   </RrModal>
 }

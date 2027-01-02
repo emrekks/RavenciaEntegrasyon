@@ -96,15 +96,19 @@ export function DockActions({ label, info, children }: { label: string; info?: D
   const signature = useRef('')
   const [open, setOpen] = useState(false)
   // A turned screen changes what fits: the row is fitted again.
-  const [, refit] = useState(0)
+  const [turn, refit] = useState(0)
+  const fitted = useRef('')
   useEffect(() => { const onResize = () => refit(value => value + 1); window.addEventListener('resize', onResize); return () => window.removeEventListener('resize', onResize) }, [])
-  // After every render of the page's buttons: sort them again (a button may appear, or switch to disabled).
+  // After every render of the page's buttons: sort them again (a button may appear, or switch to disabled). Measuring makes the browser
+  // lay the whole page out, so a row that is as the last fit left it is not measured again (a long form renders many times while it opens).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose; it sets state only when the sorted buttons changed
   useLayoutEffect(() => {
     if (!group.current) return
     const element = group.current
     // Measured start-aligned: the row is end-aligned, and an overflow to the left is not counted in scrollWidth.
     const moreShown = others.length > 0
+    const look = () => [element.outerHTML, turn, moreShown, document.fonts?.status].join()
+    if (look() === fitted.current) return
     const overflows = (reserve: number) => { element.style.justifyContent = 'flex-start'; const over = element.scrollWidth > element.clientWidth - reserve + 1; element.style.justifyContent = ''; return over }
     element.removeAttribute('data-dock-fit')
     for (const tagged of element.querySelectorAll('[data-dock-other]')) tagged.removeAttribute('data-dock-other')
@@ -126,6 +130,7 @@ export function DockActions({ label, info, children }: { label: string; info?: D
     const next = moved.reverse().flatMap(unit => unit.buttons.map(toOther))
     const nextSignature = next.map(item => item.label + '|' + item.disabled + '|' + item.danger).join(';')
     if (nextSignature !== signature.current) { signature.current = nextSignature; setOthers(next) }
+    fitted.current = element.clientWidth ? look() : ''
   })
   const mine = Boolean(dock) && dock?.topId === id
   const hasMore = others.length > 0

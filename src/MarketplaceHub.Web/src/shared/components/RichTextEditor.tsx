@@ -50,7 +50,9 @@ export function RichTextEditor({ value, onChange }: { value: string; onChange: (
       setActiveCommands(previous => previous.size === next.size && [...next].every(command => previous.has(command)) ? previous : next)
     }
     document.addEventListener('selectionchange', refresh)
-    refresh()
+    // Reading the selection makes the browser lay the page out: an editor nobody is in yet has nothing to show.
+    if (visualEditor.current?.contains(document.activeElement)) refresh()
+    else setActiveCommands(previous => previous.size ? new Set() : previous)
     return () => document.removeEventListener('selectionchange', refresh)
   }, [htmlMode])
 

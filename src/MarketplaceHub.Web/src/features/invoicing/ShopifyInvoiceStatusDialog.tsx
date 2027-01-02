@@ -10,7 +10,9 @@ import { messageOf } from '../../shared/message-of'
 // (audit W13). It only records the status by hand: no invoice is issued and nothing is sent to Shopify. "Faturası
 // Yüklendi" needs no document, since the seller uploads the invoice in Shopify himself (owner, 6 Nov 2026).
 export const shopifyInvoiceStatusHint = 'Durum elle işaretlenir: yalnızca paneldeki fatura durumu değişir. Fatura kesilmez; Shopify’a fatura ya da belge gönderilmez.'
-export const shopifyUploadedNote = 'Faturayı Shopify’da kendiniz yüklediyseniz belge eklemeden kaydedebilirsiniz. Durum her ekranda “Elle İşaretlendi” notuyla görünür.'
+export function ShopifyUploadedNote() {
+  return <div className="rr-callout" role="status"><RrIcon name="info" /><span>Faturayı Shopify’da kendiniz yüklediyseniz belge eklemeden kaydedebilirsiniz. Durum her ekranda “Elle İşaretlendi” notuyla görünür.</span></div>
+}
 
 export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualInvoiceStatus, resolvePackageId, onClose, onFeedback }: {
   orderNumber: string
@@ -80,7 +82,7 @@ export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualI
       } />
     </label>
     {handSet && <div className="rr-callout" role="note"><RrIcon name="info" /><span>Mevcut durum: <b>{handSet === 'UPLOADED' ? 'Faturası Yüklendi' : 'Fatura Bekliyor'}</b>. {handSetInvoiceStatusNote}</span></div>}
-    {status === 'UPLOADED' && <div className="rr-callout" role="status"><RrIcon name="info" /><span>{shopifyUploadedNote}</span></div>}
+    {status === 'UPLOADED' && <ShopifyUploadedNote />}
     {message && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{message}</span></div>}
   </RrModal>
 }
