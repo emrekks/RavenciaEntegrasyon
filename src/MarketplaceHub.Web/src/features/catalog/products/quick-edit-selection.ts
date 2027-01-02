@@ -3,7 +3,7 @@
 // in any order: colours alone take their whole rows, sizes alone their whole columns, both together only where they meet.
 // Variants ticked one by one (or with Tümünü Seç) while no colour or size is ticked are `picks` and stay beside them; a variant
 // toggled while one is ticked is an exception (`hand`) until the next tick of a colour or size.
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 export type Axis = 'color' | 'size'
 export type SelectableCell = { id: string } & Record<Axis, string>
@@ -100,3 +100,19 @@ export function useMatrixSelection(cells: Cells) {
   }
 }
 export type MatrixSelectionControl = ReturnType<typeof useMatrixSelection>
+
+// The ticks a Kaydet takes off: the variants it wrote and those whose typed value Uygula has put in since the last one (a variant that had that price
+// already has no draft, but it is done with the others). One with anything not saved keeps its tick beside its draft, and so does one ticked since,
+// whose value was never applied. Row keys are "p:<variant>|<store>", "s:<variant>", "c:<variant>"; "f:" is a store's switch, no variant.
+export function useSavedTicks({ dropSaved: drop }: MatrixSelectionControl) {
+  const applied = useRef(new Set<string>())
+  return {
+    apply: (ids: readonly string[]) => { for (const id of ids) applied.current.add(id) },
+    forget: () => applied.current.clear(),
+    saved: (ids: readonly string[], failedRows: readonly string[]) => {
+      const failed = new Set(failedRows.filter(key => !key.startsWith('f:')).map(key => key.slice(2).split('|')[0]))
+      drop(new Set([...ids, ...applied.current].filter(id => !failed.has(id))))
+      applied.current.clear()
+    }
+  }
+}

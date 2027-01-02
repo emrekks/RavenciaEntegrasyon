@@ -41,7 +41,7 @@ import { ProductTransferDialog } from './ProductTransferDialog'
 import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
-import { readQuickEditCards } from './quick-edit-read'
+import { quickEditCardsQuery } from './quick-edit-read'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
@@ -82,7 +82,6 @@ import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { notInSnapshot } from '../../../shared/query-snapshot'
 import { groupByFamily } from './product-family-key'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
@@ -370,15 +369,12 @@ export function ProductsPage() {
   const pageCopyOf = (id: string) => products.find(product => product.id === id) ?? selectedProductCache[id]
   // While the quick edit is open its products are read by id, once a model (loadQuickEditProducts): its saves refresh ['products'], which
   // covers this query, so every cell works on the latest versions. The page's copies show until the first answer.
-  const quickEditIds = quickEdit?.productIds ?? []
-  // Megabytes for 2.000 variants: never kept for a reload (the window is gone then), and not compared field by field with the last read.
-  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => readQuickEditCards(quickEditIds, signal, pageCopyOf), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0, structuralSharing: false, meta: notInSnapshot })
+  const quickEditIds = quickEdit?.productIds ?? []; const quickEditQuery = useQuery(quickEditCardsQuery(quickEditIds, pageCopyOf))
   // The page's copies as one array per change of the window, the list or the cache, not a new one on every render of this
   // page: the window lays out its matrix again whenever its products array changes (quickEditLayout).
   const quickEditPageCopies = useMemo(() => (quickEdit?.productIds ?? []).map(id => products.find(product => product.id === id) ?? selectedProductCache[id]).filter((product): product is Product => Boolean(product)), [products, quickEdit, selectedProductCache])
   const quickEditProducts = quickEdit ? quickEditQuery.data ?? quickEditPageCopies : []
-  const selectedRecords = useMemo(() => Object.values(selectedProductCache), [selectedProductCache])
-  const selectedProductCardCount = useMemo(() => productRowsAsCards(selectedRecords).length, [selectedRecords])
+  const selectedRecords = useMemo(() => Object.values(selectedProductCache), [selectedProductCache]); const selectedProductCardCount = useMemo(() => productRowsAsCards(selectedRecords).length, [selectedRecords])
   const nextPageCursor = query.data?.nextCursor ?? null
   const productListRef = useRef<HTMLDivElement>(null); useLayoutEffect(keepVariantTip)
   const productPagerRef = useRef<HTMLElement>(null)

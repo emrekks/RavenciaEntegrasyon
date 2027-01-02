@@ -14,7 +14,11 @@ const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDig
 const money = (value: number) => value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (value: number, format = tr) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${format(Math.abs(value))}`
 // The rows follow the window's own order of the variants (colours as it shows them, sizes S, M, L, XL by the panel's size order), given as the ids in that order.
-const byVariant = (order: readonly string[]) => { const place = new Map(order.map((id, index) => [id, index])); const at = (change: { id: string }) => place.get(change.id) ?? -1; return (left: { id: string }, right: { id: string }) => at(left) - at(right) }
+const byVariant = (order: readonly string[]) => {
+  const place = new Map(order.map((id, index) => [id, index]))
+  const at = (change: { id: string }) => place.get(change.id) ?? -1
+  return (left: { id: string }, right: { id: string }) => at(left) - at(right)
+}
 
 function stockSentence(model: string, changes: StockChange[]) {
   const up = changes.filter(change => change.after > change.before).length; const down = changes.filter(change => change.after < change.before).length

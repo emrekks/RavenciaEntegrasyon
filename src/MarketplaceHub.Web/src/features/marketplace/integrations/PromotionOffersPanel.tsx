@@ -1,17 +1,16 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { Fragment, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
-import { Busy, ErrorBox, TitleHint, useConfirmDialog, SearchInput } from '../../../shared/components'
+import { Busy, ErrorBox, TitleHint, useConfirmDialog } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { compareOptionValues } from '../../catalog/shared'
 import { formatIstanbul } from '../../../shared/format-date'
-import { amountRange, filterEntries, FilterActions, filterHasValue, FilterField, FilterRange, PhoneSearch, phoneQuery, priceRange, ProductImage, rateText, SheetHead, SheetScrim } from './CommissionTariffsPanel'
+import { amountRange, PhoneSearch, phoneQuery, priceRange, ProductFilterForm, ProductImage, rateText, TariffFileInput, UploadMessage } from './CommissionTariffsPanel'
 import { onCost, profitText, ProfitBadge, type UnitProfitCosts } from './unit-profit'
 import { UiIcon } from '../../../shared/components'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import '../commission-tariffs.css'
-import { PanelSelect } from '../../../shared/PanelSelect'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { parseTrNumber } from '../../../shared/tr-number'
@@ -188,19 +187,9 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
       <span>Trendyol satıcı panelinden indirilen .xlsx dosyası, en fazla 10 MiB</span>
       <small className="commission-validity-note">Yeni dosya yüklenince önceki dosya ve satırları silinir.</small>
       <button type="button" className="secondary" disabled={upload.isPending} onClick={() => input.current?.click()}>Dosya Seç</button>
-      <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
+      <TariffFileInput input={input} onChoose={choose} />
     </div>
-    {
-      message && <div className={
-        `commission-message is-${message.kind}`
-      }
-        role={
-        message.kind === 'error' ? 'alert' : 'status'
-      }>
-        <p>{message.text}</p>
-        {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
-      </div>
-    }
+    <UploadMessage message={message} />
     {offers.isLoading && <Busy />}
     {offers.isError && <ErrorBox error={offers.error} onRetry={() => void offers.refetch()} />}
     {offers.data && !summary && <EmptyState icon="promotion" title="Henüz Dosya Yok">Henüz {promotionTitles[kind]} dosyası yüklenmedi.</EmptyState>}
@@ -276,70 +265,17 @@ export function keepOffer<T extends OfferRow>(row: T, filter: OfferFilter, price
   })
 }
 
-// The filter panel: the fields are typed first and applied with Filtrele (Enter too); Temizle empties them.
+// The names a list's filter offers, in Turkish order.
+const named = (values: Array<string | null | undefined>) => [...new Set(values.flatMap(value => value ? [value] : []))].sort((a, b) => a.localeCompare(b, 'tr'))
+
+// The tariff's filter card with the page's offered prices as its columns; a picked column counts once it has a range.
 function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; rows: OfferRow[]; columns: Array<[string, string]>; onApply: (filter: OfferFilter) => void }) {
-  const [draft, setDraft] = useState(value)
-  // READONLY sees no cost or profit (CostProfitVisibility): the column and profit-range filters are not offered.
-  const costHidden = useIsReadOnlyRole()
-  const set = (key: keyof OfferFilter) => (event: { target: { value: string } }) => setDraft(current => ({ ...current, [key]: event.target.value }))
-  const categories = useMemo(() => [...new Set(rows.flatMap(row => row.category ? [row.category] : []))].sort((a, b) => a.localeCompare(b, 'tr')), [rows])
-  const brands = useMemo(() => [...new Set(rows.flatMap(row => row.brand ? [row.brand] : []))].sort((a, b) => a.localeCompare(b, 'tr')), [rows])
-  // On phones the fields stay closed behind a Filtre button (with the number of filters applied) and open as a sheet.
-  const [open, setOpen] = useState(false)
-  const activeCount = [value.name, value.barcode, value.model, value.minStock || value.maxStock, value.category, value.brand,
-    !costHidden && value.column && (value.minProfit || value.maxProfit || value.minShare || value.maxShare)].filter(Boolean).length
-  const apply = (event?: FormEvent) => { event?.preventDefault(); onApply(draft); setOpen(false) }
-  return <div className="commission-filter-wrap">
-    <button type="button" className="secondary commission-filter-toggle" aria-expanded={open} onClick={() => setOpen(current => !current)}>
-      <UiIcon name="filter" />Filtre{activeCount > 0 && <em>{activeCount}</em>}
-    </button>
-    {open && <SheetScrim onClose={() => setOpen(false)} />}
-  <form className={`commission-filters is-collapsible${open ? ' is-open' : ''}`} onSubmit={apply} aria-label="Ürün filtreleri">
-    <SheetHead title="Filtre" />
-    <FilterField label="Ürün Adı"><SearchInput nativeClear value={draft.name} onChange={set('name')} onSearch={() => apply()} /></FilterField>
-    <FilterField label="Barkod"><SearchInput nativeClear value={draft.barcode} onChange={set('barcode')} onSearch={() => apply()} /></FilterField>
-    <FilterField label="Model Kodu"><SearchInput nativeClear value={draft.model} onChange={set('model')} onSearch={() => apply()} /></FilterField>
-    <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
-    <FilterField label="Kategori">
-      <PanelSelect ariaLabel="Kategori"
-        value={
-        draft.category
-      }
-        disabled={
-        !categories.length
-      }
-        options={
-        [{ value: '', label: 'Tümü' }, ...categories.map(item => ({ value: item, label: item }))]
-      }
-        onChange={
-        value => set('category')({ target: { value } })
-      } />
-    </FilterField>
-    <FilterField label="Marka">
-      <PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!brands.length} options={[{ value: '', label: 'Tümü' }, ...brands.map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} />
-    </FilterField>
-    {
-      !costHidden && <FilterField label="Kolon Seçimi"
-        className="commission-filter-band">
-        <PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} />
-      </FilterField>
-    }
-    {!costHidden && draft.column && <div className="commission-filter-profit">
-      <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit} max={draft.maxProfit} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
-      <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
-    </div>}
-    {rows.length > 0 && !categories.length && !brands.length && <p className="commission-filter-note">Kategori ve marka bu dosyada okunmadı: dosya önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.</p>}
-    <FilterActions canClear={
-      filterHasValue(draft) || filterHasValue(value)
-    }
-      canApply={
-      filterEntries(draft) !== filterEntries(value)
-    }
-      onClear={
-      () => { setDraft(noOfferFilter); onApply(value.search ? { ...noOfferFilter, search: value.search } : noOfferFilter); setOpen(false) }
-    } />
-  </form>
-  </div>
+  const categories = useMemo(() => named(rows.map(row => row.category)), [rows])
+  const brands = useMemo(() => named(rows.map(row => row.brand)), [rows])
+  return <ProductFilterForm value={value} empty={noOfferFilter} categories={categories} brands={brands} onApply={onApply}
+    column="column" columns={columns.map(([key, label]) => ({ value: key, label }))}
+    countOwn={costHidden => [!costHidden && value.column && (value.minProfit || value.maxProfit || value.minShare || value.maxShare)]}
+    note={rows.length > 0 && 'Kategori ve marka bu dosyada okunmadı: dosya önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.'} />
 }
 
 // The filter and a page of 50 model groups over a list.
@@ -487,6 +423,22 @@ function GroupedRows<T extends OfferProduct>({ groups, label, cells, groupCells 
   })}</>
 }
 
+// A page's list on a desktop: its products, stock and price now, then the page's own columns.
+function OfferTable({ heads, children }: { heads: ReactNode; children: ReactNode }) {
+  return <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
+    <thead>
+      <tr>
+        <th scope="col" className="commission-expand" aria-label="Bedenler" />
+        <th scope="col">Ürün</th>
+        <th scope="col" className="commission-stock">Stok</th>
+        <th scope="col">Güncel Fiyat</th>
+        {heads}
+      </tr>
+    </thead>
+    <tbody>{children}</tbody>
+  </table></div>
+}
+
 function Pager({ listing }: { listing: Listing }) {
   if (listing.pageCount <= 1) return null
   return <div className="commission-pager">
@@ -532,18 +484,10 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
           {!costHidden && gains.length > 0 && gainCard(gainsBadge(gains))}
         </>
       }} />
-    : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead>
-        <tr>
-          <th scope="col" className="commission-expand" aria-label="Bedenler" />
-          <th scope="col">Ürün</th>
-          <th scope="col" className="commission-stock">Stok</th>
-          <th scope="col">Güncel Fiyat</th>
-          <th scope="col">Plus Teklifi</th>
-          {!costHidden && <th scope="col">Fark</th>}
-        </tr>
-      </thead>
-      <tbody><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
+    : <OfferTable heads={<>
+      <th scope="col">Plus Teklifi</th>
+      {!costHidden && <th scope="col">Fark</th>}
+    </>}><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price])}
         <td>{row.plus ? <PriceCard price={row.plus} label="Plus fiyat üst limiti" highlight={!costHidden && row.gain !== null && row.gain > 0} /> : none}</td>
@@ -556,8 +500,7 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
           <td>{group.some(row => row.plus) ? <RangeCard prices={group.flatMap(row => row.plus ? [row.plus] : [])} label="Plus fiyat üst limiti" /> : none}</td>
           {!costHidden && <td>{gains.length === 0 ? none : gainsBadge(gains)}</td>}
         </>
-      }} /></tbody>
-    </table></div>}
+      }} /></OfferTable>}
     <Pager listing={listing} />
   </div>
 }
@@ -591,17 +534,9 @@ function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
         const offers = group.flatMap(row => row.stars.filter(item => item.star === star))
         return offers.length ? <RangeCard key={star} prices={offers.map(item => item.price)} heading={starNames[star]} label={`En fazla ${priceRange(offers.map(item => item.max))}`} current={group.some(row => row.currentStars === star)} /> : null
       })} />
-    : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead>
-        <tr>
-          <th scope="col" className="commission-expand" aria-label="Bedenler" />
-          <th scope="col">Ürün</th>
-          <th scope="col" className="commission-stock">Stok</th>
-          <th scope="col">Güncel Fiyat</th>
-          {[1, 2, 3].map(star => <th scope="col" key={star}>{starNames[star]}</th>)}
-        </tr>
-      </thead>
-      <tbody><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
+    : <OfferTable heads={<>
+      {[1, 2, 3].map(star => <th scope="col" key={star}>{starNames[star]}</th>)}
+    </>}><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price], stars([row.currentStars]))}
         {[1, 2, 3].map(star => {
@@ -615,8 +550,7 @@ function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
           const offers = group.flatMap(row => row.stars.filter(item => item.star === star))
           return <td key={star}>{offers.length ? <RangeCard prices={offers.map(item => item.price)} label={`En fazla ${priceRange(offers.map(item => item.max))}`} /> : none}</td>
         })}
-      </>} /></tbody>
-    </table></div>}
+      </>} /></OfferTable>}
     <Pager listing={listing} />
   </div>
 }
@@ -659,17 +593,9 @@ function FlashTable({ rows }: { rows: FlashOffer[] }) {
         const prices = group.flatMap(row => row.slots.filter(item => item.slot === name).map(item => item.price))
         return prices.length ? <RangeCard key={name} prices={prices} heading={`${name} Flaş`} label={`${prices.length} gün`} /> : null
       })} />
-    : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead>
-        <tr>
-          <th scope="col" className="commission-expand" aria-label="Bedenler" />
-          <th scope="col">Ürün</th>
-          <th scope="col" className="commission-stock">Stok</th>
-          <th scope="col">Güncel Fiyat</th>
-          {slots.map(name => <th scope="col" key={name}>{name} Flaş</th>)}
-        </tr>
-      </thead>
-      <tbody><GroupedRows groups={listing.groups} label={flashLabel} cells={row => <>
+    : <OfferTable heads={<>
+      {slots.map(name => <th scope="col" key={name}>{name} Flaş</th>)}
+    </>}><GroupedRows groups={listing.groups} label={flashLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price])}
         {slots.map(name => {
@@ -684,8 +610,7 @@ function FlashTable({ rows }: { rows: FlashOffer[] }) {
           const prices = group.flatMap(row => row.slots.filter(item => item.slot === name).map(item => item.price))
           return <td key={name}>{prices.length ? <RangeCard prices={prices} label={`${prices.length} gün`} /> : none}</td>
         })}
-      </>} /></tbody>
-    </table></div>}
+      </>} /></OfferTable>}
     <Pager listing={listing} />
   </div>
 }

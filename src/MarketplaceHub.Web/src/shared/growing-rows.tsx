@@ -23,5 +23,8 @@ export function useGrowingRows<T>(rows: readonly T[], colSpan: number) {
     observer.observe(element)
     return () => observer.disconnect()
   }, [rows, count])
-  return { shown: count < rows.length ? rows.slice(0, count) : rows, pending: count < rows.length && <tr ref={end} aria-hidden="true"><td colSpan={colSpan} style={{ height: Math.round((rows.length - count) * rowHeight), padding: 0, border: 0 }} /></tr> }
+  const left = rows.length - count
+  return left > 0
+    ? { shown: rows.slice(0, count), pending: <tr ref={end} aria-hidden="true"><td colSpan={colSpan} style={{ height: Math.round(left * rowHeight), padding: 0, border: 0 }} /></tr> }
+    : { shown: rows, pending: null }
 }

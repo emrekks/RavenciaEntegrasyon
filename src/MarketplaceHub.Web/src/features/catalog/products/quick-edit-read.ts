@@ -1,6 +1,7 @@
 import { hubApi } from '../../../shared/api'
 import { productViewsReader } from '../product-views'
 import type { Product } from '../shared'
+import { queryKeys } from '../../../shared/api/query-keys'
 import { productFamilyKey } from './product-family-key'
 import { loadQuickEditProducts } from './quick-edit-products'
 
@@ -18,3 +19,9 @@ export function readQuickEditCards(ids: readonly string[], signal: AbortSignal, 
   signal.addEventListener('abort', together.stop, { once: true })
   return loadQuickEditProducts(ids, id => together(id).catch(error => { if (signal.aborted) throw error; return alone(id) }), pageCopyOf, familyOf, ids.length)
 }
+
+/** The window's query. Megabytes for 2.000 variants: never kept for a reload (the window is gone then), and not compared field by field with the last read. */
+export const quickEditCardsQuery = (ids: string[], pageCopyOf: (id: string) => Product | undefined) => ({
+  queryKey: queryKeys.products('by-ids', ids), queryFn: ({ signal }: { signal: AbortSignal }) => readQuickEditCards(ids, signal, pageCopyOf),
+  enabled: ids.length > 0, staleTime: 0, gcTime: 0, structuralSharing: false, meta: { unsaved: true }
+})

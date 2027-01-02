@@ -43,7 +43,22 @@ function useOpened(anchor: RefObject<HTMLElement | null>) {
 }
 
 // The double tick of "Hepsini Okundu Yap".
-export const DoubleCheck = () => <svg className="ui-icon rv-double-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 12 5 5L18 6m-5 10 1 1L22 8" /></svg>
+const DoubleCheck = () => <svg className="ui-icon rv-double-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 12 5 5L18 6m-5 10 1 1L22 8" /></svg>
+
+// The head and the foot of a bell's window, the shop's and the Admin Paneli's alike.
+export function PanelHeading({ ref, unreadOnly, onUnreadOnly, noneUnread, onReadAll, noneRead, onClear }: {
+  ref?: RefObject<HTMLDivElement | null>; unreadOnly: boolean; onUnreadOnly: () => void; noneUnread: boolean; onReadAll: () => void; noneRead: boolean; onClear: () => void
+}) {
+  return <div ref={ref} className="rv-notification-history-heading">
+    <strong className="rv-notification-history-title">Bildirimler</strong>
+    <button type="button" role="switch" className="rv-notification-switch" aria-checked={unreadOnly} onClick={onUnreadOnly}><span>Yalnız Okunmamış</span><i aria-hidden="true" /></button>
+    <button type="button" className="rv-notification-mark-all" onClick={onReadAll} disabled={noneUnread} title="Hepsini Okundu Yap" aria-label="Hepsini Okundu Yap"><DoubleCheck /></button>
+    <button type="button" className="rv-notification-clear" title="Okunmuşları Temizle" aria-label="Okunmuşları Temizle" disabled={noneRead} onClick={onClear}><UiIcon name="trash" size={20} /></button>
+  </div>
+}
+export const CenterLink = ({ onOpen }: { onOpen: () => void }) => <div className="rv-notification-center-link">
+  <button type="button" className="rv-notification-go" onClick={onOpen}><span>Tüm Bildirimler (Son 7 Gün)</span><UiIcon name="arrowRight" size={14} /></button>
+</div>
 
 // The keyboard goes to Geri Al, whose press took the focused button away, and back to the list when the offer is over.
 export function UndoStrip({ text, onUndo, list }: { text: string; onUndo: () => void; list: RefObject<HTMLElement | null> }) {
@@ -136,17 +151,8 @@ export function NotificationPanel({ notifications, onNavigate }: PanelProps) {
 
   let budget = opened ? Infinity : notificationPanelFirstFrameCards
   return <div className="rv-notification-panel">
-    <div ref={headingRef} className="rv-notification-history-heading">
-      <strong className="rv-notification-history-title">Bildirimler</strong>
-      <button type="button" role="switch" className="rv-notification-switch" aria-checked={unreadOnly} onClick={() => show(tab, !unreadOnly)}><span>Yalnız Okunmamış</span><i aria-hidden="true" /></button>
-      <button type="button" className="rv-notification-mark-all" onClick={readAll} disabled={unread.length === 0} title="Hepsini Okundu Yap" aria-label="Hepsini Okundu Yap"><DoubleCheck /></button>
-      <button type="button"
-        className="rv-notification-clear"
-        title="Okunmuşları Temizle"
-        aria-label="Okunmuşları Temizle"
-        disabled={clearable.length === 0}
-        onClick={() => remove(idsOf(clearable), count => `${count} okunmuş bildirim kaldırıldı.`)}><UiIcon name="trash" size={20} /></button>
-    </div>
+    <PanelHeading ref={headingRef} unreadOnly={unreadOnly} onUnreadOnly={() => show(tab, !unreadOnly)} onReadAll={readAll} noneUnread={unread.length === 0}
+      noneRead={clearable.length === 0} onClear={() => remove(idsOf(clearable), count => `${count} okunmuş bildirim kaldırıldı.`)} />
     <div className="rv-notification-filters" role="tablist" aria-label="Bildirim türü" tabIndex={-1} onKeyDown={moveTab}>
       {tabs.map(({ value, label }) => {
         const count = inTab(value).filter(notification => !notification.read).length
@@ -174,7 +180,7 @@ export function NotificationPanel({ notifications, onNavigate }: PanelProps) {
         })}
     </div>
     {/* The notification center keeps every notification for a week, also the ones cleared here. */}
-    <div className="rv-notification-center-link"><button type="button" className="rv-notification-go" onClick={() => onNavigate(notificationCenterHref)}><span>Tüm Bildirimler (Son 7 Gün)</span><UiIcon name="arrowRight" size={14} /></button></div>
+    <CenterLink onOpen={() => onNavigate(notificationCenterHref)} />
     {undo.text && <UndoStrip text={undo.text} onUndo={undo.undo} list={listRef} />}
   </div>
 }
