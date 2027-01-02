@@ -87,34 +87,36 @@ export function variantColorKey(variant: Variant) {
   const color = preferredColorOption(variantOptionEntries(variant))
   return color?.value.trim().toLocaleLowerCase('tr-TR') || null
 }
+// One collator each, not one a comparison: a list of 2.000 variants compares its labels tens of thousands of times.
+const labelOrder = new Intl.Collator('tr-TR', { sensitivity: 'base', numeric: true })
 export function compareLabelsAlphabetically(left: string, right: string) {
-  return left.trim().localeCompare(right.trim(), 'tr-TR', { sensitivity: 'base', numeric: true })
+  return labelOrder.compare(left.trim(), right.trim())
 }
+type SortRank = ReturnType<typeof optionValueSortRank>
+const compareSortRanks = (left: SortRank, right: SortRank) => left.bucket - right.bucket
+  || left.primary - right.primary
+  || left.secondary - right.secondary
+  || labelOrder.compare(left.text, right.text)
 export function compareOptionValues(attributeName: string, left: string, right: string) {
-  const leftRank = optionValueSortRank(attributeName, left)
-  const rightRank = optionValueSortRank(attributeName, right)
-  return leftRank.bucket - rightRank.bucket
-    || leftRank.primary - rightRank.primary
-    || leftRank.secondary - rightRank.secondary
-    || leftRank.text.localeCompare(rightRank.text, 'tr-TR', { numeric: true, sensitivity: 'base' })
+  return compareSortRanks(optionValueSortRank(attributeName, left), optionValueSortRank(attributeName, right))
 }
-export function compareVariantOptionSignatures(left: string, right: string) {
-  const leftOptions = parseVariantOptionSignature(left)
-  const rightOptions = parseVariantOptionSignature(right)
-  const leftColor = leftOptions.find(option => isColorOptionName(option.name))?.value
-  const rightColor = rightOptions.find(option => isColorOptionName(option.name))?.value
-  const leftSize = leftOptions.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(normalizeVariantOptionName(option.name)))?.value
-  const rightSize = rightOptions.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(normalizeVariantOptionName(option.name)))?.value
-
-  if (leftColor && rightColor) {
-    const colorOrder = compareLabelsAlphabetically(leftColor, rightColor)
-    if (colorOrder) return colorOrder
-  }
-  if (leftSize && rightSize) {
-    const sizeOrder = compareOptionValues('Beden', leftSize, rightSize)
-    if (sizeOrder) return sizeOrder
-  }
-  return compareLabelsAlphabetically(left, right)
+// What a variant is sorted by: its colour, then its size, then its whole label. Read from the label once a variant, not at every comparison of the sort.
+function variantSortKey(label: string) {
+  const options = parseVariantOptionSignature(label)
+  const color = options.find(option => isColorOptionName(option.name))?.value
+  const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(normalizeVariantOptionName(option.name)))?.value
+  return { label, color, size: size ? optionValueSortRank('Beden', size) : undefined }
+}
+function compareVariantSortKeys(left: ReturnType<typeof variantSortKey>, right: ReturnType<typeof variantSortKey>) {
+  return (left.color && right.color ? compareLabelsAlphabetically(left.color, right.color) : 0)
+    || (left.size && right.size ? compareSortRanks(left.size, right.size) : 0)
+    || compareLabelsAlphabetically(left.label, right.label)
+}
+// Variants by colour, size and label, then by stock code.
+export function sortByVariant<T>(items: readonly T[], variantOf: (item: T) => { optionSignature?: string | null; sku: string }): T[] {
+  return items.map(item => { const { optionSignature, sku } = variantOf(item); return { item, sku, key: variantSortKey((optionSignature || sku).trim()) } })
+    .sort((left, right) => compareVariantSortKeys(left.key, right.key) || compareLabelsAlphabetically(left.sku, right.sku))
+    .map(entry => entry.item)
 }
 export type MarketplaceConnection = ApiAnswer<'getConnections'>['items'][number]
 export type AcceptedJob = Written<JobAccepted>
@@ -131,9 +133,15 @@ export function ImageLightboxModal({ image, onClose }: { image: LightboxImage; o
   return <RrImagePreview title={image.title} crumb={lightboxCodes(image) || undefined} sources={[image.url]} onClose={onClose} />
 }
 export type ParsedVariantOption = { name: string; value: string }
+// A catalogue has a handful of option names and asks about each of them for every variant: each is worked out once.
+const normalizedOptionNames = new Map<string, string>()
 export function normalizeVariantOptionName(name: string) {
+  const known = normalizedOptionNames.get(name)
+  if (known !== undefined) return known
   // "Size" upper-cased in Turkish is "SİZE": the dot goes, so an English name is known too.
-  return name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I')
+  const normalized = name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I')
+  normalizedOptionNames.set(name, normalized)
+  return normalized
 }
 export function isWebColorOptionName(name: string) {
   return ['WEBCOLOR', 'WEBCOLOUR', 'WEBRENK'].includes(normalizeVariantOptionName(name))

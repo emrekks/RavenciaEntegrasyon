@@ -20,11 +20,11 @@ export function wholeProducts({ items, siblings }: ApiAnswer<'postProductsViews'
 export type ProductReader = ((productId: string) => Promise<Product>) & { prefetch: (productIds: readonly string[]) => void; stop: () => void }
 
 /** One run's reads: each record once, whoever asks for it. */
-export function productViewsReader(): ProductReader {
+export function productViewsReader(size = productViewsBatchSize, atOnce = productViewsRequestsAtOnce): ProductReader {
   const batcher = recordBatcher(async (productIds, signal) => {
     const products = wholeProducts(await hubApi<ApiAnswer<'postProductsViews'>>('/products/views', { method: 'POST', read: true, signal, body: JSON.stringify({ productIds }) }))
     return productId => products.get(productId) ?? null
-  }, productViewsBatchSize, productViewsRequestsAtOnce)
+  }, size, atOnce)
   const known = new Map<string, Promise<Product>>()
   const read = (productId: string) => {
     const reading = known.get(productId) ?? batcher.ask(productId).then(product => { if (!product) throw new Error('Ürün bulunamadı.'); return product })

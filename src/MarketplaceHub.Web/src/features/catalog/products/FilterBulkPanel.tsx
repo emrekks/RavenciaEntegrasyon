@@ -11,7 +11,7 @@ import { bulkStatusPlan } from '../bulk-status-run'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { Product } from '../shared'
 import { bulkMenu, type BulkAction } from './bulk-actions'
-import { bulkSelectionContext, type BulkTarget, type FilterBulkOptions } from './bulk-selection'
+import { bulkSelectionContext, bulkUpdateMenu, type BulkTarget, type FilterBulkOptions } from './bulk-selection'
 import { FilterBulkFilters } from './FilterBulkFilters'
 import { groupByFamily } from './product-family-key'
 import { MegaPanel, PhoneSheet, focusFirstBulkItem, megaFootText } from './ProductSelectionBar'
@@ -95,7 +95,7 @@ export function FilterBulkPanel({ id, active, filterKey, phone, wrap, trigger, o
   const note = !active ? 'Önce Filtre Seçin' : !fresh ? 'Filtredeki ürünler okunuyor' : !fresh.value ? 'Filtredeki ürünler okunamadı'
     : !current.target.ids.length ? 'Filtrede ürün yok' : undefined
   const context = bulkSelectionContext({ scope: 'filter', ids: current.target.ids, cardCount: current.target.cardCount, elevatedDenied, deleteDenied: true,
-    records: current.target.records, connections, activate: current.activate, archive: current.archive }, open(current.target))
+    records: current.target.records, updateMenu: bulkUpdateMenu(current.target.records, connections), activate: current.activate, archive: current.archive }, open(current.target))
   const sections = bulkMenu()
   const scope = note ?? megaFootText(context, sections.reduce((sum, entry) => sum + entry.actions.length, 0))
   if (phone) return createPortal(<PhoneSheet context={context} sections={sections} trigger={trigger} close={onClose} head={<FilterBulkFilters filters={filters} note={scope} />} />, document.body)

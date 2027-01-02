@@ -7,12 +7,13 @@
 // marketplace (POST /products/stock-resend, sendWindowRequest: a second press with the same choices answers with the same
 // jobs, a press after a refusal is a new request); the window then follows the jobs and says per marketplace what was
 // applied, refused or is still unknown.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { useGrowingRows } from '../../../shared/growing-rows'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
@@ -90,7 +91,9 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const current = eligible.find(connection => connection.connectionId === tab) ?? eligible.find(connection => !excluded.has(connection.connectionId)) ?? eligible[0]
   const pairs = current ? connectionPairs(current) : { stock: true, price: false }
   const both = pairs.stock && pairs.price
-  const rows = current ? stockResendRows(current, { changesOnly, zeroOnly: zeroOnly && pairs.stock }) : []
+  const zeroStockOnly = zeroOnly && pairs.stock
+  // Sorted once a choice, not at every tick: 33 models are 2.000 rows a marketplace.
+  const rows = useMemo(() => current ? stockResendRows(current, { changesOnly, zeroOnly: zeroStockOnly }) : [], [current, changesOnly, zeroStockOnly])
   const settled = followed?.every(item => item.result?.settled) ?? false
   // The cards a PTT AVM product carries beyond the selection need the tick only while that marketplace is chosen.
   const needsConfirmation = chosen.some(connection => (connection.rideAlong?.length ?? 0) > 0) && !rideAlongConfirmed
@@ -103,7 +106,8 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const changes = understood ? sendChangeParts(stockChangeSummary(chosen), prices) : []
   const withStock = mode === 'price' && data ? priceWithStockText(chosen) : ''
   const columns = phone ? 2 : both ? 6 : 4
-  const basis = readingBasis(rows, pairs)
+  const basis = useMemo(() => readingBasis(rows, { stock: pairs.stock, price: pairs.price }), [rows, pairs.stock, pairs.price])
+  const table = useGrowingRows(rows, columns)
 
   async function send() {
     if (!data || sending || needsConfirmation || !chosen.length || !understood || !sendLock.take()) return
@@ -271,11 +275,11 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
         </div>
         <div className="srs-tblwrap"><table className={both && !phone ? 'srs-tbl srs-two' : 'srs-tbl'}>
           <thead>{head}</thead>
-          <tbody>{rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{emptyText}</td></tr> : rows.map(row => <tr key={row.variantId} className={rowClass(row)}>
+          <tbody>{rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{emptyText}</td></tr> : table.shown.map(row => <tr key={row.variantId} className={rowClass(row)}>
             <td className="srs-sku"><b className="rr-num">{row.sku}</b>{row.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</td>
             {!phone && valueCells(row)}
             {stateCell(row)}
-          </tr>)}</tbody>
+          </tr>)}{table.pending}</tbody>
         </table></div>
         {changes.length > 0 && <div className="srs-prices" role="note" aria-label="Değişiklik Özeti">
           <ul>{changes.map(part => <li key={part}>{part}</li>)}</ul>

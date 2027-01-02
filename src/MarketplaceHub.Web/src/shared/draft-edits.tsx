@@ -16,22 +16,29 @@ export type DraftEdits<V> = {
   revert: (key: string) => void
   revertAll: () => void
   remove: (keys: Iterable<string>) => void
+  // Everything the work sets and removes, as one change: a value applied to 2.000 rows copies the drafts once, not 2.000 times.
+  together: (work: () => void) => void
 }
 
 export function useDraftEdits<V>(equal: (left: V, right: V) => boolean = (left, right) => left === right): DraftEdits<V> {
   const [entries, setEntries] = useState<ReadonlyMap<string, DraftEntry<V>>>(() => new Map())
-  const set = useCallback((key: string, value: V, original: V) => {
-    setEntries(current => {
-      const next = new Map(current)
-      if (equal(value, original)) next.delete(key); else next.set(key, { value, original: current.get(key)?.original ?? original })
-      return next
-    })
-  }, [equal])
-  const remove = useCallback((keys: Iterable<string>) => setEntries(current => { const next = new Map(current); for (const key of keys) next.delete(key); return next }), [])
+  type Step = (next: Map<string, DraftEntry<V>>) => void
+  const gathered = useRef<Step[] | null>(null)
+  const change = useCallback((steps: readonly Step[]) => {
+    if (gathered.current) gathered.current.push(...steps)
+    else setEntries(current => { const next = new Map(current); for (const step of steps) step(next); return next })
+  }, [])
+  const set = useCallback((key: string, value: V, original: V) => change([next => { if (equal(value, original)) next.delete(key); else next.set(key, { value, original: next.get(key)?.original ?? original }) }]), [change, equal])
+  const remove = useCallback((keys: Iterable<string>) => { const gone = [...keys]; change([next => { for (const key of gone) next.delete(key) }]) }, [change])
+  const together = useCallback((work: () => void) => {
+    if (gathered.current) { work(); return }
+    const steps: Step[] = gathered.current = []
+    try { work() } finally { gathered.current = null; change(steps) }
+  }, [change])
   const revert = useCallback((key: string) => remove([key]), [remove])
   const revertAll = useCallback(() => setEntries(new Map()), [])
   const get = useCallback((key: string) => entries.get(key), [entries])
-  return useMemo(() => ({ entries, count: entries.size, get, set, revert, revertAll, remove }), [entries, get, set, revert, revertAll, remove])
+  return useMemo(() => ({ entries, count: entries.size, get, set, revert, revertAll, remove, together }), [entries, get, set, revert, revertAll, remove, together])
 }
 
 // The browser's own "leave the page?" question while a draft exists (a closed tab, a reload, a link out of the app).

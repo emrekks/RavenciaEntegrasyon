@@ -35,10 +35,10 @@ function cardFromFamilyRead<P extends FamilyRead>(read: P, id: string): P | null
 // The same products with one read a model: GET /products/{id} answers every colour card of the model with its variants, so a
 // model of 17 colours is one read, not 17 answers holding the same rows. `familyOf` only picks which card is read first; what a
 // read covers is decided by its own answer, and a card it does not cover (or whose model could not be read) is read by its own id.
-export async function loadQuickEditProducts<P extends FamilyRead>(ids: readonly string[], read: (id: string) => Promise<P>, fallback: (id: string) => P | undefined, familyOf: (id: string) => string): Promise<P[]> {
+export async function loadQuickEditProducts<P extends FamilyRead>(ids: readonly string[], read: (id: string) => Promise<P>, fallback: (id: string) => P | undefined, familyOf: (id: string) => string, concurrency = 6): Promise<P[]> {
   const firstOf = new Map<string, string>()
   for (const id of ids) if (!firstOf.has(familyOf(id))) firstOf.set(familyOf(id), id)
-  const known = new Map((await loadProductsByIds([...firstOf.values()], read, fallback)).map(product => [product.id, product]))
+  const known = new Map((await loadProductsByIds([...firstOf.values()], read, fallback, concurrency)).map(product => [product.id, product]))
   const rest: string[] = []
   for (const id of ids) {
     const first = firstOf.get(familyOf(id))!
@@ -48,7 +48,7 @@ export async function loadQuickEditProducts<P extends FamilyRead>(ids: readonly 
     if (card) known.set(id, card)
     else rest.push(id)
   }
-  for (const product of await loadProductsByIds(rest, read, fallback)) known.set(product.id, product)
+  for (const product of await loadProductsByIds(rest, read, fallback, concurrency)) known.set(product.id, product)
   return ids.flatMap(id => known.get(id) ?? [])
 }
 

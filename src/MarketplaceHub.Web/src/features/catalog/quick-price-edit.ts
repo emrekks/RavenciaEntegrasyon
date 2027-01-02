@@ -310,12 +310,13 @@ export function rebasedPriceDraft(draft: PriceDraftTexts, loaded: PriceDraftText
   return { value: { list: draft.list === loaded.list ? fresh.list : draft.list, sale: draft.sale === loaded.sale ? fresh.sale : draft.sale }, loaded: fresh }
 }
 
+const priceFieldNumber = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // A price as the table shows it outside editing: Turkish digits, two decimals ("1.249,90"); empty for none. A number
 // is shown as it is; a field's text is read as Turkish ("1.250" is 1250), and text that is not a price is shown as typed.
 export function formatPriceField(value: string | number): string {
   if (typeof value === 'string' && value.trim() === '') return ''
   const number = typeof value === 'number' ? value : parseTrEntry(value)
-  return number !== null && Number.isFinite(number) ? number.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(value)
+  return number !== null && Number.isFinite(number) ? priceFieldNumber.format(number) : String(value)
 }
 
 // A stored price as a field starts it: a decimal comma, no thousands points ("1249,9"), so it reads back unchanged.

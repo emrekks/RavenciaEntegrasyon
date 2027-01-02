@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { onPhoneScreen } from '../../../shared/focus'
 import type { Axis, HeadState, MatrixSelectionControl } from './quick-edit-selection'
+import { useNearBlocks } from './use-near-blocks'
 
 // The variants of a product for every quick edit value (Stok, Maliyet, Fiyat; the list, the stock window, the bulk bar and the product
 // editor's window): the value picker, one line of pills (Tümü and the sizes), then one card a colour. A card's head ticks the whole colour
@@ -26,6 +27,20 @@ export function buildMatrix<T>(items: readonly T[], colorKeyOf: (item: T) => str
     cells.set(key, [...(cells.get(key) ?? []), item])
   }
   return { rows: colors.filter(color => present.has(color.key)), sizes: [...sizes].sort(compareSizes), cells }
+}
+
+// A list of more rows than this draws only the blocks near the screen (use-near-blocks.ts); a single model (the largest has 104) is drawn whole.
+export const drawnWholeUpTo = 120
+export const blockRows = 12
+type CardRow<T> = { item: T; size: string; row: number }
+// The cards with their rows in order, each numbered over all cards (data-mr), cut into blocks of blockRows; blocks are numbered over all cards too.
+export function cardsOf<T>(rows: readonly MatrixLine[], sizes: readonly string[], cells: ReadonlyMap<string, T[]>) {
+  let count = 0; let blocks = 0
+  const cards = rows.map(line => {
+    const own: Array<CardRow<T>> = sizes.flatMap(size => (cells.get(matrixCellKey(line.key, size)) ?? []).map(item => ({ item, size, row: count++ })))
+    return { line, blocks: Array.from({ length: Math.ceil(own.length / blockRows) }, (_, index) => ({ at: blocks++, rows: own.slice(index * blockRows, (index + 1) * blockRows) })) }
+  })
+  return { cards, count }
 }
 
 // What a phone measured on screen (px): the widest text of each value column in its own font (as shown or as typed), the widest colour name and
@@ -67,12 +82,14 @@ function textWidth(host: HTMLElement, probe: HTMLElement, element: HTMLElement, 
   return host.getBoundingClientRect().width
 }
 
-export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, selection, renderCell, caption, head, heads, boxPx }: {
+export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, barcodeChars = 0, selection, renderCell, caption, head, heads, boxPx, texts }: {
   rows: readonly MatrixLine[]
   sizes: readonly string[]
   cells: ReadonlyMap<string, T[]>
   idOf: (item: T) => string
   labelOf: (item: T) => string
+  // The longest barcode's length over every row; a list without barcodes leaves it out with barcodeOf.
+  barcodeChars?: number
   barcodeOf?: (item: T) => string | null | undefined
   selection: MatrixSelectionControl
   // The box or boxes of one row; each carries data-mr (the row's number over all cards) and, with two, data-ms (0 sale, 1 list).
@@ -83,19 +100,29 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   // The value's column titles over the boxes: ["Stok"], ["Satış", "Liste"].
   heads: readonly string[]
   boxPx: number
+  // The values a column can show, for the rows a long list has not drawn: a phone's boxes are as wide from the start as they will have to be.
+  texts?: ReadonlyArray<readonly string[]>
 }) {
   const list = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<Measured>({ values: [], name: 0, title: 0 })
+  const plan = useMemo(() => cardsOf(rows, sizes, cells), [rows, sizes, cells])
+  const near = useNearBlocks(list, plan.count > drawnWholeUpTo, plan, renderCell)
   useLayoutEffect(() => {
     if (!root.current) return
     const phone = onPhoneScreen()
     const host = document.createElement('span'); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden'
     const probe = document.createElement('span'); host.attachShadow({ mode: 'open' }).appendChild(probe); document.body.appendChild(host)
     const values: number[] = []
+    // Each text is measured once a column and box kind, its digits as zeros (the boxes' digits all have one width): a measure lays the page out,
+    // and one for each of 3.960 boxes at every render was most of a phone's freeze.
+    const seen = new Set<string>()
     for (const element of phone ? root.current.querySelectorAll<HTMLElement>('.rr-mx-in, .rr-mx-follow') : []) {
-      const column = element instanceof HTMLInputElement ? Number(element.dataset.ms ?? 0) : Math.max(0, [...(element.parentElement?.classList.contains('rr-mx-pair') ? element.parentElement.children : [element])].indexOf(element))
-      values[column] = Math.max(values[column] ?? 0, textWidth(host, probe, element, element instanceof HTMLInputElement ? element.value : element.textContent ?? ''))
+      const typed = element instanceof HTMLInputElement
+      const column = typed ? Number(element.dataset.ms ?? 0) : Math.max(0, [...(element.parentElement?.classList.contains('rr-mx-pair') ? element.parentElement.children : [element])].indexOf(element))
+      const fresh = (text: string) => { const shape = text.replace(/\d/g, '0'); const key = `${column}|${typed}|${shape}`; if (seen.has(key)) return ''; seen.add(key); return shape }
+      for (const text of [typed ? element.value : element.textContent ?? '', ...(seen.has(`${column}|${typed}`) ? [] : texts?.[column] ?? [])].map(fresh)) if (text) values[column] = Math.max(values[column] ?? 0, textWidth(host, probe, element, text))
+      seen.add(`${column}|${typed}`)
     }
     host.remove()
     const name = !phone ? 0 : Math.max(0, ...[...root.current.querySelectorAll<HTMLElement>('.rr-pc-color > b')].map(element => element.scrollWidth))
@@ -103,7 +130,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
     const next = { values: values.map(value => Math.ceil(value)), name, title }
     if (JSON.stringify(next) !== JSON.stringify(measured)) setMeasured(next)
     // renderCell is new at every render of the window, so a value typed (or a page of values read) is measured again.
-  }, [measured, renderCell])
+  }, [measured, renderCell, texts])
   useEffect(() => {
     const element = list.current
     if (!element) return
@@ -131,9 +158,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
     element.addEventListener('focusin', reveal)
     return () => { element.removeEventListener('keydown', move); element.removeEventListener('focusin', reveal) }
   }, [])
-  const barcodeChars = barcodeOf ? Math.max(0, ...[...cells.values()].flat().map(item => (barcodeOf(item) ?? '').length)) : 0
   const layout = cardLayout(rows, sizes, barcodeChars, heads.length, boxPx, measured)
-  let sequence = 0
   const all = (axis: Axis, keys: readonly string[]) => <Pill state={selection.axis(axis, keys.length)}
     label={`Tüm ${axis === 'color' ? 'renkleri' : 'bedenleri'} seç`} onChange={checked => selection.tickAxis(axis, checked ? keys : [])} command>Tümü</Pill>
   return <div className="rr-pc" ref={root} style={{
@@ -151,7 +176,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
       </div>
     </div>
     <div className="rr-pc-grid" ref={list} role="region" aria-label={caption}>
-      {rows.map(row => <div className="rr-pc-card" key={row.key} role="group" aria-label={row.label}>
+      {plan.cards.map(({ line: row, blocks }) => <div className="rr-pc-card" key={row.key} role="group" aria-label={row.label}>
         <div className="rr-pc-head">
           <label className="rr-pc-color">
             <Tick state={selection.head('color', row.key, true)} label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => selection.tickHead('color', row.key, checked)} />
@@ -159,17 +184,19 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
           </label>
           {heads.map((title, index) => <span key={title} className="rr-pc-col" style={{ gridColumn: index + 2 }}>{title}</span>)}
         </div>
-        {sizes.flatMap(size => (cells.get(matrixCellKey(row.key, size)) ?? []).map(item => {
-          const on = selection.selected.has(idOf(item)); const position = { row: sequence, col: 0 }; sequence += 1
-          return <label className={`rr-pc-row${on ? ' rr-on' : ''}`} key={idOf(item)}>
-            <span className="rr-pc-size">
-              <input type="checkbox" className="rr-cb rr-pc-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => selection.pick(idOf(item), event.currentTarget.checked)} />
-              <b>{size}</b>
-              {barcodeOf && <BarcodeLine value={barcodeOf(item)} />}
-            </span>
-            {renderCell(item, position)}
-          </label>
-        }))}
+        {blocks.map(block => <div key={block.at} data-block={block.at} style={near.drawn(block.at) ? undefined : { height: near.heightOf(block.rows.length) }}>
+          {near.drawn(block.at) && block.rows.map(({ item, size, row: number }) => {
+            const on = selection.selected.has(idOf(item))
+            return <label className={`rr-pc-row${on ? ' rr-on' : ''}`} key={idOf(item)}>
+              <span className="rr-pc-size">
+                <input type="checkbox" className="rr-cb rr-pc-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => selection.pick(idOf(item), event.currentTarget.checked)} />
+                <b>{size}</b>
+                {barcodeOf && <BarcodeLine value={barcodeOf(item)} />}
+              </span>
+              {renderCell(item, { row: number, col: 0 })}
+            </label>
+          })}
+        </div>)}
       </div>)}
     </div>
   </div>
