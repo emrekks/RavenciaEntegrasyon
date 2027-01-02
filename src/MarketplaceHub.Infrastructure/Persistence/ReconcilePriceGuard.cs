@@ -12,6 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // one above 30 % held every price of the run. PTT AVM takes no stock without its price: there the whole product stays out.
 internal static class ReconcilePriceGuard
 {
+    private const string NoticeKind = "price-guard";
     private const int NamedItems = 5;
     private const int NameLength = 80;
 
@@ -22,7 +23,13 @@ internal static class ReconcilePriceGuard
     internal readonly record struct Priced(Guid VariantId, decimal Sale, decimal? List, decimal? ConfirmedSale, decimal? ConfirmedList);
 
     // A price far off: what the marketplace has (null: a price that is none, with nothing known there) and what the panel would send.
-    internal readonly record struct Far(Guid VariantId, decimal? Before, decimal Price, bool List);
+    internal readonly record struct Far(Priced Of, decimal? Before, bool List)
+    {
+        internal Guid VariantId => Of.VariantId;
+        internal decimal Price => List ? Of.List!.Value : Of.Sale;
+        // What its notice keeps of it, so that it is told once: a price held for another reason was never told.
+        internal string Mark => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{VariantId:N}:{(List ? "list" : "sale")}:{Price:0.####}");
+    }
 
     // The list price goes by the same rule where the marketplace takes one (Trendyol, n11, Pazarama, Shopify; Hepsiburada takes none
     // and PTT AVM writes its one price as both).
@@ -38,10 +45,10 @@ internal static class ReconcilePriceGuard
         {
             var read = seen?.GetValueOrDefault(price.VariantId) ?? default;
             var sale = FullStockReconcilePolicy.PriceBefore(read.Sale, price.ConfirmedSale);
-            if (FullStockReconcilePolicy.AbsurdPrice(sale, price.Sale)) { far.Add(new(price.VariantId, sale, price.Sale, false)); continue; }
+            if (FullStockReconcilePolicy.AbsurdPrice(sale, price.Sale)) { far.Add(new(price, sale, false)); continue; }
             if (!takesList || price.List is not { } list) continue;
             var before = FullStockReconcilePolicy.PriceBefore(read.List, price.ConfirmedList);
-            if (FullStockReconcilePolicy.AbsurdPrice(before, list)) far.Add(new(price.VariantId, before, list, true));
+            if (FullStockReconcilePolicy.AbsurdPrice(before, list)) far.Add(new(price, before, true));
         }
         return far;
     }
@@ -52,11 +59,15 @@ internal static class ReconcilePriceGuard
             .Select(line => new Priced(line.VariantId, line.SalePrice!.Value, line.ListPrice, line.PreviousSalePrice, line.PreviousListPrice)), platformCode, seen);
 
     // A far price the normal send already has on its way (the owner's own change, still queued) is not the check's to hold or to warn
-    // of (owner, 2 Jan 2027); no price at all is held whoever queued it.
+    // of (owner, 2 Jan 2027); no price at all is held whoever queued it. An edit's dispatch sends the offer's price as it is then; a send
+    // carries its own, so an older one still open says nothing of a price typed after it.
     private static async Task<IReadOnlyList<Far>> NotQueuedAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<Far> far, CancellationToken cancellationToken, Guid? sending = null)
     {
-        var queued = await QueuedPrices.AmongAsync(db, connection.TenantId, connection.Id, [.. far.Select(x => x.VariantId)], cancellationToken, sending);
-        return queued.Count == 0 ? far : [.. far.Where(x => x.Price <= 0 || !queued.Contains(x.VariantId))];
+        if (far.Count == 0) return far;
+        var takesList = TakesListPrice(connection.PlatformCode);
+        var (edits, sends) = await QueuedPrices.ReadAsync(db, connection.TenantId, connection.Id, [.. far.Select(x => x.VariantId)], cancellationToken, sending);
+        return [.. far.Where(x => x.Of.Sale <= 0 || (takesList && x.Of.List <= 0) || !(edits.Contains(x.VariantId)
+            || sends.Any(line => line.VariantId == x.VariantId && line.SalePrice == x.Of.Sale && (!takesList || x.Of.List is null || line.ListPrice == x.Of.List))))];
     }
 
     // The holds of a plan, with their reason and the owner's notice.
@@ -120,26 +131,23 @@ internal static class ReconcilePriceGuard
 
     private static decimal? Cell(NightlyReadRow row, string field) => row.Cells.FirstOrDefault(cell => cell.Field == field && cell.Outcome != MarketplaceComparisonOutcomes.Unreadable)?.Marketplace;
 
-    // How far back an announced price is looked for: a price that waits longer is told again.
-    private static readonly TimeSpan AnnouncedFor = TimeSpan.FromDays(7);
-
-    // The far prices no earlier run of the connection held at the same panel price: what waits hour after hour rings once, and a new one
-    // beside it is told alone.
+    // The far prices no notice of the connection named yet, by the marks those notices keep: what waits hour after hour rings once, and
+    // a new one beside it is told alone. A notice lives seven days (PanelNotificationPolicy.Retention); a price that waits longer is told again.
     private static async Task<IReadOnlyList<Far>> NewAsync(AppDbContext db, PlatformConnection connection, IReadOnlyList<Far> far, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var ids = far.Select(x => x.VariantId).ToArray();
-        var since = (now - AnnouncedFor).ToUniversalTime();
-        var runs = await db.FullStockReconcileRuns.AsNoTracking()
-            .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.CreatedAt >= since && x.PriceHeldReason == FullStockReconcilePolicy.GuardHeld && x.PriceHeldJson != null)
-            .Select(x => new { x.Id, x.PriceHeldJson }).ToListAsync(cancellationToken);
-        if (runs.Count == 0) return far;
-        var runIds = runs.Select(x => x.Id).ToArray();
-        var heldBy = runs.ToDictionary(x => x.Id, x => JsonSerializer.Deserialize<HashSet<Guid>>(x.PriceHeldJson!) ?? []);
-        var told = (await db.FullStockReconcileLines.AsNoTracking()
-                .Where(x => x.TenantId == connection.TenantId && runIds.Contains(x.RunId) && ids.Contains(x.VariantId))
-                .Select(x => new { x.RunId, x.VariantId, x.PanelSaleAtRead, x.PanelListAtRead }).ToListAsync(cancellationToken))
-            .Where(x => heldBy[x.RunId].Contains(x.VariantId)).SelectMany(x => new[] { (x.VariantId, x.PanelSaleAtRead, false), (x.VariantId, x.PanelListAtRead, true) }).ToHashSet();
-        return [.. far.Where(x => !told.Contains((x.VariantId, x.Price, x.List)))];
+        var since = (now - PanelNotificationPolicy.Retention).ToUniversalTime();
+        var prefix = FullStockReconcilePolicy.HeldSetKeyPrefix(connection.Id, NoticeKind);
+        var payloads = await db.PanelNotifications.AsNoTracking()
+            .Where(x => x.TenantId == connection.TenantId && x.UserId == null && x.ClientKey.StartsWith(prefix) && x.CreatedAt >= since && x.Payload != null)
+            .Select(x => x.Payload!).ToListAsync(cancellationToken);
+        var told = payloads.SelectMany(MarksOf).ToHashSet(StringComparer.Ordinal);
+        return told.Count == 0 ? far : [.. far.Where(x => !told.Contains(x.Mark))];
+    }
+
+    private static IEnumerable<string> MarksOf(string payload)
+    {
+        using var document = JsonDocument.Parse(payload);
+        return document.RootElement.TryGetProperty(FullStockReconcileRuns.NoticeMarks, out var marks) ? [.. marks.EnumerateArray().Select(mark => mark.GetString()!)] : [];
     }
 
     // One notice per set of new variants and prices.
@@ -159,9 +167,9 @@ internal static class ReconcilePriceGuard
             var title = name?.Title ?? "";
             return new FarPriceItem(title.Length > NameLength ? title[..NameLength].TrimEnd() + "…" : title, name?.Sku ?? "", x.Before, x.Price, x.List);
         }).ToList();
-        var key = FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", ordered.Select(x => $"{x.VariantId:N}:{TurkishNumber.Amount(x.Before)}:{TurkishNumber.Amount(x.Price)}"));
+        var key = FullStockReconcilePolicy.HeldSetKey(connection.Id, NoticeKind, ordered.Select(x => $"{x.Mark}:{TurkishNumber.Amount(x.Before)}"));
         await FullStockReconcileRuns.NotifyAsync(db, connection.TenantId, connection.Id, connection, key, PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-            FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, ordered.Count, items, FullStockReconcileRuns.IsPttAvm(connection.PlatformCode)), now, cancellationToken);
+            FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, ordered.Count, items, FullStockReconcileRuns.IsPttAvm(connection.PlatformCode)), now, cancellationToken, marks: [.. ordered.Select(x => x.Mark)]);
     }
 }
 
@@ -170,24 +178,31 @@ internal static class ReconcilePriceGuard
 // left out: they are what the guard judges.
 internal static class QueuedPrices
 {
-    internal static async Task<HashSet<Guid>> AmongAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken, Guid? sending = null)
+    internal static async Task<HashSet<Guid>> AmongAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
-        if (variantIds.Count == 0) return [];
+        var (edits, sends) = await ReadAsync(db, tenantId, connectionId, variantIds, cancellationToken);
+        edits.UnionWith(sends.Select(line => line.VariantId));
+        return edits;
+    }
+
+    // Edits: the variants whose edit still waits for its send. Sends: the lines that carry a price of their own.
+    internal static async Task<(HashSet<Guid> Edits, IReadOnlyList<PriceInventoryPushLine> Sends)> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds,
+        CancellationToken cancellationToken, Guid? sending = null)
+    {
+        if (variantIds.Count == 0) return ([], []);
         var open = db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && !x.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix)
                 && (sending == null || x.Id != sending) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled));
         // A dispatch and the send it makes carry their variant in the correlation id; a price edit's dispatch names it as its source event.
-        var correlations = variantIds.ToDictionary(StockProjectionOutbox.CorrelationId, id => id, StringComparer.Ordinal);
+        var correlations = variantIds.Distinct().ToDictionary(StockProjectionOutbox.CorrelationId, id => id, StringComparer.Ordinal);
         var own = correlations.Keys.ToArray();
-        var queued = (await open.Where(x => x.JobType == MarketplaceJobTypes.StockProjectionDispatch && own.Contains(x.CorrelationId) && x.PayloadJson.Contains(StockProjectionOutbox.PriceEventMark))
+        var edits = (await open.Where(x => x.JobType == MarketplaceJobTypes.StockProjectionDispatch && own.Contains(x.CorrelationId) && x.PayloadJson.Contains(StockProjectionOutbox.PriceEventMark))
             .Select(x => x.CorrelationId).Distinct().ToListAsync(cancellationToken)).Select(x => correlations[x]).ToHashSet();
         // A send names its lines: one of a variant asked for, or one of several variants (sent from the panel, gathered).
         var payloads = await open.Where(x => x.JobType == MarketplaceJobTypes.PriceInventorySync && (own.Contains(x.CorrelationId)
                 || !x.CorrelationId.StartsWith(StockProjectionOutbox.CorrelationPrefix) || x.PayloadJson.Contains(nameof(PriceInventoryJobPayload.GatheredVariantIds))))
             .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
-        foreach (var payload in payloads)
-            queued.UnionWith(PriceInventoryJobSupersession.LinesOf(payload).Where(line => !line.PriceOmitted).Select(line => line.VariantId));
-        queued.IntersectWith(variantIds);
-        return queued;
+        var asked = variantIds.ToHashSet();
+        return (edits, [.. payloads.SelectMany(PriceInventoryJobSupersession.LinesOf).Where(line => !line.PriceOmitted && asked.Contains(line.VariantId))]);
     }
 }

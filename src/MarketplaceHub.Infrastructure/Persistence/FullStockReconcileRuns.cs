@@ -905,7 +905,7 @@ internal static class FullStockReconcileRuns
         NotifyAsync(db, run.TenantId, run.ConnectionId, connection, key, severity, title, message, now, cancellationToken, repeat);
 
     internal static Task NotifyAsync(AppDbContext db, Guid tenantId, Guid connectionId, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now,
-        CancellationToken cancellationToken, ServerNotices.Repeat repeat = ServerNotices.Repeat.Keep)
+        CancellationToken cancellationToken, ServerNotices.Repeat repeat = ServerNotices.Repeat.Keep, IReadOnlyList<string>? marks = null)
     {
         var platformCode = connection?.PlatformCode.ToUpperInvariant();
         var store = connection?.DisplayName;
@@ -926,9 +926,13 @@ internal static class FullStockReconcileRuns
             storeName = store,
             groupKey = key,
             recorded = true,
-            source = "Otomatik"
+            source = "Otomatik",
+            marks
         }, NoticeJson);
         return ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
-            href, "Bağlantıya Git", platformCode, store, Payload: payload, At: now), repeat, cancellationToken);
+            href, "Bağlantıya Git", platformCode, store, Payload: payload, At: now, WholePayload: marks is not null), repeat, cancellationToken);
     }
+
+    // The producer's own memory in a notice's payload: what the notice named (ReconcilePriceGuard).
+    internal const string NoticeMarks = "marks";
 }

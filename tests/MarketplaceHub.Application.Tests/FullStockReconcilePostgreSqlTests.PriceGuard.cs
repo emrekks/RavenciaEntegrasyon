@@ -134,6 +134,45 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Contains(await GuardNoticesAsync(seed), notice => notice.Message.Contains("1 seçeneğin", StringComparison.Ordinal) && notice.Message.Contains($"({Model}-BS)", StringComparison.Ordinal));
     }
 
+    // Held is not told: a run from before this rule held every price of its plan without naming one, and where both prices of a variant are
+    // far only the sale price is named, so the list price is told once it is what is left.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_TellsWhatNoNoticeNamedYet()
+    {
+        var seed = await CapOfOneAsync();
+        ReadLine[] read = [new("A-S", 0, 0), new("A-M", 5, 5, MarketSale: 1500m, MarketList: 1700m), new("B-S", 3, 3)];
+        async Task SettleAsync(AppDbContext db)
+        {
+            await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed));
+            await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
+        }
+        Assert.Equal(1, (await HourAsync(seed, read)).PriceHeldCount);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.PanelNotifications.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteDeleteAsync();
+            await SettleAsync(db);
+        }
+        await HourAsync(seed, read);
+        Assert.Contains("pazaryerinde 1500,00 TL", Assert.Single(await GuardNoticesAsync(seed)).Message, StringComparison.Ordinal);
+        await using (var db = fixture.CreateContext()) await SettleAsync(db);
+        Assert.Equal(1, (await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 5, MarketList: 1700m), new("B-S", 3, 3)])).PriceHeldCount);
+        Assert.Equal(2, (await GuardNoticesAsync(seed)).Count);
+    }
+
+    // An older send still open carries 500; the price judged is the 90 typed after it, so that send excuses nothing.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_AnOlderQueuedPrice_ExcusesNoOtherPrice()
+    {
+        var seed = await CapOfOneAsync();
+        await QueuePricesAsync(seed, JobStatus.Pending);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.SalePrice, 90m).SetProperty(x => x.PriceVersion, 2L));
+        var run = await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 7, MarketSale: 500m), new("B-S", 3, 3)]);
+        Assert.Equal(1, run.PriceHeldCount);
+        Assert.True(Assert.Single(await CheckBatchAsync(seed)).Value.PriceOmitted);
+        Assert.Contains("panelde 90,00 TL", Assert.Single(await GuardNoticesAsync(seed)).Message, StringComparison.Ordinal);
+    }
+
     // n11 showing its own campaign price is no price to compare with: a stock difference goes with its price, unheld.
     [PostgreSqlFact]
     public async Task HourlyDiff_ACampaignPriceTheReadCannotVouchFor_HoldsNothing()

@@ -267,8 +267,9 @@ public static class FullStockReconcilePolicy
     public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<string> ordered)
     {
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join(",", ordered))))[..16];
-        return $"{NoticeKeyPrefix}{connectionId:N}:{kind}:{hash}";
+        return $"{HeldSetKeyPrefix(connectionId, kind)}{hash}";
     }
+    public static string HeldSetKeyPrefix(Guid connectionId, string kind) => $"{NoticeKeyPrefix}{connectionId:N}:{kind}:";
     // Variants two trusted nights in a row did not list (owner, 25 Dec 2026): one notice per set (HeldSetKey with this kind).
     public const string NotListedKeyKind = "not-listed";
     public const string NotListedTitle = "Pazaryerinde Bulunamayan Seçenekler";
