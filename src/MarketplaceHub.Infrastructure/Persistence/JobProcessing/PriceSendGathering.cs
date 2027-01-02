@@ -297,7 +297,8 @@ internal sealed class PriceSendGathering(
     private static (string Json, string Hash) WithSend(string payloadJson, Guid sendId)
     {
         var payload = System.Text.Json.Nodes.JsonNode.Parse(payloadJson)!.AsObject();
-        payload[SendIdProperty] = sendId;
+        // Without dashes: the job search finds a job by its dashed id in any payload, and a link to the send must not list its dispatches.
+        payload[SendIdProperty] = sendId.ToString("N");
         var json = payload.ToJsonString();
         return (json, TextValues.Sha256Hex(json));
     }

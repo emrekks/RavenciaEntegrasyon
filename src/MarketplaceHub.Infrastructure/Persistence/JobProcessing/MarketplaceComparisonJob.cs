@@ -120,11 +120,12 @@ internal sealed class MarketplaceComparisonJob(
 
         var (linked, missing) = await RecordMissing(tenantId, connection, comparison, cancellationToken);
         // Before the notes: a surplus the panel sends no stock to is a "cannot be sent" record (its rows are PASSIVE_OFFER, never noted).
-        if (comparison.Scope == MarketplaceComparisonPolicy.ScopeAll && fields.Contains(MarketplaceComparisonFields.Stock))
+        // A read that found almost none of the linked variants says its result cannot be trusted (never a quiet "Missing"): it opens and closes none.
+        var untrusted = MarketplaceComparisonPolicy.LowMatchWarning(linked - missing, linked);
+        if (untrusted is null && comparison.Scope == MarketplaceComparisonPolicy.ScopeAll && fields.Contains(MarketplaceComparisonFields.Stock))
             await UnsentOversellNotices.ApplyAsync(db, connection, comparison, timeProvider.GetUtcNow(), cancellationToken);
         await NoteStockDifferences(tenantId, connection, comparison, cancellationToken);
-        // A read that found almost none of the linked variants says its result cannot be trusted (never a quiet "Missing").
-        return await Finish(comparison, MarketplaceComparisonStatuses.Completed, MarketplaceComparisonPolicy.LowMatchWarning(linked - missing, linked), cancellationToken);
+        return await Finish(comparison, MarketplaceComparisonStatuses.Completed, untrusted, cancellationToken);
     }
 
     private async Task<JobExecutionResult> Finish(MarketplaceComparisonRun comparison, string status, string? error, CancellationToken cancellationToken, string? blocked = null)

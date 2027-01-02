@@ -11,6 +11,7 @@ Ayrıntı:
 
 - Onay pencereleri: Kaydet'e iki kez basınca ikinci dokunuş açılan soruyu onaylıyor, fiyat ya da stok sormadan değişiyordu. Pencere artık açıldığı ilk yarım saniyede basılanı saymaz.
 - Stok: bir satış ürünü sıfıra indirince öteki mağazalara giden sıfır stok, o mağazanın sipariş okumasını beklemez. Sıfırdan büyük stok eskisi gibi bekler, PttAVM de bekler.
+- Stok: fiyatı girilmediği ya da duraklatıldığı için stok gönderilmeyen bir ilan, pazaryerinde paneldekinden çok stokla satıştaysa Gönderilemeyen Teklif uyarısı açılır. Düzelince kendiliğinden kapanır.
 - Siparişler: önce iadesinden açılan Trendyol siparişinde öteki ürünler artık teslim adediyle görünür.
 - Toplu Düzenleme: birden çok model kaydedilince bildirim model sayısını yazar, satırları model adıyla ayırır.
 - Ürün Soruları: seçili liste boşsa o listede soru olmadığı yazar. Son sayfa boşalırsa liste artık son olan sayfaya geçer.

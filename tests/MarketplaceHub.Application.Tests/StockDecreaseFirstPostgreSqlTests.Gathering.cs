@@ -510,7 +510,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         // The values already wait in the second send: the same dispatch run again joins it too.
         var again = joined.Single(x => x.Status == JobStatus.Succeeded);
         await using (var db = database.CreateContext())
-            await db.IntegrationJobs.Where(x => x.Id == again.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadJson, x => x.PayloadJson.Replace(second.Id.ToString(), first.Id.ToString())));
+            await db.IntegrationJobs.Where(x => x.Id == again.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadJson, x => x.PayloadJson.Replace(second.Id.ToString("N"), first.Id.ToString("N"))));
         await RunDispatchAsync(again, gather: true);
         Assert.Equal((second.Id, (string?)JobChangeOutcomes.Running), await ShownAsync(again));
 
@@ -573,4 +573,19 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
             [PriceSendGathering.PazaramaSetting] = gather ? "true" : null,
             [PriceSendGathering.PlatformsSetting] = gather ? "TRENDYOL, hepsiburada,N11,SHOPIFY" : null
         }).Build(), TimeProvider.System);
+
+    // The panel's link to a job (/jobs?ara={id}) looks it up with this search, newest first, at most 50: it must name that job alone.
+    [PostgreSqlFact]
+    public async Task TheLinkToAGatheredSend_FindsThatSendAlone()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        var offers = await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+        var send = Assert.Single(await SendsAsync(store));
+        foreach (var offer in offers) await EditPriceAsync(store, offer.Key, offer.Value + 20m);
+        Assert.Equal(JobCompletionKind.Retry, (await SubmitAsync(send)).Result.Kind);
+        await using var db = database.CreateContext();
+        var found = (await new JobOperationsService(db, TimeProvider.System).PageAsync(store.Tenant.Id, new JobListQuery(Search: send.Id.ToString(), Limit: 50), CancellationToken.None)).Value!.Items;
+        Assert.Equal([send.Id], found.Select(x => x.Id));
+    }
 }

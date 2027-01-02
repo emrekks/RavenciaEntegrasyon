@@ -143,6 +143,28 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
         Assert.Equal(IssueStatus.Resolved, (await ReadUnsent(seed, clock, "gone", Listed(seed.Safety, 4m, ListingSaleState.OnSale)))!.Status);
     }
 
+    // A read that found under a fifth of the linked variants is not trusted: what it did not show is no listing gone.
+    [PostgreSqlFact]
+    public async Task An_untrusted_read_neither_opens_nor_closes_an_unsent_record()
+    {
+        var seed = await SeedUnsent();
+        var clock = new MovableClock(Start);
+        Assert.Equal(IssueStatus.Open, (await ReadUnsent(seed, clock, "open", Listed(seed.Higher, 2m, ListingSaleState.OnSale)))!.Status);
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var index in Enumerable.Range(0, 20))
+            {
+                var (product, variant) = NewVariant(seed.Tenant, $"SC-MORE-{index}", $"8692000000{index:00}");
+                db.Products.Add(product);
+                db.ProductVariants.Add(variant);
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, VariantId = variant.Id, ExternalId = variant.Barcode!, ExternalBarcode = variant.Barcode, ExternalSku = variant.Sku, Version = 1 });
+            }
+            await db.SaveChangesAsync();
+        }
+        clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(IssueStatus.Open, (await ReadUnsent(seed, clock, "untrusted", Listed(seed.Safety, 4m, ListingSaleState.OnSale)))!.Status);
+    }
+
     [PostgreSqlTheory]
     [InlineData(true)]
     [InlineData(false)]

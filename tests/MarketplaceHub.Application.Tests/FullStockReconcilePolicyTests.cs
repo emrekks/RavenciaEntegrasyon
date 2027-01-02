@@ -98,11 +98,11 @@ public sealed class FullStockReconcilePolicyTests
     public void PriceGuardMessage_NamesTheProductsWithBothPrices()
     {
         var items = new[] { new FarPriceItem("Kazak", "KZK-1", 1500m, 150m, false), new FarPriceItem("", "KZK-2", 300m, 900m, true) };
-        Assert.Equal("Örnek Mağaza mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Kontrol yalnız bu fiyatları göndermiyor, stoklar gidiyor. "
+        Assert.Equal("Örnek Mağaza mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Kontrol bu fiyatları göndermiyor, stoklar gidiyor. "
             + "Seçeneğin stoğu değişince (örneğin bir satışta) panel fiyatı da gidebilir. "
             + "Kazak (KZK-1): pazaryerinde 1500,00 TL, panelde 150,00 TL; KZK-2: liste fiyatı pazaryerinde 300,00 TL, panelde 900,00 TL; ve 1 seçenek daha. "
             + "Fiyat yanlışsa beklemeden panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.", FullStockReconcilePolicy.PriceGuardMessage("Örnek Mağaza", 3, items, ptt: false));
-        Assert.Contains("Kontrol yalnız bu ürünleri göndermiyor. Ürünün stoğu değişince panel fiyatıyla birlikte gidebilir. ", FullStockReconcilePolicy.PriceGuardMessage("PttAVM", 2, items, ptt: true), StringComparison.Ordinal);
+        Assert.Contains("Kontrol bu ürünleri göndermiyor. Ürünün stoğu değişince panel fiyatıyla birlikte gidebilir. ", FullStockReconcilePolicy.PriceGuardMessage("PttAVM", 2, items, ptt: true), StringComparison.Ordinal);
         // The longest one fits the bell's message (2,000 characters).
         var longest = Enumerable.Repeat(new FarPriceItem(new string('a', 81), new string('b', 120), 123456.78m, 1234567.89m, true), 5).ToArray();
         Assert.True(FullStockReconcilePolicy.PriceGuardMessage(new string('m', 160), 3000, longest, ptt: false).Length <= 2000);
