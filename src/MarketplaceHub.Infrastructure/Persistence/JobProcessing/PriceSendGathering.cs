@@ -275,6 +275,17 @@ internal sealed class PriceSendGathering(
         return [.. payloads.SelectMany(PriceInventoryJobSupersession.LinesOf)];
     }
 
+    // İşlem Takibi: the gathered send a dispatch joined, by what the dispatch keeps: its variant and when it ended. It is the newest send
+    // carrying the variant that was there then and had not ended. Null: the send no longer carries it (a later change took its place), or it is deleted.
+    public static Task<IntegrationJob?> JoinedSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, DateTimeOffset endedAt, TimeSpan slack, CancellationToken cancellationToken)
+    {
+        var (prefix, variant, until, since) = (KeyPrefix(connectionId), variantId.ToString(), endedAt + slack, endedAt - slack);
+        return db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)
+                && x.CreatedAt <= until && (x.CompletedAt == null || x.CompletedAt >= since) && x.PayloadJson.Contains(variant))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+    }
+
     // The gathered dispatches end with the send that took their values, in its save. A variant the build left out keeps its own dispatch.
     private void Close(Guid tenantId, IReadOnlyList<Waiting> waiting, IReadOnlyCollection<Guid> carried, DateTimeOffset now)
     {

@@ -107,6 +107,60 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(page.Items, line => Assert.Equal(spawned.Id, line.JobId));
     }
 
+    // A price edit that went with others in one request (PriceSendGathering): its detail shows that request and its own variant's line only,
+    // for the dispatch that ran (SUCCEEDED) as for one the request took from the queue (CANCELLED).
+    [PostgreSqlFact]
+    public async Task A_dispatch_that_joined_a_gathered_send_lists_its_own_line_of_it()
+    {
+        var seed = await Seed();
+        var now = DateTimeOffset.UtcNow;
+        // The ones before and after it carry the variant too: one had ended before, the other was not there yet.
+        var earlier = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-20), now.AddMinutes(-15), 0, 1);
+        var gathered = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-10), now.AddMinutes(-8), 0, 1, 2);
+        var later = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-5), now.AddMinutes(-4), 0, 1);
+        foreach (var send in new[] { earlier, later }) await AddLines(seed, send.Id, send.CreatedAt, (0, PriceStockSendResults.Applied, null), (1, PriceStockSendResults.Applied, null));
+        await AddLines(seed, gathered.Id, now.AddMinutes(-9), (0, PriceStockSendResults.Applied, null), (1, PriceStockSendResults.Rejected, "Fiyat aralık dışında"), (2, PriceStockSendResults.Applied, null));
+        var ran = await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-10));
+        var taken = await AddJoined(seed, 1, JobStatus.Cancelled, now.AddMinutes(-10));
+        await using var db = fixture.CreateContext();
+        var service = Service(db);
+
+        foreach (var (job, index, rejected) in new[] { (ran, 0, 0), (taken, 1, 1) })
+        {
+            var summary = (await service.SummaryAsync(seed.Tenant.Id, job.Id, CancellationToken.None)).Value!;
+            Assert.Equal(gathered.Id, Assert.Single(summary.SpawnedJobs).Id);
+            Assert.Equal(((string?)null, 1, rejected), (summary.Outcome, summary.Counts.Sent, summary.Counts.Rejected));
+            foreach (var query in new[] { new JobChangesQuery(), new JobChangesQuery(Page: 1, PageSize: 20) })
+            {
+                var page = (await service.PageAsync(seed.Tenant.Id, job.Id, query, CancellationToken.None)).Value!;
+                Assert.Equal((seed.Variants[index].Barcode, gathered.Id, 1), (Assert.Single(page.Items).Barcode, page.Items[0].JobId, page.TotalCount));
+            }
+        }
+        // The request's own detail still lists all of it.
+        Assert.Equal(3, (await service.PageAsync(seed.Tenant.Id, gathered.Id, new JobChangesQuery(), CancellationToken.None)).Value!.Items.Count);
+    }
+
+    // The request has not gone yet: the dispatch says what the request says. One that is not there to be read: it says it joined one.
+    [PostgreSqlFact]
+    public async Task A_dispatch_whose_gathered_send_has_no_line_says_so_and_never_that_nothing_changed()
+    {
+        var seed = await Seed();
+        var now = DateTimeOffset.UtcNow;
+        var waiting = await AddGathered(seed, JobStatus.Pending, now.AddMinutes(-2), null, 0, 1);
+        var joined = await AddJoined(seed, 0, JobStatus.Cancelled, now.AddMinutes(-1));
+        // Its variant is in no gathered send.
+        var gone = await AddJoined(seed, 3, JobStatus.Succeeded, now.AddMinutes(-1));
+        await using var db = fixture.CreateContext();
+        var service = Service(db);
+
+        var summary = (await service.SummaryAsync(seed.Tenant.Id, joined.Id, CancellationToken.None)).Value!;
+        Assert.Equal((waiting.Id, JobChangeOutcomes.Running, 0), (Assert.Single(summary.SpawnedJobs).Id, summary.Outcome, summary.Counts.Sent));
+        var unread = (await service.SummaryAsync(seed.Tenant.Id, gone.Id, CancellationToken.None)).Value!;
+        Assert.Empty(unread.SpawnedJobs);
+        Assert.Equal(JobChangeOutcomes.JoinedGatheredSend, unread.Outcome);
+        Assert.Empty((await service.PageAsync(seed.Tenant.Id, gone.Id, new JobChangesQuery(), CancellationToken.None)).Value!.Items);
+    }
+
     [PostgreSqlFact]
     public async Task A_scan_that_queued_nothing_says_why_from_its_own_record()
     {
@@ -506,6 +560,27 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         db.IntegrationJobs.Add(job);
         db.JobAttempts.Add(new JobAttempt { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, JobId = id, AttemptNumber = 1, StartedAt = startedAt, CompletedAt = completedAt, Succeeded = status == JobStatus.Succeeded, ErrorCode = lastErrorCode });
         await db.SaveChangesAsync();
+        return job;
+    }
+
+    // A gathered send of the seed's variants at these indexes, as PriceSendGathering queues it.
+    private async Task<IntegrationJob> AddGathered(Seeded seed, JobStatus status, DateTimeOffset created, DateTimeOffset? completedAt, params int[] indexes)
+    {
+        var job = await AddJob(seed, MarketplaceJobTypes.PriceInventorySync, status, created, completedAt, $"stock:{seed.Variants[indexes[0]].Id:N}", created: created);
+        var payload = System.Text.Json.JsonSerializer.Serialize(new PriceInventoryJobPayload(job.Id, seed.Connection.Id, "SUBMIT", "h", "{}", [], null, null, GatheredVariantIds: [.. indexes.Select(index => seed.Variants[index].Id)]));
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PayloadJson, payload).SetProperty(x => x.JobDedupKey, $"price-inventory:{seed.Connection.Id:N}:gathered:{job.Id:N}"));
+        return job;
+    }
+
+    // A price edit's dispatch that ended by joining a gathered send.
+    private async Task<IntegrationJob> AddJoined(Seeded seed, int index, JobStatus status, DateTimeOffset completedAt)
+    {
+        var variant = seed.Variants[index].Id;
+        var job = await AddJob(seed, MarketplaceJobTypes.StockProjectionDispatch, status, completedAt.AddSeconds(-1), completedAt, $"stock:{variant:N}", lastErrorCode: PriceSendGathering.GatheredCode);
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { variantId = variant, sourceEventId = $"price:{seed.Offers[index].Id:N}:p2" });
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PayloadJson, payload));
         return job;
     }
 

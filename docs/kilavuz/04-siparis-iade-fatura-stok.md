@@ -885,7 +885,8 @@ Hareketleri (3.14).
   bekleyen aynı tür değişiklikleri kendi isteğine toplar: kendisiyle birlikte Trendyol, Hepsiburada, N11 ve Pazarama'da en çok 500, Shopify'da en çok 25 iş
   (`PlatformProfile.cs` › `PriceSendGatherLimit`; Shopify satırları tek tek yazdığı ve mağazanın satış düşüşü bu sırada beklediği için azdır). PTT AVM toplamaz: onun isteği
   modelin değişen öteki varyantlarını zaten taşır. Aynı pazaryeri koduna bağlı iki varyant aynı isteğe girmez, kendi gönderimiyle gider. Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
-  gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
+  gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır; işin
+  Gidenler ve Değişenler bölümü katıldığı toplu gönderimi ve yalnız kendi varyantının satırını gösterir (`JobChangesService.cs` › `ScopeAsync`).
   İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
   satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
   Trendyol, Hepsiburada, N11 ya da Shopify toplu isteği satır göstermeden bütünüyle reddederse hiçbir satır reddedilmiş ya da gönderilmiş yazılmaz, sorun kaydı açılmaz;

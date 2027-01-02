@@ -14,10 +14,11 @@ export { isProductImportJob, jobHasChanges } from './job-changes-applies'
 const outcomes: Record<string, string> = {
   NO_CHANGES: 'Bu taramada gönderilecek değişiklik bulunmadı.',
   AUTOMATIC_WRITES_OFF: 'Otomatik yazma kapalı olduğu için gönderilmedi.',
-  ORDER_READ_PENDING: 'Beklemede: sipariş okuması bekleniyor. Değişiklikten sonra başlayan sipariş okuması bitince gönderilecek.',
-  PUSH_IN_FLIGHT: 'Bağlantının önceki gönderimi sürüyordu; bu tarama gönderim yapmadı, sonraki tarama devam eder.',
+  ORDER_READ_PENDING: 'Değişiklikten sonra başlayan sipariş okuması bekleniyor; bitince gönderilecek.',
+  PUSH_IN_FLIGHT: 'Mağazanın önceki gönderimi sürüyordu; sonraki tarama devam eder.',
   PRICE_POLICY_HELD: 'Gönderilmedi: fiyat yazma akışı kapalı. İstek fiyatı da taşıdığı için stok bekletildi.',
   SUPERSEDED: 'Gönderilmedi: fiyat veya stok bu arada yeniden değişti; yeni değer ayrıca gönderilir.',
+  JOINED_GATHERED_SEND: 'Değişiklik mağazanın toplu gönderimine katıldı.',
   RUNNING: 'İş henüz bitmedi; satırlar iş ilerledikçe burada görünür.'
 }
 

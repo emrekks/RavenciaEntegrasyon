@@ -10,6 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   - STOCK_RECONCILIATION and STOCK_PROJECTION_DISPATCH send nothing themselves: they queue a PRICE_INVENTORY_SYNC under
 //     their own correlation id while they run, so the rows are those send jobs' send log rows, and the send jobs are
 //     listed as links. A scan that queued nothing says why from what the job recorded (its note code), never a guess.
+//     A dispatch whose values went into a gathered send (PriceSendGathering) lists its own variant's rows of that send.
 //   - A product import (PRODUCT_SYNC, Shopify, Hepsiburada): the price and stock changes Ürün Hareketleri lists for the
 //     import's connection within the job's run (the ledger and the price history keep no job id).
 public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService sendLog, IProductActivityService activity, TimeProvider timeProvider) : IJobChangesService
@@ -26,7 +27,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
     private const string JobNotFoundMessage = "İşlem kaydı bulunamadı; silinmiş ya da kapatılmış olabilir.";
 
     // What a job's list is read from: its mode, the send jobs (send log mode), the window and connection (import mode).
-    private sealed record Scope(IntegrationJob Job, string Mode, IReadOnlyList<IntegrationJob> SpawnedJobs, IReadOnlyList<Guid> SendJobIds, DateTimeOffset From, DateTimeOffset To);
+    private sealed record Scope(IntegrationJob Job, string Mode, IReadOnlyList<IntegrationJob> SpawnedJobs, IReadOnlyList<Guid> SendJobIds, DateTimeOffset From, DateTimeOffset To, Guid? VariantId = null);
 
     public async Task<ServiceResult<JobChangesSummaryView>> SummaryAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken)
     {
@@ -56,7 +57,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         var orderNumber = job.JobType == MarketplaceJobTypes.StockProjectionDispatch ? await SourceOrderNumberAsync(tenantId, PayloadString(job.PayloadJson, "sourceEventId"), cancellationToken) : null;
         if (scope.SendJobIds.Count == 0)
             return ServiceResult<JobChangesSummaryView>.Ok(new(scope.Mode, await ScanOutcomeAsync(tenantId, scope, cancellationToken), Unknown with { Sent = 0 }, spawned, trigger, orderNumber));
-        var results = await sendLog.CountsAsync(tenantId, new PriceStockSendLogQuery(JobIds: scope.SendJobIds), cancellationToken);
+        var results = await sendLog.CountsAsync(tenantId, new PriceStockSendLogQuery(JobIds: scope.SendJobIds, VariantId: scope.VariantId), cancellationToken);
         if (!results.Succeeded) return ServiceResult<JobChangesSummaryView>.Fail(results.Error!.Code, results.Error.Message, results.Error.Status);
         int Count(params string[] codes) => results.Value!.Where(x => codes.Contains(x.Result, StringComparer.Ordinal)).Sum(x => x.Count);
         var total = results.Value!.Sum(x => x.Count);
@@ -133,7 +134,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         if (scope.Mode != JobChangeModes.SendLog || scope.SendJobIds.Count == 0) return null;
         var results = groups is null ? null : groups.SelectMany(JobChangeGroups.SendResults).Distinct(StringComparer.Ordinal).ToArray();
         if (results is { Length: 0 }) return null;
-        return new(new PriceStockSendLogQuery(Search: search, Results: results, JobIds: scope.SendJobIds), null, results ?? PriceStockSendResults.Shown.ToArray());
+        return new(new PriceStockSendLogQuery(Search: search, Results: results, JobIds: scope.SendJobIds, VariantId: scope.VariantId), null, results ?? PriceStockSendResults.Shown.ToArray());
     }
 
     // Every row the filter keeps, from the grouped counts (the counts leave the kind and result filters out, so only the
@@ -209,6 +210,11 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         if (job is null) return null;
         var (from, to) = await RunWindowAsync(job, cancellationToken);
         if (job.JobType == MarketplaceJobTypes.PriceInventorySync) return new(job, JobChangeModes.SendLog, [], [job.Id], from, to);
+        if (job is { JobType: MarketplaceJobTypes.StockProjectionDispatch, LastErrorCode: PriceSendGathering.GatheredCode, ConnectionId: { } store } && Guid.TryParse(PayloadString(job.PayloadJson, "variantId"), out var variantId))
+        {
+            IReadOnlyList<IntegrationJob> joined = await PriceSendGathering.JoinedSendAsync(db, tenantId, store, variantId, to, WindowSlack, cancellationToken) is { } send ? [send] : [];
+            return new(job, JobChangeModes.SendLog, joined, [.. joined.Select(x => x.Id)], from, to, variantId);
+        }
         if (job.JobType is MarketplaceJobTypes.StockReconciliation or MarketplaceJobTypes.StockProjectionDispatch)
         {
             // The send jobs it queued: same connection and correlation id, created while it ran (a dispatch's correlation
@@ -258,6 +264,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         var job = scope.Job;
         if (job.LastErrorCode == OrderFreshnessGatePolicy.WaitCode) return JobChangeOutcomes.OrderReadPending;
         if (Unfinished(job)) return JobChangeOutcomes.Running;
+        if (job.LastErrorCode == PriceSendGathering.GatheredCode) return JobChangeOutcomes.JoinedGatheredSend;
         if (job.LastErrorCode == "AUTOMATIC_WRITES_OFF") return JobChangeOutcomes.AutomaticWritesOff;
         if (job.LastErrorCode == "PRICE_INVENTORY_PUSH_IN_FLIGHT") return JobChangeOutcomes.PushInFlight;
         if (job.Status != JobStatus.Succeeded) return null;

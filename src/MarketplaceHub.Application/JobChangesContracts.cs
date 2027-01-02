@@ -30,6 +30,8 @@ public static class JobChangeOutcomes
     public const string PricePolicyHeld = "PRICE_POLICY_HELD";
     // The price or stock moved to a newer version before the send; the old values were not sent.
     public const string Superseded = "SUPERSEDED";
+    // The change went into the store's gathered send, which no longer carries it or is deleted; the line cannot be shown.
+    public const string JoinedGatheredSend = "JOINED_GATHERED_SEND";
     // The job has not finished; its lines are not known yet.
     public const string Running = "RUNNING";
 }

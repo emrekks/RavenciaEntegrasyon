@@ -195,6 +195,7 @@ describe('job-changes helpers', () => {
   it('words the outcomes and the sources', () => {
     expect(jobChangesOutcomeText('ORDER_READ_PENDING')).toContain('sipariş okuması bekleniyor')
     expect(jobChangesOutcomeText('NO_CHANGES')).toBe('Bu taramada gönderilecek değişiklik bulunmadı.')
+    expect(jobChangesOutcomeText('JOINED_GATHERED_SEND')).toBe('Değişiklik mağazanın toplu gönderimine katıldı.')
     expect(jobChangesOutcomeText(null)).toBeNull()
     expect(jobChangeSourceLabel({ source: 'MANUAL_STOCK', result: 'APPLIED' })).toBe('Elle Stok')
     expect(jobChangeSourceLabel({ source: 'ORDER', result: 'APPLIED' })).toBe('Sipariş')

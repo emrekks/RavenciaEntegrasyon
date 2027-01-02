@@ -182,7 +182,7 @@ public static class PriceStockSendLogPolicy
 // only the refusals that still stand, one line per size (what Sorunlar counts).
 public sealed record PriceStockSendLogQuery(int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, Guid? ConnectionId = null,
     DateTimeOffset? From = null, DateTimeOffset? To = null, string? Search = null, IReadOnlyList<string>? Results = null, IReadOnlyList<string>? Triggers = null,
-    bool OldestFirst = false, IReadOnlyList<Guid>? JobIds = null, string? Standing = null)
+    bool OldestFirst = false, IReadOnlyList<Guid>? JobIds = null, string? Standing = null, Guid? VariantId = null)
 {
     public const int DefaultLimit = 50;
     public const int MaximumLimit = 100;
