@@ -388,6 +388,12 @@ internal sealed partial class OrderIngestionService
                     run.InsertedCount++;
             }
         }
+        // A package built from a return claim holds only the claimed lines and the claim's change time, which is later than
+        // the order's own read of the same ended package. That older read still places the lines no package holds, under the
+        // event the package stands on (the one the line quantities are read from); status, its time and history stay.
+        else if (isTrendyol && statusUnchanged && !remotePackage.IsStatusObservation && (target is ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered))
+            run.InsertedCount += AddMissingLineAllocations(tenantId, package!, packageObservation.Allocations, safeAllocations, lines, allocationsByKey,
+                PackageIngestionSafety.EventId(package!.ExternalPackageId, package.StatusOccurredAt));
     }
 
     // The refused status is not applied, but the cargo details of

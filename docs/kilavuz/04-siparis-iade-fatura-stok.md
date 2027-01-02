@@ -21,6 +21,9 @@ _Son doğrulama: 9 Aralık 2026._
   Returned son durumlardır (`OrderModels.cs` › `ShipmentPackageStateMachine`).
 - **Yerini başkasına bırakmış paketler** sayılmaz: bölünen ana paket, yeniden gönderimin asıl paketi, panelin bozduğu
   Hepsiburada paketi, Trendyol'un ödeme beklerken verdiği "0" numaralı yer tutucu paket (`OrderModels.cs` › `ShipmentPackageSupersession`).
+- **Önce iadesi okunan Trendyol siparişi** yalnız iade edilen ürünle ve iadenin son değişiklik saatiyle açılır. Siparişin kendi okuması daha eski
+  tarihli olsa da müşteride kalan ürünleri teslim edilmiş paketine ekler; paketin durumu, saati ve stok değişmez
+  (`OrderIngestionService.PackageEvents.cs` › `ApplyPackageEvent`).
 
 **Platform durum eşlemeleri:**
 
