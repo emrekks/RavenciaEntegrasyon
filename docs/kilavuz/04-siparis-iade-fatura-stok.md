@@ -875,7 +875,7 @@ Hareketleri (3.14).
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
   gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
   (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
-- **Toplu fiyat gönderimi** (pazaryeri başına ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): her varyantın fiyat değişikliği ayrı bir
+- **Toplu fiyat gönderimi** (pazaryeri başına ayarla açılır, canlıda Trendyol açık; `PriceSendGathering.cs` › `DispatchAsync`): her varyantın fiyat değişikliği ayrı bir
   istektir; 1.600 varyantlık bir toplu değişiklik altı pazaryerinde yaklaşık 9.000 istek eder. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada
   bekleyen aynı tür değişiklikleri kendi isteğine toplar: kendisiyle birlikte Trendyol, Hepsiburada, N11 ve Pazarama'da en çok 500, Shopify'da en çok 25 iş
   (`PlatformProfile.cs` › `PriceSendGatherLimit`; Shopify satırları tek tek yazdığı ve mağazanın satış düşüşü bu sırada beklediği için azdır). PTT AVM toplamaz: onun isteği
