@@ -2,7 +2,7 @@ Kategori: Genel
 Tür: İyileştirme
 Başlık: Yoğun Anda İade ve Soru Okumaları Beklemez
 
-Binlerce fiyat ve stok gönderimi varken iade, müşteri sorusu ve fatura okumaları artık sıra beklemez.
+Binlerce gönderim varken iade, soru ve fatura okumaları artık uzun süre beklemez.
 Ürünü Düzenle ekranı telefonda daha çabuk açılır.
 
 Ayrıntı:
